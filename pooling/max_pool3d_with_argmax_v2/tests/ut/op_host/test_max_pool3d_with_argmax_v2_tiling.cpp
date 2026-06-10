@@ -1716,6 +1716,82 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_little_gath
                     data_format, except_tilingkey, expect);
 }
 
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_little_gather_91095_1)
+{
+    gert::StorageShape xShape = {{3822, 6, 6, 48, 6}, {3822, 6, 6, 48, 6}};
+    gert::StorageShape yShape = {{3822, 6, 2, 9, 1}, {3822, 6, 2, 9, 1}};
+    gert::StorageShape argmaxShape = {{3822, 6, 2, 9, 1}, {3822, 6, 2, 9, 1}};
+    std::vector<int64_t> ksize = {1, 5, 6};
+    std::vector<int64_t> strides = {4, 5, 5};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_FLOAT16;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 400011;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_tiling_016_little_gather_padding_int32_91095_2)
+{
+    gert::StorageShape xShape = {{1, 3687, 2, 2, 1132}, {1, 3687, 2, 2, 1132}};
+    gert::StorageShape yShape = {{1, 3687, 1, 1, 283}, {1, 3687, 1, 1, 283}};
+    gert::StorageShape argmaxShape = {{1, 3687, 1, 1, 283}, {1, 3687, 1, 1, 283}};
+    std::vector<int64_t> ksize = {5, 5, 5};
+    std::vector<int64_t> strides = {5, 4, 4};
+    std::vector<int64_t> pads = {0, 1, 0};
+    std::vector<int64_t> dilation = {1, 1, 1};
+    ge::DataType dtype = ge::DT_BF16;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 400012;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_ksize_one_tiling_1)
+{
+    gert::StorageShape xShape = {{23, 8, 8, 9, 24}, {23, 8, 8, 9, 24}};
+    gert::StorageShape yShape = {{23, 8, 8, 9, 24}, {23, 8, 8, 9, 24}};
+    gert::StorageShape argmaxShape = {{23, 8, 8, 9, 24}, {23, 8, 8, 9, 24}};
+    std::vector<int64_t> ksize = {1, 1, 1};
+    std::vector<int64_t> strides = {1, 1, 1};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {5, 5, 2};
+    ge::DataType dtype = ge::DT_BF16;
+    int64_t index_dtype = 3;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 700001;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
+TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2_ksize_one_tiling_2)
+{
+    gert::StorageShape xShape = {{9, 11, 1, 25, 17}, {9, 11, 1, 25, 17}};
+    gert::StorageShape yShape = {{9, 11, 1, 25, 17}, {9, 11, 1, 25, 17}};
+    gert::StorageShape argmaxShape = {{9, 11, 1, 25, 17}, {9, 11, 1, 25, 17}};
+    std::vector<int64_t> ksize = {1, 1, 1};
+    std::vector<int64_t> strides = {1, 1, 1};
+    std::vector<int64_t> pads = {0, 0, 0};
+    std::vector<int64_t> dilation = {2, 2, 2};
+    ge::DataType dtype = ge::DT_BF16;
+    int64_t index_dtype = 9;
+    bool ceil_mode = false;
+    std::string data_format = "NCDHW";
+    uint64_t except_tilingkey = 700001;
+    std::string expect = " ";
+    ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
+                    data_format, except_tilingkey, expect);
+}
+
 TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2BigKernelRegbase_tiling)
 {
     gert::StorageShape xShape = {{3, 18, 14, 2, 256}, {3, 18, 14, 2, 256}};
