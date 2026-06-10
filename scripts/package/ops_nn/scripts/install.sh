@@ -36,6 +36,7 @@ INSTALL_SHELL_FILE="${CURR_PATH}/opp_install.sh"
 RUN_PKG_INFO_FILE="${CURR_PATH}/../scene.info"
 VERSION_INFO_FILE="${CURR_PATH}/../version.info"
 COMMON_INC_FILE="${CURR_PATH}/common_func.inc"
+VERCHECK_FILE="${CURR_PATH}/ver_check.sh"
 PRE_CHECK_FILE="${CURR_PATH}/../bin/prereq_check.bash"
 VERSION_COMPAT_FUNC_PATH="${CURR_PATH}/version_compatiable.inc"
 COMMON_FUNC_V2_PATH="${CURR_PATH}/common_func_v2.inc"
@@ -89,6 +90,7 @@ IS_JIT=n
 DOCKER_ROOT=""
 CONFLICT_CMD_NUMS=0
 IN_FEATURE="All"
+CHECK_PATH=""
 
 # log functions
 # start info before shell executing
@@ -498,6 +500,10 @@ get_opts() {
         CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
         shift
         ;;
+      --check-path=*)
+        CHECK_PATH=$(echo ${1} | cut -d"=" -f2-)
+        shift
+        ;;
       -*)
         echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Unsupported parameters [$1],\
  operation execute failed. Please use [--help] to see the usage."
@@ -795,7 +801,7 @@ main() {
 
   init_env
 
-  if [ "${IS_CHECK}" = "y" ]; then
+  if [ "${IS_CHECK}" = "y" ] && [ "${CHECK_PATH}" = "" ]; then
     local path_env_list_val=$(env | grep -w PATH)
     local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
     if [ "${path_ccec_compile_val}" != "" ]; then
@@ -803,6 +809,17 @@ main() {
     else
       find_version_check
     fi
+    exitlog
+    exit 0
+  fi
+
+  if [ "${IS_CHECK}" = "y" ] && [ "${CHECK_PATH}" != "" ]; then
+    if [ ! -f "${VERCHECK_FILE}" ]; then
+      logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST};ERR_DES:The file\
+(${VERCHECK_FILE}) not exists. Please make sure that the ops_nn module\
+ installed in (${VERCHECK_FILE}) and then set the correct install path."
+    fi
+    bash "${VERCHECK_FILE}" "${CHECK_PATH}"
     exitlog
     exit 0
   fi
