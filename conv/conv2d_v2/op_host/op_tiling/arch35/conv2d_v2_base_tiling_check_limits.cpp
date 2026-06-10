@@ -92,7 +92,7 @@ ge::graphStatus Conv2dBaseTiling::CheckLoad3DLimits()
     auto k0 = CUBE_MKN_MAP.GetMKN(dtypeMap.at(descInfo_.weightDtype), MKN_K_IDX);
     uint64_t load3dPoskLimit = MAX_16_BIT_NUM;
     uint64_t load3dPosk = shapeInfo_.kh * shapeInfo_.kw * k0;
-    if (load3dPosk >= load3dPoskLimit) {
+    if (load3dPosk > load3dPoskLimit) {
         OP_LOGD(context_->GetNodeName(),
             "%s AscendC: Weight shape does not satisfy Load3D's limits: kH(%lu)*kW(%lu)*k0(%u)=%lu, which must <= %lu.",
             paramInfo_.nodeType.c_str(), shapeInfo_.kh, shapeInfo_.kw, k0, load3dPosk, load3dPoskLimit);
@@ -181,7 +181,7 @@ ge::graphStatus Conv2dBaseTiling::CheckDisContinuousInstrLimits()
         ss << "the constraint of instruction %s must be met: ";
         ss << "shape[%zu] * shape [%zu] ≤ %ld";
         OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeType(), "x",
-            VectorToString(GetOutputShapeVec(context_, INPUT_FMAP_INDEX), IntToString<int64_t>).c_str(),
+            VectorToString(GetInputShapeVec(context_, INPUT_FMAP_INDEX), IntToString<int64_t>).c_str(),
             FormatString(ss.str().c_str(), "ND2NZ",
                 paramInfo_.paramsIdxVec[paramInfo_.FMAP_PARAM_IDX][IDX_LIST_C_IDX],
                 paramInfo_.paramsIdxVec[paramInfo_.FMAP_PARAM_IDX][IDX_LIST_N_IDX]).c_str());

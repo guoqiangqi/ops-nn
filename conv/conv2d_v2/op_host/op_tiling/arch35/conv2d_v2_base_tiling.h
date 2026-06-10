@@ -149,7 +149,6 @@ private:
     ge::graphStatus CheckOffsetXLegal();
     ge::graphStatus CheckFmapShape();
     ge::graphStatus CheckWeightShape();
-    ge::graphStatus CheckBiasShape() const;
     ge::graphStatus CheckOutputShape();
     ge::graphStatus CheckInputDesc();
     ge::graphStatus CheckParamsDtype();
@@ -211,6 +210,7 @@ private:
     void ReSetTilingKeyPara();
     uint64_t GetNoPad() const;
     uint64_t GetSmallWeightVal();
+    uint64_t GetSmallKernelVal();
 
     int32_t BasicBlockSortFWDimScores(vector<tuple<uint64_t, float, uint32_t, double>>& scores);
     ge::graphStatus GetConv2DAxisPosInfo();
@@ -230,8 +230,6 @@ private:
     ge::graphStatus CheckNullPtr();
     ge::graphStatus CheckOptionalInputLeagal();
     ge::graphStatus CheckExtendScaleLegal();
-    ge::graphStatus CheckExtendReluWeightLegal();
-    ge::graphStatus CheckExtendClipValueLegal();
     ge::graphStatus CheckExtendConv2dReluWeightAndClipValue(const uint32_t outputIdx, uint8_t& reluMode);
     ge::graphStatus CheckAttrsLeagal();
     ge::graphStatus CheckEnableHf32Legal();

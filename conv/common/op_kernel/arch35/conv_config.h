@@ -167,6 +167,7 @@ struct ConvParam {
     constexpr static int8_t batchOne = 0;
     constexpr static int8_t noPad = 0;
     constexpr static int8_t smallWeight = 0;
+    constexpr static int8_t smallKernel = 0;
 };
 
 template <typename T>
@@ -238,7 +239,8 @@ struct ConvDataType {
     constexpr static auto formatOutput = OUTPUT_TYPE::format;
     constexpr static auto formatBias = BIAS_TYPE::format;
     constexpr static bool WEIGHT_NZ_FLAG = WEIGHT_TYPE::format == ConvFormat::FRACTAL_Z ||
-        WEIGHT_TYPE::format == ConvFormat::FRACTAL_Z_C04;
+        WEIGHT_TYPE::format == ConvFormat::FRACTAL_Z_C04 ||
+        WEIGHT_TYPE::format == ConvFormat::FRACTAL_Z_3D;
 
     constexpr static auto posFmap = FMAP_TYPE::pos;
     constexpr static auto posWeight = WEIGHT_TYPE::pos;
@@ -285,10 +287,8 @@ public:
         LocalTensor<typename ConvDataType::FmapT> wholeAl0Tensor;
         LocalTensor<typename ConvDataType::WeightT> wholeBl0Tensor;
         LocalTensor<typename ConvDataType::L0cT> biasBT;
-        LocalTensor<typename ConvDataType::L0cT> wholeCl0Tensor =
-            LocalTensor<typename ConvDataType::L0cT>(TPosition::CO1, 0, 0);
-        LocalTensor<typename ConvDataType::L0cT> cl0 =
-            LocalTensor<typename ConvDataType::L0cT>(TPosition::CO1, 0, 0);
+        LocalTensor<typename ConvDataType::L0cT> wholeCl0Tensor;
+        LocalTensor<typename ConvDataType::L0cT> cl0;
 
         uint8_t enableBias = false;  // 是否有bias
         uint8_t enableVectorQuant = false;  // 是否有vector类型scale，双输出场景下任一scale为vector类型，即为true
