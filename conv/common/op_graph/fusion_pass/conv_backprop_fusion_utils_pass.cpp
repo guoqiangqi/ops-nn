@@ -53,9 +53,7 @@ bool ConvBackpropFusionUtilsPass::CheckSocAndIntrinsic(
         return false;
     }
     const std::string soc = platformInfo.str_info.short_soc_version;
-    if (supportSocList.find(soc) == supportSocList.end() ||
-        platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_out2l1_dn2nz") ==
-            platformInfo.ai_core_intrinsic_dtype_map.end()) {
+    if (supportSocList.find(soc) == supportSocList.end()) {
         return false;
     }
     npuArch = supportSocList.at(soc);
@@ -110,3 +108,4 @@ bool ConvBackpropFusionUtilsPass::CreateTransposeNode(
 }
 
 } // namespace ops
+

@@ -66,10 +66,13 @@ bool ConvBackpropFusionBasePass::GetNodeAttrs(const GNode& node)
         node.GetAttr("pads", convBpAttr.pads) != GRAPH_SUCCESS ||
         node.GetAttr("dilations", convBpAttr.dilations) != GRAPH_SUCCESS ||
         node.GetAttr("groups", convBpAttr.groups) != GRAPH_SUCCESS ||
-        node.GetAttr("data_format", format) != GRAPH_SUCCESS ||
-        node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS,
+        node.GetAttr("data_format", format) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Get attrs from %s failed", name.GetString()), return false);
     
+    if(node.GetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum) != GRAPH_SUCCESS){
+        OP_LOGD(GetNodeType().GetString(), "Get _op_impl_mode_enum attrs from %s failed, set default value", name.GetString());
+    }
+
     convBpAttr.dataFormat = std::string(format.GetString());
 
     convBpAttr.hf32 =

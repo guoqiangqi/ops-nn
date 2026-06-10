@@ -46,7 +46,7 @@ private:
         {256, 1, 32, 32, 141}, {256, 1, 16, 16, 781}, {256, 1, 32, 32, 397}, {256, 1, 64, 64, 205},
         {256, 1, 8, 8, 1549},  {64, 1, 16, 16, 256},  {64, 1, 32, 32, 128}};
 
-    bool Creatconv3dBpInputTransposeGraph(
+    bool Createconv3dBpInputTransposeGraph(
         ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& conv3dBpInputTrans, ge::es::EsTensorHolder& inputSize,
         ge::es::EsTensorHolder& filter, ge::es::EsTensorHolder& dedy);
 

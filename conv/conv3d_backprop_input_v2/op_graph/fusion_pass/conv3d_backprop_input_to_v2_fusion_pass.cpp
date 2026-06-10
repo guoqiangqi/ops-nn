@@ -95,7 +95,7 @@ bool Conv3DBackpropInputToV2FusionPass::CreateOutputWithTranspose(
     return true;
 }
 
-bool Conv3DBackpropInputToV2FusionPass::Creatconv3dBpInputTransposeGraph(
+bool Conv3DBackpropInputToV2FusionPass::Createconv3dBpInputTransposeGraph(
     EsGraphBuilder& builder, EsTensorHolder& conv3dBpInputTrans, EsTensorHolder& inputSize, EsTensorHolder& filter,
     EsTensorHolder& dedy)
 {
