@@ -104,8 +104,8 @@ static inline bool CheckDtype(const aclTensorList* self, const aclScalar* scalar
 
 static inline bool CheckShape(const aclTensorList* self, const aclTensorList* out) {
     // tensor 维度检查
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_MAX_DIM((*self)[i], MAX_SUPPORT_DIMS_NUMS, return false);
+    for (uint64_t m = 0; m < self->Size(); m++) {
+        OP_CHECK_MAX_DIM((*self)[m], MAX_SUPPORT_DIMS_NUMS, return false);
     }
 
     // self和out的shape必须一致
