@@ -240,7 +240,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
         tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
     }
 
-    while (tempBaseN >= tempBaseM * BASEM_BASEN_RATIO && nCore < coreNumMN / NUM_HALF && tempBaseN != baseNAlignNum) {
+    while (tempBaseN > tempBaseM * BASEM_BASEN_RATIO && nCore < coreNumMN / NUM_HALF && tempBaseN != baseNAlignNum) {
         nCore = nCore * DOUBLE_CORE_NUM;
         mCore = coreNumMN / nCore;
         tempBaseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, mCore), baseMAlignNum);
