@@ -8,3 +8,4 @@
     --install-path=<path>           Upgrade specific ops_nn dir path
     --install-for-all               Install for all user
     --quiet                         Quiet install mode, skip human-computer interactions
+  --check                           Check build dependencies specified in version.info
