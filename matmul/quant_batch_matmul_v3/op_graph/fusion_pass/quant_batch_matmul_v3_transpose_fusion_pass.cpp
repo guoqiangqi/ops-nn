@@ -48,12 +48,12 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 
-#if defined(__has_include)
-#if __has_include("ge/fusion/graph_fuse_inspector_utils.h")
-#include "ge/fusion/graph_fuse_inspector_utils.h"
-#define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
-#endif
-#endif
+// #if defined(__has_include)
+// #if __has_include("ge/fusion/graph_fuse_inspector_utils.h")
+// #include "ge/fusion/graph_fuse_inspector_utils.h"
+// #define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
+// #endif
+// #endif
 
 using namespace ge;
 using namespace ge::fusion;
@@ -474,11 +474,11 @@ bool SetTransposeAttr(GNode& node, const char* attrName)
 void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeQuantBmmv3,
     CustomPassContext& passContext)
 {
-#if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
-    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
-        OP_LOGW(PASS_NAME, "Failed to report fusion result.");
-    }
-#endif
+// #if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
+//     if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
+//         OP_LOGW(PASS_NAME, "Failed to report fusion result.");
+//     }
+// #endif
 }
 
 void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove,
