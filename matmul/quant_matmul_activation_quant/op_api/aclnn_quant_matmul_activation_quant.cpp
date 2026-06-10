@@ -41,6 +41,9 @@ struct MatmulShapeInfo {
     int64_t yRefNDim;
 };
 
+constexpr int IDX_0 = 0;
+constexpr int IDX_1 = 1;
+
 static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantParams& params)
 {
     OP_LOGD("QuantMatmulActivationQuant does not check params now.");
@@ -55,10 +58,24 @@ static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     auto ret = CheckParams(params);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     // Invoke l0 operator QuantMatmulActivationQuant for calculation.
-    auto result = l0op::QuantMatmulActivationQuant(
+    auto quantMatmulActivationQuantResults = l0op::QuantMatmulActivationQuant(
         params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.y, params.yScale, params.transposeX1, params.transposeX2,
         params.activationType, params.axis, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
-    CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    
+    auto yComputeOut = std::get<IDX_0>(quantMatmulActivationQuantResults);
+    auto yScaleComputeOut = std::get<IDX_1>(quantMatmulActivationQuantResults);
+        
+    // 校验输出不为空
+    CHECK_RET(yComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(yScaleComputeOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 将结果拷贝到输出tensor
+    auto viewCopyYResult = l0op::ViewCopy(yComputeOut, params.y, executor);
+    CHECK_RET(viewCopyYResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto viewCopyYScaleResult = l0op::ViewCopy(yScaleComputeOut, params.yScale, executor);
+    CHECK_RET(viewCopyYScaleResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
     return ACLNN_SUCCESS;
 }
 
