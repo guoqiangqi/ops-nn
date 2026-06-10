@@ -29,7 +29,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
-    const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale, const aclTensor *x2Scale, const aclTensor *bias, const aclTensor *yOut, const aclTensor *yScaleOut,
+    const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale, const aclTensor *x2Scale, const aclTensor *bias, aclTensor *yOut, aclTensor *yScaleOut,
     bool transposeX1, bool transposeX2, const char *activationType, int64_t axis, const char *roundModeOptional,
     int64_t scaleAlg, double dstTypeMax, uint64_t *workspaceSize, aclOpExecutor **executor);
 
