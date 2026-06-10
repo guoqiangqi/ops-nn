@@ -3178,6 +3178,26 @@
     <td>实现FusedEmaAdam融合优化器功能，结合了Adam优化器和指数移动平均（EMA）技术。</td>
   </tr>
   <tr>
+    <td>optim</td>
+    <td><a href="../../optim/lamb_apply_optimizer_assign/README.md">lamb_apply_optimizer_assign</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>LAMB优化器单步融合算子（12入/3出），计算一阶/二阶动量更新、bias correction与带weight_decay的更新方向，输出update供LambApplyWeightAssign消费。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/lamb_apply_weight_assign/README.md">lamb_apply_weight_assign</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>LAMB优化器权重更新融合算子（5入/1出），基于w_norm/g_norm计算trust ratio缩放update，原地更新input_param得到新参数。</td>
+  </tr>
+  <tr>
     <td>pooling</td>
     <td><a href="../../pooling/adaptive_avg_pool3d/README.md">adaptive_avg_pool3d</a></td>
     <td>✓</td>
