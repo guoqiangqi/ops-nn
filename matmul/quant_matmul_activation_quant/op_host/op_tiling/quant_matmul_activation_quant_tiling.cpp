@@ -49,6 +49,7 @@ const char *GetValidOpName(Context *context)
 }
 } // namespace
 
+// QuantMatmulActivationQuant 算子的 Tiling 入口函数
 static ge::graphStatus QuantMatmulActivationQuantTilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantMatmulActivationQuant", "TilingContext is null!");
@@ -83,9 +84,12 @@ static ge::graphStatus TilingPrepareForQuantMatmulActivationQuant(gert::TilingPa
 
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, opName, *platformInfoPtr);
 
+    // 获取AscendC API需要的workspace空间大小
     compileInfoPtr->workspaceNum = ascendcPlatform.GetLibApiWorkSpaceSize();
+    // 获取AIC和AIV的数量
     compileInfoPtr->aicNum = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->aivNum = ascendcPlatform.GetCoreNumAiv();
+    // 获取当前硬件平台版本型号
     compileInfoPtr->socVersion = ascendcPlatform.GetSocVersion();
 
     std::string platformRes;
@@ -94,6 +98,7 @@ static ge::graphStatus TilingPrepareForQuantMatmulActivationQuant(gert::TilingPa
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_data_move_l12bt", platformRes);
     compileInfoPtr->supportL12BtBf16 = (platformRes.find("bf16") != std::string::npos);
     compileInfoPtr->supportMmadS8S4 = false;
+    // 获取当前硬件平台芯片架构版本号
     compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
 
