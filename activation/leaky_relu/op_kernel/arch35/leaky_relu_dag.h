@@ -18,6 +18,7 @@
 #include "atvoss/util/vec.h"
 #include "atvoss/util/placeholder.h"
 
+
 template <typename U, typename T = float>
 struct LeakyReluDag {
     using OpCopyInX = Ops::Base::Bind<Ops::Base::Vec::CopyIn<U>, Ops::Base::Placeholder::In0<U>>;

@@ -22,7 +22,7 @@
 
 using namespace AscendC;
 using namespace LeakyReluOp;
-using namespace Ops::Base;
+
 
 template <uint64_t schMode, uint64_t dType>
 __global__ __aicore__ void leaky_relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
@@ -31,17 +31,17 @@ __global__ __aicore__ void leaky_relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, G
     GET_TILING_DATA_WITH_STRUCT(LeakyReluTilingData, tilingData, tiling);
     TPipe pipe;
     if constexpr (dType == static_cast<uint64_t>(TPL_FP16)) {
-        ElementwiseSch<schMode, LeakyReluCastDag<half, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+        Ops::Base::ElementwiseSch<schMode, LeakyReluCastDag<half, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(tilingData.negativeSlope);
         sch.Init(x, y);
         sch.Process();
     } else if constexpr (dType == static_cast<uint64_t>(TPL_BF16)) {
-        ElementwiseSch<schMode, LeakyReluCastDag<bfloat16_t, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+        Ops::Base::ElementwiseSch<schMode, LeakyReluCastDag<bfloat16_t, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(tilingData.negativeSlope);
         sch.Init(x, y);
         sch.Process();
     } else if constexpr (dType == static_cast<uint64_t>(TPL_FP32)) {
-        ElementwiseSch<schMode, LeakyReluDag<float, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
+        Ops::Base::ElementwiseSch<schMode, LeakyReluDag<float, float>::OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(tilingData.negativeSlope);
         sch.Init(x, y);
         sch.Process();
