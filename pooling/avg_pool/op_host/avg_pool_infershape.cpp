@@ -67,8 +67,7 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
     const Format xdataFormat = tensorDescIn->GetOriginFormat();
     std::string dataFormat = format2str.at(xdataFormat);
     if (dataFormat != "NCHW" && dataFormat != "NHWC") {
-        std::string errMsg = OtherErrMsg("attr data format is wrong.");
-        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
+        OP_LOGE_FOR_INVALID_FORMAT(opName, "data_format", dataFormat, "NCHW or NHWC");
         return GRAPH_FAILED;
     }
 
@@ -82,8 +81,10 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
 
     const gert::Shape* shapeIn = context->GetInputShape(X_IDX_AVGPOOL);
     OP_LOGE_IF(shapeIn == nullptr, ge::GRAPH_FAILED, opName, "fmap is null.");
-    OP_LOGE_IF(shapeIn->GetDimNum() != SUPPORTED_DIM_NUM, GRAPH_FAILED, opName,
-        "Not support input xShape dimnum %lu.", shapeIn->GetDimNum());
+    if (shapeIn->GetDimNum() != SUPPORTED_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM(opName, "x", std::to_string(shapeIn->GetDimNum()), "4");
+        return GRAPH_FAILED;
+    }
 
     // Set x shape into structure
     inputs.inN = shapeIn->GetDim(inputs.xnPosition);
@@ -91,8 +92,10 @@ static graphStatus GetAvgPoolXShape(const gert::CompileTimeTensorDesc* tensorDes
     inputs.inH = shapeIn->GetDim(inputs.xhPosition);
     inputs.inW = shapeIn->GetDim(inputs.xwPosition);
 
-    OP_LOGE_IF(inputs.inC < 1, ge::GRAPH_FAILED, opName,
-        "x channel should be greater than or equal to 1. actual is: %ld", inputs.inC);
+    if (inputs.inC < 1) {
+        OP_LOGE_FOR_INVALID_VALUE(opName, "x_channel", std::to_string(inputs.inC), ">= 1");
+        return GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -125,7 +128,7 @@ static graphStatus SetAvgPoolOutput(InferShapeContext* context, AvgPoolInputs& i
         shapeOut->SetDim(inputs.xhPosition, inputs.outH);
         shapeOut->SetDim(inputs.xwPosition, inputs.outW);
     } else {
-        OP_LOGE(opName.c_str(), "%s", "output y format is not correct! format should be NCHW or NHWC.");
+        OP_LOGE_FOR_INVALID_FORMAT(opName, "y", format2str.at(formatOut), "NCHW or NHWC");
         return GRAPH_FAILED;
     }
     return GRAPH_SUCCESS;
@@ -157,9 +160,7 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     OP_LOGE_IF(ksizeArray == nullptr, GRAPH_FAILED, opName, "ksize is null");
 
     if (ksizePtr->GetSize() != DIM_SIZE4) {
-        std::string errMsg =
-            OtherErrMsg(GetAttrValueErrMsg("ksizePtr", std::to_string(ksizePtr->GetSize()), ConcatString(DIM_SIZE4)));
-        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName, "ksize", std::to_string(ksizePtr->GetSize()), "4");
         return GRAPH_FAILED;
     }
 
@@ -170,9 +171,7 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     OP_LOGE_IF(stridesArray == nullptr, GRAPH_FAILED, opName, "Stride is null.");
 
     if (stridesPtr->GetSize() != DIM_SIZE4) {
-        std::string errMsg =
-            GetAttrValueErrMsg("stridesPtr", std::to_string(stridesPtr->GetSize()), ConcatString(DIM_SIZE4));
-        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
+        OP_LOGE_FOR_INVALID_LISTSIZE(opName, "strides", std::to_string(stridesPtr->GetSize()), "4");
         return GRAPH_FAILED;
     }
 
@@ -181,9 +180,8 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     OP_LOGE_IF(paddingPtr == nullptr, GRAPH_FAILED, opName, "Get pads failed.");
     std::string padStr = paddingPtr == nullptr ? "NULL" : paddingPtr;
     if (padStr != "SAME" && padStr != "VALID") {
-        std::string expectedFormatList = ConcatString("SAME,VALID");
-        std::string errMsg = GetInputFormatNotSupportErrMsg(opName, expectedFormatList, padStr);
-        OP_LOGE(opName.c_str(), "%s", errMsg.c_str());
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "padding_mode", padStr,
+            "padding_mode must be SAME or VALID");
         return GRAPH_FAILED;
     }
 
@@ -197,12 +195,16 @@ static graphStatus InferShapeForAvgPool(InferShapeContext* context)
     }
 
     if (inputs.strideH <= 0 || inputs.strideW <= 0) {
-        OP_LOGE(opName.c_str(), "%s", "stride is valid, which should be more than 0.");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName, "strideH, strideW",
+            std::to_string(inputs.strideH) + ", " + std::to_string(inputs.strideW),
+            "stride values must be > 0");
         return GRAPH_FAILED;
     }
 
     if (inputs.windowH <= 0 || inputs.windowW <= 0) {
-        OP_LOGE(opName.c_str(), "%s", "ksize is valid, which should be more than 0.");
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(opName, "windowH, windowW",
+            std::to_string(inputs.windowH) + ", " + std::to_string(inputs.windowW),
+            "ksize values must be > 0");
         return GRAPH_FAILED;
     }
 
