@@ -69,7 +69,7 @@ extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
-    const aclTensor* y, const aclTensor* yScale, bool transposeX1, bool transposeX2, const char* activationType, int64_t axis,
+    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, const char* activationType, int64_t axis,
     const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     QBMMActivationQuant::QuantMatmulActivationQuantParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, activationType, axis, roundMode, scaleAlg, dstTypeMax};
