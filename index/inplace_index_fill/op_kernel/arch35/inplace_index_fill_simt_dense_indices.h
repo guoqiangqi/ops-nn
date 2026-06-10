@@ -156,7 +156,6 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
 
     // 执行 Sort+Unique：返回去重后的唯一元素个数
     uint32_t uniqueNum = SortAndUnique(sortedOut, uniqueIndicesOut, indicesLocal, length);
-
     COM_T n = static_cast<COM_T>(tilingData_->n);
     // sortedOut 的实际数据起始地址需要跳过前哨兵区
     __local_mem__ INDEX_TYPE* actualSortOut =
