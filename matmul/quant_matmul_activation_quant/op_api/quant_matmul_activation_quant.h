@@ -18,9 +18,9 @@ namespace l0op {
 constexpr size_t QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM = 2;  // output y and yScale
 
 const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulActivationQuant(
-    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
+    const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias, aclTensor* y, aclTensor* yScale,
     bool transposeX1, bool transposeX2, const char* activationType, int64_t axis,const char* roundMode,
-    int64_t scaleAlg, double dstTypeMax, aclTensor* y, aclTensor* yScale, aclOpExecutor* executor);
+    int64_t scaleAlg, double dstTypeMax, aclOpExecutor* executor);
 }
 
 #endif // OP_HOST_OP_API_QUANT_MATMUL_ACTIVATION_QUANT_H
