@@ -29,6 +29,9 @@
 #include "matmul/common/op_host/op_api/batch_matmul_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
+#include "matmul/common/op_host/op_api/batch_matmul.h"
+#include "common/stub/op_api/level0/add.h"
+#include "common/stub/op_api/level0/mul.h"
 
 using namespace op;
 using namespace Ops::NN;
@@ -357,6 +360,34 @@ static const aclTensor* BuildFusedMatMulGraph(
         CHECK_RET(contiguousX3 != nullptr, nullptr);
         contiguousX3 = l0op::ReFormat(contiguousX3, op::Format::FORMAT_ND);
         CHECK_RET(contiguousX3 != nullptr, nullptr);
+    }
+    // 小 N / K=1 场景：拆分为 BatchMatMul + Add/Mul（仅 DAV_3510）
+    static constexpr int64_t SMALL_N_THRESHOLD = 16;
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    bool isSmallNOrK1 = (mmOpInfo.shapeInfo.nDim < SMALL_N_THRESHOLD) ||
+                        (mmOpInfo.shapeInfo.kDim == 1);
+    if (npuArch == NpuArch::DAV_3510 &&
+        IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
+        isSmallNOrK1) {
+        OP_LOGI("FusedMatMul N=%ld K=%ld on DAV_3510, split to BatchMatMul + %s",
+                mmOpInfo.shapeInfo.nDim, mmOpInfo.shapeInfo.kDim, fusedOpType);
+        auto splitMmOut = l0op::BatchMatMulV3Nd(
+            selfCastOut, mat2CastOut, contiguousBias, nullptr,
+            mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
+            false, mmOpInfo.enableHf32, executor);
+        CHECK_RET(splitMmOut != nullptr, nullptr);
+        const aclTensor* fusionOut = nullptr;
+        if (std::strcmp(fusedOpType, "add") == 0) {
+            fusionOut = l0op::Add(splitMmOut, contiguousX3, executor);
+        } else {
+            fusionOut = l0op::Mul(splitMmOut, contiguousX3, executor);
+        }
+        CHECK_RET(fusionOut != nullptr, nullptr);
+        auto castOut = l0op::Cast(fusionOut, mmOpInfo.ori_info.output_dtype, executor);
+        CHECK_RET(castOut != nullptr, nullptr);
+        auto matReshape = l0op::Reshape(castOut, y->GetViewShape(), executor);
+        CHECK_RET(matReshape != nullptr, nullptr);
+        return matReshape;
     }
     const aclTensor* mmOut = nullptr;
     if (std::strcmp(fusedOpType, "16cast32") == 0) {
