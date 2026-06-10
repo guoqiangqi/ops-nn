@@ -1907,7 +1907,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fall
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     // Should fallback to other template, NOT 500001
-    uint64_t except_tilingkey = 611110;
+    uint64_t except_tilingkey = 600101;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
@@ -1928,7 +1928,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fall
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     // Should fallback to other template, NOT 500001
-    uint64_t except_tilingkey = 611110;
+    uint64_t except_tilingkey = 600101;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
@@ -1949,7 +1949,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fall
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     // Should fallback to other template, NOT 500001
-    uint64_t except_tilingkey = 611110;
+    uint64_t except_tilingkey = 600101;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
@@ -1970,7 +1970,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fall
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     // kernel volume = 6*6*6 = 216 > 128, should fallback to BigKernel
-    uint64_t except_tilingkey = 611110;
+    uint64_t except_tilingkey = 400001;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
@@ -1992,7 +1992,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fall
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     // outSpatial = 27 < 32, should fallback
-    uint64_t except_tilingkey = 611110;
+    uint64_t except_tilingkey = 600101;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
@@ -2014,7 +2014,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fall
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     // fp16: maxDelta = 40201 > 32767, should fallback
-    uint64_t except_tilingkey = 611110;
+    uint64_t except_tilingkey = 400001;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
