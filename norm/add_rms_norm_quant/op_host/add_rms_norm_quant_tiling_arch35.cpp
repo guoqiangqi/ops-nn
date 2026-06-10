@@ -478,6 +478,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetInputParams()
 
     const bool* divModePtr = attrs->GetBool(DIV_MODE_ATTR_INDEX);
     tilingParams.divMode = (divModePtr == nullptr) ? true : *divModePtr;
+
+    const gert::StorageShape* resOutShape = context_->GetOutputShape(RES_OUT_INDEX);
+    tilingParams.hasResOut = (resOutShape != nullptr);
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -555,6 +559,9 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
     if (tilingParams.hasY2) {
         totalSize += 1 * baseNB8Align * sizeof(int8_t); // y2
     }
+    if (tilingParams.hasResOut) {
+        totalSize += 1 * baseNDtypeAlign * tilingParams.xDtypeSize;
+    }
     if (TILING_TYPE_NORMAL == tilingType) {
         totalSize += 1 * baseMB32Align * sizeof(float); // rstd
     } else {
@@ -591,6 +598,9 @@ int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& 
                          DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                    // y
                          sizeof(float) +                                                       // rstd
                          firstVcaddLength * sizeof(float);                                     // binaryAddTmp
+    if (tilingParams.hasResOut) {
+        mutilBaseM += DOUBLE_BUFFER * baseNDtypeAlign * tilingParams.xDtypeSize;
+    }
 
     int64_t fullLoadBaseM = LastUbSize / mutilBaseM;
     return fullLoadBaseM;
@@ -763,6 +773,9 @@ uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
                                    (tilingParams.hasScales2 << SCALES2_BIN_OFFSET) | tilingParams.hasZeroPoints2);
     if (tilingParams.hasBeta) {
         tilingKey += TILING_OFFSET_HAS_BETA;
+    }
+    if (tilingParams.hasResOut) {
+        tilingKey += TILING_OFFSET_HAS_RES_OUT;
     }
     OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
