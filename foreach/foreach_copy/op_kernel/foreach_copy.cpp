@@ -27,7 +27,7 @@ using namespace ForeachCast;
     do{
         ForeachCopyND<T> op; \
         op.Init(x, y, userWS, &tilingData); \
-        op.Process() \
+        op.Process(); \
     } while (0)
     
 
