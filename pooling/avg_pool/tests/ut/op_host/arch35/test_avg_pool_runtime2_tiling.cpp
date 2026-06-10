@@ -189,6 +189,78 @@ static AvgPoolTilingRuntime2TestParam general_cases_params[] = {
         {1, 1, 1, 1}, {1, 1, 1, 1}, "VALID", "NCHW",
         1, 10000, "1 ", false
     },
+    {   "AvgPool_tiling_dynamic_invalidDim", "AvgPool",
+        R"({"_pattern": "Convolution", "push_status": 0,)"\
+        R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
+        R"("block_dim": {"10000": 1}, "strides_h": 64, "strides_w" : 64, "k_size_h": 2, "k_size_w": 2,)"\
+        R"("filter" : 1, "_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, 1, 1}, "SAME", "NCHW",
+        0, 0, "", false
+    },
+    {   "AvgPool_tiling_dynamic_invalidDtype", "AvgPool",
+        R"({"_pattern": "Convolution", "push_status": 0,)"\
+        R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
+        R"("block_dim": {"10000": 1}, "strides_h": 64, "strides_w" : 64, "k_size_h": 2, "k_size_w": 2,)"\
+        R"("filter" : 1, "_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, 1, 1}, "SAME", "NCHW",
+        0, 0, "", false
+    },
+    {   "AvgPool_tiling_dynamic_invalidKsizeDim", "AvgPool",
+        R"({"_pattern": "Convolution", "push_status": 0,)"\
+        R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
+        R"("block_dim": {"10000": 1}, "strides_h": 64, "strides_w" : 64, "k_size_h": 2, "k_size_w": 2,)"\
+        R"("filter" : 1, "_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 2, 2}, {1, 1, 1, 1}, "SAME", "NCHW",
+        0, 0, "", false
+    },
+    {   "AvgPool_tiling_dynamic_invalidStrideDim", "AvgPool",
+        R"({"_pattern": "Convolution", "push_status": 0,)"\
+        R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
+        R"("block_dim": {"10000": 1}, "strides_h": 64, "strides_w" : 64, "k_size_h": 2, "k_size_w": 2,)"\
+        R"("filter" : 1, "_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1}, "SAME", "NCHW",
+        0, 0, "", false
+    },
+    {   "AvgPool_tiling_dynamic_invalidKsizeValue", "AvgPool",
+        R"({"_pattern": "Convolution", "push_status": 0,)"\
+        R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
+        R"("block_dim": {"10000": 1}, "strides_h": 64, "strides_w" : 64, "k_size_h": 2, "k_size_w": 2,)"\
+        R"("filter" : 1, "_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 1, 0, 1}, {1, 1, 1, 1}, "SAME", "NCHW",
+        0, 0, "", false
+    },
+    {   "AvgPool_tiling_dynamic_invalidPadmode", "AvgPool",
+        R"({"_pattern": "Convolution", "push_status": 0,)"\
+        R"("tiling_type": "default_tiling", "default_range": {"10000": [1, 2147483647, 16, 16, 16, 16]},)"\
+        R"("block_dim": {"10000": 1}, "strides_h": 64, "strides_w" : 64, "k_size_h": 2, "k_size_w": 2,)"\
+        R"("filter" : 1, "_vars": {"10000": ["batch_n"]}})",
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 32, 16, 16}, Format::FORMAT_NCHW,
+        {1, 1, 2, 2}, {1, 1, 1, 1}, "CALCULATED", "NCHW",
+        0, 0, "", false
+    },
 };
 
 INSTANTIATE_TEST_CASE_P(AvgPool, AvgPoolTilingRunTime2, testing::ValuesIn(general_cases_params));
