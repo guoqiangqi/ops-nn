@@ -112,8 +112,8 @@ static __aicore__ inline void UpdateWkComputeStatus(Intf *self)
         return;
     }
 
-    uint32_t kwDilation = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
-    uint32_t woExpand = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1;
+uint32_t kwDilation = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
+    uint32_t woExpand = self->ctx.tiling_->woExpand;
     int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) %
         self->ctx.tiling_->wi; // M循环的起始Wi位置
     bool isKNeedCompute = false;

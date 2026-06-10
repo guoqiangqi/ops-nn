@@ -45,6 +45,7 @@ struct TConv3DInputV2Tiling {
     uint32_t dout = 1;
     uint32_t ho = 1;
     uint32_t wo = 1;
+    uint32_t woExpand = 1;
     uint32_t di = 1;
     uint32_t hi = 1;
     uint32_t wi = 1;

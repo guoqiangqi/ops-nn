@@ -1028,6 +1028,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
     dxt.strideH = runInfo_.stride_h;
     dxt.strideW = runInfo_.stride_w;
     dxt.strideHW = runInfo_.stride_h * runInfo_.stride_w;
+    dxt.woExpand = (runInfo_.dedy_w - 1) * runInfo_.stride_w + 1;
     dxt.strideD = runInfo_.stride_d;
     dxt.padFront = runInfo_.pad_h;
     dxt.padBack = runInfo_.pad_t;
