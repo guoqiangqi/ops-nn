@@ -32,7 +32,7 @@ const int64_t kSubgraphInputX = 0l;
 const int64_t kSubgraphInputGamma = 1l;
 const int64_t kSubgraphInputBeta = 2l;
 const int64_t kSubgraphInputShape = 3l;
-const float32_t Epsilon = 0.00001f;
+const float32_t EPSILON = 0.00001f;
 
 bool GetCapturedNode(const std::unique_ptr<MatchResult>& match_result, int64_t index, GNode& node)
 {
@@ -80,7 +80,7 @@ PatternUniqPtr MakePattern()
     auto [x, gamma, beta, shape] = graph_builder.CreateInputs<4>();
     auto gamma_brc = es::BroadcastTo(gamma, shape);
     auto beta_brc = es::BroadcastTo(beta, shape);
-    auto layer_norm = es::LayerNorm(x, gamma_brc, beta_brc, 0, 0, Epsilon);
+    auto layer_norm = es::LayerNorm(x, gamma_brc, beta_brc, 0, 0, EPSILON);
 
     std::vector<es::EsTensorHolder> outputs = {layer_norm.y, layer_norm.mean, layer_norm.variance};
     auto graph = graph_builder.BuildAndReset(outputs);
@@ -264,8 +264,8 @@ std::unique_ptr<Graph> LayerNormRemoveBroadcastFusionPass::Replacement(const std
         return nullptr;
     }
 
-    float32_t epsilon = Epsilon;
-    (void)ln_node.GetAttr("epsilon", epsilon);
+    float32_t epsilon = EPSILON;
+    OP_LOGW_IF(ln_node.GetAttr("epsilon", epsilon) != SUCCESS, kPassName.c_str(), "Get epsilon attr failed.");
 
     auto graph_builder = es::EsGraphBuilder("replacement");
     auto replacement_inputs = CreateReplacementInputs(graph_builder, subgraph_inputs);
@@ -275,8 +275,8 @@ std::unique_ptr<Graph> LayerNormRemoveBroadcastFusionPass::Replacement(const std
     auto layer_norm = es::LayerNorm(
         replacement_inputs[kSubgraphInputX], replacement_inputs[kSubgraphInputGamma],
         replacement_inputs[kSubgraphInputBeta], norm_axis, norm_axis, epsilon);
-    OP_LOGW_IF(
-        layer_norm.y.AddControlEdge({replacement_inputs[kSubgraphInputShape]}) != SUCCESS, kPassName.c_str(),
+    OP_LOGE_IF(
+        layer_norm.y.AddControlEdge({replacement_inputs[kSubgraphInputShape]}) != SUCCESS, nullptr, kPassName.c_str(),
         "Add control edge from broadcast shape to replacement LayerNorm failed.");
 
     std::vector<es::EsTensorHolder> outputs = {layer_norm.y, layer_norm.mean, layer_norm.variance};
