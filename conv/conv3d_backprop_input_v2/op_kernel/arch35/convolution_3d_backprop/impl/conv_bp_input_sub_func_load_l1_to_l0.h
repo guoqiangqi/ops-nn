@@ -134,11 +134,11 @@ static __aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
                 self->ctx.dstB2Stride_ = 0;
             }
         } else {
-self->ctx.load2dv2_.srcStride = -blockBaseN;
-        self->ctx.dstB2Stride_ = 0;
-    }
-    self->ctx.load2dv2_.mStep = blockBaseN;
-    self->ctx.load2dv2_.dstStride = blockBaseN;
+            self->ctx.load2dv2_.srcStride = -blockBaseN;
+            self->ctx.dstB2Stride_ = 0;
+        }
+        self->ctx.load2dv2_.mStep = blockBaseN;
+        self->ctx.load2dv2_.dstStride = blockBaseN;
     }
 }
 
