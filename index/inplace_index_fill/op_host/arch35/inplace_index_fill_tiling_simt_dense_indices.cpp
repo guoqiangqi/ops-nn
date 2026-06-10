@@ -145,8 +145,13 @@ ge::graphStatus InplaceIndexFillTilingSimtDenseIndices::GetWorkspaceSize()
 
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
-    // workspace = N 字节（mask 位图）+ 系统 workspace
-    currentWorkspace[0] = (inputData.dimSize * sizeof(int8_t)) + sysWorkspaceSize;
+    // workspace = mask 位图 + 系统 workspace
+    // mask 区按 32 字节对齐申请：kernel 侧 InitMaskZero 用 InitOutput<int8_t> 清零，
+    // 底层 DataCopy 要求 32 字节对齐，会清到 ceil(N/32)*32 字节，故申请须同步对齐，避免越界写系统区。
+    constexpr int64_t MASK_ALIGN_SIZE = 32;
+    int64_t maskBytes = (inputData.dimSize * static_cast<int64_t>(sizeof(int8_t)) + MASK_ALIGN_SIZE - 1)
+        / MASK_ALIGN_SIZE * MASK_ALIGN_SIZE;
+    currentWorkspace[0] = maskBytes + sysWorkspaceSize;
 
     // 设置核间同步模式（BuildIndicesMask 的 SyncAll 依赖）
     context_->SetScheduleMode(1);
