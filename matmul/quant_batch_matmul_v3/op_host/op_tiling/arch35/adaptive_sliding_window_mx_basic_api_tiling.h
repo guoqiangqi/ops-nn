@@ -31,6 +31,13 @@ public:
 private:
     void Reset();
     void CalculateNBufferNum4MX();
+    void SetMXStepK(uint32_t stepK);
+    void AdjustScaleKL1(uint32_t stepK);
+    bool CanUseFourBuffer(uint32_t stepK) const;
+    uint64_t CalcFourBufferL1Size(uint32_t stepK, uint32_t scaleKL1) const;
+    uint64_t GetSingleCoreMaxRound(uint64_t baseM, uint64_t baseN) const;
+    double GetBalanceRate(uint64_t baseM, uint64_t baseN) const;
+    void AdjustBaseBlockSize();
     void UpdateAFullLoadStatus();
 
 protected:
