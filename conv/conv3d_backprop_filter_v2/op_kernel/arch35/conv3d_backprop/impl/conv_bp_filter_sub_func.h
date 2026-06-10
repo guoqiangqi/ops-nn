@@ -101,7 +101,6 @@ __aicore__ inline void InitParamsPart2(Intf *self)
     self->ctx.kIter_ = 0;
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    self->ctx.isSplitWo_ = false;
     self->ctx.bL1cin1CopyLen = 0;
     self->ctx.singleShapeDk_ = 0;
     self->ctx.curSingleCoreDk_ = 0;
