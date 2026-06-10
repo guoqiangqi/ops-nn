@@ -159,16 +159,13 @@ aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(const aclTensor *self, int64_t 
   auto uniqueExecutor = CREATE_EXECUTOR();
   CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-  if (index->Size() == 0) {
+  // 合并 Empty 和 index Size==0 场景。
+  // 1. 显式初始化 *workspaceSize = 0 避免随机值引发 OOM。
+  // 2. 统一执行 ViewCopy 保证 out 总是被正确刷新。
+  if (self->IsEmpty() || index->Size() == 0) {
+    *workspaceSize = 0;
     auto viewCopyResult = l0op::ViewCopy(self, out, uniqueExecutor.get());
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    uniqueExecutor.ReleaseTo(executor);
-    return ACLNN_SUCCESS;
-  }
-
-  // 算子的空tensor在kernel中支持，对标竞品根据算子实际情况补充
-  if (self->IsEmpty()) {
-    *workspaceSize = 0;
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
   }

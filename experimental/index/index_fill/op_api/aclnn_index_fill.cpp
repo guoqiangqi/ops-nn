@@ -86,7 +86,7 @@ static bool CheckShape(
         return false;
     }
 
-    if ((dim < 0 && (dim * (-1)) > selfDim && selfDim > 0) || (dim < 0 && (dim * (-1)) > 1 && selfDim == 0)) {
+    if ((dim < 0 && selfDim > 0 && dim < -selfDim) || (dim < 0 && selfDim == 0 && dim < -1)) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].", dim,
             selfDim);
@@ -181,13 +181,10 @@ aclnnStatus ExecIndexFillGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    if(self->IsEmpty()){
+    // 合并 Empty 和 Size==0 场景。即使 self 或 index 为空，也必须执行 ViewCopy，
+    // 以保证非 inplace 场景下 out Tensor 被正确写入元数据，防止未初始化。
+    if (self->IsEmpty() || index->IsEmpty() || index->Size() == 0) {
         *workspaceSize = 0;
-        uniqueExecutor.ReleaseTo(executor);
-        return ACLNN_SUCCESS;
-    }
-
-    if (index->Size() == 0) {
         auto viewCopyResult = l0op::ViewCopy(self, out, uniqueExecutor.get());
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         uniqueExecutor.ReleaseTo(executor);
