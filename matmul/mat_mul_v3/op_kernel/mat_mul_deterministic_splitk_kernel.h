@@ -49,6 +49,9 @@ __aicore__ inline uint64_t GetNzSequentialTileSize(uint64_t tileM, uint64_t tile
 __aicore__ inline uint64_t GetNzSequentialIterOffset(uint64_t iterIdx, uint64_t actualM, uint64_t actualN,
                                                      uint64_t baseM, uint64_t baseN, bool mOuter)
 {
+    if (baseM == 0 || baseN == 0) {
+        return 0;
+    }
     uint64_t mTileCnt = MMV3DivCeil(actualM, baseM);
     uint64_t nTileCnt = MMV3DivCeil(actualN, baseN);
     uint64_t mTileIdx = mOuter ? iterIdx / nTileCnt : iterIdx % mTileCnt;
@@ -85,6 +88,9 @@ __aicore__ inline uint64_t GetNzSequentialBlockOffset(uint64_t processIdx, uint6
                                                       uint64_t actualM, uint64_t actualN,
                                                       uint64_t baseM, uint64_t baseN, bool mOuter)
 {
+    if (baseM == 0 || baseN < ALIGNED_H) {
+        return 0;
+    }
     uint64_t nTileBlock = baseN / ALIGNED_H;
     uint64_t nTileIdx = processIdx / nTileBlock;
     uint64_t localNBlock = processIdx % nTileBlock;
@@ -203,6 +209,40 @@ __aicore__ inline void SplitKVectorProcess(LocalTensor<float> ubSrc1, LocalTenso
 }
 
 template <class T>
+__aicore__ inline void SplitKVectorNZCopyOut(
+    GlobalTensor<T> gmDst,
+    uint64_t copySize,
+    uint64_t currSplitN,
+    uint64_t oriN,
+    LocalTensor<float> ubSrc1,
+    LocalTensor<T> ubDst)
+{
+    PipeBarrier<PIPE_V>();
+    if constexpr (sizeof(T) == sizeof(half)) {
+        Cast(ubDst, ubSrc1, RoundMode::CAST_RINT, copySize);
+    }
+    TPipeSetWaitFlag<HardEvent::V_MTE3>();
+    if constexpr (sizeof(T) == sizeof(half)) {
+        CopyUbufToGmAlign<T>(
+            gmDst, ubDst, copySize / ALIGNED_H,
+            currSplitN * sizeof(T),
+            0,
+            (oriN - currSplitN) * sizeof(T));
+    } else if constexpr (sizeof(T) == sizeof(float)) {
+        uint32_t srcGap = 0;
+        if (currSplitN <= 8) {
+            srcGap = 1;
+        }
+        CopyUbufToGmAlign<T>(
+            gmDst, ubSrc1, copySize / ALIGNED_H,
+            currSplitN * sizeof(T),
+            srcGap,
+            (oriN - currSplitN) * sizeof(T));
+    }
+    TPipeSetWaitFlag<HardEvent::MTE3_MTE2>();
+}
+
+template <class T>
 __aicore__ inline void SplitKVectorNZProcess(
     GlobalTensor<float> gmSrc,
     GlobalTensor<T> gmDst,
@@ -226,6 +266,7 @@ __aicore__ inline void SplitKVectorNZProcess(
             copySize = copyElemNum - MAX_NUM * (repeatNums - 1);
         }
         DataCopy(ubSrc1, gmSrc[offsetcopysize], copySize);
+        TPipeSetWaitFlag<HardEvent::MTE2_V>();
         for (uint64_t j = 1; j < singleCoreNum; ++j) {
             tmpOffset += (singleSize << 1);
             DataCopy(ubSrc2, gmSrc[tmpOffset + offsetcopysize], copySize);
@@ -233,34 +274,9 @@ __aicore__ inline void SplitKVectorNZProcess(
             Add(ubSrc1, ubSrc1, ubSrc2, copySize);
             TPipeSetWaitFlag<HardEvent::V_MTE2>();
         }
-        PipeBarrier<PIPE_V>();
-        if constexpr (sizeof(T) == sizeof(half)) {
-            Cast(ubDst, ubSrc1, RoundMode::CAST_RINT, copySize);
-        }
-        TPipeSetWaitFlag<HardEvent::V_MTE3>();
-        if constexpr (sizeof(T) == sizeof(half)) {
-            // copy out
-            CopyUbufToGmAlign<T>(
-                gmDst[repeat * MAX_NUM / 16 * oriN], ubDst, copySize / 16,  // burst
-                currSplitN * sizeof(T), // burstLen   16
-                0,                              // srcGap, block
-                (oriN - currSplitN) * sizeof(T) // dstGap, element, bytes
-            );
-        } else if constexpr (sizeof(T) == sizeof(float)) {
-            uint32_t srcGap = 0;
-            if (currSplitN <= 8) {
-                srcGap = 1;
-            }
-            // copy out
-            CopyUbufToGmAlign<T>(
-                gmDst[repeat * MAX_NUM / 16 * oriN], ubSrc1, copySize / 16, // burst
-                currSplitN * sizeof(T), // burstLen
-                srcGap,                         // srcGap, block
-                (oriN - currSplitN) * sizeof(T) // dstGap, element, bytes
-            );
-        }
+        SplitKVectorNZCopyOut(gmDst[repeat * MAX_NUM / ALIGNED_H * oriN],
+            copySize, currSplitN, oriN, ubSrc1, ubDst);
         offsetcopysize += copySize;
-        TPipeSetWaitFlag<HardEvent::MTE3_MTE2>();
     }
 }
 
@@ -291,6 +307,7 @@ __aicore__ inline void SplitKVectorNZProcessCompact(
         DataCopy(ubSrc1[dstOffset], gmSrc[srcOffset], tileCopySize);
         dstOffset += tileCopySize;
     }
+    TPipeSetWaitFlag<HardEvent::MTE2_V>();
     for (uint64_t j = 1; j < singleCoreNum; ++j) {
         uint64_t splitOffset = j * (singleSize << 1);
         dstOffset = 0;
@@ -306,29 +323,7 @@ __aicore__ inline void SplitKVectorNZProcessCompact(
         Add(ubSrc1, ubSrc1, ubSrc2, copySize);
         TPipeSetWaitFlag<HardEvent::V_MTE2>();
     }
-    PipeBarrier<PIPE_V>();
-    if constexpr (sizeof(T) == sizeof(half)) {
-        Cast(ubDst, ubSrc1, RoundMode::CAST_RINT, copySize);
-    }
-    TPipeSetWaitFlag<HardEvent::V_MTE3>();
-    if constexpr (sizeof(T) == sizeof(half)) {
-        CopyUbufToGmAlign<T>(
-            gmDst, ubDst, copySize / ALIGNED_H,
-            currSplitN * sizeof(T),
-            0,
-            (oriN - currSplitN) * sizeof(T));
-    } else if constexpr (sizeof(T) == sizeof(float)) {
-        uint32_t srcGap = 0;
-        if (currSplitN <= 8) {
-            srcGap = 1;
-        }
-        CopyUbufToGmAlign<T>(
-            gmDst, ubSrc1, copySize / ALIGNED_H,
-            currSplitN * sizeof(T),
-            srcGap,
-            (oriN - currSplitN) * sizeof(T));
-    }
-    TPipeSetWaitFlag<HardEvent::MTE3_MTE2>();
+    SplitKVectorNZCopyOut(gmDst, copySize, currSplitN, oriN, ubSrc1, ubDst);
 }
 
 template <class C_TYPE>
@@ -533,6 +528,7 @@ __aicore__ inline void ReduceKNzInUb(GM_ADDR cGM, GM_ADDR mmGM, uint64_t coreSiz
         uint64_t alignedN = (actualN + 15) / 16 * 16; // 160
         uint64_t rowBlockNum = alignedN / 16; // nz base block, 16 x 16, 4  7
         uint64_t colBlockNum = alignedN / 16; // nz base block, 16 x 16, 4  10
+        // The non-L2cache MK path with M <= 256 uses the legacy mmmk_33 workspace layout.
         bool useMmmk33WorkspaceLayout = (!orderFlag && tiling.M <= NUM_256);
         uint64_t currSplitN = 16;
         uint64_t currOutCOffset = 0;
@@ -792,16 +788,16 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
                 mmnk.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                 mmnk.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                 isBias && kIndex == 0 ? mmnk.SetBias(biasGlobal[outIndex * tiling.singleCoreN]) : mmnk.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                uint64_t iterIdx = 0;
-                while (mmnk.Iterate()) {
-                    uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
-                                                                     tiling.baseM, tiling.baseN, orderFlag);
-                    if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                    uint64_t iterIdx = 0;
+                    while (mmnk.Iterate()) {
+                        uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
+                                                                         tiling.baseM, tiling.baseN, orderFlag);
                         mmnk.GetTensorC(cGlobal[seqOffsetC], kIndex != index, true);
-                    } else {
-                        mmnk.GetTensorC(cGlobal[offsetC], kIndex != index);
+                        ++iterIdx;
                     }
-                    ++iterIdx;
+                } else {
+                    mmnk.IterateAll(cGlobal[offsetC], kIndex != index);
                 }
             } else {
                 if (is33MK) {
@@ -815,16 +811,16 @@ __aicore__ inline void MatMulMultiCoreSplitKDivide(GM_ADDR aGM, GM_ADDR bGM, GM_
                     mmmk.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                     mmmk.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                     isBias && kIndex == 0 ? mmmk.SetBias(biasGlobal[0]) : mmmk.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                    uint64_t iterIdx = 0;
-                    while (mmmk.Iterate()) {
-                        uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
-                                                                         tiling.baseM, tiling.baseN, orderFlag);
-                        if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                    if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                        uint64_t iterIdx = 0;
+                        while (mmmk.Iterate()) {
+                            uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
+                                                                             tiling.baseM, tiling.baseN, orderFlag);
                             mmmk.GetTensorC(cGlobal[seqOffsetC], kIndex != index, true);
-                        } else {
-                            mmmk.GetTensorC(cGlobal[offsetC], kIndex != index);
+                            ++iterIdx;
                         }
-                        ++iterIdx;
+                    } else {
+                        mmmk.IterateAll(cGlobal[offsetC], kIndex != index);
                     }
                 }
             }
@@ -1052,6 +1048,7 @@ __aicore__ inline void ReduceKInUbNzL2cache(GM_ADDR cGM, GM_ADDR mmGM, uint64_t 
                 uint64_t copySize = actualM * 16;
 
                 WaitFlag<HardEvent::MTE3_MTE2>(pingpongEventId);
+                // L2cache split does not select the mmmk_33 path, so the workspace is always compact NZ layout.
                 SplitKVectorNZProcessCompact(gmSrc, gmDst[currOutCOffset + nOffset], processIdx, actualM, actualN,
                     currSplitN, singleCoreNum, singleSize, oriN, tiling.baseM, tiling.baseN, orderNMFlag,
                     ubSrc1, ubSrc2, ubDst);
@@ -1426,32 +1423,32 @@ __aicore__ inline void MatMulMultiCoreSplitKDivideL2cache(GM_ADDR aGM, GM_ADDR b
                     mmNM.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                     mmNM.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                     isBias && kIndex == 0 ? mmNM.SetBias(biasGlobal[outIndex * tiling.singleCoreN]) : mmNM.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                    uint64_t iterIdx = 0;
-                    while (mmNM.Iterate()) {
-                        uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
-                                                                         tiling.baseM, tiling.baseN, orderNMFlag);
-                        if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                    if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                        uint64_t iterIdx = 0;
+                        while (mmNM.Iterate()) {
+                            uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
+                                                                             tiling.baseM, tiling.baseN, orderNMFlag);
                             mmNM.GetTensorC(cGlobal[seqOffsetC], kIndex != index, true);
-                        } else {
-                            mmNM.GetTensorC(cGlobal[offsetC], kIndex != index);
+                            ++iterIdx;
                         }
-                        ++iterIdx;
+                    } else {
+                        mmNM.IterateAll(cGlobal[offsetC], kIndex != index);
                     }
                 } else {
                     mmMN.SetSingleShape(mCoreUse, nCoreUse, kCoreUse);
                     mmMN.SetTensorA(aGlobal[offsetA], A_TYPE::isTrans);
                     mmMN.SetTensorB(bGlobal[offsetB], B_TYPE::isTrans);
                     isBias && kIndex == 0 ? mmMN.SetBias(biasGlobal[inIndex * tiling.singleCoreN]) : mmMN.ClearBias(); // set bias at the first k loop and clear bias tag in the following loop
-                    uint64_t iterIdx = 0;
-                    while (mmMN.Iterate()) {
-                        uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
-                                                                         tiling.baseM, tiling.baseN, orderNMFlag);
-                        if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                    if constexpr (C_TYPE::format == CubeFormat::NZ) {
+                        uint64_t iterIdx = 0;
+                        while (mmMN.Iterate()) {
+                            uint64_t seqOffsetC = GetNzSequentialIterOffset(iterIdx, mCoreUse, nCoreUse,
+                                                                             tiling.baseM, tiling.baseN, orderNMFlag);
                             mmMN.GetTensorC(cGlobal[seqOffsetC], kIndex != index, true);
-                        } else {
-                            mmMN.GetTensorC(cGlobal[offsetC], kIndex != index);
+                            ++iterIdx;
                         }
-                        ++iterIdx;
+                    } else {
+                        mmMN.IterateAll(cGlobal[offsetC], kIndex != index);
                     }
                 }
             }
