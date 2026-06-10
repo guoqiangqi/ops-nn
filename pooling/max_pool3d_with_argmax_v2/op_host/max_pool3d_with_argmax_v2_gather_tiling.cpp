@@ -297,7 +297,7 @@ void MaxPool3DWithArgmaxV2GatherTiling::InitializationVars()
     baseData_.coreUsedForBestPerformance = baseData_.inputBytes == FLOAT32_SIZE ?
                                                baseData_.totalCoreNum / MAX_BANDWIDTH_COEFFICIENTS :
                                                baseData_.totalCoreNum;
-    baseData_.coreUsedForBestPerformance = NUM_64;
+    baseData_.coreUsedForBestPerformance = coreNum;
     baseData_.padFront = inputData.pad[D_DIM];
     baseData_.padTop = inputData.pad[H_DIM];
     baseData_.padLeft = inputData.pad[W_DIM];
