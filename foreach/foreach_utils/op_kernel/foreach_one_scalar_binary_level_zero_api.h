@@ -199,7 +199,7 @@ private:
             op(float32Tensor[offset], float32Tensor[offset], oneBlockData, elementsPerRepeat, MAX_REPEATS,
                {1, 1, 0, 8, 8, 0});
             PipeBarrier<PIPE_V>();
-            offset += MAX_REPEATS * elementsPerRepeat;
+            offset += elementsPerRepeat * MAX_REPEATS;
         }
 
         if (repeatBatchCntRemainder > 0) {
@@ -207,7 +207,7 @@ private:
             op(float32Tensor[offset], float32Tensor[offset], oneBlockData, elementsPerRepeat, repeatBatchCntRemainder,
                {1, 1, 0, 8, 8, 0});
             PipeBarrier<PIPE_V>();
-            offset += repeatBatchCntRemainder * elementsPerRepeat;
+            offset += elementsPerRepeat * repeatBatchCntRemainder;
         }
 
         if (totalRepeatCntRemainder > 0) {

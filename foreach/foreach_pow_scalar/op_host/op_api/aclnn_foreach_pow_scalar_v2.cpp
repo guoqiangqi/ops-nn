@@ -59,8 +59,8 @@ static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* o
 }
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-  if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+  auto curArchs = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (curArchs == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArchs)) {
     return ASCEND910BC_TENSOR_DTYPE_DTYPE_SUPPORT_LIST;
   } else {
     OP_LOGE(ACLNN_ERR_RUNTIME_ERROR, "support for %s is not implemented",
@@ -71,6 +71,7 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
 
 static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
     const auto& dtypeSupportList = GetDtypeSupportList();
+    auto selfDtyte = (*self)[0]->GetDataType();
     if (dtypeSupportList.size() == 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "support for %s is not implemented",
             op::ToString(GetCurrentPlatformInfo().GetSocVersion()).GetString());
@@ -81,14 +82,13 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
     }
 
     // checkself input dtype, and check the releation of input and out
-    auto selfDtyte = (*self)[0]->GetDataType();
     OP_CHECK_DTYPE_NOT_SUPPORT((*self)[0], dtypeSupportList, return false);
     for (uint64_t i = 0; i < self->Size(); i++) {
         OP_CHECK_DTYPE_NOT_MATCH((*self)[i], selfDtyte, return false);
 	}
 
-    for (uint64_t i = 0; i < out->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], selfDtyte, return false);
+    for (uint64_t j = 0; j < out->Size(); j++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*out)[j], selfDtyte, return false);
 	}
 
     // check the releation of self and scalar
@@ -109,8 +109,8 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
     }
 
     // self和out的shape必须一致
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*self)[i], (*out)[i], return false);
+    for (uint64_t j = 0; j < self->Size(); j++) {
+        OP_CHECK_SHAPE_NOT_EQUAL((*self)[j], (*out)[j], return false);
     }
     return true;
 }
