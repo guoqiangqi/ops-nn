@@ -735,6 +735,7 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Eucl
     } else {
         ws[0] = 0;
     }
+    OP_LOGI(context, "set ws size:%lu", ws[0]);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -960,6 +961,10 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
     // Group 模板触发判定
     if (ShouldUseGroup(ctx)) {
         ComputeGroupSplit(ctx);
+        OP_CHECK_IF(context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
+                    OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"),
+                    return ge::GRAPH_FAILED);
+        OP_LOGI(context, "set schedulemode = 1");
     }
     ComputeUbSizes(ctx);
 
