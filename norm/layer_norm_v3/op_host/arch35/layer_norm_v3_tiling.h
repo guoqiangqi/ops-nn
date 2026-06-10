@@ -174,6 +174,41 @@ REGISTER_TILING_DATA_CLASS(LayerNorm_711, LayerNormV3TilingDataRegBaseNormNotEqu
 REGISTER_TILING_DATA_CLASS(LayerNorm_720, LayerNormV3TilingDataRegBaseNormNotEqualParams)
 REGISTER_TILING_DATA_CLASS(LayerNorm_722, LayerNormV3TilingDataRegBaseNormNotEqualParams)
 
+BEGIN_TILING_DATA_DEF(LayerNormV3TilingDataWelfordMultiReduce)
+TILING_DATA_FIELD_DEF(int64_t, r1);
+TILING_DATA_FIELD_DEF(int64_t, r0);
+TILING_DATA_FIELD_DEF(int64_t, n);
+TILING_DATA_FIELD_DEF(int64_t, numBlocks);
+TILING_DATA_FIELD_DEF(int64_t, mainBlockCount);
+TILING_DATA_FIELD_DEF(int64_t, mainBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, cutR1OrR0);
+TILING_DATA_FIELD_DEF(int64_t, r2Factor);
+TILING_DATA_FIELD_DEF(int64_t, r1Factor);
+TILING_DATA_FIELD_DEF(int64_t, loopR2outer);
+TILING_DATA_FIELD_DEF(int64_t, loopR1outer);
+TILING_DATA_FIELD_DEF(int64_t, tileLength);
+TILING_DATA_FIELD_DEF(int64_t, welfordTempSize);
+TILING_DATA_FIELD_DEF(int64_t, welfordUpdateTimes);
+TILING_DATA_FIELD_DEF(int64_t, welfordUpdateTail);
+TILING_DATA_FIELD_DEF(int64_t, apiTempBufferSize);
+TILING_DATA_FIELD_DEF(int64_t, nullptrGamma);
+TILING_DATA_FIELD_DEF(int64_t, nullptrBeta);
+TILING_DATA_FIELD_DEF(float, epsilon);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormV3_800, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_810, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_811, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_820, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_822, LayerNormV3TilingDataWelfordMultiReduce)
+
+REGISTER_TILING_DATA_CLASS(LayerNorm_800, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNorm_810, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNorm_811, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNorm_820, LayerNormV3TilingDataWelfordMultiReduce)
+REGISTER_TILING_DATA_CLASS(LayerNorm_822, LayerNormV3TilingDataWelfordMultiReduce)
+
 struct ParamsLayerNomrV3 {
     uint64_t coreNum;
     uint64_t ubSizePlatForm;
@@ -225,6 +260,12 @@ enum class LayerNormV3TilingKey : int64_t
     LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_FLOAT16_FLOAT16 = 711,
     LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_BFLOAT16_FLOAT32 = 720,
     LAYER_NORM_REGBASE_NORM_NOT_EQUAL_PARAMS_BFLOAT16_BFLOAT16 = 722,
+    // Welford multi reduce
+    LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_FLOAT32_FLOAT32 = 800,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_FLOAT16_FLOAT32 = 810,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_FLOAT16_FLOAT16 = 811,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_BFLOAT16_FLOAT32 = 820,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_BFLOAT16_BFLOAT16 = 822,
 };
 
 enum class LNTemplateKey : int
@@ -233,8 +274,7 @@ enum class LNTemplateKey : int
     TRANSPOSE = 2,
     SINGEL_READ_REGBASE = 3,
     WELFORD = 4,
-    WELFORD_MULTI_REDUCE = 8,
-    WELFORD_MULTI_PARAMS = 9
+    WELFORD_MULTI_REDUCE = 8
 };
 
 struct LayerNormV3CompileInfo {
@@ -372,7 +412,7 @@ protected:
 
 private:
     void SetBasicTilingParams();
-    void ComputeTiling();
+    bool ComputeTiling();
     void WriteTiling();
     bool UpdataTiling();
 
@@ -384,6 +424,25 @@ private:
     int64_t tailBlockUbLoops = 0;
     int64_t rAxisCount = 1;
     bool isFullB = true;
+};
+
+class LayerNormV3WelfordMultiReduceTiling : public LayerNormV3TilingBase {
+public:
+    explicit LayerNormV3WelfordMultiReduceTiling(gert::TilingContext* context_) : LayerNormV3TilingBase(context_)
+    {}
+    ~LayerNormV3WelfordMultiReduceTiling() override = default;
+    LayerNormV3TilingDataWelfordMultiReduce td_;
+
+protected:
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    bool IsValidTileLength(int64_t tileLength, int64_t gammaFixedR0);
+    int64_t blockNum_ = 0;
 };
 
 ge::graphStatus Tiling4LayerNormV3ForAscendC(gert::TilingContext* context);

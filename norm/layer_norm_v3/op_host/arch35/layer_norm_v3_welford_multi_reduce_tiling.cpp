@@ -26,11 +26,10 @@ constexpr static uint32_t DEFAULT_WORKSPACE = 16 * 1024 * 1024;
 constexpr static int64_t B32_SIZE = 4;
 constexpr static int64_t B16_SIZE = 2;
 constexpr static int64_t B32_ALIGN_NUM = 32 / sizeof(float);
-constexpr static int64_t BLOCK_BYTES = 32;
 
 static inline int64_t CeilDiv(int64_t a, int64_t b)
 {
-    return b == 0 ? a : (a + b - 1) / b;
+    return (a + b - 1) / b;
 }
 
 bool LayerNormV3WelfordMultiReduceTiling::IsCapable()
@@ -84,16 +83,12 @@ bool LayerNormV3WelfordMultiReduceTiling::IsValidTileLength(int64_t tileLength, 
         }
     } else {
         // cutR1: gamma/beta TBuf resident with fixed r0
-        // Packed gamma/beta buffers replace resident buffers when r0 is small
-        int64_t vlFp32 = commonParams.vlFp32;
-        bool needPacked = (gammaFixedR0 < vlFp32 / CONSTANT_TWO) &&
-                          (!commonParams.gammaNullPtr) && (!commonParams.betaNullPtr);
         if (commonParams.paramDtype == ge::DT_FLOAT16 || commonParams.paramDtype == ge::DT_BF16) {
-            gammaSize = needPacked ? (vlFp32 * B16_SIZE) : (gammaFixedR0 * B16_SIZE);
-            betaSize = gammaSize;
+            gammaSize = gammaFixedR0 * B16_SIZE;
+            betaSize = gammaFixedR0 * B16_SIZE;
         } else {
-            gammaSize = needPacked ? (vlFp32 * B32_SIZE) : (gammaFixedR0 * B32_SIZE);
-            betaSize = gammaSize;
+            gammaSize = gammaFixedR0 * B32_SIZE;
+            betaSize = gammaFixedR0 * B32_SIZE;
             gammaBetaTypeSize = B32_SIZE;
         }
     }
@@ -137,13 +132,6 @@ ge::graphStatus LayerNormV3WelfordMultiReduceTiling::DoOpTiling()
     td_.set_nullptrBeta(commonParams.betaNullPtr);
     td_.set_epsilon(commonParams.eps);
 
-    // r0Align: r0 aligned to 32B boundary in elements
-    int64_t tensorTypeSize = (commonParams.tensorDtype == ge::DT_FLOAT16 ||
-                              commonParams.tensorDtype == ge::DT_BF16) ? B16_SIZE : B32_SIZE;
-    int64_t r0AlignedBytes = CeilDiv(r0 * tensorTypeSize, BLOCK_BYTES) * BLOCK_BYTES;
-    int64_t r0Align = r0AlignedBytes / tensorTypeSize;
-    td_.set_r0Align(r0Align);
-
     int64_t blockFactor = CeilDiv(A, static_cast<int64_t>(commonParams.coreNum));
     int64_t numBlocks = CeilDiv(A, blockFactor);
     int64_t mainBlockCount = A / blockFactor;
@@ -169,34 +157,25 @@ ge::graphStatus LayerNormV3WelfordMultiReduceTiling::DoLibApiTiling()
     while (IsValidTileLength(tileLengthCutR0 + CONSTANT_TWO * TILELENGTH_STEP_SIZE, 0)) {
         tileLengthCutR0 += TILELENGTH_STEP_SIZE;
     }
-    OP_CHECK_IF(
-        (tileLengthCutR0 == 0), OP_LOGE(context_->GetNodeName(), "tileLengthCutR0 must greater than 0"), return ge::GRAPH_FAILED);
-    // Step 2: decide cutR1 or cutR0
-    int64_t r0Align = td_.get_r0Align();
-    int64_t vlFp32 = commonParams.vlFp32;
 
+    // Step 2: decide cutR1 or cutR0
     if (r0 > tileLengthCutR0) {
         // cutR0: r0 doesn't fit, gamma segmented load with double buffer
         td_.set_tileLength(tileLengthCutR0);
         td_.set_cutR1OrR0(0);
-        td_.set_r0Factor(tileLengthCutR0);
-        td_.set_loopR0outer(CeilDiv(r0, tileLengthCutR0));
+        td_.set_r2Factor(tileLengthCutR0);
+        td_.set_loopR2outer(CeilDiv(r0, tileLengthCutR0));
         td_.set_r1Factor(1);
         td_.set_loopR1outer(r1);
-        td_.set_r1ComputeFactor(1);
-        td_.set_gammaPackedSize(0);
     } else {
         // cutR1: r0 fits, gamma TBuf resident — recompute tileLength with fixed gamma
         int64_t tileLength = 0;
         while (IsValidTileLength(tileLength + CONSTANT_TWO * TILELENGTH_STEP_SIZE, r0)) {
             tileLength += TILELENGTH_STEP_SIZE;
         }
-        OP_CHECK_IF(
-            (tileLength == 0), OP_LOGE(context_->GetNodeName(), "tileLength must greater than 0"), return ge::GRAPH_FAILED);
         td_.set_tileLength(tileLength);
-        OP_CHECK_IF(
-            (r0Align == 0), OP_LOGE(context_->GetNodeName(), "r0Align must greater than 0"), return ge::GRAPH_FAILED);    
-        int64_t r1Factor = tileLength / r0Align;
+
+        int64_t r1Factor = tileLength / r0;
         if (r1Factor < 1) {
             r1Factor = 1;
         }
@@ -204,34 +183,13 @@ ge::graphStatus LayerNormV3WelfordMultiReduceTiling::DoLibApiTiling()
             r1Factor = r1;
         }
         td_.set_cutR1OrR0(1);
-        td_.set_r0Factor(r0);
-        td_.set_loopR0outer(1);
+        td_.set_r2Factor(r0);
+        td_.set_loopR2outer(1);
         td_.set_r1Factor(r1Factor);
         td_.set_loopR1outer(CeilDiv(r1, r1Factor));
-
-        // Only enable when r0Align < vlFp32/2 (matches kernel-side condition)
-        int64_t r1ComputeFactor = 1;
-        if (r0Align < vlFp32 / CONSTANT_TWO && !commonParams.gammaNullPtr && !commonParams.betaNullPtr) {
-            r1ComputeFactor = vlFp32 / r0Align;
-            if (r1ComputeFactor > r1Factor) {
-                r1ComputeFactor = r1Factor;
-            }
-        }
-        td_.set_r1ComputeFactor(r1ComputeFactor);
-
-        // gammaPackedSize: UB space for replicated gamma/beta (r1ComputeFactor * r0Align elements)
-        int64_t gammaPackedSize = 0;
-        if (r1ComputeFactor > 1) {
-            int64_t paramTypeSize = (commonParams.paramDtype == ge::DT_FLOAT16 ||
-                                      commonParams.paramDtype == ge::DT_BF16) ? B16_SIZE : B32_SIZE;
-            gammaPackedSize = r1ComputeFactor * r0Align * paramTypeSize;
-        }
-        td_.set_gammaPackedSize(gammaPackedSize);
     }
 
     int64_t tileLength = td_.get_tileLength();
-    OP_CHECK_IF(
-        (tileLength == 0), OP_LOGE(context_->GetNodeName(), "tileLength must greater than 0"), return ge::GRAPH_FAILED);  
     int64_t welfordUpdateTimes = n / tileLength;
     int64_t welfordUpdateTail = n - welfordUpdateTimes * tileLength;
     td_.set_welfordUpdateTimes(welfordUpdateTimes);
