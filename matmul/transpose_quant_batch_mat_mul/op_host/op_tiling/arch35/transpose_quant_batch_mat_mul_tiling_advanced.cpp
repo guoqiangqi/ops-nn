@@ -186,6 +186,7 @@ ge::graphStatus TQBMMCheckPerm(const gert::ContinuousVector* aPermList, const ge
             Ops::NN::FormatString("The value of %s must be %s", "permY", "[1,0,2]").c_str());
         return ge::GRAPH_FAILED;
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& args)
