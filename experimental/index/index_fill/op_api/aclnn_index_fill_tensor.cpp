@@ -80,7 +80,7 @@ static bool CheckShape(const aclTensor *self, const aclIntArray *index,
     return false;
   }
 
-  if ((dim < 0 && (dim * (-1)) > selfDim && selfDim > 0) || (dim < 0 && (dim * (-1)) > 1 && selfDim == 0)) {
+  if ((dim < 0 && selfDim > 0 && dim < -selfDim) || (dim < 0 && selfDim == 0 && dim < -1)) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dim value error, abs(input dim[%ld]) is greater than self dim[%ld].",
             dim, selfDim);
     return false;
