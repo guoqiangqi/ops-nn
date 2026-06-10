@@ -28,13 +28,15 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
 constexpr uint32_t THREAD_NUM_64 = 512;
+constexpr uint32_t TWO = 2;
+constexpr uint32_t THREE = 3;
 
 template <typename T>
 __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_t idx)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> THREE);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
@@ -48,7 +50,7 @@ __simt_callee__ inline int64_t SimtPowInt(int64_t base, int64_t exp)
 {
     if (exp < 0) {
         if (base == 1) return 1;
-        if (base == -1) return (exp % 2 == 0) ? 1 : -1;
+        if (base == -1) return (exp % TWO == 0) ? 1 : -1;
         return 0;
     }
     int64_t result = 1;
