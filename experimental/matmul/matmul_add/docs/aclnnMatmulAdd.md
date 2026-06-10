@@ -48,5 +48,4 @@ executor：算子执行器。
 
 a、b 的内维度在转置后必须匹配。
 bias 元素个数需等于输出的 N 维度。
-a、b 支持 FLOAT16、BFLOAT16。
-bias 和 y 支持 FLOAT16、FLOAT、BFLOAT16。
+a、b、bias、y 支持 FLOAT16、BFLOAT16，且必须使用相同数据类型。
