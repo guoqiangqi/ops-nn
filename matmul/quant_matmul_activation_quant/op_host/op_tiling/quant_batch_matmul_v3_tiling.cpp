@@ -25,12 +25,12 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "arch20/pp_matmul_int8_tiling.h"
+// #include "arch20/pp_matmul_int8_tiling.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/quant_batch_matmul_v3_tiling_key.h"
 #include "platform_util.h"
-#include "arch20/quant_batch_matmul_v3_tiling_arch20.h"
+// #include "arch20/quant_batch_matmul_v3_tiling_arch20.h"
 
 
 using AscendC::BLOCK_CUBE;    // uint32_t 16
@@ -1517,7 +1517,7 @@ bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
     }
 }
 
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", PpMatmulInt8Tiling, 1);
+// REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", PpMatmulInt8Tiling, 1);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 2);
 
 static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context)
@@ -1532,8 +1532,6 @@ static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context
         ResetAdaptiveSlidingWindowPlatformInfoCache();
         const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
         return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));
-    } else if (IsSocVersionArch20Pertoken(context)) {
-        return QuantBatchMatmulPertokenArch20(context).DoTiling();
     } else {
         std::vector<int32_t> registerList = {0, 1, 2};
         return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
