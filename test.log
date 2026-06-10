@@ -1,0 +1,187 @@
+Makeself logfile: /home/developer/log/makeself/makeself.log
+Verifying archive integrity... All good.
+Verifying archive integrity... All good.
+Uncompressing ASCEND910B_OPS-NN_RUN_PACKAGE
+[OpsNN] [2026-05-28 10:11:05] [INFO]: Start Time: 2026-05-28 10:11:05
+[DEBUG] [2026-05-28 10:11:05] ==========================================
+[DEBUG] [2026-05-28 10:11:05] do_version_check started
+[DEBUG] [2026-05-28 10:11:05] ==========================================
+[DEBUG] [2026-05-28 10:11:05] do_version_check: env=NPU-VISIBLE-DEVICES=11,10
+KUBERNETES_SERVICE_PORT_HTTPS=443
+COLORTERM=truecolor
+KUBERNETES_SERVICE_PORT=443
+NVM_INC=/home/developer/.nvm/versions/node/v18.19.1/include/node
+TERM_PROGRAM_VERSION=4.0.6
+HOSTNAME=8d105ba5a28f4c28800c6c432eae4ceb
+SERVER_CA=/data/server.crt
+WORKSPACE_FOLDER=/mnt/workspace
+devenv_id=8d105ba5a28f4c28800c6c432eae4ceb
+JAVA_HOME=/usr/lib/jvm/default-java
+ARCHIVE_DIR=./build_out
+USER_PWD=/mnt/workspace/gitCode/fork/ops-nn
+PWD=/home/developer/selfgz5341771891
+PAAS_POD_ID=b1aca24b-7972-4f2f-ad6f-19874ac408e6
+ASCEND_VISIBLE_DEVICES=11,10
+TZ=Asia/Shanghai
+ASCEND_RUNTIME_OPTIONS=
+VSCODE_GIT_ASKPASS_NODE=/home/developer/codearts/node
+REPO_NAME=cann/ops-nn
+LD_PRELOAD=/lib/aarch64-linux-gnu/libgomp.so.1
+HOME=/home/developer
+LANG=en_US.UTF-8
+KUBERNETES_PORT_443_TCP=tcp://10.247.0.1:443
+NPU_VISIBLE_DEVICES=11,10
+LS_COLORS=rs=0:di=01;34:ln=01;36:mh=00:pi=40;33:so=01;35:do=01;35:bd=40;33;01:cd=40;33;01:or=40;31;01:mi=00:su=37;41:sg=30;43:ca=00:tw=30;42:ow=34;42:st=37;44:ex=01;32:*.tar=01;31:*.tgz=01;31:*.arc=01;31:*.arj=01;31:*.taz=01;31:*.lha=01;31:*.lz4=01;31:*.lzh=01;31:*.lzma=01;31:*.tlz=01;31:*.txz=01;31:*.tzo=01;31:*.t7z=01;31:*.zip=01;31:*.z=01;31:*.dz=01;31:*.gz=01;31:*.lrz=01;31:*.lz=01;31:*.lzo=01;31:*.xz=01;31:*.zst=01;31:*.tzst=01;31:*.bz2=01;31:*.bz=01;31:*.tbz=01;31:*.tbz2=01;31:*.tz=01;31:*.deb=01;31:*.rpm=01;31:*.jar=01;31:*.war=01;31:*.ear=01;31:*.sar=01;31:*.rar=01;31:*.alz=01;31:*.ace=01;31:*.zoo=01;31:*.cpio=01;31:*.7z=01;31:*.rz=01;31:*.cab=01;31:*.wim=01;31:*.swm=01;31:*.dwm=01;31:*.esd=01;31:*.avif=01;35:*.jpg=01;35:*.jpeg=01;35:*.mjpg=01;35:*.mjpeg=01;35:*.gif=01;35:*.bmp=01;35:*.pbm=01;35:*.pgm=01;35:*.ppm=01;35:*.tga=01;35:*.xbm=01;35:*.xpm=01;35:*.tif=01;35:*.tiff=01;35:*.png=01;35:*.svg=01;35:*.svgz=01;35:*.mng=01;35:*.pcx=01;35:*.mov=01;35:*.mpg=01;35:*.mpeg=01;35:*.m2v=01;35:*.mkv=01;35:*.webm=01;35:*.webp=01;35:*.ogm=01;35:*.mp4=01;35:*.m4v=01;35:*.mp4v=01;35:*.vob=01;35:*.qt=01;35:*.nuv=01;35:*.wmv=01;35:*.asf=01;35:*.rm=01;35:*.rmvb=01;35:*.flc=01;35:*.avi=01;35:*.fli=01;35:*.flv=01;35:*.gl=01;35:*.dl=01;35:*.xcf=01;35:*.xwd=01;35:*.yuv=01;35:*.cgm=01;35:*.emf=01;35:*.ogv=01;35:*.ogx=01;35:*.aac=00;36:*.au=00;36:*.flac=00;36:*.m4a=00;36:*.mid=00;36:*.midi=00;36:*.mka=00;36:*.mp3=00;36:*.mpc=00;36:*.ogg=00;36:*.ra=00;36:*.wav=00;36:*.oga=00;36:*.opus=00;36:*.spx=00;36:*.xspf=00;36:*~=00;90:*#=00;90:*.bak=00;90:*.crdownload=00;90:*.dpkg-dist=00;90:*.dpkg-new=00;90:*.dpkg-old=00;90:*.dpkg-tmp=00;90:*.old=00;90:*.orig=00;90:*.part=00;90:*.rej=00;90:*.rpmnew=00;90:*.rpmorig=00;90:*.rpmsave=00;90:*.swp=00;90:*.tmp=00;90:*.ucf-dist=00;90:*.ucf-new=00;90:*.ucf-old=00;90:
+TMPDIR=/home/developer
+GIT_ASKPASS=/home/developer/codearts/extensions/git/dist/askpass.sh
+CMAKE_PREFIX_PATH=/home/developer/Ascend/cann-9.1.0/compiler/tikcpp/ascendc_kernel_cmake:/home/developer/Ascend/cann-9.1.0/toolkit/tools/tikicpulib/lib/cmake:/home/developer/Ascend/cann-9.1.0/lib64/cmake:/home/developer/Ascend/cann-9.1.0/compiler/tikcpp/ascendc_kernel_cmake:/home/developer/Ascend/cann-9.1.0/toolkit/tools/tikicpulib/lib/cmake:/home/developer/Ascend/cann-9.1.0/lib64/cmake:/home/developer/Ascend/cann-9.1.0/compiler/tikcpp/ascendc_kernel_cmake:/home/developer/Ascend/cann-9.1.0/toolkit/tools/tikicpulib/lib/cmake:/home/developer/Ascend/cann-9.1.0/lib64/cmake
+REPO_BRANCH=master
+INSIGHT_HOME_PATH=/home/developer/opensource/insight
+PROXY_URL=wss://control-service-green.cn-north-4.huaweicloud.com:8443/v1/devenvcontrol/register/8d105ba5a28f4c28800c6c432eae4ceb?register_code=3B92C63110F77C1AE9644086A7CE01952349CEDC9611DC9523CB03C49C06FCF5
+TOOLCHAIN_HOME=/home/developer/Ascend/cann-9.1.0/toolkit
+ASCEND_TOOLKIT_HOME=/home/developer/Ascend/cann-9.1.0
+NVM_DIR=/home/developer/.nvm
+VSCODE_GIT_ASKPASS_EXTRA_ARGS=
+LESSCLOSE=/usr/bin/lesspipe %s %s
+PYTHONPATH=/home/developer/Ascend/cann-9.1.0/python/site-packages:/home/developer/Ascend/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe:
+TERM=xterm-256color
+LESSOPEN=| /usr/bin/lesspipe %s
+REPO_TARGET_PATH=/mnt/workspace/gitCode
+USER=developer
+VSCODE_GIT_IPC_HANDLE=/tmp/vscode-git-1845ab06bd.sock
+SHLVL=3
+NVM_CD_FLAGS=
+KUBERNETES_PORT_443_TCP_PROTO=tcp
+PROMPT_DIRTRIM=3
+KUBERNETES_PORT_443_TCP_ADDR=10.247.0.1
+REPO_URL=https://gitcode.com/cann/ops-nn.git
+ASCEND_OPP_PATH=/home/developer/Ascend/cann-9.1.0/opp
+LD_LIBRARY_PATH=/home/developer/Ascend/cann-9.1.0/tools/simulator/Ascend910B1/lib:/home/developer/Ascend/cann/tools/msdebug/lib:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/opt/buildtools/python-3.12.9/lib:/home/developer/Ascend/cann-9.1.0/lib64:/home/developer/Ascend/cann-9.1.0/lib64/plugin/opskernel:/home/developer/Ascend/cann-9.1.0/lib64/plugin/nnengine:/home/developer/Ascend/cann-9.1.0/opp/built-in/op_impl/ai_core/tbe/op_tiling/lib/linux/aarch64:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/opt/buildtools/python-3.12.9/lib:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/usr/local/Ascend/driver/lib64:/opt/buildtools/python-3.12.9/lib:/usr/local/Ascend/driver/lib64:/usr/local/Ascend/driver/lib64/common:/usr/local/Ascend/driver/lib64/driver:/opt/buildtools/python-3.12.9/lib:
+ASCEND_AICPU_PATH=/home/developer/Ascend/cann-9.1.0
+DEBUGINFOD_URLS=https://debuginfod.ubuntu.com 
+SERVER_CRT=-----BEGIN CERTIFICATE-----
+MIIFVDCCAzygAwIBAgIRAIzN0ZyVrTb3vp7y/+cvU5cwDQYJKoZIhvcNAQELBQAw
+QTELMAkGA1UEBhMCQ04xCzAJBgNVBAgMAk5KMQswCQYDVQQHDAJOSjELMAkGA1UE
+CgwCSFcxCzAJBgNVBAsMAkhXMB4XDTI1MDkyMzE1MDk0N1oXDTM1MDkyMzE1MTk0
+N1owIjEgMB4GA1UEAxMXVGVuYW50LUhERm9yd2FyZFNlcnZpY2UwggIiMA0GCSqG
+SIb3DQEBAQUAA4ICDwAwggIKAoICAQC9Pa9yBnB7nihn+2Gve/BDkMuEb1mnKSCQ
+UzfxaTGYIL0SsZP4J+iwoNxbvJu0C5qnO8rCst6qGC5505CzKvP2J9KEVZV46doQ
+A9eZGuTmfVuzUYna2NM6Ekz+Nq3LOmXHg2DA9lQdz4xkdLgbhbitQKERzEjRcN3L
+fXush9T+6sfOkFxADNpQrzRI9ryY0bkXNayfF/7vaNZmJi6AdXaTDo63B8nGPdbC
+bXnrFHF4unsrwP/r3D+Q+dbU5+Ylp0mRKN6PQMDYEOTRbyd9BJtoSie1EmEsUXo4
+GXbzJ/rC+wrCyULYPAI8CLfBVhWJ4WE+7C6zoU/O8HX9XfUQ4ZOjXiFSFwDBKlNi
+0cLi8l3WVJj3dU/EzdGAbYmXhmLCCKzPiZNMbx04vXu7QHBsmZY4sncP80EoMitc
+F2ZZntwnoZMDlpQinenhGPOge1YSSdfIN6mgJARGXLA3T6XhHurIS2sEv3M5py/1
+Mln4ZUdkZk43eT5azjt2A3i2as/yPNNRE5+QqJ+wiA6rfo2XpQdf3b51zEfWQeWe
+do1/tLWK0MTEXGY81bymz96y5Q8PxQbGoiC1dTwglQS+Ri6TQjNwZwsBslumy8GS
++9KkxCTfskeaMXWJCsOTI78T/zvT+937TIwbSWItZqheqBZZl3lzTmF0Yrr0qe2o
+cSn9gOST9wIDAQABo2YwZDAOBgNVHQ8BAf8EBAMCAYYwEgYDVR0TAQH/BAgwBgEB
+/wIBATAdBgNVHQ4EFgQUr2NVDW2bonuBngd7C3TZEoeNwXIwHwYDVR0jBBgwFoAU
+HPlez+6Re/zlDclRKwDAhyVInD4wDQYJKoZIhvcNAQELBQADggIBAJaMpSox0e4Q
+AppmRygcxbxrOEZsI84zl2WzMeCzkEgfoOSoMEofHlZGVlAliKKc9No8hOgs08DQ
+X31BpE0esG2Pim+ayJDmPDwWAK6glTkBZHoNfCTDD91ouCo479v5n+CvFC4oIOoO
+hLdZXcLnDnTLkNTmmwrAd1z5ifCVNAF6pVof2ju/CQjpovKKhiTGUU5cOi0uvw3K
+Zr3AT4X3R8YYqQfn2HD7l7wOZoPitf0Aoe0Mp4wvsIMExlO3P3l7fattKMYP/Sv+
+30Chy1M1ydX26VoG2M4nDRWIeShzpa3cI8GiirUqOAg3s5JyWUSvUCxNLMyXFFlB
+Em7a1btNm/rsbvoLkKnc4FZFprbPAANHT6oausBXwIfN7SNDF1qWj8d2VJu4FZDM
+FPNthJ8Z5GBs/M5xFrMf81JuGQ2R4y5NA3vwUcRUYi7Kd69LEymfX73wsTfh/fpS
+VmmIpfKquh+9uS3C4C0d0jqsQqXX+MNpccer8fTWg6CVFLIJ27z199tf4xggTzzM
+Hn118/ockuU/b3vmFs8yRiVQZqxiztVTzH1e4ErpAL3I7FPC7njGBBhab6Ztk/XW
++EPwzXofmSueGzAb9Tk+YIPA885sG30o0ZdJXo6GxnDzTOGrcReaHxWGJEHyZ2tf
+X+5/6N9D5wd4DiNL84egSQVRRcylMyWY
+-----END CERTIFICATE-----
+
+KUBERNETES_SERVICE_HOST=10.247.0.1
+LC_ALL=en_US.UTF-8
+KUBERNETES_PORT=tcp://10.247.0.1:443
+KUBERNETES_PORT_443_TCP_PORT=443
+VSCODE_GIT_ASKPASS_MAIN=/home/developer/codearts/extensions/git/dist/askpass-main.js
+BROWSER=/home/developer/codearts/bin/helpers/browser.sh
+PATH=/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/Ascend/cann-9.1.0/bin:/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.1.0/tools/profiler/bin:/home/developer/Ascend/cann-9.1.0/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.1.0/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.1.0/tools/msobjdump:/home/developer/codearts/bin/remote-cli:/home/developer/.local/bin:/home/developer/.nvm/versions/node/v18.19.1/bin:/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/.local/bin:/home/developer/bin:/usr/local/cmake/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/jvm/default-java/bin
+ASCEND_HOME_PATH=/home/developer/Ascend/cann-9.1.0
+NVM_BIN=/home/developer/.nvm/versions/node/v18.19.1/bin
+AGENT_WORKDIR=/home/developer/agent
+OLDPWD=/mnt/workspace/gitCode/fork/ops-nn
+TERM_PROGRAM=vscode
+VSCODE_IPC_HOOK_CLI=/tmp/vscode-ipc-c4b3af1d-84b1-49ff-b0b8-46e7757062c3.sock
+_=/usr/bin/env
+[DEBUG] [2026-05-28 10:11:05] do_version_check: path_env_list_val=PATH=/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/Ascend/cann-9.1.0/bin:/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.1.0/tools/profiler/bin:/home/developer/Ascend/cann-9.1.0/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.1.0/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.1.0/tools/msobjdump:/home/developer/codearts/bin/remote-cli:/home/developer/.local/bin:/home/developer/.nvm/versions/node/v18.19.1/bin:/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/.local/bin:/home/developer/bin:/usr/local/cmake/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/jvm/default-java/bin
+[DEBUG] [2026-05-28 10:11:05] do_version_check: path_ccec_compile_val=PATH=/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/Ascend/cann-9.1.0/bin:/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.1.0/tools/profiler/bin:/home/developer/Ascend/cann-9.1.0/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.1.0/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.1.0/tools/msobjdump:/home/developer/codearts/bin/remote-cli:/home/developer/.local/bin:/home/developer/.nvm/versions/node/v18.19.1/bin:/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/.local/bin:/home/developer/bin:/usr/local/cmake/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/jvm/default-java/bin
+[DEBUG] [2026-05-28 10:11:05] path_version_check called with path_env_list=PATH=/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/Ascend/cann-9.1.0/bin:/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.1.0/tools/profiler/bin:/home/developer/Ascend/cann-9.1.0/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.1.0/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.1.0/tools/msobjdump:/home/developer/codearts/bin/remote-cli:/home/developer/.local/bin:/home/developer/.nvm/versions/node/v18.19.1/bin:/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/.local/bin:/home/developer/bin:/usr/local/cmake/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/jvm/default-java/bin
+[DEBUG] [2026-05-28 10:11:05] check_opp_version_file called, CURR_PATH=/home/developer/selfgz5341771891/share/info/ops_nn/script
+[DEBUG] [2026-05-28 10:11:05] check_opp_version_file: opp_ver_info=/home/developer/selfgz5341771891/share/info/ops_nn/script/../version.info
+[DEBUG] [2026-05-28 10:11:05] path_version_check: path_list=/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/Ascend/cann-9.1.0/bin:/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin:/home/developer/Ascend/cann-9.1.0/tools/profiler/bin:/home/developer/Ascend/cann-9.1.0/tools/ascend_system_advisor/asys:/home/developer/Ascend/cann-9.1.0/tools/show_kernel_debug_data:/home/developer/Ascend/cann-9.1.0/tools/msobjdump:/home/developer/codearts/bin/remote-cli:/home/developer/.local/bin:/home/developer/.nvm/versions/node/v18.19.1/bin:/home/developer/.opencode/bin:/opt/buildtools/python-3.12.9/bin:/opt/buildtools/python-3.12.9/bin:/home/developer/.local/bin:/home/developer/bin:/usr/local/cmake/bin:/opt/buildtools/python-3.12.9/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/lib/jvm/default-java/bin, array=/home/developer/.opencode/bin
+/opt/buildtools/python-3.12.9/bin
+/home/developer/Ascend/cann-9.1.0/bin
+/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin
+/home/developer/Ascend/cann-9.1.0/tools/profiler/bin
+/home/developer/Ascend/cann-9.1.0/tools/ascend_system_advisor/asys
+/home/developer/Ascend/cann-9.1.0/tools/show_kernel_debug_data
+/home/developer/Ascend/cann-9.1.0/tools/msobjdump
+/home/developer/codearts/bin/remote-cli
+/home/developer/.local/bin
+/home/developer/.nvm/versions/node/v18.19.1/bin
+/home/developer/.opencode/bin
+/opt/buildtools/python-3.12.9/bin
+/opt/buildtools/python-3.12.9/bin
+/home/developer/.local/bin
+/home/developer/bin
+/usr/local/cmake/bin
+/opt/buildtools/python-3.12.9/bin
+/usr/local/bin
+/usr/local/sbin
+/usr/local/bin
+/usr/sbin
+/usr/bin
+/sbin
+/bin
+/usr/lib/jvm/default-java/bin
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/.opencode/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/opt/buildtools/python-3.12.9/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/Ascend/cann-9.1.0/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin, path_ccec_compile=/home/developer/Ascend/cann-9.1.0/tools/ccec_compiler/bin
+[DEBUG] [2026-05-28 10:11:05] path_version_check: pkg_path_val=/home/developer/Ascend/cann-9.1.0/tools, ret_pkg_name=tools
+[DEBUG] [2026-05-28 10:11:05] path_version_check: ret_check_version_file=[DEBUG] [2026-05-28 10:11:05] check_version_file called with pkg_path=/home/developer/Ascend/cann-9.1.0/tools, component_ret=tools
+[DEBUG] [2026-05-28 10:11:05] check_version_file: version_file=/home/developer/Ascend/cann-9.1.0/tools/version.info
+[OpsNN] [2026-05-28 10:11:05] [ERROR]: ERR_NO:0x0080; The [tools] version.info in path [/home/developer/Ascend/cann-9.1.0/tools] not exists.
+[OpsNN] [2026-05-28 10:11:05] [INFO]: End Time: 2026-05-28 10:11:05
+[DEBUG] [2026-05-28 10:11:05] path_version_check: ret_check_relation=[DEBUG] [2026-05-28 10:11:05] check_relation called with opp_ver_info=/home/developer/selfgz5341771891/share/info/ops_nn/script/../version.info, req_pkg_name=tools, req_pkg_version=[DEBUG] [2026-05-28 10:11:05] check_version_file called with pkg_path=/home/developer/Ascend/cann-9.1.0/tools, component_ret=tools
+[DEBUG] [2026-05-28 10:11:05] check_version_file: version_file=/home/developer/Ascend/cann-9.1.0/tools/version.info
+[OpsNN] [2026-05-28 10:11:05] [ERROR]: ERR_NO:0x0080; The [tools] version.info in path [/home/developer/Ascend/cann-9.1.0/tools] not exists.
+[OpsNN] [2026-05-28 10:11:05] [INFO]: End Time: 2026-05-28 10:11:05
+[DEBUG] [2026-05-28 10:11:05] check_relation: ver_check_status=SUCC, ret_situation=SUCC
+SUCC
+[DEBUG] [2026-05-28 10:11:05] show_relation called with relation_situation=[DEBUG] [2026-05-28 10:11:05] check_relation called with opp_ver_info=/home/developer/selfgz5341771891/share/info/ops_nn/script/../version.info, req_pkg_name=tools, req_pkg_version=[DEBUG] [2026-05-28 10:11:05] check_version_file called with pkg_path=/home/developer/Ascend/cann-9.1.0/tools, component_ret=tools
+[DEBUG] [2026-05-28 10:11:05] check_version_file: version_file=/home/developer/Ascend/cann-9.1.0/tools/version.info
+[OpsNN] [2026-05-28 10:11:05] [ERROR]: ERR_NO:0x0080; The [tools] version.info in path [/home/developer/Ascend/cann-9.1.0/tools] not exists.
+[OpsNN] [2026-05-28 10:11:05] [INFO]: End Time: 2026-05-28 10:11:05
+[DEBUG] [2026-05-28 10:11:05] check_relation: ver_check_status=SUCC, ret_situation=SUCC
+SUCC, req_pkg_name_val=tools, req_pkg_path=/home/developer/Ascend/cann-9.1.0/tools
+[OpsNN] [2026-05-28 10:11:05] [WARNING]: Relationship of ops_nn with tools in path /home/developer/Ascend/cann-9.1.0/tools check failed.
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/Ascend/cann-9.1.0/tools/profiler/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/Ascend/cann-9.1.0/tools/ascend_system_advisor/asys, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/Ascend/cann-9.1.0/tools/show_kernel_debug_data, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/Ascend/cann-9.1.0/tools/msobjdump, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/codearts/bin/remote-cli, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/.local/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/.nvm/versions/node/v18.19.1/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/.opencode/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/opt/buildtools/python-3.12.9/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/opt/buildtools/python-3.12.9/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/.local/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/home/developer/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/usr/local/cmake/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/opt/buildtools/python-3.12.9/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/usr/local/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/usr/local/sbin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/usr/local/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/usr/sbin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/usr/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/sbin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check: processing var=/usr/lib/jvm/default-java/bin, path_ccec_compile=
+[DEBUG] [2026-05-28 10:11:05] path_version_check finished
+[DEBUG] [2026-05-28 10:11:05] ==========================================
+[DEBUG] [2026-05-28 10:11:05] do_version_check finished
+[DEBUG] [2026-05-28 10:11:05] ==========================================
+[OpsNN] [2026-05-28 10:11:05] [INFO]: End Time: 2026-05-28 10:11:05
