@@ -59,10 +59,7 @@ private:
     __aicore__ inline void SetOrgShape();
     __aicore__ inline void CopyInAL1();
     __aicore__ inline void CastCurrentNBaseTile(GM_ADDR cGM, GM_ADDR srcAddr, TBuf<TPosition::VECCALC> &ubBuf);
-    __aicore__ inline uint64_t GetInnerSingleCoreN(uint64_t innerNIndex);
-    template <class B_TYPE_INNER>
-    __aicore__ inline void UpdateInnerNOffset(uint64_t innerNIndex);
-    __aicore__ inline void ProcessNInnerBlock(uint64_t kIndex, uint64_t innerNIndex, LocalTensor<A_T> &al1Local);
+    __aicore__ inline void ProcessNInnerBlock(uint64_t kIndex, LocalTensor<A_T> &al1Local);
 };
 
 template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
@@ -113,6 +110,8 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     bGlobal_.SetGlobalBuffer((__gm__ B_T *)bGM,
         static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.Kb) *
         block_.matmulTilingData_->matmulTiling.N);
+    aGlobal_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
+    bGlobal_.SetL2CacheHint(CacheMode::CACHE_MODE_DISABLE);
     cTmpGlobal_.SetGlobalBuffer((__gm__ float *)workspaceGM,
         static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.M) *
         block_.matmulTilingData_->matmulTiling.N);
@@ -189,57 +188,12 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
 
 template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
     class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline uint64_t MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
-    BLOCK_TYPE, MM_CFG>::GetInnerSingleCoreN(uint64_t innerNIndex)
-{
-    const uint64_t baseN = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseN);
-    const uint64_t fullN = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.N);
-    const uint64_t globalTileIdx = block_.params_.nBaseTileStartIdx + innerNIndex;
-    if (globalTileIdx == block_.params_.nCnt - 1UL) {
-        return fullN - (block_.params_.nCnt - 1UL) * baseN;
-    }
-    return baseN;
-}
-
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
-    class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-template <class B_TYPE_INNER>
 __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
-    BLOCK_TYPE, MM_CFG>::UpdateInnerNOffset(uint64_t innerNIndex)
-{
-    const uint64_t baseN = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseN);
-    const uint64_t nColOffset = block_.params_.coreOffsetN + innerNIndex * baseN;
-
-    if constexpr (B_TYPE_INNER::format == CubeFormat::ND) {
-        if (block_.params_.isTransposeB) {
-            block_.offset_.offsetB =
-                block_.params_.currentKBlockStart + nColOffset * block_.matmulTilingData_->matmulTiling.Kb;
-        } else {
-            block_.offset_.offsetB =
-                block_.params_.currentKBlockStart * block_.matmulTilingData_->matmulTiling.N + nColOffset;
-        }
-    } else if constexpr (B_TYPE_INNER::format == CubeFormat::NZ) {
-        if (block_.params_.isTransposeB) {
-            block_.offset_.offsetB =
-                block_.params_.currentKBlockStart * block_.params_.alignedOriN + nColOffset * block_.params_.c0Size;
-        } else {
-            block_.offset_.offsetB =
-                block_.params_.currentKBlockStart * block_.params_.c0Size + nColOffset * block_.params_.alignedKbSize;
-        }
-    }
-    block_.offset_.offsetC = nColOffset;
-    block_.offset_.offsetBias = nColOffset;
-}
-
-template <class A_TYPE, class B_TYPE, class L0C_TYPE, class C_TYPE, class BIAS_TYPE,
-    class BLOCK_TYPE, const MatmulConfig &MM_CFG>
-__aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_TYPE, C_TYPE, BIAS_TYPE,
-    BLOCK_TYPE, MM_CFG>::ProcessNInnerBlock(uint64_t kIndex, uint64_t innerNIndex, LocalTensor<A_T> &al1Local)
+    BLOCK_TYPE, MM_CFG>::ProcessNInnerBlock(uint64_t kIndex, LocalTensor<A_T> &al1Local)
 {
     if ASCEND_IS_AIC {
-        const uint64_t innerSingleCoreN = GetInnerSingleCoreN(innerNIndex);
         mm_.SetSingleShape(block_.matmulTilingData_->matmulTiling.M,
-            innerSingleCoreN,
+            block_.params_.curCoreN,
             block_.params_.currentKBlockSize);
         mm_.SetTensorA(al1Local, block_.params_.isTransposeA);
         mm_.SetTensorB(bGlobal_[block_.offset_.offsetB], block_.params_.isTransposeB);
@@ -305,10 +259,8 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
             block_.UpdateBlockParamsK(kIndex);
             CopyInAL1();
             LocalTensor<A_T> al1Local = inQueueAL1_.DeQue<A_T>();
-            for (uint64_t innerNIndex = 0; innerNIndex < block_.params_.nBaseTileItersThisCore; ++innerNIndex) {
-                UpdateInnerNOffset<B_TYPE>(innerNIndex);
-                ProcessNInnerBlock(kIndex, innerNIndex, al1Local);
-            }
+            block_.template CalcGMOffset<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE>(kIndex);
+            ProcessNInnerBlock(kIndex, al1Local);
             inQueueAL1_.FreeTensor(al1Local);
         }
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220
