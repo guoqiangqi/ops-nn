@@ -959,7 +959,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint32_t highAxisActual = highAxisActual_;
     uint32_t dInputActualPad = dInputActualPad_;
     uint32_t hInputActualPad = hInputActualPad_;
-    uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
+    volatile uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
     uint32_t wOutputActualAligned = wOutputActualAligned_;
     uint32_t dOutputActual = dOutputReal_;
     uint32_t hOutputActual = hOutputReal_;

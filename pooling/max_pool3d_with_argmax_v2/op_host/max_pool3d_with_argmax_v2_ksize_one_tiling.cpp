@@ -395,6 +395,8 @@ ge::graphStatus MaxPool3DWithArgmaxV2KsizeOneTiling::DoOpTiling()
 {
     DoTiling();
     SetTilingData();
+    PrintBaseData();
+    PrintTilingData();
     return ge::GRAPH_SUCCESS;
 }
 
