@@ -731,7 +731,7 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Eucl
                 aTotal *= ctx.axisShape[static_cast<size_t>(i)];
             }
         }
-        ws[0] = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
+        ws[0] = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float) + 16 * 1024 * 1024;
     } else {
         ws[0] = 0;
     }
