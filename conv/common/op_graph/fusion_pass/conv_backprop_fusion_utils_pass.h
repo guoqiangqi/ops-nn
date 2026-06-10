@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef CONV3D_BACKPROP_FUSION_UTILS_PASS_H
-#define CONV3D_BACKPROP_FUSION_UTILS_PASS_H
+#ifndef CONV_BACKPROP_FUSION_UTILS_PASS_H
+#define CONV_BACKPROP_FUSION_UTILS_PASS_H
 
 #include <algorithm>
 #include <map>
@@ -25,10 +25,10 @@
 #include "platform/soc_spec.h"
 
 namespace ops {
-namespace Conv3DBackpropFusionUtils {
+namespace ConvBackpropFusionUtils {
 
-// Conv3D Backprop 公共常量定义
-constexpr int32_t CONV3D_DIM_LENGTH = 5;
+// Conv Backprop 公共常量定义
+constexpr int32_t CONV_DIM_LENGTH = 5;
 constexpr int32_t OUTPUT_INDEX = 0;
 constexpr int32_t OUT_BACKPROP_INDEX = 2;
 constexpr int64_t HF32_PRECISION_MODE_INT = 0x40;
@@ -41,11 +41,11 @@ constexpr int32_t TRANSPOSE_OUTPUT_Y_INDEX = 0;     // Transpose 第一个输出
 // Tensor 的默认输出索引常量
 constexpr int32_t TENSOR_DEFAULT_OUTPUT_INDEX = 0;  // Tensor 的默认输出索引（大多数算子只有一个输出）
 
-// Conv3DBackpropV2 算子的输入输出索引常量
-constexpr int32_t CONV3D_BP_V2_INPUT_INDEX = 0;  // input_size 输入索引
-constexpr int32_t CONV3D_BP_V2_FILTER_INDEX = 1;      // filter 输入索引
-constexpr int32_t CONV3D_BP_V2_OUT_BACKPROP_INDEX = 2; // out_backprop 输入索引
-constexpr int32_t CONV3D_BP_V2_OUTPUT_INDEX = 0;      // output 输出索引
+// ConvBackpropV2 算子的输入输出索引常量
+constexpr int32_t CONV_BP_V2_INPUT_INDEX = 0;  // input_size 输入索引
+constexpr int32_t CONV_BP_V2_FILTER_INDEX = 1;      // filter 输入索引
+constexpr int32_t CONV_BP_V2_OUT_BACKPROP_INDEX = 2; // out_backprop 输入索引
+constexpr int32_t CONV_BP_V2_OUTPUT_INDEX = 0;      // output 输出索引
 
 // NDHWC格式的维度索引
 constexpr int64_t N_DIM_NDHWC_INDEX = 0;
@@ -77,12 +77,6 @@ const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
 const std::vector<int32_t> FILTER_TRANSPOSE_PERM = {4, 3, 0, 1, 2};  // DHWCN -> NCDHW
 const std::vector<int32_t> DEDY_TRANSPOSE_PERM = {0, 4, 1, 2, 3};    // NDHWC -> NCDHW
 const std::vector<int32_t> OUTPUT_TRANSPOSE_PERM = {0, 2, 3, 4, 1};  // NCDHW -> NDHWC
-                                                                        
-const ge::AscendString CONV3D_BACKPROP_INPUT = "Conv3DBackpropInput";
-const ge::AscendString CONV3D_BACKPROP_FILTER = "Conv3DBackpropFilter";
-
-const ge::AscendString CONV3D_BACKPROP_INPUT_V2_PASS= "Conv3DBackpropInputToV2FusionPass";
-const ge::AscendString CONV3D_BACKPROP_FILTER_V2_PASS= "Conv3DBackpropFilterToV2FusionPass";
 
 
 // Transpose 节点配置结构体
@@ -106,7 +100,7 @@ struct TransposeNodeConfig {
     }
 };
 
-class Conv3DBackpropFusionUtilsPass {
+class ConvBackpropFusionUtilsPass {
 public:
 
     static std::vector<int64_t> CalcTransposeShape(
@@ -138,7 +132,7 @@ public:
         const ge::AscendString& opType);
 };
 
-} // namespace Conv3DBackpropFusionUtils
+} // namespace ConvBackpropFusionUtils
 } // namespace ops
 
-#endif // CONV3D_BACKPROP_FUSION_UTILS_PASS_H
+#endif // CONV_BACKPROP_FUSION_UTILS_PASS_H

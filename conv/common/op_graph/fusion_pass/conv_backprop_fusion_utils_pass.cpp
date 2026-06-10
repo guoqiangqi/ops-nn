@@ -8,15 +8,15 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "conv3d_backprop_fusion_utils_pass.h"
+#include "conv_backprop_fusion_utils_pass.h"
 #include "log/log.h"
 
 namespace ops {
 using namespace ge;
 using namespace ge::es;
-using namespace Conv3DBackpropFusionUtils;
+using namespace ConvBackpropFusionUtils;
 
-std::vector<int64_t> Conv3DBackpropFusionUtilsPass::CalcTransposeShape(
+std::vector<int64_t> ConvBackpropFusionUtilsPass::CalcTransposeShape(
     const std::vector<int64_t>& inputShape, const std::vector<int32_t>& perm)
 {
     std::vector<int64_t> retShape;
@@ -28,7 +28,7 @@ std::vector<int64_t> Conv3DBackpropFusionUtilsPass::CalcTransposeShape(
     return retShape;
 }
 
-void Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(
+void ConvBackpropFusionUtilsPass::SetPlaceholderDesc(
     EsTensorHolder& tensorHolder, int64_t idx, const TensorDesc& desc)
 {
     auto* producer = tensorHolder.GetProducer();
@@ -38,13 +38,13 @@ void Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(
     producer->UpdateOutputDesc(static_cast<uint32_t>(idx), desc);
 }
 
-bool Conv3DBackpropFusionUtilsPass::InWhitelist(
+bool ConvBackpropFusionUtilsPass::InWhitelist(
     const std::vector<int64_t>& shape, const std::vector<std::vector<int64_t>>& whitelist)
 {
     return std::find(whitelist.begin(), whitelist.end(), shape) != whitelist.end();
 }
 
-bool Conv3DBackpropFusionUtilsPass::CheckSocAndIntrinsic(
+bool ConvBackpropFusionUtilsPass::CheckSocAndIntrinsic(
     const std::map<std::string, NpuArch>& supportSocList, NpuArch& npuArch)
 {
     fe::PlatformInfo platformInfo;
@@ -62,7 +62,7 @@ bool Conv3DBackpropFusionUtilsPass::CheckSocAndIntrinsic(
     return true;
 }
 
-bool Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
+bool ConvBackpropFusionUtilsPass::CreateTransposeNode(
     EsGraphBuilder& builder, const TransposeNodeConfig& config,
     EsTensorHolder& output, TensorDesc& outDesc, const AscendString& opType)
 {

@@ -18,7 +18,7 @@ namespace ops {
 using namespace ge;
 using namespace ge::es;
 using namespace fusion;
-using namespace Conv3DBackpropFusionUtils;
+using namespace ConvBackpropFusionUtils;
 
 // FilterV2特有的常量
 constexpr int64_t CONDICTION_DIVIDE_K = 16 * 32 * 32;
@@ -27,7 +27,7 @@ const std::vector<int32_t> TRANSPOSE_PERM_DHWCN = {2, 3, 4, 1, 0};   // NCDHW ->
 
 AscendString Conv3DBackpropFilterToV2FusionPass::GetNodeType() const
 {
-    return CONV3D_BACKPROP_FILTER_V2_PASS;
+    return CONV_BACKPROP_FILTER_V2_PASS;
 }
 
 bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
@@ -47,8 +47,8 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
     }
 
     auto yShapeVec = outputDesc.GetShape().GetDims();
-    OP_CHECK_IF(yShapeVec.size() != CONV3D_DIM_LENGTH,
-                OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV3D_DIM_LENGTH),
+    OP_CHECK_IF(yShapeVec.size() != CONV_DIM_LENGTH,
+                OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV_DIM_LENGTH),
                 return false);
 
     int64_t cin = 0, cout = 0, di = 0;
@@ -56,17 +56,17 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
         cin = yShapeVec[C_DIM_NDHWC_INDEX];
         cout = yShapeVec[N_DIM_NDHWC_INDEX];
         auto xShapeVec = input0Desc.GetShape().GetDims();
-        OP_CHECK_IF(xShapeVec.size() != CONV3D_DIM_LENGTH,
+        OP_CHECK_IF(xShapeVec.size() != CONV_DIM_LENGTH,
                     OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for NDHWC format",
-                            xShapeVec.size(), CONV3D_DIM_LENGTH), return false);
+                            xShapeVec.size(), CONV_DIM_LENGTH), return false);
         di = xShapeVec[D_DIM_NDHWC_INDEX];
     } else {
         cin = yShapeVec[C_DIM_DHWCN_INDEX];
         cout = yShapeVec[N_DIM_DHWCN_INDEX];
         auto xShapeVec = input0Desc.GetShape().GetDims();
-        OP_CHECK_IF(xShapeVec.size() != CONV3D_DIM_LENGTH,
+        OP_CHECK_IF(xShapeVec.size() != CONV_DIM_LENGTH,
                     OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for DHWCN format",
-                            xShapeVec.size(), CONV3D_DIM_LENGTH), return false);
+                            xShapeVec.size(), CONV_DIM_LENGTH), return false);
         di = xShapeVec[D_DIM_NCDHW_INDEX];
     } 
     
@@ -117,7 +117,7 @@ bool Conv3DBackpropFilterToV2FusionPass::CreateOutputWithTranspose(
         conv3dBackpropFilterV2, transposePerm, "y_transpose", outputOriginFormat);
     
     TensorDesc transOutDesc;
-    OP_CHECK_IF(!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateTransposeNode(
                 builder, config, transOutput, transOutDesc, GetNodeType()),
                 OP_LOGE(GetNodeType().GetString(), "Create y transpose node failed"), return false);
     
@@ -137,15 +137,15 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
     auto [x, filterSize, outBackprop] = builder.CreateInputs<3>();
         
     auto conv3dBackpropFilterV2 = Conv3DBackpropFilterV2(
-        x, filterSize, outBackprop, conv3dBpAttr.strides, conv3dBpAttr.pads, 
-        conv3dBpAttr.dilations, conv3dBpAttr.groups,
-        conv3dBpAttr.dataFormat.c_str(), conv3dBpAttr.hf32);
+        x, filterSize, outBackprop, convBpAttr.strides, convBpAttr.pads, 
+        convBpAttr.dilations, convBpAttr.groups,
+        convBpAttr.dataFormat.c_str(), convBpAttr.hf32);
 
     auto* conv3dBackpropFilterV2Node = conv3dBackpropFilterV2.GetProducer();
     OP_CHECK_IF(conv3dBackpropFilterV2Node == nullptr,
                 OP_LOGE(GetNodeType().GetString(), "Create Conv3DBackpropFilterV2 node failed"), return nullptr);
 
-    conv3dBackpropFilterV2Node->SetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum);
+    conv3dBackpropFilterV2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     OP_CHECK_IF(!UpdateNodeInputDescInfo(conv3dBackpropFilterV2Node),
                 OP_LOGE(GetNodeType().GetString(), "Update conv3dBackpropFilterV2Node DescInfo failed"),
                 return nullptr);
@@ -160,7 +160,7 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
     return builder.BuildAndReset(std::vector<EsTensorHolder>{finalY});
 }
 
-REG_DECOMPOSE_PASS(Conv3DBackpropFilterToV2FusionPass, {Conv3DBackpropFusionUtils::CONV3D_BACKPROP_FILTER})
+REG_DECOMPOSE_PASS(Conv3DBackpropFilterToV2FusionPass, {CONV_BACKPROP_FILTER})
     .Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace ops

@@ -22,7 +22,7 @@
 using namespace ge;
 using namespace fe;
 using namespace fusion;
-using namespace ops::Conv3DBackpropFusionUtils;
+using namespace ops::ConvBackpropFusionUtils;
 
 namespace {
 

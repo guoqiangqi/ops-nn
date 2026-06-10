@@ -11,14 +11,17 @@
 #ifndef CONV3D_BACKPROP_FILTER_TO_V2_FUSION_PASS_H
 #define CONV3D_BACKPROP_FILTER_TO_V2_FUSION_PASS_H
 
-#include "../../conv/common/op_graph/fusion_pass/conv3d_backprop_fusion_base_pass.h"
+#include "../../conv/common/op_graph/fusion_pass/conv_backprop_fusion_base_pass.h"
 
 namespace ops {
 
-class __attribute__((visibility("default"))) Conv3DBackpropFilterToV2FusionPass : public Conv3DBackpropFusionBasePass {
+const ge::AscendString CONV_BACKPROP_FILTER = "Conv3DBackpropFilter";
+const ge::AscendString CONV_BACKPROP_FILTER_V2_PASS = "Conv3DBackpropFilterToV2FusionPass";
+
+class __attribute__((visibility("default"))) Conv3DBackpropFilterToV2FusionPass : public ConvBackpropFusionBasePass {
 public:
     explicit Conv3DBackpropFilterToV2FusionPass(const std::vector<ge::AscendString>& opTypes) 
-        : Conv3DBackpropFusionBasePass(opTypes) {}
+        : ConvBackpropFusionBasePass(opTypes) {}
 
 protected:
     ge::AscendString GetNodeType() const override;
