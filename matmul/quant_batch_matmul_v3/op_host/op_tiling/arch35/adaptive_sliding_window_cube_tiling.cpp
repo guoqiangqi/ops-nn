@@ -145,23 +145,17 @@ bool AdaptiveSlidingWindowCubeTiling::CalL1TilingMmadS8S4()
     if (!IsCalL1TilingDepth4MmadS8S4()) {
         return CalL1Tiling3510();
     }
-    uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
-    uint64_t scaleDtypeSize = ge::GetSizeByDataType(inputParams_.scaleDtype);
-    if (inputParams_.cDtype == ge::DT_INT32) {
-        scaleDtypeSize = 0;
+    L1TilingDataCalculator l1Calculator(
+        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK, isAFullLoad_,
+        isBFullLoad_, isABFullLoad_);
+    if (!l1Calculator.Compute(L1TilingMode::MMAD_S8S4)) {
+        return false;
     }
-    uint64_t singleCoreBiasSize = inputParams_.hasBias ? basicTiling_.baseN * biasDtypeSize : 0UL;
-    uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? basicTiling_.baseN * scaleDtypeSize : 0UL;
-    OP_TILING_CHECK(
-        aicoreParams_.l1Size < singleCoreBiasSize ||
-            aicoreParams_.l1Size - singleCoreBiasSize < singleCoreScaleSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "L1 size is insufficient after reserving bias and scale. L1Size: %lu, BiasSize: %lu, ScaleSize: %lu.",
-            aicoreParams_.l1Size, singleCoreBiasSize, singleCoreScaleSize),
-        return false);
-    uint64_t leftL1Size = aicoreParams_.l1Size - singleCoreBiasSize - singleCoreScaleSize;
-    CalL1TilingDepth4MmadS8S4(leftL1Size);
+    const L1TilingData& l1TilingData = l1Calculator.GetOutput();
+    basicTiling_.depthA1 = static_cast<uint32_t>(l1TilingData.depthKa_);
+    basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);
+    basicTiling_.stepKa = static_cast<uint32_t>(l1TilingData.stepKa_);
+    basicTiling_.stepKb = static_cast<uint32_t>(l1TilingData.stepKb_);
     return true;
 }
 
