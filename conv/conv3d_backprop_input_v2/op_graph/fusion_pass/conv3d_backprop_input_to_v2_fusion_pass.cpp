@@ -162,7 +162,7 @@ GraphUniqPtr Conv3DBackpropInputToV2FusionPass::Replacement(const GNode& convBpI
     bool needTranspose = CheckTransposeNeeded();
     if (needTranspose) {
         EsTensorHolder conv3dBpInputTrans;
-        if (!Creatconv3dBpInputTransposeGraph(builder, conv3dBpInputTrans, inputSize, filter, dedy)) {
+        if (!Createconv3dBpInputTransposeGraph(builder, conv3dBpInputTrans, inputSize, filter, dedy)) {
             return nullptr;
         }
         return builder.BuildAndReset(std::vector<EsTensorHolder>{conv3dBpInputTrans});
