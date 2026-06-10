@@ -3047,8 +3047,9 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     tmpRunInfo.usedCoreNum = usedCoreNum;
     uint64_t singleCoreN = tmpRunInfo.baseN * MathUtil::CeilDivision(nCnt, usedCoreNum);
 
+    // B L1 double buffer: depthB1 = stepN * stepKb * DB_SIZE (API queDepth needs depthB1 / (stepN*stepKb) >= 2).
     uint64_t stepKb = 2;
-    uint64_t stepN = maxDepthB1 / stepKb;
+    uint64_t stepN = maxDepthB1 / (stepKb * DB_SIZE);
     stepN = ops::FloorAlign(stepN, 2UL);
     if (stepN < 2) { stepN = 2; }
 
@@ -3075,8 +3076,8 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
         stepN = 1UL;
     }
 
-    // Re-scale stepKb to use B-side L1 depth after stepN is finalized (stepKa % stepKb == 0).
-    uint64_t stepKbLimit = maxDepthB1 / stepN;
+    // Re-scale stepKb under B L1 double buffer budget (stepKa % stepKb == 0).
+    uint64_t stepKbLimit = maxDepthB1 / (stepN * DB_SIZE);
     stepKbLimit = ops::FloorAlign(stepKbLimit, 2UL);
     if (stepKbLimit < 2UL) {
         stepKbLimit = 2UL;
@@ -3090,7 +3091,7 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     }
 
     uint64_t depthA1 = stepM * stepKa;
-    uint64_t depthB1 = stepN * stepKb; 
+    uint64_t depthB1 = stepN * stepKb * DB_SIZE; 
 
     tmpRunInfo.stepM = stepM;
     tmpRunInfo.stepN = stepN;
@@ -3125,7 +3126,7 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
         while (adjustCnt < 3 && stepN > 1 && totalActualL1Size > totalL1Size) {
             adjustCnt += 1;
             stepN /= 2UL;
-            depthB1 = stepKb * stepN;
+            depthB1 = stepKb * stepN * DB_SIZE;
             tmpRunInfo.stepKb = stepKb;
             tmpRunInfo.depthB1 = depthB1;
             actualBL1Size = tmpRunInfo.baseN * tmpRunInfo.baseK * depthB1 * bDtypeSize_;
@@ -3197,6 +3198,12 @@ bool MatmulV3BaseTiling::CheckSingleCoreSplitKAL1FullLoadTilingOk(const MatmulV3
     if (tmpRunInfo.stepKa % tmpRunInfo.stepKb != 0UL) {
         OP_LOGI(args_.opName, "stepKa=%lu not divisible by stepKb=%lu, invalid",
                 tmpRunInfo.stepKa, tmpRunInfo.stepKb);
+        return false;
+    }
+
+    if (tmpRunInfo.depthB1 != tmpRunInfo.stepN * tmpRunInfo.stepKb * DB_SIZE) {
+        OP_LOGI(args_.opName, "depthB1=%lu != stepN*stepKb*db=%lu, B L1 double buffer constraint violated",
+                tmpRunInfo.depthB1, tmpRunInfo.stepN * tmpRunInfo.stepKb * DB_SIZE);
         return false;
     }
 
