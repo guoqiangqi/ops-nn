@@ -712,6 +712,11 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtil
     tilingData_.conv3DDxTiling.singleIterateDk = tunerTiling->singleIterateDk;
     tilingData_.conv3DDxTiling.singleCoreBatch = tunerTiling->singleCoreBatch;
     tilingData_.conv3DDxTiling.singleCoreM = tunerTiling->singleCoreM;
+    tilingData_.conv3DDxTiling.kSegment = tunerTiling->kSegment;
+    tilingData_.conv3DDxTiling.kSegmentTail = tunerTiling->kSegmentTail;
+    tilingData_.conv3DDxTiling.kValueSegment = tunerTiling->kValueSegment;
+    tilingData_.conv3DDxTiling.enableSplitK = tunerTiling->enableSplitK;
+    tilingData_.conv3DDxTiling.useUbAccumForSplitK = tunerTiling->useUbAccumForSplitK;
     tilingData_.conv3DDxTiling.enRelu = tunerTiling->enRelu;
     tilingData_.params.coreNum = tunerTiling->coreNum;
     tilingData_.conv3DDxKSTiling.kSCoutFullLoad = tunerTiling->kSCoutFullLoad;
@@ -722,6 +727,7 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(std::shared_ptr<tuning
     loadB1Condition_ = tunerTiling->loadB1Condition;
     loadB2Condition_ = tunerTiling->loadB2Condition;
     kernelSplitMode_ = tunerTiling->kernelSplitMode;
+    splitKMode_ = tunerTiling->splitKMode;    
     tilingRunInfo_.enableC04Flag = tunerTiling->enableC04Flag;
     tilingRunInfo_.enableFullLoadTiling = tunerTiling->enableFullLoadTiling;
     tilingRunInfo_.enableVecTransFlag = tunerTiling->enableVecTransFlag;

@@ -113,12 +113,18 @@ TUNING_TILING_DATA_FIELD_DEF(uint32_t, kSUseWorkSpace);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB2Condition);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, loadB1Condition);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, kernelSplitMode);
+TUNING_TILING_DATA_FIELD_DEF(uint8_t, splitKMode);
 TUNING_TILING_DATA_FIELD_DEF(bool, enableC04Flag);
 TUNING_TILING_DATA_FIELD_DEF(bool, enableFullLoadTiling);
 TUNING_TILING_DATA_FIELD_DEF(bool, enableVecTransFlag);
 TUNING_TILING_DATA_FIELD_DEF(bool, enableSplitKernelFlag);
 TUNING_TILING_DATA_FIELD_DEF(uint8_t, tilingHkWkMode);
 TUNING_TILING_DATA_FIELD_DEF(uint64_t, usrSpaceSizeForKernelSplit);
+TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSegment);
+TUNING_TILING_DATA_FIELD_DEF(uint64_t, kSegmentTail);
+TUNING_TILING_DATA_FIELD_DEF(uint64_t, kValueSegment);
+TUNING_TILING_DATA_FIELD_DEF(bool, enableSplitK);
+TUNING_TILING_DATA_FIELD_DEF(bool, useUbAccumForSplitK);
 END_TUNING_TILING_DEF
 
 DECLARE_SCHEMA(Conv3DBackpropInputTunerTiling,
@@ -167,11 +173,17 @@ DECLARE_SCHEMA(Conv3DBackpropInputTunerTiling,
   FIELD(Conv3DBackpropInputTunerTiling, loadB2Condition),
   FIELD(Conv3DBackpropInputTunerTiling, loadB1Condition),
   FIELD(Conv3DBackpropInputTunerTiling, kernelSplitMode),
+  FIELD(Conv3DBackpropInputTunerTiling, splitKMode),
   FIELD(Conv3DBackpropInputTunerTiling, enableC04Flag),
   FIELD(Conv3DBackpropInputTunerTiling, enableFullLoadTiling),
   FIELD(Conv3DBackpropInputTunerTiling, enableVecTransFlag),
   FIELD(Conv3DBackpropInputTunerTiling, enableSplitKernelFlag),
   FIELD(Conv3DBackpropInputTunerTiling, tilingHkWkMode),
-  FIELD(Conv3DBackpropInputTunerTiling, usrSpaceSizeForKernelSplit));
+  FIELD(Conv3DBackpropInputTunerTiling, usrSpaceSizeForKernelSplit),
+  FIELD(Conv3DBackpropInputTunerTiling, kSegment),
+  FIELD(Conv3DBackpropInputTunerTiling, kSegmentTail),
+  FIELD(Conv3DBackpropInputTunerTiling, kValueSegment),
+  FIELD(Conv3DBackpropInputTunerTiling, enableSplitK),
+  FIELD(Conv3DBackpropInputTunerTiling, useUbAccumForSplitK));
 }  // namespace tuningtiling
 #endif
