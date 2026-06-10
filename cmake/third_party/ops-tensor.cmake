@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID ddf7f3f6a00a3090159ccb7e4b75f33eaeb1f8d2)
+set(OPTENSOR_TAG_ID fb84f66ab7afc7568c27e9c0c81c60b9bbf21e22)
 set(OPTENSOR_GIT_URL https://gitcode.com/guiruoyu/ops-tensor.git)
 
 if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor/.git")

@@ -15,9 +15,9 @@
 #pragma once
 
 #include "blaze/gemm/kernel/kernel_qbmm_streamk.h"
-#include "blaze/epilogue/block_epilogue_qbmm_streamk.h"
+#include "blaze/epilogue/block/block_epilogue_matmul_streamk.h"
 #include "blaze/gemm/block/block_scheduler_qbmm_streamk.h"
-#include "blaze/gemm/block/block_mmad_mx_streamk.h"
+#include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 
 using namespace Blaze::Gemm;
 
@@ -35,15 +35,15 @@ __aicore__ inline void QbmmMxBasicApiKernel(
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    using DispatchPolicy = MatmulMultiBlockWithStreamK<>;
+    using DispatchPolicy = MatmulWithScaleMxStreamK<FULL_LOAD_MODE>;
 
-    using BlockEpilogue = Block::BlockEpilogueQBmmStreamK<WorkspaceType, OutType, DispatchPolicy>;
+    using BlockEpilogue = Block::BlockEpilogueMatmulStreamK<WorkspaceType, OutType, DispatchPolicy>;
 
     using BlockScheduler = Block::BlockSchedulerQBmmStreamK<ProblemShape>;
 
     using BlockMmad = Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
 
-    using MatmulKernel = Kernel::KernelQBmmStreamK<ProblemShape, BlockMmad, BlockScheduler, BlockEpilogue>;
+    using MatmulKernel = Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
 
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
@@ -74,9 +74,9 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     Params params{
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale, workspaceGm},
+        {cGM, workspaceGm},
         {matmulTiling.usedCoreNum, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
          matmulTiling.singleCoreK, matmulTiling.kL1},
-        {cGM, workspaceGm},
         qbmmParams};
 
     MatmulKernel qbmm;
