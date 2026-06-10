@@ -164,8 +164,8 @@ clean_before_reinstall() {
 }
 
 check_opp_version_file() {
-  if [ -f "${CURR_PATH}/../../version.info" ]; then
-    opp_ver_info="${CURR_PATH}/../../version.info"
+  if [ -f "${CURR_PATH}/../version.info" ]; then
+    opp_ver_info="${CURR_PATH}/../version.info"
   elif [ -f "${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info" ]; then
     opp_ver_info="${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info"
   else
