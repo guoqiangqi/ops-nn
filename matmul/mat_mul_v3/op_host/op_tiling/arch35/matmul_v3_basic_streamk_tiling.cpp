@@ -141,7 +141,7 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 
 bool MatMulV3BasicStreamKTiling::IsCapable()
 {
-    // Batch一致性控制：deterministic_level > 1时拒绝StreamK模板（切K模板）
+    // Batch一致性控制：deterministic_level > 1时拒绝StreamK模板
     if (context_->GetDeterministic() == 1) {
         int32_t deterministicLevel = 1;
         if (context_->GetDeterministicLevel() != INT32_MAX) {
@@ -152,7 +152,7 @@ bool MatMulV3BasicStreamKTiling::IsCapable()
             OP_LOGI(args_.opName, 
                     "Skip StreamK strategy due to deterministic_level=%d (>1) for batch consistency",
                     deterministicLevel);
-            return false;  // 拒绝StreamK切K模板，让策略选择机制尝试其他策略
+            return false; 
         }
     }
     
