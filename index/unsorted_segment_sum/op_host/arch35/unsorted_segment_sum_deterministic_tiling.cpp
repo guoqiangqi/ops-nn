@@ -29,6 +29,7 @@ static constexpr uint32_t DOUBLE = 2;
 static constexpr uint32_t NUMBER_THREE = 3;
 static constexpr uint32_t NUMBER_KB = 1024;
 static constexpr uint32_t BIG_INNERDIM_THRESHOLD = 30;
+static constexpr uint32_t SMALL_INNERDIM_THRESHOLD = 10000;
 
 static const std::map<ge::DataType, uint32_t> dataTypeMap = {{ge::DT_FLOAT, 0}, {ge::DT_FLOAT16, 1}, {ge::DT_BF16, 2},
                                                              {ge::DT_INT32, 3}, {ge::DT_INT64, 4},   {ge::DT_UINT32, 5},
@@ -46,7 +47,7 @@ bool UnsortedSegmentSumDetermTiling::IsCapable()
     OP_LOGI(context_->GetNodeName(), "[UnsortedSegmentSum] GetDeterministic state: %u", context_->GetDeterministic());
     if (context_->GetDeterministic() == 1 && dataShapeSize_ != 0 &&
         determinsiticSupportType.find(dataType_) != determinsiticSupportType.end() && !(innerDim_ > BIG_INNERDIM_THRESHOLD) &&
-        !(innerDim_ == 1 && inputOuterDim_ < 10000)) {
+        !(innerDim_ == 1 && inputOuterDim_ < SMALL_INNERDIM_THRESHOLD)) {
         return true;
     }
     return false;
@@ -76,7 +77,6 @@ int64_t UnsortedSegmentSumDetermTiling::FindMaxRowsInUb()
     uint32_t alignNum = ubBlockSize_ / sizeof(float);
     row32BAlign_ = (innerDim_ + alignNum - 1) / alignNum * alignNum;
     ubSize_ -= NUMBER_THREE * ubBlockSize_;
-    // ubSize_ = 3000;
     uint64_t oneRowOccupyBytes = valueTypeBytes_ * row32BAlign_ // x输入
                                  + idTypeBytes_ * DOUBLE        // segmentId输入、sortedId
                                  + sizeof(uint32_t);            // sortedIdx
