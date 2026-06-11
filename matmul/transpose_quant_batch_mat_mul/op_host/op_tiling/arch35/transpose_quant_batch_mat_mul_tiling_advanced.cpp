@@ -345,23 +345,13 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
             return ge::GRAPH_FAILED;
         }
     } else {
-        if (scaleX1DimNum != EXPECTED_SCALE_DIM) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                args_.opName, "x1Scale", Ops::NN::FormatString("%zu", scaleX1DimNum).c_str(),
-                Ops::NN::FormatString("The shape dim of %s must be %zu", "x1Scale", EXPECTED_SCALE_DIM).c_str());
-            return ge::GRAPH_FAILED;
-        }
-        if (IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
-            if (scaleX1ShapePtr->GetStorageShape().GetDim(0) != 1) {
-                OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                    args_.opName, "x1Scale",
-                    Ops::NN::FormatString("%ld", scaleX1ShapePtr->GetStorageShape().GetDim(0)).c_str(),
-                    Ops::NN::FormatString(
-                        "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", 1)
-                        .c_str());
+        if (!IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX))) {
+            if (scaleX1DimNum != EXPECTED_SCALE_DIM) {
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+                    args_.opName, "x1Scale", Ops::NN::FormatString("%zu", scaleX1DimNum).c_str(),
+                    Ops::NN::FormatString("The shape dim of %s must be %zu", "x1Scale", EXPECTED_SCALE_DIM).c_str());
                 return ge::GRAPH_FAILED;
             }
-        } else {
             if (scaleX1ShapePtr->GetStorageShape().GetDim(0) != m) {
                 OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
                     args_.opName, "x1Scale",

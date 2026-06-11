@@ -292,21 +292,6 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
                     .c_str());
             return false;
         }
-    } else if (isHIFP8) {
-        if (dimTensorScale != EXPECTED_SCALE_DIM) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                OP_NAME, "x1Scale", Ops::NN::FormatString("%zu", dimTensorScale).c_str(),
-                Ops::NN::FormatString("The shape dim of %s must be %zu", "x1Scale", EXPECTED_SCALE_DIM).c_str());
-            return false;
-        }
-        if (x1Scale->GetViewShape().GetDim(0) != 1) {
-            OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
-                OP_NAME, "x1Scale", Ops::NN::FormatString("%ld", x1Scale->GetViewShape().GetDim(0)).c_str(),
-                Ops::NN::FormatString(
-                    "%s of %s must be equal to %s of %s (%ld)", "Shape[0]", "x1Scale", "m-axis", "x1", 1)
-                    .c_str());
-            return false;
-        }
     } else {
         if (dimTensorScale != EXPECTED_SCALE_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
