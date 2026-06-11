@@ -29,6 +29,7 @@ static constexpr uint32_t DCACHE_SIZE = 32 * 1024;
 static constexpr uint64_t DEFAULT_HANDLE_ROWS = 20UL;
 static constexpr uint32_t NUMBER_THREE = 3;
 static constexpr uint32_t DOUBLE = 2;
+static constexpr uint32_t BIG_INNERDIM_THRESHOLD = 30;
 static constexpr uint32_t HALF_UB_ALIGN = 16;;
 
 static const std::set<ge::DataType> determinsiticSupportType = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
