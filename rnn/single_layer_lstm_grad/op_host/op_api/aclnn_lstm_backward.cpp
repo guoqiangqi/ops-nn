@@ -864,7 +864,6 @@ static bool CheckNotNull(const aclTensor *input,
                           (hasBias || bidirectional) ? NUM_WITH_B_OR_BID * numLayers :
                           NUM_NO_B_NO_BIDIR * numLayers;
     bool paramsLengthCheck = paramsLength == params->Size() && paramsLength == dparams->Size();
-
     if (!paramsLengthCheck) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, 
             "For tensor lists include params and dparams, the tensor quantities should follow the pattern related to the weigths.");

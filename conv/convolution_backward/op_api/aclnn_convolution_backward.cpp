@@ -1399,7 +1399,6 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
       auto inputDtype = inputTensor.input->GetDataType();
 
       int64_t deterministicValue = GetDeterministicValue();
-
       if (deterministicValue && curArch == NpuArch::DAV_2201 &&
         isConv3dDwV2Valid(inputTensor.gradOutput, inputTensor.input, inputTensor.weight, params)) {
           FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
@@ -2926,7 +2925,6 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
   
   // Check if need to swap D and H dimensions for Conv3D backward
   bool needSwapDH = l0op::NeedSwapDHForConv3DBackward(inputTensor, params);
-  
   // Apply D-H swap before calculation if needed
   if (needSwapDH) {
     ret = ApplySwapDHBeforeCalculation(inputTensor, params, executor);

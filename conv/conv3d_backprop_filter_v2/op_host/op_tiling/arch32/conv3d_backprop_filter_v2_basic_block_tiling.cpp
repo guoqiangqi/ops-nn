@@ -244,7 +244,6 @@ void Conv3DDWV2BasicBlockTiling::DoStreamkByHWout()
 {
     uint64_t singleShapeK = GetSingleShapeKByStreamK();
     uint64_t streamkHWoutDim = Ops::Base::CeilDiv(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo, singleShapeK);
-    
     if (streamkHWoutDim == 1) {
         blockTiling_.streamKType = NO_STREAMK_CALC;
         blockTiling_.coreStreamK = 0;
@@ -356,7 +355,6 @@ void Conv3DDWV2BasicBlockTiling::AdjustSingleNForStreamK()
             return;
         }
     }
-
 }
 
 uint64_t Conv3DDWV2BasicBlockTiling::CalNewSingleCoreN(uint64_t totalCntWithoutN, uint64_t targetCoreNum)
@@ -402,7 +400,6 @@ void Conv3DDWV2BasicBlockTiling::AdjustBaseNForStreamK()
 
     kernelNum = kernelNum * kernelHW <= std::max(baseBlockNum, 16U) ?
                 kernelNum : std::max(kernelNum - 1U, 1U);
-
     if (kernelNum * kernelHW <= std::max(baseBlockNum, 16U)) {
         uint64_t bL0Max = L0B_SIZE / dtypeByte_ / DB_ON;
         blockTiling_.blockBaseN = kernelNum * kernelHW * BLOCK_CUBE;
