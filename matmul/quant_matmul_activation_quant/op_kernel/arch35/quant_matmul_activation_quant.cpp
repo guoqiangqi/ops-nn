@@ -5,7 +5,7 @@
 #include "quant_matmul_activation_quant_tiling_key.h"
 
 using namespace AscendC;
-// using namespace matmul;
+using namespace matmul;
 
 template <
     int8_t A_TRANS, int8_t B_TRANS, int8_t fullLoadMode>
@@ -20,13 +20,11 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     AscendC::PRINTF("kernelcpp!");
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
-    // using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
-    // using layoutB = AscendC::Std::conditional_t<
-    //     bTran,
-    //     AscendC::Std::conditional_t<
-    //         (format_x2 == CubeFormat::NZ), AscendC::Te::ZNLayoutPtn, AscendC::Te::DNExtLayoutPtn>,
-    //     AscendC::Std::conditional_t<
-    //         (format_x2 == CubeFormat::NZ), AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn>>;
+    using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
+    using layoutB = AscendC::Std::conditional_t<bTran, AscendC::Te::ZNLayoutPtn, AscendC::Te::NZLayoutPtn>;
     // GET_TILING_DATA_WITH_STRUCT(QuantMatmulActivationQuant::QuantMatmulActivationQuantTilingData, tilingData, tilingGM);
-    QuantMatmulActivationQuantKernel(x1, x2, x1_scale, x2_scale, bias, y, y_scale, workspace, nullptr);
+
+    QuantMatmulActivationQuantKernel<                                                                             
+                DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB, Blaze::Gemm::MatMulL0C2Out::ON_THE_FLY, fullLoadMode>
+                (x1, x2, x1_scale, x2_scale, bias, y, y_scale, workspace, &tilingData);
 }
