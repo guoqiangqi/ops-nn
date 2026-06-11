@@ -52,7 +52,18 @@ public:
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
-        this->AICore().AddConfig("ascend950");
+        // ascend950: regbase (Reg-VF) config. x1/x2/x3/y 复用上面 this-> 的原型，仅 scalars 需覆盖为全 fp32
+        // （合法 (x, scalars) 组合 {F16/F32, F32/F32, BF16/F32}）。
+        std::vector<ge::DataType> scalars_dtype_list = {ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT};
+        OpAICoreConfig regbaseCfg;
+        regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        regbaseCfg.Input("scalars")
+            .ParamType(REQUIRED)
+            .DataType(scalars_dtype_list)
+            .Format(format_list)
+            .UnknownShapeFormat(format_list)
+            .AutoContiguous();
+        this->AICore().AddConfig("ascend950", regbaseCfg);
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 
