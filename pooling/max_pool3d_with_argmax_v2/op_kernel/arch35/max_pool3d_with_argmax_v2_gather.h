@@ -1155,10 +1155,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint16_t dDilation = tilingData_.dDilation;
     uint16_t hDilation = tilingData_.hDilation;
     uint16_t wDilation = tilingData_.wDilation;
-    uint32_t inputPlaneStride = static_cast<uint32_t>(dInputActualPad) * hInputActualPad * wInputActualAlignedPad;
-    uint32_t outputPlaneStride = static_cast<uint32_t>(dOutputActual) * hOutputActual * wOutputActual;
+    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    uint32_t outputPlaneStride = dOutputActual * hOutputActual * wOutputActual;
     uint32_t dInputStride = dStride * hInputActualPad * wInputActualAlignedPad;
-    uint32_t dOutputStride = static_cast<uint32_t>(hOutputActual) * wOutputActual;
+    uint32_t dOutputStride = hOutputActual * wOutputActual;
     uint32_t hInputStride = static_cast<uint32_t>(hBatchCount) * hStride * wInputActualAlignedPad;
     uint32_t hOutputStride = static_cast<uint32_t>(hBatchCount) * wOutputActual;
     uint32_t tailHInputOffset = static_cast<uint32_t>(hLoopTimes) * hInputStride;
@@ -1440,10 +1440,10 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint16_t dDilation = tilingData_.dDilation;
     uint16_t hDilation = tilingData_.hDilation;
     uint16_t wDilation = tilingData_.wDilation;
-    uint32_t inputPlaneStride = static_cast<uint32_t>(dInputActualPad) * hInputActualPad * wInputActualAlignedPad;
-    uint32_t outputPlaneStride = static_cast<uint32_t>(dOutputActual) * hOutputActual * wOutputActual;
+    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad;
+    uint32_t outputPlaneStride = dOutputActual * hOutputActual * wOutputActual;
     uint32_t dInputStride = dStride * hInputActualPad * wInputActualAlignedPad;
-    uint32_t dOutputStride = static_cast<uint32_t>(hOutputActual) * wOutputActual;
+    uint32_t dOutputStride = hOutputActual * wOutputActual;
     uint32_t hInputStride = static_cast<uint32_t>(hBatchCount) * hStride * wInputActualAlignedPad;
     uint32_t hOutputStride = static_cast<uint32_t>(hBatchCount) * wOutputActual;
     uint32_t tailHInputOffset = static_cast<uint32_t>(hLoopTimes) * hInputStride;
