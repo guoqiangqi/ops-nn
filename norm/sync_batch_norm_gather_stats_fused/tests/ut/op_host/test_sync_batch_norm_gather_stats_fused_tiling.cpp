@@ -44,13 +44,14 @@ TEST_F(SyncBatchNormGatherStatsFusedTiling, test_case_101_fp32)
     gert::StorageShape mean_shape = {{4, 256}, {4, 256}};        // mean: [4, 256]
     gert::StorageShape invstd_shape = {{4, 256}, {4, 256}};      // invstd: [4, 256]
     gert::StorageShape counts_shape = {{4}, {4}};            // counts: [4]
+    gert::StorageShape runningMean_shape = {{256}, {256}};  
     gert::StorageShape runningVar_shape = {{256}, {256}};        // runningVar: [256]
-    gert::StorageShape countsSum_shape = {{1}, {1}};         // countsSum: [1]
     
     // 输出shape定义
     gert::StorageShape meanAllOut_shape = {{256}, {256}};        // meanAllOut: [256]
     gert::StorageShape invstdAllOut_shape = {{256}, {256}};      // invstdAllOut: [256]
     gert::StorageShape runningVarOut_shape = {{256}, {256}};     // runningVarOut: [256]
+    gert::StorageShape runningMeanOut_shape = {{256}, {256}};  
 
     string compile_info_string = R"({
        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -96,7 +97,7 @@ TEST_F(SyncBatchNormGatherStatsFusedTiling, test_case_101_fp32)
 
     auto holder = gert::TilingContextFaker()
         .SetOpType("SyncBatchNormGatherStatsFused")
-        .NodeIoNum(5, 3)
+        .NodeIoNum(5, 4)
         .IrInstanceNum({1, 1, 1, 1, 1})
         .InputShapes({&mean_shape, &invstd_shape, &counts_shape, &runningVar_shape, &countsSum_shape})
         .OutputShapes({&meanAllOut_shape, &invstdAllOut_shape, &runningVarOut_shape})
@@ -105,11 +106,12 @@ TEST_F(SyncBatchNormGatherStatsFusedTiling, test_case_101_fp32)
         .NodeInputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)      // mean
         .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)      // invstd
         .NodeInputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)      // counts (always FLOAT)
-        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)      // runningVar
-        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)      // countsSum (always FLOAT)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)      // runningMean
+        .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)      // runningVar
         .NodeOutputTd(0, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)     // meanAllOut
         .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)     // invstdAllOut
-        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)     // runningVarOut
+        .NodeOutputTd(2, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)     // runningMeanOut
+        .NodeOutputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)     // runningVarOut
         .NodeAttrs({{"momentum",  Ops::NN::AnyValue::CreateFrom<float>(0.1f)},
                     {"eps",  Ops::NN::AnyValue::CreateFrom<float>(1e-5f)}})
         .TilingData(param.get())
