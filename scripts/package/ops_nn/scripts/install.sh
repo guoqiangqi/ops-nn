@@ -375,7 +375,8 @@ find_version_check() {
     check_relation "${ret_check_opp_version_file}" "${ret_pkg_name}" "${ret_check_version_file}"
     local ret_check_relation_val=$ret_situation
     # show relation
-    show_relation "${ret_check_relation_val}" "${ret_pkg_name}" "${run_pkg_path_val}"
+    local version_file_dir=$(dirname "${ret_check_version_file}")
+    show_relation "${ret_check_relation_val}" "${ret_pkg_name}" "${version_file_dir}"
   done
   return
 }
@@ -400,7 +401,8 @@ path_version_check() {
       check_relation "${ret_check_opp_version_file_name}" "${ret_pkg_name_val}" "${ret_check_version_file_val}"
       local ret_check_relation=$ret_situation
       # show relation
-      show_relation "${ret_check_relation}" "${ret_pkg_name_val}" "${pkg_path_val}"
+      local version_file_dir=$(dirname "${ret_check_version_file_val}")
+      show_relation "${ret_check_relation}" "${ret_pkg_name_val}" "${version_file_dir}"
     else
       echo "the var_case does not contains ccec_compiler" >>/dev/null 2
     fi
