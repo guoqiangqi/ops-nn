@@ -125,6 +125,7 @@ private:
         }
 
         uint64_t basicIdx = blockIdx;
+        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             uint32_t batchIdx = 0;
             uint32_t mIdx = 0;
@@ -133,6 +134,7 @@ private:
             basicIdx += usedCoreNum_;
             CalSmallBlockCore(batchIdx, mIdx, nIdx);
         }
+        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
     }
 
     __aicore__ inline void CalSmallBlockIdx(
@@ -193,6 +195,8 @@ private:
             }
         }
 
+        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
+
         for (uint32_t kIter = 0; kIter < kIter_; ++kIter) {
             uint32_t kOff = kIter * tiling_->baseK;
             uint32_t curK = tiling_->baseK;
@@ -232,10 +236,12 @@ private:
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
-        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
-        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
+        SetFlag<HardEvent::M_FIX>(static_cast<event_t>(5));
+        WaitFlag<HardEvent::M_FIX>(static_cast<event_t>(5));
 
         CopyOut(c0, batchIdx, mStart, nStart, curM, curMAlign, curN);
+
+        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
     }
 
     template <typename srcType>
