@@ -292,14 +292,14 @@ static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclT
         OP_CHECK(
             dstTypeMax >= SIX && dstTypeMax <= TWELVE,
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be in range [6.0, 12.0] when scaleAlg is 2, dstTypeMax [%f].",
+                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be in range [6.0, 12.0] when scaleAlg is 2, dstTypeMax [%lf].",
                 dstTypeMax),
             return false);
     } else {
         OP_CHECK(
             dstTypeMax == ZERO,
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0.0 when scaleAlg is not 2, dstTypeMax [%f].",
+                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0.0 when scaleAlg is not 2, dstTypeMax [%lf].",
                 dstTypeMax),
             return false);
     }
