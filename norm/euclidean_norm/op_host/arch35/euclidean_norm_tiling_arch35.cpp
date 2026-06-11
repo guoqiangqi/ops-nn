@@ -920,8 +920,9 @@ static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context, Euclidean
     }
     OP_CHECK_IF(FillEmptyTilingData(context, ctx) != ge::GRAPH_SUCCESS, , return ge::GRAPH_FAILED);
 
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(1U),
-                                                 static_cast<uint64_t>(0U));
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(static_cast<uint64_t>(0U),   // templateType
+                                                 static_cast<uint64_t>(1U),   // isEmptyTensor
+                                                 static_cast<uint64_t>(0U));  // isTailR
     context->SetTilingKey(tilingKey);
     const uint32_t blockDim = static_cast<uint32_t>(std::max(ctx.usedCoreNum, 1));
     context->SetBlockDim(blockDim);

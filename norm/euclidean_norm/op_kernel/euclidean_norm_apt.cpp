@@ -29,16 +29,16 @@ __global__ __aicore__ void euclidean_norm(GM_ADDR x, GM_ADDR axes, GM_ADDR y,
     REGISTER_TILING_DEFAULT(EuclideanNormTilingData);
     GET_TILING_DATA_WITH_STRUCT(EuclideanNormTilingData, tilingData, tiling);
 
-    if constexpr (templateType) {
-        // Group 模板：A×R 2D 分核 Phase 1 → SyncAll → Phase 2 RA mini-kernel
-        NsEuclideanNorm::EuclideanNormKernel<DTYPE_X, isTailR> op;
-        op.InitGroup(x, y, workspace, &tilingData);
-        op.ProcessGroup();
-    } else if constexpr (isEmptyTensor) {
+    if constexpr (isEmptyTensor) {
         NsEuclideanNorm::EuclideanNormEmptyKernel<DTYPE_X> op;
         op.Init(y, &tilingData);
         op.Process();
         (void)x;
+    } else if constexpr (templateType) {
+        // Group 模板：A×R 2D 分核 Phase 1 → SyncAll → Phase 2 RA mini-kernel
+        NsEuclideanNorm::EuclideanNormKernel<DTYPE_X, isTailR> op;
+        op.InitGroup(x, y, workspace, &tilingData);
+        op.ProcessGroup();
     } else {
         NsEuclideanNorm::EuclideanNormKernel<DTYPE_X, isTailR> op;
         op.Init(x, y, &tilingData);
