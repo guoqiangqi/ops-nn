@@ -78,24 +78,29 @@ __aicore__ inline void ExecScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updat
 
 #define CALL_OP_IMPL(T, U, MODE)                                                             \
     do {                                                                                     \
-        ExecScatterOp<T, U, MODE, false>(var, indices, updates, tilingDevice, &pipe, workspace); \
+        ExecScatterOp<T, U, MODE, false>(var, indices, updates, tilingDevice, pipe, workspace); \
     } while (0)
 
-extern "C" __global__ __aicore__ void scatter_elements_v2(
-    GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
-{
-    GET_TILING_DATA(tiling_data, tiling);
-    ScatterElementsV2TilingData* __restrict tilingDevice = &tiling_data;
-    AscendC::TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
 #if (defined(DTYPE_VAR))
+__aicore__ inline void Dispatch310PScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe)
+{
     if (TILING_KEY_IS(0)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(
+            var, indices, updates, tilingDevice, pipe);
     } else if (TILING_KEY_IS(1)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(
+            var, indices, updates, tilingDevice, pipe);
     }
+}
 #endif
 #else
+__aicore__ inline void DispatchFloatScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                    ScatterElementsV2TilingData* tilingDevice,
+                                                    AscendC::TPipe* pipe, GM_ADDR workspace)
+{
     if (TILING_KEY_IS(111)) {
         CALL_OP_IMPL(float, int, 1);
     } else if (TILING_KEY_IS(112)) {
@@ -120,7 +125,14 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         CALL_OP_IMPL(float, long, 5);
     } else if (TILING_KEY_IS(126)) {
         CALL_OP_IMPL(float, long, 6);
-    } else if (TILING_KEY_IS(211)) {
+    }
+}
+
+__aicore__ inline void DispatchHalfScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+    if (TILING_KEY_IS(211)) {
         CALL_OP_IMPL(half, int, 1);
     } else if (TILING_KEY_IS(212)) {
         CALL_OP_IMPL(half, int, 2);
@@ -144,7 +156,14 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         CALL_OP_IMPL(half, long, 5);
     } else if (TILING_KEY_IS(226)) {
         CALL_OP_IMPL(half, long, 6);
-    } else if (TILING_KEY_IS(311)) {
+    }
+}
+
+__aicore__ inline void DispatchIntScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                  ScatterElementsV2TilingData* tilingDevice,
+                                                  AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+    if (TILING_KEY_IS(311)) {
         CALL_OP_IMPL(int, int, 1);
     } else if (TILING_KEY_IS(312)) {
         CALL_OP_IMPL(int, int, 2);
@@ -168,7 +187,14 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         CALL_OP_IMPL(int, long, 5);
     } else if (TILING_KEY_IS(326)) {
         CALL_OP_IMPL(int, long, 6);
-    } else if (TILING_KEY_IS(411)) {
+    }
+}
+
+__aicore__ inline void DispatchUint8ScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                    ScatterElementsV2TilingData* tilingDevice,
+                                                    AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+    if (TILING_KEY_IS(411)) {
         CALL_OP_IMPL(uint8_t, int, 1);
     } else if (TILING_KEY_IS(412)) {
         CALL_OP_IMPL(uint8_t, int, 2);
@@ -192,7 +218,14 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         CALL_OP_IMPL(uint8_t, long, 5);
     } else if (TILING_KEY_IS(426)) {
         CALL_OP_IMPL(uint8_t, long, 6);
-    } else if (TILING_KEY_IS(511)) {
+    }
+}
+
+__aicore__ inline void DispatchInt8ScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+    if (TILING_KEY_IS(511)) {
         CALL_OP_IMPL(int8_t, int, 1);
     } else if (TILING_KEY_IS(512)) {
         CALL_OP_IMPL(int8_t, int, 2);
@@ -216,7 +249,14 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
         CALL_OP_IMPL(int8_t, long, 5);
     } else if (TILING_KEY_IS(526)) {
         CALL_OP_IMPL(int8_t, long, 6);
-    } else if (TILING_KEY_IS(611)) {
+    }
+}
+
+__aicore__ inline void DispatchBf16ScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+    if (TILING_KEY_IS(611)) {
         CALL_OP_IMPL(bfloat16_t, int, 1);
     } else if (TILING_KEY_IS(612)) {
         CALL_OP_IMPL(bfloat16_t, int, 2);
@@ -241,5 +281,25 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
     } else if (TILING_KEY_IS(626)) {
         CALL_OP_IMPL(bfloat16_t, long, 6);
     }
+}
+#endif
+
+extern "C" __global__ __aicore__ void scatter_elements_v2(
+    GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
+{
+    GET_TILING_DATA(tiling_data, tiling);
+    ScatterElementsV2TilingData* __restrict tilingDevice = &tiling_data;
+    AscendC::TPipe pipe;
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
+#if (defined(DTYPE_VAR))
+    Dispatch310PScatterElements(var, indices, updates, tilingDevice, &pipe);
+#endif
+#else
+    DispatchFloatScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+    DispatchHalfScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+    DispatchIntScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+    DispatchUint8ScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+    DispatchInt8ScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+    DispatchBf16ScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
 #endif
 }

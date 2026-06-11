@@ -78,11 +78,8 @@ using namespace Ops::NN::OpTiling;
 
 static bool IsRegbaseSocVersion4Scatter(platform_ascendc::SocVersion version)
 {
-    const static std::set<platform_ascendc::SocVersion> regbaseSocVersions = {
-        platform_ascendc::SocVersion::ASCEND910_95
-    };
-
-    return regbaseSocVersions.find(version) != regbaseSocVersions.end();
+    (void)version;
+    return false;
 }
 
 bool IsRegbaseSocVersion4Scatter(const gert::TilingParseContext* context)
@@ -673,13 +670,6 @@ bool ScatterElementsV2Tiling::CacheOpSupport() {
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto inputDimNum = indicesShape.GetDimNum();
     realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
-    // 尾轴场景任务数小于coreNums，不支持
-    size_t tasks = 1;
-    for (uint32_t i = 0; i < inputDimNum; ++i) {
-        if (i != realDim) {
-            tasks *= indicesShape.GetDim(i);
-        }
-    }
     // x dim轴大于40000不支持
     auto xShape = tilingContext->GetInputShape(INPUT_0)->GetStorageShape();
     if (xShape.GetDim(realDim) > 40000) {

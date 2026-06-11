@@ -361,64 +361,47 @@ inline void MinComputeWithSelf<std::complex<double>>(std::complex<double> *outpu
   }
 }
 
+template <bool CompareLess, typename T>
+inline void ComplexCompareWithoutSelf(T *output, const T *update, int64_t index, int64_t update_idx,
+                                      int64_t update_count) {
+  auto update_norm = std::norm(update[update_idx]);
+  if (update_count == 0) {
+    output[index] = update[update_idx];
+    return;
+  }
+  auto output_norm = std::norm(output[index]);
+  bool should_update = CompareLess ? (update_norm < output_norm) : (update_norm > output_norm);
+  if (should_update) {
+    output[index] = update[update_idx];
+  }
+}
+
 template <>
 inline void MaxComputeWithoutSelf<std::complex<float>>(std::complex<float> *output,
                                                        const std::complex<float> *update, int64_t index,
                                                        int64_t update_idx, int64_t update_count) {
-  auto update_norm = std::norm(update[update_idx]);
-  if (update_count == 0) {
-    output[index] = update[update_idx];
-  } else {
-    auto output_norm = std::norm(output[index]);
-    if (update_norm > output_norm) {
-      output[index] = update[update_idx];
-    }
-  }
+  ComplexCompareWithoutSelf<false>(output, update, index, update_idx, update_count);
 }
 
 template <>
 inline void MinComputeWithoutSelf<std::complex<float>>(std::complex<float> *output,
                                                        const std::complex<float> *update, int64_t index,
                                                        int64_t update_idx, int64_t update_count) {
-  auto update_norm = std::norm(update[update_idx]);
-  if (update_count == 0) {
-    output[index] = update[update_idx];
-  } else {
-    auto output_norm = std::norm(output[index]);
-    if (update_norm < output_norm) {
-      output[index] = update[update_idx];
-    }
-  }
+  ComplexCompareWithoutSelf<true>(output, update, index, update_idx, update_count);
 }
 
 template <>
 inline void MaxComputeWithoutSelf<std::complex<double>>(std::complex<double> *output,
                                                         const std::complex<double> *update, int64_t index,
                                                         int64_t update_idx, int64_t update_count) {
-  auto update_norm = std::norm(update[update_idx]);
-  if (update_count == 0) {
-    output[index] = update[update_idx];
-  } else {
-    auto output_norm = std::norm(output[index]);
-    if (update_norm > output_norm) {
-      output[index] = update[update_idx];
-    }
-  }
+  ComplexCompareWithoutSelf<false>(output, update, index, update_idx, update_count);
 }
 
 template <>
 inline void MinComputeWithoutSelf<std::complex<double>>(std::complex<double> *output,
                                                         const std::complex<double> *update, int64_t index,
                                                         int64_t update_idx, int64_t update_count) {
-  auto update_norm = std::norm(update[update_idx]);
-  if (update_count == 0) {
-    output[index] = update[update_idx];
-  } else {
-    auto output_norm = std::norm(output[index]);
-    if (update_norm < output_norm) {
-      output[index] = update[update_idx];
-    }
-  }
+  ComplexCompareWithoutSelf<true>(output, update, index, update_idx, update_count);
 }
 
 template <typename T>
@@ -508,6 +491,45 @@ uint32_t CalcScatterIndices(const ScatterElementsComputeInfo &info, int64_t flat
   return KERNEL_STATUS_OK;
 }
 
+template <typename T>
+inline void ApplyReductionUpdate(const ScatterElementsComputeInfo &info, const T *updates, T *output,
+                                 int64_t index_value, int64_t update_idx, std::vector<int64_t> &update_counts,
+                                 MeanReductionHelper<T> *mean_helper) {
+  if (info.reduction_flag == kReductionNone) {
+    NoneCompute(output, updates, index_value, update_idx);
+  } else if (info.reduction_flag == kReductionAdd) {
+    if (info.include_self) {
+      AddComputeWithSelf(output, updates, index_value, update_idx);
+    } else {
+      AddComputeWithoutSelf(output, updates, index_value, update_idx, update_counts[index_value]);
+    }
+    update_counts[index_value]++;
+  } else if (info.reduction_flag == kReductionMul) {
+    if (info.include_self) {
+      MulComputeWithSelf(output, updates, index_value, update_idx);
+    } else {
+      MulComputeWithoutSelf(output, updates, index_value, update_idx, update_counts[index_value]);
+    }
+    update_counts[index_value]++;
+  } else if (info.reduction_flag == kReductionMax) {
+    if (info.include_self) {
+      MaxComputeWithSelf(output, updates, index_value, update_idx);
+    } else {
+      MaxComputeWithoutSelf(output, updates, index_value, update_idx, update_counts[index_value]);
+    }
+    update_counts[index_value]++;
+  } else if (info.reduction_flag == kReductionMin) {
+    if (info.include_self) {
+      MinComputeWithSelf(output, updates, index_value, update_idx);
+    } else {
+      MinComputeWithoutSelf(output, updates, index_value, update_idx, update_counts[index_value]);
+    }
+    update_counts[index_value]++;
+  } else if (info.reduction_flag == kReductionMean) {
+    mean_helper->AddUpdate(index_value, updates[update_idx]);
+  }
+}
+
 template <typename T, typename TI>
 uint32_t ScatterSameNum(const ScatterElementsComputeInfo &info, const TI *indices_data, const T *updates, T *output,
                         std::vector<int64_t> &update_counts, MeanReductionHelper<T> *mean_helper) {
@@ -520,40 +542,7 @@ uint32_t ScatterSameNum(const ScatterElementsComputeInfo &info, const TI *indice
     CalcScatterIndices(info, i, indices_value, index_value, src_index);
     KERNEL_CHECK_FALSE(index_value < info.total_value_num, KERNEL_STATUS_PARAM_INVALID,
                        "Update index %ld greater than %ld which is overflow", index_value, info.total_value_num);
-
-    if (info.reduction_flag == kReductionNone) {
-      NoneCompute(output, updates, index_value, i);
-    } else if (info.reduction_flag == kReductionAdd) {
-      if (info.include_self) {
-        AddComputeWithSelf(output, updates, index_value, i);
-      } else {
-        AddComputeWithoutSelf(output, updates, index_value, i, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMul) {
-      if (info.include_self) {
-        MulComputeWithSelf(output, updates, index_value, i);
-      } else {
-        MulComputeWithoutSelf(output, updates, index_value, i, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMax) {
-      if (info.include_self) {
-        MaxComputeWithSelf(output, updates, index_value, i);
-      } else {
-        MaxComputeWithoutSelf(output, updates, index_value, i, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMin) {
-      if (info.include_self) {
-        MinComputeWithSelf(output, updates, index_value, i);
-      } else {
-        MinComputeWithoutSelf(output, updates, index_value, i, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMean) {
-      mean_helper->AddUpdate(index_value, updates[i]);
-    }
+    ApplyReductionUpdate(info, updates, output, index_value, i, update_counts, mean_helper);
   }
   return KERNEL_STATUS_OK;
 }
@@ -573,40 +562,7 @@ uint32_t ScatterDiffNum(const ScatterElementsComputeInfo &info, const TI *indice
     KERNEL_CHECK_FALSE(src_index < info.update_src_num, KERNEL_STATUS_PARAM_INVALID,
                        "src index %ld greater than src total numbers %ld which is overflow", src_index,
                        info.update_src_num);
-
-    if (info.reduction_flag == kReductionNone) {
-      NoneCompute(output, updates, index_value, src_index);
-    } else if (info.reduction_flag == kReductionAdd) {
-      if (info.include_self) {
-        AddComputeWithSelf(output, updates, index_value, src_index);
-      } else {
-        AddComputeWithoutSelf(output, updates, index_value, src_index, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMul) {
-      if (info.include_self) {
-        MulComputeWithSelf(output, updates, index_value, src_index);
-      } else {
-        MulComputeWithoutSelf(output, updates, index_value, src_index, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMax) {
-      if (info.include_self) {
-        MaxComputeWithSelf(output, updates, index_value, src_index);
-      } else {
-        MaxComputeWithoutSelf(output, updates, index_value, src_index, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMin) {
-      if (info.include_self) {
-        MinComputeWithSelf(output, updates, index_value, src_index);
-      } else {
-        MinComputeWithoutSelf(output, updates, index_value, src_index, update_counts[index_value]);
-      }
-      update_counts[index_value]++;
-    } else if (info.reduction_flag == kReductionMean) {
-      mean_helper->AddUpdate(index_value, updates[src_index]);
-    }
+    ApplyReductionUpdate(info, updates, output, index_value, src_index, update_counts, mean_helper);
   }
   return KERNEL_STATUS_OK;
 }
