@@ -63,30 +63,12 @@ class MatMulV3Assets:
         return [out]
 
     class ThirdPartyImpl:
-        def __init__(self, *, transpose_x1=False, transpose_x2=False,
-                     offset_x=0, impl_mode=0, **kwargs):
+        def __init__(self, *, transpose_x1=False, transpose_x2=False, **kwargs):
             self.transpose_x1 = transpose_x1
             self.transpose_x2 = transpose_x2
-            self.impl_mode = impl_mode
 
         def __call__(self, x1, x2, bias=None, offset_w=None, **kwargs):
             import torch
-
-            low_prec = (torch.float16, torch.bfloat16)
-
-            if self.impl_mode == 64 and x1.dtype == torch.float32:
-                x1 = _hf32_truncate_torch(x1)
-                x2 = _hf32_truncate_torch(x2)
-
-            if x1.dtype in low_prec or x2.dtype in low_prec:
-                x1 = x1.to(torch.float32) if x1.dtype in low_prec else x1
-                x2 = x2.to(torch.float32) if x2.dtype in low_prec else x2
-                bias_comp_dtype = torch.float32
-            else:
-                x1 = x1.to(torch.float64)
-                x2 = x2.to(torch.float64)
-                bias_comp_dtype = torch.float64
-
             if self.transpose_x1:
                 x1 = x1.transpose(-2, -1)
             if self.transpose_x2:
@@ -97,17 +79,6 @@ class MatMulV3Assets:
             if bias is not None:
                 bias = bias.to(bias_comp_dtype)
                 out = out + bias
-
-            output_dtypes = kwargs.get("output_dtypes", None)
-            if output_dtypes is not None:
-                dtype_map = {
-                    "float16": torch.float16,
-                    "float32": torch.float32,
-                    "bfloat16": torch.bfloat16,
-                }
-                target = dtype_map.get(output_dtypes[0])
-                if target is not None:
-                    out = out.to(target)
 
             return [out]
 
@@ -166,12 +137,6 @@ def _hf32_truncate(arr):
     int_view = arr.view(np.int32)
     truncated = (((int_view >> 11) + 1) >> 1) << 12
     return truncated.view(np.float32)
-
-
-def _hf32_truncate_torch(tensor):
-    int_view = tensor.contiguous().view(torch.int32)
-    truncated = (((int_view >> 11) + 1) >> 1) << 12
-    return truncated.view(torch.float32)
 
 
 def _nz_to_nd(data, dtype_str, ori_shape=None):
