@@ -385,22 +385,15 @@ find_version_check() {
     return
   fi
 
-  # 找到 CANN 根目录下所有 version.info
-  local all_ver_files=$(find "$cann_root" -maxdepth 2 -name "version.info" 2>/dev/null)
-
   # 对每个依赖组件分别检查
   for dep in ${dep_list}; do
     local comp_ver_file=""
     if [ -f "${cann_root}/${dep}/version.info" ]; then
       comp_ver_file="${cann_root}/${dep}/version.info"
-    else
-      # 在所有 version.info 中搜索包含该组件版本的文件
-      for ver_file in ${all_ver_files}; do
-        if grep -q '^required_package_'"$dep"'_version=' "$ver_file" 2>/dev/null; then
-          comp_ver_file="$ver_file"
-          break
-        fi
-      done
+    elif [ -f "${cann_root}/compiler/version.info" ]; then
+      if grep -q '^required_package_'"$dep"'_version=' "${cann_root}/compiler/version.info" 2>/dev/null; then
+        comp_ver_file="${cann_root}/compiler/version.info"
+      fi
     fi
 
     if [ -z "$comp_ver_file" ]; then
@@ -442,23 +435,17 @@ path_version_check() {
     return
   fi
 
-  # 找到 CANN 根目录下所有 version.info
-  local all_ver_files=$(find "$cann_root" -maxdepth 2 -name "version.info" 2>/dev/null)
-
   # 对每个依赖组件分别检查
   for dep in ${dep_list}; do
     local comp_ver_file=""
     # 优先在组件自身目录下找
     if [ -f "${cann_root}/${dep}/version.info" ]; then
       comp_ver_file="${cann_root}/${dep}/version.info"
-    else
-      # 在所有 version.info 中搜索包含该组件版本的文件
-      for ver_file in ${all_ver_files}; do
-        if grep -q '^required_package_'"$dep"'_version=' "$ver_file" 2>/dev/null; then
-          comp_ver_file="$ver_file"
-          break
-        fi
-      done
+    elif [ -f "${cann_root}/compiler/version.info" ]; then
+      # 在 compiler/version.info 中查找该组件版本
+      if grep -q '^required_package_'"$dep"'_version=' "${cann_root}/compiler/version.info" 2>/dev/null; then
+        comp_ver_file="${cann_root}/compiler/version.info"
+      fi
     fi
 
     if [ -z "$comp_ver_file" ]; then
