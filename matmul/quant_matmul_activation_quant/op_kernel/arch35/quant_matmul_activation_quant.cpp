@@ -14,10 +14,10 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
     GM_ADDR tilingGM)
 {
+    AscendC::PRINTF("kernelcpp!");
     TPipe tPipe;
     REGISTER_TILING_DEFAULT(QMMAQ::QuantMatmulActivationQuantTilingData);
     GET_TILING_DATA(tilingData, tilingGM);
-    AscendC::PRINTF("kernelcpp!");
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
     // using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
