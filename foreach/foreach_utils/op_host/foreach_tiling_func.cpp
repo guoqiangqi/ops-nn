@@ -34,6 +34,10 @@ static ge::graphStatus Tiling4ForeachAddScalarListTiling(gert::TilingContext* co
 
 static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* context)
 {
+    // ascend950 走 regbase 模板（ForeachRegbaseTilingTernaryScalarList）；A2/A3 保持原 ForeachCommonTiling 完全不变
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    }
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(FOREACH_POINTWISE_LIST_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -43,6 +47,10 @@ static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* cont
 
 static ge::graphStatus Tiling4ForeachAddcmulListTiling(gert::TilingContext* context)
 {
+    // ascend950 走 regbase 模板（ForeachRegbaseTilingTernaryScalarList）；A2/A3 保持原 ForeachCommonTiling 完全不变
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    }
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(FOREACH_POINTWISE_LIST_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
