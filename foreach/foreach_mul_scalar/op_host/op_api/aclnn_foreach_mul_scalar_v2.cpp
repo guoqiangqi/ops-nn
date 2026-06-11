@@ -51,9 +51,9 @@ static inline bool CheckNotNull(const aclTensorList* self, const aclScalar* scal
 }
 
 static inline bool CheckFormat(const aclTensorList* self, const aclTensorList* out) {
-    for (uint64_t i = 0; i < self->Size(); i++) {
+    for (uint64_t j = 0; j < self->Size(); j++) {
         // self格式不能是私有格式
-        if (IsPrivateFormat((*self)[i]->GetStorageFormat()) || IsPrivateFormat((*out)[i]->GetStorageFormat())) {
+        if (IsPrivateFormat((*self)[j]->GetStorageFormat()) || IsPrivateFormat((*out)[j]->GetStorageFormat())) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format only support ND、NCHW、NHWC、HWCN、NDHWC、NCDHW.");
             return false;
         }
@@ -147,8 +147,8 @@ static aclnnStatus ExecForeachMulScalarV2GetWorkspaceSize(const aclTensorList *x
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     // 固定写法，参数检查
-    auto ret = CheckParams(x, scalar, out);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    auto ret_1 = CheckParams(x, scalar, out);
+    CHECK_RET(ret_1 == ACLNN_SUCCESS, ret_1);
 
     // 空Tensorlist处理
     if (x->Size() == 0) {
@@ -159,8 +159,8 @@ static aclnnStatus ExecForeachMulScalarV2GetWorkspaceSize(const aclTensorList *x
 
     // self如果非连续，需要转连续
     std::vector<const aclTensor *> tensorsVec;
-    for (size_t i = 0; i < x->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x)[i], uniqueExecutor.get());
+    for (size_t j = 0; j < x->Size(); ++j) {
+        auto secondContiguous = l0op::Contiguous((*x)[j], uniqueExecutor.get());
         CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         tensorsVec.push_back(secondContiguous);
     }

@@ -181,25 +181,25 @@ static aclnnStatus ExecForeachAddcdivScalarV2GetWorkspaceSize(const aclTensorLis
     std::vector<const aclTensor *> tensorsVec2;
     std::vector<const aclTensor *> tensorsVec3;
     for (size_t i = 0; i < x1->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x1)[i], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVec1.push_back(secondContiguous);
+        auto secondContiguous_1 = l0op::Contiguous((*x1)[i], uniqueExecutor.get());
+        CHECK_RET(secondContiguous_1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        tensorsVec1.push_back(secondContiguous_1);
     }
     auto contiguousTensorsX1 = uniqueExecutor.get()->AllocTensorList(tensorsVec1.data(), tensorsVec1.size());
     CHECK_RET(contiguousTensorsX1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     for (size_t i = 0; i < x2->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x2)[i], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVec2.push_back(secondContiguous);
+        auto secondContiguous_1 = l0op::Contiguous((*x2)[i], uniqueExecutor.get());
+        CHECK_RET(secondContiguous_1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        tensorsVec2.push_back(secondContiguous_1);
     }
     auto contiguousTensorsX2 = uniqueExecutor.get()->AllocTensorList(tensorsVec2.data(), tensorsVec2.size());
     CHECK_RET(contiguousTensorsX2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     for (size_t i = 0; i < x3->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x3)[i], uniqueExecutor.get());
-        CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        tensorsVec3.push_back(secondContiguous);
+        auto secondContiguous_1 = l0op::Contiguous((*x3)[i], uniqueExecutor.get());
+        CHECK_RET(secondContiguous_1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        tensorsVec3.push_back(secondContiguous_1);
     }
     auto contiguousTensorsX3 = uniqueExecutor.get()->AllocTensorList(tensorsVec3.data(), tensorsVec3.size());
     CHECK_RET(contiguousTensorsX3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
