@@ -35,9 +35,9 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         // P2优化：缓存splitIndex避免重复计算
         const uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
-        const int32_t padLeft = GetSubPadLeftByIdx(self->ctx, splitIndex);
-        const int32_t padRight = GetSubPadRightByIdx(self->ctx, splitIndex);
-        const int32_t padUp = GetSubPadUpByIdx(self->ctx, splitIndex);
+        const int32_t padLeft = self->ctx.subPadLeftList_[splitIndex];
+        const int32_t padRight = self->ctx.subPadRightList_[splitIndex];
+        const int32_t padUp = self->ctx.subPadUpList_[splitIndex];
         self->ctx.load3d_.padList[0] = padLeft < 0 ? 0 : padLeft;
         self->ctx.load3d_.padList[1] = padRight < 0 ? 0 : padRight;
         if (self->ctx.curHoIdx_ < 0) {
@@ -118,14 +118,14 @@ static __aicore__ inline void CalcRealWo4KernelSplit(Intf *self, uint32_t &realW
     uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->hk == 4 || self->ctx.tiling_->hk == 2) { // 4: kernel size 4*4 2: kernel size 2*2
         if ((self->ctx.tiling_->wi & 0x1) == 1) {
-            if (GetSubPadLeftByIdx(self->ctx, splitIndex) < 0) {
+            if (self->ctx.subPadLeftList_[splitIndex] < 0) {
                 --realWo;
             }
         } else {
             --realWo;
         }
     } else if (self->ctx.tiling_->hk == 3) { // 3: kernel size 3*3
-        if (GetSubPadLeftByIdx(self->ctx, splitIndex) < 0) {
+        if (self->ctx.subPadLeftList_[splitIndex] < 0) {
             --realWo;
         }
     }
@@ -160,8 +160,8 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf *self, ui
     uint32_t realWo = tiling->wo;
     uint32_t splitIndex = self->ctx.splitHIndex_ * tiling->strideW + self->ctx.splitWIndex_;
     // P2优化：缓存accessor调用结果避免同一if内重复调用
-    const int32_t padUp = GetSubPadUpByIdx(self->ctx, splitIndex);
-    const int32_t padLeft = GetSubPadLeftByIdx(self->ctx, splitIndex);
+    const int32_t padUp = self->ctx.subPadUpList_[splitIndex];
+    const int32_t padLeft = self->ctx.subPadLeftList_[splitIndex];
     if (tiling->backpropPadUp == 0) {
         if (padUp < 0) {
             curOriHoIdx -= padUp;

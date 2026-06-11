@@ -60,7 +60,7 @@ __aicore__ inline uint32_t CalFmapH(Intf *self, uint32_t mL1Size)
     }
     uint32_t curHk = self->ctx.tiling_->hk;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-        curHk = self->ctx.splitHk0_;
+        curHk = self->ctx.splitHkList_[0];
     }
 
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {

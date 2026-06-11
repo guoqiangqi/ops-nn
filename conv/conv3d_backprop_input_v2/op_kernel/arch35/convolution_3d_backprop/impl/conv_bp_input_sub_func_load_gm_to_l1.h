@@ -169,9 +169,9 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitH(Intf *self, uint32_
 
     const auto *tiling = self->ctx.tiling_;
     const uint32_t splitIndex = self->ctx.splitIndex_;
-    const uint32_t splitHkWk = GetSplitHkWkByIdx(self->ctx, splitIndex);
-    const uint32_t splitWk = GetSplitWkByIdx(self->ctx, splitIndex);
-    const uint32_t splitHk = GetSplitHkByIdx(self->ctx, splitIndex);
+    const uint32_t splitHkWk = self->ctx.splitHkWkList_[splitIndex];
+    const uint32_t splitWk = self->ctx.splitWkList_[splitIndex];
+    const uint32_t splitHk = self->ctx.splitHkList_[splitIndex];
     uint32_t cinOffset = tiling->cinG;
     Dn2NzParams dn2NzParams;
     dn2NzParams.dnNum = curCinSize;
@@ -270,9 +270,9 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf *self, uint32_t curCinSi
     }
     // P2优化：缓存split accessor调用结果
     const uint32_t splitIndex = self->ctx.splitIndex_;
-    const uint32_t splitWk = GetSplitWkByIdx(self->ctx, splitIndex);
-    const uint32_t splitHkWk = GetSplitHkWkByIdx(self->ctx, splitIndex);
-    const uint32_t splitHk = GetSplitHkByIdx(self->ctx, splitIndex);
+    const uint32_t splitWk = self->ctx.splitWkList_[splitIndex];
+    const uint32_t splitHkWk = self->ctx.splitHkWkList_[splitIndex];
+    const uint32_t splitHk = self->ctx.splitHkList_[splitIndex];
     const uint32_t c0BitsB = self->ctx.tiling_->c0BitsB;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         out2B1SrcAddrOffset += (self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_) * cinOffset;
