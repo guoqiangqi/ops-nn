@@ -160,7 +160,7 @@ static __aicore__ inline void LoadL0Zero(
     // 重置repeat参数
     SetLoadDataRepeatWithStride(repeat);
 
-    LoadDataWithStride(l0a, dummyL1A, load3dA);   
+    LoadDataWithStride(l0a, dummyL1A, load3dA);
     LoadDataWithStride(l0b, dummyL1B, load3dB);
 #else
     LoadDataRepeatParam repeat = {};
