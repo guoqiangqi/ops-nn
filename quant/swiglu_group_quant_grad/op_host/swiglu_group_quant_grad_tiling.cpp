@@ -26,24 +26,20 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
     context->SetScheduleMode(BATCH_MODE);
     
     SwigluGroupQuantGradCompileInfo compileInfo;
-    SwigluGroupQuantGradTilingParam tilingParam;
     SwigluGroupQuantGradTilingData tilingData;
-    OP_LOGD(context, "1.");
     if (GetCompileInfo(context, compileInfo) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context, "2.");
     if (CheckOpParams(context, compileInfo) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context, "3.");
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
     auto xShape = context->GetInputShape(INPUT_X_INDEX);
-    OP_LOGD(context, "3-1.");
     uint32_t totalTokens = GetTotalTokens(gradYShape, context);
-    uint32_t dimH = static_cast<uint32_t>(gradYShape->GetStorageShape().GetDim(gradYShape->GetStorageShape().GetDimNum() - 1));
-    uint32_t dim2H = static_cast<uint32_t>(xShape->GetStorageShape().GetDim(xShape->GetStorageShape().GetDimNum() - 1));
-    OP_LOGD(context, "3-2.");
+    uint32_t dimH = static_cast<uint32_t>(gradYShape->GetStorageShape()
+                                                    .GetDim(gradYShape->GetStorageShape().GetDimNum() - 1));
+    uint32_t dim2H = static_cast<uint32_t>(xShape->GetStorageShape()
+                                                 .GetDim(xShape->GetStorageShape().GetDimNum() - 1));
     uint32_t truncValue = GetTruncValue(context, totalTokens);
     
     tilingData.set_coreNumAll(compileInfo.totalCore);
@@ -57,7 +53,6 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
     tilingData.set_hasClampLimit(compileInfo.clampLimit != 0.0f ? 1 : 0);
     tilingData.set_clampLimit(compileInfo.clampLimit);
     tilingData.set_truncValue(truncValue);
-    OP_LOGD(context, "4.");
     auto groupIndexShape = context->GetOptionalInputShape(INPUT_GROUP_INDEX_INDEX);
     if (groupIndexShape != nullptr) {
         uint32_t groupNum = static_cast<uint32_t>(groupIndexShape->GetStorageShape().GetDim(0));
@@ -65,15 +60,10 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
     } else {
         tilingData.set_groupNum(0);
     }
-    OP_LOGD(context, "5.");
-    CalculateTilingParams(context, compileInfo, tilingParam, tilingData);
-    OP_LOGD(context, "6.");
-    // SetTilingData(tilingParam, tilingData);
-    OP_LOGD(context, "7.");
+    CalculateTilingParams(context, compileInfo, tilingData);
     if (SetTilingDataToContext(context, tilingData) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    OP_LOGD(context, "8.");
     
     context->SetBlockDim(tilingData.get_usedCoreNum());
     
@@ -82,8 +72,9 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     workspaces[0] = sysWorkspaceSize + tilingData.get_usedCoreNum() * BLOCK_SIZE;
     
-    OP_LOGD(context, "Tiling4SwigluGroupQuantGrad end. usedCoreNum=%u, totalTokens=%u, truncValue=%u, tileH=%u, tileTokens=%u",
-        tilingData.get_usedCoreNum(), totalTokens, truncValue, tilingData.get_tileH(), tilingData.get_tileTokens());
+    OP_LOGD(context,
+            "Tiling4SwigluGroupQuantGrad end. usedCoreNum=%u, totalTokens=%u, truncValue=%u, tileH=%u, tileTokens=%u",
+            tilingData.get_usedCoreNum(), totalTokens, truncValue, tilingData.get_tileH(), tilingData.get_tileTokens());
     
     return ge::GRAPH_SUCCESS;
 }
