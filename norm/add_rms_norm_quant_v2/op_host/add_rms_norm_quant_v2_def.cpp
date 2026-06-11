@@ -83,7 +83,7 @@ public:
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Input("beta")
+        this->Input("bias")
             .ParamType(OPTIONAL)
             .DataType(DTYPE_X)
             .Format(FORMAT)
@@ -102,13 +102,13 @@ public:
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
         this->Output("x")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType(DTYPE_X)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Output("res_out")
-            .ParamType(REQUIRED)
+        this->Output("resOut")
+            .ParamType(OPTIONAL)
             .DataType(DTYPE_X)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
@@ -165,7 +165,7 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config310P.Input("beta")
+        config310P.Input("bias")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
@@ -184,13 +184,13 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
         config310P.Output("x")
-            .ParamType(REQUIRED)
+            .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config310P.Output("res_out")
-            .ParamType(REQUIRED)
+        config310P.Output("resOut")
+            .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
