@@ -24,6 +24,7 @@
 #include "simt_api/device_atomic_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
+#include "utils/debug/asc_assert.h"
 
 
 namespace InplaceIndexAdd
@@ -703,7 +704,9 @@ public:
             for (int64_t preAxisIdx = 0; preAxisIdx < preLen; preAxisIdx++) {
                 int64_t rowLocalOfset = preAxisIdx * updatesInAxis_;
                 for (int64_t i = 0; i < updatesInAxis_; i++) {
-                    int64_t rowOutOfset = ((startPreAxis + preAxisIdx) * varInAxis_ + indicesLocal(i)) * afterAxis_;
+                    IDX_T indexValue = indicesLocal(i);
+                    assert(indexValue >=0 && indexValue < varInAxis_);
+                    int64_t rowOutOfset = ((startPreAxis + preAxisIdx) * varInAxis_ + indexValue) * afterAxis_;
                     int64_t outOfset = rowOutOfset + colIdx * afterAxisFactor_;
                     int64_t localOfset = (rowLocalOfset + i) * colLenAlignSize;
                     CopyOut<int8_t>(varGm_[outOfset], updateOutLocalCast[localOfset], colLen);
@@ -715,7 +718,9 @@ public:
             for (int64_t preAxisIdx = 0; preAxisIdx < preLen; preAxisIdx++) {
                 int64_t rowLocalOfset = preAxisIdx * updatesInAxis_;
                 for (int64_t i = 0; i < updatesInAxis_; i++) {
-                    int64_t rowOutOfset = ((startPreAxis + preAxisIdx) * varInAxis_ + indicesLocal(i)) * afterAxis_;
+                    IDX_T indexValue = indicesLocal(i);
+                    assert(indexValue >=0 && indexValue < varInAxis_);
+                    int64_t rowOutOfset = ((startPreAxis + preAxisIdx) * varInAxis_ + indexValue) * afterAxis_;
                     int64_t outOfset = rowOutOfset + colIdx * afterAxisFactor_;
                     int64_t localOfset = (rowLocalOfset + i) * colLenAlignSize;
                     CopyOut<atomicSelType>(varGm_[outOfset], updateOutLocalCast[localOfset], colLen);
@@ -734,7 +739,9 @@ public:
         if constexpr (IsSameType<VAR_T, bool>::value) {
             SetAtomicMax<int8_t>();
             for (int64_t i = 0; i < rowLen; i++) {
-                int64_t rowOfset = (preAxisIdx * varInAxis_ + indicesLocal(i)) * afterAxis_;
+                IDX_T indexValue = indicesLocal(i);
+                assert(indexValue >= 0 && indexValue < varInAxis_);
+                int64_t rowOfset = (preAxisIdx * varInAxis_ + indexValue) * afterAxis_;
                 int64_t outOfset = rowOfset + colIdx * afterAxisFactor_;
                 CopyOut<int8_t>(varGm_[outOfset], updateOutLocalCast[i * colLenAlignSize], colLen);
             }
@@ -742,7 +749,9 @@ public:
         } else {
             SetAtomicAdd<atomicSelType>();
             for (int64_t i = 0; i < rowLen; i++) {
-                int64_t rowOfset = (preAxisIdx * varInAxis_ + indicesLocal(i)) * afterAxis_;
+                IDX_T indexValue = indicesLocal(i);
+                assert(indexValue >= 0 && indexValue < varInAxis_);
+                int64_t rowOfset = (preAxisIdx * varInAxis_ + indexValue) * afterAxis_;
                 int64_t outOfset = rowOfset + colIdx * afterAxisFactor_;
                 CopyOut<atomicSelType>(varGm_[outOfset], updateOutLocalCast[i * colLenAlignSize], colLen);
             }
@@ -759,7 +768,9 @@ public:
         if constexpr (IsSameType<VAR_T, bool>::value) {
             SetAtomicMax<int8_t>();
             for (int64_t i = 0; i < rowLen; i++) {
-                int64_t rowOfset = (preAxisIdx * varInAxis_ + indicesLocal(i)) * afterAxis_;
+                IDX_T indexValue = indicesLocal(i);
+                assert(indexValue >=0 && indexValue < varInAxis_);
+                int64_t rowOfset = (preAxisIdx * varInAxis_ + indexValue) * afterAxis_;
                 int64_t outOfset = rowOfset + GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
                 CopyOut<int8_t>(varGm_[outOfset], updateOutLocalCast[i * colLenAlignSize], colLen);
             }
@@ -767,7 +778,9 @@ public:
         } else {
             SetAtomicAdd<atomicSelType>();
             for (int64_t i = 0; i < rowLen; i++) {
-                int64_t rowOfset = (preAxisIdx * varInAxis_ + indicesLocal(i)) * afterAxis_;
+                IDX_T indexValue = indicesLocal(i);
+                assert(indexValue >=0 && indexValue < varInAxis_);
+                int64_t rowOfset = (preAxisIdx * varInAxis_ + indexValue) * afterAxis_;
                 int64_t outOfset = rowOfset + GetBlockIdx() * eachCoreAfterAxisCount_ + colIdx * afterAxisFactor_;
                 CopyOut<atomicSelType>(varGm_[outOfset], updateOutLocalCast[i * colLenAlignSize], colLen);
             }

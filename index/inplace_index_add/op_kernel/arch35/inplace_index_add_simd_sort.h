@@ -441,6 +441,7 @@ __aicore__ inline void InplaceIndexAddSimdSort<VAR_T, IDX_T, IS_CONTIGUOUS, CAST
             __local_mem__ UPDATES_CT* updateSumAddr = (__local_mem__ UPDATES_CT*)updateSumLocal.GetPhyAddr();
             int32_t  idRepeatTimes = uniqueIdCountLocal(i);
             int64_t dstIndex = updateSumIdxLocal(i);
+            assert (dstIndex >=0 && dstIndex < this->varInAxis_);
             for (int32_t k = 0; k < idRepeatTimes; k++) {
                 LocalTensor<VAR_T> updatesLocal = updatesQue_.AllocTensor<VAR_T>();
                 int64_t curOffset = updatesOfset + updatesOriginIdexLocal(idLocation) * tilingData_.afterAxis;
@@ -513,6 +514,7 @@ __aicore__ inline void InplaceIndexAddSimdSort<VAR_T, IDX_T, IS_CONTIGUOUS, CAST
         for (int32_t i = 0; i < rowLen; i++) {
             int64_t curOffset = updatesOfset + i * tilingData_.afterAxis;
             int64_t dstIndex = indicesLocal(i);
+            assert(dstIndex >=0 && dstIndex < this->varInAxis_);
 
             LocalTensor<VAR_T> updatesLocal = updatesQue_.AllocTensor<VAR_T>();
             DataCopyPad(updatesLocal, updates_[curOffset], copyParams, padParams);

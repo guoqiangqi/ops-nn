@@ -222,7 +222,7 @@ void InplaceIndexAddSimt<VAR_T, IDX_T, COMP_T, CAST_T, WITH_ALPHA, IS_CONTIGUOUS
         } else {
             indicesValue = static_cast<COMP_T>(indices[dim1Idx * indicesStride]);
         }
-
+        assert(indicesValue >= 0 && indicesValue < varInAxis);
         COMP_T varOffset = dim0Idx * varStride0 + indicesValue * afterAxis + dim2Idx;
         if constexpr (WITH_ALPHA) {
             if constexpr (IsSameType<VAR_T, int8_t>::value || IsSameType<VAR_T, uint8_t>::value ||

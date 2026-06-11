@@ -160,7 +160,9 @@ __aicore__ inline void InplaceIndexAddSimd<VAR_T, IDX_T, CAST_T, IS_CONTIGUOUS>:
         int64_t rowLocalOfset = preAxisIdx * tilingData_.updatesInAxis;
         int64_t rowPreOfset = (startPreAxis + preAxisIdx) * tilingData_.varInAxis * tilingData_.afterAxis;
         for (int64_t i = 0; i < tilingData_.updatesInAxis; i++) {
-            int64_t rowOutOfset = rowPreOfset + indicesLocal(i) * tilingData_.afterAxis;
+            IDX_T indexValue = indicesLocal(i);
+            assert(indexValue >= 0 && indexValue < tilingData_.varInAxis);
+            int64_t rowOutOfset = rowPreOfset + indexValue * tilingData_.afterAxis;
             int64_t outOfset = rowOutOfset + colOfset;
             int64_t localOfset = (rowLocalOfset +  i) * colLenAlignedSize;
             if constexpr (IsSameType<VAR_T, bool>::value) {
@@ -229,7 +231,9 @@ __aicore__ inline void InplaceIndexAddSimd<VAR_T, IDX_T, CAST_T, IS_CONTIGUOUS>:
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         int64_t AxisOffset = preAxisIdx * tilingData_.varInAxis * tilingData_.afterAxis;
         for (int64_t i = 0; i < rowLen; i++) {
-            rowOfset = AxisOffset + indicesLocal(i) * tilingData_.afterAxis;
+            IDX_T indexValue = indicesLocal(i);
+            assert(indexValue >=0 && indexValue < tilingData_.varInAxis);
+            rowOfset = AxisOffset + indexValue * tilingData_.afterAxis;
             int64_t outOfset = rowOfset + BlockCount + colOfset;
             if constexpr (IsSameType<VAR_T, bool>::value) {
                 SetAtomicMax<int8_t>();
@@ -340,7 +344,9 @@ __aicore__ inline void InplaceIndexAddSimd<VAR_T, IDX_T, CAST_T, IS_CONTIGUOUS>:
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         int64_t AxisOfset = preAxisIdx * tilingData_.varInAxis * tilingData_.afterAxis;
         for (int64_t i = 0; i < rowLen; i++) {
-            rowOfset = AxisOfset + indicesLocal(i) * tilingData_.afterAxis;
+            IDX_T indexValue = indicesLocal(i);
+            assert(indexValue >=0 && indexValue < tilingData_.varInAxis);
+            rowOfset = AxisOfset + indexValue * tilingData_.afterAxis;
             int64_t outOfset = rowOfset + BlockCount +colOfset;
             if constexpr (IsSameType<VAR_T, bool>::value) {
                 SetAtomicMax<int8_t>();
@@ -434,7 +440,9 @@ __aicore__ inline void InplaceIndexAddSimd<VAR_T, IDX_T, CAST_T, IS_CONTIGUOUS>:
         WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
         int64_t varOfset = preAxisIdx * tilingData_.varInAxis;
         for (int64_t i = 0; i < rowLen; i++) {
-            rowOfset = (varOfset + indicesLocal(i)) * tilingData_.afterAxis;
+            IDX_T indexValue = indicesLocal(i);
+            assert(indexValue >=0 && indexValue < tilingData_.varInAxis);
+            rowOfset = (varOfset + indexValue) * tilingData_.afterAxis;
             int64_t outOfset = rowOfset + colOfset;
             if constexpr (IsSameType<VAR_T, bool>::value) {
                 SetAtomicMax<int8_t>();
