@@ -34,7 +34,7 @@ constexpr uint32_t ZERO_POINTS1_BIN_OFFSET = 2;
 constexpr uint32_t SCALES2_BIN_OFFSET = 1;
 
 constexpr float DEFAULT_DPSILON = 1e-6;
-constexpr bool DEFAULT_DIVMODE = true;
+constexpr bool DEFAULT_DIVMODE = false;
 
 const gert::Shape g_vec_1_shape = {1};
 /**
