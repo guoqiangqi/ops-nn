@@ -72,16 +72,6 @@ struct SwigluGroupQuantGradCompileInfo {
     uint32_t blockNum = 8;
 };
 
-struct SwigluGroupQuantGradTilingParam {
-    uint32_t tileTokens = 1;
-    uint32_t tileH = 1;
-    uint32_t numHTiles = 1;
-    uint32_t totalTiles = 1;
-    uint32_t usedCoreNum = 1;
-    uint32_t tokensPerCore = 1;
-    uint32_t coreTokenStart = 0;
-};
-
 } // namespace optiling
 
 #endif // SWIGLU_GROUP_QUANT_GRAD_TILING_H
