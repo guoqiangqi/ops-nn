@@ -118,6 +118,8 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
 {
     conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    dxt.al0Pbuffer = 1;
+    dxt.bl0Pbuffer = 1;
     dxt.smallHiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
     dxt.smallDiHiWi = static_cast<uint64_t>(dxt.di) * dxt.smallHiWi;
     dxt.smallHoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;

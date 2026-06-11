@@ -17,8 +17,6 @@ namespace AscendC {
 
 constexpr uint32_t L0A_SIZE = 65536;
 constexpr uint32_t L0B_SIZE = 65536;
-constexpr uint32_t CONV3D_DX_SMALL_AL0_BUF_BYTES = L0A_SIZE / 2;
-constexpr uint32_t CONV3D_DX_SMALL_BL0_BUF_BYTES = L0B_SIZE / 2;
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
@@ -91,6 +89,9 @@ private:
     uint32_t b1ElemCount_ = 0;
     uint32_t biasL1OffBytes_ = 0;
     uint32_t scaleL1OffBytes_ = 0;
+    uint32_t al0BufBytes_ = 0;
+    uint32_t bl0BufBytes_ = 0;
+    uint32_t l0Pbuffer_ = 1;
 
     __aicore__ inline void InitSmallTiling(
         const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
@@ -114,6 +115,9 @@ private:
         a1ElemCount_ = tiling_->smallA1ElemCount;
         b1OffBytes_ = tiling_->smallB1OffBytes;
         b1ElemCount_ = tiling_->smallB1ElemCount;
+        al0BufBytes_ = L0A_SIZE / tiling_->al0Pbuffer;
+        bl0BufBytes_ = L0B_SIZE / tiling_->bl0Pbuffer;
+        l0Pbuffer_ = tiling_->al0Pbuffer < tiling_->bl0Pbuffer ? tiling_->al0Pbuffer : tiling_->bl0Pbuffer;
         uint32_t afterB1 = b1OffBytes_ + b1ElemCount_ * sizeof(filterType);
         biasL1OffBytes_ = (afterB1 + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE * ONE_BLK_SIZE;
         uint32_t afterBias = hasBias_ ? biasL1OffBytes_ + tiling_->singleCoreCin * sizeof(biasType) : biasL1OffBytes_;
@@ -207,12 +211,10 @@ private:
             if (kOff + curK > kTotal_) {
                 curK = kTotal_ - kOff;
             }
-            uint32_t buf = kIter & 1;
+            uint32_t buf = l0Pbuffer_ == 1 ? 0 : (kIter & 1);
             event_t eventId = static_cast<event_t>(buf);
-            LocalTensor<dedyType> a0(TPosition::A2, buf * CONV3D_DX_SMALL_AL0_BUF_BYTES,
-                CONV3D_DX_SMALL_AL0_BUF_BYTES / sizeof(dedyType));
-            LocalTensor<filterType> b0(TPosition::B2, buf * CONV3D_DX_SMALL_BL0_BUF_BYTES,
-                CONV3D_DX_SMALL_BL0_BUF_BYTES / sizeof(filterType));
+            LocalTensor<dedyType> a0(TPosition::A2, buf * al0BufBytes_, al0BufBytes_ / sizeof(dedyType));
+            LocalTensor<filterType> b0(TPosition::B2, buf * bl0BufBytes_, bl0BufBytes_ / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
             LoadAL0(a0, a1, mStart, curMAlign, kOff, curK);
             LoadBL0(b0, b1, kOff, curK, curNAlign);
