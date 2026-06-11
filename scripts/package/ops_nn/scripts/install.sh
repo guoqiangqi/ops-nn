@@ -171,8 +171,7 @@ check_opp_version_file() {
     exitlog
     exit 1
   fi
-  logandprint "[DEBUG] check_opp_version_file: CURR_PATH=${CURR_PATH}"
-  logandprint "[DEBUG] check_opp_version_file: found opp_ver_info=${opp_ver_info}"
+  echo "find opp_ver_info: ${opp_ver_info}"
   return
 }
 
@@ -254,42 +253,31 @@ check_install_path() {
 select_last_dir_component() {
   path="$1"
   last_component=$(basename "${path}")
-  logandprint "[DEBUG] select_last_dir_component: input=${path}, basename=${last_component}"
   if [ "${last_component}" = "atc" ]; then
     last_component="atc"
-    logandprint "[DEBUG] select_last_dir_component: mapped to atc"
     return
   elif [ "${last_component}" = "fwkacllib" ]; then
     last_component="fwkacllib"
-    logandprint "[DEBUG] select_last_dir_component: mapped to fwkacllib"
     return
   elif [ "${last_component}" = "compiler" ] || [ "${last_component}" = "tools" ] || [ "${last_component}" = "ccec_compiler" ]; then
     last_component="compiler"
-    logandprint "[DEBUG] select_last_dir_component: mapped to compiler"
     return
   fi
-  logandprint "[DEBUG] select_last_dir_component: no mapping, kept as ${last_component}"
 }
 
 check_version_file() {
   local pkg_path="$1"
   local component_ret="$2"
-  logandprint "[DEBUG] check_version_file: pkg_path=${pkg_path}, component=${component_ret}"
   local run_pkg_path_temp=$(dirname "${pkg_path}")
   local run_pkg_path_temp2=${run_pkg_path_temp%/*}
   local run_pkg_path="${run_pkg_path_temp}""/${component_ret}"
   run_pkg_path_temp2=${run_pkg_path%/*}
   version_file="${run_pkg_path}""/version.info"
   local version_file_tmp="${run_pkg_path_temp2}""/version.info"
-  logandprint "[DEBUG] check_version_file: primary version_file=${version_file}"
-  logandprint "[DEBUG] check_version_file: fallback version_file_tmp=${version_file_tmp}"
   if [ -f "${version_file_tmp}" ]; then
     version_file=${version_file_tmp}
-    logandprint "[DEBUG] check_version_file: using fallback version file"
   fi
-  if [ -f "${version_file}" ]; then
-    logandprint "[DEBUG] check_version_file: found version_file=${version_file}"
-  else
+  if [ ! -f "${version_file}" ]; then
     logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${component_ret}] version.info in path [${pkg_path}] not exists."
     exitlog
     exit 1
@@ -301,7 +289,6 @@ check_relation() {
   local opp_ver_info_val="$1"
   local req_pkg_name="$2"
   local req_pkg_version="$3"
-  logandprint "[DEBUG] check_relation: opp_ver=${opp_ver_info_val}, req_pkg=${req_pkg_name}, req_ver_path=${req_pkg_version}"
   if [ -f "${COMMON_INC_FILE}" ]; then
     . "${COMMON_INC_FILE}"
 
@@ -321,20 +308,16 @@ check_relation() {
             # 在被检查组件的 version.info 中查找 required_package_<接口>_version 作为实际版本
             local req_ver=$(grep '^required_package_'"$itf"'_version=' "$req_ver_path" | sed 's/.*=//; s/"//g')
             if [ -z "$req_ver" ]; then
-                logandprint "[DEBUG] check_pkg_ver_deps: no version found for interface=${itf} in component"
                 VerCheckStatus=FAIL
                 ver_check_status=FAIL
                 return
             fi
 
-            logandprint "[DEBUG] check_pkg_ver_deps: checking interface=${itf}, required=${ver_req}, actual=${req_ver}"
             if ! version_vaild "$ver_req" "$req_ver"; then
-                logandprint "[DEBUG] check_pkg_ver_deps: ${itf} check FAILED, required=${ver_req}, actual=${req_ver}"
                 VerCheckStatus=FAIL
                 ver_check_status=FAIL
                 return
             fi
-            logandprint "[DEBUG] check_pkg_ver_deps: ${itf} check PASSED, required=${ver_req}, actual=${req_ver}"
         done
         VerCheckStatus=SUCC
         ver_check_status=SUCC
@@ -342,7 +325,6 @@ check_relation() {
 
     check_pkg_ver_deps "${opp_ver_info_val}" "${req_pkg_name}" "${req_pkg_version}"
     ret_situation=$ver_check_status
-    logandprint "[DEBUG] check_relation: ver_check_status=${ver_check_status}"
   else
     logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The ${COMMON_INC_FILE} not exists."
     exitlog
@@ -355,7 +337,6 @@ show_relation() {
   local relation_situation="$1"
   local req_pkg_name_val="$2"
   local req_pkg_path="$3"
-  logandprint "[DEBUG] show_relation: situation=${relation_situation}, pkg=${req_pkg_name_val}, path=${req_pkg_path}"
   if [ "${relation_situation}" = "SUCC" ]; then
     logandprint "[INFO]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked successfully"
   else
@@ -369,7 +350,6 @@ find_version_check() {
   local fwk_res=""
   local comp_res=""
   local ccec_compiler_path=""
-  logandprint "[DEBUG] find_version_check: start searching filesystem"
   if [ "$(id -u)" != "0" ]; then
     atc_res=$(find ${HOME} -name "ccec_compiler" | grep Ascend | grep atc)
     fwk_res=$(find ${HOME} -name "ccec_compiler" | grep Ascend | grep fwk)
@@ -381,12 +361,10 @@ find_version_check() {
     comp_res=$(find /usr/local -name "ccec_compiler" | grep Ascend | grep Ascend/compiler)
     ccec_compiler_path="$atc_res $fwk_res $comp_res"
   fi
-  logandprint "[DEBUG] find_version_check: search results=${ccec_compiler_path}"
   check_opp_version_file
   local ret_check_opp_version_file=$opp_ver_info
   for var in ${ccec_compiler_path}; do
     local run_pkg_path_val=$(dirname "${var}")
-    logandprint "[DEBUG] find_version_check: processing dir=${run_pkg_path_val}"
     # find run pkg name
     select_last_dir_component "${run_pkg_path_val}"
     local ret_pkg_name=$last_component
@@ -399,43 +377,34 @@ find_version_check() {
     # show relation
     show_relation "${ret_check_relation_val}" "${ret_pkg_name}" "${run_pkg_path_val}"
   done
-  logandprint "[DEBUG] find_version_check: end"
   return
 }
 
 path_version_check() {
   local path_env_list="$1"
-  logandprint "[DEBUG] path_version_check: start scanning PATH"
   check_opp_version_file
   local ret_check_opp_version_file_name=$opp_ver_info
-  logandprint "[DEBUG] path_version_check: ops_nn version file=${ret_check_opp_version_file_name}"
   local path_list=$(echo "${path_env_list}" | cut -d"=" -f2)
   local array=$(echo ${path_list} | awk '{split($0,arr,":");for(i in arr) print arr[i]}')
   for var in ${array}; do
     local path_ccec_compile=$(echo ${var} | grep -w "ccec_compiler")
     if [ "${path_ccec_compile}" != "" ]; then
-      logandprint "[DEBUG] path_version_check: found ccec_compiler in path entry=${var}"
       local pkg_path_val=$(dirname $(dirname "${path_ccec_compile}"))
-      logandprint "[DEBUG] path_version_check: pkg_path_val=${pkg_path_val}"
       # find run pkg name
       select_last_dir_component "${pkg_path_val}"
       local ret_pkg_name_val=$last_component
-      logandprint "[DEBUG] path_version_check: mapped component name=${ret_pkg_name_val}"
       # get check version
       check_version_file "${pkg_path_val}" "${ret_pkg_name_val}"
       local ret_check_version_file_val=$version_file
-      logandprint "[DEBUG] path_version_check: component version file=${ret_check_version_file_val}"
       # check relation
       check_relation "${ret_check_opp_version_file_name}" "${ret_pkg_name_val}" "${ret_check_version_file_val}"
       local ret_check_relation=$ret_situation
-      logandprint "[DEBUG] path_version_check: check_relation result=${ret_check_relation}"
       # show relation
       show_relation "${ret_check_relation}" "${ret_pkg_name_val}" "${pkg_path_val}"
     else
       echo "the var_case does not contains ccec_compiler" >>/dev/null 2
     fi
   done
-  logandprint "[DEBUG] path_version_check: end"
   return
 }
 
@@ -857,14 +826,11 @@ main() {
   init_env
 
   if [ "${IS_CHECK}" = "y" ]; then
-    logandprint "[DEBUG] main: --check mode activated"
     local path_env_list_val=$(env | grep -w PATH)
     local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
-    logandprint "[DEBUG] main: PATH contains ccec_compiler? result=${path_ccec_compile_val}"
     if [ "${path_ccec_compile_val}" != "" ]; then
       path_version_check "${path_env_list_val}"
     else
-      logandprint "[DEBUG] main: ccec_compiler not in PATH, falling back to find_version_check"
       find_version_check
     fi
     exitlog
