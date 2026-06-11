@@ -257,6 +257,7 @@ template <typename T_X, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>::Process(__gm__ T_X* x)
 {
     // Sort+Unique 去重构建 mask
+    SyncAll();
     BuildIndicesMask();
     SyncAll();
 

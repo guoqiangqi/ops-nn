@@ -150,6 +150,7 @@ __aicore__ inline uint32_t SortAndUnique(LocalTensor<INDEX_TYPE> sortedOut, Loca
     int64_t frontSentinelAreaSize = UB_AGLIN_VALUE / sizeof(INDEX_TYPE);
     LocalTensor<INDEX_TYPE> actualSortOut = sortedOut[frontSentinelAreaSize];
     AscendC::Sort<INDEX_TYPE, true, sortConfig>(actualSortOut, src, static_cast<uint32_t>(size));
+    PIPE_V_S();
     Duplicate(sortedOut, SENTINEL, frontSentinelAreaSize);
     PIPE_V_S();
     actualSortOut(size) = SENTINEL;
