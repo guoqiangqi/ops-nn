@@ -38,6 +38,8 @@ public:
 
     struct Params {
         GM_ADDR inputGmAddr{nullptr};
+        bool x3BatchBroadcast{false};
+        int64_t x3M{0};
     };
 
     static constexpr uint16_t ZERO_FLAG = 0;
@@ -53,6 +55,8 @@ public:
     int64_t strideN_{0};
     bool needNdDma_{false};
     bool fixp1v2_{false};
+    bool x3BatchBroadcast_{false};
+    int64_t x3M_{0};
 
     template <class LocalTensor>
     __aicore__ inline void Init(
@@ -65,6 +69,8 @@ public:
         stageSize_ = AscendC::Std::min(
             static_cast<int64_t>(lastUBSize / stageNum / sizeof(DataTypeIn_) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
         needNdDma_ = needNdDma;
+        x3BatchBroadcast_ = params.x3BatchBroadcast;
+        x3M_ = params.x3M;
         if (needNdDma_) {
             int64_t batchSize = m * ubCalcN;
             stageSize_ = stageSize_ / batchSize * batchSize;
@@ -93,7 +99,20 @@ public:
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
             AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
             // x3Gm -> x3local
-            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+            if (!x3BatchBroadcast_ || x3M_ <= 0) {
+                AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+            } else {
+                int64_t rowCount = stageSize / curAivNAlign;
+                int64_t colOffset = offset % strideN;
+                int64_t rowOffset = offset / strideN;
+                AscendC::DataCopyExtParams rowCopyParams{1, blockLen, 0, 0, 0};
+                for (int64_t row = 0; row < rowCount; ++row) {
+                    int64_t x3Row = (rowOffset + row) % x3M_;
+                    int64_t x3Offset = x3Row * strideN + colOffset;
+                    AscendC::DataCopyPad(inputLocal_[row * curAivNAlign], inputGlobal_[x3Offset], rowCopyParams,
+                        padParams);
+                }
+            }
         } else {
             // NDdma
             int64_t curBatch = stageSize / curAivNAlign / curAivM;
@@ -125,7 +144,7 @@ public:
 
     __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR /* workspaceGm */)
     {
-        return {args.inputGmAddr};
+        return {args.inputGmAddr, false, 0};
     }
 };
 } // namespace Block

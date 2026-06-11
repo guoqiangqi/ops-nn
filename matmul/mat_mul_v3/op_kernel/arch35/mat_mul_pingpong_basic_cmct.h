@@ -63,7 +63,7 @@ template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAY
           class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
 __aicore__ inline void MatMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     GM_ADDR cGM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0,
-    GM_ADDR x3GM = nullptr)
+    GM_ADDR x3GM = nullptr, int64_t batchX3 = 1)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -106,6 +106,8 @@ __aicore__ inline void MatMulActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
         EpilogueParams epilogueParams;
         epilogueParams.outGmAddr = cGM;
         epilogueParams.fusionParams.inputGmAddr = x3GM;
+        epilogueParams.fusionParams.x3BatchBroadcast = (x3GM != nullptr && batch > 1 && batchX3 == 1);
+        epilogueParams.fusionParams.x3M = tilingData.m;
         Params params = {
             {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
             {aGM, bGM, cGM, biasGM},                           // gm addr
