@@ -1238,8 +1238,6 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
         aUbFactorP2 = (aUbFactorP2 < tmpSlotElems_) ? aUbFactorP2 : tmpSlotElems_;  // tmpBuf slot 容不下会越界
         aUbFactorP2 = (aUbFactorP2 < aTotal_)  ? aUbFactorP2 : aTotal_;         // 超过 aTotal 无意义
     }
-    const int64_t aUbFactorAlignP2 = ((aUbFactorP2 + BS_FP32 - 1) / BS_FP32) * BS_FP32;  // CeilAlign
-
     // ── 2) 大小核均衡（复用 normal §6.2 同款逻辑）──
     // outerAProd_p2 = 1（workspace 仅 2 轴 RA，A 即唯一外层）
     const int64_t aSplitChunkCntP2 = (aTotal_ + aUbFactorP2 - 1) / aUbFactorP2; // CeilDiv
@@ -1272,8 +1270,8 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
 
         // ── 3a) MTE2 CopyIn: workspace → preInBuf ──
         // src: workspace[rGroupCnt_, aTotal_]，fp32
-        // dst: preInBuf [rGroupCnt_, aUbFactorAlignP2]，fp32，layout [R_bundle 外, A_bundle 内]
-        //      每行 a_len_ub 元素（a_len 有效 + rightPad 清零），行间 stride = aUbFactorAlignP2
+        // dst: preInBuf [rGroupCnt_, a_len_ub]，fp32 dense 排布，行间无 gap
+        //      每行 a_len_ub 元素（a_len 有效 + rightPad 清零）
         auto preInLocal = preInQue_.AllocTensor<float>();
         {
             DataCopyExtParams ext;
@@ -1285,10 +1283,8 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
             //   workspace 每行 aTotal_ 个 fp32，gap = aTotal_*4 - a_len*4
             ext.srcStride  = static_cast<uint32_t>(
                 aTotal_ * static_cast<int64_t>(sizeof(float)) - static_cast<int64_t>(ext.blockLen));
-            // dstStride: UB 行间 gap，单位 32B
-            //   每行占 a_len_ub(=a_len+rightPad) 个 fp32，gap = aUbFactorAlignP2 - a_len_ub
-            ext.dstStride  = static_cast<uint32_t>(
-                (aUbFactorAlignP2 - a_len_ub) * static_cast<int64_t>(sizeof(float)) / kBlockBytes);
+            // dstStride=0: UB 内行间紧密排列，每行占 a_len_ub fp32，无额外 gap
+            ext.dstStride  = 0;
 
             // isPad=true, leftPad=0, rightPad=a_len_ub-a_len, padValue=0.0f(sum identity)
             DataCopyPadExtParams<float> padParams{true, 0,
