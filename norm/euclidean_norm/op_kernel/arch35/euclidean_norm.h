@@ -172,8 +172,9 @@ template <typename DType, bool isTailR>
 __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::LastAAxis() const
 {
     for (int32_t i = axisNum_ - 1; i >= 0; --i) {
-        if (i % 2 == 0)
+        if (i % 2 == 0) {
             return i;
+        }
     }
     return 0;
 }
@@ -182,8 +183,9 @@ template <typename DType, bool isTailR>
 __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::LastRAxis() const
 {
     for (int32_t i = axisNum_ - 1; i >= 0; --i) {
-        if (i % 2 == 1)
+        if (i % 2 == 1) {
             return i;
+        }
     }
     return 1;
 }
@@ -209,12 +211,15 @@ __aicore__ inline uint32_t EuclideanNormKernel<DType, isTailR>::LastBurstAlignEl
 template <typename DType, bool isTailR>
 __aicore__ inline uint64_t EuclideanNormKernel<DType, isTailR>::FindNearestPower2(uint64_t v) const
 {
-    if (v == 0)
+    if (v == 0) {
         return 0;
-    if (v <= 2)
+    }
+    if (v <= 2) {
         return 1;
-    if (v <= 4)
+    }
+    if (v <= 4) {
         return 2;
+    }
     const uint64_t num = v - 1;
     const uint64_t pow = 63 - AscendC::ScalarCountLeadingZero(num);
     return static_cast<uint64_t>(1) << pow;
@@ -345,8 +350,9 @@ template <typename DType, bool isTailR>
 __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Process()
 {
     const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
-    if (blockIdx >= static_cast<int64_t>(usedCoreNum_))
+    if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) {
         return;
+    }
 
     // ─── blockIdx → [aLoopStart, aLoopEnd) ───
     int64_t aLoopStart;
@@ -384,8 +390,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Process()
         const int64_t aChunkStart = aSplitChunkIdx * aUbFactor_;
         const int64_t aEnd = aChunkStart + aUbFactor_;
         const int64_t aLen = (aEnd > aSplitAxisSize) ? (aSplitAxisSize - aChunkStart) : aUbFactor_;
-        if (aLen <= 0)
+        if (aLen <= 0) {
             continue; // aLoopCntTotal 严格上界，正常不触发；防御性兜底
+        }
 
         chunkGmOff += aChunkStart * aSplitStride;
         chunkOutOff += aChunkStart * aSplitOutStr;
@@ -415,8 +422,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunk(int64_t 
             auto deq = preInQue_.DeQue<D_T>();
             CastSquareVf(deq, /*slot=*/0U);
             preInQue_.FreeTensor(deq);
-            if (rLen < rUbFactor_)
+            if (rLen < rUbFactor_) {
                 ClearChunkExtensionVf(0U, rLen);
+            }
         }
         // 尾块 slot=1
         {
@@ -428,8 +436,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunk(int64_t 
             auto deq = preInQue_.DeQue<D_T>();
             CastSquareVf(deq, /*slot=*/1U);
             preInQue_.FreeTensor(deq);
-            if (rLen < rUbFactor_)
+            if (rLen < rUbFactor_) {
                 ClearChunkExtensionVf(1U, rLen);
+            }
         }
         MergeTmpBufVf();
         ReduceRPattern();
@@ -445,8 +454,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunk(int64_t 
         auto deq = preInQue_.DeQue<D_T>();
         CastSquareVf(deq, /*slot=*/0U);
         preInQue_.FreeTensor(deq);
-        if (rLen < rUbFactor_)
+        if (rLen < rUbFactor_) {
             ClearChunkExtensionVf(0U, rLen);
+        }
         ReduceRPattern();
         DoCachingVf(GetCacheID(i));
     }
@@ -475,8 +485,9 @@ __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::BuildUBAxes(int64
     if constexpr (isTailR) {
         // 内 bundle = R bundle（innermost first：从大 idx 到 rSplit）
         for (int32_t i = axisNum_ - 1; i >= rSplit_; --i) {
-            if (i % 2 != 1)
+            if (i % 2 != 1) {
                 continue;
+            }
             int64_t actual;
             int64_t padded;
             if (i == rSplit_) {
@@ -498,8 +509,9 @@ __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::BuildUBAxes(int64
         }
         // 外 bundle = A bundle（tail-R 下 LastA 无 burst-tail 对齐）
         for (int32_t i = axisNum_ - 1; i >= aSplit_; --i) {
-            if (i % 2 != 0)
+            if (i % 2 != 0) {
                 continue;
+            }
             int64_t actual;
             int64_t padded;
             if (i == aSplit_) {
@@ -518,8 +530,9 @@ __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::BuildUBAxes(int64
     } else {
         // 内 bundle = A bundle（innermost first：从大 idx 到 aSplit）
         for (int32_t i = axisNum_ - 1; i >= aSplit_; --i) {
-            if (i % 2 != 0)
+            if (i % 2 != 0) {
                 continue;
+            }
             int64_t actual;
             int64_t padded;
             if (i == aSplit_) {
@@ -540,8 +553,9 @@ __aicore__ inline int32_t EuclideanNormKernel<DType, isTailR>::BuildUBAxes(int64
         }
         // 外 bundle = R bundle（tail-A 下 LastR 无 burst-tail 对齐）
         for (int32_t i = axisNum_ - 1; i >= rSplit_; --i) {
-            if (i % 2 != 1)
+            if (i % 2 != 1) {
                 continue;
+            }
             int64_t actual;
             int64_t padded;
             if (i == rSplit_) {
@@ -730,8 +744,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::CastSquareVf(
 template <typename DType, bool isTailR>
 __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionVf(uint32_t slot, int64_t rLen)
 {
-    if (rLen >= rUbFactor_)
+    if (rLen >= rUbFactor_) {
         return;
+    }
 
     auto tmpAll = tmpBuf_.Get<float>();
     auto tmpSlot = tmpAll[static_cast<int32_t>(slot) * static_cast<int32_t>(tmpSlotElems_)];
@@ -748,8 +763,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ClearChunkExtensionV
         const uint32_t rLenInner = static_cast<uint32_t>(rLen) * innerRPA;
         const uint32_t extStart = (rLenInner + kBlockF32 - 1) / kBlockF32 * kBlockF32; // CeilAlign 到 fp32 block
         const uint32_t aStride = static_cast<uint32_t>(rUbFactorAlign_) * innerRPA;    // padded UB 步距
-        if (extStart >= aStride)
+        if (extStart >= aStride) {
             return; // head 已覆盖所有 pad lane，无 tail 需清
+        }
         const uint32_t extLanes = aStride - extStart;
         const uint32_t repPerA = (extLanes + kRepF32 - 1) / kRepF32;
         const uint16_t aU16 = static_cast<uint16_t>(aBundleEntries);
@@ -1021,8 +1037,9 @@ template <typename DType, bool isTailR>
 __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ProcessGroup()
 {
     int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
-    if (blockIdx >= static_cast<int64_t>(usedCoreNum_))
+    if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) {
         return; // idle 核早退
+    }
 
     const int64_t aOuter = aLoopCntTotal_;
     const int64_t rOuter = rLoopCntTotal_;
@@ -1036,10 +1053,12 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ProcessGroup()
     int64_t rPerCore = (rOuter + rGroupCnt_ - 1) / rGroupCnt_; // CeilDiv
     int64_t rStart = rChunkIdx * rPerCore;
     int64_t rEnd = rStart + rPerCore;
-    if (rEnd > rOuter)
+    if (rEnd > rOuter) {
         rEnd = rOuter; // 末核兜底
-    if (rStart >= rOuter)
+    }
+    if (rStart >= rOuter) {
         return; // rGroupCnt_ > rOuter 时空闲核
+    }
 
     int64_t aLoopIdx = aChunkIdx; // aPerCore=1，直接映射
 
@@ -1067,8 +1086,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::ProcessGroup()
     const int64_t aChunkStart = aSplitChunkIdx * aUbFactor_;
     const int64_t aEndVal = aChunkStart + aUbFactor_;
     const int64_t aLen = (aEndVal > aSplitAxisSize) ? (aSplitAxisSize - aChunkStart) : aUbFactor_;
-    if (aLen <= 0)
+    if (aLen <= 0) {
         return;
+    }
 
     chunkGmOff += aChunkStart * aSplitStride;  // xGm_ 中 aSplit chunk 的起始偏移
     chunkOutOff += aChunkStart * aSplitOutStr; // workspace 中 aSplit chunk 的列偏移
@@ -1101,8 +1121,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunkGroup(
     int64_t outerGmOff, int64_t aLen, int64_t rStart, int64_t rEnd)
 {
     int64_t rCount = rEnd - rStart;
-    if (rCount <= 0)
+    if (rCount <= 0) {
         return;
+    }
 
     // 以本核 R chunk 数 rCount 建局部二分累加树（非全局 rLoopCntTotal_）
     int64_t bisectionPos = static_cast<int64_t>(FindNearestPower2(static_cast<uint64_t>(rCount)));
@@ -1122,8 +1143,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunkGroup(
             auto deq = preInQue_.DeQue<D_T>();
             CastSquareVf(deq, 0U); // VF: D_T→fp32 Cast + Square → tmpBuf[0]
             preInQue_.FreeTensor(deq);
-            if (rLen < rUbFactor_)
+            if (rLen < rUbFactor_) {
                 ClearChunkExtensionVf(0U, rLen);
+            }
         }
         // 尾块 slot=1: R chunk rStart+i+bisectionPos
         {
@@ -1135,8 +1157,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunkGroup(
             auto deq = preInQue_.DeQue<D_T>();
             CastSquareVf(deq, 1U); // VF: D_T→fp32 Cast + Square → tmpBuf[1]
             preInQue_.FreeTensor(deq);
-            if (rLen < rUbFactor_)
+            if (rLen < rUbFactor_) {
                 ClearChunkExtensionVf(1U, rLen);
+            }
         }
         MergeTmpBufVf();            // VF: tmpBuf[0] += tmpBuf[1]
         ReduceRPattern();           // ReduceSum<AR/RA>: tmpBuf[0]→tmpBuf[1]，消解内层 R
@@ -1153,8 +1176,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::DoOneAChunkGroup(
         auto deq = preInQue_.DeQue<D_T>();
         CastSquareVf(deq, 0U);
         preInQue_.FreeTensor(deq);
-        if (rLen < rUbFactor_)
+        if (rLen < rUbFactor_) {
             ClearChunkExtensionVf(0U, rLen);
+        }
         ReduceRPattern();
         DoCachingVf(GetCacheID(i));
     }
@@ -1269,8 +1293,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
     const int64_t aBigCoreCntP2 = aLoopCntTotalP2 % usedCoreNum_;       // 大核个数
     const int64_t aBigCoreLoopCntP2 = aSmallCoreLoopCntP2 + (aBigCoreCntP2 > 0 ? 1 : 0);
     const int64_t usedCoreNumP2 = (aSmallCoreLoopCntP2 > 0) ? usedCoreNum_ : aBigCoreCntP2;
-    if (blockIdx >= usedCoreNumP2)
+    if (blockIdx >= usedCoreNumP2) {
         return;
+    }
 
     // blockIdx → [aLoopStart, aLoopEnd)
     int64_t aLoopStart, aLoopEnd;
@@ -1287,8 +1312,9 @@ __aicore__ inline void EuclideanNormKernel<DType, isTailR>::Phase2Kernel()
         int64_t aSplitChunkIdx = aLoopIdx;            // outerAProd=1，直接映射
         int64_t a_off = aSplitChunkIdx * aUbFactorP2; // workspace 列偏移（fp32 元素）
         int64_t a_len = aUbFactorP2;
-        if (a_off + a_len > aTotal_)
+        if (a_off + a_len > aTotal_) {
             a_len = aTotal_ - a_off;                                    // 尾 chunk 兜底
+        }
         int64_t a_len_ub = ((a_len + BS_FP32 - 1) / BS_FP32) * BS_FP32; // CeilAlign，preIn 行宽
 
         // ── 3a) MTE2 CopyIn: workspace → preInBuf ──

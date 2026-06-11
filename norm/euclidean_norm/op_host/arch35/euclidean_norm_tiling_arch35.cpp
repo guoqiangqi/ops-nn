@@ -218,15 +218,17 @@ static ge::graphStatus ParseAxesTensor(gert::TilingContext* context, EuclideanNo
         const int32_t* data = axesTensor->GetData<int32_t>();
         OP_CHECK_NULL_WITH_CONTEXT(context, data);
         for (int64_t i = 0; i < axesNum; ++i) {
-            if (pushOne(static_cast<int64_t>(data[i]), i) != ge::GRAPH_SUCCESS)
+            if (pushOne(static_cast<int64_t>(data[i]), i) != ge::GRAPH_SUCCESS) {
                 return ge::GRAPH_FAILED;
+            }
         }
     } else if (dt == ge::DT_INT64) {
         const int64_t* data = axesTensor->GetData<int64_t>();
         OP_CHECK_NULL_WITH_CONTEXT(context, data);
         for (int64_t i = 0; i < axesNum; ++i) {
-            if (pushOne(data[i], i) != ge::GRAPH_SUCCESS)
+            if (pushOne(data[i], i) != ge::GRAPH_SUCCESS) {
                 return ge::GRAPH_FAILED;
+            }
         }
     } else {
         OP_LOGE(context, "axes dtype %d is not int32/int64", static_cast<int>(dt));
@@ -398,8 +400,9 @@ static void ComputeAxisStrides(EuclideanNormCtx& ctx, int64_t outStride[])
 static int32_t LastAAxisIdx(const EuclideanNormCtx& ctx)
 {
     for (int32_t i = ctx.axisNum - 1; i >= 0; --i) {
-        if (!ctx.isReduceAxis[static_cast<size_t>(i)])
+        if (!ctx.isReduceAxis[static_cast<size_t>(i)]) {
             return i;
+        }
     }
     return -1;
 }
@@ -408,8 +411,9 @@ static int32_t LastAAxisIdx(const EuclideanNormCtx& ctx)
 static int32_t LastRAxisIdx(const EuclideanNormCtx& ctx)
 {
     for (int32_t i = ctx.axisNum - 1; i >= 0; --i) {
-        if (ctx.isReduceAxis[static_cast<size_t>(i)])
+        if (ctx.isReduceAxis[static_cast<size_t>(i)]) {
             return i;
+        }
     }
     return -1;
 }
@@ -418,8 +422,9 @@ static int32_t LastRAxisIdx(const EuclideanNormCtx& ctx)
 static int32_t PrevSameTypeAxis(const EuclideanNormCtx& ctx, int32_t from, bool wantR)
 {
     for (int32_t i = from - 1; i >= 0; --i) {
-        if (ctx.isReduceAxis[static_cast<size_t>(i)] == wantR)
+        if (ctx.isReduceAxis[static_cast<size_t>(i)] == wantR) {
             return i;
+        }
     }
     return -1;
 }
@@ -458,11 +463,13 @@ static void ComputeAUbFactor(EuclideanNormCtx& ctx)
 
     while (true) {
         const int64_t aSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
-        if (aSize * ctx.innerAProdAlign >= atmp)
+        if (aSize * ctx.innerAProdAlign >= atmp) {
             break;
+        }
         const int32_t prev = PrevSameTypeAxis(ctx, ctx.aSplitAxisIdx, /*wantR=*/false);
-        if (prev < 0)
+        if (prev < 0) {
             break;
+        }
         // 整根纳入 inner bundle
         if (ctx.aSplitAxisIdx == lastA && !ctx.isTailR) {
             ctx.innerAProdAlign *= Ops::Base::CeilAlign(aSize, bsAElem);
@@ -499,11 +506,13 @@ static int64_t ComputeRiMax(const EuclideanNormCtx& ctx)
     const int64_t aUnit = ctx.aUbFactorAlign * ctx.innerAProdAlign;
     const int64_t bytesPerRElem = (kDbFactor * kNPreReuse + kNPreParallel) * ctx.dtypeSize + kTmpBufCopies * kFp32Bytes;
     const int64_t outBytes = kNOut * ctx.dtypeSize * aUnit;
-    if (aUnit <= 0 || bytesPerRElem <= 0)
+    if (aUnit <= 0 || bytesPerRElem <= 0) {
         return -1;
+    }
     const int64_t numer = ubAvailable - outBytes;
-    if (numer <= 0)
+    if (numer <= 0) {
         return -1;
+    }
     return numer / (aUnit * bytesPerRElem);
 }
 
@@ -528,11 +537,13 @@ static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, EuclideanN
 
     while (true) {
         const int64_t rSize = ctx.axisShape[static_cast<size_t>(ctx.rSplitAxisIdx)];
-        if (rSize * ctx.innerRProdAlign > rIMax)
+        if (rSize * ctx.innerRProdAlign > rIMax) {
             break;
+        }
         const int32_t prev = PrevSameTypeAxis(ctx, ctx.rSplitAxisIdx, /*wantR=*/true);
-        if (prev < 0)
+        if (prev < 0) {
             break;
+        }
         if (ctx.rSplitAxisIdx == lastR && ctx.isTailR) {
             ctx.innerRProdAlign *= Ops::Base::CeilAlign(rSize, bsAElem);
         } else {
@@ -573,12 +584,14 @@ static ge::graphStatus ComputeRUbFactor(gert::TilingContext* context, EuclideanN
 static bool RIsFullyLoaded(const EuclideanNormCtx& ctx)
 {
     const int32_t rSplit = ctx.rSplitAxisIdx;
-    if (ctx.rUbFactor != ctx.axisShape[static_cast<size_t>(rSplit)])
+    if (ctx.rUbFactor != ctx.axisShape[static_cast<size_t>(rSplit)]) {
         return false;
+    }
     // 更外侧不再有 R 轴
     for (int32_t i = rSplit - 1; i >= 0; --i) {
-        if (ctx.isReduceAxis[static_cast<size_t>(i)])
+        if (ctx.isReduceAxis[static_cast<size_t>(i)]) {
             return false;
+        }
     }
     return true;
 }
@@ -592,15 +605,17 @@ static int64_t SolveAFromUbBudget(const EuclideanNormCtx& ctx)
     const int64_t rPaddedElems = ctx.rUbFactorAlign * ctx.innerRProdAlign;
     // 不等式：aTotal × (rPaddedElems × bytesPerRElem + N_out × sizeof(D_T)) ≤ ubAvailable
     const int64_t coeff = rPaddedElems * bytesPerRElem + kNOut * ctx.dtypeSize;
-    if (coeff <= 0)
+    if (coeff <= 0) {
         return -1;
+    }
     return ubAvailable / coeff;
 }
 
 static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, EuclideanNormCtx& ctx)
 {
-    if (!RIsFullyLoaded(ctx))
+    if (!RIsFullyLoaded(ctx)) {
         return ge::GRAPH_SUCCESS;
+    }
 
     // R 全载 → 用 UB 剩余预算反解新的 aTotal 上界（aTotal = aUbFactorAlign × innerAProdAlign）
     int64_t totalA = 1;
@@ -617,8 +632,9 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, Eucli
     int64_t atmpNew = std::min(SolveAFromUbBudget(ctx), totalA);
     atmpNew = std::min(atmpNew, cacheLaneLimit);
     const int64_t curATotal = ctx.aUbFactorAlign * ctx.innerAProdAlign;
-    if (atmpNew <= curATotal)
+    if (atmpNew <= curATotal) {
         return ge::GRAPH_SUCCESS;
+    }
 
     // 重做 climb：从最内 A 向外吸
     const int32_t lastA = LastAAxisIdx(ctx);
@@ -628,11 +644,13 @@ static ge::graphStatus ExpandAIfRFullyLoaded(gert::TilingContext* context, Eucli
     ctx.aSplitAxisIdx = lastA;
     while (true) {
         const int64_t aSize = ctx.axisShape[static_cast<size_t>(ctx.aSplitAxisIdx)];
-        if (aSize * ctx.innerAProdAlign >= atmpNew)
+        if (aSize * ctx.innerAProdAlign >= atmpNew) {
             break;
+        }
         const int32_t prev = PrevSameTypeAxis(ctx, ctx.aSplitAxisIdx, /*wantR=*/false);
-        if (prev < 0)
+        if (prev < 0) {
             break;
+        }
         if (ctx.aSplitAxisIdx == lastA && !ctx.isTailR) {
             ctx.innerAProdAlign *= Ops::Base::CeilAlign(aSize, bsAElem);
         } else {
@@ -718,10 +736,12 @@ static void ComputeUbSizes(EuclideanNormCtx& ctx)
 // ─────────────────────────────────────────────────────────────────────────────
 static bool ShouldUseGroup(const EuclideanNormCtx& ctx)
 {
-    if (ctx.aLoopCntTotal > ctx.coreNum / 2)
+    if (ctx.aLoopCntTotal > ctx.coreNum / 2) {
         return false;
-    if (ctx.rLoopCntTotal <= 1)
+    }
+    if (ctx.rLoopCntTotal <= 1) {
         return false;
+    }
     return true;
 }
 
@@ -989,7 +1009,6 @@ static ge::graphStatus EuclideanNormTilingFunc(gert::TilingContext* context)
         OP_CHECK_IF(
             context->SetScheduleMode(1) != ge::GRAPH_SUCCESS,
             OP_LOGE(context->GetNodeName(), "Failed to set ScheduleMode!"), return ge::GRAPH_FAILED);
-        OP_LOGI(context, "set schedulemode = 1");
     }
     ComputeUbSizes(ctx);
 

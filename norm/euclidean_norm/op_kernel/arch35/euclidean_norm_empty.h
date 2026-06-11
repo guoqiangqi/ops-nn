@@ -78,8 +78,9 @@ public:
         const int64_t blockIdx = static_cast<int64_t>(GetBlockIdx());
         // EMPTY_A: usedCoreNum=0 → 所有核早退（kernel 零操作）
         // EMPTY_R: usedCoreNum>0 → 走下面主循环
-        if (blockIdx >= static_cast<int64_t>(usedCoreNum_))
+        if (blockIdx >= static_cast<int64_t>(usedCoreNum_)) {
             return;
+        }
 
         // blockIdx → [aStart, aEnd) 按 a 元素数切（同型简化版：aSplit 单核独享一段，外层无 outer A）
         int64_t aStart, aEnd;
@@ -91,8 +92,9 @@ public:
                      (blockIdx - static_cast<int64_t>(aBigCoreCnt_)) * aSmallCoreLoopCnt_ * aUbFactor_;
             aEnd = aStart + aSmallCoreLoopCnt_ * aUbFactor_;
         }
-        if (aEnd > aTotal_)
+        if (aEnd > aTotal_) {
             aEnd = aTotal_; // 最后一 chunk 兜底
+        }
 
         for (int64_t aOff = aStart; aOff < aEnd; aOff += aUbFactor_) {
             const int64_t aLen = (aOff + aUbFactor_ > aEnd) ? (aEnd - aOff) : aUbFactor_;

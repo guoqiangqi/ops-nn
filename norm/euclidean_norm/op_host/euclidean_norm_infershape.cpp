@@ -83,8 +83,9 @@ static bool LoadAxesFromTensor(
         }
         axesOut.reserve(static_cast<size_t>(axesNum));
         for (int64_t i = 0; i < axesNum; ++i) {
-            if (!pushOne(static_cast<int64_t>(data[i]), i))
+            if (!pushOne(static_cast<int64_t>(data[i]), i)) {
                 return false;
+            }
         }
     } else if (dt == ge::DT_INT64) {
         const int64_t* data = axesTensor->GetData<int64_t>();
@@ -94,8 +95,9 @@ static bool LoadAxesFromTensor(
         }
         axesOut.reserve(static_cast<size_t>(axesNum));
         for (int64_t i = 0; i < axesNum; ++i) {
-            if (!pushOne(data[i], i))
+            if (!pushOne(data[i], i)) {
                 return false;
+            }
         }
     } else {
         errMsg = "axes dtype " + std::to_string(static_cast<int>(dt)) + " is not int32/int64";
