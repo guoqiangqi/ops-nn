@@ -14,6 +14,9 @@
 #include "kernel_operator.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
+#include "../../add_rms_norm_quant/arch35/add_rms_norm_quant_regbase_common.h"
+
+
 
 namespace AddRmsNormQuantV2 {
 using namespace AscendC;

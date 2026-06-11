@@ -37,7 +37,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
-        const AddRmsNormQuantRegbaseTilingData* tilingData)
+        const AddRmsNormQuantV2RegbaseTilingData* tilingData)
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
@@ -235,13 +235,7 @@ private:
         inQueueX1_.FreeTensor(x1Local);
         inQueueX2_.FreeTensor(x2Local);
 
-        // V2: CopyOut x conditionally
-        if constexpr (HAS_BETA) {
-            CopyOutX(xGm_, outQueueX_, srcGmOffset, count);
-        } else {
-            LocalTensor<T_X> xTmp = outQueueX_.DeQue<T_X>();
-            outQueueX_.FreeTensor(xTmp);
-        }
+        CopyOutX(xGm_, outQueueX_, srcGmOffset, count);
     }
 
     template <bool IS_RSTD>
@@ -265,11 +259,11 @@ private:
             offset += powerSplit_;
             ComputeFormerHandle(tempLocal, offset, 1, powerSplit_, powerSplit_);
             offset += powerSplit_;
-            RmsNorm::ComputeSum(level1Local, tempLocal, level1, AddRmsNormQuant::SUM_COUNT);
+            RmsNorm::ComputeSum(level1Local, tempLocal, level1, SUM_COUNT);
             level1 += 1;
             RmsNorm::ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
         }
-        uint64_t powerSplitHalf = powerSplit_ / AddRmsNormQuant::CONST_FACTOR_2;
+        uint64_t powerSplitHalf = powerSplit_ / CONST_FACTOR_2;
         if (tail > 0 && tail <= powerSplitHalf) {
             ComputeFormerHandle(tempLocal, offset, 0, powerSplitHalf + tail, powerSplitHalf);
             offset += powerSplitHalf + tail;
@@ -282,7 +276,7 @@ private:
             offset += tail;
         }
         if (tail > 0) {
-            RmsNorm::ComputeSum(level1Local, tempLocal, level1, AddRmsNormQuant::SUM_COUNT);
+            RmsNorm::ComputeSum(level1Local, tempLocal, level1, SUM_COUNT);
             level1 += 1;
             RmsNorm::ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
         }
