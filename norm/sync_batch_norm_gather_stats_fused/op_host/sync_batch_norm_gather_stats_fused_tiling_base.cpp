@@ -22,13 +22,15 @@ static const size_t INPUT_IDX_ZERO = 0;
 static const size_t INPUT_IDX_ONE = 1;
 static const size_t INPUT_IDX_TWO = 2;
 static const size_t INPUT_IDX_THREE = 3;
+static const size_t INPUT_IDX_FOUR = 4;
 static const size_t OUTPUT_IDX_ZERO = 0;
 static const size_t OUTPUT_IDX_ONE = 1;
 static const size_t OUTPUT_IDX_TWO = 2;
+static const size_t OUTPUT_IDX_THREE = 3;
 static const size_t BASE_WSP_SIZE = 0;
 
-static const std::vector<std::string> inputIdx = {"mean", "invstd", "counts", "running_var"};
-static const std::vector<std::string> outputIdx = {"mean_all_out", "invstd_all_out", "running_var_out"};
+static const std::vector<std::string> inputIdx = {"mean", "invstd", "counts", "running_mean", "running_var"};
+static const std::vector<std::string> outputIdx = {"mean_all_out", "invstd_all_out", "running_mean_out", "running_var_out"};
 
 ge::graphStatus SyncBatchNormGatherStatsFusedTilingBase::ValidateInputDtypes()
 {
@@ -44,7 +46,11 @@ ge::graphStatus SyncBatchNormGatherStatsFusedTilingBase::ValidateInputDtypes()
     OP_CHECK_NULL_WITH_CONTEXT(context_, countsDesc);
     ge::DataType countsDtype = countsDesc->GetDataType();
 
-    auto runningVarDesc = context_->GetInputDesc(INPUT_IDX_THREE);
+    auto runningMeanDesc = context_->GetInputDesc(INPUT_IDX_THREE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, runningMeanDesc);
+    ge::DataType runningMeanDtype = runningMeanDesc->GetDataType();
+
+    auto runningVarDesc = context_->GetInputDesc(INPUT_IDX_FOUR);
     OP_CHECK_NULL_WITH_CONTEXT(context_, runningVarDesc);
     ge::DataType runningVarDtype = runningVarDesc->GetDataType();
 
@@ -64,6 +70,14 @@ ge::graphStatus SyncBatchNormGatherStatsFusedTilingBase::ValidateInputDtypes()
         return ge::GRAPH_FAILED;
     }
 
+    if (runningMeanDtype != commonParams.dtype) {
+        std::string dtypeMsg = ToString(runningMeanDtype) + " and " + ToString(commonParams.dtype);
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "running_mean and mean",
+                                               dtypeMsg.c_str(),
+                                               "The dtypes of input running_mean and input mean should be the same");
+        return ge::GRAPH_FAILED;
+    }
+
     if (runningVarDtype != commonParams.dtype) {
         std::string dtypeMsg = ToString(runningVarDtype) + " and " + ToString(commonParams.dtype);
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "running_var and mean",
@@ -72,11 +86,13 @@ ge::graphStatus SyncBatchNormGatherStatsFusedTilingBase::ValidateInputDtypes()
         return ge::GRAPH_FAILED;
     }
 
-    OP_CHECK_IF(
-        countsDtype != ge::DataType::DT_FLOAT,
-        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "counts",
-                                  ToString(countsDtype).c_str(), "FLOAT"),
-        return ge::GRAPH_FAILED);
+    if (countsDtype != ge::DataType::DT_FLOAT) {
+        std::string dtypeMsg = ToString(countsDtype) + " and " + "DT_FLOAT";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "counts and mean",
+                                               dtypeMsg.c_str(),
+                                               "The dtypes of input counts and input mean should be the same");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }

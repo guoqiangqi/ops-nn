@@ -18,6 +18,7 @@
 
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator.h"
+#include "sync_batch_norm_gather_stats_fused_counts_sum.h"
 
 namespace SyncBatchNormGatherStatsFused {
 using namespace AscendC;
@@ -35,8 +36,8 @@ public:
     __aicore__ inline SyncBatchNormGatherStatsFusedCommon(){};
 
     __aicore__ inline void Init(
-        GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningVar, GM_ADDR countsSum, GM_ADDR meanAllOut,
-        GM_ADDR invstdAllOut, GM_ADDR runningVarOut, GM_ADDR workspace,
+        GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningMean, GM_ADDR runningVar, GM_ADDR meanAllOut,
+        GM_ADDR invstdAllOut, GM_ADDR runningMeanOut, GM_ADDR runningVarOut, GM_ADDR workspace,
         const SyncBatchNormGatherStatsFusedTilingDataCommon* tilingData, TPipe& pipeIn)
     {
         pipe = pipeIn;
@@ -50,6 +51,9 @@ public:
         curCLength = (GetBlockIdx() == blockNum - 1) ? tilingData->blockTail : tilingData->blockFormer;
         wholeBufferElemNums = tilingData->wholeBufferElemNums;
 
+        countsGm.SetGlobalBuffer((__gm__ T*)counts, nLength);
+        countsReduceWorkspace.SetGlobalBuffer((__gm__ float*)workspace, GetBlockNum());
+        InitOutput<float>(countsReduceWorkspace[GetBlockIdx()], 1, 0.0f);
         if (GetBlockIdx() < tilingData->blockNum) {
             blockCStart = GetBlockIdx() * tilingData->blockFormer;
             ubFormer = tilingData->ubFormer;
@@ -58,35 +62,42 @@ public:
 
             meanGm.SetGlobalBuffer((__gm__ T*)mean, nLength * cLength);
             invstdGm.SetGlobalBuffer((__gm__ T*)invstd, nLength * cLength);
-            countsGm.SetGlobalBuffer((__gm__ float*)counts, nLength);
+            runningMeanGm.SetGlobalBuffer((__gm__ T*)runningMean, cLength);
             runningVarGm.SetGlobalBuffer((__gm__ T*)runningVar, cLength);
-            countsSumGm.SetGlobalBuffer((__gm__ float*)countsSum, 1);
-            meanAllOutGm.SetGlobalBuffer((__gm__ float*)meanAllOut, cLength);
+            meanAllOutGm.SetGlobalBuffer((__gm__ T*)meanAllOut, cLength);
             invstdAllOutGm.SetGlobalBuffer((__gm__ T*)invstdAllOut, cLength);
+            runningMeanOutGm.SetGlobalBuffer((__gm__ T*)runningMeanOut, cLength);
             runningVarOutGm.SetGlobalBuffer((__gm__ T*)runningVarOut, cLength);
-
-            pipe.InitBuffer(queue0_, 1, tilingData->wholeBufferByteSize);
-            pipe.InitBuffer(queue1_, 1, tilingData->wholeBufferByteSize);
-            pipe.InitBuffer(queue2_, 1, tilingData->nBufferByteSize);
-            pipe.InitBuffer(queue3_, 1, tilingData->cBufferByteSize);
-            pipe.InitBuffer(queue4_, 1, tilingData->cBufferByteSize);
-            pipe.InitBuffer(queue5_, 1, tilingData->cBufferByteSize);
-            pipe.InitBuffer(tmpTensor0_, tilingData->nBrcbBufferByteSize);
-            countsSumScalar = static_cast<float>(countsSumGm.GetValue(0));
-            unbiasCountsSum = static_cast<float>(countsSumGm.GetValue(0)) - 1.0f;
         }
     }
 
-    __aicore__ inline void Process()
+    __aicore__ inline void initBuffer(const SyncBatchNormGatherStatsFusedTilingDataCommon* tilingData)
     {
+        pipe.InitBuffer(queue0_, 1, tilingData->wholeBufferByteSize);
+        pipe.InitBuffer(queue1_, 1, tilingData->wholeBufferByteSize);
+        pipe.InitBuffer(queue2_, 1, tilingData->nBufferByteSize);
+        pipe.InitBuffer(queue3_, 1, tilingData->cBufferByteSize);
+        pipe.InitBuffer(queue4_, 1, tilingData->cBufferByteSize);
+        pipe.InitBuffer(queue5_, 1, tilingData->cBufferByteSize);
+        pipe.InitBuffer(queue6_, 1, tilingData->cBufferByteSize);
+        pipe.InitBuffer(tmpTensor0_, tilingData->nBrcbBufferByteSize);
+    }
+
+    __aicore__ inline void Process(const SyncBatchNormGatherStatsFusedTilingDataCommon* tilingData)
+    {
+        ComputeCountsSum();
+        SyncAll();
+        pipe.Reset();
+
         if (GetBlockIdx() < blockNum) {
+            initBuffer(tilingData);
+            unbiasCountsSum = countsSumScalar - 1.0f;
+
             buffer3_ = queue3_.AllocTensor<float>();
             Duplicate(buffer3_, static_cast<float>(0.0), cAlign);
             buffer4_ = queue4_.AllocTensor<float>();
             Duplicate(buffer4_, static_cast<float>(0.0), cAlign);
-            buffer5_ = queue5_.AllocTensor<float>();
-            Duplicate(buffer5_, static_cast<float>(0.0), cAlign);
-            buffer6_ = tmpTensor0_.Get<float>();
+            buffer7_ = tmpTensor0_.Get<float>();
 
             for (int64_t ubIdx = 0; ubIdx < ubLoop; ubIdx++) {
                 int64_t curRowNum = ubIdx == ubLoop - 1 ? ubTail : ubFormer;
@@ -97,9 +108,22 @@ public:
                 int64_t curRowNum = ubIdx == ubLoop - 1 ? ubTail : ubFormer;
                 ComputeGlobalVar(ubIdx, curRowNum);
             }
-            ComputeGlobalInvstdWithRunningVar();
+            ComputeGlobalInvstdWithRunningOut();
             ResultCoyOut();
         }
+    }
+
+    __aicore__ inline void ComputeCountsSum()
+    {
+        SyncBatchNormGatherStatsFusedCountsSum<T> op;
+        op.initBuffer(pipe, countsGm, countsReduceWorkspace);
+        int64_t nAlign;
+        if constexpr (IsSameType<T, float>::value) {
+            nAlign = ((nLength + 7) / 8) * 8;
+        } else {
+            nAlign = ((nLength + 15) / 16) * 16;
+        }
+        op.FinalComputeProcess(nAlign, nLength, countsSumScalar);
     }
 
     __aicore__ inline void CopyMean(const int64_t ubIdx, const int64_t curRowNum)
@@ -170,34 +194,29 @@ public:
         }
     }
 
-
-    __aicore__ inline void CopyCount(
-        const int64_t ubIdx, const int64_t curRowNum)
+    __aicore__ inline void CopyCount(const int64_t ubIdx, const int64_t curRowNum)
     {
         buffer2_ = queue2_.AllocTensor<float>();
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
-        DataCopyExtParams intriParam;
-        intriParam.blockCount = 1;
-        intriParam.blockLen = curRowNum * sizeof(float);
-        intriParam.srcStride = 0;
-        intriParam.dstStride = 0;
+        DataCopyExtParams IntriParam;
+        IntriParam.blockCount = 1;
+        IntriParam.blockLen = curRowNum * sizeof(float);
+        IntriParam.srcStride = 0;
+        IntriParam.dstStride = 0;
 
-        DataCopyPad(buffer2_, countsGm[ubIdx * ubFormer], intriParam, padParams);
-
+        DataCopyPad(buffer2_, countsGm[blockNStart + ubIdx * ubFormer], IntriParam, padParams);
         queue2_.EnQue(buffer2_);
         buffer2_ = queue2_.DeQue<float>();
     }
 
-
-    __aicore__ inline void ComputeGlobalMean(
-        const int64_t ubIdx, const int64_t curRowNum)
+    __aicore__ inline void ComputeGlobalMean(const int64_t ubIdx, const int64_t curRowNum)
     {
         CopyMean(ubIdx, curRowNum);
         CopyCount(ubIdx, curRowNum);
-        BlockBroadcast<float>(buffer6_, buffer2_, curRowNum);
+        BlockBroadcast<float>(buffer7_, buffer2_, curRowNum);
         PipeBarrier<PIPE_V>();
 
-        BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer6_, curRowNum, Mul);
+        BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer7_, curRowNum, Mul);
         PipeBarrier<PIPE_V>();
 
         buffer1_ = queue1_.AllocTensor<float>();
@@ -215,9 +234,7 @@ public:
         queue2_.FreeTensor(buffer2_);
     }
 
-
-    __aicore__ inline void ComputeGlobalVar(
-        const int64_t ubIdx, const int64_t curRowNum)
+    __aicore__ inline void ComputeGlobalVar(const int64_t ubIdx, const int64_t curRowNum)
     {
         CopyCount(ubIdx, curRowNum);
         CopyInvstd(ubIdx, curRowNum);
@@ -247,10 +264,10 @@ public:
         Add(buffer0_, buffer0_, buffer1_, curRowNum * cAlign);
         PipeBarrier<PIPE_V>();
 
-        BlockBroadcast<float>(buffer6_, buffer2_, curRowNum);
+        BlockBroadcast<float>(buffer7_, buffer2_, curRowNum);
         PipeBarrier<PIPE_V>();
 
-        BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer6_, curRowNum, Mul);
+        BinElemWithInlinedLastBrcFP32(buffer0_, buffer0_, buffer7_, curRowNum, Mul);
         PipeBarrier<PIPE_V>();
 
         NlastReduceSum(buffer4_, buffer0_, curRowNum);
@@ -261,8 +278,7 @@ public:
         queue2_.FreeTensor(buffer2_);
     }
 
-
-    __aicore__ inline void CopyRunningVar()
+    __aicore__ inline void CopyRunning(const GlobalTensor<T>& runningGm)
     {
         buffer0_ = queue0_.AllocTensor<float>();
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
@@ -280,9 +296,9 @@ public:
         }
 
         if constexpr (IsSameType<T, float>::value) {
-            DataCopyPad(buffer0_.ReinterpretCast<T>(), runningVarGm[blockCStart], intriParams, padParams);
+            DataCopyPad(buffer0_.ReinterpretCast<T>(), runningGm[blockCStart], intriParams, padParams);
         } else {
-            DataCopyPad(buffer0_.ReinterpretCast<T>()[cAlignM], runningVarGm[blockCStart], intriParams, padParams);
+            DataCopyPad(buffer0_.ReinterpretCast<T>()[cAlignM], runningGm[blockCStart], intriParams, padParams);
         }
 
         queue0_.EnQue(buffer0_);
@@ -293,10 +309,11 @@ public:
         }
     }
 
-
-    __aicore__ inline void ComputeGlobalInvstdWithRunningVar()
+    __aicore__ inline void ComputeGlobalInvstdWithRunningOut()
     {
-        CopyRunningVar();
+        buffer5_ = queue5_.AllocTensor<float>();
+        buffer6_ = queue6_.AllocTensor<float>();
+        CopyRunning(runningVarGm);
 
         Muls(buffer0_, buffer0_, 1.0f - momentum, cAlign);
         PipeBarrier<PIPE_V>();
@@ -305,13 +322,25 @@ public:
         Duplicate(buffer1_, unbiasCountsSum, cAlign);
         PipeBarrier<PIPE_V>();
 
-        Div(buffer5_, buffer4_, buffer1_, cAlign);
+        Div(buffer6_, buffer4_, buffer1_, cAlign);
         PipeBarrier<PIPE_V>();
 
-        Muls(buffer5_, buffer5_, momentum, cAlign);
+        Muls(buffer6_, buffer6_, momentum, cAlign);
         PipeBarrier<PIPE_V>();
 
-        Add(buffer5_, buffer5_, buffer0_, cAlign);
+        Add(buffer6_, buffer6_, buffer0_, cAlign);
+        PipeBarrier<PIPE_V>();
+
+        queue0_.FreeTensor(buffer0_);
+        CopyRunning(runningMeanGm);
+
+        Muls(buffer1_, buffer3_, momentum, cAlign);
+        PipeBarrier<PIPE_V>();
+
+        Muls(buffer5_, buffer0_, 1.0f - momentum, cAlign);
+        PipeBarrier<PIPE_V>();
+
+        Add(buffer5_, buffer5_, buffer1_, cAlign);
         PipeBarrier<PIPE_V>();
 
         Duplicate(buffer0_, countsSumScalar, cAlign);
@@ -336,14 +365,16 @@ public:
         queue1_.FreeTensor(buffer1_);
     }
 
-
     __aicore__ inline void ResultCoyOut()
     {
         if constexpr (!IsSameType<T, float>::value) {
+            Cast(buffer3_.ReinterpretCast<T>(), buffer3_, RoundMode::CAST_RINT, cAlign);
+            PipeBarrier<PIPE_V>();
             Cast(buffer4_.ReinterpretCast<T>(), buffer4_, RoundMode::CAST_RINT, cAlign);
             PipeBarrier<PIPE_V>();
-
             Cast(buffer5_.ReinterpretCast<T>(), buffer5_, RoundMode::CAST_RINT, cAlign);
+            PipeBarrier<PIPE_V>();
+            Cast(buffer6_.ReinterpretCast<T>(), buffer6_, RoundMode::CAST_RINT, cAlign);
             PipeBarrier<PIPE_V>();
         }
         event_t event0 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -356,22 +387,19 @@ public:
         intriParamsT.srcStride = 0;
         intriParamsT.dstStride = 0;
 
-        DataCopyExtParams intriParams;
-        intriParams.blockCount = 1;
-        intriParams.blockLen = curCLength * sizeof(float);
-        intriParams.srcStride = 0;
-        intriParams.dstStride = 0;
         TEventID eventID = GetTPipePtr()->AllocEventID<HardEvent::V_MTE3>();
         SetFlag<HardEvent::V_MTE3>(eventID);
         WaitFlag<HardEvent::V_MTE3>(eventID);
         GetTPipePtr()->ReleaseEventID<HardEvent::V_MTE3>(eventID);
 
-        DataCopyPad(meanAllOutGm[blockCStart], buffer3_, intriParams);
+        DataCopyPad(meanAllOutGm[blockCStart], buffer3_.ReinterpretCast<T>(), intriParamsT);
         DataCopyPad(invstdAllOutGm[blockCStart], buffer4_.ReinterpretCast<T>(), intriParamsT);
-        DataCopyPad(runningVarOutGm[blockCStart], buffer5_.ReinterpretCast<T>(), intriParamsT);
+        DataCopyPad(runningMeanOutGm[blockCStart], buffer5_.ReinterpretCast<T>(), intriParamsT);
+        DataCopyPad(runningVarOutGm[blockCStart], buffer6_.ReinterpretCast<T>(), intriParamsT);
         queue3_.FreeTensor(buffer3_);
         queue4_.FreeTensor(buffer4_);
         queue5_.FreeTensor(buffer5_);
+        queue6_.FreeTensor(buffer6_);
     }
 
 private:
@@ -442,12 +470,14 @@ private:
 
     GlobalTensor<T> meanGm;
     GlobalTensor<T> invstdGm;
-    GlobalTensor<float> countsGm;
+    GlobalTensor<T> countsGm;
+    GlobalTensor<T> runningMeanGm;
     GlobalTensor<T> runningVarGm;
-    GlobalTensor<float> countsSumGm;
-    GlobalTensor<float> meanAllOutGm;
+    GlobalTensor<T> meanAllOutGm;
     GlobalTensor<T> invstdAllOutGm;
+    GlobalTensor<T> runningMeanOutGm;
     GlobalTensor<T> runningVarOutGm;
+    GlobalTensor<float> countsReduceWorkspace;
 
     LocalTensor<float> buffer0_;
     LocalTensor<float> buffer1_;
@@ -456,6 +486,7 @@ private:
     LocalTensor<float> buffer4_;
     LocalTensor<float> buffer5_;
     LocalTensor<float> buffer6_;
+    LocalTensor<float> buffer7_;
 
     TQue<QuePosition::VECIN, 1> queue0_;
     TQue<QuePosition::VECIN, 1> queue1_;
@@ -463,6 +494,7 @@ private:
     TQue<QuePosition::VECOUT, 1> queue3_;
     TQue<QuePosition::VECOUT, 1> queue4_;
     TQue<QuePosition::VECOUT, 1> queue5_;
+    TQue<QuePosition::VECOUT, 1> queue6_;
     TBuf<> tmpTensor0_;
 };
 
