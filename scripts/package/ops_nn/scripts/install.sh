@@ -300,7 +300,7 @@ check_relation() {
         local req_ver_path="$3"
 
         # 只查找指定组件的版本要求
-        local ver_info_list=$(grep '^required_package_"'"$req_pkg"'_version=' "$ver_path")
+        local ver_info_list=$(grep '^required_package_'"$req_pkg"'_version=' "$ver_path")
 
         for line in ${ver_info_list}; do
             local itf=$req_pkg
