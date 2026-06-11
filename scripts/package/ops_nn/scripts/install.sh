@@ -293,27 +293,30 @@ check_relation() {
     . "${COMMON_INC_FILE}"
 
     # 覆盖 common_func.inc 中的 check_pkg_ver_deps，适配 version.info 中 required_package_* 格式
+    # 按指定组件（req_pkg）分别检查，而非遍历所有字段
     check_pkg_ver_deps() {
         local ver_path="$1"
+        local req_pkg="$2"
         local req_ver_path="$3"
 
-        # 从 ops_nn version.info 中读取 required_package_<接口>_version 字段
-        # 注意：不能用 awk -F '='，因为值中可能含有 '='（如 >=8.5）
-        local ver_info_list=$(grep '^required_package_.*_version=' "$ver_path")
+        # 只查找指定组件的版本要求
+        local ver_info_list=$(grep '^required_package_"'"$req_pkg"'_version=' "$ver_path")
 
         for line in ${ver_info_list}; do
-            local itf=$(echo "$line" | sed 's/required_package_\(.*\)_version=.*/\1/')
+            local itf=$req_pkg
             local ver_req=$(echo "$line" | sed 's/.*=//; s/"//g; s/^>=//')
 
-            # 在被检查组件的 version.info 中查找 required_package_<接口>_version 作为实际版本
+            # 在被检查组件的 version.info 中查找 required_package_<组件>_version 作为实际版本
             local req_ver=$(grep '^required_package_'"$itf"'_version=' "$req_ver_path" | sed 's/.*=//; s/"//g')
             if [ -z "$req_ver" ]; then
-                # 组件不包含此接口，跳过
-                continue
+                FAIL_REASON="component ${itf} version.info not found in ${req_ver_path}"
+                VerCheckStatus=FAIL
+                ver_check_status=FAIL
+                return
             fi
 
             if ! version_vaild "$ver_req" "$req_ver"; then
-                FAIL_REASON="interface ${itf} check failed: required ${ver_req}, actual ${req_ver}"
+                FAIL_REASON="required ${ver_req}, actual ${req_ver}"
                 VerCheckStatus=FAIL
                 ver_check_status=FAIL
                 return
@@ -361,22 +364,46 @@ find_version_check() {
     comp_res=$(find /usr/local -name "ccec_compiler" | grep Ascend | grep Ascend/compiler)
     ccec_compiler_path="$atc_res $fwk_res $comp_res"
   fi
+
   check_opp_version_file
   local ret_check_opp_version_file=$opp_ver_info
+
+  # 从 ops_nn version.info 中提取所有依赖组件
+  local dep_list=$(grep '^required_package_.*_version=' "$ret_check_opp_version_file" | sed 's/required_package_\(.*\)_version=.*/\1/')
+
+  # 找到 CANN 根目录
+  local cann_root=""
   for var in ${ccec_compiler_path}; do
-    local run_pkg_path_val=$(dirname "${var}")
-    # find run pkg name
-    select_last_dir_component "${run_pkg_path_val}"
-    local ret_pkg_name=$last_component
-    # get check version
-    check_version_file "${run_pkg_path_val}" "${ret_pkg_name}"
-    local ret_check_version_file=$version_file
-    # check relation
-    check_relation "${ret_check_opp_version_file}" "${ret_pkg_name}" "${ret_check_version_file}"
+    if [ -n "$var" ]; then
+      cann_root=$(dirname $(dirname $(dirname "${var}")))
+      break
+    fi
+  done
+
+  if [ -z "$cann_root" ]; then
+    logandprint "[WARNING]: Cannot find CANN root directory"
+    return
+  fi
+
+  # 对每个依赖组件分别检查
+  for dep in ${dep_list}; do
+    local comp_ver_file=""
+    if [ -f "${cann_root}/${dep}/version.info" ]; then
+      comp_ver_file="${cann_root}/${dep}/version.info"
+    elif [ -f "${cann_root}/compiler/version.info" ]; then
+      comp_ver_file="${cann_root}/compiler/version.info"
+    fi
+
+    if [ -z "$comp_ver_file" ]; then
+      logandprint "[WARNING]: Component ${dep} version.info not found"
+      continue
+    fi
+
+    check_relation "${ret_check_opp_version_file}" "${dep}" "${comp_ver_file}"
     local ret_check_relation_val=$ret_situation
-    # show relation
-    local version_file_dir=$(dirname "${ret_check_version_file}")
-    show_relation "${ret_check_relation_val}" "${ret_pkg_name}" "${version_file_dir}"
+
+    local comp_path=$(dirname "$comp_ver_file")
+    show_relation "${ret_check_relation_val}" "${dep}" "${comp_path}"
   done
   return
 }
@@ -385,27 +412,49 @@ path_version_check() {
   local path_env_list="$1"
   check_opp_version_file
   local ret_check_opp_version_file_name=$opp_ver_info
+
+  # 从 ops_nn version.info 中提取所有依赖组件
+  local dep_list=$(grep '^required_package_.*_version=' "$ret_check_opp_version_file_name" | sed 's/required_package_\(.*\)_version=.*/\1/')
+
+  # 通过 PATH 中的 ccec_compiler 找到 CANN 根目录
   local path_list=$(echo "${path_env_list}" | cut -d"=" -f2)
   local array=$(echo ${path_list} | awk '{split($0,arr,":");for(i in arr) print arr[i]}')
+  local cann_root=""
   for var in ${array}; do
     local path_ccec_compile=$(echo ${var} | grep -w "ccec_compiler")
     if [ "${path_ccec_compile}" != "" ]; then
-      local pkg_path_val=$(dirname $(dirname "${path_ccec_compile}"))
-      # find run pkg name
-      select_last_dir_component "${pkg_path_val}"
-      local ret_pkg_name_val=$last_component
-      # get check version
-      check_version_file "${pkg_path_val}" "${ret_pkg_name_val}"
-      local ret_check_version_file_val=$version_file
-      # check relation
-      check_relation "${ret_check_opp_version_file_name}" "${ret_pkg_name_val}" "${ret_check_version_file_val}"
-      local ret_check_relation=$ret_situation
-      # show relation
-      local version_file_dir=$(dirname "${ret_check_version_file_val}")
-      show_relation "${ret_check_relation}" "${ret_pkg_name_val}" "${version_file_dir}"
-    else
-      echo "the var_case does not contains ccec_compiler" >>/dev/null 2
+      cann_root=$(dirname $(dirname $(dirname "${path_ccec_compile}")))
+      break
     fi
+  done
+
+  if [ -z "$cann_root" ]; then
+    logandprint "[WARNING]: Cannot find CANN root directory from PATH"
+    return
+  fi
+
+  # 对每个依赖组件分别检查
+  for dep in ${dep_list}; do
+    # 优先在组件自身目录下找 version.info，否则 fallback 到 compiler/version.info
+    local comp_ver_file=""
+    if [ -f "${cann_root}/${dep}/version.info" ]; then
+      comp_ver_file="${cann_root}/${dep}/version.info"
+    elif [ -f "${cann_root}/compiler/version.info" ]; then
+      comp_ver_file="${cann_root}/compiler/version.info"
+    fi
+
+    if [ -z "$comp_ver_file" ]; then
+      logandprint "[WARNING]: Component ${dep} version.info not found"
+      continue
+    fi
+
+    # 检查版本
+    check_relation "${ret_check_opp_version_file_name}" "${dep}" "${comp_ver_file}"
+    local ret_check_relation=$ret_situation
+
+    # 输出结果
+    local comp_path=$(dirname "$comp_ver_file")
+    show_relation "${ret_check_relation}" "${dep}" "${comp_path}"
   done
   return
 }
