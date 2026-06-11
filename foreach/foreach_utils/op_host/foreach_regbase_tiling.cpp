@@ -588,11 +588,22 @@ ge::graphStatus ForeachRegbaseTilingTernaryScalar::GetShapeAttrsInfo()
         }
     }
 
-    // check scalar shape and dtype
+    // check scalar shape and dtype（单标量 CheckScalar / 列表 CheckScalarList，由 CheckScalarParam 决定）
     OP_CHECK_IF(
-        CheckScalar(THREE_INPUTS) != ge::GRAPH_SUCCESS, OP_LOGE(context_, "Tiling context check failed."),
+        CheckScalarParam() != ge::GRAPH_SUCCESS, OP_LOGE(context_, "Tiling context check failed."),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus ForeachRegbaseTilingTernaryScalar::CheckScalarParam()
+{
+    return CheckScalar(THREE_INPUTS);
+}
+
+ge::graphStatus ForeachRegbaseTilingTernaryScalarList::CheckScalarParam()
+{
+    // 合法组合 {F32/F32, INT32/INT64, BF16/F32, F16/F32}：scalars 对 fp16/fp32/bf16 为 fp32，对 int32 为 int64
+    return CheckScalarListInt(THREE_INPUTS);
 }
 
 ge::graphStatus ForeachRegbaseTilingTernaryScalar::DoOpTiling()
@@ -897,6 +908,8 @@ REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalar, ForeachRegbaseTilingUnaryScalar, 
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalar, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalar, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddcmulScalar, ForeachRegbaseTilingTernaryScalar, TPL_REGISTER_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(ForeachAddcmulList, ForeachRegbaseTilingTernaryScalarList, TPL_REGISTER_PRIORITY);
+REGISTER_OPS_TILING_TEMPLATE(ForeachAddcdivList, ForeachRegbaseTilingTernaryScalarList, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachLerpScalar, ForeachRegbaseTilingBinaryScalar, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalarList, ForeachRegbaseTilingUnaryScalarList, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalarList, ForeachRegbaseTilingUnaryScalarList2, TPL_REGISTER_PRIORITY);
