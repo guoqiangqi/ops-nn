@@ -332,7 +332,6 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     }
 
     DoCommonTiling();
-    
     // 注意：vector kernel被实现为特殊的VECTOR_FULL_LOAD模式，这是为了架构一致性
     // 从vector是否可以被full load的角度：
     // - 技术上：vector计算不使用L1全载，而是使用UB（Unified Buffer）进行数据处理
@@ -346,18 +345,23 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     if (CheckVectorComputationCondition()) {
         OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: CheckVectorComputationCondition passed, calling DoVectorTiling, innerSizeA=%lu, innerSizeB=%lu", innerSizeA, innerSizeB);
         DoVectorTiling();
-    } else {
-        DoL1FullLoadTiling();
+        DoTilingKeyCustom();
+        return ret;
     }
+    
+    DoL1FullLoadTiling();
     DoL2CacheAndCalOrderTiling();
     if (compileInfo_.supportL0c2out && tilingSelect_ != TilingCalcSelect::COMMON &&
         std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
         args_.bFormat != ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGD("Enter DoMultiBatchTiling");
         DoMultiBatchTiling();
         if (IsMultiBatchAL1FullLoad()) { // 多batch AL1全载
+            OP_LOGD("Enter DoMultiBatchL1FullLoadTiling");
             DoMultiBatchL1FullLoadTiling();
         }
     }
+
     DoTilingKeyCustom();
     return ret;
 }
@@ -1050,10 +1054,10 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     }
 
     const uint64_t batchSize = totalResult / dimSizeLast;
+    // 每个kernel的batch数
     uint64_t coreData = ops::CeilDiv(batchSize, coreNumber);
     coreData = ops::CeilAlign(coreData, VECTOR_ALIGN_NUM);
 
-    const uint64_t coreUsed = std::min(ops::CeilDiv(batchSize, coreData), coreNumber);
     uint64_t coreLast = coreData;
     if (coreData == 0) {
         return;
@@ -1062,30 +1066,35 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
         coreLast = batchSize % coreData;
     }
 
-    // rowsPerIter: 每次UB迭代可同时处理的"行数"（每行K个元素）
+    // 实际需要的核数：根据coreData对齐后重新计算，避免启动多余核导致越界访问
+    uint64_t usedCoreNum = ops::CeilDiv(batchSize, coreData);
+    usedCoreNum = std::min(usedCoreNum, coreNumber);
+
+    // rowsPerCore: 每次UB迭代可同时处理的"行数"（每行K个元素）
     // 每行UB开销 = aBuf(K个) + bBuf(K个) + mulBuf(K个) + sharedTmpBuf(K个) + cBuf(1个)
     //            = 4 * K * dtypeSize + dtypeSize = perRowUbCost
-    // rowsPerIter = 总UB字节数 / perRowUbCost，即UB能放下的最大行数
+    // rowsPerCore = 总UB字节数 / perRowUbCost，即UB能放下的最大行数
     uint64_t totalUbBytes;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
-    const uint64_t perRowUbCost = 4 * dimSizeLast * aDtypeSize_ + aDtypeSize_;
-    uint64_t rowsPerIter = totalUbBytes / perRowUbCost;
-    rowsPerIter = ops::CeilAlign(rowsPerIter, VECTOR_ALIGN_NUM);
+    const uint64_t alignedDimSizeLast = ops::CeilAlign(dimSizeLast * aDtypeSize_, (uint64_t)32) / aDtypeSize_;
+    const uint64_t perRowUbCost = 4 * alignedDimSizeLast * aDtypeSize_ + aDtypeSize_;
+    uint64_t rowsPerCore = totalUbBytes / perRowUbCost;
+    rowsPerCore = ops::FloorAlign(rowsPerCore, VECTOR_ALIGN_NUM);
 
-    bmmTilingData_.vectorTilingInfo.coreUsed = coreUsed; // vector核数 (= cube核数 * 2)
+    bmmTilingData_.vectorTilingInfo.coreNumber = usedCoreNum;
     bmmTilingData_.vectorTilingInfo.coreData = coreData;
-    bmmTilingData_.vectorTilingInfo.copyLoop = coreData / rowsPerIter;
-    bmmTilingData_.vectorTilingInfo.copyTail = coreData % rowsPerIter;
-    bmmTilingData_.vectorTilingInfo.lastCopyLoop = coreLast / rowsPerIter;
-    bmmTilingData_.vectorTilingInfo.lastCopyTail = coreLast % rowsPerIter;
-    bmmTilingData_.vectorTilingInfo.rowsPerIter = rowsPerIter;
+    bmmTilingData_.vectorTilingInfo.copyLoop = coreData / rowsPerCore;
+    bmmTilingData_.vectorTilingInfo.copyTail = coreData % rowsPerCore;
+    bmmTilingData_.vectorTilingInfo.lastCopyLoop = coreLast / rowsPerCore;
+    bmmTilingData_.vectorTilingInfo.lastCopyTail = coreLast % rowsPerCore;
+    bmmTilingData_.vectorTilingInfo.rowsPerCore = rowsPerCore;
     bmmTilingData_.vectorTilingInfo.totalResult = totalResult;
     bmmTilingData_.vectorTilingInfo.ptsTotal = ptsTotal;
     bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
     bmmTilingData_.vectorTilingInfo.dimSizeLast = dimSizeLast;
+    bmmTilingData_.vectorTilingInfo.alignedDimSizeLast = alignedDimSizeLast;
     const uint64_t bDimNum = bStorageShape.GetDimNum();
-    // 使用col数因为vector场景x2在进入tiling会被强行转置
-    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 1);
+    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 2) * bStorageShape.GetDim(bDimNum - 1);
     const uint64_t cTotalSize = batchSize;
     bmmTilingData_.vectorTilingInfo.bRowsPerBatch = bRowsPerBatch;
     bmmTilingData_.vectorTilingInfo.cTotalSize = cTotalSize;
@@ -1113,6 +1122,11 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
     size_t MAX_DIM = 6;
     bool aValidDims = (aDims >= MIN_DIM && aDims <= MAX_DIM);
     bool bValidDims = (bDims >= MIN_DIM && bDims <= MAX_DIM);
+    if (!aValidDims || !bValidDims) {
+        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: A and B must have between %d and %d dimensions. "
+             "Bmm vector opt version not supported.", MIN_DIM, MAX_DIM);
+        return false;
+    }
 
     // 检查B的最后一维是否为1
     bool bNDimIsOne = (bShape.GetDim(bDims - 2) == 1);
@@ -1178,7 +1192,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(tilingDataSize);
     if (isVectorMode_) {
-        context_->SetBlockDim(bmmTilingData_.vectorTilingInfo.coreUsed);
+        context_->SetBlockDim(bmmTilingData_.vectorTilingInfo.coreNumber);
     } else {
         context_->SetBlockDim(compileInfo_.aicNum);
     }

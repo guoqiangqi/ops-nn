@@ -55,17 +55,18 @@ struct alignas(8) MultiBatchInfo{
 
 #pragma pack(push, 8)
 struct alignas(8) VectorTilingInfo {
-  uint64_t coreUsed;
+  uint64_t coreNumber;
   uint64_t coreData;
   uint64_t copyLoop;
   uint64_t copyTail;
   uint64_t lastCopyLoop;
   uint64_t lastCopyTail;
-  uint64_t rowsPerIter;
+  uint64_t rowsPerCore;
   uint64_t totalResult;
   uint64_t ptsTotal;
   uint64_t dimSizeSecondLast;
   uint64_t dimSizeLast;
+  uint64_t alignedDimSizeLast;
   uint64_t bRowsPerBatch;
   uint64_t cTotalSize;
 };

@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -34,17 +34,18 @@ public:
     GlobalTensor<A_T> aGm;
     GlobalTensor<B_T> bGm;
     GlobalTensor<C_T> cGm;
-    uint64_t coreUsed;
+    uint64_t coreNumber;
     uint64_t coreData;
     uint64_t copyLoop;
     uint64_t copyTail;
     uint64_t lastCopyLoop;
     uint64_t lastCopyTail;
-    uint64_t rowsPerIter;
+    uint64_t rowsPerCore;
     uint64_t totalResult;
     uint64_t ptsTotal;
     uint64_t dimSizeSecondLast;
     uint64_t dimSizeLast;
+    uint64_t alignedDimSizeLast;
     uint64_t bRowsPerBatch;
     uint64_t cTotalSize;
     LocalTensor<A_T> aUb;
@@ -52,9 +53,11 @@ public:
     LocalTensor<C_T> mulUb;
     LocalTensor<C_T> cUb;
     LocalTensor<C_T> sharedTmpUb;
-    DataCopyPadParams padParams{false, 0, 0, 0};
-    int32_t totalKernelSize;
-    int32_t dataEachBlock = 8;
+
+    uint8_t rightPad = static_cast<uint8_t>(this->alignedDimSizeLast - this->dimSizeLast);
+    DataCopyPadExtParams<A_T> padParamsA{true, 0, rightPad, static_cast<A_T>(0)};
+    DataCopyPadExtParams<B_T> padParamsB{true, 0, rightPad, static_cast<B_T>(0)};
+    DataCopyPadExtParams<C_T> padParamsC{true, 0, rightPad, static_cast<C_T>(0)};
 
     __aicore__ inline void Init(GM_ADDR aGM,
                                 GM_ADDR bGM,
@@ -65,53 +68,58 @@ public:
                                 BatchMatmulTilingData* tilingData, TPipe* pipe)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
-        this->coreUsed = tilingData->vectorTilingInfo.coreUsed;
+        this->coreNumber = tilingData->vectorTilingInfo.coreNumber;
         this->coreData = tilingData->vectorTilingInfo.coreData;
         this->copyLoop = tilingData->vectorTilingInfo.copyLoop;
         this->copyTail = tilingData->vectorTilingInfo.copyTail;
         this->lastCopyLoop = tilingData->vectorTilingInfo.lastCopyLoop;
         this->lastCopyTail = tilingData->vectorTilingInfo.lastCopyTail;
-        this->rowsPerIter = tilingData->vectorTilingInfo.rowsPerIter;
+        this->rowsPerCore = tilingData->vectorTilingInfo.rowsPerCore;
         this->totalResult = tilingData->vectorTilingInfo.totalResult;
         this->ptsTotal = tilingData->vectorTilingInfo.ptsTotal;
         this->dimSizeSecondLast = tilingData->vectorTilingInfo.dimSizeSecondLast;
         this->dimSizeLast = tilingData->vectorTilingInfo.dimSizeLast;
+        this->alignedDimSizeLast = tilingData->vectorTilingInfo.alignedDimSizeLast;
         this->bRowsPerBatch = tilingData->vectorTilingInfo.bRowsPerBatch;
         this->cTotalSize = tilingData->vectorTilingInfo.cTotalSize;
+
         aGm.SetGlobalBuffer((__gm__ A_T*)aGM, this->totalResult);
         bGm.SetGlobalBuffer((__gm__ B_T*)bGM, this->ptsTotal);
         cGm.SetGlobalBuffer((__gm__ C_T*)cGM, this->cTotalSize);
-       
-        pipe->InitBuffer(aBuf, this->rowsPerIter * dimSizeLast * sizeof(A_T));
-        pipe->InitBuffer(bBuf, this->rowsPerIter * dimSizeLast * sizeof(B_T));
-        pipe->InitBuffer(mulBuf, this->rowsPerIter * dimSizeLast * sizeof(C_T));
-        pipe->InitBuffer(sharedTmpBuf, this->rowsPerIter * dimSizeLast * sizeof(C_T));
-        pipe->InitBuffer(cBuf, this->rowsPerIter * sizeof(C_T));
+
+        pipe->InitBuffer(aBuf, this->rowsPerCore * alignedDimSizeLast * sizeof(A_T));
+        pipe->InitBuffer(bBuf, this->rowsPerCore * alignedDimSizeLast * sizeof(B_T));
+        pipe->InitBuffer(mulBuf, this->rowsPerCore * alignedDimSizeLast * sizeof(C_T));
+        pipe->InitBuffer(sharedTmpBuf, this->rowsPerCore * alignedDimSizeLast * sizeof(C_T));
+        pipe->InitBuffer(cBuf, this->rowsPerCore * sizeof(C_T));
     }
 
     __aicore__ inline void Process()
     {
         uint32_t coreId = GetBlockIdx();
-        uint64_t startAddress = coreId * this->coreData;
-        if (coreId >= this->coreUsed) {
+        if (coreId >= this->coreNumber) {
             return;
         }
-        if (coreId != (this->coreUsed -1)) {
+        uint64_t startAddress = coreId * this->coreData;
+        if (startAddress >= this->cTotalSize) {
+            return;
+        }
+        if (coreId != (this->coreNumber - 1)) {
             for (uint32_t i = 0; i < this->copyLoop; i++) {
-                uint64_t address = startAddress + i * this->rowsPerIter;
-                indicesCompute(this->rowsPerIter, address);
+                uint64_t address = startAddress + i * this->rowsPerCore;
+                indicesCompute(this->rowsPerCore, address);
             }
             if (this->copyTail != 0) {
-                uint64_t address = startAddress + this->copyLoop * this->rowsPerIter;
+                uint64_t address = startAddress + this->copyLoop * this->rowsPerCore;
                 indicesCompute(this->copyTail, address);
             }
         } else {
             for (uint32_t i = 0; i < this->lastCopyLoop; i++) {
-                uint64_t address = startAddress + i * this->rowsPerIter;
-                indicesCompute(this->rowsPerIter, address);
+                uint64_t address = startAddress + i * this->rowsPerCore;
+                indicesCompute(this->rowsPerCore, address);
             }
             if (this->lastCopyTail != 0) {
-                uint64_t address = startAddress + this->lastCopyLoop * this->rowsPerIter;
+                uint64_t address = startAddress + this->lastCopyLoop * this->rowsPerCore;
                 indicesCompute(this->lastCopyTail, address);
             }
         }
@@ -125,21 +133,28 @@ private:
         mulUb = mulBuf.Get<C_T>();
         cUb = cBuf.Get<C_T>();
         sharedTmpUb = sharedTmpBuf.Get<C_T>();
-        DataCopyParams copyParamsUb{1, (uint16_t)(tensorSize * dimSizeLast * sizeof(A_T)), 0, 0};
-        DataCopyParams copyParamsC{1, (uint16_t)(tensorSize * sizeof(C_T)), 0, 0};
-        DataCopyPad(aUb, aGm[address * dimSizeLast], copyParamsUb, padParams);
+
+        DataCopyExtParams copyParamsA{1, (uint32_t)(dimSizeLast * sizeof(A_T)), 0, 0, 0};
+        for (int32_t i = 0; i < tensorSize; i++) {
+            DataCopyPad(aUb[i * alignedDimSizeLast], aGm[(address + i) * dimSizeLast], copyParamsA, padParamsA);
+        }
+
+        DataCopyExtParams copyParamsB{1, (uint32_t)(dimSizeLast * sizeof(B_T)), 0, 0, 0};
         for (int32_t i = 0; i < tensorSize; i++) {
             uint64_t curAddress = address + i;
             uint64_t bBatchIdx = curAddress / dimSizeSecondLast;
             uint64_t bOffset = bBatchIdx * bRowsPerBatch;
-            DataCopyParams copyParamsBRow{1, (uint16_t)(dimSizeLast * sizeof(B_T)), 0, 0};
-            DataCopyPad(bUb[i * dimSizeLast], bGm[bOffset], copyParamsBRow, padParams);
+            DataCopyPad(bUb[i * alignedDimSizeLast], bGm[bOffset], copyParamsB, padParamsB);
         }
+
         PipeBarrier<PIPE_ALL>();
-        Mul(mulUb, aUb, bUb, tensorSize * dimSizeLast);
+        Mul(mulUb, aUb, bUb, tensorSize * alignedDimSizeLast);
         PipeBarrier<PIPE_ALL>();
-        ReduceSum(cUb, mulUb, sharedTmpUb, dimSizeLast);
+        uint32_t srcShape[2] = {static_cast<uint32_t>(tensorSize), static_cast<uint32_t>(alignedDimSizeLast)};
+        AscendC::ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb, sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, false);
         PipeBarrier<PIPE_ALL>();
+
+        DataCopyExtParams copyParamsC{1, (uint32_t)(tensorSize * sizeof(C_T)), 0, 0, 0};
         DataCopyPad(cGm[address], cUb, copyParamsC);
         PipeBarrier<PIPE_ALL>();
     }
