@@ -20,6 +20,9 @@
 #include "opdev/platform.h"
 #include "opdev/tensor_view_utils.h"
 
+#include <dlfcn.h>
+#include <string>
+
 using namespace op;
 
 #ifdef __cplusplus
@@ -29,6 +32,11 @@ extern "C" {
 namespace {
 constexpr size_t MIN_INPUT_DIM_NUM = 1;
 constexpr size_t MAX_INPUT_DIM_NUM = 8;
+constexpr int64_t FP16_LAST_DIM_SCATTER_ELEMENTS_MIN_OUTER = 32;
+constexpr int64_t FP16_LAST_DIM_SCATTER_ELEMENTS_MIN_INDEX_DIM = 64;
+constexpr int64_t FP16_LAST_DIM_SCATTER_ELEMENTS_MIN_SELF_DIM = 128;
+constexpr const char* BUILTIN_OPAPI_LIB = "/home/developer/Ascend/cann-8.5.2/aarch64-linux/lib64/libopapi.so";
+constexpr const char* SCATTER_ELEMENTS_SYMBOL = "_ZN4l0op15ScatterElementsEPK9aclTensorS2_S2_lRKSsP13aclOpExecutor";
 
 const std::initializer_list<op::DataType> DATA_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32};
@@ -178,6 +186,60 @@ const aclTensor* PrepareScatterTarget(const aclTensor* self, aclTensor* out, acl
              return nullptr);
     return selfCopy;
 }
+
+using ScatterElementsFunc = const aclTensor* (*)(const aclTensor*, const aclTensor*, const aclTensor*, int64_t,
+                                                 const std::string&, aclOpExecutor*);
+
+ScatterElementsFunc LoadBuiltinScatterElements()
+{
+    static ScatterElementsFunc scatterElements = []() -> ScatterElementsFunc {
+        void* handle = dlopen(BUILTIN_OPAPI_LIB, RTLD_NOW | RTLD_LOCAL);
+        if (handle == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dlopen builtin libopapi.so failed: %s.", dlerror());
+            return nullptr;
+        }
+        dlerror();
+        void* symbol = dlsym(handle, SCATTER_ELEMENTS_SYMBOL);
+        const char* error = dlerror();
+        if (error != nullptr || symbol == nullptr) {
+            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dlsym l0op::ScatterElements failed: %s.", error);
+            return nullptr;
+        }
+        return reinterpret_cast<ScatterElementsFunc>(symbol);
+    }();
+    return scatterElements;
+}
+
+bool UseScatterElementsFp16LastDimPath(const aclTensor* self, int64_t finalDim, const aclTensor* index,
+                                       const aclTensor* src)
+{
+    if (self->GetDataType() != op::DataType::DT_FLOAT16 || index->GetDataType() != op::DataType::DT_INT64) {
+        return false;
+    }
+    const auto selfShape = self->GetViewShape();
+    const auto indexShape = index->GetViewShape();
+    const auto srcShape = src->GetViewShape();
+    const int64_t rank = static_cast<int64_t>(selfShape.GetDimNum());
+    if (rank <= 0 || finalDim != rank - 1 || indexShape.GetDimNum() != selfShape.GetDimNum() ||
+        srcShape.GetDimNum() != selfShape.GetDimNum()) {
+        return false;
+    }
+    for (int64_t axis = 0; axis < rank; ++axis) {
+        if (srcShape.GetDim(axis) != indexShape.GetDim(axis)) {
+            return false;
+        }
+        if (axis != finalDim && indexShape.GetDim(axis) != selfShape.GetDim(axis)) {
+            return false;
+        }
+    }
+    int64_t outer = 1;
+    for (int64_t axis = 0; axis < finalDim; ++axis) {
+        outer *= indexShape.GetDim(axis);
+    }
+    return outer >= FP16_LAST_DIM_SCATTER_ELEMENTS_MIN_OUTER &&
+           indexShape.GetDim(finalDim) >= FP16_LAST_DIM_SCATTER_ELEMENTS_MIN_INDEX_DIM &&
+           selfShape.GetDim(finalDim) >= FP16_LAST_DIM_SCATTER_ELEMENTS_MIN_SELF_DIM;
+}
 }  // namespace
 
 aclnnStatus aclnnScatterAddGetWorkspaceSize(const aclTensor* self, int64_t dim, const aclTensor* index,
@@ -221,9 +283,19 @@ aclnnStatus aclnnScatterAddGetWorkspaceSize(const aclTensor* self, int64_t dim, 
              return ACLNN_ERR_INNER_NULLPTR);
 
     const int64_t finalDim = NormalizeDim(dim, static_cast<int64_t>(self->GetViewShape().GetDimNum()));
-    auto scatterAddRes = l0op::ScatterAdd(target, finalDim, indexContiguous, srcContiguous, uniqueExecutor.get());
+    const aclTensor* scatterAddRes = nullptr;
+    if (UseScatterElementsFp16LastDimPath(target, finalDim, indexContiguous, srcContiguous)) {
+        OP_LOGI("ScatterAdd", "Use ScatterElementsV2 fallback for fp16 last-dim scatter_add, dim=%ld.", finalDim);
+        auto scatterElements = LoadBuiltinScatterElements();
+        OP_CHECK(scatterElements != nullptr,
+                 OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Load builtin ScatterElements failed."),
+                 return ACLNN_ERR_INNER_NULLPTR);
+        scatterAddRes = scatterElements(target, indexContiguous, srcContiguous, finalDim, "add", uniqueExecutor.get());
+    } else {
+        scatterAddRes = l0op::ScatterAddCustom(target, finalDim, indexContiguous, srcContiguous, uniqueExecutor.get());
+    }
     OP_CHECK(scatterAddRes != nullptr,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterAdd l0op::ScatterAdd failed."),
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterAdd l0op::ScatterAddCustom failed."),
              return ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(scatterAddRes, out, uniqueExecutor.get());

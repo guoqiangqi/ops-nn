@@ -70,7 +70,7 @@ static void RunTilingCase(const ScatterAddParam& param, ge::graphStatus expected
     gert::StorageShape indicesShape = param.indicesShape;
     gert::StorageShape updatesShape = param.updatesShape;
     auto holder = gert::TilingContextFaker()
-                      .SetOpType("ScatterAddExp")
+                      .SetOpType("ScatterAddCustom")
                       .NodeIoNum(3, 1)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&varShape, &indicesShape, &updatesShape})
@@ -95,7 +95,7 @@ static void RunTilingCase(const ScatterAddParam& param, ge::graphStatus expected
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddExp")->tiling;
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddCustom")->tiling;
     ASSERT_NE(tilingFunc, nullptr);
     EXPECT_EQ(tilingFunc(tilingContext), expectedStatus);
     if (expectedStatus == ge::GRAPH_SUCCESS) {
@@ -130,6 +130,13 @@ TEST_F(ScatterAddTiling, dim1_success)
     RunTilingCase(param, ge::GRAPH_SUCCESS);
 }
 
+TEST_F(ScatterAddTiling, negative_dim_success)
+{
+    ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT64, -1, {{2, 4}, {2, 4}}, {{2, 3}, {2, 3}},
+                          {{2, 3}, {2, 3}}};
+    RunTilingCase(param, ge::GRAPH_SUCCESS);
+}
+
 TEST_F(ScatterAddTiling, updates_rank_mismatch_failed)
 {
     ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, 0, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4}, {4}}};
@@ -140,4 +147,15 @@ TEST_F(ScatterAddTiling, updates_suffix_mismatch_failed)
 {
     ScatterAddParam param{ge::DT_FLOAT, ge::DT_INT32, 0, {{4, 2}, {4, 2}}, {{4}, {4}}, {{4, 3}, {4, 3}}};
     RunTilingCase(param, ge::GRAPH_FAILED);
+}
+
+TEST_F(ScatterAddTiling, dim_out_of_range_failed)
+{
+    ScatterAddParam tooLargeDim{ge::DT_FLOAT, ge::DT_INT64, 2, {{2, 4}, {2, 4}}, {{2, 3}, {2, 3}},
+                                {{2, 3}, {2, 3}}};
+    RunTilingCase(tooLargeDim, ge::GRAPH_FAILED);
+
+    ScatterAddParam tooSmallDim{ge::DT_FLOAT, ge::DT_INT64, -3, {{2, 4}, {2, 4}}, {{2, 3}, {2, 3}},
+                                {{2, 3}, {2, 3}}};
+    RunTilingCase(tooSmallDim, ge::GRAPH_FAILED);
 }

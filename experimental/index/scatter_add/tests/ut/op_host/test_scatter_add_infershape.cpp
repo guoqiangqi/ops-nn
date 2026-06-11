@@ -37,7 +37,7 @@ static void InitPlatform()
 TEST_F(ScatterAddInferShape, known_shape_output_same_as_var)
 {
     InitPlatform();
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddExp")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddCustom")->infer_shape;
     gert::Shape varShape = {4, 2, 3};
     gert::Shape outputShape = {};
 
@@ -59,7 +59,7 @@ TEST_F(ScatterAddInferShape, known_shape_output_same_as_var)
 TEST_F(ScatterAddInferShape, unknown_dim_preserved)
 {
     InitPlatform();
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddExp")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddCustom")->infer_shape;
     gert::Shape varShape = {4, -1, 3};
     gert::Shape outputShape = {};
 
@@ -81,7 +81,7 @@ TEST_F(ScatterAddInferShape, unknown_dim_preserved)
 TEST_F(ScatterAddInferShape, unknown_rank_preserved)
 {
     InitPlatform();
-    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddExp")->infer_shape;
+    auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ScatterAddCustom")->infer_shape;
     gert::Shape varShape = {-2};
     gert::Shape outputShape = {};
 

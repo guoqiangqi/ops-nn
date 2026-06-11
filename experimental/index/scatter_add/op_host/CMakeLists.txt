@@ -8,7 +8,5 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-get_filename_component(SCATTER_ADD_OP_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
-
-add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${SCATTER_ADD_OP_ROOT} OPTYPE scatter_add
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE scatter_add
                     ACLNNTYPE aclnn_exclude)

@@ -1,8 +1,8 @@
 {
-  "op_type": "ScatterAddExp",
+  "op_type": "ScatterAddCustom",
   "op_list": [
     {
-      "bin_filename": "ScatterAdd_exp_int32_int64",
+      "bin_filename": "ScatterAddCustom_int32_int64",
       "inputs": [
         {
           "name": "self",
@@ -60,7 +60,7 @@
       ]
     },
     {
-      "bin_filename": "ScatterAdd_exp_float32_int32",
+      "bin_filename": "ScatterAddCustom_float32_int32",
       "inputs": [
         {
           "name": "self",
@@ -118,7 +118,7 @@
       ]
     },
     {
-      "bin_filename": "ScatterAdd_exp_int32_int32",
+      "bin_filename": "ScatterAddCustom_int32_int32",
       "inputs": [
         {
           "name": "self",
@@ -176,7 +176,7 @@
       ]
     },
     {
-      "bin_filename": "ScatterAdd_exp_float16_int64",
+      "bin_filename": "ScatterAddCustom_float16_int64",
       "inputs": [
         {
           "name": "self",
@@ -234,7 +234,7 @@
       ]
     },
     {
-      "bin_filename": "ScatterAdd_exp_float16_int32",
+      "bin_filename": "ScatterAddCustom_float16_int32",
       "inputs": [
         {
           "name": "self",
@@ -292,7 +292,7 @@
       ]
     },
     {
-      "bin_filename": "ScatterAdd_exp_float32_int64",
+      "bin_filename": "ScatterAddCustom_float32_int64",
       "inputs": [
         {
           "name": "self",

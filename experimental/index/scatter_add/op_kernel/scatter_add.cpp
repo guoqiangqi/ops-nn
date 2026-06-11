@@ -15,6 +15,11 @@
 
 #include "scatter_add.h"
 
+#if defined(__CCE_KT_TEST__) && !defined(GET_TILING_DATA_WITH_STRUCT)
+#define GET_TILING_DATA_WITH_STRUCT(tilingStruct, tilingData, tilingArg) \
+    tilingStruct tilingData = *reinterpret_cast<tilingStruct*>(tilingArg)
+#endif
+
 template <uint32_t schMode>
 __aicore__ inline void scatter_add_impl(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR out, GM_ADDR workspace,
                                         GM_ADDR tiling)
@@ -35,8 +40,8 @@ __global__ __aicore__ void scatter_add(GM_ADDR var, GM_ADDR indices, GM_ADDR upd
 }
 
 template <uint32_t schMode>
-__global__ __aicore__ void scatter_add_exp(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR out,
-                                           GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void scatter_add_custom(GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR out,
+                                              GM_ADDR workspace, GM_ADDR tiling)
 {
     scatter_add_impl<schMode>(var, indices, updates, out, workspace, tiling);
 }

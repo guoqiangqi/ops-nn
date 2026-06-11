@@ -30,9 +30,7 @@ constexpr size_t ATTR_DIM_IDX = 0;
 constexpr uint32_t MODE_ATOMIC_BATCH = 1;
 constexpr uint32_t MODE_GENERIC = 3;
 constexpr uint32_t MODE_LAST_DIM_CACHE = 4;
-constexpr uint32_t MODE_LAST_DIM_BLOCK_ATOMIC = 5;
 constexpr uint64_t MAX_GENERIC_TILE_NUM = 16384;
-constexpr uint64_t MAX_LAST_DIM_BLOCK_ATOMIC_BLOCKS = 128;
 
 struct ScatterAddCompileInfo {};
 
@@ -260,7 +258,7 @@ ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "ScatterAdd tiling start.");
+    OP_LOGD(context->GetNodeName(), "ScatterAdd custom tiling start.");
     auto varShapePtr = context->GetInputShape(0);
     auto indicesShapePtr = context->GetInputShape(1);
     auto updatesShapePtr = context->GetInputShape(2);
@@ -281,6 +279,10 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
     if (dim < 0) {
         dim += rank;
     }
+    OP_LOGI(context->GetNodeName(),
+            "Hit custom ScatterAdd tiling, dim=%ld, rank=%ld, self_dtype=%d, index_dtype=%d.",
+            dim, rank, static_cast<int32_t>(context->GetInputDesc(0)->GetDataType()),
+            static_cast<int32_t>(context->GetInputDesc(1)->GetDataType()));
 
     OP_CHECK_IF(!CheckScatterAddShape(context, dim, varShape, indicesShape, updatesShape),
                 OP_LOGE(context, "ScatterAdd shape check failed."), return ge::GRAPH_FAILED);
@@ -308,7 +310,7 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
                     OP_LOGE(context, "ScatterAdd workspace size setup failed."), return ge::GRAPH_FAILED);
         context->SetBlockDim(tiling->usedCoreNum);
         context->SetTilingKey(SCATTER_ADD_TPL_MODE_0);
-        OP_LOGD(context->GetNodeName(), "ScatterAdd dim0 nd-slice tiling end.");
+        OP_LOGD(context->GetNodeName(), "ScatterAdd custom dim0 nd-slice tiling end.");
         return ge::GRAPH_SUCCESS;
     }
 
@@ -352,9 +354,9 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
     FillContiguousStride(updatesShape, tiling->srcStride);
 
     bool useLastDimCache = false;
-    bool useLastDimBlockAtomic = false;
     uint64_t lastDimGroupCount = 0;
-    if (IsLastDimCacheShape(varShape, indicesShape, updatesShape, dim)) {
+    if (varDesc->GetDataType() != ge::DT_FLOAT16 &&
+        IsLastDimCacheShape(varShape, indicesShape, updatesShape, dim)) {
         const uint64_t varDimSize = static_cast<uint64_t>(varShape.GetDim(static_cast<size_t>(dim)));
         const uint64_t indexDimSize = static_cast<uint64_t>(indicesShape.GetDim(static_cast<size_t>(dim)));
         const uint64_t cacheElems = AlignUp(varDimSize + elemsPerBlock - 1, elemsPerBlock);
@@ -365,32 +367,19 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
         }
         const uint64_t rowTileBytes = rowTileElems * (dtypeSize + indicesDtypeSize);
         if (cacheElems >= varDimSize && rowTileElems > 0 && usableUb > cacheBytes + rowTileBytes) {
-            if (varDesc->GetDataType() == ge::DT_FLOAT16 &&
-                cacheElems / elemsPerBlock <= MAX_LAST_DIM_BLOCK_ATOMIC_BLOCKS) {
-                useLastDimBlockAtomic = true;
-            } else if (varDesc->GetDataType() != ge::DT_FLOAT16) {
-                useLastDimCache = true;
-            }
-            if (useLastDimCache || useLastDimBlockAtomic) {
-                lastDimGroupCount = indicesNum / indexDimSize;
-                tiling->tileElems = rowTileElems;
-                tiling->cacheElems = cacheElems;
-            }
+            useLastDimCache = true;
+            lastDimGroupCount = indicesNum / indexDimSize;
+            tiling->tileElems = rowTileElems;
+            tiling->cacheElems = cacheElems;
         }
     }
 
-    const uint64_t parallelUnits = (useLastDimCache || useLastDimBlockAtomic) ? lastDimGroupCount : indicesNum;
+    const uint64_t parallelUnits = useLastDimCache ? lastDimGroupCount : indicesNum;
     tiling->usedCoreNum = static_cast<uint32_t>(parallelUnits < coreNum && parallelUnits > 0 ? parallelUnits : coreNum);
     if (tiling->usedCoreNum == 0) {
         tiling->usedCoreNum = MIN_CORE_NUM;
     }
-    if (useLastDimCache) {
-        tiling->mode = MODE_LAST_DIM_CACHE;
-    } else if (useLastDimBlockAtomic) {
-        tiling->mode = MODE_LAST_DIM_BLOCK_ATOMIC;
-    } else {
-        tiling->mode = MODE_GENERIC;
-    }
+    tiling->mode = useLastDimCache ? MODE_LAST_DIM_CACHE : MODE_GENERIC;
     tiling->bufferNum = 1;
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
@@ -398,7 +387,7 @@ static ge::graphStatus ScatterAddTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(tiling->usedCoreNum);
     context->SetTilingKey(SCATTER_ADD_TPL_MODE_0);
 
-    OP_LOGD(context->GetNodeName(), "ScatterAdd tiling end.");
+    OP_LOGD(context->GetNodeName(), "ScatterAdd custom tiling end.");
     return ge::GRAPH_SUCCESS;
 }
 
@@ -407,7 +396,7 @@ static ge::graphStatus TilingParseForScatterAdd([[maybe_unused]] gert::TilingPar
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ScatterAddExp)
+IMPL_OP_OPTILING(ScatterAddCustom)
     .Tiling(ScatterAddTilingFunc)
     .TilingParse<ScatterAddCompileInfo>(TilingParseForScatterAdd);
 }  // namespace optiling

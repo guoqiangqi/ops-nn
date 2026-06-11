@@ -10,7 +10,7 @@
 
 #include <vector>
 #include "gtest/gtest.h"
-#include "../../../op_api/aclnn_scatter_add.h"
+#include "../../../op_host/op_api/aclnn_scatter_add.h"
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
 
@@ -67,6 +67,17 @@ TEST_F(l2_scatter_add_test, get_workspace_success_dim1)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
 }
 
+TEST_F(l2_scatter_add_test, get_workspace_success_negative_dim)
+{
+    auto selfDesc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8});
+    auto indexDesc = TensorDesc({2, 3}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{0, 2, 1, 3, 1, 1});
+    auto srcDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{10, 20, 30, 40, 50, 60});
+    auto outDesc = TensorDesc({2, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), -1);
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+}
+
 TEST_F(l2_scatter_add_test, empty_indices_success)
 {
     auto selfDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -76,6 +87,17 @@ TEST_F(l2_scatter_add_test, empty_indices_success)
     auto ut = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), 0);
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACL_SUCCESS);
+}
+
+TEST_F(l2_scatter_add_test, self_empty_with_non_empty_index_failed)
+{
+    auto selfDesc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indexDesc = TensorDesc({1, 2}, ACL_INT64, ACL_FORMAT_ND).Value(vector<int64_t>{0, 0});
+    auto srcDesc = TensorDesc({1, 2}, ACL_FLOAT, ACL_FORMAT_ND).Value(vector<float>{1, 2});
+    auto outDesc = TensorDesc({0, 4}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), 0);
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
 TEST_F(l2_scatter_add_test, null_input_failed)
@@ -110,6 +132,28 @@ TEST_F(l2_scatter_add_test, dtype_mismatch_failed)
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }
 
+TEST_F(l2_scatter_add_test, index_dtype_invalid_failed)
+{
+    auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indexDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto srcDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), 0);
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_add_test, out_dtype_mismatch_failed)
+{
+    auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indexDesc = TensorDesc({2, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto srcDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({2, 2}, ACL_FLOAT16, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), 0);
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
 TEST_F(l2_scatter_add_test, shape_mismatch_failed)
 {
     auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -119,4 +163,28 @@ TEST_F(l2_scatter_add_test, shape_mismatch_failed)
     auto ut = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), 0);
     uint64_t workspaceSize = 0;
     EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_add_test, out_shape_mismatch_failed)
+{
+    auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indexDesc = TensorDesc({2, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto srcDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({2, 3}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), 0);
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(l2_scatter_add_test, dim_out_of_range_failed)
+{
+    auto selfDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto indexDesc = TensorDesc({2, 2}, ACL_INT64, ACL_FORMAT_ND);
+    auto srcDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto outDesc = TensorDesc({2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto tooLargeDim = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), 2);
+    auto tooSmallDim = OP_API_UT(ScatterAddUt, INPUT(selfDesc, indexDesc, srcDesc), OUTPUT(outDesc), -3);
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(tooLargeDim.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+    EXPECT_EQ(tooSmallDim.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
 }

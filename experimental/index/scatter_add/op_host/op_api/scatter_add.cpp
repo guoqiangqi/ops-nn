@@ -22,17 +22,18 @@ using namespace op;
 
 namespace l0op {
 
-OP_TYPE_REGISTER(ScatterAddExp);
+OP_TYPE_REGISTER(ScatterAddCustom);
 
-const aclTensor *ScatterAdd(const aclTensor *selfRef, int64_t dim, const aclTensor *index, const aclTensor *src,
-                            aclOpExecutor *executor)
+const aclTensor *ScatterAddCustom(const aclTensor *selfRef, int64_t dim, const aclTensor *index,
+                                  const aclTensor *src, aclOpExecutor *executor)
 {
-    L0_DFX(ScatterAdd, selfRef, dim, index, src);
+    L0_DFX(ScatterAddCustom, selfRef, dim, index, src);
+    OP_LOGI("ScatterAddCustom", "Hit custom ScatterAddCustom op_api, dim=%ld.", dim);
     auto selfOut = const_cast<aclTensor*>(selfRef);
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        ScatterAddExp, OP_INPUT(selfRef, index, src), OP_OUTPUT(selfOut), OP_ATTR(dim));
+        ScatterAddCustom, OP_INPUT(selfRef, index, src), OP_OUTPUT(selfOut), OP_ATTR(dim));
     OP_CHECK(ret == ACLNN_SUCCESS,
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterAdd ADD_TO_LAUNCHER_LIST_AICORE failed, ret=%d.", ret),
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterAddCustom ADD_TO_LAUNCHER_LIST_AICORE failed, ret=%d.", ret),
              return nullptr);
     return selfOut;
 }

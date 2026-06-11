@@ -15,9 +15,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class ScatterAddExp : public OpDef {
+class ScatterAddCustom : public OpDef {
 public:
-    explicit ScatterAddExp(const char* name) : OpDef(name)
+    explicit ScatterAddCustom(const char* name) : OpDef(name)
     {
         this->Input("self")
             .ParamType(REQUIRED)
@@ -46,7 +46,7 @@ public:
         this->Attr("dim").AttrType(REQUIRED).Int();
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(false)
+        aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
@@ -57,5 +57,5 @@ public:
     }
 };
 
-OP_ADD(ScatterAddExp);
+OP_ADD(ScatterAddCustom);
 }  // namespace ops
