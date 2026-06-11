@@ -156,7 +156,7 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedCommon<T>::BinElemWithInline
     int64_t colMain = cAlign / COMMON_B32_REPEAT_SIZE;
     int64_t colRemain = cAlign - colMain * COMMON_B32_REPEAT_SIZE;
 
-    if (true) {
+    if (cAlign / COMMON_CONSTANT_EIGHT > 255) {
         LastBrcFP32LargeStride(output, input0, input1, rows, func);
     } else {
         BinaryRepeatParams params;
@@ -228,7 +228,7 @@ template <typename T>
 __aicore__ inline void SyncBatchNormGatherStatsFusedCommon<T>::NlastReduceSum(
     const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum)
 {
-    if (true) {
+    if (cAlign / COMMON_CONSTANT_EIGHT > 255) {
         NlastReduceSumLargeStride(dst, src, curRowsNum);
     } else {
         int64_t formerColLoops = cAlign / COMMON_B32_REPEAT_SIZE;
