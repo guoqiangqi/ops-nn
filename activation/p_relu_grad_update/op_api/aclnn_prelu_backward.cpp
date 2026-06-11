@@ -206,6 +206,13 @@ aclnnStatus aclnnPreluBackwardGetWorkspaceSize(const aclTensor *gradOutput,
     CHECK_RET(contiguousSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
+  // self是零维scalar的特殊场景需要升维为(1, 1)
+  if (contiguousSelf->GetViewShape().GetDimNum() == 0 && contiguousSelf->GetStorageShape().GetDimNum() == 1){
+    op::Shape newSelfShape = {1, contiguousSelf->Size()};
+    contiguousSelf = l0op::Reshape(contiguousSelf, newSelfShape, uniqueExecutor.get());
+    CHECK_RET(contiguousSelf != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
+
   // 固定写法，将输入weight转换成连续的Tensor
   auto contiguousWeight = l0op::Contiguous(weight, uniqueExecutor.get());
   CHECK_RET(contiguousWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
