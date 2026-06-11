@@ -30,7 +30,6 @@ struct BaseBlockRes {
 enum class BaseBlockMode
 {
     DEFAULT = 0,
-    MX,
     PERBLOCK,
     MMAD_S8S4
 };
@@ -55,7 +54,7 @@ private:
     uint64_t GetBaseNAlignSize() const;
     uint64_t GetBaseKAlignSize() const;
     bool OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode);
-    void OptimizeBaseBlockForLoadBalance(BaseBlockMode mode);
+    void OptimizeBaseBlockForLoadBalance();
     bool AdjustBaseBlockDefault();
     bool AdjustBaseBlockPerblock();
     bool AdjustBaseBlockPertile(uint64_t coreNumMN);
