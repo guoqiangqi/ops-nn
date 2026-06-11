@@ -68,7 +68,7 @@ static inline ge::graphStatus TBMMCheckPermAndShapeDim(const gert::TilingContext
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             opName, "x1, x2, out",
             Ops::NN::FormatString("%zu, %zu, %zu", aShape.GetDimNum(), bShape.GetDimNum(), cShape.GetDimNum()).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, out", 3).c_str());
+            Ops::NN::FormatString("The shape dims of %s must be %d", "x1, x2, out", ALLOW_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     auto attrs = context.GetAttrs();
@@ -81,7 +81,7 @@ static inline ge::graphStatus TBMMCheckPermAndShapeDim(const gert::TilingContext
                                   attrs->GetAttrPointer<gert::ContinuousVector>(1)->GetSize(),
                                   attrs->GetAttrPointer<gert::ContinuousVector>(NUM_TWO)->GetSize())
                 .c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %d", "perm_x1, perm_x2, perm_y", 3).c_str());
+            Ops::NN::FormatString("The shape dims of %s must be %d", "perm_x1, perm_x2, perm_y", ALLOW_DIM).c_str());
         return ge::GRAPH_FAILED;
     }
     return ge::GRAPH_SUCCESS;
@@ -207,18 +207,8 @@ ge::graphStatus TBMMGetShapeMKN(const gert::Shape &aShape, const gert::Shape &bS
 
 ge::graphStatus TBMMGetShape(const gert::TilingContext &context, MatMulV3Args &args)
 {
-    const gert::Shape &aShape = context.GetInputShape(0)->GetOriginShape();
-    const gert::Shape &bShape = context.GetInputShape(1)->GetOriginShape();
-    const gert::Shape &cShape = context.GetOutputShape(0)->GetOriginShape();
-    const size_t aDimNum = aShape.GetDimNum();
-    const size_t bDimNum = bShape.GetDimNum();
-    const size_t cDimNum = cShape.GetDimNum();
-    if ((aDimNum != ALLOW_DIM) || (bDimNum != ALLOW_DIM) || (cDimNum != ALLOW_DIM)) {
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            args.opName, "x1, x2, out", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
-            Ops::NN::FormatString("The shape dims of %s must be %zu", "x1, x2, out", ALLOW_DIM).c_str());
-        return ge::GRAPH_FAILED;
-    }
+    const gert::Shape& aShape = context.GetInputShape(0)->GetOriginShape();
+    const gert::Shape& bShape = context.GetInputShape(1)->GetOriginShape();
 
     auto attrs = context.GetAttrs();
     size_t idx = 0;
