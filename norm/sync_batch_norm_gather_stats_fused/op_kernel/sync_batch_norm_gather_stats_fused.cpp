@@ -39,9 +39,9 @@ using namespace SyncBatchNormGatherStatsFused;
         GET_TILING_DATA_WITH_STRUCT(SyncBatchNormGatherStatsFusedTilingDataCommon, tilingData, tiling);         \
         SyncBatchNormGatherStatsFusedCommon<T> op;                                                              \
         op.Init(                                                                                                \
-            mean, invstd, counts, runningVar, countsSum, meanAllOut, invstdAllOut, runningVarOut, usrWorkspace, \
+            mean, invstd, counts, runningMean, runningVar, meanAllOut, invstdAllOut, runningMeanOut, runningVarOut, usrWorkspace, \
             &tilingData, pipe);                                                                                 \
-        op.Process();                                                                                           \
+        op.Process(&tilingData);                                                                                           \
     } while (0)
 
 #define INVOKE_WORKSPACE_IMPL(T)                                                                                \
@@ -49,7 +49,7 @@ using namespace SyncBatchNormGatherStatsFused;
         GET_TILING_DATA_WITH_STRUCT(SyncBatchNormGatherStatsFusedTilingDataWorkspace, tilingData, tiling);      \
         SyncBatchNormGatherStatsFusedWorkspace<T> op;                                                           \
         op.Init(                                                                                                \
-            mean, invstd, counts, runningVar, countsSum, meanAllOut, invstdAllOut, runningVarOut, usrWorkspace, \
+            mean, invstd, counts, runningMean, runningVar, meanAllOut, invstdAllOut, runningMeanOut, runningVarOut, usrWorkspace, \
             &tilingData, pipe);                                                                                 \
         op.Process();                                                                                           \
     } while (0)
@@ -60,7 +60,7 @@ using namespace SyncBatchNormGatherStatsFused;
         GET_TILING_DATA_WITH_STRUCT(SyncBatchNormGatherStatsFusedTilingDataFirstAxisCommon, tilingData, tiling); \
         SyncBatchNormGatherStatsFusedFirstAxisCommon<T> op;                                                      \
         op.Init(                                                                                                 \
-            mean, invstd, counts, runningVar, countsSum, meanAllOut, invstdAllOut, runningVarOut, usrWorkspace,  \
+            mean, invstd, counts, runningMean, runningVar, meanAllOut, invstdAllOut, runningMeanOut, runningVarOut, usrWorkspace,  \
             &tilingData, pipe);                                                                                  \
         op.Process(&tilingData);                                                                                            \
     } while (0)
@@ -71,14 +71,14 @@ using namespace SyncBatchNormGatherStatsFused;
         GET_TILING_DATA_WITH_STRUCT(SyncBatchNormGatherStatsFusedTilingDataFirstAxisWorkspace, tilingData, tiling); \
         SyncBatchNormGatherStatsFusedFirstAxisWorkspace<T> op;                                                      \
         op.Init(                                                                                                    \
-            mean, invstd, counts, runningVar, countsSum, meanAllOut, invstdAllOut, runningVarOut, usrWorkspace,     \
+            mean, invstd, counts, runningMean, runningVar, meanAllOut, invstdAllOut, runningMeanOut, runningVarOut, usrWorkspace,     \
             &tilingData, pipe);                                                                                     \
         op.Process();                                                                                               \
     } while (0)
 
 extern "C" __global__ __aicore__ void sync_batch_norm_gather_stats_fused(
-    GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningVar, GM_ADDR countsSum, GM_ADDR meanAllOut,
-    GM_ADDR invstdAllOut, GM_ADDR runningVarOut, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningMean, GM_ADDR runningVar, GM_ADDR meanAllOut,
+    GM_ADDR invstdAllOut, GM_ADDR runningMeanOut, GM_ADDR runningVarOut, GM_ADDR workspace, GM_ADDR tiling)
 {
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     TPipe pipe;
