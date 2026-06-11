@@ -152,10 +152,15 @@ static __aicore__ inline void LoadL0Zero(
     load3dB.mStartPt = 0;
     load3dB.kExtension = k0B;
 
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
     LoadDataRepeatParamWithStride repeat = {};
     repeat.repeatTime = 1;
-    // 重置repeat参数
     SetLoadDataRepeatWithStride(repeat);
+#else
+    LoadDataRepeatParam repeat = {};
+    repeat.repeatTime = 1;
+    SetLoadDataRepeat(repeat);
+#endif
 
     load3dA.mExtension = AlignUp(baseM, BLOCK_CUBE);
     LoadDataWithStride(l0a, dummyL1A, load3dA);
