@@ -54,10 +54,8 @@ public:
     LocalTensor<C_T> cUb;
     LocalTensor<C_T> sharedTmpUb;
 
-    uint8_t rightPad = static_cast<uint8_t>(this->alignedDimSizeLast - this->dimSizeLast);
-    DataCopyPadExtParams<A_T> padParamsA{true, 0, rightPad, static_cast<A_T>(0)};
-    DataCopyPadExtParams<B_T> padParamsB{true, 0, rightPad, static_cast<B_T>(0)};
-    DataCopyPadExtParams<C_T> padParamsC{true, 0, rightPad, static_cast<C_T>(0)};
+    DataCopyPadExtParams<A_T> padParamsA;
+    DataCopyPadExtParams<B_T> padParamsB;
 
     __aicore__ inline void Init(GM_ADDR aGM,
                                 GM_ADDR bGM,
@@ -82,6 +80,10 @@ public:
         this->alignedDimSizeLast = tilingData->vectorTilingInfo.alignedDimSizeLast;
         this->bRowsPerBatch = tilingData->vectorTilingInfo.bRowsPerBatch;
         this->cTotalSize = tilingData->vectorTilingInfo.cTotalSize;
+
+        uint8_t rightPad = static_cast<uint8_t>(this->alignedDimSizeLast - this->dimSizeLast);
+        this->padParamsA = DataCopyPadExtParams<A_T>{true, 0, rightPad, static_cast<A_T>(0)};
+        this->padParamsB = DataCopyPadExtParams<B_T>{true, 0, rightPad, static_cast<B_T>(0)};
 
         aGm.SetGlobalBuffer((__gm__ A_T*)aGM, this->totalResult);
         bGm.SetGlobalBuffer((__gm__ B_T*)bGM, this->ptsTotal);
@@ -151,7 +153,7 @@ private:
         Mul(mulUb, aUb, bUb, tensorSize * alignedDimSizeLast);
         PipeBarrier<PIPE_ALL>();
         uint32_t srcShape[2] = {static_cast<uint32_t>(tensorSize), static_cast<uint32_t>(alignedDimSizeLast)};
-        AscendC::ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb, sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, false);
+        ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb, sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, true);
         PipeBarrier<PIPE_ALL>();
 
         DataCopyExtParams copyParamsC{1, (uint32_t)(tensorSize * sizeof(C_T)), 0, 0, 0};
