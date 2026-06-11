@@ -311,21 +311,21 @@ check_relation() {
         local req_ver_path="$3"
 
         # 从 ops_nn version.info 中读取 required_package_<接口>_version 字段
-        local ver_info_list=$(awk -F '=' '$1 ~ /^required_package_.*_version$/ {print $1":"$2}' "$ver_path")
+        # 注意：不能用 awk -F '='，因为值中可能含有 '='（如 >=8.5）
+        local ver_info_list=$(grep '^required_package_.*_version=' "$ver_path")
 
         for line in ${ver_info_list}; do
-            local itf=$(echo "$line" | sed 's/required_package_\(.*\)_version/\1/')
-            local ver_req=$(echo "$line" | cut -d':' -f2 | sed 's/"//g')
+            local itf=$(echo "$line" | sed 's/required_package_\(.*\)_version=.*/\1/')
+            local ver_req=$(echo "$line" | sed 's/.*=//; s/"//g')
 
             # 在被检查组件的 version.info 中查找 required_package_<接口>_version 作为实际版本
-            local req_ver=$(awk -F '=' '$1=="required_package_'"$itf"'_version" {print $2}' "$req_ver_path")
+            local req_ver=$(grep '^required_package_'"$itf"'_version=' "$req_ver_path" | sed 's/.*=//; s/"//g')
             if [ -z "$req_ver" ]; then
                 logandprint "[DEBUG] check_pkg_ver_deps: no version found for interface=${itf} in component"
                 VerCheckStatus=FAIL
                 ver_check_status=FAIL
                 return
             fi
-            req_ver=$(echo "$req_ver" | sed 's/"//g')
 
             logandprint "[DEBUG] check_pkg_ver_deps: checking interface=${itf}, required=${ver_req}, actual=${req_ver}"
             if ! version_vaild "$ver_req" "$req_ver"; then
