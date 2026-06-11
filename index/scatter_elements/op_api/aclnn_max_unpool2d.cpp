@@ -10,7 +10,6 @@
  */
 
 #include "aclnn_max_unpool2d.h"
-#include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
 #include "index/scatter_elements_v2/op_host/op_api/scatter_elements.h"
 #include "level0/zero_op.h"
@@ -210,31 +209,12 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
   auto outRefReshape = l0op::Reshape(outRefContiguous, outNewShapeArray, uniqueExecutor.get());
   CHECK_RET(outRefReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+  auto zeroOut = l0op::ZerosLike(outRefReshape, uniqueExecutor.get());
+  CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
   static const std::string reductionCurr = "none";
-  const aclTensor* scatterRes = nullptr;
-  if (self->GetDataType() == op::DataType::DT_BF16) {
-    auto selfReshapeFloat = l0op::Cast(selfReshape, op::DataType::DT_FLOAT, uniqueExecutor.get());
-    CHECK_RET(selfReshapeFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto outRefReshapeFloat = l0op::Cast(outRefReshape, op::DataType::DT_FLOAT, uniqueExecutor.get());
-    CHECK_RET(outRefReshapeFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto zeroOutFloat = l0op::ZerosLike(outRefReshapeFloat, uniqueExecutor.get());
-    CHECK_RET(zeroOutFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    auto scatterResFloat =
-        l0op::ScatterElements(zeroOutFloat, indicesReshape, selfReshapeFloat, AXIS, reductionCurr,
-                              uniqueExecutor.get());
-    CHECK_RET(scatterResFloat != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    scatterRes = l0op::Cast(scatterResFloat, op::DataType::DT_BF16, uniqueExecutor.get());
-  } else {
-    auto zeroOut = l0op::ZerosLike(outRefReshape, uniqueExecutor.get());
-    CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    scatterRes = l0op::ScatterElements(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr,
-                                       uniqueExecutor.get());
-  }
+  auto scatterRes =
+      l0op::ScatterElements(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr, uniqueExecutor.get());
   CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   auto outReshape2 = l0op::Reshape(scatterRes, outRef->GetViewShape(), uniqueExecutor.get());
