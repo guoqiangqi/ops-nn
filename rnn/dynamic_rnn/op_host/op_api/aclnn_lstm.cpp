@@ -143,7 +143,7 @@ std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTen
     auto weightTrans = l0op::Transpose(weightConcat, valuePerm, executor);
     OP_CHECK_NULL(weightTrans, return nullptrInner);
 
-    const aclTensor * bias = nullptr;
+    const aclTensor *bias = nullptr;
     if (hasBias) {
         bias = l0op::Add((*params)[paramsOffsets + 2], (*params)[paramsOffsets + 3], executor);
         OP_CHECK_NULL(bias, return nullptrInner);
@@ -155,8 +155,8 @@ std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTen
         OP_CHECK_NULL(bias, return nullptrInner);
     }
 
-    const aclTensor * initH = nullptr;
-    const aclTensor * initC = nullptr;
+    const aclTensor *initH = nullptr;
+    const aclTensor *initC = nullptr;
     if (hx != nullptr && hx->Size() != 0) {
         auto batch = (*hx)[0]->GetViewShape().GetDim(1);
         auto hidden = (*hx)[0]->GetViewShape().GetDim(2);
