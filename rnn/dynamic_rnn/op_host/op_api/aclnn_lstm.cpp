@@ -387,7 +387,6 @@ static bool CheckDims(const aclTensor *input,  const aclTensorList *params, cons
     OP_CHECK_WRONG_DIMENSION(cy, OUTPUT_DIMS, return false);
 
     if (train) {
-        
         for (uint64_t i = 0; i < iOut->Size(); i++) {
             OP_CHECK_WRONG_DIMENSION((*iOut)[i], OUTPUT_DIMS, return false);
         }
@@ -475,7 +474,6 @@ static bool CheckShape(const aclTensor *input,  const aclTensorList *params, con
             OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*hOut)[i], expShape, return false);
             OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*cOut)[i], expShape, return false);
             OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*tanhCOut)[i], expShape, return false);
-
         }
     } 
     return true;
@@ -912,7 +910,6 @@ static const aclTensor* SplitToConcat(std::vector<const aclTensor*> tensorListA,
 }
 
 static aclnnStatus ProcessViewCopyOutputHC(std::vector<const aclTensor*>& hOut, std::vector<const aclTensor*>& cOut, aclTensor *hy, aclTensor *cy, aclOpExecutor* executor) {
-
     auto outputHConcat = SplitToConcat(hOut, 0, executor);
     auto viewCopyResultOutputH = l0op::ViewCopy(outputHConcat, hy, executor); 
     CHECK_RET(viewCopyResultOutputH != nullptr, ACLNN_ERR_INNER_NULLPTR); 
