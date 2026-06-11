@@ -68,6 +68,18 @@ static const int64_t NUM_TWO = 2;
 static const int64_t NUM_THREE = 3;
 static const char* const OP_NAME = "aclnnTransposeQuantBatchMatMulGetWorkspaceSize";
 
+static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+    if (x1Scale == nullptr || x2Scale == nullptr) {
+         return false;
+     }
+    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
+           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
+}
+
+static inline bool IsHIFP8(const aclTensor *x1, const aclTensor *x2) {
+    return x1->GetDataType() == op::DataType::DT_HIFLOAT8 && x2->GetDataType() == op::DataType::DT_HIFLOAT8;
+}
+
 inline static bool CheckNotNull(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* out, const aclTensor* x1Scale, const aclTensor* x2Scale,
     const aclIntArray* permX1, const aclIntArray* permX2, const aclIntArray* permY)
@@ -108,18 +120,6 @@ inline static bool CheckNotNull(
             Ops::NN::FormatString("The value of %s cannot be %s", "out", "null").c_str()),
         return false);
     return true;
-}
-
-static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
-    if (x1Scale == nullptr || x2Scale == nullptr) {
-         return false;
-     }
-    return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
-           x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
-}
-
-static inline bool IsHIFP8(const aclTensor *x1, const aclTensor *x2) {
-    return x1->GetDataType() == op::DataType::DT_HIFLOAT8 && x2->GetDataType() == op::DataType::DT_HIFLOAT8;
 }
 
 static inline bool CheckDtypeHIFP8(
