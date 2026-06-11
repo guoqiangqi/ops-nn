@@ -279,37 +279,31 @@ static std::array<const aclTensor*, OUTPUT_TENSOR_NUM> GatherStatsWithCounts(
     return {meanAllOutput, batchNormOut[0], batchNormOut[1]};
 }
 
-static std::array<const aclTensor*, OUTPUT_TENSOR_NUM> GatherStatsWithCountsFused(
-    const aclTensor* mean, const aclTensor* invstd, const aclTensor* counts, const aclTensor* runningVar,
-    double momentum, double eps, aclOpExecutor* executor)
+static aclnnStatus CopyResultTensorToDst(
+    const aclTensor* runningMeanOutput, const aclTensor* runningVarOutput, const aclTensor* runningMeanDst,
+    const aclTensor* runningVarDst, aclOpExecutor* executor)
 {
-    std::array<const aclTensor*, OUTPUT_TENSOR_NUM> nulls = {nullptr, nullptr, nullptr};
+    if (runningMeanDst == nullptr) {
+        return ACLNN_SUCCESS;
+    }
+    const int64_t appendDims[1] = {0};
+    aclIntArray* appendDimsArray = executor->AllocIntArray(appendDims, 1);
 
-    auto meanContiguous = l0op::Contiguous(mean, executor);
-    CHECK_RET(meanContiguous != nullptr, nulls);
+    auto runningMeanCast_ = runningMeanOutput;
+    auto runningVarCast_ = runningVarOutput;
 
-    auto invstdContiguous = l0op::Contiguous(invstd, executor);
-    CHECK_RET(invstdContiguous != nullptr, nulls);
+    auto runningMeanSqueeze = l0op::SqueezeNd(runningMeanCast_, appendDimsArray, executor);
+    CHECK_RET(runningMeanSqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto countsContiguous = l0op::Contiguous(counts, executor);
-    CHECK_RET(countsContiguous != nullptr, nulls);
+    auto runningMeanViewCopyResult = l0op::ViewCopy(runningMeanSqueeze, runningMeanDst, executor);
+    CHECK_RET(runningMeanViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto runningVarContiguous = l0op::Contiguous(runningVar, executor);
-    CHECK_RET(runningVarContiguous != nullptr, nulls);
+    auto runningVarSqueeze = l0op::SqueezeNd(runningVarCast_, appendDimsArray, executor);
+    CHECK_RET(runningVarSqueeze != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto countsCast = l0op::Cast(countsContiguous, op::DataType::DT_FLOAT, executor);
-    CHECK_RET(countsCast != nullptr, nulls);
-
-    const int64_t reduceAxes[1] = {0};
-    aclIntArray* reduceAxesArray = executor->AllocIntArray(reduceAxes, 1);
-    auto countsAllSum = l0op::ReduceSumOp(countsCast, reduceAxesArray, true, executor);
-    CHECK_RET(countsAllSum != nullptr, nulls);
-
-    auto fusedResult = l0op::SyncBatchNormGatherStatsFused(
-        meanContiguous, invstdContiguous, countsCast, runningVarContiguous, countsAllSum,
-        static_cast<float>(momentum), static_cast<float>(eps), executor);
-
-    return fusedResult;
+    auto runningVarViewCopyResult = l0op::ViewCopy(runningVarSqueeze, runningVarDst, executor);
+    CHECK_RET(runningVarViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
 }
 
 static aclnnStatus CopyRunningTensorToDst(
@@ -357,11 +351,13 @@ static aclnnStatus CopyMeanAndInvstdToDst(
     auto meanAllCast = meanAllOutput;
     auto invstdAllCast = invstdAllOutput;
     if (meanAllOutput->GetDataType() != meanAll->GetDataType()) {
-    meanAllCast = l0op::Cast(meanAllOutput, meanAll->GetDataType(), executor);
-    CHECK_RET(meanAllCast != nullptr, ACLNN_ERR_INNER_NULLPTR);}
+        meanAllCast = l0op::Cast(meanAllOutput, meanAll->GetDataType(), executor);
+        CHECK_RET(meanAllCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
     if (invstdAllOutput->GetDataType() != invstdAll->GetDataType()) {
-    invstdAllCast = l0op::Cast(invstdAllOutput, invstdAll->GetDataType(), executor);
-    CHECK_RET(invstdAllCast != nullptr, ACLNN_ERR_INNER_NULLPTR);}
+        invstdAllCast = l0op::Cast(invstdAllOutput, invstdAll->GetDataType(), executor);
+        CHECK_RET(invstdAllCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     const int64_t appendDims[1] = {0};
     aclIntArray* appendDimsArray = executor->AllocIntArray(appendDims, 1);
@@ -377,6 +373,51 @@ static aclnnStatus CopyMeanAndInvstdToDst(
 
     auto invstdAllViewCopyResult = l0op::ViewCopy(invstdAllSqueeze, invstdAll, executor);
     CHECK_RET(invstdAllViewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    return ACLNN_SUCCESS;
+}
+static aclnnStatus GatherStatsWithCountsFused(
+    const aclTensor* mean, const aclTensor* invstd, const aclTensor* counts, const aclTensor* runningMean,
+    const aclTensor* runningVar, aclTensor* meanAll, aclTensor* invstdAll, aclTensor* runningMeanDst,
+    aclTensor* runningVarDst, double momentum, double eps, aclOpExecutor* executor)
+{
+    auto meanContiguous = l0op::Contiguous(mean, executor);
+    CHECK_RET(meanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto invstdContiguous = l0op::Contiguous(invstd, executor);
+    CHECK_RET(invstdContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto countsContiguous = l0op::Contiguous(counts, executor);
+    CHECK_RET(countsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto countsCast = l0op::Cast(countsContiguous, op::DataType::DT_FLOAT, executor);
+    CHECK_RET(countsCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto runningMeanContiguous = l0op::Contiguous(runningMean, executor);
+    CHECK_RET(runningMeanContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto runningVarContiguous = l0op::Contiguous(runningVar, executor);
+    CHECK_RET(runningVarContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    std::array<const aclTensor*, 4> gatherResult;
+    gatherResult = l0op::SyncBatchNormGatherStatsFused(
+        meanContiguous, invstdContiguous, countsCast, runningMeanContiguous, runningVarContiguous,
+        static_cast<float>(momentum), static_cast<float>(eps), executor);
+
+    auto meanAllOutput = gatherResult[0];
+    CHECK_RET(meanAllOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto invstdAllOutput = gatherResult[1];
+    CHECK_RET(invstdAllOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto runningMeanOutput = gatherResult[2];
+    CHECK_RET(runningMeanOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto runningVarOutput = gatherResult[3];
+    CHECK_RET(runningVarOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    auto ret = CopyMeanAndInvstdToDst(meanAllOutput, invstdAllOutput, meanAll, invstdAll, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    ret = CopyResultTensorToDst(runningMeanOutput, runningVarOutput, runningMeanDst, runningVarDst, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
     return ACLNN_SUCCESS;
 }
 
@@ -411,13 +452,17 @@ aclnnStatus aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(
     const aclTensor *runningMeanMid = nullptr, *runningVarMid = nullptr;
 
     if (IsSocVersion950()) {
-        runningMeanMid = CalculateRunningTensor(runningMean, input->GetViewShape()[1], uniqueExecutor.get());
+        runningMeanMid = CalculateRunningTensorNoCast(
+            runningMean, input->GetViewShape()[1], input->GetDataType(), uniqueExecutor.get());
         CHECK_RET(runningMeanMid != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-        runningVarMid = CalculateRunningTensorNoCast(runningVar, input->GetViewShape()[1], input->GetDataType(), uniqueExecutor.get());
+        runningVarMid = CalculateRunningTensorNoCast(
+            runningVar, input->GetViewShape()[1], input->GetDataType(), uniqueExecutor.get());
         CHECK_RET(runningVarMid != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        gatherResult = GatherStatsWithCountsFused(mean, invstd, counts, runningVarMid, momentum, eps, uniqueExecutor.get());
-
+        ret = GatherStatsWithCountsFused(
+            mean, invstd, counts, runningMeanMid, runningVarMid, meanAll, invstdAll, runningMean, runningVar, momentum,
+            eps, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     } else {
         runningMeanMid = CalculateRunningTensor(runningMean, input->GetViewShape()[1], uniqueExecutor.get());
         CHECK_RET(runningMeanMid != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -426,20 +471,20 @@ aclnnStatus aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(
         CHECK_RET(runningVarMid != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
         gatherResult = GatherStatsWithCounts(mean, invstd, counts, runningVarMid, momentum, eps, uniqueExecutor.get());
+        auto meanAllOutput = gatherResult[MEAN_INDEX];
+        CHECK_RET(meanAllOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto invstdOutput = gatherResult[INVSTD_INDEX];
+        CHECK_RET(invstdOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto runningVarOutput = gatherResult[RUNNING_VAR_INDEX];
+        CHECK_RET(runningVarOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+        ret = CopyRunningTensorToDst(
+            runningMean, runningVar, meanAllOutput, runningMeanMid, runningVarOutput, momentum, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+        ret = CopyMeanAndInvstdToDst(meanAllOutput, invstdOutput, meanAll, invstdAll, uniqueExecutor.get());
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
     }
-    auto meanAllOutput = gatherResult[MEAN_INDEX];
-    CHECK_RET(meanAllOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto invstdOutput = gatherResult[INVSTD_INDEX];
-    CHECK_RET(invstdOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto runningVarOutput = gatherResult[RUNNING_VAR_INDEX];
-    CHECK_RET(runningVarOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    ret = CopyRunningTensorToDst(
-        runningMean, runningVar, meanAllOutput, runningMeanMid, runningVarOutput, momentum, uniqueExecutor.get());
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    ret = CopyMeanAndInvstdToDst(meanAllOutput, invstdOutput, meanAll, invstdAll, uniqueExecutor.get());
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
