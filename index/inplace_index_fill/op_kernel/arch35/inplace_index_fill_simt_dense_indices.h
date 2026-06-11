@@ -227,15 +227,11 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
         offset = i * indicesUbFactor;
         if (i == totalBlocks - 1) {
             // 尾块
-            AscendC::Simt::printf("===== position 1 =====");
             CopyInIndices(offset, tailIndicesUbFactor);
-            AscendC::Simt::printf("===== position 2 =====");
             FillMaskWithUniqueIndices(tailIndicesUbFactor);
             break;
         }
-        AscendC::Simt::printf("===== position 3 =====");
         CopyInIndices(offset, indicesUbFactor);
-        AscendC::Simt::printf("===== position 4 =====");
         FillMaskWithUniqueIndices(indicesUbFactor);
     }
 }
