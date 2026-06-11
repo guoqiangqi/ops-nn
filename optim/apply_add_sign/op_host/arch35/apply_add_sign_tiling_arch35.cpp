@@ -168,82 +168,46 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 // ============================================================================
-// ApplyAddSignTilingFunc: Tiling 分发入口
+// SetEmptyTensorTiling: 空 Tensor 快速返回
+//   填充 blockFactor/ubFactor=1 以兼容 Kernel Init 对 InitBuffer 容量要求;
+//   Kernel Process 通过 dim0==0 提前 return,不会触碰 buffer 但需要其合法分配。
 // ============================================================================
-static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
+static ge::graphStatus SetEmptyTensorTiling(
+    gert::TilingContext* context, ApplyAddSignTilingData* tiling, ge::DataType dataType)
 {
-    OP_LOGI(context->GetNodeName(), "Enter ApplyAddSignTilingFunc");
-    // 1. 获取平台运行信息
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    tiling->blockFactor = 1;
+    tiling->ubFactor = 1;
+    tiling->signTmpSize = 256U;  // Kernel 兜底大小
+    context->SetBlockDim(1);
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 2. 获取 shape + dtype 信息
-    int64_t totalIdx;
-    ge::DataType dataType;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, &totalIdx, &dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    // 3. 获取 WorkspaceSize
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    // 4. 初始化 TilingData
-    ApplyAddSignTilingData* tiling = context->GetTilingData<ApplyAddSignTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(ApplyAddSignTilingData), 0, sizeof(ApplyAddSignTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    tiling->dim0 = totalIdx;
-
-    // 【BF16 同步】TilingKey 派发改用 ASCENDC_TPL_DATATYPE_DECL：
-    //   下发到 ASCENDC_TPL_SEL_PARAM 的整数即 GE DataType 枚举值，
-    //   BiSheng 编译期把对应 kernel 实例化为 apply_add_sign<float / half / bfloat16_t>。
-    //   见 op_kernel/arch35/apply_add_sign_tiling_key.h 注释。
-
-    // 空 Tensor 快速返回（含填充 blockFactor/ubFactor=1 以兼容 Kernel Init
-    // 中对 InitBuffer(..., ubFactor * sizeof(T)) 的容量要求；Kernel Process 也
-    // 通过 dim0==0 提前 return，不会触碰这段 buffer 但需要 buffer 已合法分配）
-    if (totalIdx == 0) {
-        tiling->blockFactor = 1;
-        tiling->ubFactor = 1;
-        tiling->signTmpSize = 256U;  // Kernel 兜底大小
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 5. 多核切分：按 32B 对齐
-    //
-    // 【小 shape crash 修复】当 totalIdx < coreNum × minTileLength 时，强制
-    // fallback 到单核或更小核数，避免 blockFactor 切到不满 32B 时 NPU 越界。
+// ============================================================================
+// ComputeBlockAndUbSplit: 多核切分 + UB 切分 (含小 shape crash 防御)
+//
+// 多核切分: 按 32B 对齐。【小 shape crash 修复】当 totalIdx < coreNum × minTileLength
+// 时, fallback 单核, 避免 blockFactor 切到不满 32B 时 NPU 越界。
+//
+// UB 占用按 dtype 精确建模 (post-acceptance 收敛后 16 calc + 8 IO + 2 aux):
+//   IO 8 × ubF × ioTypeSize + Calc 16 × ubF × 4B + Aux 2 × ubF × 4B
+//   fp32: 104·ubF B; fp16/bf16: 88·ubF B
+//
+// ubFactor 下限: MIN_UB_FACTOR_BYTES / ioTypeSize (fp32=8 / fp16+bf16=16),
+// 且 ubFactor ≤ blockFactor (防止 DataCopyPad 越界)。
+// ============================================================================
+static ge::graphStatus ComputeBlockAndUbSplit(
+    gert::TilingContext* context, ApplyAddSignTilingData* tiling,
+    int64_t totalIdx, int64_t coreNum, uint64_t ubSize, ge::DataType dataType,
+    int64_t* usedCoreNum)
+{
     int64_t ubBlockSize = GetUbBlockSize(context);
     tiling->blockFactor = CeilAlign(CeilDiv(totalIdx, coreNum), ubBlockSize);
-    int64_t usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
-    OP_CHECK_IF(usedCoreNum <= 0,
-                OP_LOGE(context, "ApplyAddSign: invalid usedCoreNum=%ld", usedCoreNum),
+    *usedCoreNum = CeilDiv(totalIdx, tiling->blockFactor);
+    OP_CHECK_IF(*usedCoreNum <= 0,
+                OP_LOGE(context, "ApplyAddSign: invalid usedCoreNum=%ld", *usedCoreNum),
                 return ge::GRAPH_FAILED);
 
-    // 6. UB 切分
-    //
-    // 【post-acceptance 收敛】kernel 改为 16 个独立 TBuf<VECCALC> + 8 IO buffer
-    // (BUF_NUM=2 双缓冲，fp16 同步启用) + 2 aux (signTmp + nanMask)。
-    //
-    // 实际 UB 占用（按 dtype 精确建模）：
-    //   IO buffers (8 个 = 4 queues × BUF_NUM=2) × ubFactor × ioTypeSize
-    //   Calc buffers (16 个) × ubFactor × sizeof(T_COMPUTE=float=4B)
-    //   Aux 余量 (2 个等价) × ubFactor × 4B  (含 signTmp + nanMask + 对齐填充)
-    //
-    //   fp32:  8×ubF×4B + 16×ubF×4B + 2×ubF×4B = 104 × ubF B
-    //   fp16:  8×ubF×2B + 16×ubF×4B + 2×ubF×4B =  88 × ubF B
-    //   bf16:  8×ubF×2B + 16×ubF×4B + 2×ubF×4B =  88 × ubF B  (与 fp16 同 typeSize=2，UB 预算相同)
-    //
-    // 较迭代二旧公式 (108 / 92)：减少 1 个 calc buffer 后略宽松。
     int64_t ioTypeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
     constexpr int64_t CALC_TYPE_SIZE = 4;
     constexpr int64_t NUM_IO_BUFFERS_EQUIV = 8;   // 4 queues × BUF_NUM=2
@@ -256,9 +220,6 @@ static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
         FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem),
         ubBlockSize);
 
-    // 【小 shape crash 修复】ubFactor 下限：至少容纳 32B 一个 block，避免 InitBuffer(..., 0)。
-    // 同时 ubFactor 不超过 blockFactor（防止单核处理 < ubFactor 个元素时浪费内存
-    // 与潜在的 DataCopyPad 越界）。
     int64_t minUbFactor = MIN_UB_FACTOR_BYTES / ioTypeSize;  // fp32=8, fp16/bf16=16
     if (tiling->ubFactor < minUbFactor) {
         tiling->ubFactor = minUbFactor;
@@ -266,35 +227,75 @@ static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
     if (tiling->ubFactor > tiling->blockFactor) {
         tiling->ubFactor = tiling->blockFactor;
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 7. 计算 Sign tmpBuffer 大小：接入 GetSignMaxMinTmpSize 精算
-    //
-    // 接口语义：根据输入 shape 和 typeSize 计算 Sign API 在每个 tile 上所需
-    // 的最小/最大 tmpBuffer。我们按「每核每 tile」视角传入 srcShape={ubFactor}
-    // 和实际输入元素 typeSize（fp16=2 / bf16=2 / fp32=4），取 minValue 作为下发尺寸
-    // 以最小化 UB 占用（min 已能保证 Sign API 正确执行）。
-    //
-    // 兜底：若 minValue 计算返回 0，则使用历史安全值 512B。
-    {
-        ge::Shape signSrcShape({tiling->ubFactor});
-        // Sign 在 kernel 内是对 fp32 中间 buffer 调用（fp16/bf16 路径均已升精度）；
-        // GetSignMaxMinTmpSize 按 IO typeSize 上界传入即可（fp16=2 / bf16=2 / fp32=4）。
-        uint32_t signTypeSize = (dataType == ge::DT_FLOAT) ? 4U : 2U;
-        uint32_t signMaxVal = 0;
-        uint32_t signMinVal = 0;
-        AscendC::GetSignMaxMinTmpSize(signSrcShape, signTypeSize,
-                                       /*isReuseSource*/ false,
-                                       signMaxVal, signMinVal);
-        tiling->signTmpSize = (signMinVal > 0) ? signMinVal : 512U;
+// ============================================================================
+// ComputeSignTmpSize: 计算 Sign tmpBuffer 大小, 接入 GetSignMaxMinTmpSize 精算
+//   按「每核每 tile」视角传入 srcShape={ubFactor}, 取 minValue 作为下发尺寸,
+//   以最小化 UB 占用。兜底: 若 minValue 返回 0, 使用历史安全值 512B。
+// ============================================================================
+static void ComputeSignTmpSize(ApplyAddSignTilingData* tiling, ge::DataType dataType)
+{
+    ge::Shape signSrcShape({tiling->ubFactor});
+    // Sign 在 kernel 内是对 fp32 中间 buffer 调用 (fp16/bf16 路径均已升精度);
+    // GetSignMaxMinTmpSize 按 IO typeSize 上界传入即可 (fp16=2 / bf16=2 / fp32=4)。
+    uint32_t signTypeSize = (dataType == ge::DT_FLOAT) ? 4U : 2U;
+    uint32_t signMaxVal = 0;
+    uint32_t signMinVal = 0;
+    AscendC::GetSignMaxMinTmpSize(signSrcShape, signTypeSize,
+                                   /*isReuseSource*/ false,
+                                   signMaxVal, signMinVal);
+    tiling->signTmpSize = (signMinVal > 0) ? signMinVal : 512U;
+}
+
+// ============================================================================
+// ApplyAddSignTilingFunc: Tiling 分发入口
+//   1. 获取平台/shape/dtype/workspace; 2. 初始化 TilingData;
+//   3. 空 Tensor 快速返回; 4. 多核+UB 切分; 5. Sign tmp 精算;
+//   6. 设 BlockDim; 7. 选 TilingKey (透传 GE DataType 到 ASCENDC_TPL_SEL_PARAM)。
+//
+// 【BF16 同步】下发整数即 GE DataType 枚举值, BiSheng 编译期把对应 kernel
+// 实例化为 apply_add_sign<float / half / bfloat16_t>。
+// ============================================================================
+static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGI(context->GetNodeName(), "Enter ApplyAddSignTilingFunc");
+
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    int64_t totalIdx;
+    ge::DataType dataType;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &dataType) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    ApplyAddSignTilingData* tiling = context->GetTilingData<ApplyAddSignTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ApplyAddSignTilingData), 0, sizeof(ApplyAddSignTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    tiling->dim0 = totalIdx;
+
+    if (totalIdx == 0) {
+        return SetEmptyTensorTiling(context, tiling, dataType);
     }
 
-    // 8. 设置 BlockDim
+    int64_t usedCoreNum;
+    OP_CHECK_IF(
+        ComputeBlockAndUbSplit(context, tiling, totalIdx, coreNum, ubSize, dataType, &usedCoreNum)
+            != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ComputeBlockAndUbSplit error"), return ge::GRAPH_FAILED);
+
+    ComputeSignTmpSize(tiling, dataType);
+
     context->SetBlockDim(usedCoreNum);
-
-    // 9. 选择 TilingKey：把 GE DataType 整数透传到 ASCENDC_TPL_SEL_PARAM，
-    //    BiSheng 编译期对应到 apply_add_sign<float / half / bfloat16_t>。
     ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
-
     return ge::GRAPH_SUCCESS;
 }
 
