@@ -245,8 +245,9 @@ __aicore__ inline void InplaceIndexFillDenseIndicesImpl<T_X, INDEX_TYPE, COM_T>:
 {
     valueGm_.SetGlobalBuffer((__gm__ T_X*)(value));
     indicesGm_.SetGlobalBuffer((__gm__ INDEX_TYPE*)(indices));
-    InitMask(workspace);
+    // 先读 value 标量，再做 InitMask（含 InitOutput 这个 Vector 写 GM 操作）。
     fillValue = valueGm_.GetValue(0);
+    InitMask(workspace);
 }
 
 // ============================================================================

@@ -169,35 +169,17 @@ using namespace AscendC;
 using InplaceIndexFill::SIMT_THREAD_NUM;
 
 // 多核并行将 mask 位图初始化为全 0，并执行核间同步
-//
-// 切分原则（参考 sparse_segment_mean/all_clear.h 的恒等式风格）：
-//   - InitOutput<int8_t> 底层 DataCopy 要求 32 字节对齐，故按 32 字节对齐块切分，
-//     每核 start 必为 32 倍数；mask 总字节数向上对齐到 alignedN = ceil(n/32)*32。
-//   - 各核负责的对齐块满足 blocksPerCore*(usedCoreForClear-1) + tailBlocks == totalBlocks，
-//     并集严格等于 [0, alignedN)，无缝、无重叠、无漏清。
-//   - 末尾多清的 [n, alignedN) 段 mask 后续不会被读取，无害；前提是 workspace 的
-//     mask 区需 >= alignedN 字节（见 host GetWorkspaceSize）。
-//   - blockIdx >= usedCoreForClear 的多余核不清零，但仍需参与 SyncAll 以保持核间一致。
 __aicore__ inline void InitMaskZero(
     GlobalTensor<int8_t>& maskGm, GM_ADDR workspace,
     int64_t n, uint32_t blockIdx, uint32_t blockNum)
 {
+    maskGm.SetGlobalBuffer((__gm__ int8_t*)(workspace), n * sizeof(int8_t));
+
     constexpr int64_t ALIGN_SIZE = 32;
-    int64_t alignedN = (n + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE;
-    maskGm.SetGlobalBuffer((__gm__ int8_t*)(workspace), alignedN);
-
-    int64_t totalBlocks = alignedN / ALIGN_SIZE;                            // 对齐块总数
-    int64_t blocksPerCore = (totalBlocks + blockNum - 1) / blockNum;       // 每核块数（向上取整）
-    int64_t usedCoreForClear = (totalBlocks + blocksPerCore - 1) / blocksPerCore;
-
-    if (static_cast<int64_t>(blockIdx) < usedCoreForClear) {
-        int64_t startBlock = static_cast<int64_t>(blockIdx) * blocksPerCore;
-        // 尾核精确兜底到末块，保证 sum == totalBlocks
-        int64_t curBlocks = (static_cast<int64_t>(blockIdx) + 1 == usedCoreForClear)
-            ? (totalBlocks - startBlock)
-            : blocksPerCore;
-        int64_t start = startBlock * ALIGN_SIZE;
-        int64_t len = curBlocks * ALIGN_SIZE;
+    int64_t perCore = ((n + blockNum - 1) / blockNum + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE;
+    int64_t start = blockIdx * perCore;
+    if (start < n) {
+        int64_t len = (start + perCore <= n) ? perCore : ((n - start + ALIGN_SIZE - 1) / ALIGN_SIZE * ALIGN_SIZE);
         GlobalTensor<int8_t> maskSlice;
         maskSlice.SetGlobalBuffer((__gm__ int8_t*)(workspace) + start, len);
         InitOutput<int8_t>(maskSlice, len, int8_t(0));
