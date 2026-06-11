@@ -87,6 +87,7 @@ public:
     uint64_t n_{0};
     uint64_t k_{0};
     uint64_t b_{0};
+    bool x3BatchBroadcast_{false};
 
     struct Arguments {
         ProblemShape problemShape;
@@ -101,6 +102,7 @@ public:
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
         GM_ADDR x3GmAddr{nullptr};
+        bool x3BatchBroadcast{false};
         Params() = default;
     };
 
@@ -124,6 +126,7 @@ public:
         if (params.x3GmAddr != nullptr) {
             x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(params.x3GmAddr));
         }
+        x3BatchBroadcast_ = params.x3BatchBroadcast;
     }
 
     __host_aicore__ static Status CheckShape(ProblemShape const& shape)
@@ -217,7 +220,18 @@ public:
                 dstStride,
                 0};
             AscendC::DataCopyPad(yLocal, cGlobal_[curOffset], copyParams, padParams);
-            AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
+            if (!x3BatchBroadcast_) {
+                AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
+            } else {
+                AscendC::DataCopyExtParams rowCopyParams{1, static_cast<uint32_t>(n_ * sizeof(CType)), 0, 0, 0};
+                int64_t colOffset = curOffset % n_;
+                int64_t rowOffset = curOffset / n_;
+                for (int64_t row = 0; row < curRows; ++row) {
+                    int64_t rowInBatch = (rowOffset + row) % m_;
+                    int64_t x3Offset = rowInBatch * n_ + colOffset;
+                    AscendC::DataCopyPad(x3Local[row * nAlign], x3Global_[x3Offset], rowCopyParams, padParams);
+                }
+            }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
             if constexpr (BlockMmadOp::DispatchPolicy::enableAdd) {
