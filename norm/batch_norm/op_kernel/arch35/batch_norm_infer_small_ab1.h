@@ -74,6 +74,8 @@ public:
         int64_t xShapeLen = tilingData_->tileBlockB0Len * tilingData_->totalALen * tilingData_->totalB1Len;
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
+        pipe_->InitBuffer(meanOutQueue_, 1, tilingData_->totalALen * sizeof(T_RUNNING_MEAN));
+        pipe_->InitBuffer(varOutQueue_, 1, tilingData_->totalALen * sizeof(T_RUNNING_MEAN));
 
         int64_t paramCacheElemLen = GetSmallAB1ParamCacheElemLen();
         int64_t alignedParamCacheLen = AlignUp(paramCacheElemLen, VL_FP32);
@@ -200,7 +202,7 @@ private:
 
         VFPrepareSmallAB1ParamCache(gammaLocal, betaLocal, meanLocal, varLocal, offsetLocal, gammaFp32Local,
             betaFp32Local, meanFp32Local, rstdFp32Local);
-        CopyOutMeanVar(mean, var, tilingData_->totalALen);
+        CopyOutMeanVar(tilingData_->totalALen);
 
         betaQueue_.FreeTensor<T_GAMMA>(beta);
         gammaQueue_.FreeTensor<T_GAMMA>(gamma);
@@ -208,19 +210,37 @@ private:
         varQueue_.FreeTensor<T_RUNNING_MEAN>(var);
     }
 
-    __aicore__ inline void CopyOutMeanVar(
-        const LocalTensor<T_RUNNING_MEAN>& mean, const LocalTensor<T_RUNNING_MEAN>& var, int64_t curTileALen)
+    __aicore__ inline void CopyOutMeanVar(int64_t curTileALen)
     {
+        if (GetBlockIdx() != 0) { return; }
+
         DataCopyExtParams extParams;
         extParams.blockLen = curTileALen * sizeof(T_RUNNING_MEAN);
         extParams.srcStride = 0;
         extParams.dstStride = 0;
         extParams.blockCount = 1;
-        if (GetBlockIdx() != 0) { return; }
-        DataCopyPad(batchMeanGm_[0], mean, extParams);
-        DataCopyPad(reserveSpace1Gm_[0], mean, extParams);
-        DataCopyPad(batchVarGm_[0], var, extParams);
-        DataCopyPad(reserveSpace2Gm_[0], var, extParams);
+
+        LocalTensor<T_RUNNING_MEAN> meanBuf = meanOutQueue_.AllocTensor<T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> varBuf = varOutQueue_.AllocTensor<T_RUNNING_MEAN>();
+
+        DataCopyPadExtParams<T_RUNNING_MEAN> padExtParams;
+        padExtParams.isPad = false;
+        DataCopyPad(meanBuf, meanGm_[0], extParams, padExtParams);
+        DataCopyPad(varBuf, varGm_[0], extParams, padExtParams);
+
+        meanOutQueue_.EnQue<QuePosition::GM, QuePosition::VECIN, T_RUNNING_MEAN>(meanBuf);
+        varOutQueue_.EnQue<QuePosition::GM, QuePosition::VECIN, T_RUNNING_MEAN>(varBuf);
+
+        LocalTensor<T_RUNNING_MEAN> meanOut = meanOutQueue_.DeQue<QuePosition::VECOUT, QuePosition::GM, T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> varOut = varOutQueue_.DeQue<QuePosition::VECOUT, QuePosition::GM, T_RUNNING_MEAN>();
+
+        DataCopyPad(batchMeanGm_[0], meanOut, extParams);
+        DataCopyPad(reserveSpace1Gm_[0], meanOut, extParams);
+        DataCopyPad(batchVarGm_[0], varOut, extParams);
+        DataCopyPad(reserveSpace2Gm_[0], varOut, extParams);
+
+        meanOutQueue_.FreeTensor(meanOut);
+        varOutQueue_.FreeTensor(varOut);
     }
 
     __aicore__ inline void Compute(int64_t curTileB0Len)
@@ -384,6 +404,8 @@ private:
     TQue<QuePosition::VECIN, BUFFER_DEPTH> meanQueue_;
     TQue<QuePosition::VECIN, BUFFER_DEPTH> varQueue_;
     TQue<QuePosition::VECOUT, BUFFER_DEPTH> yQueue_;
+    TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_DEPTH> meanOutQueue_;
+    TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_DEPTH> varOutQueue_;
     TBuf<TPosition::VECCALC> offsetBuf_;
     TBuf<TPosition::VECCALC> betaFp32Buf_;
     TBuf<TPosition::VECCALC> gammaFp32Buf_;
