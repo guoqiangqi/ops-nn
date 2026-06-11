@@ -136,7 +136,9 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.smallUsedCoreNum = std::min(smallTotalCnt, static_cast<uint64_t>(coreNum_));
     dxt.smallCalRound = dxt.smallUsedCoreNum == 0 ? 0 : smallTotalCnt / dxt.smallUsedCoreNum;
     dxt.smallTailCnt = dxt.smallUsedCoreNum == 0 ? 0 : smallTotalCnt - dxt.smallCalRound * dxt.smallUsedCoreNum;
-    dxt.smallA1ElemCount = static_cast<uint32_t>(dxt.smallHoWo * dxt.smallCoutAlign);
+    uint64_t smallHoExpand = (static_cast<uint64_t>(dxt.ho) - 1) * dxt.strideH + 1;
+    uint64_t smallWoExpand = (static_cast<uint64_t>(dxt.wo) - 1) * dxt.strideW + 1;
+    dxt.smallA1ElemCount = static_cast<uint32_t>(smallHoExpand * smallWoExpand * dxt.smallCoutAlign);
     dxt.smallB1OffBytes = dxt.smallA1ElemCount * dtypeByteL0a_;
     dxt.smallB1ElemCount = static_cast<uint32_t>(dxt.smallHkWk * dxt.smallCoutAlign * smallCinAlign);
     tilingData_.params.coreNum = dxt.smallUsedCoreNum;

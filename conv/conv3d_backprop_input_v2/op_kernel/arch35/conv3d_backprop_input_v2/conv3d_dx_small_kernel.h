@@ -75,6 +75,8 @@ private:
     uint64_t diHiWi_ = 0;
     uint64_t hoWo_ = 0;
     uint64_t doHoWo_ = 0;
+    uint64_t hoExpand_ = 0;
+    uint64_t woExpand_ = 0;
     uint64_t hkWk_ = 0;
     uint64_t mCnt_ = 0;
     uint64_t nCnt_ = 0;
@@ -98,6 +100,8 @@ private:
         diHiWi_ = tiling_->smallDiHiWi;
         hoWo_ = tiling_->smallHoWo;
         doHoWo_ = tiling_->smallDoHoWo;
+        hoExpand_ = (static_cast<uint64_t>(tiling_->ho) - 1) * tiling_->strideH + 1;
+        woExpand_ = (static_cast<uint64_t>(tiling_->wo) - 1) * tiling_->strideW + 1;
         hkWk_ = tiling_->smallHkWk;
         mCnt_ = tiling_->smallMCnt;
         nCnt_ = tiling_->smallNCnt;
@@ -276,14 +280,14 @@ private:
     {
         InitL1ZeroDedy(a1);
         Dn2NzParams params;
-        params.dnNum = 1;
-        params.nValue = static_cast<uint32_t>(hoWo_);
+        params.dnNum = tiling_->ho;
+        params.nValue = tiling_->wo;
         params.dValue = tiling_->cout;
-        params.srcDnMatrixStride = 0;
+        params.srcDnMatrixStride = tiling_->wo;
         params.srcDValue = static_cast<uint32_t>(doHoWo_);
-        params.dstNzC0Stride = static_cast<uint32_t>(hoWo_);
-        params.dstNzNStride = 1;
-        params.dstNzMatrixStride = 0;
+        params.dstNzC0Stride = static_cast<uint32_t>(hoExpand_ * woExpand_);
+        params.dstNzNStride = tiling_->strideW;
+        params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand_) << tiling_->c0BitsA;
         uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * doHoWo_;
         DataCopy(a1, dedyGm_[srcOffset], params);
     }
@@ -352,8 +356,8 @@ private:
         params.dilationFilterW = tiling_->dilationW;
         params.dilationFilterH = tiling_->dilationH;
         params.channelSize = coutAlign_;
-        params.l1H = tiling_->ho;
-        params.l1W = tiling_->wo;
+        params.l1H = static_cast<uint32_t>(hoExpand_);
+        params.l1W = static_cast<uint32_t>(woExpand_);
         params.padList[0] = static_cast<uint8_t>(tiling_->backpropPadLeft);
         params.padList[1] = static_cast<uint8_t>(tiling_->backpropPadRight);
         params.padList[2] = static_cast<uint8_t>(tiling_->backpropPadUp);
