@@ -618,7 +618,7 @@ static bool CheckStorageFormat(const gert::TilingContext *context, size_t filter
   const auto op_name = context->GetNodeName();
 
   std::unordered_set<ge::Format> valid_out_bp_format;
-  if ((IsArchAfter35(context) || IsSocVersionFuse(context)) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
+  if (IsArchAfter35(context) && op_type == optiling::OpTypeV2::kExtendConvTranspose) {
     valid_out_bp_format = {ge::FORMAT_NCDHW};
   } else {
     valid_out_bp_format = {ge::FORMAT_NCDHW, ge::FORMAT_NDHWC};
