@@ -30,7 +30,7 @@ struct ComputeTypeGet {
 
 template <typename xType>
 __aicore__ inline void DispatchSimd(
-    InplaceIndexFillSimdTilingData& tilingData,
+    const InplaceIndexFillSimdTilingData& tilingData,
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, AscendC::TPipe& pipe)
 {
     InplaceIndexFillSimd<xType, DTYPE_INDICES> op(tilingData, pipe);
@@ -40,7 +40,7 @@ __aicore__ inline void DispatchSimd(
 
 template <typename xType, typename COM_T>
 __aicore__ inline void DispatchSimt(
-    InplaceIndexFillSimtTilingData& tilingData,
+    const InplaceIndexFillSimtTilingData& tilingData,
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace)
 {
     InplaceIndexFillSimt::InplaceIndexFillSimtImpl<xType, DTYPE_INDICES, COM_T> op(&tilingData);
@@ -50,7 +50,7 @@ __aicore__ inline void DispatchSimt(
 
 template <typename xType, typename COM_T>
 __aicore__ inline void DispatchDenseIndices(
-    InplaceIndexFillSimtDenseIndicesTilingData& tilingData,
+    const InplaceIndexFillSimtDenseIndicesTilingData& tilingData,
     GM_ADDR x, GM_ADDR indices, GM_ADDR value, GM_ADDR workspace, AscendC::TPipe& pipe)
 {
     InplaceIndexFillDenseIndices::InplaceIndexFillDenseIndicesImpl<xType, DTYPE_INDICES, COM_T> op(&tilingData, &pipe);

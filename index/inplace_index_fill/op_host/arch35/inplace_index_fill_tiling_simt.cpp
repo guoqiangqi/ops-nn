@@ -50,8 +50,7 @@ int64_t InplaceIndexFillTilingSimt::CalcSimtUsedCoreNum()
         threadNum = threadNum / 2;
         simtUsedCoreNum = std::min(coreNum_, numel / threadNum);
     }
-
-    return simtUsedCoreNum;
+    return std::max<int64_t>(simtUsedCoreNum, 1);
 }
 
 // ============================================================================

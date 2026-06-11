@@ -53,9 +53,12 @@ void InplaceIndexFillTilingSimd::BlockTiling()
     }
     qUsedCoreNum_ = 1;
 
-    OP_CHECK_IF(inputData.xDtypeSize == 0,
-                OP_LOGE(context_->GetNodeName(), "xDtypeSize is 0, cannot divide."),
-                return);
+    const char* opName_ = "InplaceIndexFill";
+    if (inputData.xDtypeSize == 0) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "xDtypeSize", "0",
+            "xDtypeSize must be greater than 0, cannot divide");
+        return;
+    }
     while (usedCoreNum_ * qUsedCoreNum_ < coreNum / HALF_CORE_FACTOR && Ops::Base::CeilDiv(inputData.postDimProduct, qUsedCoreNum_) >= (BLOCK_SPLIT_Q_THRESHOLD / inputData.xDtypeSize)) {
         qUsedCoreNum_ += 1;
     }
@@ -64,8 +67,9 @@ void InplaceIndexFillTilingSimd::BlockTiling()
     usedCoreNum_ = usedCoreNum_ * qUsedCoreNum_; 
 }
 
-void InplaceIndexFillTilingSimd::UBTiling() 
+void InplaceIndexFillTilingSimd::UBTiling()
 {
+    const char* opName_ = "InplaceIndexFill";
     int64_t blockSize = Ops::Base::GetUbBlockSize(context_);
     int64_t qAlignSize = Ops::Base::CeilAlign(inputData.xDtypeSize * qBlockFactor_, blockSize);
     int64_t indicesAlignSize = Ops::Base::CeilAlign(inputData.indicesDtypeSize * inputData.indicesNum, blockSize);
@@ -84,12 +88,16 @@ void InplaceIndexFillTilingSimd::UBTiling()
             qBufferSize_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(qAlignSize, BUFFER_SPLIT_FACTOR) , blockSize);
             indicesBufferSize_ = Ops::Base::FloorAlign(static_cast<int64_t> (ubSize)  - qBufferSize_, blockSize);
         }
-        OP_CHECK_IF(inputData.indicesDtypeSize == 0,
-                    OP_LOGE(context_->GetNodeName(), "indicesDtypeSize is 0, cannot divide."),
-                    return);
-        OP_CHECK_IF(inputData.xDtypeSize == 0,
-                    OP_LOGE(context_->GetNodeName(), "xDtypeSize is 0, cannot divide."),
-                    return);
+        if (inputData.indicesDtypeSize == 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "indicesDtypeSize", "0",
+                "indicesDtypeSize must be greater than 0, cannot divide");
+            return;
+        }
+        if (inputData.xDtypeSize == 0) {
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "xDtypeSize", "0",
+                "xDtypeSize must be greater than 0, cannot divide");
+            return;
+        }
         indicesUbFactor_ = indicesBufferSize_ / inputData.indicesDtypeSize;
         qUbFactor_ = qBufferSize_ / inputData.xDtypeSize;
         qLoopSize_ = Ops::Base::CeilDiv(qBlockFactor_, qUbFactor_);
