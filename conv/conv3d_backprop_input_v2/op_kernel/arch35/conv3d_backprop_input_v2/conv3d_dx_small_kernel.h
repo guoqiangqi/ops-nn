@@ -231,6 +231,10 @@ private:
 
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+
+        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
+        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
+
         CopyOut(c0, batchIdx, mStart, nStart, curM, curMAlign, curN);
     }
 
