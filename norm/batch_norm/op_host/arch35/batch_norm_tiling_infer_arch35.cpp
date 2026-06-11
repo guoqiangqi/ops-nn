@@ -26,6 +26,7 @@ constexpr int64_t BIG_SHAPE_NUM = 2;    // x, y
 constexpr int64_t SMALL_AB1_FACTOR_LIMIT = 32;
 constexpr int64_t MIN_SMALL_AB1_B0_CORE_FACTOR = 2;
 constexpr int64_t SMALL_AB1_CACHE_BUFFER_NUM = 5;
+constexpr bool ENABLE_SMALL_AB1_INFER_TEMPLATE = false;
 }  // namespace
 
 namespace optiling
@@ -90,7 +91,8 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
     int64_t minSmallAB1B0Len = std::max<int64_t>(1, static_cast<int64_t>(aicoreParams_.blockDim)) *
                                MIN_SMALL_AB1_B0_CORE_FACTOR;
 
-    if (fusedALen_ > 0 && fusedB1Len_ > 0 && fusedALen_ * fusedB1Len_ <= SMALL_AB1_FACTOR_LIMIT &&
+    if (ENABLE_SMALL_AB1_INFER_TEMPLATE && fusedALen_ > 0 && fusedB1Len_ > 0 &&
+        fusedALen_ * fusedB1Len_ <= SMALL_AB1_FACTOR_LIMIT &&
         fusedB0Len_ > minSmallAB1B0Len) {
         isSmallAB1Mode_ = true;
         aInner = fusedALen_;

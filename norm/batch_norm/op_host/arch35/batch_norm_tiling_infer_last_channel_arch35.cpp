@@ -29,6 +29,7 @@ constexpr int64_t MIN_SMALL_A_B_LEN = 65536;
 constexpr int64_t SMALL_SHAPE_NUM = 6;  // scale, offset, mean, var, outMean, outVar
 constexpr int64_t BIG_SHAPE_NUM = 2;    // x, y
 constexpr int64_t SMALL_LAST_CHANNEL_CACHE_BUFFER_NUM = 4;
+constexpr bool ENABLE_LAST_CHANNEL_OPTIMIZED_TEMPLATE = false;
 }  // namespace
 
 namespace optiling
@@ -139,7 +140,8 @@ ge::graphStatus BatchNormInferLastChannelTiling::DoOpTiling()
         bytesPerElement_ = FLOAT32_BYTES;
     }
 
-    isSmallLastChannel_ = fusedALen_ > 0 && fusedALen_ <= MAX_SMALL_A && fusedB0Len_ > MIN_SMALL_A_B_LEN;
+    isSmallLastChannel_ = ENABLE_LAST_CHANNEL_OPTIMIZED_TEMPLATE && fusedALen_ > 0 && fusedALen_ <= MAX_SMALL_A &&
+                           fusedB0Len_ > MIN_SMALL_A_B_LEN;
     if (isSmallLastChannel_) {
         int64_t paramBytes = DOUBLE_BUFFER * SMALL_SHAPE_NUM * FLOAT32_BYTES * fusedALen_;
         int64_t paramCacheElemLen = (vlFp32_ / fusedALen_) * fusedALen_;
@@ -151,7 +153,8 @@ ge::graphStatus BatchNormInferLastChannelTiling::DoOpTiling()
 
     int64_t baseAOuter = GetBaseTilingAOuter();
     int64_t maxContinuousAOuter = xDtype_ == ge::DT_FLOAT ? MAX_CONTINUOUS_A_OUTER : MAX_CONTINUOUS_A_OUTER_FP16;
-    isContinuousLastChannel_ = fusedALen_ > MIN_CONTINUOUS_A_LEN && fusedB0Len_ > MIN_SMALL_A_B_LEN &&
+    isContinuousLastChannel_ = ENABLE_LAST_CHANNEL_OPTIMIZED_TEMPLATE && fusedALen_ > MIN_CONTINUOUS_A_LEN &&
+                               fusedB0Len_ > MIN_SMALL_A_B_LEN &&
                                baseAOuter > 1 && baseAOuter <= maxContinuousAOuter;
     if (isContinuousLastChannel_) {
         int64_t paramAlignLen = AlignUp(fusedALen_, vlFp32_);
