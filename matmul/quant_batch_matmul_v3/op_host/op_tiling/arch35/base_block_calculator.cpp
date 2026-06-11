@@ -84,7 +84,7 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
         OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
         return false;
     }
-    OptimizeBaseBlockForLoadBalance(mode);
+    OptimizeBaseBlockForLoadBalance();
     return ValidateBaseBlock();
 }
 
@@ -206,9 +206,9 @@ bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode
     }
 }
 
-void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance(BaseBlockMode mode)
+void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
 {
-    if (mode != BaseBlockMode::MX || compileInfo_.npuArch != NpuArch::DAV_3510) {
+    if (!inputParams_.isMxPerGroup || compileInfo_.npuArch != NpuArch::DAV_3510) {
         return;
     }
     bool optimizeBaseM = !inputParams_.transA;

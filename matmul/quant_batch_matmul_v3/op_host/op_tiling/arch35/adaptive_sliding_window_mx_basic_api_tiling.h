@@ -31,16 +31,8 @@ public:
 private:
     void Reset();
     void CalculateNBufferNum4MX();
-    void SetMXStepK(uint32_t stepK);
-    void AdjustScaleKL1(uint32_t stepK);
-    bool CanUseFourBuffer(uint32_t stepK) const;
-    bool CanUseFourBuffer(uint64_t baseM, uint64_t baseN, uint64_t baseK, uint32_t stepK, uint32_t scaleKL1,
-                          bool isAFullLoad) const;
-    bool CanUseFourBufferByMode(uint64_t baseM, uint64_t baseN, uint64_t baseK, bool isAFullLoad) const;
-    uint32_t GetAdjustedScaleKL1(uint32_t stepK, uint32_t scaleKL1, uint64_t baseK) const;
-    uint64_t CalcFourBufferL1Size(uint64_t baseM, uint64_t baseN, uint64_t baseK, uint32_t stepK, uint32_t scaleKL1,
-                                  bool isAFullLoad) const;
-    bool ShouldDisableAFullLoadForFourBuffer(uint64_t aFullLoadBaseM) const;
+    uint64_t GetAdjustedScaleKL1(uint64_t scaleKL1, uint64_t minScaleKL1) const;
+    uint64_t CalcUsedL1Size4MX(uint64_t kL1, uint64_t scaleKL1) const;
     void UpdateAFullLoadStatus();
 
 protected:
