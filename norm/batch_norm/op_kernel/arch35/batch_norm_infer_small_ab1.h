@@ -35,6 +35,8 @@ class BatchNormInferSmallAB1 {
 
     static constexpr uint16_t VECTOR_LENGTH = BatchNormOps::VECTOR_LENGTH;
     static constexpr uint32_t VL_FP32 = VECTOR_LENGTH / sizeof(float);
+    static constexpr int64_t BLOCK_SIZE = BatchNormOps::BLOCK_SIZE;
+    static constexpr int32_t MEAN_VAR_OUTPUT_COUNT = 2;  // mean, var
 
     constexpr static AscendC::MicroAPI::CastTrait castTraitB162B32 = {
         AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, MaskMergeMode::ZEROING,
@@ -74,8 +76,8 @@ public:
         int64_t xShapeLen = tilingData_->tileBlockB0Len * tilingData_->totalALen * tilingData_->totalB1Len;
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
-        pipe_->InitBuffer(meanOutQueue_, 1, tilingData_->totalALen * sizeof(T_RUNNING_MEAN));
-        pipe_->InitBuffer(varOutQueue_, 1, tilingData_->totalALen * sizeof(T_RUNNING_MEAN));
+        int64_t varOffset = AlignUp(tilingData_->totalALen, BLOCK_SIZE / sizeof(T_RUNNING_MEAN));
+        pipe_->InitBuffer(meanVarOutQueue_, 1, MEAN_VAR_OUTPUT_COUNT * varOffset * sizeof(T_RUNNING_MEAN));
 
         int64_t paramCacheElemLen = GetSmallAB1ParamCacheElemLen();
         int64_t alignedParamCacheLen = AlignUp(paramCacheElemLen, VL_FP32);
@@ -220,27 +222,25 @@ private:
         extParams.dstStride = 0;
         extParams.blockCount = 1;
 
-        LocalTensor<T_RUNNING_MEAN> meanBuf = meanOutQueue_.AllocTensor<T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> varBuf = varOutQueue_.AllocTensor<T_RUNNING_MEAN>();
+        int64_t varOffset = AlignUp(curTileALen, BLOCK_SIZE / sizeof(T_RUNNING_MEAN));
+        LocalTensor<T_RUNNING_MEAN> meanVarBuf = meanVarOutQueue_.AllocTensor<T_RUNNING_MEAN>();
 
         DataCopyPadExtParams<T_RUNNING_MEAN> padExtParams;
         padExtParams.isPad = false;
-        DataCopyPad(meanBuf, meanGm_[0], extParams, padExtParams);
-        DataCopyPad(varBuf, varGm_[0], extParams, padExtParams);
+        DataCopyPad(meanVarBuf, meanGm_[0], extParams, padExtParams);
+        DataCopyPad(meanVarBuf[varOffset], varGm_[0], extParams, padExtParams);
 
-        meanOutQueue_.EnQue<QuePosition::GM, QuePosition::VECIN, T_RUNNING_MEAN>(meanBuf);
-        varOutQueue_.EnQue<QuePosition::GM, QuePosition::VECIN, T_RUNNING_MEAN>(varBuf);
+        meanVarOutQueue_.EnQue<QuePosition::GM, QuePosition::VECIN, T_RUNNING_MEAN>(meanVarBuf);
 
-        LocalTensor<T_RUNNING_MEAN> meanOut = meanOutQueue_.DeQue<QuePosition::VECOUT, QuePosition::GM, T_RUNNING_MEAN>();
-        LocalTensor<T_RUNNING_MEAN> varOut = varOutQueue_.DeQue<QuePosition::VECOUT, QuePosition::GM, T_RUNNING_MEAN>();
+        LocalTensor<T_RUNNING_MEAN> meanVarOut =
+            meanVarOutQueue_.DeQue<QuePosition::VECOUT, QuePosition::GM, T_RUNNING_MEAN>();
 
-        DataCopyPad(batchMeanGm_[0], meanOut, extParams);
-        DataCopyPad(reserveSpace1Gm_[0], meanOut, extParams);
-        DataCopyPad(batchVarGm_[0], varOut, extParams);
-        DataCopyPad(reserveSpace2Gm_[0], varOut, extParams);
+        DataCopyPad(batchMeanGm_[0], meanVarOut, extParams);
+        DataCopyPad(reserveSpace1Gm_[0], meanVarOut, extParams);
+        DataCopyPad(batchVarGm_[0], meanVarOut[varOffset], extParams);
+        DataCopyPad(reserveSpace2Gm_[0], meanVarOut[varOffset], extParams);
 
-        meanOutQueue_.FreeTensor(meanOut);
-        varOutQueue_.FreeTensor(varOut);
+        meanVarOutQueue_.FreeTensor(meanVarOut);
     }
 
     __aicore__ inline void Compute(int64_t curTileB0Len)
@@ -404,8 +404,7 @@ private:
     TQue<QuePosition::VECIN, BUFFER_DEPTH> meanQueue_;
     TQue<QuePosition::VECIN, BUFFER_DEPTH> varQueue_;
     TQue<QuePosition::VECOUT, BUFFER_DEPTH> yQueue_;
-    TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_DEPTH> meanOutQueue_;
-    TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_DEPTH> varOutQueue_;
+    TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_DEPTH> meanVarOutQueue_;
     TBuf<TPosition::VECCALC> offsetBuf_;
     TBuf<TPosition::VECCALC> betaFp32Buf_;
     TBuf<TPosition::VECCALC> gammaFp32Buf_;
