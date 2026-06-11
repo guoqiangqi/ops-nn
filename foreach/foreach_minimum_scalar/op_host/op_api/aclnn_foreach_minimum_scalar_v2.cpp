@@ -51,7 +51,7 @@ static const std::initializer_list<DataType> FOREACH_SCALAR_FLOAT_SUPPORT_LIST =
 
 static const std::initializer_list<DataType> EMPTY_LIST  = {};
 
-static inline bool CheckNotNull(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
+static inline bool CheckNull(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
     OP_CHECK_NULL(self, return false);
     OP_CHECK_NULL(scalar, return false);
     OP_CHECK_NULL(out, return false);
@@ -127,7 +127,7 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
 
 static inline aclnnStatus CheckParams(const aclTensorList* self, const aclScalar* scalar, const aclTensorList* out) {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckNull(self, scalar, out), ACLNN_ERR_PARAM_NULLPTR);
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
@@ -195,8 +195,8 @@ static aclnnStatus ExecForeachMinimumScalarV2GetWorkspaceSize(const aclTensorLis
 
     // self如果非连续，需要转连续
     std::vector<const aclTensor *> tensorsVec;
-    for (size_t i = 0; i < x->Size(); ++i) {
-        auto secondContiguous = l0op::Contiguous((*x)[i], uniqueExecutor.get());
+    for (size_t j = 0; j < x->Size(); ++j) {
+        auto secondContiguous = l0op::Contiguous((*x)[j], uniqueExecutor.get());
         CHECK_RET(secondContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
         tensorsVec.push_back(secondContiguous);
     }
