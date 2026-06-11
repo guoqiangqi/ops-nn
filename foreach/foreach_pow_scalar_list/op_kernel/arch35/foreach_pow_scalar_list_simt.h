@@ -19,6 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "simt_api/math_functions.h"
+#include "simt_api/asc_simt.h"
 #include "foreach_pow_scalar_list_tiling_data.h"
 #include "foreach_pow_scalar_list_tiling_key.h"
 
@@ -109,10 +110,10 @@ inline void OpForeachPowScalarListSimt32(
         S scalarVal = scalarsGm[t];
 
         uint32_t tid = static_cast<uint32_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-            AscendC::Simt::GetThreadIdx());
+            blockIdx.x * blockDim.x +
+            threadIdx.x);
         uint32_t stride = static_cast<uint32_t>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+            blockDim.x * gridDim.x);
 
         for (uint32_t idx = tid; idx < static_cast<uint32_t>(count); idx += stride) {
             PowComputeBody<T, S>(xData, yData, scalarVal, static_cast<uint64_t>(idx));
@@ -142,10 +143,10 @@ inline void OpForeachPowScalarListSimt64(
         S scalarVal = scalarsGm[t];
 
         uint64_t tid = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-            AscendC::Simt::GetThreadIdx());
+            blockIdx.x * blockDim.x +
+            threadIdx.x);
         uint64_t stride = static_cast<uint64_t>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+            blockDim.x * gridDim.x);
 
         for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
             PowComputeBody<T, S>(xData, yData, scalarVal, idx);
@@ -167,16 +168,16 @@ __aicore__ inline void Process(
 
     constexpr int64_t kUint32Max = 0xFFFFFFFFLL;
     if (tilingGm->totalElements <= kUint32Max) {
-        AscendC::Simt::VF_CALL<OpForeachPowScalarListSimt32<T, S>>(
-            AscendC::Simt::Dim3(THREAD_NUM),
+        asc_vf_call<OpForeachPowScalarListSimt32<T, S>>(
+            dim3(THREAD_NUM),
             tensorCount,
             elemCounts,
             x,
             scalars,
             y);
     } else {
-        AscendC::Simt::VF_CALL<OpForeachPowScalarListSimt64<T, S>>(
-            AscendC::Simt::Dim3(THREAD_NUM_64),
+        asc_vf_call<OpForeachPowScalarListSimt64<T, S>>(
+            dim3(THREAD_NUM_64),
             tensorCount,
             elemCounts,
             x,
