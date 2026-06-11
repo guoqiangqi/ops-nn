@@ -35,13 +35,13 @@ const gert::Shape g_vec_1_shape = {1};
 static const std::unordered_map<ge::DataType, uint64_t> LN_DTYPE_SIZE_MAP{
     {ge::DataType::DT_FLOAT, 4}, {ge::DataType::DT_FLOAT16, 2}, {ge::DataType::DT_BF16, 2}};
 
-bool LayerNormV3TilingBase::isIndexValid(const gert::Shape& xShape, int64_t beginAxis) const
+bool LayerNormV3TilingBase::isIndexValid(const gert::Shape& xShape, int64_t beginAxis)
 {
     int64_t dimNum = static_cast<int64_t>(xShape.GetDimNum());
     return (beginAxis >= 0 && beginAxis < dimNum) || (beginAxis < 0 && -beginAxis <= dimNum);
 }
 
-int64_t LayerNormV3TilingBase::GetDTypeKey(ge::DataType tensorDtype, ge::DataType paramDtype) const
+int64_t LayerNormV3TilingBase::GetDTypeKey(ge::DataType tensorDtype, ge::DataType paramDtype)
 {
     constexpr static int64_t LN_TENSOR_KEY_WEIGHT = 10;
 
@@ -64,7 +64,7 @@ int64_t LayerNormV3TilingBase::GetDTypeKey(ge::DataType tensorDtype, ge::DataTyp
     return tensorKey * LN_TENSOR_KEY_WEIGHT + paramKey;
 }
 
-bool LayerNormV3TilingBase::isFloatDtype(ge::DataType dtype) const
+bool LayerNormV3TilingBase::isFloatDtype(ge::DataType dtype)
 {
     static const std::unordered_set<ge::DataType> floatDtypes = {
         ge::DataType::DT_FLOAT16, ge::DataType::DT_FLOAT, ge::DataType::DT_BF16};
@@ -91,6 +91,7 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
     }
 
     if (!isIndexValid(xShape, beginNormAxis)) {
+        
         std::string reasonMsg = 
             "The value of attribute begin_norm_axis depends on the number of shape axes of input x";
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
@@ -98,6 +99,7 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
         return ge::GRAPH_FAILED;
     }
         
+
     if (!isIndexValid(xShape, beginParamsAxis)) {
         std::string reasonMsg = 
             "The value of attribute begin_params_axis depends on the number of shape axes of input x";
@@ -107,32 +109,27 @@ ge::graphStatus LayerNormV3TilingBase::InputShapeAndAxisCheck(
     }
 
     beginNormAxis = beginNormAxis < 0 ? beginNormAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginNormAxis;
+
     beginParamsAxis =
         beginParamsAxis < 0 ? beginParamsAxis + static_cast<int64_t>(xShape.GetDimNum()) : beginParamsAxis;
-    if (beginNormAxis != beginParamsAxis) {
-        std::string valueMsg = std::to_string(beginNormAxis) + " and " + std::to_string(beginParamsAxis);
-        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context_->GetNodeName(), "begin_norm_axis and begin_params_axis",
-            valueMsg.c_str(), "The values of attr begin_norm_axis and begin_params_axis must be the same");
-        return ge::GRAPH_FAILED;
-    }
 
     for (size_t index = 0; index < gammaShape.GetDimNum(); index++) {
-        int64_t reduceAxis = index + beginNormAxis;
-        if (!isIndexValid(xShape, reduceAxis)) {
+        int64_t Axis = index + beginParamsAxis;
+        if (!isIndexValid(xShape, Axis)) {
             std::string reasonMsg = 
-                "The value of attribute begin_norm_axis depends on the number of shape axes of input x";
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_norm_axis",
-                std::to_string(beginNormAxis).c_str(), reasonMsg.c_str());
+                "The value of attribute begin_params_axis depends on the number of shape axes of input x";
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "begin_params_axis",
+                std::to_string(beginParamsAxis).c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
         }
-        int64_t inputDim = xShape.GetDim(reduceAxis);
-        int64_t normDim = gammaShape.GetDim(index);
-        if (normDim != inputDim) {
+        int64_t inputDim = xShape.GetDim(Axis);
+        int64_t gammaDim = gammaShape.GetDim(index);
+        if (gammaDim != inputDim) {
             std::string shapeMsg = ToString(gammaShape) + " and " + ToString(xShape);
             std::string reasonMsg =
                 "The shape of input gamma must be the same as the shape consisting of " +
-                std::to_string(gammaShape.GetDimNum()) + " axes starting from the begin_norm_axis of input x, "
-                "where begin_norm_axis refers to the attribute begin_norm_axis";
+                std::to_string(gammaShape.GetDimNum()) + " axes starting from the begin_params_axis of input x, "
+                "where begin_params_axis refers to the attribute begin_params_axis";
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "gamma and x",
                 shapeMsg.c_str(), reasonMsg.c_str());
             return ge::GRAPH_FAILED;
@@ -272,16 +269,31 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
         OutputShapeCheck(xShape, beginNormAxis) == ge::GRAPH_FAILED,
         OP_LOGE(context_->GetNodeName(), "output shape check failed."), return ge::GRAPH_FAILED);
 
+    int64_t leftBound = std::min(beginNormAxis, beginParamsAxis);
+    int64_t rightBound = std::max(beginNormAxis, beginParamsAxis);
+
     // fuse axis
     uint64_t colSize = 1;
     uint64_t rowSize = 1;
+    uint64_t normToParamsSize = 1;
+    uint64_t paramsToNormSize = 1;
     for (size_t i = 0; i < xShape.GetDimNum(); i++) {
         if (static_cast<int64_t>(i) < beginNormAxis) {
             colSize *= xShape.GetDim(i);
         } else {
             rowSize *= xShape.GetDim(i);
         }
+
+        if (leftBound <= static_cast<int64_t>(i) && static_cast<int64_t>(i) < rightBound) {
+            if (beginNormAxis < beginParamsAxis) {
+                normToParamsSize *= xShape.GetDim(i);
+            } else {
+                paramsToNormSize *= xShape.GetDim(i);
+            }
+        }
     }
+    commonParams.normToParamsSize = normToParamsSize;
+    commonParams.paramsToNormSize = paramsToNormSize;
 
     OP_CHECK_IF(
         colSize <= 0,
@@ -325,16 +337,20 @@ ge::graphStatus LayerNormV3TilingBase::GetCommonPlatformInfo(const LayerNormV3Co
 ge::graphStatus LayerNormV3TilingBase::GetPlatformInfo()
 {
     if (commonParams.isV1) {
-        auto v1CompileInfo = context_->GetCompileInfo<LayerNormOpInfo>();
+        auto v1CompileInfo = reinterpret_cast<const LayerNormOpInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(
             v1CompileInfo == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
             return ge::GRAPH_FAILED);
-        return GetCommonPlatformInfo(&v1CompileInfo->regbaseCompileInfo);
+        const LayerNormV3CompileInfo* compileInfo =
+            reinterpret_cast<const LayerNormV3CompileInfo*>(&v1CompileInfo->regbaseCompileInfo);
+        return GetCommonPlatformInfo(compileInfo);
     }
-    auto v3CompileInfo = context_->GetCompileInfo<LayerNormV3OpInfo>();
+    auto v3CompileInfo = reinterpret_cast<const LayerNormV3OpInfo*>(context_->GetCompileInfo());
     OP_CHECK_IF(
         v3CompileInfo == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"), return ge::GRAPH_FAILED);
-    return GetCommonPlatformInfo(&v3CompileInfo->regbaseCompileInfo);
+    const LayerNormV3CompileInfo* compileInfo =
+        reinterpret_cast<const LayerNormV3CompileInfo*>(&v3CompileInfo->regbaseCompileInfo);
+    return GetCommonPlatformInfo(compileInfo);
 }
 
 bool LayerNormV3TilingBase::IsCapable()

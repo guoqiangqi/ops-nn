@@ -118,7 +118,6 @@
     </tr>
   </tbody></table>
 
-  - <term>Ascend 950PR/Ascend 950DT</term>：参数begin_params_axis和begin_norm_axis的值保持一致。
 
 ## 约束说明
 
