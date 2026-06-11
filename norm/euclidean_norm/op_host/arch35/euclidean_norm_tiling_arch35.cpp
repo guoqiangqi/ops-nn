@@ -724,6 +724,7 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Eucl
 {
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    size_t usrSize = 0;
     if (ctx.isGroup) {
         int64_t aTotal = 1;
         for (int32_t i = 0; i < ctx.axisNum; ++i) {
@@ -731,11 +732,13 @@ static ge::graphStatus SetWorkspaceSize(gert::TilingContext* context, const Eucl
                 aTotal *= ctx.axisShape[static_cast<size_t>(i)];
             }
         }
-        ws[0] = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float) + 16 * 1024 * 1024;
-    } else {
-        ws[0] = 0;
+        usrSize = static_cast<size_t>(ctx.rGroupCnt) * static_cast<size_t>(aTotal) * sizeof(float);
     }
-    OP_LOGI(context, "set ws size:%lu", ws[0]);
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    size_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    ws[0] = usrSize + sysWorkspaceSize;
+    OP_LOGI(context, "set ws size:%lu, usrSize:%lu", ws[0], usrSize);
     return ge::GRAPH_SUCCESS;
 }
 
