@@ -47,13 +47,8 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
-
-// #if defined(__has_include)
-// #if __has_include("ge/fusion/graph_fuse_inspector_utils.h")
-// #include "ge/fusion/graph_fuse_inspector_utils.h"
-// #define OPS_QBMMV3_ENABLE_FUSE_INSPECTOR 1
-// #endif
-// #endif
+#include "version/ge-compiler_version.h"
+#include "acl/acl_rt.h"
 
 using namespace ge;
 using namespace ge::fusion;
@@ -77,6 +72,15 @@ constexpr int MX_SCALE_LEN = 3;
 constexpr int INNER_SHAPE_LIMIT = 65535;
 constexpr size_t LAST_FIRST_DIM_INDEX = 1;
 constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+
+bool IsTargetVersion(){
+    int32_t version = 0;
+    aclsysGetVersionNum("ge-compiler", &version);
+    if(version >= 90100000){
+        return true;
+    }
+    return false;
+}
 
 bool IsType(const GNodePtr& node, const char* type)
 {
@@ -474,11 +478,9 @@ bool SetTransposeAttr(GNode& node, const char* attrName)
 void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeQuantBmmv3,
     CustomPassContext& passContext)
 {
-// #if defined(OPS_QBMMV3_ENABLE_FUSE_INSPECTOR)
-//     if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
-//         OP_LOGW(PASS_NAME, "Failed to report fusion result.");
-//     }
-// #endif
+    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeQuantBmmv3}, passContext) != SUCCESS) {
+        OP_LOGW(PASS_NAME, "Failed to report fusion result.");
+    }
 }
 
 void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove,
@@ -670,15 +672,22 @@ Status RunQuantBatchMatmulV3TransposeFusion(const GraphPtr& graph, bool limitPas
 
 Status QuantBatchMatmulV3TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
+    if(!IsTargetVersion()){
+        return GRAPH_NOT_CHANGED;
+    }
     return RunQuantBatchMatmulV3TransposeFusion(graph, false, passContext);
 }
 
 Status QuantBatchMatmulV3TransposeLimitFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
+    if(!IsTargetVersion()){
+        return GRAPH_NOT_CHANGED;
+    }
     return RunQuantBatchMatmulV3TransposeFusion(graph, true, passContext);
 }
-
-REG_FUSION_PASS(QuantBatchMatmulV3TransposeFusionPass).Stage(CustomPassStage::kCompatibleInherited);
-REG_FUSION_PASS(QuantBatchMatmulV3TransposeLimitFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#if GE_COMPILER_VERSION_NUM >= 90100000
+REG_FUSION_PASS(QuantBatchMatmulV3TransposeFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(QuantBatchMatmulV3TransposeLimitFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+#endif
 
 } // namespace ops
