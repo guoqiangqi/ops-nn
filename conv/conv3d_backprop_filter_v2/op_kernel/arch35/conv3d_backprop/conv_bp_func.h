@@ -77,6 +77,13 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
     uint64_t batchDoutEndIdx = self->ctx.batchDoutStartIdx_ + self->ctx.singleShapeBatch_;
     bool isFirstMmad = true;
 
+    //todo: baseUseM_=1会走到特殊的处理分支，使用Gemv实现mmad,当前按照m0进行对其，走通用分支使用GEMM，后续需要评估特殊分支是否有性能收益决定特殊分支是否有必要存在；
+    uint32_t baseUseMBak = self->ctx.baseUseM_;
+    if (self->ctx.baseUseM_ == 1) {
+        self->ctx.baseUseM_ = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
+        self->ctx.mmad_.m = self->ctx.baseUseM_;
+        CalcParamsL12L0a<Intf>(self);
+    }
     for (uint64_t batchDoutIdx = self->ctx.batchDoutStartIdx_; batchDoutIdx < batchDoutEndIdx; batchDoutIdx++) {
         bool skipCurrentDinCompute = false; // dinIdx小于padFront或大于din+padFront则跳过本轮计算
         UpdateSrcAddrBaseOnBatchDoutIdx<Intf>(self, batchDoutIdx, out2L1Params, skipCurrentDinCompute);
@@ -217,7 +224,7 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
     if (isFirstMmad == true) {
         ClearBaseMNL0C<Intf>(self, l0c);
     }
-
+    self->ctx.baseUseM_ = baseUseMBak;
     if (self->ctx.l0cPingPongFlag_) {
         self->ctx.l0cPing_.EnQue(l0c);
     } else {
