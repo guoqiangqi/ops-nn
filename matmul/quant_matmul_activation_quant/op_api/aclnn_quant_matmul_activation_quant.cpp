@@ -50,6 +50,27 @@ static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQ
 
     return ACLNN_SUCCESS;
 }
+static aclnnStatus PreProcessOriginalShape(
+    const aclTensor* x1, const aclTensor* x1Scale, const aclTensor* x2Scale)
+{
+    // original shape must be set before contiguous
+    if (x1 != nullptr) {
+        x1->SetOriginalShape(x1->GetViewShape());
+        OP_LOGD("x1 original shape set to view shape.");
+    }
+    
+    if (x1Scale != nullptr) {
+        x1Scale->SetOriginalShape(x1Scale->GetViewShape());
+        OP_LOGD("x1Scale original shape set to view shape.");
+    }
+    
+    if (x2Scale != nullptr) {
+        x2Scale->SetOriginalShape(x2Scale->GetViewShape());
+        OP_LOGD("x2Scale original shape set to view shape.");
+    }
+
+    return ACLNN_SUCCESS;
+}
 
 static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantParams& params, aclOpExecutor* executor)
@@ -98,6 +119,9 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
             dstTypeMax),
         DFX_OUT(y, yScale));
 
+    // Step 1: 设置original_shape（必须在Contiguous之前）
+    auto ret = PreProcessOriginalShape(x1, x1Scale, x2Scale);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
