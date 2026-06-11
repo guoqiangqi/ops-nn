@@ -272,7 +272,7 @@ ge::graphStatus IsValidFormat(const gert::TilingContext& context, const MatMulV3
             Ops::NN::FormatString("The formats of %s cannot be %s", "x1, out", "FRACTAL_NZ").c_str());
         return ge::GRAPH_FAILED;
     }
-    if (args.bFormat == ge::FORMAT_FRACTAL_NZ && !isMxfp8) {
+    if (args.bFormat == ge::FORMAT_FRACTAL_NZ && !isMXFP8) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             args.opName, "x2", "FRACTAL_NZ",
             Ops::NN::FormatString("In %s case, the format of %s cannot be %s",
@@ -302,11 +302,6 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
     const int64_t b, const int64_t m, const int64_t n, const int64_t k, const int64_t* bPerm) const
 {
     // scale
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(SCALE_X2_IDX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(SCALE_X2_IDX));
-    isHIFP8_ = IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX));
-    isMXFP8_ = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
-                              context_->GetOptionalInputDesc(SCALE_X2_IDX));
     auto scaleX1ShapePtr = context_->GetOptionalInputShape(SCALE_X1_IDX);
     auto scaleX2ShapePtr = context_->GetOptionalInputShape(SCALE_X2_IDX);
     // scaleX1 can be nullptr in  hifp8 mode
@@ -433,7 +428,12 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckArgs()
     }
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
-    //scale
+    // check scale
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputDesc(SCALE_X2_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetOptionalInputShape(SCALE_X2_IDX));
+    isHIFP8_ = IsHIFP8(context_->GetInputDesc(X1_IDX), context_->GetInputDesc(X2_IDX));
+    isMXFP8_ = IsMicroScaling(context_->GetOptionalInputDesc(SCALE_X1_IDX),
+                              context_->GetOptionalInputDesc(SCALE_X2_IDX));
     OP_TILING_CHECK((CheckScale(
         aShape[aPerm[BATCH_IDX]], aShape[aPerm[M_IDX]], bShape[bPerm[N_IDX]], aShape[aPerm[KA_IDX]], bPerm) !=
         ge::GRAPH_SUCCESS), CUBE_INNER_ERR_REPORT(args_.opName, "invalid scale"), return ge::GRAPH_FAILED);
