@@ -83,7 +83,7 @@ public:
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Input("bias")
+        this->Input("beta")
             .ParamType(OPTIONAL)
             .DataType(DTYPE_X)
             .Format(FORMAT)
@@ -102,13 +102,13 @@ public:
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
         this->Output("x")
-            .ParamType(OPTIONAL)
+            .ParamType(REQUIRED)
             .DataType(DTYPE_X)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
             .AutoContiguous();
-        this->Output("resOut")
-            .ParamType(OPTIONAL)
+        this->Output("res_out")
+            .ParamType(REQUIRED)
             .DataType(DTYPE_X)
             .Format(FORMAT)
             .UnknownShapeFormat(FORMAT)
@@ -165,7 +165,7 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config310P.Input("bias")
+        config310P.Input("beta")
             .ParamType(OPTIONAL)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
@@ -184,13 +184,13 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
         config310P.Output("x")
-            .ParamType(OPTIONAL)
+            .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        config310P.Output("resOut")
-            .ParamType(OPTIONAL)
+        config310P.Output("res_out")
+            .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
@@ -206,11 +206,11 @@ public:
         config950.Input("scales2").ParamType(OPTIONAL).DataType(DTYPE_SCALE).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Input("zero_points1").ParamType(OPTIONAL).DataType(DTYPE_OFFSET).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Input("zero_points2").ParamType(OPTIONAL).DataType(DTYPE_OFFSET).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
-        config950.Input("bias").ParamType(OPTIONAL).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
+        config950.Input("beta").ParamType(OPTIONAL).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Output("y1").ParamType(REQUIRED).DataType(DTYPE_QUANT).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Output("y2").ParamType(REQUIRED).DataType(DTYPE_QUANT).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
-        config950.Output("x").ParamType(OPTIONAL).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
-        config950.Output("resOut").ParamType(OPTIONAL).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
+        config950.Output("x").ParamType(REQUIRED).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
+        config950.Output("res_out").ParamType(REQUIRED).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "add_rms_norm_quant_v2_apt");
         this->AICore().AddConfig("ascend950", config950);

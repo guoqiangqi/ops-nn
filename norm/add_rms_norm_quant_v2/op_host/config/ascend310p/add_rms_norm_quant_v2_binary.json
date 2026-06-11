@@ -75,7 +75,7 @@
             ]
           },
           {
-            "name": "bias",
+            "name": "beta",
             "index": 7,
             "dtype": "float16",
             "format": "ND",
@@ -111,17 +111,17 @@
             "index": 2,
             "dtype": "float16",
             "format": "ND",
-            "paramType": "optional",
+            "paramType": "required",
             "shape": [
               -2
             ]
           },
           {
-            "name": "resOut",
+            "name": "res_out",
             "index": 3,
             "dtype": "float16",
             "format": "ND",
-            "paramType": "optional",
+            "paramType": "required",
             "shape": [
               -2
             ]

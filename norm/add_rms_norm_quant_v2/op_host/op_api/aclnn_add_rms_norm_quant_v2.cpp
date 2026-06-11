@@ -57,7 +57,7 @@ struct AddRmsNormQuantV2InputTensor {
 struct AddRmsNormQuantV2OutputTensor {
     aclTensor* y1Out;
     aclTensor* y2Out;
-    aclTensor* resOut;
+    aclTensor* res_out;
     aclTensor* xOut;
 };
 
@@ -65,6 +65,7 @@ struct ParamStruct {
     int64_t axis;
     double epsilon;
     bool divMode;
+    bool outputRes;
 };
 
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT = {
@@ -92,12 +93,12 @@ static bool CheckInputNotNull(
     return true;
 }
 
-static bool CheckOutputNotNull(aclTensor* y1Out, aclTensor* y2Out, const aclTensor* xOut, const aclTensor* resOut)
+static bool CheckOutputNotNull(aclTensor* y1Out, aclTensor* y2Out, const aclTensor* xOut, const aclTensor* res_out)
 {
     OP_CHECK_NULL(y1Out, return false);
     OP_CHECK_NULL(y2Out, return false);
     OP_CHECK_NULL(xOut, return false);
-    if (nullptr != resOut) {
+    if (nullptr != res_out) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The rmsNormOut tensor's should be nullptr in computeV1.");
         return false;
     }
@@ -330,7 +331,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckInputNotNull(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1),
     ACLNN_ERR_PARAM_NULLPTR);
 
-    CHECK_RET(CheckOutputNotNull(outputTensor.y1Out, outputTensor.y2Out, outputTensor.xOut, outputTensor.resOut),
+    CHECK_RET(CheckOutputNotNull(outputTensor.y1Out, outputTensor.y2Out, outputTensor.xOut, outputTensor.res_out),
     ACLNN_ERR_PARAM_NULLPTR);
 
     // 3. 检查输入/输出的shape大小
@@ -435,8 +436,8 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
 
     OP_CHECK_DTYPE_NOT_MATCH(outputTensor.y1Out, op::DataType::DT_INT8, return false);
     OP_CHECK_DTYPE_NOT_MATCH(outputTensor.y2Out, op::DataType::DT_INT8, return false);  // Mandatory output
-    if (nullptr != outputTensor.resOut) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.resOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
+    if (nullptr != outputTensor.res_out) {
+        OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.res_out, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
     }
     if (nullptr != outputTensor.xOut) {
         OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.xOut, ASCEND910BC_AND_310P_DTYPE_SUPPORT_LIST_X, return false);
@@ -458,8 +459,8 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
     }
     OP_CHECK_MAX_DIM(outputTensor.y1Out, MAX_SUPPORT_DIMS_NUMS, return false);
     OP_CHECK_SHAPE_NOT_EQUAL(inputTensor.x1, outputTensor.y1Out, return false);
-    if (nullptr != outputTensor.resOut) {
-        OP_CHECK_MAX_DIM(outputTensor.resOut, MAX_SUPPORT_DIMS_NUMS, return false);
+    if (nullptr != outputTensor.res_out) {
+        OP_CHECK_MAX_DIM(outputTensor.res_out, MAX_SUPPORT_DIMS_NUMS, return false);
     }
     if (nullptr != outputTensor.xOut) {
         OP_CHECK_MAX_DIM(outputTensor.xOut, MAX_SUPPORT_DIMS_NUMS, return false);
@@ -469,9 +470,9 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 
 static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, int64_t& mode)
 {
-    if(inputTensor.betaOptional != nullptr && outputTensor.xOut != nullptr && outputTensor.resOut == nullptr) {
+    if(inputTensor.betaOptional != nullptr && outputTensor.xOut != nullptr && outputTensor.res_out == nullptr) {
         mode = 1;
-    } else if(outputTensor.xOut == nullptr && outputTensor.resOut != nullptr && inputTensor.betaOptional == nullptr) {
+    } else if(outputTensor.xOut == nullptr && outputTensor.res_out != nullptr && inputTensor.betaOptional == nullptr) {
         mode = 0;
     } else {
         CHECK_RET(false, ACLNN_ERR_PARAM_NULLPTR);
@@ -520,7 +521,7 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, 
     aclTensor* xComputeOut = nullptr;
 
     auto AddRmsNormQuantV2Outs = l0op::AddRmsNormQuantV2(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.betaOptional, inputTensor.scales1, inputTensor.scales2Optional,
-                                                    inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, outputTensor.xOut, outputTensor.resOut,
+                                                    inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, outputTensor.xOut, outputTensor.res_out,
                                                     mode, paramStruct.epsilon, paramStruct.divMode, executor);
     y1ComputeOut = std::get<IDX_0>(AddRmsNormQuantV2Outs);
     xComputeOut = std::get<IDX_2>(AddRmsNormQuantV2Outs);
@@ -536,9 +537,9 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, 
         CHECK_RET(viewCopyXResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    if (outputTensor.resOut != nullptr) {
+    if (outputTensor.res_out != nullptr) {
         // 将 xComputeOut 结果拷贝到 x 上
-        auto viewCopyResResult = l0op::ViewCopy(resComputeOut, outputTensor.resOut, executor);
+        auto viewCopyResResult = l0op::ViewCopy(resComputeOut, outputTensor.res_out, executor);
         CHECK_RET(viewCopyResResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
     return ACLNN_SUCCESS;
@@ -567,7 +568,7 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     }
 
     if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 && inputTensor.betaOptional == nullptr &&
-            outputTensor.resOut == nullptr) {
+            outputTensor.res_out == nullptr) {
         OP_LOGD("Go addRmsNormQuantV1 because gamma/beta/rmsNormOut are not supported.");
         return false;
     }
@@ -585,10 +586,10 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDimNum() == 1 && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDim(0) == 1;
     bool isBetaOk = (inputTensor.betaOptional == nullptr && 
-                     outputTensor.resOut != nullptr && 
+                     outputTensor.res_out != nullptr && 
                      outputTensor.xOut == nullptr) || 
                     (inputTensor.betaOptional != nullptr && 
-                     outputTensor.resOut == nullptr && 
+                     outputTensor.res_out == nullptr && 
                      outputTensor.xOut != nullptr
                     );
     if (isGammaOk && isScales1OK && iszeroPoints1OK && isBetaOk) {
@@ -613,14 +614,14 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
     const aclTensor* scales1, const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
     const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional,
-    int64_t axis, double epsilon, bool divMode,
+    int64_t axis, double epsilon, bool divMode, bool outputRes,
     aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_LOGD("Enter aclnnAddRmsNormQuantV2GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNormQuantV2,
                    DFX_IN(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
-                          betaOptional, axis, epsilon, divMode),
+                          betaOptional, axis, epsilon, divMode, outputRes),
                    DFX_OUT(y1Out, y2Out, xOut, rmsNormOut));
 
     // 创建OpExecutor
@@ -631,7 +632,18 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensorOri = {x1, x2, gamma, betaOptional, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional};
     AddRmsNormQuantV2ACLNN::SpecialTransform(inputTensorOri, uniqueExecutorForV2.get());
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2OutputTensor outputTensor = {y1Out, y2Out, rmsNormOut, xOut};
-   
+
+    if (outputRes && rmsNormOut == nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "When outputRes is true, rmsNormOut must not be nullptr.");
+        uniqueExecutorForV2.ReleaseTo(executor);
+        return ACLNN_ERR_PARAM_NULLPTR;
+    }
+    if (!outputRes && rmsNormOut != nullptr) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When outputRes is false, rmsNormOut must be nullptr.");
+        uniqueExecutorForV2.ReleaseTo(executor);
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
     // 支持空tensor
     bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
     if (anyEmptyTensor) {
@@ -657,7 +669,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     auto z2Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(zeroPoints2Optional, uniqueExecutorForV2.get());
 
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensor = {x1Cont, x2Cont, gammaCont, biasCont, s1Cont, s2Cont, z1Cont, z2Cont};
-    AddRmsNormQuantV2ACLNN::ParamStruct paramStruct = {axis, epsilon, divMode};
+    AddRmsNormQuantV2ACLNN::ParamStruct paramStruct = {axis, epsilon, divMode, outputRes};
     if (AddRmsNormQuantV2ACLNN::CheckSupportV2(inputTensor, outputTensor, paramStruct)) {
         OP_LOGD("Enter ComputeAddRmsNormQuantV2 ...");
         auto ret = AddRmsNormQuantV2ACLNN::ComputeAddRmsNormQuantV2(inputTensor, outputTensor, paramStruct, uniqueExecutorForV2.get());

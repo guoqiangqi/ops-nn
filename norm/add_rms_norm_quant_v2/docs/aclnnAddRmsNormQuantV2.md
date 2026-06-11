@@ -6,7 +6,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -68,6 +68,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
   int64_t          axis,
   double           epsilon,
   bool             divMode,
+  bool             outputRes,
   aclTensor       *y1Out,
   aclTensor       *y2Out,
   aclTensor       *xOut,
@@ -221,6 +222,16 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>-</td>
     </tr>
     <tr>
+      <td>outputRes（bool）</td>
+      <td>输入</td>
+      <td>表示是否输出RmsNorm中间结果（res_out）。当为True时，rmsNormOut输出有效；当为False时，rmsNormOut输出无效。</td>
+      <td>默认值为False。</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
       <td>表示量化输出Tensor，对应公式中的`y1Out`。</td>
@@ -363,7 +374,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 - <term>Atlas 推理系列产品</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`betaOptional`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的数据个数不能小于32。
 
-- 输入gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional、betaOptional、divMode、y1Out、y2Out、xOut、rmsNormOut支持的场景和组合如下所示：
+- 输入gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional、betaOptional、divMode、outputRes、y1Out、y2Out、xOut、rmsNormOut支持的场景和组合如下所示：
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
@@ -378,6 +389,8 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     | gamma | scales1 | scales2Optional | zeroPoints1Optional | zeroPoints2Optional | betaOptional | divMode | y1Out | y2Out | xOut | rmsNormOut |
     | --------| --------| --------| --------| --------| --------| --------| --------| --------| --------| :------ |
     | shape与x1需要norm的维度一致 | shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 |True/False | 必传 | 当scales2Optional为空时，该输出无效；当scales2Optional非空时，该输出有效 | 必传 | 空指针 |
+
+- 当`outputRes`为True时，`rmsNormOut`输出有效，不能传入空指针；当`outputRes`为False时，`rmsNormOut`输出无效，应传入空指针。
 
 - 边界值场景说明：
 
