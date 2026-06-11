@@ -367,6 +367,7 @@ public:
             } else {
                 aivParams_.curAlignedNInAiv = aivParams_.curNL1InAiv;
             }
+            // UB行首需32B对齐，float占4字节故对齐粒度为8元素；用于AlignedRowPath中workspace/x3的行步长
             constexpr uint64_t WS_ALIGN_ELEMS = UB_ALIGN_SIZE / sizeof(float);
             aivParams_.fusionAlignedN = CeilAlign(aivParams_.curNL1InAiv, WS_ALIGN_ELEMS);
         }
