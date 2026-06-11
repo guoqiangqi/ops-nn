@@ -12,8 +12,8 @@
 #include "aclnn_foreach_mul_scalar_v2.h"
 #include "foreach_mul_scalar_v2.h"
 #include "aclnn_kernels/contiguous.h"
-#include "op_api/op_api_def.h"
 #include "op_api/aclnn_util.h"
+#include "op_api/op_api_def.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/op_dfx.h"
 #include "opdev/make_op_executor.h"
@@ -117,13 +117,13 @@ static inline bool CheckShape(const aclTensorList* self, const aclTensorList* ou
     OP_CHECK_TENSORLIST_SIZE_EQUAL(self, out, return false);
 
     // tensor 维度检查
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_MAX_DIM((*self)[i], MAX_SUPPORT_DIMS_NUMS, return false);
+    for (uint64_t n = 0; n < self->Size(); n++) {
+        OP_CHECK_MAX_DIM((*self)[n], MAX_SUPPORT_DIMS_NUMS, return false);
     }
 
     // self和out的shape必须一致
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_SHAPE_NOT_EQUAL((*self)[i], (*out)[i], return false);
+    for (uint64_t n = 0; n < self->Size(); n++) {
+        OP_CHECK_SHAPE_NOT_EQUAL((*self)[n], (*out)[n], return false);
     }
     return true;
 }
