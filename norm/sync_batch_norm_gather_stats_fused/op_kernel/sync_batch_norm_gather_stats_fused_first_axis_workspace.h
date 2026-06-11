@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "sync_batch_norm_gather_stats_fused_deterministic.h"
 #include "sync_batch_norm_gather_stats_fused_compute.h"
+#include "sync_batch_norm_gather_stats_fused_counts_sum.h"
 
 namespace SyncBatchNormGatherStatsFused {
 using namespace AscendC;
@@ -30,8 +31,8 @@ public:
     __aicore__ inline SyncBatchNormGatherStatsFusedFirstAxisWorkspace(){};
 
     __aicore__ inline void Init(
-        GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningVar, GM_ADDR countsSum, GM_ADDR meanAllOut,
-        GM_ADDR invstdAllOut, GM_ADDR runningVarOut, GM_ADDR workspace,
+        GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningMean, GM_ADDR runningVar, GM_ADDR meanAllOut,
+        GM_ADDR invstdAllOut, GM_ADDR runningMeanOut, GM_ADDR runningVarOut, GM_ADDR workspace,
         const SyncBatchNormGatherStatsFusedTilingDataFirstAxisWorkspace* tilingData, TPipe& pipeIn)
     {
         pipe = pipeIn;
@@ -43,15 +44,20 @@ public:
         cAlign = tilingData->cAlignV;
 
         invstdAllOutGm.SetGlobalBuffer((__gm__ T*)invstdAllOut, cLength);
+        runningMeanOutGm.SetGlobalBuffer((__gm__ T*)runningMeanOut, cLength);
         runningVarOutGm.SetGlobalBuffer((__gm__ T*)runningVarOut, cLength);
-        meanAllOutGm.SetGlobalBuffer((__gm__ float*)meanAllOut, cLength);
+        meanAllOutGm.SetGlobalBuffer((__gm__ T*)meanAllOut, cLength);
+        runningMeanGm.SetGlobalBuffer((__gm__ T*)runningMean, cLength);
         runningVarGm.SetGlobalBuffer((__gm__ T*)runningVar, cLength);
-        countsSumGm.SetGlobalBuffer((__gm__ float*)countsSum, 1);
+        countsGm.SetGlobalBuffer((__gm__ float*)counts, nLength);
 
         int64_t wsLenPerBlock = cAlign * WORKSPACE_NUM;
         meanAllResultworkspaceGM.SetGlobalBuffer((__gm__ float*)workspace, cAlign);
         varAllResultworkspaceGM.SetGlobalBuffer((__gm__ float*)workspace + cAlign, cAlign);
         workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace + 2 * cAlign, wsLenPerBlock * blockNum);
+        countsReduceWorkspace.SetGlobalBuffer(
+            (__gm__ float*)workspace + (2 + blockNum * WORKSPACE_NUM) * cAlign, GetBlockNum());
+        InitOutput<float>(countsReduceWorkspace[GetBlockIdx()], 1, 0.0f);
 
         if (GetBlockIdx() < tilingData->blockNum) {
             blockNStart = GetBlockIdx() * tilingData->blockFormer;
@@ -62,14 +68,11 @@ public:
 
             meanGm.SetGlobalBuffer((__gm__ T*)mean, nLength * cLength);
             invstdGm.SetGlobalBuffer((__gm__ T*)invstd, nLength * cLength);
-            countsGm.SetGlobalBuffer((__gm__ float*)counts, nLength);
 
             reduceWorkspaceGM.SetGlobalBuffer((__gm__ float*)workspace + (2 + GetBlockIdx()) * cAlign, cAlign);
             InitOutput<float>(reduceWorkspaceGM, cAlign, 0.0f);
             initBuffer();
         }
-        countsSumScalar = static_cast<float>(countsSumGm.GetValue(0));
-        unbiasCountsSum = static_cast<float>(countsSumGm.GetValue(0)) - 1;
     }
 
     __aicore__ inline void initBuffer()
@@ -82,7 +85,11 @@ public:
 
     __aicore__ inline void Process()
     {
+        ComputeCountsSum();
+        SyncAll();
+        pipe.Reset();
         if (GetBlockIdx() < blockNum) {
+            initBuffer();
             for (int64_t ubIdx = 0; ubIdx < ubLoop; ubIdx++) {
                 int64_t curColNum = (ubIdx == ubLoop - 1) ? ubTail : ubFormer;
                 for (int64_t rowIdx = 0; rowIdx < curNLength; rowIdx++) {
@@ -93,11 +100,12 @@ public:
         SyncAll();
         pipe.Reset();
 
-        ComputeGlobalMeanDterministic();
+        ComputeGlobalMeanDterministicFun();
         SyncAll();
         pipe.Reset();
         if (GetBlockIdx() < blockNum) {
             initBuffer();
+            unbiasCountsSum = countsSumScalar - 1.0f;
             InitOutput<float>(reduceWorkspaceGM, cAlign, 0.0f);
             for (int64_t ubIdx = 0; ubIdx < ubLoop; ubIdx++) {
                 int64_t curColNum = (ubIdx == ubLoop - 1) ? ubTail : ubFormer;
@@ -113,9 +121,18 @@ public:
         ComputeGlobalVarDterministic();
         SyncAll();
         pipe.Reset();
-        ComputeGlobalInvstdWithRunningVar();
+        ComputeGlobalInvstdWithRunningVarFun();
     }
 
+    __aicore__ inline void ComputeCountsSum()
+    {
+        SyncBatchNormGatherStatsFusedCountsSum<T> op;
+        op.initBuffer(pipe, countsGm, countsReduceWorkspace);
+
+        int64_t nAlign = ((nLength + 7) / 8) * 8;
+
+        op.FinalComputeProcess(nAlign, nLength, countsSumScalar);
+    }
     __aicore__ inline void CopyReduceWorkspaceResult(const int64_t ubIdx, const int64_t curColNum)
     {
         buffer2 = queue2.AllocTensor<float>();
@@ -266,18 +283,20 @@ public:
     __aicore__ inline void ComputeGlobalVarDterministic()
     {
         SyncBatchNormGatherStatsFusedDeterminsticCompute<T> op;
-        op.initBuffer(pipe, varAllResultworkspaceGM, invstdAllOutGm, workspaceGMOri, WORKSPACE_NUM, false);
-        op.FinalProcessDeterministic(cAlign, blockNum, cLength);
+        op.initBuffer1(pipe, varAllResultworkspaceGM, workspaceGMOri, WORKSPACE_NUM);
+        op.InvstdAllDeterministic(cAlign, blockNum, cLength);
     }
 
-    __aicore__ inline void ComputeGlobalMeanDterministic()
+    __aicore__ inline void ComputeGlobalMeanDterministicFun()
     {
-        SyncBatchNormGatherStatsFusedDeterminsticCompute<float> op;
-        op.initBuffer(pipe, meanAllResultworkspaceGM, meanAllOutGm, workspaceGMOri, WORKSPACE_NUM, true);
-        op.FinalProcessDeterministic(cAlign, blockNum, cLength);
+        SyncBatchNormGatherStatsFusedDeterminsticCompute<T> op;
+        op.initBuffer2(
+            pipe, meanAllResultworkspaceGM, meanAllOutGm, runningMeanGm, runningMeanOutGm, workspaceGMOri,
+            WORKSPACE_NUM, momentum);
+        op.MeanAllDeterministicWithRunningMeanUpdate(cAlign, blockNum, cLength);
     }
 
-    __aicore__ inline void ComputeGlobalInvstdWithRunningVar()
+    __aicore__ inline void ComputeGlobalInvstdWithRunningVarFun()
     {
         SyncBatchNormGatherStatsFusedRunningCompute<T> op;
         op.initBuffer(
@@ -307,16 +326,18 @@ private:
     GlobalTensor<T> meanGm;
     GlobalTensor<T> invstdGm;
     GlobalTensor<float> countsGm;
+    GlobalTensor<T> runningMeanGm;
     GlobalTensor<T> runningVarGm;
-    GlobalTensor<float> meanAllOutGm;
+    GlobalTensor<T> meanAllOutGm;
     GlobalTensor<T> invstdAllOutGm;
+    GlobalTensor<T> runningMeanOutGm;
     GlobalTensor<T> runningVarOutGm;
-    GlobalTensor<float> countsSumGm;
 
     GlobalTensor<float> workspaceGMOri;
     GlobalTensor<float> meanAllResultworkspaceGM;
     GlobalTensor<float> varAllResultworkspaceGM;
     GlobalTensor<float> reduceWorkspaceGM;
+    GlobalTensor<float> countsReduceWorkspace;
 
     LocalTensor<float> buffer0;
     LocalTensor<float> buffer1;
