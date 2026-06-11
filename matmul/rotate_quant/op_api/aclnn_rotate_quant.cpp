@@ -221,9 +221,7 @@ static bool CheckFormat(const aclTensor* x, const aclTensor* rotation, const acl
 static bool CheckAlphaDtype(const aclTensor* alpha, const aclTensor* scaleOut)
 {
     if (scaleOut->GetDataType() != op::DataType::DT_FLOAT8_E8M0) {
-        OP_CHECK(
-            alpha == nullptr,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be nullptr."), return false);
+        OP_CHECK(alpha == nullptr, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be nullptr."), return false);
         return true;
     }
     if (alpha != nullptr) {
@@ -231,7 +229,8 @@ static bool CheckAlphaDtype(const aclTensor* alpha, const aclTensor* scaleOut)
             alpha->GetDataType() == op::DataType::DT_BF16,
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be bf16 type."), return false);
         auto alphaShape = alpha->GetViewShape();
-        OP_CHECK(alphaShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be 1D."), return false);
+        OP_CHECK(
+            alphaShape.GetDimNum() == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor should be 1D."), return false);
         OP_CHECK(
             alphaShape.GetDim(0) == 1, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "alpha tensor shape should be (1,)."),
             return false);
@@ -271,8 +270,7 @@ static bool CheckScaleAlgValid(int64_t scaleAlg, const aclTensor* yOut)
     auto yDtype = yOut->GetDataType();
     if (yDtype == op::DataType::DT_INT32 || yDtype == op::DataType::DT_INT8) {
         OP_CHECK(
-            scaleAlg == 0,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 for int8/int4 output."), return false);
+            scaleAlg == 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "scaleAlg must be 0 for int8/int4 output."), return false);
     } else if (yDtype == op::DataType::DT_FLOAT4_E2M1) {
         OP_CHECK(
             scaleAlg == 0 || scaleAlg == 2,
@@ -292,14 +290,15 @@ static bool CheckDstTypeMaxValid(double dstTypeMax, int64_t scaleAlg, const aclT
         OP_CHECK(
             dstTypeMax >= SIX && dstTypeMax <= TWELVE,
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be in range [6.0, 12.0] when scaleAlg is 2, dstTypeMax [%.17g].",
+                ACLNN_ERR_PARAM_INVALID,
+                "dstTypeMax must be in range [6.0, 12.0] when scaleAlg is 2,please check input dstTypeMax.",
                 dstTypeMax),
             return false);
     } else {
         OP_CHECK(
             dstTypeMax == ZERO,
             OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0.0 when scaleAlg is not 2, dstTypeMax [%.17g].",
+                ACLNN_ERR_PARAM_INVALID, "dstTypeMax must be 0.0 when scaleAlg is not 2,please check input dstTypeMax.",
                 dstTypeMax),
             return false);
     }
