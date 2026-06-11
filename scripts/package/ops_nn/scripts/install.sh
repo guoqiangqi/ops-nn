@@ -719,7 +719,7 @@ check_dependencies() {
   if [ "${failed}" -eq 0 ]; then
     logandprint "[INFO]: All dependency checks passed."
   else
-    logandprint "[WARNING]: Some dependency checks failed."
+    logandprint "[ERROR]: Some dependency checks failed."
   fi
   return ${failed}
 }
