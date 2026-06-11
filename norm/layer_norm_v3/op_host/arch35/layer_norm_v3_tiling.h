@@ -209,6 +209,37 @@ REGISTER_TILING_DATA_CLASS(LayerNorm_811, LayerNormV3TilingDataWelfordMultiReduc
 REGISTER_TILING_DATA_CLASS(LayerNorm_820, LayerNormV3TilingDataWelfordMultiReduce)
 REGISTER_TILING_DATA_CLASS(LayerNorm_822, LayerNormV3TilingDataWelfordMultiReduce)
 
+BEGIN_TILING_DATA_DEF(LayerNormV3TilingDataWelfordMultiParams)
+TILING_DATA_FIELD_DEF(int64_t, M);
+TILING_DATA_FIELD_DEF(int64_t, N);
+TILING_DATA_FIELD_DEF(int64_t, rAlign);
+TILING_DATA_FIELD_DEF(int64_t, numBlocks);
+TILING_DATA_FIELD_DEF(int64_t, mainBlockCount);
+TILING_DATA_FIELD_DEF(int64_t, mainBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, tailBlockFactor);
+TILING_DATA_FIELD_DEF(int64_t, tileLength);
+TILING_DATA_FIELD_DEF(int64_t, welfordTempSize);
+TILING_DATA_FIELD_DEF(int64_t, welfordUpdateTimes);
+TILING_DATA_FIELD_DEF(int64_t, welfordUpdateTail);
+TILING_DATA_FIELD_DEF(int64_t, nullptrGamma);
+TILING_DATA_FIELD_DEF(int64_t, nullptrBeta);
+TILING_DATA_FIELD_DEF(int64_t, apiTempBufferSize);
+TILING_DATA_FIELD_DEF(int64_t, paramsToNormSize);
+TILING_DATA_FIELD_DEF(float, epsilon);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(LayerNormV3_900, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_910, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_911, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_920, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNormV3_922, LayerNormV3TilingDataWelfordMultiParams)
+
+REGISTER_TILING_DATA_CLASS(LayerNorm_900, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_910, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_911, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_920, LayerNormV3TilingDataWelfordMultiParams)
+REGISTER_TILING_DATA_CLASS(LayerNorm_922, LayerNormV3TilingDataWelfordMultiParams)
+
 struct ParamsLayerNomrV3 {
     uint64_t coreNum;
     uint64_t ubSizePlatForm;
@@ -266,6 +297,12 @@ enum class LayerNormV3TilingKey : int64_t
     LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_FLOAT16_FLOAT16 = 811,
     LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_BFLOAT16_FLOAT32 = 820,
     LAYER_NORM_REGBASE_WELFORD_MULTI_REDUCE_BFLOAT16_BFLOAT16 = 822,
+    // Welford multi params (beginParamsAxis < beginNormAxis)
+    LAYER_NORM_REGBASE_WELFORD_MULTI_PARAMS_FLOAT32_FLOAT32 = 900,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_PARAMS_FLOAT16_FLOAT32 = 910,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_PARAMS_FLOAT16_FLOAT16 = 911,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_PARAMS_BFLOAT16_FLOAT32 = 920,
+    LAYER_NORM_REGBASE_WELFORD_MULTI_PARAMS_BFLOAT16_BFLOAT16 = 922,
 };
 
 enum class LNTemplateKey : int
@@ -274,7 +311,8 @@ enum class LNTemplateKey : int
     TRANSPOSE = 2,
     SINGEL_READ_REGBASE = 3,
     WELFORD = 4,
-    WELFORD_MULTI_REDUCE = 8
+    WELFORD_MULTI_REDUCE = 8,
+    WELFORD_MULTI_PARAMS = 9
 };
 
 struct LayerNormV3CompileInfo {
@@ -443,6 +481,24 @@ protected:
 private:
     bool IsValidTileLength(int64_t tileLength, int64_t gammaFixedR0);
     int64_t blockNum_ = 0;
+};
+
+class LayerNormV3WelfordMultiParamsTiling : public LayerNormV3TilingBase {
+public:
+    explicit LayerNormV3WelfordMultiParamsTiling(gert::TilingContext* context_) : LayerNormV3TilingBase(context_)
+    {}
+    ~LayerNormV3WelfordMultiParamsTiling() override = default;
+    LayerNormV3TilingDataWelfordMultiParams td_;
+
+protected:
+    bool IsCapable() override;
+    uint64_t GetTilingKey() const override;
+    ge::graphStatus DoOpTiling() override;
+    ge::graphStatus DoLibApiTiling() override;
+    ge::graphStatus PostTiling() override;
+
+private:
+    bool IsValidTileLength(int64_t tileLength);
 };
 
 ge::graphStatus Tiling4LayerNormV3ForAscendC(gert::TilingContext* context);

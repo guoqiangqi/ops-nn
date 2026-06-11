@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -114,11 +114,11 @@ public:
             para.rRec = 1.0f / static_cast<float>(td_->N);
             if constexpr (IsOutRstd) {
                 WelfordFinalize<true>(
-                    meanTensor[cacheCount], varianceTensor[cacheCount], mean_, variance_,
+                    meanTensor[paramAddr + cacheCount], varianceTensor[paramAddr + cacheCount], mean_, variance_,
                     shared_, para);
             } else {
                 WelfordFinalize<true>(
-                    meanTensor[cacheCount], lastoutTensor[cacheCount], mean_, variance_,
+                    meanTensor[paramAddr + cacheCount], lastoutTensor[paramAddr + cacheCount], mean_, variance_,
                     shared_, para);
             }
 
@@ -136,18 +136,19 @@ public:
                 int64_t paramOffset = td_->welfordUpdateTimes * td_->tileLength;
                 ProcessNormalize(fmOffset, paramOffset, td_->welfordUpdateTail, gammaBase);
             }
-            cacheCount++;
             // check cache buffer
             if (cacheCount >= AGGREGATION_COUNT) {
                 RefreshCache<M>(cacheCount, paramAddr, meanTensor, lastoutTensor,
                     outQueueMean, outQueueLastout, meanGm, lastoutGm);
                 ResetCache();
+<<<<<<< HEAD
             } 
-        }
+=======
+            } else {
+                cacheCount++;
 
         // refresh cache
         if (cacheCount > 0) {
-            RefreshCache<M>(cacheCount, paramAddr, meanTensor, lastoutTensor,
                 outQueueMean, outQueueLastout, meanGm, lastoutGm);
         }
     }
@@ -189,12 +190,21 @@ private:
         para.rLengthWithPadding = elemCnt;
         if constexpr (IsOutRstd) {
             Normalize<U, T, false>(
+<<<<<<< HEAD
                 yTensor, lastoutTensor[cacheCount], meanTensor[cacheCount],
                 varianceTensor[cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
         } else {
             Normalize<U, T, false>(
                 yTensor, rstdTensor[cacheCount], meanTensor[cacheCount],
                 lastoutTensor[cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+=======
+                yTensor, lastoutTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount],
+                varianceTensor[paramAddr + cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+        } else {
+            Normalize<U, T, false>(
+                yTensor, rstdTensor[paramAddr + cacheCount], meanTensor[paramAddr + cacheCount],
+                lastoutTensor[paramAddr + cacheCount], xTensor, gammaTensor, betaTensor, shared_, td_->epsilon, para);
+>>>>>>> 6237dda3d... without bianyi problems
         }
 
         inQueueX.FreeTensor(xTensor);

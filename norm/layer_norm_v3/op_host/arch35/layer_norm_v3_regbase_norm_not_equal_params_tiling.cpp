@@ -54,8 +54,9 @@ bool LayerNormV3RegBaseNormNotEqualParamsTiling::CanFitInBuffer(int64_t curAxisN
     int64_t ubCanUseSize = GetUBCanUseSize();
     int64_t rowWeight = GetRowWeight(isFullB);
 
+    // mean(DB) + rstd(DB) + rstdTmp(1) = (2*2 + 1) * curAxisNumAlign
     return curAxisNum * static_cast<int64_t>(commonParams.rowAlign) * rowWeight <=
-           ubCanUseSize - LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER * curAxisNumAlign;
+           ubCanUseSize - (LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER + 1) * curAxisNumAlign;
 }
 
 bool LayerNormV3RegBaseNormNotEqualParamsTiling::IsCapable()

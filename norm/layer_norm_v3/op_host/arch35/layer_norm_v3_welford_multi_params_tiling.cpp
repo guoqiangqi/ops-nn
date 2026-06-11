@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -123,9 +123,6 @@ ge::graphStatus LayerNormV3WelfordMultiParamsTiling::DoLibApiTiling()
     while (IsValidTileLength(tileLength + WELFORD_MP_CONSTANT_TWO * WELFORD_MP_TILELENGTH_STEP_SIZE)) {
         tileLength += WELFORD_MP_TILELENGTH_STEP_SIZE;
     }
-    OP_CHECK_IF(
-        (tileLength == 0), OP_LOGE(context_->GetNodeName(), "tileLength must greater than 0"), return ge::GRAPH_FAILED);
-
     int64_t welfordUpdateTimes = td_.get_N() / tileLength;
     int64_t welfordUpdateTail = td_.get_N() - welfordUpdateTimes * tileLength;
     td_.set_tileLength(tileLength);
