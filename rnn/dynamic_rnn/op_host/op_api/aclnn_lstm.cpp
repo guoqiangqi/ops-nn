@@ -450,12 +450,12 @@ static bool CheckShape(const aclTensor *input,  const aclTensorList *params, con
 
     if (hx != nullptr) {
         for (uint64_t i = 0; i < hx->Size(); i++) {
-            op::Shape expShape = {numLayers * dScale, batchSize, hiddenSize};
+            op::Shape expShape = {static_cast<int64_t>(numLayers * dScale), batchSize, hiddenSize};
             OP_CHECK_SHAPE_NOT_EQUAL_WITH_EXPECTED_SIZE((*hx)[i], expShape, return false);
         }
     }
 
-    op::Shape expOutputShape = {timeStep, batchSize, dScale * hiddenSize};
+    op::Shape expOutputShape = {timeStep, batchSize, static_cast<int64_t>(dScale * hiddenSize)};
     if (batch_first) {
         expOutputShape = {batchSize, timeStep, dScale * hiddenSize};
     }
