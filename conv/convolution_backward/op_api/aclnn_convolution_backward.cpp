@@ -3559,7 +3559,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     FVector<int64_t> newOutputPadding = {0, 0};
     auto* bp_outputPadding = executor->AllocIntArray(newOutputPadding.data(), 2);
     OP_CHECK_NULL(bp_outputPadding, return ACLNN_ERR_INNER_NULLPTR);
-    const int64_t bp_groups = params.groups;
+    const int bp_groups = params.groups;
     FVector<bool> newOutputMask = {1, 1, 1};
     auto* bp_outputMask = executor->AllocBoolArray(newOutputMask.data(), 3);
     OP_CHECK_NULL(bp_outputMask, return ACLNN_ERR_INNER_NULLPTR);
@@ -3644,7 +3644,7 @@ aclnnStatus aclnnConvTbcBackward(void *workspace, uint64_t workspaceSize, aclOpE
 }
 
  aclnnStatus aclnnDeformableConv2dBackward(
- 	     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+ 	     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
  	 {
  	     L2_DFX_PHASE_2(aclnnDeformableConv2dBackward);
  	     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
