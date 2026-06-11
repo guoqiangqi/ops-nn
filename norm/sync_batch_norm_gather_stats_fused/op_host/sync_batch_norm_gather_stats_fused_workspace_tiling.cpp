@@ -21,7 +21,7 @@ static const int64_t WORKSPACE_BLOCK_BYTES = 32;
 static const int64_t WORKSPACE_B32_DTYPE_SIZE = 4;
 static const int64_t WORKSPACE_B16_ALIGN_FACTOR = 16;
 static const int64_t WORKSPACE_B32_ALIGN_FACTOR = 8;
-static const int64_t WORKSPACE_MAX_BUFFER_NUM = 4;
+static const int64_t WORKSPACE_MAX_BUFFER_NUM = 5;
 static const int64_t WORKSPACE_MIN_C = 240000;
 static const int64_t FLOAT_DTYPE_SIZE = 4;
 
@@ -96,7 +96,7 @@ ge::graphStatus SyncBatchNormGatherStatsFusedWorkspaceTiling::PostTiling()
 ge::graphStatus SyncBatchNormGatherStatsFusedWorkspaceTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = 0;
+    workspaces[0] = commonParams.coreNum * FLOAT_DTYPE_SIZE + 16 * 1024 * 1024;
 
     return ge::GRAPH_SUCCESS;
 }
