@@ -80,10 +80,13 @@ inline static bool CheckNotNull(
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x2", "nullptr",
             Ops::NN::FormatString("The value of %s cannot be %s", "x2", "null").c_str()),
         return false);
-    OP_CHECK(x1Scale != nullptr,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x1Scale", "nullptr",
-            Ops::NN::FormatString("The value of %s cannot be %s", "x1Scale", "null").c_str()),
-        return false);
+    // hifp8 场景, 支持x1Scale为空
+    if (!IsHIFP8(x1, x2)) {
+        OP_CHECK(x1Scale != nullptr,
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x1Scale", "nullptr",
+                Ops::NN::FormatString("The value of %s cannot be %s", "x1Scale", "null").c_str()),
+            return false);
+    }
     OP_CHECK(x2Scale != nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(OP_NAME, "x2Scale", "nullptr",
             Ops::NN::FormatString("The value of %s cannot be %s", "x2Scale", "null").c_str()),
@@ -108,6 +111,9 @@ inline static bool CheckNotNull(
 }
 
 static inline bool IsMicroScaling(const aclTensor *x1Scale, const aclTensor *x2Scale) {
+    if (x1Scale == nullptr || x2Scale == nullptr) {
+         return false;
+     }
     return x1Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0 &&
            x2Scale->GetDataType() == op::DataType::DT_FLOAT8_E8M0;
 }
@@ -119,9 +125,10 @@ static inline bool IsHIFP8(const aclTensor *x1, const aclTensor *x2) {
 static inline bool CheckDtypeHIFP8(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale) {
     // HIFP8 场景：INT64 scale 转换为 UINT64
-    if (x1Scale->GetDataType() == op::DataType::DT_INT64 &&
-        x2Scale->GetDataType() == op::DataType::DT_INT64) {
+    if (x1Scale != nullptr && x1Scale->GetDataType() == op::DataType::DT_INT64) {
         (void)const_cast<aclTensor *>(x1Scale)->SetDataType(op::DataType::DT_UINT64);
+    }
+    if (x2Scale->GetDataType() == op::DataType::DT_INT64) {
         (void)const_cast<aclTensor *>(x2Scale)->SetDataType(op::DataType::DT_UINT64);
     }
     // HIFP8 dtype 检查
@@ -141,7 +148,7 @@ static inline bool CheckDtypeHIFP8(
                 .c_str());
         return false;
     }
-    if (!CheckType(x1Scale->GetDataType(), X1_SCALE_SUPPORT_LIST_HIFP8)) {
+    if (x1Scale != nullptr && !CheckType(x1Scale->GetDataType(), X1_SCALE_SUPPORT_LIST_HIFP8)) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
             Ops::NN::FormatString(
@@ -267,7 +274,7 @@ inline static bool CheckDtypeValid(
 }
 
 inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, int64_t m,
-                                     int64_t numGroup, bool isMxFp, bool isHIFP8)
+                                     int64_t numGroup, bool isMxFp)
 {
     OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
@@ -364,8 +371,8 @@ inline static bool CheckScaleValid(const aclTensor* x1Scale, const aclTensor* x2
                                    int64_t n, int64_t k, const aclIntArray* permX2, bool isMxFp, bool isHIFP8)
 {
     int64_t numGroup = MathUtil::CeilDivision(MathUtil::CeilDivision(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
-    // 对x1Scale的维度和shape信息进行校验
-    if (!CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp, isHIFP8)) {
+    // 非hifp8场景，对x1Scale的维度和shape信息进行校验
+    if (!isHIFP8 && !CheckScalex1Valid(x1Scale, batch, m, numGroup, isMxFp)) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1Scale is invalid");
         return false;
     }

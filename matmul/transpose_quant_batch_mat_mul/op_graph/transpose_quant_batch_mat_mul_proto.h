@@ -23,21 +23,21 @@ namespace ge {
 * @par Inputs:
 * Five inputs, including:
 * @li x1: A matrix tensor. Must be one of the following types:
-* float8_e4m3fn, float8_e5m2. 3D. Has format ND.
+* float8_e4m3fn, float8_e5m2, hifloat8. 3D. Has format ND.
 * @li x2: A matrix tensor. Must be one of the following types:
-* float8_e4m3fn, float8_e5m2. 3D. Has format ND.
+* float8_e4m3fn, float8_e5m2, hifloat8. 3D. Has format ND.  
 * @li bias: An optional tensor. Bias for batchmatmul. Must be one of the following types:
 * float32, float16, bfloat16. 1D. Has format ND.
 * @li x1_scale: A matrix tensor, quantization parameter.
-             Must be one of the following types: float32、float8_e8m0. The format
+             Must be one of the following types: float32、float8_e8m0, uint64. The format
              supports ND. The shape is 1D (t,), with t equal to m, where m is the same as that of x1.
 * @li x2_scale: A matrix tensor, quantization parameter.
-             Must be one of the following types: float32、float8_e8m0. The format
+             Must be one of the following types: float32、float8_e8m0, uint64. The format
              supports ND. The shape is 1D (t,), with t equal to n, where n is the same as that of x2.
 
 * @par Attributes:
 * Six attributes, including:
-* @li dtype: An int. Declare the output type, supports  1(float16), 27(bfloat16).
+* @li dtype: An int. Declare the output type, supports  1(float16), 27(bfloat16), 34(hifloat8).
 * @li group_size: An optional int. Indicating the ratio between x1_scale/x2_scale and x1/x2 in group dequantization.
 Default to be 0.
 * @li perm_x1: A list int. "x1" is permuted to shape [B, M, K] before multiplication, the default value is [1, 0, 2].
