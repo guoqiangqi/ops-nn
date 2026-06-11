@@ -78,8 +78,458 @@ __aicore__ inline void ExecScatterOp(GM_ADDR var, GM_ADDR indices, GM_ADDR updat
 
 #define CALL_OP_IMPL(T, U, MODE)                                                             \
     do {                                                                                     \
-        ExecScatterOp<T, U, MODE, false>(var, indices, updates, tilingDevice, &pipe, workspace); \
+        ExecScatterOp<T, U, MODE, false>(var, indices, updates, tilingDevice, pipe, workspace); \
     } while (0)
+
+#if !defined(__CCE_AICORE__) || __CCE_AICORE__ >= 220
+#if defined(DTYPE_VAR) && defined(DTYPE_INDICES)
+#define SCATTER_PP_CAT_INNER(a, b) a##b
+#define SCATTER_PP_CAT(a, b) SCATTER_PP_CAT_INNER(a, b)
+#define SCATTER_VAR_IS_FLOAT SCATTER_PP_CAT(SCATTER_VAR_IS_FLOAT_, DTYPE_VAR)
+#define SCATTER_VAR_IS_HALF SCATTER_PP_CAT(SCATTER_VAR_IS_HALF_, DTYPE_VAR)
+#define SCATTER_VAR_IS_INT32 SCATTER_PP_CAT(SCATTER_VAR_IS_INT32_, DTYPE_VAR)
+#define SCATTER_VAR_IS_UINT8 SCATTER_PP_CAT(SCATTER_VAR_IS_UINT8_, DTYPE_VAR)
+#define SCATTER_VAR_IS_INT8 SCATTER_PP_CAT(SCATTER_VAR_IS_INT8_, DTYPE_VAR)
+#define SCATTER_VAR_IS_BF16 SCATTER_PP_CAT(SCATTER_VAR_IS_BF16_, DTYPE_VAR)
+#define SCATTER_INDICES_IS_I32 SCATTER_PP_CAT(SCATTER_INDICES_IS_I32_, DTYPE_INDICES)
+#define SCATTER_INDICES_IS_I64 SCATTER_PP_CAT(SCATTER_INDICES_IS_I64_, DTYPE_INDICES)
+#define SCATTER_VAR_IS_FLOAT_float 1
+#define SCATTER_VAR_IS_FLOAT_half 0
+#define SCATTER_VAR_IS_FLOAT_int32_t 0
+#define SCATTER_VAR_IS_FLOAT_uint8_t 0
+#define SCATTER_VAR_IS_FLOAT_int8_t 0
+#define SCATTER_VAR_IS_FLOAT_bfloat16_t 0
+#define SCATTER_VAR_IS_HALF_float 0
+#define SCATTER_VAR_IS_HALF_half 1
+#define SCATTER_VAR_IS_HALF_int32_t 0
+#define SCATTER_VAR_IS_HALF_uint8_t 0
+#define SCATTER_VAR_IS_HALF_int8_t 0
+#define SCATTER_VAR_IS_HALF_bfloat16_t 0
+#define SCATTER_VAR_IS_INT32_float 0
+#define SCATTER_VAR_IS_INT32_half 0
+#define SCATTER_VAR_IS_INT32_int32_t 1
+#define SCATTER_VAR_IS_INT32_uint8_t 0
+#define SCATTER_VAR_IS_INT32_int8_t 0
+#define SCATTER_VAR_IS_INT32_bfloat16_t 0
+#define SCATTER_VAR_IS_UINT8_float 0
+#define SCATTER_VAR_IS_UINT8_half 0
+#define SCATTER_VAR_IS_UINT8_int32_t 0
+#define SCATTER_VAR_IS_UINT8_uint8_t 1
+#define SCATTER_VAR_IS_UINT8_int8_t 0
+#define SCATTER_VAR_IS_UINT8_bfloat16_t 0
+#define SCATTER_VAR_IS_INT8_float 0
+#define SCATTER_VAR_IS_INT8_half 0
+#define SCATTER_VAR_IS_INT8_int32_t 0
+#define SCATTER_VAR_IS_INT8_uint8_t 0
+#define SCATTER_VAR_IS_INT8_int8_t 1
+#define SCATTER_VAR_IS_INT8_bfloat16_t 0
+#define SCATTER_VAR_IS_BF16_float 0
+#define SCATTER_VAR_IS_BF16_half 0
+#define SCATTER_VAR_IS_BF16_int32_t 0
+#define SCATTER_VAR_IS_BF16_uint8_t 0
+#define SCATTER_VAR_IS_BF16_int8_t 0
+#define SCATTER_VAR_IS_BF16_bfloat16_t 1
+#define SCATTER_INDICES_IS_I32_int32_t 1
+#define SCATTER_INDICES_IS_I32_int64_t 0
+#define SCATTER_INDICES_IS_I64_int32_t 0
+#define SCATTER_INDICES_IS_I64_int64_t 1
+#define ENABLE_SCATTER_FLOAT_I32 (SCATTER_VAR_IS_FLOAT && SCATTER_INDICES_IS_I32)
+#define ENABLE_SCATTER_FLOAT_I64 (SCATTER_VAR_IS_FLOAT && SCATTER_INDICES_IS_I64)
+#define ENABLE_SCATTER_HALF_I32 (SCATTER_VAR_IS_HALF && SCATTER_INDICES_IS_I32)
+#define ENABLE_SCATTER_HALF_I64 (SCATTER_VAR_IS_HALF && SCATTER_INDICES_IS_I64)
+#define ENABLE_SCATTER_INT32_I32 (SCATTER_VAR_IS_INT32 && SCATTER_INDICES_IS_I32)
+#define ENABLE_SCATTER_INT32_I64 (SCATTER_VAR_IS_INT32 && SCATTER_INDICES_IS_I64)
+#define ENABLE_SCATTER_UINT8_I32 (SCATTER_VAR_IS_UINT8 && SCATTER_INDICES_IS_I32)
+#define ENABLE_SCATTER_UINT8_I64 (SCATTER_VAR_IS_UINT8 && SCATTER_INDICES_IS_I64)
+#define ENABLE_SCATTER_INT8_I32 (SCATTER_VAR_IS_INT8 && SCATTER_INDICES_IS_I32)
+#define ENABLE_SCATTER_INT8_I64 (SCATTER_VAR_IS_INT8 && SCATTER_INDICES_IS_I64)
+#define ENABLE_SCATTER_BF16_I32 (SCATTER_VAR_IS_BF16 && SCATTER_INDICES_IS_I32)
+#define ENABLE_SCATTER_BF16_I64 (SCATTER_VAR_IS_BF16 && SCATTER_INDICES_IS_I64)
+#else
+#define ENABLE_SCATTER_FLOAT_I32 1
+#define ENABLE_SCATTER_FLOAT_I64 1
+#define ENABLE_SCATTER_HALF_I32 1
+#define ENABLE_SCATTER_HALF_I64 1
+#define ENABLE_SCATTER_INT32_I32 1
+#define ENABLE_SCATTER_INT32_I64 1
+#define ENABLE_SCATTER_UINT8_I32 1
+#define ENABLE_SCATTER_UINT8_I64 1
+#define ENABLE_SCATTER_INT8_I32 1
+#define ENABLE_SCATTER_INT8_I64 1
+#define ENABLE_SCATTER_BF16_I32 1
+#define ENABLE_SCATTER_BF16_I64 1
+#endif
+
+#if defined(REDUCTION_MODE_KEY)
+#if REDUCTION_MODE_KEY == 1
+#define ENABLE_SCATTER_MODE_1 1
+#define ENABLE_SCATTER_MODE_2 0
+#define ENABLE_SCATTER_MODE_3 0
+#define ENABLE_SCATTER_MODE_4 0
+#define ENABLE_SCATTER_MODE_5 0
+#define ENABLE_SCATTER_MODE_6 0
+#elif REDUCTION_MODE_KEY == 2
+#define ENABLE_SCATTER_MODE_1 0
+#define ENABLE_SCATTER_MODE_2 1
+#define ENABLE_SCATTER_MODE_3 0
+#define ENABLE_SCATTER_MODE_4 0
+#define ENABLE_SCATTER_MODE_5 0
+#define ENABLE_SCATTER_MODE_6 0
+#elif REDUCTION_MODE_KEY == 3
+#define ENABLE_SCATTER_MODE_1 0
+#define ENABLE_SCATTER_MODE_2 0
+#define ENABLE_SCATTER_MODE_3 1
+#define ENABLE_SCATTER_MODE_4 0
+#define ENABLE_SCATTER_MODE_5 0
+#define ENABLE_SCATTER_MODE_6 0
+#elif REDUCTION_MODE_KEY == 4
+#define ENABLE_SCATTER_MODE_1 0
+#define ENABLE_SCATTER_MODE_2 0
+#define ENABLE_SCATTER_MODE_3 0
+#define ENABLE_SCATTER_MODE_4 1
+#define ENABLE_SCATTER_MODE_5 0
+#define ENABLE_SCATTER_MODE_6 0
+#elif REDUCTION_MODE_KEY == 5
+#define ENABLE_SCATTER_MODE_1 0
+#define ENABLE_SCATTER_MODE_2 0
+#define ENABLE_SCATTER_MODE_3 0
+#define ENABLE_SCATTER_MODE_4 0
+#define ENABLE_SCATTER_MODE_5 1
+#define ENABLE_SCATTER_MODE_6 0
+#elif REDUCTION_MODE_KEY == 6
+#define ENABLE_SCATTER_MODE_1 0
+#define ENABLE_SCATTER_MODE_2 0
+#define ENABLE_SCATTER_MODE_3 0
+#define ENABLE_SCATTER_MODE_4 0
+#define ENABLE_SCATTER_MODE_5 0
+#define ENABLE_SCATTER_MODE_6 1
+#else
+#define ENABLE_SCATTER_MODE_1 1
+#define ENABLE_SCATTER_MODE_2 1
+#define ENABLE_SCATTER_MODE_3 1
+#define ENABLE_SCATTER_MODE_4 1
+#define ENABLE_SCATTER_MODE_5 1
+#define ENABLE_SCATTER_MODE_6 1
+#endif
+#else
+#define ENABLE_SCATTER_MODE_1 1
+#define ENABLE_SCATTER_MODE_2 1
+#define ENABLE_SCATTER_MODE_3 1
+#define ENABLE_SCATTER_MODE_4 1
+#define ENABLE_SCATTER_MODE_5 1
+#define ENABLE_SCATTER_MODE_6 1
+#endif
+
+#define DISPATCH_SCATTER_KEY(KEY, T, U, MODE) \
+    if (TILING_KEY_IS(KEY)) {                 \
+        CALL_OP_IMPL(T, U, MODE);             \
+    }
+#endif
+
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
+#if (defined(DTYPE_VAR))
+__aicore__ inline void Dispatch310PScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe)
+{
+    if (TILING_KEY_IS(0)) {
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(
+            var, indices, updates, tilingDevice, pipe);
+    } else if (TILING_KEY_IS(1)) {
+        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(
+            var, indices, updates, tilingDevice, pipe);
+    }
+}
+#endif
+#else
+#if ENABLE_SCATTER_FLOAT_I32 || ENABLE_SCATTER_FLOAT_I64
+__aicore__ inline void DispatchFloatScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                    ScatterElementsV2TilingData* tilingDevice,
+                                                    AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+#if ENABLE_SCATTER_FLOAT_I32
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(111, float, int, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(112, float, int, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(113, float, int, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(114, float, int, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(115, float, int, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(116, float, int, 6);
+    #endif
+#endif
+#if ENABLE_SCATTER_FLOAT_I64
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(121, float, long, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(122, float, long, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(123, float, long, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(124, float, long, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(125, float, long, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(126, float, long, 6);
+    #endif
+#endif
+}
+#endif
+
+#if ENABLE_SCATTER_HALF_I32 || ENABLE_SCATTER_HALF_I64
+__aicore__ inline void DispatchHalfScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+#if ENABLE_SCATTER_HALF_I32
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(211, half, int, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(212, half, int, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(213, half, int, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(214, half, int, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(215, half, int, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(216, half, int, 6);
+    #endif
+#endif
+#if ENABLE_SCATTER_HALF_I64
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(221, half, long, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(222, half, long, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(223, half, long, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(224, half, long, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(225, half, long, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(226, half, long, 6);
+    #endif
+#endif
+}
+#endif
+
+#if ENABLE_SCATTER_INT32_I32 || ENABLE_SCATTER_INT32_I64
+__aicore__ inline void DispatchIntScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                  ScatterElementsV2TilingData* tilingDevice,
+                                                  AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+#if ENABLE_SCATTER_INT32_I32
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(311, int, int, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(312, int, int, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(313, int, int, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(314, int, int, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(315, int, int, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(316, int, int, 6);
+    #endif
+#endif
+#if ENABLE_SCATTER_INT32_I64
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(321, int, long, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(322, int, long, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(323, int, long, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(324, int, long, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(325, int, long, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(326, int, long, 6);
+    #endif
+#endif
+}
+#endif
+
+#if ENABLE_SCATTER_UINT8_I32 || ENABLE_SCATTER_UINT8_I64
+__aicore__ inline void DispatchUint8ScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                    ScatterElementsV2TilingData* tilingDevice,
+                                                    AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+#if ENABLE_SCATTER_UINT8_I32
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(411, uint8_t, int, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(412, uint8_t, int, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(413, uint8_t, int, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(414, uint8_t, int, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(415, uint8_t, int, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(416, uint8_t, int, 6);
+    #endif
+#endif
+#if ENABLE_SCATTER_UINT8_I64
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(421, uint8_t, long, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(422, uint8_t, long, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(423, uint8_t, long, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(424, uint8_t, long, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(425, uint8_t, long, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(426, uint8_t, long, 6);
+    #endif
+#endif
+}
+#endif
+
+#if ENABLE_SCATTER_INT8_I32 || ENABLE_SCATTER_INT8_I64
+__aicore__ inline void DispatchInt8ScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+#if ENABLE_SCATTER_INT8_I32
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(511, int8_t, int, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(512, int8_t, int, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(513, int8_t, int, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(514, int8_t, int, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(515, int8_t, int, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(516, int8_t, int, 6);
+    #endif
+#endif
+#if ENABLE_SCATTER_INT8_I64
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(521, int8_t, long, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(522, int8_t, long, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(523, int8_t, long, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(524, int8_t, long, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(525, int8_t, long, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(526, int8_t, long, 6);
+    #endif
+#endif
+}
+#endif
+
+#if ENABLE_SCATTER_BF16_I32 || ENABLE_SCATTER_BF16_I64
+__aicore__ inline void DispatchBf16ScatterElements(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+                                                   ScatterElementsV2TilingData* tilingDevice,
+                                                   AscendC::TPipe* pipe, GM_ADDR workspace)
+{
+#if ENABLE_SCATTER_BF16_I32
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(611, bfloat16_t, int, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(612, bfloat16_t, int, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(613, bfloat16_t, int, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(614, bfloat16_t, int, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(615, bfloat16_t, int, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(616, bfloat16_t, int, 6);
+    #endif
+#endif
+#if ENABLE_SCATTER_BF16_I64
+    #if ENABLE_SCATTER_MODE_1
+    DISPATCH_SCATTER_KEY(621, bfloat16_t, long, 1);
+    #endif
+    #if ENABLE_SCATTER_MODE_2
+    DISPATCH_SCATTER_KEY(622, bfloat16_t, long, 2);
+    #endif
+    #if ENABLE_SCATTER_MODE_3
+    DISPATCH_SCATTER_KEY(623, bfloat16_t, long, 3);
+    #endif
+    #if ENABLE_SCATTER_MODE_4
+    DISPATCH_SCATTER_KEY(624, bfloat16_t, long, 4);
+    #endif
+    #if ENABLE_SCATTER_MODE_5
+    DISPATCH_SCATTER_KEY(625, bfloat16_t, long, 5);
+    #endif
+    #if ENABLE_SCATTER_MODE_6
+    DISPATCH_SCATTER_KEY(626, bfloat16_t, long, 6);
+    #endif
+#endif
+}
+#endif
+#endif
 
 extern "C" __global__ __aicore__ void scatter_elements_v2(
     GM_ADDR var, GM_ADDR indices, GM_ADDR updates, GM_ADDR output, GM_ADDR workspace, GM_ADDR tiling)
@@ -89,157 +539,26 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
     AscendC::TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ < 220
 #if (defined(DTYPE_VAR))
-    if (TILING_KEY_IS(0)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_split_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
-    } else if (TILING_KEY_IS(1)) {
-        ScatterElementsV2310PNS::scatter_elements_v2_310p_multy_m<DTYPE_VAR, DTYPE_INDICES>(var, indices, updates, &tiling_data, &pipe);
-    }
+    Dispatch310PScatterElements(var, indices, updates, tilingDevice, &pipe);
 #endif
 #else
-    if (TILING_KEY_IS(111)) {
-        CALL_OP_IMPL(float, int, 1);
-    } else if (TILING_KEY_IS(112)) {
-        CALL_OP_IMPL(float, int, 2);
-    } else if (TILING_KEY_IS(113)) {
-        CALL_OP_IMPL(float, int, 3);
-    } else if (TILING_KEY_IS(114)) {
-        CALL_OP_IMPL(float, int, 4);
-    } else if (TILING_KEY_IS(115)) {
-        CALL_OP_IMPL(float, int, 5);
-    } else if (TILING_KEY_IS(116)) {
-        CALL_OP_IMPL(float, int, 6);
-    } else if (TILING_KEY_IS(121)) {
-        CALL_OP_IMPL(float, long, 1);
-    } else if (TILING_KEY_IS(122)) {
-        CALL_OP_IMPL(float, long, 2);
-    } else if (TILING_KEY_IS(123)) {
-        CALL_OP_IMPL(float, long, 3);
-    } else if (TILING_KEY_IS(124)) {
-        CALL_OP_IMPL(float, long, 4);
-    } else if (TILING_KEY_IS(125)) {
-        CALL_OP_IMPL(float, long, 5);
-    } else if (TILING_KEY_IS(126)) {
-        CALL_OP_IMPL(float, long, 6);
-    } else if (TILING_KEY_IS(211)) {
-        CALL_OP_IMPL(half, int, 1);
-    } else if (TILING_KEY_IS(212)) {
-        CALL_OP_IMPL(half, int, 2);
-    } else if (TILING_KEY_IS(213)) {
-        CALL_OP_IMPL(half, int, 3);
-    } else if (TILING_KEY_IS(214)) {
-        CALL_OP_IMPL(half, int, 4);
-    } else if (TILING_KEY_IS(215)) {
-        CALL_OP_IMPL(half, int, 5);
-    } else if (TILING_KEY_IS(216)) {
-        CALL_OP_IMPL(half, int, 6);
-    } else if (TILING_KEY_IS(221)) {
-        CALL_OP_IMPL(half, long, 1);
-    } else if (TILING_KEY_IS(222)) {
-        CALL_OP_IMPL(half, long, 2);
-    } else if (TILING_KEY_IS(223)) {
-        CALL_OP_IMPL(half, long, 3);
-    } else if (TILING_KEY_IS(224)) {
-        CALL_OP_IMPL(half, long, 4);
-    } else if (TILING_KEY_IS(225)) {
-        CALL_OP_IMPL(half, long, 5);
-    } else if (TILING_KEY_IS(226)) {
-        CALL_OP_IMPL(half, long, 6);
-    } else if (TILING_KEY_IS(311)) {
-        CALL_OP_IMPL(int, int, 1);
-    } else if (TILING_KEY_IS(312)) {
-        CALL_OP_IMPL(int, int, 2);
-    } else if (TILING_KEY_IS(313)) {
-        CALL_OP_IMPL(int, int, 3);
-    } else if (TILING_KEY_IS(314)) {
-        CALL_OP_IMPL(int, int, 4);
-    } else if (TILING_KEY_IS(315)) {
-        CALL_OP_IMPL(int, int, 5);
-    } else if (TILING_KEY_IS(316)) {
-        CALL_OP_IMPL(int, int, 6);
-    } else if (TILING_KEY_IS(321)) {
-        CALL_OP_IMPL(int, long, 1);
-    } else if (TILING_KEY_IS(322)) {
-        CALL_OP_IMPL(int, long, 2);
-    } else if (TILING_KEY_IS(323)) {
-        CALL_OP_IMPL(int, long, 3);
-    } else if (TILING_KEY_IS(324)) {
-        CALL_OP_IMPL(int, long, 4);
-    } else if (TILING_KEY_IS(325)) {
-        CALL_OP_IMPL(int, long, 5);
-    } else if (TILING_KEY_IS(326)) {
-        CALL_OP_IMPL(int, long, 6);
-    } else if (TILING_KEY_IS(411)) {
-        CALL_OP_IMPL(uint8_t, int, 1);
-    } else if (TILING_KEY_IS(412)) {
-        CALL_OP_IMPL(uint8_t, int, 2);
-    } else if (TILING_KEY_IS(413)) {
-        CALL_OP_IMPL(uint8_t, int, 3);
-    } else if (TILING_KEY_IS(414)) {
-        CALL_OP_IMPL(uint8_t, int, 4);
-    } else if (TILING_KEY_IS(415)) {
-        CALL_OP_IMPL(uint8_t, int, 5);
-    } else if (TILING_KEY_IS(416)) {
-        CALL_OP_IMPL(uint8_t, int, 6);
-    } else if (TILING_KEY_IS(421)) {
-        CALL_OP_IMPL(uint8_t, long, 1);
-    } else if (TILING_KEY_IS(422)) {
-        CALL_OP_IMPL(uint8_t, long, 2);
-    } else if (TILING_KEY_IS(423)) {
-        CALL_OP_IMPL(uint8_t, long, 3);
-    } else if (TILING_KEY_IS(424)) {
-        CALL_OP_IMPL(uint8_t, long, 4);
-    } else if (TILING_KEY_IS(425)) {
-        CALL_OP_IMPL(uint8_t, long, 5);
-    } else if (TILING_KEY_IS(426)) {
-        CALL_OP_IMPL(uint8_t, long, 6);
-    } else if (TILING_KEY_IS(511)) {
-        CALL_OP_IMPL(int8_t, int, 1);
-    } else if (TILING_KEY_IS(512)) {
-        CALL_OP_IMPL(int8_t, int, 2);
-    } else if (TILING_KEY_IS(513)) {
-        CALL_OP_IMPL(int8_t, int, 3);
-    } else if (TILING_KEY_IS(514)) {
-        CALL_OP_IMPL(int8_t, int, 4);
-    } else if (TILING_KEY_IS(515)) {
-        CALL_OP_IMPL(int8_t, int, 5);
-    } else if (TILING_KEY_IS(516)) {
-        CALL_OP_IMPL(int8_t, int, 6);
-    } else if (TILING_KEY_IS(521)) {
-        CALL_OP_IMPL(int8_t, long, 1);
-    } else if (TILING_KEY_IS(522)) {
-        CALL_OP_IMPL(int8_t, long, 2);
-    } else if (TILING_KEY_IS(523)) {
-        CALL_OP_IMPL(int8_t, long, 3);
-    } else if (TILING_KEY_IS(524)) {
-        CALL_OP_IMPL(int8_t, long, 4);
-    } else if (TILING_KEY_IS(525)) {
-        CALL_OP_IMPL(int8_t, long, 5);
-    } else if (TILING_KEY_IS(526)) {
-        CALL_OP_IMPL(int8_t, long, 6);
-    } else if (TILING_KEY_IS(611)) {
-        CALL_OP_IMPL(bfloat16_t, int, 1);
-    } else if (TILING_KEY_IS(612)) {
-        CALL_OP_IMPL(bfloat16_t, int, 2);
-    } else if (TILING_KEY_IS(613)) {
-        CALL_OP_IMPL(bfloat16_t, int, 3);
-    } else if (TILING_KEY_IS(614)) {
-        CALL_OP_IMPL(bfloat16_t, int, 4);
-    } else if (TILING_KEY_IS(615)) {
-        CALL_OP_IMPL(bfloat16_t, int, 5);
-    } else if (TILING_KEY_IS(616)) {
-        CALL_OP_IMPL(bfloat16_t, int, 6);
-    } else if (TILING_KEY_IS(621)) {
-        CALL_OP_IMPL(bfloat16_t, long, 1);
-    } else if (TILING_KEY_IS(622)) {
-        CALL_OP_IMPL(bfloat16_t, long, 2);
-    } else if (TILING_KEY_IS(623)) {
-        CALL_OP_IMPL(bfloat16_t, long, 3);
-    } else if (TILING_KEY_IS(624)) {
-        CALL_OP_IMPL(bfloat16_t, long, 4);
-    } else if (TILING_KEY_IS(625)) {
-        CALL_OP_IMPL(bfloat16_t, long, 5);
-    } else if (TILING_KEY_IS(626)) {
-        CALL_OP_IMPL(bfloat16_t, long, 6);
-    }
+#if ENABLE_SCATTER_FLOAT_I32 || ENABLE_SCATTER_FLOAT_I64
+    DispatchFloatScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+#endif
+#if ENABLE_SCATTER_HALF_I32 || ENABLE_SCATTER_HALF_I64
+    DispatchHalfScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+#endif
+#if ENABLE_SCATTER_INT32_I32 || ENABLE_SCATTER_INT32_I64
+    DispatchIntScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+#endif
+#if ENABLE_SCATTER_UINT8_I32 || ENABLE_SCATTER_UINT8_I64
+    DispatchUint8ScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+#endif
+#if ENABLE_SCATTER_INT8_I32 || ENABLE_SCATTER_INT8_I64
+    DispatchInt8ScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+#endif
+#if ENABLE_SCATTER_BF16_I32 || ENABLE_SCATTER_BF16_I64
+    DispatchBf16ScatterElements(var, indices, updates, tilingDevice, &pipe, workspace);
+#endif
 #endif
 }

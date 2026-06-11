@@ -205,6 +205,7 @@ def {}({}, kernel_name="{}", impl_mode=""):
     custom_all_compile_options_soc = get_shortsoc_compile_option(custom_all_compile_options[0], soc_short)
     options += custom_all_compile_options_soc
     options += custom_compile_options_soc
+{}
 
     origin_func_name = "{}"
     ascendc_src_dir_ex = "{}"
@@ -575,6 +576,31 @@ class AdpBuilder(opdesc_parser.OpDesc):
             return src
         return src_ex
 
+    def _build_op_extra_compile_options(self: any) -> str:
+        if self.op_type != "ScatterElementsV2":
+            return ""
+        return '''
+    reduction_mode_map = {
+        "none": "1",
+        "add": "2",
+        "mul": "3",
+        "min": "4",
+        "max": "5",
+        "mean": "6",
+    }
+    reduction_mode_key = None
+    for attr in __attrs__:
+        if attr.get("name") != "reduction":
+            continue
+        reduction_value = attr.get("value")
+        if reduction_value is None:
+            break
+        reduction_mode_key = reduction_mode_map.get(str(reduction_value).lower())
+        break
+    if reduction_mode_key is not None:
+        options.append("-DREDUCTION_MODE_KEY=" + reduction_mode_key)
+'''
+
     def _write_impl(self: any, fd: object, impl_path: str = ""):
         argsdef = self._build_paralist()
         argsval = self._build_paralist(False)
@@ -585,8 +611,9 @@ class AdpBuilder(opdesc_parser.OpDesc):
             kern_name = self.op_intf
         src = self.kernel_src + '.cpp'
         virt_exprs = self._build_virtual()
+        extra_compile_options = self._build_op_extra_compile_options()
         fd.write(IMPL_API.format(self.op_type, pchk, self.op_intf, argsdef, kern_name, virt_exprs, argsval,\
-                                 self.custom_compile_options, self.custom_all_compile_options, self.op_intf,\
+                                 self.custom_compile_options, self.custom_all_compile_options, extra_compile_options, self.op_intf,\
                                  optype_snake_ex(self.op_type), optype_snake(self.op_type), src))
         if self.op_replay_flag:
             fd.write(REPLAY_OP_API.format(self.op_type, kern_name, self.op_file, self.op_type, self.op_file,\
