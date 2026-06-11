@@ -34,17 +34,12 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void CopyIn(int32_t progress);
-    __aicore__ inline void CopyOut(int32_t progress);
-    __aicore__ inline void Compute();
+    __aicore__ inline void Compute(uint64_t offset);
 
 private:
     TPipe* pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueX;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueY;
-    
+    TQueBind<TPosition::VECIN, TPosition::VECOUT, BUFFER_NUM> queBind;
     TBuf<QuePosition::VECCALC> tmpCommon;
-    TBuf<QuePosition::VECCALC> tmpForCast;
 
     GlobalTensor<TYPE_X> xGm;
     GlobalTensor<TYPE_X> yGm;
@@ -80,65 +75,46 @@ __aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Init(
     yGm.SetGlobalBuffer((__gm__ TYPE_X*)y + globalBufferIndex, this->coreDataNum);
 
     this->pipe = pipeIn;
-    pipe->InitBuffer(inQueueX, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
-    pipe->InitBuffer(outQueueY, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X));
+    pipe->InitBuffer(queBind, BUFFER_NUM, this->tileDataNum * sizeof(TYPE_X) * 2);
 
     if constexpr (std::is_same_v<TYPE_X, bfloat16_t> || std::is_same_v<TYPE_X, half> || std::is_same_v<TYPE_X, int16_t>) { 
-        pipe->InitBuffer(tmpForCast, tileDataNum * sizeof(float));
         pipe->InitBuffer(tmpCommon, tileDataNum * sizeof(float));
         LocalTensor<float> oneLocal = tmpCommon.Get<float>();
-        
         Duplicate(oneLocal, 1.0f, tileDataNum);
     } else if constexpr (std::is_same_v<TYPE_X, float>){ 
         pipe->InitBuffer(tmpCommon, tileDataNum * sizeof(float));
         LocalTensor<float> oneLocal = tmpCommon.Get<float>();
-        
         Duplicate(oneLocal, 1.0f, tileDataNum);
     } else if constexpr (std::is_same_v<TYPE_X, int8_t> || std::is_same_v<TYPE_X, uint8_t>) { 
-        pipe->InitBuffer(tmpForCast, tileDataNum * sizeof(half));
         pipe->InitBuffer(tmpCommon, tileDataNum * sizeof(half));
         LocalTensor<half> oneLocal = tmpCommon.Get<half>();
-        
         Duplicate(oneLocal, static_cast<half>(1.0f), tileDataNum);
     }
 }
 
 template <typename TYPE_X, uint64_t BUFFER_NUM>
-__aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::CopyIn(int32_t progress)
+__aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Compute(uint64_t offset)
 {
-    LocalTensor<TYPE_X> xLocal = inQueueX.template AllocTensor<TYPE_X>();
-    DataCopy(xLocal, xGm[progress * this->tileDataNum], this->processDataNum);
-    inQueueX.template EnQue(xLocal);
-}
+    LocalTensor<TYPE_X> yLocal = queBind.template AllocTensor<TYPE_X>();
+    LocalTensor<TYPE_X> xLocal = yLocal[this->processDataNum];
+    int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+    int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
 
-template <typename TYPE_X, uint64_t BUFFER_NUM>
-__aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::CopyOut(int32_t progress)
-{
-    LocalTensor<TYPE_X> yLocal = outQueueY.template DeQue<TYPE_X>();
-    DataCopy(yGm[progress * this->tileDataNum], yLocal, this->processDataNum);
-    outQueueY.template FreeTensor(yLocal);
-}
-
-template <typename TYPE_X, uint64_t BUFFER_NUM>
-__aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Compute()
-{
-    LocalTensor<TYPE_X> xLocal = inQueueX.template DeQue<TYPE_X>();
-    LocalTensor<TYPE_X> yLocal = outQueueY.template AllocTensor<TYPE_X>();
+    DataCopy(xLocal, xGm[offset], this->processDataNum);
+    SetFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
+    WaitFlag<HardEvent::MTE2_V>(eventIDMTE2ToV);
 
     if constexpr (std::is_same_v<TYPE_X, bfloat16_t> || std::is_same_v<TYPE_X, half> || 
                     std::is_same_v<TYPE_X, int16_t>) {
-        LocalTensor<float> computeTensor = tmpForCast.Get<float>();
+        LocalTensor<float> computeTensor = yLocal.template ReinterpretCast<float>();
         LocalTensor<float> oneLocal = tmpCommon.Get<float>();
-        
-        Cast(computeTensor, xLocal, RoundMode::CAST_NONE, processDataNum);
 
+        Cast(computeTensor, xLocal, RoundMode::CAST_NONE, processDataNum);
         Muls(computeTensor, computeTensor, -1.0f, processDataNum);
         Exp(computeTensor, computeTensor, processDataNum);
         Adds(computeTensor, computeTensor, 1.0f, processDataNum);
         Div(computeTensor, oneLocal, computeTensor, processDataNum);
-        
         Cast(yLocal, computeTensor, RoundMode::CAST_RINT, processDataNum);
-
     } else if constexpr (std::is_same_v<TYPE_X, float>){
         LocalTensor<float> oneLocal = tmpCommon.Get<float>();
         Muls(xLocal, xLocal, -1.0f, processDataNum);
@@ -146,21 +122,21 @@ __aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Compute()
         Adds(xLocal, xLocal, 1.0f, processDataNum);
         Div(yLocal, oneLocal, xLocal, processDataNum);
     } else if constexpr (std::is_same_v<TYPE_X, int8_t> || std::is_same_v<TYPE_X, uint8_t>) {
-        LocalTensor<half> computeTensor = tmpForCast.Get<half>();
+        LocalTensor<half> computeTensor = yLocal.template ReinterpretCast<half>();
         LocalTensor<half> oneLocal = tmpCommon.Get<half>();
-        
-        Cast(computeTensor, xLocal, RoundMode::CAST_NONE, processDataNum);
 
+        Cast(computeTensor, xLocal, RoundMode::CAST_NONE, processDataNum);
         Muls(computeTensor, computeTensor, static_cast<half>(-1.0f), processDataNum);
         Exp(computeTensor, computeTensor, processDataNum);
         Adds(computeTensor, computeTensor, static_cast<half>(1.0f), processDataNum);
         Div(computeTensor, oneLocal, computeTensor, processDataNum);
-        
         Cast(yLocal, computeTensor, RoundMode::CAST_RINT, processDataNum);
     }
 
-    outQueueY.template EnQue<TYPE_X>(yLocal);
-    inQueueX.template FreeTensor(xLocal);
+    SetFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
+    DataCopy(yGm[offset], yLocal, this->processDataNum);
+    queBind.template FreeTensor(yLocal);
 }
 
 template <typename TYPE_X, uint64_t BUFFER_NUM>
@@ -169,16 +145,12 @@ __aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Process()
     int32_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
     
-    for (int32_t i = 0; i < loopCount - 1; i++) {
-        CopyIn(i);
-        Compute();
-        CopyOut(i);
+    uint64_t offset = 0;
+    for (int32_t i = 0; i < loopCount - 1; i++, offset+=this->tileDataNum) {
+        Compute(offset);
     }
-    
     this->processDataNum = this->tailDataNum;
-    CopyIn(loopCount - 1);
-    Compute();
-    CopyOut(loopCount - 1);
+    Compute(offset);
 }
 
 } // namespace MySigmoid
