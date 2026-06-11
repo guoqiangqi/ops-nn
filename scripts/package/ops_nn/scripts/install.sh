@@ -36,7 +36,6 @@ INSTALL_SHELL_FILE="${CURR_PATH}/opp_install.sh"
 RUN_PKG_INFO_FILE="${CURR_PATH}/../scene.info"
 VERSION_INFO_FILE="${CURR_PATH}/../version.info"
 COMMON_INC_FILE="${CURR_PATH}/common_func.inc"
-VERCHECK_FILE="${CURR_PATH}/ver_check.sh"
 PRE_CHECK_FILE="${CURR_PATH}/../bin/prereq_check.bash"
 VERSION_COMPAT_FUNC_PATH="${CURR_PATH}/version_compatiable.inc"
 COMMON_FUNC_V2_PATH="${CURR_PATH}/common_func_v2.inc"
@@ -163,8 +162,8 @@ clean_before_reinstall() {
 }
 
 check_opp_version_file() {
-  if [ -f "${CURR_PATH}/../../version.info" ]; then
-    opp_ver_info="${CURR_PATH}/../../version.info"
+  if [ -f "${CURR_PATH}/../version.info" ]; then
+    opp_ver_info="${CURR_PATH}/../version.info"
   elif [ -f "${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info" ]; then
     opp_ver_info="${DEFAULT_INSTALL_PATH}/${OPP_PLATFORM_DIR}/share/info/version.info"
   else
@@ -249,6 +248,220 @@ check_install_path() {
       TARGET_INSTALL_PATH="$home_path$temp_path_value"
     fi
   fi
+}
+
+select_last_dir_component() {
+  path="$1"
+  last_component=$(basename "${path}")
+  if [ "${last_component}" = "atc" ]; then
+    last_component="atc"
+    return
+  elif [ "${last_component}" = "fwkacllib" ]; then
+    last_component="fwkacllib"
+    return
+  elif [ "${last_component}" = "compiler" ] || [ "${last_component}" = "tools" ] || [ "${last_component}" = "ccec_compiler" ]; then
+    last_component="compiler"
+    return
+  fi
+}
+
+check_version_file() {
+  local pkg_path="$1"
+  local component_ret="$2"
+  local run_pkg_path_temp=$(dirname "${pkg_path}")
+  local run_pkg_path_temp2=${run_pkg_path_temp%/*}
+  local run_pkg_path="${run_pkg_path_temp}""/${component_ret}"
+  run_pkg_path_temp2=${run_pkg_path%/*}
+  version_file="${run_pkg_path}""/version.info"
+  local version_file_tmp="${run_pkg_path_temp2}""/version.info"
+  if [ -f "${version_file_tmp}" ]; then
+    version_file=${version_file_tmp}
+  fi
+  if [ ! -f "${version_file}" ]; then
+    logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The [${component_ret}] version.info in path [${pkg_path}] not exists."
+    exitlog
+    exit 1
+  fi
+  return
+}
+
+check_relation() {
+  local opp_ver_info_val="$1"
+  local req_pkg_name="$2"
+  local req_pkg_version="$3"
+  if [ -f "${COMMON_INC_FILE}" ]; then
+    . "${COMMON_INC_FILE}"
+
+    # 覆盖 common_func.inc 中的 check_pkg_ver_deps，适配 version.info 中 required_package_* 格式
+    # 按指定组件（req_pkg）分别检查，而非遍历所有字段
+    check_pkg_ver_deps() {
+        local ver_path="$1"
+        local req_pkg="$2"
+        local req_ver_path="$3"
+
+        # 只查找指定组件的版本要求
+        local ver_info_list=$(grep '^required_package_'"$req_pkg"'_version=' "$ver_path")
+
+        for line in ${ver_info_list}; do
+            local itf=$req_pkg
+            local ver_req=$(echo "$line" | sed 's/.*=//; s/"//g; s/^>=//')
+
+            # 在被检查组件的 version.info 中查找 required_package_<组件>_version 作为实际版本
+            local req_ver=$(grep '^required_package_'"$itf"'_version=' "$req_ver_path" | sed 's/.*=//; s/"//g')
+            if [ -z "$req_ver" ]; then
+                FAIL_REASON="component ${itf} version.info not found in ${req_ver_path}"
+                VerCheckStatus=FAIL
+                ver_check_status=FAIL
+                return
+            fi
+
+            if ! version_vaild "$ver_req" "$req_ver"; then
+                FAIL_REASON="required ${ver_req}, actual ${req_ver}"
+                VerCheckStatus=FAIL
+                ver_check_status=FAIL
+                return
+            fi
+        done
+        VerCheckStatus=SUCC
+        ver_check_status=SUCC
+    }
+
+    check_pkg_ver_deps "${opp_ver_info_val}" "${req_pkg_name}" "${req_pkg_version}"
+    ret_situation=$ver_check_status
+  else
+    logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; The ${COMMON_INC_FILE} not exists."
+    exitlog
+    exit 1
+  fi
+  return
+}
+
+show_relation() {
+  local relation_situation="$1"
+  local req_pkg_name_val="$2"
+  local req_pkg_path="$3"
+  if [ "${relation_situation}" = "SUCC" ]; then
+    logandprint "[INFO]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked successfully"
+  else
+    logandprint "[WARNING]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked failed. ${FAIL_REASON}"
+  fi
+  return
+}
+
+find_version_check() {
+  local atc_res=""
+  local fwk_res=""
+  local comp_res=""
+  local ccec_compiler_path=""
+  if [ "$(id -u)" != "0" ]; then
+    atc_res=$(find ${HOME} -name "ccec_compiler" | grep Ascend | grep atc)
+    fwk_res=$(find ${HOME} -name "ccec_compiler" | grep Ascend | grep fwk)
+    comp_res=$(find ${HOME} -name "ccec_compiler" | grep Ascend | grep Ascend/compiler)
+    ccec_compiler_path="$atc_res $fwk_res $comp_res"
+  else
+    atc_res=$(find /usr/local -name "ccec_compiler" | grep Ascend | grep atc)
+    fwk_res=$(find /usr/local -name "ccec_compiler" | grep Ascend | grep fwk)
+    comp_res=$(find /usr/local -name "ccec_compiler" | grep Ascend | grep Ascend/compiler)
+    ccec_compiler_path="$atc_res $fwk_res $comp_res"
+  fi
+
+  check_opp_version_file
+  local ret_check_opp_version_file=$opp_ver_info
+
+  # 从 ops_nn version.info 中提取所有依赖组件
+  local dep_list=$(grep '^required_package_.*_version=' "$ret_check_opp_version_file" | sed 's/required_package_\(.*\)_version=.*/\1/')
+
+  # 找到 CANN 根目录
+  local cann_root=""
+  for var in ${ccec_compiler_path}; do
+    if [ -n "$var" ]; then
+      cann_root=$(dirname $(dirname $(dirname "${var}")))
+      break
+    fi
+  done
+
+  if [ -z "$cann_root" ]; then
+    logandprint "[WARNING]: Cannot find CANN root directory"
+    return
+  fi
+
+  # 对每个依赖组件分别检查
+  for dep in ${dep_list}; do
+    local comp_ver_file=""
+    if [ -f "${cann_root}/${dep}/version.info" ]; then
+      comp_ver_file="${cann_root}/${dep}/version.info"
+    elif [ -f "${cann_root}/compiler/version.info" ]; then
+      if grep -q '^required_package_'"$dep"'_version=' "${cann_root}/compiler/version.info" 2>/dev/null; then
+        comp_ver_file="${cann_root}/compiler/version.info"
+      fi
+    fi
+
+    if [ -z "$comp_ver_file" ]; then
+      logandprint "[WARNING]: Component ${dep} version.info not found"
+      continue
+    fi
+
+    check_relation "${ret_check_opp_version_file}" "${dep}" "${comp_ver_file}"
+    local ret_check_relation_val=$ret_situation
+
+    local comp_path=$(dirname "$comp_ver_file")
+    show_relation "${ret_check_relation_val}" "${dep}" "${comp_path}"
+  done
+  return
+}
+
+path_version_check() {
+  local path_env_list="$1"
+  check_opp_version_file
+  local ret_check_opp_version_file_name=$opp_ver_info
+
+  # 从 ops_nn version.info 中提取所有依赖组件
+  local dep_list=$(grep '^required_package_.*_version=' "$ret_check_opp_version_file_name" | sed 's/required_package_\(.*\)_version=.*/\1/')
+
+  # 通过 PATH 中的 ccec_compiler 找到 CANN 根目录
+  local path_list=$(echo "${path_env_list}" | cut -d"=" -f2)
+  local array=$(echo ${path_list} | awk '{split($0,arr,":");for(i in arr) print arr[i]}')
+  local cann_root=""
+  for var in ${array}; do
+    local path_ccec_compile=$(echo ${var} | grep -w "ccec_compiler")
+    if [ "${path_ccec_compile}" != "" ]; then
+      cann_root=$(dirname $(dirname $(dirname "${path_ccec_compile}")))
+      break
+    fi
+  done
+
+  if [ -z "$cann_root" ]; then
+    logandprint "[WARNING]: Cannot find CANN root directory from PATH"
+    return
+  fi
+
+  # 对每个依赖组件分别检查
+  for dep in ${dep_list}; do
+    local comp_ver_file=""
+    # 优先在组件自身目录下找
+    if [ -f "${cann_root}/${dep}/version.info" ]; then
+      comp_ver_file="${cann_root}/${dep}/version.info"
+    elif [ -f "${cann_root}/compiler/version.info" ]; then
+      # 在 compiler/version.info 中查找该组件版本
+      if grep -q '^required_package_'"$dep"'_version=' "${cann_root}/compiler/version.info" 2>/dev/null; then
+        comp_ver_file="${cann_root}/compiler/version.info"
+      fi
+    fi
+
+    if [ -z "$comp_ver_file" ]; then
+      logandprint "[WARNING]: Component ${dep} version.info not found"
+      continue
+    fi
+
+    # 检查版本
+    check_relation "${ret_check_opp_version_file_name}" "${dep}" "${comp_ver_file}"
+    local ret_check_relation=$ret_situation
+
+    # 输出结果
+    local comp_path=$(dirname "$comp_ver_file")
+    show_relation "${ret_check_relation}" "${dep}" "${comp_path}"
+  done
+  return
 }
 
 # execute prereq_check file
@@ -366,6 +579,11 @@ get_opts() {
         IS_FOR_ALL="y"
         shift
         ;;
+      --check)
+        IS_CHECK="y"
+        CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
+        shift
+        ;;
       -*)
         echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:Unsupported parameters [$1],\
  operation execute failed. Please use [--help] to see the usage."
@@ -389,7 +607,7 @@ check_opts() {
 
   if [ "${CONFLICT_CMD_NUMS}" != 1 ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -662,6 +880,18 @@ main() {
   check_opts
 
   init_env
+
+  if [ "${IS_CHECK}" = "y" ]; then
+    local path_env_list_val=$(env | grep -w PATH)
+    local path_ccec_compile_val=$(echo ${path_env_list_val} | grep -w "ccec_compiler")
+    if [ "${path_ccec_compile_val}" != "" ]; then
+      path_version_check "${path_env_list_val}"
+    else
+      find_version_check
+    fi
+    exitlog
+    exit 0
+  fi
 
   check_pre_install
 
