@@ -96,7 +96,7 @@ int main() {
   aclTensor* xTensor = nullptr;
   aclTensor* weightTensor = nullptr;
   aclTensor* yOriginTensor = nullptr;
-  aclTensor* groupIndexTensor = nullptr;
+  aclIntArray* groupIndexArray = nullptr;
   aclTensor* gradXTensor = nullptr;
   aclTensor* gradWeightTensor = nullptr;
 
@@ -143,7 +143,8 @@ int main() {
   ret = CreateAclTensor(yOriginHostData, yOriginShape, &yOriginDeviceAddr, aclDataType::ACL_FLOAT16, &yOriginTensor);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  ret = CreateAclTensor(groupIndexHostData, groupIndexShape, &groupIndexDeviceAddr, aclDataType::ACL_INT64, &groupIndexTensor);
+  std::vector<int64_t> groupArray = {256, 256};
+  groupIndexArray = aclCreateIntArray(groupArray.data(), groupArray.size());
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   ret = CreateAclTensorWithValue<float>(gradXShape, &gradXDeviceAddr, aclDataType::ACL_FLOAT16, &gradXTensor, 0.0f);
@@ -158,7 +159,7 @@ int main() {
   aclOpExecutor* executor;
 
   ret = aclnnSwigluGroupQuantGradGetWorkspaceSize(gradYTensor, xTensor, weightTensor, yOriginTensor,
-                                                    groupIndexTensor, clampLimit, gradXTensor, gradWeightTensor,
+                                                    groupIndexArray, clampLimit, gradXTensor, gradWeightTensor,
                                                     &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSwigluGroupQuantGradGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
@@ -200,7 +201,6 @@ int main() {
   aclDestroyTensor(xTensor);
   aclDestroyTensor(weightTensor);
   aclDestroyTensor(yOriginTensor);
-  aclDestroyTensor(groupIndexTensor);
   aclDestroyTensor(gradXTensor);
   aclDestroyTensor(gradWeightTensor);
 
