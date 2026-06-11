@@ -929,45 +929,37 @@ shape = long-M / long-N / square
 
 ### 9.7 场景 1 + 场景 3 的统一准入流程
 
-本节只考虑第一类小 MN 调度收益和第三类 MTE2 重复搬运收益，不考虑第二类 tail/DPSK。核心思路是先判断 ASWT 依靠合法的最小 `baseM/baseN` 切分是否仍然不能满核；如果不能满核，则 StreamK 只要能通过 K 维切分补足 core，并且收益覆盖额外开销，就可以准入。如果 ASWT 已经能满核，则不再把调度收益作为主要理由，而是比较 ASWT 满核约束下的最小 MTE2 搬运 base 与 StreamK 引入 split-K 后可选择的大 base，判断搬运节省是否覆盖 workspace/reduction/sync 开销。
+本节只考虑第一类小 MN 调度收益和第三类 MTE2 重复搬运收益，不考虑第二类 tail/DPSK。核心思路是先根据 shape、transpose 尾轴对齐规则和 core 数求出 ASWT 核利用率最高解；如果该解仍然不能满核，则 StreamK 只要能通过 K 维切分补足 core，并且收益覆盖额外开销，就可以准入。如果 ASWT 已经能满核，则不再把调度收益作为主要理由，而是比较 ASWT 满核约束下的 MTE2 重复搬运最优解与 StreamK 引入 split-K 后的 MTE2 重复搬运最优解，判断搬运节省是否覆盖 workspace/reduction/sync 开销。
 
 ```mermaid
 flowchart TD
     A["输入 shape / dtype / transA / transB / coreNum"] --> B["计算尾轴对齐规则<br/>baseMAlign / baseNAlign / baseKAlign"]
-    B --> C["枚举 ASWT 合法 base 候选<br/>满足 L0 / L1 / MX scale / 对齐约束"]
-    B --> D["枚举 StreamK 合法 base + splitK 候选<br/>满足 singleCoreK / kL1 / workspace / 对齐约束"]
-    C --> E{"hard gate 是否通过<br/>格式、MX、稳定编译区域、workspace"}
-    D --> E
-    E -- "否" --> R0["拒绝 StreamK<br/>回退 ASWT"]
-    E -- "是" --> F["选择 ASWT 最大 MN 并行度候选<br/>baseM/baseN 尽量小"]
-    F --> G["计算 T_aswt_max = ceil(M/BMmin) * ceil(N/BNmin)"]
-    G --> H{"T_aswt_max < coreNum ?"}
-    H -- "是：场景 1" --> I["选择 StreamK 填核候选<br/>要求 mnTileCnt * splitK >= coreNum"]
-    I --> J{"K 足够大且 splitK 合理<br/>调度收益 > StreamK 额外开销 ?"}
-    J -- "是" --> A1["准入 StreamK<br/>reason = small_mn_core_fill"]
-    J -- "否" --> R1["拒绝 StreamK<br/>调度收益不足"]
-    H -- "否：场景 3" --> K["选择 ASWT 满核约束下<br/>MTE2 搬运最小 base"]
-    K --> L["选择 StreamK 满核约束下<br/>MTE2 搬运最小 base + splitK"]
-    L --> M["估算 savedMte2Time<br/>= (MTE2_aswt - MTE2_sk) / bandwidth"]
-    M --> N["估算 StreamK extraTime<br/>workspace + reduction + sync"]
-    N --> O{"savedMte2Time > extraTime * margin + minGain ?"}
-    O -- "是" --> A3["准入 StreamK<br/>reason = mte2_reuse_saving"]
-    O -- "否" --> R3["拒绝 StreamK<br/>搬运收益不足"]
+    B --> C["求 ASWT 核利用率最高解<br/>在合法对齐、L0/L1、MX scale 约束下<br/>使 core-slot 利用率最大"]
+    C --> D["计算 ASWT 最大核利用率<br/>U_aswt_max = min(T_aswt_max, coreNum) / coreNum"]
+    D --> E{"U_aswt_max < 1 ?"}
+    E -- "是：场景 1" --> F["求 StreamK 填核解<br/>选择 splitK 后核利用率最高的合法解"]
+    F --> G{"StreamK 能满核<br/>且 K 足够大、splitK 合理<br/>调度收益 > 额外开销 ?"}
+    G -- "是" --> A1["准入 StreamK<br/>reason = small_mn_core_fill"]
+    G -- "否" --> R1["拒绝 StreamK<br/>调度收益不足"]
+    E -- "否：场景 3" --> H["求 ASWT MTE2 重复搬运最优解<br/>要求 ASWT 核利用率保持满核"]
+    H --> I["求 StreamK MTE2 重复搬运最优解<br/>要求 splitK 后核利用率保持满核"]
+    I --> J["估算 savedMte2Time<br/>= (MTE2_aswt - MTE2_sk) / bandwidth"]
+    J --> K["估算 StreamK extraTime<br/>workspace + reduction + sync"]
+    K --> L{"savedMte2Time > extraTime * margin + minGain ?"}
+    L -- "是" --> A3["准入 StreamK<br/>reason = mte2_reuse_saving"]
+    L -- "否" --> R3["拒绝 StreamK<br/>搬运收益不足"]
 ```
 
-落地时可以把准入函数写成三层，避免一个条件承担太多职责：
+落地时可以把准入函数写成两条收益路径，避免一个条件承担太多职责：
 
 ```text
-hard gate:
-  reject unsupported format / non-MX / illegal align / unstable compile region
-
 scenario 1:
-  if ASWT legal min base still gives T_aswt_max < coreNum:
+  if ASWT core-utilization best solution still gives U_aswt_max < 1:
       accept only when StreamK can fill core and schedule_gain > extra_cost
 
 scenario 3:
   if ASWT can already fill core:
-      compare min-MTE2 ASWT base and min-MTE2 StreamK base
+      compare full-core min-MTE2 ASWT solution and full-core min-MTE2 StreamK solution
       accept only when saved_mte2_time > streamk_extra_time * margin + min_gain
 ```
 
