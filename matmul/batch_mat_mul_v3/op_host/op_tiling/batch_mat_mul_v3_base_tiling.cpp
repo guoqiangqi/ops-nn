@@ -1128,11 +1128,16 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
         return false;
     }
 
-    // 检查B的最后一维是否为1
+    // 检查
+    // 1. B的最后一维是否为1
+    // 2. M, k, N是否相等
     bool bNDimIsOne = (bShape.GetDim(bDims - 2) == 1);
-    if (!bNDimIsOne) {
-        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: B's last dimension must be 1 but got %lu. "
-             "Bmm vector opt version not supported.", bShape.GetDim(bDims - 2));
+    bool mKNEqual = (aShape.GetDim(aDims - 1) == aShape.GetDim(aDims - 2) &&
+        bShape.GetDim(aDims - 1) == bShape.GetDim(bDims - 2)) &&
+        aShape.GetDim(aDims - 1) == bShape.GetDim(bDims - 1);
+    if (!bNDimIsOne && !mKNEqual) {
+        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: shape does not meet requirements. "
+            "Bmm vector opt version not supported.");
         return false;
     }
 
@@ -1152,9 +1157,9 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
         return false;
     }
 
-    // 检查A矩阵的最后一维（K轴）与B矩阵的倒数第二维（K轴）长度是否相同，满足矩阵乘法约束
+    // 检查A矩阵的K轴与B矩阵的K轴长度是否相同，满足矩阵乘法约束
     uint64_t aK = aShape.GetDim(aDims - 1);
-    uint64_t bK = bShape.GetDim(bDims - 1);
+    uint64_t bK = bShape.GetDim(bDims - 1); // 当n = 1时b默认转置
     bool kAxisMatch = (aK == bK);
     if (!kAxisMatch) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same length on K axis. "

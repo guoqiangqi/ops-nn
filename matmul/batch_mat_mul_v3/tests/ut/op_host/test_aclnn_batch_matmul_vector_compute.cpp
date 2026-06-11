@@ -86,3 +86,59 @@ TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_4)
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACL_SUCCESS);
 }
+
+// m = k = n = 3: A[1220,3,3] x B[1220,3,3] = C[1220,3,3]
+TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_5)
+{
+    auto self_desc = TensorDesc({1220, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2_desc = TensorDesc({1220, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({1220, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self_desc, mat2_desc), OUTPUT(out_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// m = k = n = 3: A[220,3,3] x B[220,3,3] = C[220,3,3]
+TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_6)
+{
+    auto self_desc = TensorDesc({220, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2_desc = TensorDesc({220, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({220, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self_desc, mat2_desc), OUTPUT(out_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// m = k = n = 4: A[1220,4,4] x B[1220,4,4] = C[1220,4,4]
+TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_7)
+{
+    auto self_desc = TensorDesc({1220, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2_desc = TensorDesc({1220, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({1220, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self_desc, mat2_desc), OUTPUT(out_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
+
+// m = k = n = 4: A[220,4,4] x B[220,4,4] = C[220,4,4]
+TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_8)
+{
+    auto self_desc = TensorDesc({220, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2_desc = TensorDesc({220, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({220, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    int8_t cube_math_type = 1;
+    auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self_desc, mat2_desc), OUTPUT(out_desc), cube_math_type);
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACL_SUCCESS);
+}
