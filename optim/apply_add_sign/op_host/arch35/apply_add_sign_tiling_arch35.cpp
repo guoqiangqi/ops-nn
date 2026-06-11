@@ -260,8 +260,7 @@ static void ComputeSignTmpSize(ApplyAddSignTilingData* tiling, ge::DataType data
 // ============================================================================
 static ge::graphStatus ApplyAddSignTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context->GetNodeName(), "Enter ApplyAddSignTilingFunc");
-
+    OP_LOGD(context->GetNodeName(), "Enter ApplyAddSignTilingFunc");
     uint64_t ubSize;
     int64_t coreNum;
     OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,

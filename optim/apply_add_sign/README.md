@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     ×    |
-|  <term>Atlas 训练系列产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>    |     √    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
@@ -49,49 +49,49 @@
     <td>var</td>
     <td>输入 / 输出 (inplace)</td>
     <td>待更新的权重参数，对应公式中的 var。Kernel 内 inplace 更新，GE IR 单输出视图与输入 var 共享 Device 内存。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>m</td>
     <td>输入 (inplace 更新)</td>
     <td>梯度一阶矩动量，对应公式中的 m。shape/dtype 必须与 var 一致；Kernel 内显式写回输入 GM 地址。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>lr</td>
     <td>输入</td>
     <td>学习率，对应公式中的 lr。shape={1} 的 1 元素 scalar Tensor，dtype 必须与 var 一致。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>alpha</td>
     <td>输入</td>
     <td>更新缩放系数，对应公式中的 alpha。shape={1} 的 1 元素 scalar Tensor。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>sign_decay</td>
     <td>输入</td>
     <td>符号衰减系数，对应公式中的 sign_decay。shape={1} 的 1 元素 scalar Tensor。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>beta</td>
     <td>输入</td>
     <td>动量衰减系数，对应公式中的 beta。shape={1} 的 1 元素 scalar Tensor，取值范围 [0, 1]。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>grad</td>
     <td>输入</td>
     <td>当前梯度 Tensor，对应公式中的 grad。shape/dtype 必须与 var 一致。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -105,7 +105,7 @@
     <td>var (output)</td>
     <td>输出</td>
     <td>更新后的 var Tensor，与输入 var 共享 Device 内存（inplace）。</td>
-    <td>FLOAT16、FLOAT</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
 </tbody></table>
