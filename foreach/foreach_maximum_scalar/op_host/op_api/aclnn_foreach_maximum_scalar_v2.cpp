@@ -113,7 +113,7 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
     return true;
 }
 
-static inline bool CheckShape(const aclTensorList* self, const aclTensorList* out) {
+static inline bool CheckShapeValid(const aclTensorList* self, const aclTensorList* out) {
     // tensor 维度检查
     for (uint64_t j = 0; j < self->Size(); j++) {
         OP_CHECK_MAX_DIM((*self)[j], MAX_SUPPORT_DIMS_NUMS, return false);
@@ -132,7 +132,7 @@ static inline aclnnStatus CheckParams(const aclTensorList* self, const aclScalar
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(self, scalar, out), ACLNN_ERR_PARAM_INVALID);
     // 3. 检查shape是否满足约束
-    CHECK_RET(CheckShape(self, out), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShapeValid(self, out), ACLNN_ERR_PARAM_INVALID);
     // 4. 检查Format是否满足约束
     CHECK_RET(CheckFormat(self, out), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
