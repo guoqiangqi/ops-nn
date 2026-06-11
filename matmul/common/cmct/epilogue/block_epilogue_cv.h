@@ -127,7 +127,8 @@ public:
         return cLocal_;
     }
 
-    __aicore__ inline void operator()(BlockShape const& blockShape, int64_t dstOffset = 0, int64_t flagId = 5)
+    __aicore__ inline void operator()(BlockShape const& blockShape, int64_t dstOffset, AscendC::GlobalTensor<DataTypeIn>& workspaceGlobal,
+        int64_t workspaceOffset, bool useWorkspace, , int64_t flagId = 5)
     {
         Run(blockShape, dstOffset, flagId);
         return;
