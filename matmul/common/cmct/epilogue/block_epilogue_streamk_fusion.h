@@ -80,7 +80,6 @@ public:
         uint64_t curML1InAiv = 0;
         uint64_t curNL1InAiv = 0;
         uint64_t curAlignedNInAiv = 0;
-        uint64_t fusionAlignedN = 0;
     };
     AivParams aivParams_;
 
@@ -91,17 +90,12 @@ public:
         uint64_t offsetWorkspaceGM = 0;
         uint64_t mBurstOri = 0;
         uint64_t mBurst = 0;
-        uint64_t burstLen = 0;
-        uint64_t srcGap = 0;
     };
     CopyGm2UbParams copyGm2UbParams_;
 
     struct CopyUb2GmParams {
         uint64_t mLength = 0;
-        uint64_t burstLen = 0;
         uint64_t offsetCGm = 0;
-        uint64_t srcGap = 0;
-        uint64_t dstGap = 0;
     };
     CopyUb2GmParams copyUb2GmParams_;
 
@@ -135,209 +129,78 @@ public:
         for (uint64_t index = 0; index < aivMte2Num_; index++) {
             UpdateAivParams(index);
             if (copyGm2UbParams_.mBurst == 0) { return; }
-
-            if (aivParams_.curNL1InAiv == n_) {
-                RunFlatPath();
-            } else if constexpr (L0C2OutModel == MatMulL0C2Out::ND_FIXPIPE_1_2) {
-                RunFixpipePath();
-            } else {
-                RunAlignedRowPath();
-            }
+            RunFusion();
         }
     }
 
-    // --- Common: load workspace flat and accumulate K tiles ---
-    __aicore__ inline void LoadWorkspaceAndAccumulate(AscendC::LocalTensor<float>& ubAddTensor)
+    __aicore__ inline void RunFusion()
     {
-        DataCopyExtParams dataCopyExtParams{static_cast<uint16_t>(copyGm2UbParams_.kCnt),
-                                            static_cast<uint32_t>(copyGm2UbParams_.burstLen * sizeof(float)),
-                                            static_cast<uint32_t>(copyGm2UbParams_.srcGap * sizeof(float)), 0, 0};
-        DataCopyPad<float>(ubAddTensor, workspaceGlobal_[copyGm2UbParams_.offsetWorkspaceGM],
-                           dataCopyExtParams, {false, 0, 0, 0});
+        LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
+        uint64_t paddedN = CeilAlign(aivParams_.curNL1InAiv, BLOCK_SIZE);
+        uint64_t tilePaddedSize = copyGm2UbParams_.mBurst * paddedN;
+
+        uint32_t wsRowBytes = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(float));
+        uint32_t wsSrcGap = static_cast<uint32_t>(
+            (aivParams_.curAlignedNInAiv - aivParams_.curNL1InAiv) * sizeof(float));
+        uint32_t wsDstGap = static_cast<uint32_t>(
+            (paddedN * sizeof(float) - CeilAlign(aivParams_.curNL1InAiv * sizeof(float),
+            DATABLOCK_SIZE)) / DATABLOCK_SIZE);
+        uint64_t wsBaseGM = copyGm2UbParams_.offsetWorkspaceGM;
+        for (uint64_t k = 0; k < copyGm2UbParams_.kCnt; ++k) {
+            uint64_t gmOff = wsBaseGM + k * BLOCK_BASE_M * BLOCK_BASE_N;
+            DataCopyExtParams wsParams{static_cast<uint16_t>(copyGm2UbParams_.mBurst),
+                wsRowBytes, wsSrcGap, wsDstGap, 0};
+            DataCopyPad<float>(ubAddTensor[k * tilePaddedSize], workspaceGlobal_[gmOff],
+                               wsParams, {false, 0, 0, 0});
+        }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
 
         for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
-            Add(ubAddTensor, ubAddTensor, ubAddTensor[i * copyGm2UbParams_.burstLen],
-                copyGm2UbParams_.burstLen);
+            Add(ubAddTensor, ubAddTensor, ubAddTensor[i * tilePaddedSize], tilePaddedSize);
         }
-    }
 
-    // === Path 1: Flat path (curNL1InAiv == n_, data contiguous in workspace) ===
-    __aicore__ inline void RunFlatPath()
-    {
-        LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-        LoadWorkspaceAndAccumulate(ubAddTensor);
-
-        uint64_t flatElemCnt = copyGm2UbParams_.mBurst * aivParams_.curNL1InAiv;
-        uint64_t flatAlignedCnt = CeilAlign(flatElemCnt, BLOCK_SIZE);
-        uint64_t castBufOffset = copyGm2UbParams_.kCnt * copyGm2UbParams_.burstLen;
-
+        uint64_t castBufOffset = copyGm2UbParams_.kCnt * tilePaddedSize;
         if constexpr (sizeof(OutType) == sizeof(half)) {
-            FuseFlatHalf(ubAddTensor, flatElemCnt, flatAlignedCnt, castBufOffset);
+            AscendC::LocalTensor<OutType> ubCastDst =
+                ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
+            Cast(ubCastDst, ubAddTensor, RoundMode::CAST_RINT, tilePaddedSize);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::LocalTensor<OutType> ubX3 = ubCastDst[tilePaddedSize];
+            LoadX3Padded(ubX3, paddedN);
+            FuseFlat(ubCastDst, ubX3, tilePaddedSize);
+            WriteResultToGm(ubCastDst, paddedN);
         } else {
-            FuseFlatFloat(ubAddTensor, flatElemCnt, flatAlignedCnt, castBufOffset);
+            AscendC::LocalTensor<OutType> ubX3 =
+                ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
+            LoadX3Padded(ubX3, paddedN);
+            FuseFlat(ubAddTensor, ubX3, tilePaddedSize);
+            WriteResultToGm(ubAddTensor, paddedN);
         }
     }
 
-    __aicore__ inline void FuseFlatHalf(AscendC::LocalTensor<float>& ubAddTensor,
-                                         uint64_t flatElemCnt, uint64_t flatAlignedCnt, uint64_t castBufOffset)
+    __aicore__ inline void LoadX3Padded(AscendC::LocalTensor<OutType>& ubX3, uint64_t paddedN)
     {
-        AscendC::LocalTensor<OutType> ubCastDst =
-            ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
-        Cast(ubCastDst, ubAddTensor, RoundMode::CAST_RINT, flatAlignedCnt);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::LocalTensor<OutType> ubX3 = ubCastDst[flatAlignedCnt];
-        LoadX3Flat(ubX3, flatElemCnt);
-        FuseAndOutputFlat(ubCastDst, flatAlignedCnt, flatAlignedCnt);
-    }
-
-    __aicore__ inline void FuseFlatFloat(AscendC::LocalTensor<float>& ubAddTensor,
-                                          uint64_t flatElemCnt, uint64_t flatAlignedCnt, uint64_t castBufOffset)
-    {
-        AscendC::LocalTensor<OutType> ubX3 =
-            ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
-        LoadX3Flat(ubX3, flatElemCnt);
-        FuseAndOutputFlat(ubAddTensor, flatAlignedCnt, castBufOffset);
-    }
-
-    __aicore__ inline void LoadX3Flat(AscendC::LocalTensor<OutType>& ubX3, uint64_t flatElemCnt)
-    {
-        uint32_t flatBytes = static_cast<uint32_t>(CeilAlign(flatElemCnt, BLOCK_SIZE) * sizeof(OutType));
-        DataCopyExtParams x3Params{1, flatBytes, 0, 0, 0};
-        AscendC::DataCopyPad(ubX3, x3Global_[copyUb2GmParams_.offsetCGm], x3Params, {false, 0, 0, 0});
+        uint32_t x3RowBytes = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType));
+        uint32_t x3SrcGap = static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType));
+        uint32_t x3DstGap = static_cast<uint32_t>(
+            (paddedN * sizeof(OutType) - CeilAlign(aivParams_.curNL1InAiv * sizeof(OutType),
+            DATABLOCK_SIZE)) / DATABLOCK_SIZE);
+        DataCopyExtParams x3Params{static_cast<uint16_t>(copyGm2UbParams_.mBurst),
+            x3RowBytes, x3SrcGap, x3DstGap, 0};
+        AscendC::DataCopyPad(ubX3, x3Global_[copyUb2GmParams_.offsetCGm],
+                             x3Params, {false, 0, 0, 0});
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
     }
 
-    template <typename SrcTensor>
-    __aicore__ inline void FuseAndOutputFlat(SrcTensor& mmTensor, uint64_t elemCount, uint64_t x3Offset)
+    template <typename SrcTensor, typename X3Tensor>
+    __aicore__ inline void FuseFlat(SrcTensor& mmTensor, X3Tensor& ubX3, uint64_t elemCount)
     {
         if constexpr (DispatchPolicy::enableAdd) {
-            AscendC::Add(mmTensor, mmTensor, mmTensor[x3Offset], elemCount);
+            AscendC::Add(mmTensor, mmTensor, ubX3, elemCount);
         } else if constexpr (DispatchPolicy::enableMul) {
-            AscendC::Mul(mmTensor, mmTensor, mmTensor[x3Offset], elemCount);
-        }
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
-        DataCopyExtParams ub2gmParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
-            static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)),
-            0, static_cast<uint32_t>(copyUb2GmParams_.dstGap * sizeof(OutType)), 0};
-        DataCopyPad<OutType, PaddingMode::Compact>(
-            cGlobal_[copyUb2GmParams_.offsetCGm], mmTensor, ub2gmParams);
-    }
-
-    // === Path 2: FIXPIPE path (curAlignedNInAiv already 32B aligned via CeilAlign to ONE_BLK_SIZE) ===
-    __aicore__ inline void RunFixpipePath()
-    {
-        LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-        LoadWorkspaceAndAccumulate(ubAddTensor);
-        uint64_t castBufOffset = copyGm2UbParams_.kCnt * copyGm2UbParams_.burstLen;
-
-        if constexpr (sizeof(OutType) == sizeof(half)) {
-            ProcessRowAligned(ubAddTensor, aivParams_.curAlignedNInAiv, castBufOffset);
-        } else {
-            ProcessRowAlignedFloat(ubAddTensor, aivParams_.curAlignedNInAiv, castBufOffset);
-        }
-    }
-
-    // === Path 3: Aligned-row path (non-FIXPIPE, curNL1InAiv != n_) ===
-    __aicore__ inline void RunAlignedRowPath()
-    {
-        LocalTensor<float> ubAddTensor{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-        uint64_t wsAlignedN = aivParams_.fusionAlignedN;
-        uint64_t paddedBurstLen = CeilAlign(copyGm2UbParams_.mBurst * wsAlignedN, BLOCK_SIZE);
-
-        // Load workspace with multi-burst DataCopyPad, using dstGap for 32B-aligned UB rows
-        uint64_t wsBaseGM = copyGm2UbParams_.offsetWorkspaceGM;
-        uint32_t rowBytes = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(float));
-        uint32_t srcGapBytes = static_cast<uint32_t>((aivParams_.curAlignedNInAiv - aivParams_.curNL1InAiv) * sizeof(float));
-        uint32_t dstGapBytes = static_cast<uint32_t>((wsAlignedN - aivParams_.curNL1InAiv) * sizeof(float));
-        for (uint64_t k = 0; k < copyGm2UbParams_.kCnt; ++k) {
-            uint64_t gmOffset = wsBaseGM + k * BLOCK_BASE_M * BLOCK_BASE_N;
-            uint64_t ubOffset = k * paddedBurstLen;
-            DataCopyExtParams multiRowParams{static_cast<uint16_t>(copyGm2UbParams_.mBurst),
-                rowBytes, srcGapBytes, dstGapBytes, 0};
-            DataCopyPad<float>(ubAddTensor[ubOffset], workspaceGlobal_[gmOffset],
-                               multiRowParams, {false, 0, 0, 0});
-        }
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
-
-        // Accumulate K tiles
-        for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
-            Add(ubAddTensor, ubAddTensor, ubAddTensor[i * paddedBurstLen], paddedBurstLen);
-        }
-        uint64_t castBufOffset = copyGm2UbParams_.kCnt * paddedBurstLen;
-
-        if constexpr (sizeof(OutType) == sizeof(half)) {
-            ProcessRowAligned(ubAddTensor, wsAlignedN, castBufOffset);
-        } else {
-            ProcessRowAlignedFloat(ubAddTensor, wsAlignedN, castBufOffset);
-        }
-    }
-
-    // --- Row-aligned helpers (shared by FIXPIPE and Aligned-Row paths) ---
-    __aicore__ inline void ProcessRowAligned(AscendC::LocalTensor<float>& ubAddTensor,
-                                             uint64_t wsRowStride, uint64_t castBufOffset)
-    {
-        uint64_t outAlignedN = CeilAlign(aivParams_.curNL1InAiv * sizeof(OutType), UB_ALIGN_SIZE) / sizeof(OutType);
-        AscendC::LocalTensor<OutType> ubCastDst =
-            ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
-
-        for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
-            uint64_t srcOff = row * wsRowStride;
-            uint64_t dstOff = row * outAlignedN;
-            Cast(ubCastDst[dstOff], ubAddTensor[srcOff], RoundMode::CAST_RINT, aivParams_.curNL1InAiv);
-        }
-        AscendC::PipeBarrier<PIPE_V>();
-
-        uint64_t x3BufOffset = copyGm2UbParams_.mBurst * outAlignedN;
-        AscendC::LocalTensor<OutType> ubX3 = ubCastDst[x3BufOffset];
-        LoadX3Rows(ubX3, outAlignedN);
-        FuseRows(ubCastDst, ubX3, outAlignedN, outAlignedN);
-        CopyRowResultToGm(ubCastDst, outAlignedN);
-    }
-
-    __aicore__ inline void ProcessRowAlignedFloat(AscendC::LocalTensor<float>& ubAddTensor,
-                                                   uint64_t wsRowStride, uint64_t castBufOffset)
-    {
-        uint64_t outAlignedN = CeilAlign(aivParams_.curNL1InAiv * sizeof(OutType), UB_ALIGN_SIZE) / sizeof(OutType);
-        uint64_t x3BufOffset = castBufOffset;
-        AscendC::LocalTensor<OutType> ubX3 =
-            ubAddTensor[x3BufOffset].template ReinterpretCast<OutType>();
-        LoadX3Rows(ubX3, outAlignedN);
-        FuseRows(ubAddTensor, ubX3, wsRowStride, outAlignedN);
-        CopyRowResultToGm(ubAddTensor, wsRowStride);
-    }
-
-    __aicore__ inline void LoadX3Rows(AscendC::LocalTensor<OutType>& ubX3, uint64_t outAlignedN)
-    {
-        uint64_t x3GmOffset = copyUb2GmParams_.offsetCGm;
-        for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
-            uint64_t gmOff = x3GmOffset + row * n_;
-            uint64_t ubOff = row * outAlignedN;
-            DataCopyExtParams rowParams{1,
-                static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType)), 0, 0, 0};
-            AscendC::DataCopyPad(ubX3[ubOff], x3Global_[gmOff], rowParams, {false, 0, 0, 0});
-        }
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(FLAG_0);
-    }
-
-    template <typename SrcTensor>
-    __aicore__ inline void FuseRows(SrcTensor& mmTensor, AscendC::LocalTensor<OutType>& ubX3,
-                                    uint64_t mmRowStride, uint64_t x3RowStride)
-    {
-        for (uint64_t row = 0; row < copyGm2UbParams_.mBurst; ++row) {
-            int64_t mmOffset = static_cast<int64_t>(row * mmRowStride);
-            int64_t x3Offset = static_cast<int64_t>(row * x3RowStride);
-            if constexpr (DispatchPolicy::enableAdd) {
-                AscendC::Add(mmTensor[mmOffset], mmTensor[mmOffset], ubX3[x3Offset], aivParams_.curNL1InAiv);
-            } else if constexpr (DispatchPolicy::enableMul) {
-                AscendC::Mul(mmTensor[mmOffset], mmTensor[mmOffset], ubX3[x3Offset], aivParams_.curNL1InAiv);
-            }
+            AscendC::Mul(mmTensor, mmTensor, ubX3, elemCount);
         }
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
@@ -345,15 +208,16 @@ public:
     }
 
     template <typename SrcTensor>
-    __aicore__ inline void CopyRowResultToGm(SrcTensor& srcTensor, uint64_t rowStride)
+    __aicore__ inline void WriteResultToGm(SrcTensor& srcTensor, uint64_t paddedN)
     {
-        for (uint64_t row = 0; row < copyUb2GmParams_.mLength; ++row) {
-            uint64_t srcOffset = row * rowStride;
-            uint64_t dstOffset = copyUb2GmParams_.offsetCGm + row * n_;
-            DataCopyExtParams singleRowParams{1,
-                static_cast<uint32_t>(copyUb2GmParams_.burstLen * sizeof(OutType)), 0, 0, 0};
-            DataCopyPad<OutType>(cGlobal_[dstOffset], srcTensor[srcOffset], singleRowParams);
-        }
+        uint32_t outRowBytes = static_cast<uint32_t>(aivParams_.curNL1InAiv * sizeof(OutType));
+        uint32_t outSrcGap = static_cast<uint32_t>(
+            (paddedN * sizeof(OutType) - CeilAlign(aivParams_.curNL1InAiv * sizeof(OutType),
+            DATABLOCK_SIZE)) / DATABLOCK_SIZE);
+        uint32_t outDstGap = static_cast<uint32_t>((n_ - aivParams_.curNL1InAiv) * sizeof(OutType));
+        DataCopyExtParams outParams{static_cast<uint16_t>(copyUb2GmParams_.mLength),
+            outRowBytes, outSrcGap, outDstGap, 0};
+        DataCopyPad<OutType>(cGlobal_[copyUb2GmParams_.offsetCGm], srcTensor, outParams);
     }
 
     __aicore__ inline void UpdateAivBasicBlock()
@@ -367,9 +231,6 @@ public:
             } else {
                 aivParams_.curAlignedNInAiv = aivParams_.curNL1InAiv;
             }
-            // UB行首需32B对齐，float占4字节故对齐粒度为8元素；用于AlignedRowPath中workspace/x3的行步长
-            constexpr uint64_t WS_ALIGN_ELEMS = UB_ALIGN_SIZE / sizeof(float);
-            aivParams_.fusionAlignedN = CeilAlign(aivParams_.curNL1InAiv, WS_ALIGN_ELEMS);
         }
     }
 
@@ -428,14 +289,7 @@ public:
         } else if (index == singleCnt - 1) {
             copyGm2UbParams_.mBurst = copyGm2UbParams_.mBurstOri - (singleCnt - 1) * copyGm2UbParams_.mBurst;
         }
-        // gap of src between cur burst and next burst
-        copyGm2UbParams_.burstLen = CeilAlign(copyGm2UbParams_.mBurst * aivParams_.curAlignedNInAiv, BLOCK_SIZE);
-        copyGm2UbParams_.srcGap = BLOCK_BASE_M * BLOCK_BASE_N - copyGm2UbParams_.burstLen;
-        // args for ub2gm
         copyUb2GmParams_.mLength = copyGm2UbParams_.mBurst;
-        copyUb2GmParams_.burstLen = aivParams_.curNL1InAiv;
-        copyUb2GmParams_.srcGap = aivParams_.curAlignedNInAiv - aivParams_.curNL1InAiv;
-        copyUb2GmParams_.dstGap = n_ - aivParams_.curNL1InAiv;
     }
 
     __aicore__ inline void operator()()
@@ -449,7 +303,7 @@ private:
     constexpr static uint64_t BLOCK_BASE_M = 256UL;
     constexpr static uint64_t MAIN_WINDOW = 4UL;
     constexpr static uint64_t UB2GM_SRCGAP_UNIT = 32UL;
-    constexpr static uint64_t UB_ALIGN_SIZE = 32UL;
+    constexpr static uint64_t DATABLOCK_SIZE = 32UL;
 };
 } // namespace Block
 } // namespace Gemm
