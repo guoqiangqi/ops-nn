@@ -114,6 +114,10 @@ static const int64_t INDEX_2 = 2;
 static const int64_t INDEX_3 = 3;
 static const int64_t INDEX_4 = 4;
 static const size_t CONCAT_MAX_NUM = 32;
+static const int64_t BIDIRECTIONAL_NUM = 2;
+static const int64_t PARAM_MULTIPLIER_BIAS = 2;
+static const int64_t FEATURE_DIM = 2;
+static const int64_t HX_TENSOR_COUNT = 2;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
@@ -126,7 +130,7 @@ std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTen
     const char *direction,  bool bidirectional, bool train, int64_t num_layers, bool hasBias, aclOpExecutor* executor)
 {
     auto oneLayerParams = bidirectional == true ? 4 : 2;
-    oneLayerParams = hasBias == true ? oneLayerParams * 2 : oneLayerParams;
+    oneLayerParams = hasBias == true ? oneLayerParams * PARAM_MULTIPLIER_BIAS : oneLayerParams;
     auto weightStart = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : oneLayerParams / 2;
     auto paramsOffsets = oneLayerParams * num_layers + weightStart;
     op::FVector<const aclTensor*> weightConcatList;
@@ -318,7 +322,7 @@ static bool CheckDimsSize(const aclTensorList *params, const aclTensorList *hx, 
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The number of tensors required for the params lists should be %lu, but %lu was obtained.", param_nums, params->Size());
         return false;
     }
-    if (hx != nullptr && hx->Size() != 2 &&  hx->Size() != 0) {
+    if (hx != nullptr && hx->Size() != HX_TENSOR_COUNT &&  hx->Size() != 0) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The number of tensors required for the hx lists should be 2 or 0, but %lu was obtained.", hx->Size());
         return false;
     }
@@ -1279,7 +1283,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
     } 
     
     int64_t hiddenSize = output->GetViewShape().GetDim(2);
-    hiddenSize = bidirectional == true ? hiddenSize / 2: hiddenSize;
+    hiddenSize = bidirectional == true ? hiddenSize / BIDIRECTIONAL_NUM : hiddenSize;
     op::Shape outShape = {curInput->GetViewShape().GetDim(0), curInput->GetViewShape().GetDim(1), hiddenSize};
 
     std::vector<const aclTensor*> hyVector= {};
@@ -1336,7 +1340,7 @@ aclnnStatus aclnnLSTMGetWorkspaceSize(
                 inputConcat.emplace_back(std::get<0>(layerResultForward));
                 inputConcat.emplace_back(std::get<0>(layerResultBackward));
                 auto tensorListInput = uniqueExecutor.get()->AllocTensorList(inputConcat.data(), inputConcat.size());
-                curInput = l0op::ConcatD(tensorListInput, 2, uniqueExecutor.get());
+                curInput = l0op::ConcatD(tensorListInput, FEATURE_DIM, uniqueExecutor.get());
                 ProcessViewCopy(layerResultBackward, iOut, jOut, fOut, oOut, hOut, cOut, tanhCOut, i, bidirectional, "REDIRECTIONAL", uniqueExecutor.get());
                 ProcessOutputHC(layerResultBackward, hyVector, cyVector, "REDIRECTIONAL", uniqueExecutor.get());
             } else {
