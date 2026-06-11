@@ -671,6 +671,8 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
     tilingData_.conv3DDxTiling.dilationD = runInfo_.dilation_d;
     tilingData_.conv3DDxTiling.dilationH = runInfo_.dilation_h;
     tilingData_.conv3DDxTiling.dilationW = runInfo_.dilation_w;
+    tilingData_.conv3DDxTiling.khDilation = (runInfo_.kernel_h - 1) * runInfo_.dilation_h + 1;
+    tilingData_.conv3DDxTiling.kwDilation = (runInfo_.kernel_w - 1) * runInfo_.dilation_w + 1;
 }
 
 void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling) {

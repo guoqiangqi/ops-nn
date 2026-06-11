@@ -49,7 +49,7 @@ __aicore__ inline uint32_t CalFmapHForKernelSplitInner(Intf *self, uint32_t mL1S
     } else {
         hiCal = fMapHNum;
     }
-    uint32_t khDilation = (hk - 1) * self->ctx.tiling_->dilationH + 1;
+    uint32_t khDilation = self->ctx.tiling_->khDilation;
     return (hiCal - 1) + khDilation;
 }
 

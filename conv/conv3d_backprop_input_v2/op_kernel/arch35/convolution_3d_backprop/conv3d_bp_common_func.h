@@ -63,11 +63,12 @@ __aicore__ inline uint32_t CalFmapH(Intf *self, uint32_t mL1Size)
         curHk = self->ctx.splitHkList_[0];
     }
 
+    uint32_t khDilation;
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
-        curHk = 1;
+        khDilation = 1;
+    } else {
+        khDilation = self->ctx.tiling_->khDilation;
     }
-
-    uint32_t khDilation = (curHk - 1) * self->ctx.tiling_->dilationH + 1;
     return (hiCal - 1) + khDilation;
 }
 
