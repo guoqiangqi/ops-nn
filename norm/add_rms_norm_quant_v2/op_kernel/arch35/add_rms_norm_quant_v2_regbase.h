@@ -37,7 +37,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
-        const AddRmsNormQuantRegbaseTilingData* tilingData)
+        const AddRmsNormQuantV2RegbaseTilingData* tilingData)
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
@@ -234,7 +234,7 @@ private:
         // V2: Compute and output res_out BEFORE beta addition
         if constexpr (HAS_RES_OUT) {
             LocalTensor<T_X> resOutLocal = outQueueResOut_.AllocTensor<T_X>();
-            ComputeResOut<T_X>(resOutLocal, xOutLocal, rstdLocal, gammaLocal, mInnerIdx, baseNDtypeAlign_);
+            ComputeResOut(resOutLocal, xOutLocal, rstdLocal, gammaLocal, mInnerIdx, baseNDtypeAlign_);
             outQueueResOut_.EnQue<T_X>(resOutLocal);
         }
 
@@ -262,14 +262,7 @@ private:
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
 
-        // CopyOut x (HAS_BETA controls whether xOut GM is valid)
-        if constexpr (HAS_BETA) {
-            CopyOutX(xGm_, outQueueX_, gmOffset, numN_);
-        } else {
-            // DeQue and free xOutLocal even when not copying out (ReduceSumRstd needs outQueueX_)
-            LocalTensor<T_X> xTmp = outQueueX_.DeQue<T_X>();
-            outQueueX_.FreeTensor(xTmp);
-        }
+        CopyOutX(xGm_, outQueueX_, gmOffset, numN_);
 
         // V2: CopyOut res_out
         if constexpr (HAS_RES_OUT) {

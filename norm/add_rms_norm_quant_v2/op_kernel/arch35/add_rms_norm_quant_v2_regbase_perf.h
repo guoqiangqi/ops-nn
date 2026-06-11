@@ -38,7 +38,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
-        const AddRmsNormQuantRegbaseTilingData* tilingData)
+        const AddRmsNormQuantV2RegbaseTilingData* tilingData)
     {
         numN = tilingData->numN;
         numM = tilingData->numM;
@@ -162,13 +162,7 @@ public:
             inQueueX1.FreeTensor(xLocal1);
             inQueueX2.FreeTensor(xLocal2);
             outQueueX.EnQue<T_X>(xLocal);
-            // V2: CopyOut x conditionally
-            if constexpr (HAS_BETA) {
-                CopyOutX(gmOffset, realM);
-            } else {
-                LocalTensor<T_X> xTmp = outQueueX.DeQue<T_X>();
-                outQueueX.FreeTensor(xTmp);
-            }
+            CopyOutX(gmOffset, realM);
 
             // 2. SquareReduceSum, Rstd
             LocalTensor<float> rstdLocal = rstdBuf.Get<float>();
@@ -301,11 +295,11 @@ private:
         } else if constexpr (IsSameType<T_IN, int32_t>::value) {
             RegTensor<T_IN> xIn;
             DataCopy<int32_t, LoadDist::DIST_NORM>(xIn, src + offset);
-            Cast<float, T_IN, AddRmsNormQuant::castTraitInt322Fp32>(dst, xIn, preg);
+            Cast<float, T_IN, castTraitInt322Fp32>(dst, xIn, preg);
         } else {
             RegTensor<T_IN> xIn;
             DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
-            Cast<float, T_IN, AddRmsNormQuant::castTraitF162F32>(dst, xIn, preg);
+            Cast<float, T_IN, castTraitF162F32>(dst, xIn, preg);
         }
     }
 
@@ -319,10 +313,10 @@ private:
             RegTensor<T_OUT> xOut;
             RegTensor<half> xRegFp16;
             RegTensor<int32_t> xRegInt32;
-            Cast<int32_t, float, AddRmsNormQuant::castTraitFp322Int32>(xRegInt32, xRegFp32, preg);
-            Cast<float, int32_t, AddRmsNormQuant::castTraitInt322Fp32>(xRegFp32, xRegInt32, preg);
-            Cast<half, float, AddRmsNormQuant::castTraitFp322Fp16>(xRegFp16, xRegFp32, preg);
-            Cast<T_OUT, half, AddRmsNormQuant::castTraitFp162Int8>(xOut, xRegFp16, preg);
+            Cast<int32_t, float, castTraitFp322Int32>(xRegInt32, xRegFp32, preg);
+            Cast<float, int32_t, castTraitInt322Fp32>(xRegFp32, xRegInt32, preg);
+            Cast<half, float, castTraitFp322Fp16>(xRegFp16, xRegFp32, preg);
+            Cast<T_OUT, half, castTraitFp162Int8>(xOut, xRegFp16, preg);
             DataCopy<T_OUT, StoreDist::DIST_PACK4_B32>(dst + offset, xOut, preg);
         } else if constexpr (IsSameType<T_OUT, fp8_e4m3fn_t>::value || IsSameType<T_OUT, fp8_e5m2_t>::value) {
             RegTensor<T_OUT> xOut;
