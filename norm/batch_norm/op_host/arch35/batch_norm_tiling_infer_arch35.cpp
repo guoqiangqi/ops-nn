@@ -103,7 +103,7 @@ ge::graphStatus BatchNormInferTiling::DoOpTiling()
         int64_t paramCacheElemLen = (vlFp32_ / abLen) * abLen;
         int64_t alignedParamCacheLen = CeilDiv(paramCacheElemLen, vlFp32_) * vlFp32_;
         int64_t smallAB1CacheBytes = SMALL_AB1_CACHE_BUFFER_NUM * alignedParamCacheLen * FLOAT32_BYTES;
-        int64_t meanVarOutBytes = 2 * FLOAT32_BYTES * aInner;
+        int64_t meanVarOutBytes = 2 * AlignUp(FLOAT32_BYTES * aInner, static_cast<int64_t>(blockSize_));
         int64_t ubCanUseBytes = static_cast<int64_t>(aicoreParams_.ubSize) - DOUBLE_BUFFER * paramBytes - meanVarOutBytes -
                                 smallAB1CacheBytes;
         int64_t bytesPerB0 = abLen * bytesPerElement_ * BIG_SHAPE_NUM * DOUBLE_BUFFER;
