@@ -65,7 +65,6 @@ struct ParamStruct {
     int64_t axis;
     double epsilon;
     bool divMode;
-    bool outputRes;
 };
 
 static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT = {
@@ -614,14 +613,14 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* gamma,
     const aclTensor* scales1, const aclTensor* scales2Optional, const aclTensor* zeroPoints1Optional,
     const aclTensor* zeroPoints2Optional, const aclTensor* betaOptional,
-    int64_t axis, double epsilon, bool divMode, bool outputRes,
+    int64_t axis, double epsilon, bool divMode,
     aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
     uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     OP_LOGD("Enter aclnnAddRmsNormQuantV2GetWorkspaceSize.");
     L2_DFX_PHASE_1(aclnnAddRmsNormQuantV2,
                    DFX_IN(x1, x2, gamma, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional,
-                          betaOptional, axis, epsilon, divMode, outputRes),
+                          betaOptional, axis, epsilon, divMode),
                    DFX_OUT(y1Out, y2Out, xOut, rmsNormOut));
 
     // 创建OpExecutor
@@ -632,17 +631,6 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensorOri = {x1, x2, gamma, betaOptional, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional};
     AddRmsNormQuantV2ACLNN::SpecialTransform(inputTensorOri, uniqueExecutorForV2.get());
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2OutputTensor outputTensor = {y1Out, y2Out, rmsNormOut, xOut};
-
-    if (outputRes && rmsNormOut == nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_NULLPTR, "When outputRes is true, rmsNormOut must not be nullptr.");
-        uniqueExecutorForV2.ReleaseTo(executor);
-        return ACLNN_ERR_PARAM_NULLPTR;
-    }
-    if (!outputRes && rmsNormOut != nullptr) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "When outputRes is false, rmsNormOut must be nullptr.");
-        uniqueExecutorForV2.ReleaseTo(executor);
-        return ACLNN_ERR_PARAM_INVALID;
-    }
 
     // 支持空tensor
     bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
@@ -669,7 +657,7 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     auto z2Cont = AddRmsNormQuantV2ACLNN::GetTensorContiguousV2(zeroPoints2Optional, uniqueExecutorForV2.get());
 
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensor = {x1Cont, x2Cont, gammaCont, biasCont, s1Cont, s2Cont, z1Cont, z2Cont};
-    AddRmsNormQuantV2ACLNN::ParamStruct paramStruct = {axis, epsilon, divMode, outputRes};
+    AddRmsNormQuantV2ACLNN::ParamStruct paramStruct = {axis, epsilon, divMode};
     if (AddRmsNormQuantV2ACLNN::CheckSupportV2(inputTensor, outputTensor, paramStruct)) {
         OP_LOGD("Enter ComputeAddRmsNormQuantV2 ...");
         auto ret = AddRmsNormQuantV2ACLNN::ComputeAddRmsNormQuantV2(inputTensor, outputTensor, paramStruct, uniqueExecutorForV2.get());

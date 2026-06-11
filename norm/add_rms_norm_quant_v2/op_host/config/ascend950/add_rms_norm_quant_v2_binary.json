@@ -63,7 +63,7 @@
                     "shape": [-2]
                 },
                 {
-                    "name": "beta",
+                    "name": "bias",
                     "index": 7,
                     "dtype": "float16",
                     "format": "ND",
@@ -97,7 +97,7 @@
                     "shape": [-2]
                 },
                 {
-                    "name": "res_out",
+                    "name": "resOut",
                     "index": 3,
                     "dtype": "float16",
                     "format": "ND",
@@ -118,11 +118,6 @@
                 },
                 {
                     "name": "div_mode",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "output_res",
                     "dtype": "bool",
                     "value": null
                 },
@@ -221,7 +216,7 @@
                     "shape": [-2]
                 },
                 {
-                    "name": "res_out",
+                    "name": "resOut",
                     "index": 3,
                     "dtype": "float16",
                     "format": "ND",
@@ -242,11 +237,6 @@
                 },
                 {
                     "name": "div_mode",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "output_res",
                     "dtype": "bool",
                     "value": null
                 },
@@ -345,7 +335,7 @@
                     "shape": [-2]
                 },
                 {
-                    "name": "res_out",
+                    "name": "resOut",
                     "index": 3,
                     "dtype": "float32",
                     "format": "ND",
@@ -366,11 +356,6 @@
                 },
                 {
                     "name": "div_mode",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "output_res",
                     "dtype": "bool",
                     "value": null
                 },
@@ -469,7 +454,7 @@
                     "shape": [-2]
                 },
                 {
-                    "name": "res_out",
+                    "name": "resOut",
                     "index": 3,
                     "dtype": "bfloat16",
                     "format": "ND",
@@ -490,11 +475,6 @@
                 },
                 {
                     "name": "div_mode",
-                    "dtype": "bool",
-                    "value": null
-                },
-                {
-                    "name": "output_res",
                     "dtype": "bool",
                     "value": null
                 },

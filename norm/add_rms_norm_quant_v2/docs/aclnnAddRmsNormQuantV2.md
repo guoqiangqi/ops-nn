@@ -68,7 +68,6 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
   int64_t          axis,
   double           epsilon,
   bool             divMode,
-  bool             outputRes,
   aclTensor       *y1Out,
   aclTensor       *y2Out,
   aclTensor       *xOut,
@@ -221,16 +220,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       <td>-</td>
       <td>-</td>
     </tr>
-    <tr>
-      <td>outputRes（bool）</td>
-      <td>输入</td>
-      <td>表示是否输出RmsNorm中间结果（res_out）。当为True时，rmsNormOut输出有效；当为False时，rmsNormOut输出无效。</td>
-      <td>默认值为True。</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-      <td>-</td>
-    </tr>
+
     <tr>
       <td>y1Out（aclTensor*）</td>
       <td>输出</td>
@@ -374,7 +364,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 
 - <term>Atlas 推理系列产品</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`betaOptional`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的数据个数不能小于32。
 
-- 输入gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional、betaOptional、divMode、outputRes、y1Out、y2Out、xOut、rmsNormOut支持的场景和组合如下所示：
+- 输入gamma、scales1、scales2Optional、zeroPoints1Optional、zeroPoints2Optional、betaOptional、divMode、y1Out、y2Out、xOut、rmsNormOut支持的场景和组合如下所示：
 
   - <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
 
@@ -390,7 +380,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
     | --------| --------| --------| --------| --------| --------| --------| --------| --------| --------| :------ |
     | shape与x1需要norm的维度一致 | shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 | 可选，shape与gamma保持一致 |True/False | 必传 | 当scales2Optional为空时，该输出无效；当scales2Optional非空时，该输出有效 | 必传 | 空指针 |
 
-- 当`outputRes`为True时（默认值），`rmsNormOut`输出有效，不能传入空指针；当`outputRes`为False时，`rmsNormOut`输出无效，应传入空指针。
+- `rmsNormOut`为可选输出。当传入非空指针时，输出RmsNorm中间结果（量化前的归一化结果，不含beta）；当传入空指针时，不输出该结果。
 
 - 边界值场景说明：
 

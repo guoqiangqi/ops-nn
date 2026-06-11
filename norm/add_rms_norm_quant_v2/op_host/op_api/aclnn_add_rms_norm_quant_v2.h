@@ -56,7 +56,6 @@ extern "C" {
  * @param [in] axis: int64 类型，指定要应用的量化轴，当前仅支持-1。
  * @param [in] epsilon: double 类型，层归一化中用到的防止除0的参数。
  * @param [in] divMode: bool 类型，用于指定静态量化计算的算法。当为False时，静态量化计算计算使用乘法，反之亦然。
- * @param [in] outputRes: bool 类型，表示是否输出RmsNorm中间结果（res_out）。当为True时，rmsNormOut输出有效；当为False时，rmsNormOut输出无效。默认值为True。
  * @param [in] y1Out:
  * 公式中的输出`y1`，数据类型支持INT8，shape需要与x1一致。
  * 支持非连续的Tensor，数据格式支持ND。
@@ -78,7 +77,7 @@ ACLNN_API aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
     const aclTensor *scales1, const aclTensor *scales2Optional,
     const aclTensor *zeroPoints1Optional, const aclTensor *zeroPoints2Optional,
     const aclTensor *betaOptional,
-    int64_t axis, double epsilon, bool divMode, bool outputRes,
+    int64_t axis, double epsilon, bool divMode,
     aclTensor* y1Out, aclTensor* y2Out, aclTensor* xOut, aclTensor* rmsNormOut,
     uint64_t* workspaceSize, aclOpExecutor** executor);
 

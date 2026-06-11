@@ -116,7 +116,6 @@ public:
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("div_mode").AttrType(OPTIONAL).Bool(true);
-        this->Attr("output_res").AttrType(OPTIONAL).Bool(true);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
 
         this->AICore().AddConfig("ascend910b");
@@ -206,11 +205,11 @@ public:
         config950.Input("scales2").ParamType(OPTIONAL).DataType(DTYPE_SCALE).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Input("zero_points1").ParamType(OPTIONAL).DataType(DTYPE_OFFSET).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Input("zero_points2").ParamType(OPTIONAL).DataType(DTYPE_OFFSET).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
-        config950.Input("beta").ParamType(OPTIONAL).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
+        config950.Input("bias").ParamType(OPTIONAL).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Output("y1").ParamType(REQUIRED).DataType(DTYPE_QUANT).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Output("y2").ParamType(REQUIRED).DataType(DTYPE_QUANT).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.Output("x").ParamType(REQUIRED).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
-        config950.Output("res_out").ParamType(REQUIRED).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
+        config950.Output("resOut").ParamType(REQUIRED).DataType(DTYPE_X).Format(FORMAT).UnknownShapeFormat(FORMAT).AutoContiguous();
         config950.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true)
             .ExtendCfgInfo("opFile.value", "add_rms_norm_quant_v2_apt");
         this->AICore().AddConfig("ascend950", config950);
