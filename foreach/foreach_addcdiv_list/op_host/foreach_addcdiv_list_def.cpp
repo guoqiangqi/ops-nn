@@ -52,7 +52,11 @@ public:
             .Format(format_list)
             .UnknownShapeFormat(format_list)
             .AutoContiguous();
-        this->AICore().AddConfig("ascend950");
+        // ascend950: regbase (Reg-VF) config. 原型与 this-> 完全一致（scalars dtype 同 x，所有 soc 统一），
+        // 这里只设 regbase 编译标志；scalars 到 fp32 的计算转换在 kernel 内部完成。
+        OpAICoreConfig regbaseCfg;
+        regbaseCfg.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
+        this->AICore().AddConfig("ascend950", regbaseCfg);
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 
