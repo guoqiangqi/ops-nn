@@ -308,9 +308,8 @@ check_relation() {
             # 在被检查组件的 version.info 中查找 required_package_<接口>_version 作为实际版本
             local req_ver=$(grep '^required_package_'"$itf"'_version=' "$req_ver_path" | sed 's/.*=//; s/"//g')
             if [ -z "$req_ver" ]; then
-                VerCheckStatus=FAIL
-                ver_check_status=FAIL
-                return
+                # 组件不包含此接口，跳过
+                continue
             fi
 
             if ! version_vaild "$ver_req" "$req_ver"; then
