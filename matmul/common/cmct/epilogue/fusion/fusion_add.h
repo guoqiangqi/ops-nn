@@ -76,10 +76,10 @@ public:
         if (m > 0) {
             fixp1v2_ = true;
         }
-        inputLocal_ = ubTensor[ubOffset]; // get x3 from ub (DataTypeIn=original dtype)
-        ubOffset += stageSize_;
+        inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<DataTypeIn>(); // get x3 from ub (DataTypeIn=original dtype)
+        ubOffset += (stageSize_ * sizeof(DataTypeIn) + sizeof(DataTypeOut) - 1) / sizeof(DataTypeOut);
         if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-            inputCastLocal_ = ubTensor[ubOffset]; // Cast destination buffer: DataTypeIn→DataTypeOut
+            inputCastLocal_ = ubTensor[ubOffset];
             ubOffset += stageSize_;
         }
         stageSize = stageSize_;

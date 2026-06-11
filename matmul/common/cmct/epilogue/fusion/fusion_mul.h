@@ -63,10 +63,10 @@ public:
         });
         stageSize_ = AscendC::Std::min(
             static_cast<int64_t>(lastUBSize / stageNum / (sizeof(DataTypeOut) * castFactor) / ubCalcN * ubCalcN), ubCalcM * ubCalcN);
-        inputLocal_ = ubTensor[ubOffset];
-        ubOffset += stageSize_;
+        inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<DataTypeIn>();
+        ubOffset += (stageSize_ * sizeof(DataTypeIn) + sizeof(DataTypeOut) - 1) / sizeof(DataTypeOut);
         if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-            inputCastLocal_ = ubTensor[ubOffset]; // Cast destination buffer: DataTypeIn→DataTypeOut
+            inputCastLocal_ = ubTensor[ubOffset];
             ubOffset += stageSize_;
         }
         stageSize = stageSize_;
