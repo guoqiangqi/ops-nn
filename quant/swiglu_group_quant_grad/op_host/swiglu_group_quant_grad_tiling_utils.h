@@ -28,16 +28,18 @@ constexpr uint32_t INPUT_GROUP_INDEX_INDEX = 4;
 constexpr uint32_t OUTPUT_GRAD_X_INDEX = 0;
 constexpr uint32_t OUTPUT_GRAD_WEIGHT_INDEX = 1;
 
+constexpr uint32_t TMP_DATA_UB_SIZE = 8 * 1024;
 constexpr uint32_t BLOCK_SIZE = 32;
 constexpr uint32_t ALIGN_EIGHT = 8;
+constexpr uint32_t FP16_BFP16_32B_ALIGN_NUM = 16;
 constexpr uint32_t ZERO = 0;
 constexpr uint32_t ONE = 1;
 constexpr uint32_t TWO = 2;
 
-constexpr uint32_t UB_BASE_FACTOR = 15;
-constexpr uint32_t UB_CLAMP_EXTRA_FACTOR = 4;
-constexpr uint32_t UB_TOPK_EXTRA_FACTOR = 2;
-constexpr uint32_t UB_TOPK_EXTRA_TOKENS = 3;
+constexpr uint32_t UB_BASE_FACTOR = 12;
+constexpr uint32_t UB_CLAMP_EXTRA_FACTOR = 8;
+constexpr uint32_t UB_WEIGHT_EXTRA_FACTOR = 4;
+constexpr uint32_t UB_WEIGHT_EXTRA_TOKENS = 16;
 
 constexpr uint32_t MAX_H = 4096;
 constexpr uint32_t MIN_H = 512;
@@ -317,24 +319,20 @@ inline ge::graphStatus CheckOpParams(gert::TilingContext *context, SwigluGroupQu
 
 inline uint32_t GetTotalTokens(const gert::StorageShape *shape, gert::TilingContext *context)
 {
-    OP_LOGD(context, "3-1 start.");
     uint32_t totalTokens = 1;
     size_t dimNum = shape->GetStorageShape().GetDimNum();
     for (size_t i = 0; i < dimNum - 1; i++) {
         totalTokens *= static_cast<uint32_t>(shape->GetStorageShape().GetDim(i));
     }
-    OP_LOGD(context, "3-1 end.");
     return totalTokens;
 }
 
 inline uint32_t GetTruncValue(const gert::TilingContext *context, uint32_t totalTokens)
 {
-    OP_LOGD(context, "3-2 start.");
     auto groupIndexTensor = context->GetOptionalInputTensor(INPUT_GROUP_INDEX_INDEX);
     if (groupIndexTensor == nullptr) {
         return totalTokens;
     }
-    OP_LOGD(context, "3-2-1.");
     
     uint32_t truncValue = 0;
     const int64_t* groupIndexData = groupIndexTensor->GetData<int64_t>();
@@ -342,21 +340,14 @@ inline uint32_t GetTruncValue(const gert::TilingContext *context, uint32_t total
         return totalTokens;
     }
     size_t groupNum = groupIndexTensor->GetStorageShape().GetDim(0);
-    OP_LOGD(context, "3-2-2 %d %d.", groupNum, groupIndexData == nullptr);
-    OP_LOGD(context, "3-2-3 %u.", groupIndexTensor->GetDataType());
     for (size_t i = 0; i < groupNum; i++) {
-        OP_LOGD(context, "3-2-3 %d .", i);
-        // OP_LOGD(context, "3-2-3 %d %u.", i, static_cast<uint32_t>(groupIndexData[i]));
-        // truncValue += static_cast<uint32_t>(groupIndexData[i]);
+        truncValue += static_cast<uint32_t>(groupIndexData[i]);
     }
-    truncValue = 500;
-    OP_LOGD(context, "3-2 end.");
     return std::min(truncValue, totalTokens);
 }
 
 inline void CalculateTilingParams(const gert::TilingContext *context,
     SwigluGroupQuantGradCompileInfo &compileInfo,
-    SwigluGroupQuantGradTilingParam & /*tilingParam*/,
     SwigluGroupQuantGradTilingData &tilingData)
 {
     uint32_t dimH = tilingData.get_dimH();
@@ -370,14 +361,14 @@ inline void CalculateTilingParams(const gert::TilingContext *context,
         ubFactor += UB_CLAMP_EXTRA_FACTOR;
     }
     if (hasWeight) {
-        ubFactor += UB_TOPK_EXTRA_FACTOR;
+        ubFactor += UB_WEIGHT_EXTRA_FACTOR;
     }
     
-    uint32_t ubAvailable = compileInfo.ubSize - BLOCK_SIZE;
+    uint32_t ubAvailable = compileInfo.ubSize - BLOCK_SIZE - TMP_DATA_UB_SIZE;
     uint32_t ubPerTokenFullH = ubFactor * dimH * sizeof(float);
     
     if (hasWeight) {
-        ubPerTokenFullH += UB_TOPK_EXTRA_TOKENS * sizeof(float);
+        ubPerTokenFullH += UB_WEIGHT_EXTRA_TOKENS * sizeof(float);
     }
     
     uint32_t needSplitH = (ubPerTokenFullH > ubAvailable) ? 1 : 0;
@@ -392,11 +383,11 @@ inline void CalculateTilingParams(const gert::TilingContext *context,
     } else {
         uint32_t ubPerTokenMinH = ubFactor * sizeof(float);
         if (hasWeight) {
-            ubPerTokenMinH += UB_TOPK_EXTRA_TOKENS * sizeof(float);
+            ubAvailable -= UB_WEIGHT_EXTRA_TOKENS * sizeof(float);
         }
         tileH = ubAvailable / ubPerTokenMinH;
-        tileH = AlignDown(tileH, ALIGN_EIGHT);
-        tileH = std::max(tileH, ALIGN_EIGHT);
+        tileH = AlignDown(tileH, FP16_BFP16_32B_ALIGN_NUM);
+        tileH = std::max(tileH, FP16_BFP16_32B_ALIGN_NUM);
         tileTokens = ONE;
     }
     
@@ -416,17 +407,6 @@ inline void CalculateTilingParams(const gert::TilingContext *context,
     tilingData.set_totalTiles(totalTiles);
     tilingData.set_usedCoreNum(usedCoreNum);
     tilingData.set_tokensPerCore(tokensPerCore);
-}
-
-inline void SetTilingData(SwigluGroupQuantGradTilingParam &tilingParam, SwigluGroupQuantGradTilingData &tilingData)
-{
-    tilingData.set_tileTokens(tilingParam.tileTokens);
-    tilingData.set_tileH(tilingParam.tileH);
-    tilingData.set_numHTiles(tilingParam.numHTiles);
-    tilingData.set_totalTiles(tilingParam.totalTiles);
-    tilingData.set_usedCoreNum(tilingParam.usedCoreNum);
-    tilingData.set_tokensPerCore(tilingParam.tokensPerCore);
-    tilingData.set_coreTokenStart(tilingParam.coreTokenStart);
 }
 
 inline ge::graphStatus SetTilingDataToContext(gert::TilingContext *context, SwigluGroupQuantGradTilingData &tilingData)
