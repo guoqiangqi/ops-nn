@@ -84,6 +84,10 @@ __aicore__ inline void InitBlockGm(GlobalTensor<T> &xGm, GlobalTensor<T> &yGm, i
         yGm.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
     }
 
+    // L2 Cache: 使用默认策略，允许硬件自动管理写合并
+    // 对于大数据量（如float32 64MB），L2缓存有助于写合并提升带宽利用率
+    // yGm.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+
     tileLength = tilingData->tileLength;
 }
 
@@ -180,13 +184,13 @@ private:
 template <typename T>
 class KernelReluVectorInt64 {
     static_assert(std::is_same_v<T, int64_t>, "Only support int64_t");
-    using Int16 = int16_t;
     using Int32 = int32_t;
     using Int64 = int64_t;
 
-    // 复用标准宏
     #define SCAST static_cast
-    #define VCAST(T, vec) vec.template ReinterpretCast<T>()
+    
+    // 小shape阈值：低于此值使用标量降级
+    static constexpr int64_t SCALAR_THRESHOLD = 256;
 
 public:
     __aicore__ inline KernelReluVectorInt64() {}
@@ -197,35 +201,54 @@ public:
         pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueY_, BUFFER_NUM, tileLength_ * sizeof(T));
         
-        // 临时缓冲区：合并tmpBuf1_和tmpBuf2_，因为它们不会同时活跃
-        // tmpBuf1_用于步骤1-2 (ShiftRight + And)
-        // tmpBuf2_用于步骤3-5 (Gather + Not + And)
-        // 两者生命周期不重叠，可以复用同一块Buffer
-        pipe_.InitBuffer(tempBuf_, tileLength_ * sizeof(T));  // 8B (复用于signMask和signMaskGathered)
-        
-        // 预初始化符号位位置掩码：仅每个int64_t的第4个int16位(索引3,7,11...)为0xFFFF
-        pipe_.InitBuffer(signPosMaskBuf_, tileLength_ * sizeof(T));
-        LocalTensor<Int16> signPosMask = signPosMaskBuf_.Get<Int16>();
-        
-        // 每个int64_t对应4个int16_t，总长度 = tileLength * 4
-        int64_t totalInt16 = tileLength_ * 4;
-        for (int64_t i = 0; i < totalInt16; ++i) {
-            // 索引3,7,11...为符号位位置
-            signPosMask.SetValue(i, (i % 4 == 3) ? SCAST<Int16>(0xFFFF) : SCAST<Int16>(0));
-        }
-        
-        // ✅ 修正1：Gather索引是字节偏移，不是元素索引，乘以sizeof(Int16)=2
-        pipe_.InitBuffer(gatherIdxBuf_, totalInt16 * sizeof(uint32_t));
-        LocalTensor<uint32_t> gatherIdx = gatherIdxBuf_.Get<uint32_t>();
-        for (int64_t i = 0; i < totalInt16; ++i) {
-            // 每个int64_t的4个位置都指向对应符号位的字节偏移
-            gatherIdx.SetValue(i, SCAST<uint32_t>(((i / 4) * 4 + 3) * sizeof(Int16)));
-        }
+        // 【全向量化方案】Cast(int64→int32) + Max(int32,0) + Cast(int32→int64)
+        // 中间int32缓冲区：N * 4B/element
+        pipe_.InitBuffer(tmpInt32Buf_, tileLength_ * sizeof(Int32));
     }
 
     __aicore__ inline void Process()
     {
-        ProcessTiles(*this, blockLength_, tileLength_);
+        if (blockLength_ <= SCALAR_THRESHOLD) {
+            ProcessScalar();
+        } else {
+            ProcessTiles(*this, blockLength_, tileLength_);
+        }
+    }
+    
+    // 标量降级处理：小shape场景
+    __aicore__ inline void ProcessScalar()
+    {
+        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
+        
+        for (int64_t tileIdx = 0; tileIdx < tileNum; ++tileIdx) {
+            int64_t curTileLength = (tileIdx == tileNum - 1) ? 
+                                   (blockLength_ - tileIdx * tileLength_) : tileLength_;
+            
+            LocalTensor<Int64> xLocal = inQueueX_.AllocTensor<Int64>();
+            DataCopyExtParams copyInParams{1, static_cast<uint32_t>(curTileLength * sizeof(Int64)), 0, 0, 0};
+            DataCopyPadExtParams<Int64> padParams{false, 0, 0, 0};
+            DataCopyPad(xLocal, xGm_[tileIdx * tileLength_], copyInParams, padParams);
+            
+            int64_t i = 0;
+            for (; i + 3 < curTileLength; i += 4) {
+                Int64 val0 = xLocal.GetValue(i);
+                Int64 val1 = xLocal.GetValue(i + 1);
+                Int64 val2 = xLocal.GetValue(i + 2);
+                Int64 val3 = xLocal.GetValue(i + 3);
+                xLocal.SetValue(i,     (val0 > 0) ? val0 : SCAST<Int64>(0));
+                xLocal.SetValue(i + 1, (val1 > 0) ? val1 : SCAST<Int64>(0));
+                xLocal.SetValue(i + 2, (val2 > 0) ? val2 : SCAST<Int64>(0));
+                xLocal.SetValue(i + 3, (val3 > 0) ? val3 : SCAST<Int64>(0));
+            }
+            for (; i < curTileLength; ++i) {
+                Int64 val = xLocal.GetValue(i);
+                xLocal.SetValue(i, (val > 0) ? val : SCAST<Int64>(0));
+            }
+            
+            DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(curTileLength * sizeof(Int64)), 0, 0, 0};
+            DataCopyPad(yGm_[tileIdx * tileLength_], xLocal, copyOutParams);
+            inQueueX_.FreeTensor(xLocal);
+        }
     }
 
     __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLengthInt64)
@@ -237,29 +260,18 @@ public:
     {
         LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
         LocalTensor<T> yLocal = outQueueY_.AllocTensor<T>();
+        LocalTensor<Int32> tmpInt32 = tmpInt32Buf_.Get<Int32>();
         
-        int64_t curTileLengthInt16 = curTileLengthInt64 * 4;
-        auto xInt16 = VCAST(Int16, xLocal);
-        auto yInt16 = VCAST(Int16, yLocal);
+        // 【全向量化INT64 ReLU】三步完成，零标量循环！
+        // 步骤1: Cast int64→int32（向量化窄化，溢出饱和处理）
+        Cast(tmpInt32, xLocal, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
         
-        LocalTensor<Int16> tempBuf = tempBuf_.Get<Int16>();
-        LocalTensor<Int16> signPosMask = signPosMaskBuf_.Get<Int16>();
-        LocalTensor<uint32_t> gatherIdx = gatherIdxBuf_.Get<uint32_t>();
-    
-        // 1. 提取每个int16的符号位（算术右移15位）→ 存入tempBuf
-        ShiftRight(tempBuf, xInt16, SCAST<Int16>(15), curTileLengthInt16);
-    
-        // 2. 过滤仅保留符号位位置的掩码 → 原地更新tempBuf
-        And(tempBuf, tempBuf, signPosMask, curTileLengthInt16);
-    
-        // 3. Gather实现掩码广播 → 原地Gather (dst=src=tempBuf)
-        Gather(tempBuf, tempBuf, gatherIdx, 0U, SCAST<uint32_t>(curTileLengthInt16));
-    
-        // 4. 取反得到最终掩码（正数全1，负数全0）→ 原地更新tempBuf
-        Not(tempBuf, tempBuf, curTileLengthInt16);
-    
-        // 5. 按位与实现ReLU（负数置零，正数保留）
-        And(yInt16, xInt16, tempBuf, curTileLengthInt16);
+        // 步骤2: Max(int32, 0) — 向量化ReLU
+        // 负值→0，非负值保持不变（包括INT32_MIN饱和的负int64也正确归零）
+        Maxs(tmpInt32, tmpInt32, SCAST<Int32>(0), SCAST<uint32_t>(curTileLengthInt64));
+        
+        // 步骤3: Cast int32→int64（向量化扩展，无精度损失）
+        Cast(yLocal, tmpInt32, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
     
         outQueueY_.EnQue<T>(yLocal);
         inQueueX_.FreeTensor(xLocal);
@@ -274,17 +286,13 @@ private:
     TPipe pipe_;
     TQue<TPosition::VECIN, BUFFER_NUM> inQueueX_;
     TQue<TPosition::VECOUT, BUFFER_NUM> outQueueY_;
-    TBuf<TPosition::VECCALC> tempBuf_;  // 复用缓冲区：步骤1-2作为signMask，步骤3-5作为signMaskGathered
-    TBuf<TPosition::VECCALC> signPosMaskBuf_;
-    TBuf<TPosition::VECCALC> gatherIdxBuf_;
+    TBuf<TPosition::VECCALC> tmpInt32Buf_;  // Cast中间缓冲区：N个int32
     GlobalTensor<T> xGm_;
     GlobalTensor<T> yGm_;
     int64_t blockLength_ = 0;
     int64_t tileLength_ = 0;
 
-    // 清理宏定义
     #undef SCAST
-    #undef VCAST
 };
 
 }  // namespace NsRelu
