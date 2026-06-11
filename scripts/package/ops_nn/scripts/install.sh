@@ -313,6 +313,7 @@ check_relation() {
             fi
 
             if ! version_vaild "$ver_req" "$req_ver"; then
+                FAIL_REASON="interface ${itf} check failed: required ${ver_req}, actual ${req_ver}"
                 VerCheckStatus=FAIL
                 ver_check_status=FAIL
                 return
@@ -339,7 +340,7 @@ show_relation() {
   if [ "${relation_situation}" = "SUCC" ]; then
     logandprint "[INFO]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked successfully"
   else
-    logandprint "[WARNING]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked failed."
+    logandprint "[WARNING]: Relationship of ops_nn with ${req_pkg_name_val} in path ${req_pkg_path} checked failed. ${FAIL_REASON}"
   fi
   return
 }
