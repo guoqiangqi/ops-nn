@@ -708,11 +708,11 @@ check_dependencies() {
       if [ "$first" = "${ver}" ]; then
         logandprint "[INFO]: ${component} version ${actual_version} satisfies requirement ${req_version}"
       else
-        logandprint "[WARNING]: ${component} version ${actual_version} does not satisfy requirement ${req_version}"
+        logandprint "[ERROR]: ${component} version ${actual_version} does not satisfy requirement ${req_version}"
         failed=1
       fi
     else
-      logandprint "[WARNING]: Unsupported version operator '${op}' for ${component}, skipping"
+      logandprint "[ERROR]: Unsupported version operator '${op}' for ${component}, skipping"
     fi
   done <<< "${dep_lines}"
 
