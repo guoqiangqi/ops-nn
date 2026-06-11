@@ -13,17 +13,18 @@
  * \brief
  */
 #pragma once
-// #include "blaze/gemm/block/block_scheduler_qbmm.h"
-// #include "blaze/epilogue/block/block_epilogue_empty.h"
-// #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
-// #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
+#include "blaze/gemm/block/block_scheduler_qbmm.h"
+#include "blaze/epilogue/block/block_epilogue_empty.h"
+#include "blaze/gemm/block/block_mmad_qbmm_mx.h"
+#include "blaze/gemm/kernel/kernel_qbmm_mx.h"
+#include "blaze/gemm/policy/dispatch_policy.h"
 
 #include "kernel_operator.h"
 #include "kernel_operator_intf.h"
 
 // using namespace Blaze::Gemm;
 // template <
-//     class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
+    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, Blaze::Gemm::MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QuantMatmulActivationQuantKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, const void* tilingData)
 {
