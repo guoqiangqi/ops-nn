@@ -140,7 +140,7 @@ ge::graphStatus SyncBatchNormGatherStatsFusedFirstAxisCommonTiling::PostTiling()
 ge::graphStatus SyncBatchNormGatherStatsFusedFirstAxisCommonTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = (td_.get_blockNum() + 2) * td_.get_cAlignM() * FIRST_AXIS_FLOAT_DTYPE_SIZE + FIRST_AXIS_COMMON_WORKSPACE_RESERVED;
+    workspaces[0] = (td_.get_blockNum() + 2) * td_.get_cAlignM() * FIRST_AXIS_FLOAT_DTYPE_SIZE + FIRST_AXIS_FLOAT_DTYPE_SIZE * commonParams.coreNum  + FIRST_AXIS_COMMON_WORKSPACE_RESERVED;
 
     return ge::GRAPH_SUCCESS;
 }
