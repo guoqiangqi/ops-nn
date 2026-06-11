@@ -16,7 +16,8 @@
 namespace SyncBatchNormGatherStatsFused {
 
 template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyMeanData(const int64_t ubIdx, const int64_t curRowNum)
+__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyMeanData(
+    const int64_t ubIdx, const int64_t curRowNum)
 {
     buffer0_ = queue0_.AllocTensor<float>();
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
@@ -53,7 +54,8 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyMean
 }
 
 template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyInvstdData(const int64_t ubIdx, const int64_t curRowNum)
+__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyInvstdData(
+    const int64_t ubIdx, const int64_t curRowNum)
 {
     buffer1_ = queue1_.AllocTensor<float>();
     DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
@@ -88,23 +90,34 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyInvs
 }
 
 template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyCount(const int64_t ubIdx, const int64_t curRowNum)
+__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::CopyCount(
+    const int64_t ubIdx, const int64_t curRowNum)
 {
     buffer2_ = queue2_.AllocTensor<float>();
-    DataCopyPadExtParams<float> padParams{false, 0, 0, 0};
+    DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
     DataCopyExtParams copyIntriParam;
     copyIntriParam.blockCount = 1;
-    copyIntriParam.blockLen = curRowNum * sizeof(float);
+    copyIntriParam.blockLen = curRowNum * sizeof(T);
     copyIntriParam.srcStride = 0;
     copyIntriParam.dstStride = 0;
 
-    DataCopyPad(buffer2_, countsGm[blockNStart + ubIdx * ubFormer], copyIntriParam, padParams);
+    if constexpr (IsSameType<T, float>::value) {
+        DataCopyPad(buffer2_.ReinterpretCast<T>(), countsGm[ubIdx * ubFormer], copyIntriParam, padParams);
+    } else {
+        DataCopyPad(buffer2_.ReinterpretCast<T>()[curRowNum], countsGm[ubIdx * ubFormer], copyIntriParam, padParams);
+    }
+
     queue2_.EnQue(buffer2_);
     buffer2_ = queue2_.DeQue<float>();
+    if constexpr (!IsSameType<T, float>::value) {
+        Cast(buffer2_, buffer2_.ReinterpretCast<T>()[curRowNum], RoundMode::CAST_NONE, curRowNum);
+        PipeBarrier<PIPE_V>();
+    }
 }
 
 template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::ComputeGlobalMean(const int64_t ubIdx, const int64_t curRowsNum)
+__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::ComputeGlobalMean(
+    const int64_t ubIdx, const int64_t curRowsNum)
 {
     CopyMeanData(ubIdx, curRowsNum);
     CopyCount(ubIdx, curRowsNum);
@@ -142,7 +155,8 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::ComputeG
 }
 
 template <typename T>
-__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::ComputeGlobalVar(const int64_t ubIdx, const int64_t curRowsNum)
+__aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::ComputeGlobalVar(
+    const int64_t ubIdx, const int64_t curRowsNum)
 {
     CopyCount(ubIdx, curRowsNum);
     CopyInvstdData(ubIdx, curRowsNum);
@@ -227,7 +241,9 @@ template <typename T>
 __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemNLastBrcLargeStride(
     const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
     const int64_t curRowsNum,
-    void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&))
+    void (*func)(
+        const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+        const BinaryRepeatParams&))
 {
     BinaryRepeatParams params;
     params.dstRepStride = 0;
@@ -244,7 +260,9 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemN
         int64_t rowOffset = i * cAlign;
         for (int64_t j = 0; j < formerColLoops; j++) {
             int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-            func(dst[rowOffset + colOffset], src0[rowOffset + colOffset], src1[colOffset], FA_COMMON_B32_REPEAT_SIZE, 1, params);
+            func(
+                dst[rowOffset + colOffset], src0[rowOffset + colOffset], src1[colOffset], FA_COMMON_B32_REPEAT_SIZE, 1,
+                params);
         }
         if (remainderCol != 0) {
             int64_t colOffset = formerColLoops * FA_COMMON_B32_REPEAT_SIZE;
@@ -257,7 +275,9 @@ template <typename T>
 __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemWithInlinedNLastBrcFP32(
     const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
     const int64_t curRowsNum,
-    void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&))
+    void (*func)(
+        const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+        const BinaryRepeatParams&))
 {
     if (unlikely(cAlign / FA_COMMON_CONSTANT_EIGHT > 255)) {
         BinElemNLastBrcLargeStride(dst, src0, src1, curRowsNum, func);
@@ -279,11 +299,15 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemW
             int64_t repeatOffset = i * FA_COMMON_MAX_REPEAT_BRCB * cAlign;
             for (int64_t j = 0; j < formerColLoops; j++) {
                 int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-                func(dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset], FA_COMMON_B32_REPEAT_SIZE, FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
+                func(
+                    dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset],
+                    FA_COMMON_B32_REPEAT_SIZE, FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
             }
             if (likely(remainderCol != 0)) {
                 int64_t colOffset = formerColLoops * FA_COMMON_B32_REPEAT_SIZE;
-                func(dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset], remainderCol, FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
+                func(
+                    dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset], remainderCol,
+                    FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
             }
         }
 
@@ -291,11 +315,15 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemW
             int64_t repeatOffset = repeatLoops * FA_COMMON_MAX_REPEAT_BRCB * cAlign;
             for (int64_t j = 0; j < formerColLoops; j++) {
                 int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-                func(dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset], FA_COMMON_B32_REPEAT_SIZE, remainderRepeat, copyIntriParam);
+                func(
+                    dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset],
+                    FA_COMMON_B32_REPEAT_SIZE, remainderRepeat, copyIntriParam);
             }
             if (likely(remainderCol != 0)) {
                 int64_t colOffset = formerColLoops * FA_COMMON_B32_REPEAT_SIZE;
-                func(dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset], remainderCol, remainderRepeat, copyIntriParam);
+                func(
+                    dst[repeatOffset + colOffset], src0[repeatOffset + colOffset], src1[colOffset], remainderCol,
+                    remainderRepeat, copyIntriParam);
             }
         }
     }
@@ -305,7 +333,9 @@ template <typename T>
 __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::LastBrcFP32LargeStride(
     const LocalTensor<float>& output, const LocalTensor<float>& input0, const LocalTensor<float>& input1,
     const int64_t curRowsNum,
-    void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&))
+    void (*func)(
+        const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+        const BinaryRepeatParams&))
 {
     BinaryRepeatParams paramsRow;
     paramsRow.dstBlkStride = 1;
@@ -324,11 +354,15 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::LastBrcF
 
         for (int64_t j = 0; j < colMain; j++) {
             int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-            func(output[rowOffset + colOffset], input0[rowOffset + colOffset], input1[src1Offset], FA_COMMON_B32_REPEAT_SIZE, 1, paramsRow);
+            func(
+                output[rowOffset + colOffset], input0[rowOffset + colOffset], input1[src1Offset],
+                FA_COMMON_B32_REPEAT_SIZE, 1, paramsRow);
         }
         if (colRemain != 0) {
             int64_t colOffset = colMain * FA_COMMON_B32_REPEAT_SIZE;
-            func(output[rowOffset + colOffset], input0[rowOffset + colOffset], input1[src1Offset], colRemain, 1, paramsRow);
+            func(
+                output[rowOffset + colOffset], input0[rowOffset + colOffset], input1[src1Offset], colRemain, 1,
+                paramsRow);
         }
     }
 }
@@ -337,7 +371,9 @@ template <typename T>
 __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemWithInlinedLastBrcFP32(
     const LocalTensor<float>& output, const LocalTensor<float>& input0, const LocalTensor<float>& input1,
     const int64_t rows,
-    void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&))
+    void (*func)(
+        const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+        const BinaryRepeatParams&))
 {
     int64_t rowMain = rows / FA_COMMON_MAX_REPEAT_BRCB;
     int64_t rowRemain = rows - rowMain * FA_COMMON_MAX_REPEAT_BRCB;
@@ -359,11 +395,17 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemW
             int64_t repeatOffset = i * FA_COMMON_MAX_REPEAT_BRCB * cAlign;
             for (int64_t j = 0; j < colMain; j++) {
                 int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-                func(output[repeatOffset + colOffset], input0[repeatOffset + colOffset], input1[i * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], FA_COMMON_B32_REPEAT_SIZE, FA_COMMON_MAX_REPEAT_BRCB, params);
+                func(
+                    output[repeatOffset + colOffset], input0[repeatOffset + colOffset],
+                    input1[i * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], FA_COMMON_B32_REPEAT_SIZE,
+                    FA_COMMON_MAX_REPEAT_BRCB, params);
             }
             if (likely(colRemain != 0)) {
                 int64_t colOffset = colMain * FA_COMMON_B32_REPEAT_SIZE;
-                func(output[repeatOffset + colOffset], input0[repeatOffset + colOffset], input1[i * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], colRemain, FA_COMMON_MAX_REPEAT_BRCB, params);
+                func(
+                    output[repeatOffset + colOffset], input0[repeatOffset + colOffset],
+                    input1[i * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], colRemain,
+                    FA_COMMON_MAX_REPEAT_BRCB, params);
             }
         }
 
@@ -371,11 +413,17 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::BinElemW
             int64_t repeatOffset = rowMain * FA_COMMON_MAX_REPEAT_BRCB * cAlign;
             for (int64_t j = 0; j < colMain; j++) {
                 int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-                func(output[repeatOffset + colOffset], input0[repeatOffset + colOffset], input1[rowMain * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], FA_COMMON_B32_REPEAT_SIZE, rowRemain, params);
+                func(
+                    output[repeatOffset + colOffset], input0[repeatOffset + colOffset],
+                    input1[rowMain * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], FA_COMMON_B32_REPEAT_SIZE,
+                    rowRemain, params);
             }
             if (likely(colRemain != 0)) {
                 int64_t colOffset = colMain * FA_COMMON_B32_REPEAT_SIZE;
-                func(output[repeatOffset + colOffset], input0[repeatOffset + colOffset], input1[rowMain * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], colRemain, rowRemain, params);
+                func(
+                    output[repeatOffset + colOffset], input0[repeatOffset + colOffset],
+                    input1[rowMain * FA_COMMON_MAX_REPEAT_BRCB * FA_COMMON_B32_BLOCK_SIZE], colRemain, rowRemain,
+                    params);
             }
         }
     }
@@ -436,11 +484,13 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::NlastRed
             int64_t repeatOffset = i * FA_COMMON_MAX_REPEAT_BRCB * cAlign;
             for (int64_t j = 0; j < formerColLoops; j++) {
                 int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], FA_COMMON_B32_REPEAT_SIZE, FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
+                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], FA_COMMON_B32_REPEAT_SIZE,
+                    FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
             }
             if (likely(remainderCol != 0)) {
                 int64_t colOffset = formerColLoops * FA_COMMON_B32_REPEAT_SIZE;
-                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], remainderCol, FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
+                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], remainderCol,
+                    FA_COMMON_MAX_REPEAT_BRCB, copyIntriParam);
             }
             PipeBarrier<PIPE_V>();
         }
@@ -449,11 +499,13 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::NlastRed
             int64_t repeatOffset = repeatLoops * FA_COMMON_MAX_REPEAT_BRCB * cAlign;
             for (int64_t j = 0; j < formerColLoops; j++) {
                 int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], FA_COMMON_B32_REPEAT_SIZE, remainderRepeat, copyIntriParam);
+                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], FA_COMMON_B32_REPEAT_SIZE,
+                    remainderRepeat, copyIntriParam);
             }
             if (likely(remainderCol != 0)) {
                 int64_t colOffset = formerColLoops * FA_COMMON_B32_REPEAT_SIZE;
-                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], remainderCol, remainderRepeat, copyIntriParam);
+                Add(dst[colOffset], src[repeatOffset + colOffset], dst[colOffset], remainderCol, remainderRepeat,
+                    copyIntriParam);
             }
         }
     }
@@ -480,7 +532,8 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::LastRedu
 
         for (int64_t j = 1; j < formerColLoops; j++) {
             int64_t colOffset = j * FA_COMMON_B32_REPEAT_SIZE;
-            Add(tmp[tmpOffset], tmp[tmpOffset], src[srcOffset + colOffset], FA_COMMON_B32_REPEAT_SIZE, 1, copyIntriParam);
+            Add(tmp[tmpOffset], tmp[tmpOffset], src[srcOffset + colOffset], FA_COMMON_B32_REPEAT_SIZE, 1,
+                copyIntriParam);
         }
 
         if (likely(remainderCol != 0)) {
@@ -500,11 +553,15 @@ __aicore__ inline void SyncBatchNormGatherStatsFusedFirstAxisCommon<T>::LastRedu
         int64_t remainderRepeat = curRowsNum - repLoops * FA_COMMON_VC_MAX_REPEAT_BRCB;
 
         for (int64_t i = 0; i < repLoops; i++) {
-            WholeReduceSum(dst[i * FA_COMMON_VC_MAX_REPEAT_BRCB], src[i * FA_COMMON_VC_MAX_REPEAT_BRCB * curColNum], curColNum, FA_COMMON_VC_MAX_REPEAT_BRCB, 1, 1, curColNum / FA_COMMON_CONSTANT_EIGHT);
+            WholeReduceSum(
+                dst[i * FA_COMMON_VC_MAX_REPEAT_BRCB], src[i * FA_COMMON_VC_MAX_REPEAT_BRCB * curColNum], curColNum,
+                FA_COMMON_VC_MAX_REPEAT_BRCB, 1, 1, curColNum / FA_COMMON_CONSTANT_EIGHT);
         }
 
         if (likely(remainderRepeat != 0)) {
-            WholeReduceSum(dst[repLoops * FA_COMMON_VC_MAX_REPEAT_BRCB], src[repLoops * FA_COMMON_VC_MAX_REPEAT_BRCB * curColNum], curColNum, remainderRepeat, 1, 1, curColNum / FA_COMMON_CONSTANT_EIGHT);
+            WholeReduceSum(
+                dst[repLoops * FA_COMMON_VC_MAX_REPEAT_BRCB], src[repLoops * FA_COMMON_VC_MAX_REPEAT_BRCB * curColNum],
+                curColNum, remainderRepeat, 1, 1, curColNum / FA_COMMON_CONSTANT_EIGHT);
         }
     } else {
         DataCopyParams copycopyIntriParam;

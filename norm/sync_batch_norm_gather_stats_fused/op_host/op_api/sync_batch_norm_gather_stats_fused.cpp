@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
- /* !
+/* !
  * \file sync_batch_norm_gather_stats_fused.cpp
  * \brief
  */
@@ -29,27 +29,28 @@ namespace l0op {
 
 OP_TYPE_REGISTER(SyncBatchNormGatherStatsFused);
 
-const std::array<const aclTensor*, 3> SyncBatchNormGatherStatsFused(
-    const aclTensor* mean, const aclTensor* invstd, const aclTensor* counts, const aclTensor* runningVar,const aclTensor* countsSum,
-    float momentum, float eps, aclOpExecutor* executor)
+const std::array<const aclTensor*, 4> SyncBatchNormGatherStatsFused(
+    const aclTensor* mean, const aclTensor* invstd, const aclTensor* counts, const aclTensor* runningMean,
+    const aclTensor* runningVar, float momentum, float eps, aclOpExecutor* executor)
 {
-    L0_DFX(SyncBatchNormGatherStatsFused, mean, invstd, counts, runningVar, countsSum, momentum, eps);
+    L0_DFX(SyncBatchNormGatherStatsFused, mean, invstd, counts, runningMean, runningVar, momentum, eps);
     auto shape = runningVar->GetViewShape();
     auto dtype = mean->GetDataType();
 
-    auto meanAllOut = executor->AllocTensor(shape, op::DataType::DT_FLOAT, Format::FORMAT_ND);
+    auto meanAllOut = executor->AllocTensor(shape, dtype, Format::FORMAT_ND);
     auto invstdAllOut = executor->AllocTensor(shape, dtype, Format::FORMAT_ND);
+    auto runningMeanOut = executor->AllocTensor(shape, dtype, Format::FORMAT_ND);
     auto runningVarOut = executor->AllocTensor(shape, dtype, Format::FORMAT_ND);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        SyncBatchNormGatherStatsFused, OP_INPUT(mean, invstd, counts, runningVar, countsSum),
-        OP_OUTPUT(meanAllOut, invstdAllOut, runningVarOut), OP_ATTR(momentum, eps));
+        SyncBatchNormGatherStatsFused, OP_INPUT(mean, invstd, counts, runningMean, runningVar),
+        OP_OUTPUT(meanAllOut, invstdAllOut, runningMeanOut, runningVarOut), OP_ATTR(momentum, eps));
 
     if (ret != ACL_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SyncBatchNormGatherStatsFused kernel launch failed.");
     }
 
-    return {meanAllOut, invstdAllOut, runningVarOut};
+    return {meanAllOut, invstdAllOut, runningMeanOut, runningVarOut};
 }
 
 } // namespace l0op
