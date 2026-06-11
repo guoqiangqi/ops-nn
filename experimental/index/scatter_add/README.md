@@ -99,3 +99,7 @@
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_scatter_add](./examples/test_aclnn_scatter_add.cpp) | 通过[aclnnScatterAdd](./docs/aclnnScatterAdd.md)接口方式调用ScatterAdd算子。 |
 | 图模式调用 | -   | 通过[算子IR](./op_graph/scatter_add_proto.h)构图方式调用ScatterAdd算子。 |
+
+## 开发说明
+
+- [ScatterAdd 内部 op type 改名说明](./docs/custom_op_type_alias.md)：说明为什么外部接口保持 `aclnnScatterAdd`，内部 runtime op type 使用 `ScatterAddCustom`。
