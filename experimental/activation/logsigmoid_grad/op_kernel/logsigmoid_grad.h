@@ -214,7 +214,7 @@ public:
         (void)buffer;
         pipe_ = pipe;
         InitBlockTensors(gradOutput, self, out, tilingData, gmTensors_, blockLength_, tileLength_);
-        InitBaseQueues(pipe_, tileLength_, gradQueue_, selfQueue_, outQueue_);
+        InitBaseQueues<T>(pipe_, tileLength_, gradQueue_, selfQueue_, outQueue_);
         InitFp32WorkBuffers<T>(pipe_, tileLength_, tmp0Buf_, tmp1Buf_, tmp2Buf_, compareMaskBuf_);
     }
 
@@ -264,7 +264,7 @@ public:
         (void)buffer;
         pipe_ = pipe;
         InitBlockTensors(gradOutput, self, out, tilingData, gmTensors_, blockLength_, tileLength_);
-        InitBaseQueues(pipe_, tileLength_, gradQueue_, selfQueue_, outQueue_);
+        InitBaseQueues<T>(pipe_, tileLength_, gradQueue_, selfQueue_, outQueue_);
         InitCastWorkBuffers<T>(pipe_, tileLength_, gradFp32Buf_, selfFp32Buf_, tmp0Buf_, tmp1Buf_, tmp2Buf_,
                                compareMaskBuf_);
     }
