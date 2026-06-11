@@ -364,13 +364,22 @@ static const aclTensor* BuildFusedMatMulGraph(
     // 小 N / K=1 场景：拆分为 BatchMatMul + Add/Mul（仅 DAV_3510）
     static constexpr int64_t SMALL_N_THRESHOLD = 16;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSmallNOrK1 = (mmOpInfo.shapeInfo.nDim < SMALL_N_THRESHOLD) ||
-                        (mmOpInfo.shapeInfo.kDim == 1);
+    // 对 3D tensor [B, M, K] x [B, K, N] 取真实的 K 和 N
+    // 仅 3D 输入走拆分路径
+    bool isBothBatch = (selfCastOut->GetViewShape().GetDimNum() == DIM_LEN_MAX &&
+                        mat2CastOut->GetViewShape().GetDimNum() == DIM_LEN_MAX);
+    bool isSmallNOrK1 = false;
+    if (isBothBatch) {
+        const auto& selfShape = selfCastOut->GetViewShape();
+        const auto& mat2Shape = mat2CastOut->GetViewShape();
+        int64_t realK = mmOpInfo.shapeInfo.transposeX1 ? selfShape[1] : selfShape[2];
+        int64_t realN = mmOpInfo.shapeInfo.transposeX2 ? mat2Shape[1] : mat2Shape[2];
+        isSmallNOrK1 = (realN < SMALL_N_THRESHOLD) || (realK == 1);
+    }
     if (npuArch == NpuArch::DAV_3510 &&
         IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
         isSmallNOrK1) {
-        OP_LOGI("FusedMatMul N=%ld K=%ld on DAV_3510, split to BatchMatMul + %s",
-                mmOpInfo.shapeInfo.nDim, mmOpInfo.shapeInfo.kDim, fusedOpType);
+        OP_LOGI("FusedMatMul split to BatchMatMul + %s on DAV_3510", fusedOpType);
         auto splitMmOut = l0op::BatchMatMulV3Nd(
             selfCastOut, mat2CastOut, contiguousBias, nullptr,
             mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
