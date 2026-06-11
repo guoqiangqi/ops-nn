@@ -303,7 +303,7 @@ check_relation() {
 
         for line in ${ver_info_list}; do
             local itf=$(echo "$line" | sed 's/required_package_\(.*\)_version=.*/\1/')
-            local ver_req=$(echo "$line" | sed 's/.*=//; s/"//g')
+            local ver_req=$(echo "$line" | sed 's/.*=//; s/"//g; s/^>=//')
 
             # 在被检查组件的 version.info 中查找 required_package_<接口>_version 作为实际版本
             local req_ver=$(grep '^required_package_'"$itf"'_version=' "$req_ver_path" | sed 's/.*=//; s/"//g')
