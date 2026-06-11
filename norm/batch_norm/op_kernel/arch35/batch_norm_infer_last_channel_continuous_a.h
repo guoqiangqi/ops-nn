@@ -200,6 +200,7 @@ private:
         extParams.srcStride = 0;
         extParams.dstStride = 0;
         extParams.blockCount = 1;
+        if (GetBlockIdx() != 0) { return; }
         DataCopyPad(batchMeanGm_[0], mean, extParams);
         DataCopyPad(reserveSpace1Gm_[0], mean, extParams);
         DataCopyPad(batchVarGm_[0], var, extParams);
