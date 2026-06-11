@@ -46,7 +46,12 @@
   $$
 
   $$
+  runningMeanOut[c] = (1 - momentum) \times runningMean[c] + momentum \times meanAll[c]
+  $$
+
+  $$
   runningVarOut[c] = (1 - momentum) \times runningVar[c] + momentum \times unbiasedVar[c]
+  $$
 
   公式中的n为首轴，c为尾轴。
 
@@ -83,6 +88,13 @@
       <td>ND</td>
     </tr>
     <tr>
+      <td>runningMean</td>
+      <td>输入</td>
+      <td>表示计算过程中的均值，对应公式中的`runningMean`。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
       <td>runningVar</td>
       <td>输入</td>
       <td>表示计算过程中的方差，对应公式中的`runningVar`。</td>
@@ -93,13 +105,6 @@
       <td>counts</td>
       <td>输入</td>
       <td>表示输入数据元素的个数，对应公式中的`counts`。</td>
-      <td>FLOAT32</td>
-      <td>ND</td>
-    </tr>
-    <tr>
-      <td>countsSum</td>
-      <td>输入</td>
-      <td>表示输入数据元素的个数的总和，对应公式中的`countsSum`。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
@@ -128,6 +133,13 @@
       <td>invstdAll</td>
       <td>输出</td>
       <td>表示所有卡上数据的标准差的倒数，对应公式中的`invstdAll`。</td>
+      <td>FLOAT32、FLOAT16、BFLOAT16</td>
+      <td>ND</td>
+    </tr>
+    <tr>
+      <td>runningMeanOut</td>
+      <td>输出</td>
+      <td>更新后的均值，对应公式中的`runningMeanOut`。</td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>

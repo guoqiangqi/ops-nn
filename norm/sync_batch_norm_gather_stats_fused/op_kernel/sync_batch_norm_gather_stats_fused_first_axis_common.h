@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 #include "sync_batch_norm_gather_stats_fused_deterministic.h"
 #include "sync_batch_norm_gather_stats_fused_compute.h"
+#include "sync_batch_norm_gather_stats_fused_counts_sum.h"
 
 namespace SyncBatchNormGatherStatsFused {
 using namespace AscendC;
@@ -37,8 +38,8 @@ public:
     __aicore__ inline SyncBatchNormGatherStatsFusedFirstAxisCommon(){};
 
     __aicore__ inline void Init(
-        GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningVar, GM_ADDR countsSum, GM_ADDR meanAllOut,
-        GM_ADDR invstdAllOut, GM_ADDR runningVarOut, GM_ADDR workspace,
+        GM_ADDR mean, GM_ADDR invstd, GM_ADDR counts, GM_ADDR runningMean, GM_ADDR runningVar, GM_ADDR meanAllOut,
+        GM_ADDR invstdAllOut, GM_ADDR runningMeanOut, GM_ADDR runningVarOut, GM_ADDR workspace,
         const SyncBatchNormGatherStatsFusedTilingDataFirstAxisCommon* tilingData, TPipe& pipeIn)
     {
         pipe = pipeIn;
@@ -52,16 +53,20 @@ public:
         curNLength = (GetBlockIdx() == blockNum - 1) ? tilingData->blockTail : tilingData->blockFormer;
         wholeBufferElemNums = tilingData->wholeBufferElemNums;
 
-        meanAllOutGm.SetGlobalBuffer((__gm__ float*)meanAllOut, cLength);
+        countsGm.SetGlobalBuffer((__gm__ float*)counts, nLength);
+        meanAllOutGm.SetGlobalBuffer((__gm__ T*)meanAllOut, cLength);
         invstdAllOutGm.SetGlobalBuffer((__gm__ T*)invstdAllOut, cLength);
+        runningMeanOutGm.SetGlobalBuffer((__gm__ T*)runningMeanOut, cLength);
         runningVarOutGm.SetGlobalBuffer((__gm__ T*)runningVarOut, cLength);
+        runningMeanGm.SetGlobalBuffer((__gm__ T*)runningMean, cLength);
         runningVarGm.SetGlobalBuffer((__gm__ T*)runningVar, cLength);
-        countsSumGm.SetGlobalBuffer((__gm__ float*)countsSum, 1);
 
         int64_t wsLenPerBlock = cAlign * WORKSPACE_NUM;
         meanAllResultworkspaceGM.SetGlobalBuffer((__gm__ float*)workspace, cAlign);
         varAllResultworkspaceGM.SetGlobalBuffer((__gm__ float*)workspace + cAlign, cAlign);
         workspaceGMOri.SetGlobalBuffer((__gm__ float*)workspace + 2 * cAlign, wsLenPerBlock * blockNum);
+        countsReduceWorkspace.SetGlobalBuffer((__gm__ float*)workspace + (2 + blockNum * WORKSPACE_NUM) * cAlign, GetBlockNum());
+        InitOutput<float>(countsReduceWorkspace[GetBlockIdx()], 1, 0.0f);
 
         if (GetBlockIdx() < tilingData->blockNum) {
             ubFormer = tilingData->ubFormer;
@@ -69,15 +74,9 @@ public:
             ubTail = (GetBlockIdx() == blockNum - 1) ? tilingData->ubTailOfTailBlock : tilingData->ubTailOfFormerBlock;
             meanGm.SetGlobalBuffer((__gm__ T*)mean, nLength * cLength);
             invstdGm.SetGlobalBuffer((__gm__ T*)invstd, nLength * cLength);
-            countsGm.SetGlobalBuffer((__gm__ float*)counts, nLength);
-
             reduceWorkspaceGM.SetGlobalBuffer((__gm__ float*)workspace + (2 + GetBlockIdx()) * cAlign, cAlign);
             InitOutput<float>(reduceWorkspaceGM, cAlign, 0.0f);
-
-            initBuffer(tilingData);
         }
-        countsSumScalar = static_cast<float>(countsSumGm.GetValue(0));
-        unbiasCountsSum = static_cast<float>(countsSumGm.GetValue(0)) - 1.0f;
     }
 
     __aicore__ inline void initBuffer(const SyncBatchNormGatherStatsFusedTilingDataFirstAxisCommon* tilingData)
@@ -92,7 +91,12 @@ public:
 
     __aicore__ inline void Process(const SyncBatchNormGatherStatsFusedTilingDataFirstAxisCommon* tilingData)
     {
+        ComputeCountsSum();
+        SyncAll();
+        pipe.Reset();
         if (GetBlockIdx() < blockNum) {
+            initBuffer(tilingData);
+
             buffer3_ = queue3_.AllocTensor<float>();
             Duplicate(buffer3_, static_cast<float>(0.0), cAlign);
             buffer5_ = tmpTensor0_.Get<float>();
@@ -107,6 +111,7 @@ public:
         SyncAll();
         pipe.Reset();
         if (GetBlockIdx() < blockNum) {
+            unbiasCountsSum = countsSumScalar - 1.0f;
             initBuffer(tilingData);
 
             buffer4_ = queue4_.AllocTensor<float>();
@@ -129,6 +134,18 @@ public:
     }
 
 private:
+    __aicore__ inline void ComputeCountsSum()
+    {
+        SyncBatchNormGatherStatsFusedCountsSum<T> op;
+        op.initBuffer(pipe, countsGm, countsReduceWorkspace);
+        int64_t nAlign;
+        if constexpr (IsSameType<T, float>::value) {
+            nAlign = ((nLength + 7) / 8) * 8;
+        } else {
+            nAlign = ((nLength + 15) / 16) * 16;
+        }
+        op.FinalComputeProcess(nAlign, nLength, countsSumScalar);
+    }
     __aicore__ inline void CopyReduceWorkspaceResult()
     {
         buffer3_ = queue3_.AllocTensor<float>();
@@ -148,22 +165,26 @@ private:
 
     __aicore__ inline void ComputeGlobalMeanDterministic()
     {
-        SyncBatchNormGatherStatsFusedDeterminsticCompute<float> op;
-        op.initBuffer(pipe, meanAllResultworkspaceGM, meanAllOutGm, workspaceGMOri, WORKSPACE_NUM, true);
-        op.FinalProcessDeterministic(cAlign, blockNum, cLength);
+        SyncBatchNormGatherStatsFusedDeterminsticCompute<T> op;
+        op.initBuffer2(
+            pipe, meanAllResultworkspaceGM, meanAllOutGm, runningMeanGm, runningMeanOutGm, workspaceGMOri,
+            WORKSPACE_NUM, momentum);
+        op.MeanAllDeterministicWithRunningMeanUpdate(cAlign, blockNum, cLength);
     }
 
     __aicore__ inline void ComputeGlobalVarDterministic()
     {
         SyncBatchNormGatherStatsFusedDeterminsticCompute<T> op;
-        op.initBuffer(pipe, varAllResultworkspaceGM, invstdAllOutGm, workspaceGMOri, WORKSPACE_NUM, false);
-        op.FinalProcessDeterministic(cAlign, blockNum, cLength);
+        op.initBuffer1(pipe, varAllResultworkspaceGM, workspaceGMOri, WORKSPACE_NUM);
+        op.InvstdAllDeterministic(cAlign, blockNum, cLength);
     }
 
     __aicore__ inline void ComputeGlobalInvstdWithRunningVar()
     {
         SyncBatchNormGatherStatsFusedRunningCompute<T> op;
-        op.initBuffer(pipe, runningVarOutGm, invstdAllOutGm, runningVarGm, varAllResultworkspaceGM, countsSumScalar, momentum, eps, 1);
+        op.initBuffer(
+            pipe, runningVarOutGm, invstdAllOutGm, runningVarGm, varAllResultworkspaceGM, countsSumScalar, momentum,
+            eps, 1);
         op.FinalComputeProcess(cAlign, 1, cLength);
     }
 
@@ -176,33 +197,45 @@ private:
     __aicore__ inline void ComputeGlobalVar(const int64_t ubIdx, const int64_t curRowNum);
 
     template <typename dType>
-    __aicore__ inline void BlockBroadcast(const LocalTensor<dType>& dst, const LocalTensor<dType>& src, const int64_t curRowsNum);
+    __aicore__ inline void BlockBroadcast(
+        const LocalTensor<dType>& dst, const LocalTensor<dType>& src, const int64_t curRowsNum);
 
     __aicore__ inline void BinElemNLastBrcLargeStride(
         const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
         const int64_t curRowsNum,
-        void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&));
+        void (*func)(
+            const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+            const BinaryRepeatParams&));
 
     __aicore__ inline void BinElemWithInlinedNLastBrcFP32(
         const LocalTensor<float>& dst, const LocalTensor<float>& src0, const LocalTensor<float>& src1,
         const int64_t curRowsNum,
-        void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&));
+        void (*func)(
+            const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+            const BinaryRepeatParams&));
 
     __aicore__ inline void LastBrcFP32LargeStride(
         const LocalTensor<float>& output, const LocalTensor<float>& input0, const LocalTensor<float>& input1,
         const int64_t curRowsNum,
-        void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&));
+        void (*func)(
+            const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+            const BinaryRepeatParams&));
 
     __aicore__ inline void BinElemWithInlinedLastBrcFP32(
         const LocalTensor<float>& output, const LocalTensor<float>& input0, const LocalTensor<float>& input1,
         const int64_t rows,
-        void (*func)(const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t, const BinaryRepeatParams&));
+        void (*func)(
+            const LocalTensor<float>&, const LocalTensor<float>&, const LocalTensor<float>&, uint64_t, uint8_t,
+            const BinaryRepeatParams&));
 
-    __aicore__ inline void NlastReduceSumLargeStride(const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum);
-    __aicore__ inline void NlastReduceSum(const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum);
+    __aicore__ inline void NlastReduceSumLargeStride(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum);
+    __aicore__ inline void NlastReduceSum(
+        const LocalTensor<float>& dst, const LocalTensor<float>& src, const int64_t curRowsNum);
 
     __aicore__ inline void LastReduceSumLargeStride(
-        const LocalTensor<float>& tmp, const LocalTensor<float>& src, const int64_t curRowsNum, const int64_t curColNum);
+        const LocalTensor<float>& tmp, const LocalTensor<float>& src, const int64_t curRowsNum,
+        const int64_t curColNum);
 
     __aicore__ inline void LastReduceSum(
         const LocalTensor<float>& dst, const LocalTensor<float>& src, const LocalTensor<float>& tmp,
@@ -231,14 +264,16 @@ private:
     GlobalTensor<T> invstdGm;
     GlobalTensor<float> countsGm;
     GlobalTensor<T> runningVarGm;
-    GlobalTensor<float> countsSumGm;
-    GlobalTensor<float> meanAllOutGm;
+    GlobalTensor<T> runningMeanGm;
+    GlobalTensor<T> meanAllOutGm;
     GlobalTensor<T> invstdAllOutGm;
+    GlobalTensor<T> runningMeanOutGm;
     GlobalTensor<T> runningVarOutGm;
     GlobalTensor<float> workspaceGMOri;
     GlobalTensor<float> meanAllResultworkspaceGM;
     GlobalTensor<float> varAllResultworkspaceGM;
     GlobalTensor<float> reduceWorkspaceGM;
+    GlobalTensor<float> countsReduceWorkspace;
 
     LocalTensor<float> buffer0_;
     LocalTensor<float> buffer1_;

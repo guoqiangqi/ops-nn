@@ -55,7 +55,7 @@ uint64_t SyncBatchNormGatherStatsFusedCommonTiling::GetTilingKey() const
 
 int64_t SyncBatchNormGatherStatsFusedCommonTiling::CalculateubFormer()
 {
-    int64_t maxUBSize = commonParams.ubSizePlatForm - td_.get_cBufferByteSize() * 3 - 1024; // 除缓冲区外的内存
+    int64_t maxUBSize = commonParams.ubSizePlatForm - td_.get_cBufferByteSize() * 4 - 1024; // 除缓冲区外的内存
     int64_t coff = cFormerAlignM_ * COMMON_B32_DTYPE_SIZE * 2 + 4 + 32;
     int64_t curUBFormer = maxUBSize / coff;
     for (; curUBFormer >= 0; curUBFormer--) { // 迭代搜优
@@ -131,7 +131,7 @@ ge::graphStatus SyncBatchNormGatherStatsFusedCommonTiling::PostTiling()
 ge::graphStatus SyncBatchNormGatherStatsFusedCommonTiling::GetWorkspaceSize()
 {
     size_t* workspaces = context_->GetWorkspaceSizes(1);
-    workspaces[0] = 0;
+    workspaces[0] = commonParams.coreNum * FLOAT_DTYPE_SIZE + 16 * 1024 * 1024;
 
     return ge::GRAPH_SUCCESS;
 }
