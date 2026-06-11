@@ -355,9 +355,9 @@ int64_t rowLen, int64_t colLen, LocalTensor<IDX_TYPE>& indexTotalLocal, LocalTen
 {
     LocalTensor<IDX_TYPE> indexLocal = ((blockRow_ == 0) && (rowIdx == 0)) ? indexTotalLocal[coreLoopOfst_ - 1] : indexTotalLocal[0];
     for (int64_t row = 0; row < rowLen; row++) {
-        IDX_TYPE preIndex = indexLocal.GetValue(row);
         IDX_TYPE curIndex = indexLocal.GetValue(row + 1);
-        if (preIndex != curIndex) {
+        IDX_TYPE nextIndex = indexLocal.GetValue(row + 2);
+        if (curIndex != nextIndex) {
             int64_t gmOfset = curIndex + blockCol_ * tilingData_->colBlockFactor + colIdx * colFactor_;
             int64_t valueGmOfst = posidxLocal(row) * tilingData_->nonIndexedDimSize + blockCol_ * tilingData_->colBlockFactor
                 + colIdx * colFactor_;

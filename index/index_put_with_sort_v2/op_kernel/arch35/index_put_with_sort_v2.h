@@ -77,10 +77,19 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_BOUND_LIMIT) inline void SimtIndexPut
     for (uint64_t idxedIdx = outerStart; idxedIdx < indexedDimSize; idxedIdx += outerStep) {
         uint64_t curIdxedIdx = idxedIdx;
         uint64_t idxedSelfIdx = sortIndices[curIdxedIdx];
-        if (curIdxedIdx != 0) {
-            uint64_t idxedSelfIdxPre = sortIndices[curIdxedIdx - 1];
-            if (idxedSelfIdxPre == idxedSelfIdx) {
-                continue;
+        if constexpr (!ACCUMULATE) {
+            if (curIdxedIdx + 1 < indexedDimSize) {
+                uint64_t idxedSelfIdxNext = sortIndices[curIdxedIdx + 1];
+                if (idxedSelfIdxNext == idxedSelfIdx) {
+                    continue;
+                }
+            }
+        } else {
+            if (curIdxedIdx != 0) {
+                uint64_t idxedSelfIdxPre = sortIndices[curIdxedIdx - 1];
+                if (idxedSelfIdxPre == idxedSelfIdx) {
+                    continue;
+                }
             }
         }
         using AccumT = AccumType<TX>;
