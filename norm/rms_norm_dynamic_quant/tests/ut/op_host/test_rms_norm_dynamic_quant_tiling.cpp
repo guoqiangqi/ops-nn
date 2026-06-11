@@ -353,28 +353,6 @@ TEST_F(RmsNormDynamicQuantTilingTest, empty_tensor_zero_col)
 }
 
 // ============================================================================
-// With output_mask
-// ============================================================================
-
-TEST_F(RmsNormDynamicQuantTilingTest, with_output_mask)
-{
-    gert::StorageShape x = {{1, 2, 64}, {1, 2, 64}};
-    gert::StorageShape gamma = {{64}, {64}};
-    gert::StorageShape y1 = {{1, 2, 64}, {1, 2, 64}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{1, 2}, {1, 2}};
-
-    vector<bool> mask = {true, true};
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {},
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)},
-                         {"output_mask", Ops::NN::AnyValue::CreateFrom<vector<bool>>(mask)}}),
-              ge::GRAPH_SUCCESS);
-}
-
-// ============================================================================
 // Error cases — shape mismatch
 // ============================================================================
 

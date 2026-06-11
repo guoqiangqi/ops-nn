@@ -18,22 +18,17 @@ namespace optiling {
 
 constexpr int X_IDX = 0;
 constexpr int GAMMA_IDX = 1;
-constexpr int SMOOTH1_IDX = 2;
-constexpr int SMOOTH2_IDX = 3;
-constexpr int BETA_IDX = 4;
+constexpr int SMOOTH_IDX = 2;
+constexpr int BETA_IDX = 3;
 
-constexpr int Y1_IDX = 0;
-constexpr int Y2_IDX = 1;
-constexpr int SCALE1_IDX = 2;
-constexpr int SCALE2_IDX = 3;
+constexpr int Y_IDX = 0;
+constexpr int SCALE_IDX = 1;
 
-constexpr int NUM_WITH_BETA = 4;
-constexpr int NUM_WITHOUT_BETA = 3;
+constexpr int NUM_WITH_BETA = 3;
+constexpr int NUM_WITHOUT_BETA = 2;
 
 constexpr int EPS_IDX = 0;
-constexpr int OUT_QUANT_1_IDX = 1;
-constexpr int OUT_QUANT_2_IDX = 2;
-constexpr int DST_TYPE_IDX = 2;
+constexpr int DST_TYPE_IDX = 1;
 
 constexpr uint64_t USR_WORKSPACE_SIZE_910B = 1;
 
@@ -84,15 +79,12 @@ static bool CheckOptionalBetaExisting(const gert::StorageShape* betaShape)
     return true;
 }
 
-static size_t GetworkspaceRowsNum(int32_t outQuant1Flag, int32_t outQuant2Flag, uint32_t smoothNum1_, uint32_t smoothNum2_)
+static size_t GetworkspaceRowsNum(int32_t outQuant1Flag, uint32_t smoothNum1_)
 {
-    size_t workspaceRowsNum = INT_ZERO;
-    if ((outQuant1Flag == INT_NEGATIVE_ONE && outQuant2Flag == INT_NEGATIVE_ONE)) {
-        workspaceRowsNum = (smoothNum1_ == INT_ZERO && smoothNum2_ == INT_ZERO) ? INT_ONE : INT_TWO;
-    } else {
-        workspaceRowsNum = (outQuant1Flag == INT_ONE || outQuant2Flag == INT_ONE) ? INT_TWO : INT_ONE;
+    if (outQuant1Flag == INT_NEGATIVE_ONE) {
+        return (smoothNum1_ == INT_ZERO) ? INT_ONE : INT_TWO;
     }
-    return workspaceRowsNum;
+    return (outQuant1Flag == INT_ONE) ? INT_TWO : INT_ONE;
 }
 
 void RmsNormDynamicQuantTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(RmsNormDynamicQuantTilingData* tiling)
@@ -109,10 +101,8 @@ void RmsNormDynamicQuantTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(RmsN
     tiling->set_lastDimLoopNum(this->lastDimLoopNum_);
     tiling->set_lastDimSliceLenTail(this->lastDimSliceLenTail_);
     tiling->set_smoothNum1(this->smoothNum1_);
-    tiling->set_smoothNum2(this->smoothNum2_);
     tiling->set_epsilon(this->eps_);
     tiling->set_outQuant1Flag(this->outQuant1Flag);
-    tiling->set_outQuant2Flag(this->outQuant2Flag);
     tiling->set_avgFactor(this->avgFactor_);
     tiling->set_betaFlag(this->betaFlag_);
     uint32_t tilingKey = 0;
@@ -124,8 +114,7 @@ void RmsNormDynamicQuantTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(RmsN
         tilingKey += UB_TILING_POLICY_SINGLE_ROW;
     } else {
         tilingKey += UB_TILING_POLICY_SLICE_D;
-        size_t workspaceRowsNum =
-            GetworkspaceRowsNum(this->outQuant1Flag, this->outQuant2Flag, this->smoothNum1_, this->smoothNum2_);
+        size_t workspaceRowsNum = GetworkspaceRowsNum(this->outQuant1Flag, this->smoothNum1_);
         usrSize = this->useCore_ * this->numLastDim_ * sizeof(float) * workspaceRowsNum;
     }
 
@@ -139,8 +128,8 @@ void RmsNormDynamicQuantTilingHelper::SetTilingDataAndTilingKeyAndWorkSpace(RmsN
     currentWorkspace[0] = this->sysWorkspaceSize_ + usrSize;
 
     OP_LOGI(
-        "SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata useCore_: %lu, smoothNum1_: %u, smoothNum2_: %u",
-        this->useCore_, this->smoothNum1_, this->smoothNum2_);
+        "SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata useCore_: %lu, smoothNum1_: %u",
+        this->useCore_, this->smoothNum1_);
     OP_LOGI(
         "SetTilingDataAndTilingKeyAndWorkSpace", "Tilingdata N: %lu, D:%lu, DAligned: %lu", numFirstDim_, numLastDim_,
         numLastDimAligned_);
@@ -210,16 +199,8 @@ bool RmsNormDynamicQuantTilingHelper::GetBaseInfo()
         this->eps_ = *epsPtr;
     }
 
-    const gert::ContinuousVector* outputMaskAttr = attrs->GetAttrPointer<gert::ContinuousVector>(OUT_QUANT_1_IDX);
-    if (outputMaskAttr != nullptr && outputMaskAttr->GetSize() == INT_TWO) {
-        const bool* scalesArray = static_cast<const bool*>(outputMaskAttr->GetData());
-        this->outQuant1Flag = (scalesArray[0] == true) ? 1 : 0;
-        this->outQuant2Flag = (scalesArray[1] == true) ? 1 : 0;
-    } else {
-        this->outQuant1Flag = -1;
-        this->outQuant2Flag = -1;
-    }
-    OP_LOGI("outputMask", "outQuant1Flag: %u, outQuant2Flag: %u", this->outQuant1Flag, this->outQuant2Flag);
+    this->outQuant1Flag = -1;  // auto mode: quant enabled when smooth_scales present
+    OP_LOGI("outputMask", "outQuant1Flag: %d", this->outQuant1Flag);
     if (!ValidateBaseParameters()) {
         return false;
     }
@@ -263,20 +244,11 @@ bool RmsNormDynamicQuantTilingHelper::ValidateInputOutput()
         CheckInputOutputShape() == false, OP_LOGE(context_->GetNodeName(), "Check tensor shape failed."), return false);
 
     // 验证输出数据类型
-    auto y1DataType = context_->GetOutputDesc(Y1_IDX)->GetDataType();
-    auto y2DataType = context_->GetOutputDesc(Y2_IDX)->GetDataType();
+    auto yDataType = context_->GetOutputDesc(Y_IDX)->GetDataType();
     std::vector<ge::DataType> supportedYDtypes = {ge::DataType::DT_INT8, ge::DataType::DT_INT4};
-    if (y1DataType != y2DataType){
-        std::string dtypeMsg = Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2",
-            dtypeMsg.c_str(), "The dtypes of output y1 and y2 must be the same");
-        return false;
-    }
-    if ((ge::GRAPH_SUCCESS != CheckDtypeVaild(y1DataType, supportedYDtypes)) ||
-        (ge::GRAPH_SUCCESS != CheckDtypeVaild(y2DataType, supportedYDtypes))) {
-        std::string dtypeMsg = Ops::Base::ToString(y1DataType) + " and " + Ops::Base::ToString(y2DataType);
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y1 and y2",
-            dtypeMsg.c_str(),"The dtypes of output y1 and y2 must be INT4 or INT8");
+    if (ge::GRAPH_SUCCESS != CheckDtypeVaild(yDataType, supportedYDtypes)) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y",
+            Ops::Base::ToString(yDataType).c_str(), "The dtype of output y must be INT4 or INT8");
         return false;
     }
 
@@ -307,9 +279,9 @@ bool RmsNormDynamicQuantTilingHelper::CalculateShapeParameters()
     // 设置对齐大小和目标类型
     this->numFirstDim_ = numRow;
     this->numLastDim_ = numCol;
-    auto y1DataType = context_->GetOutputDesc(Y1_IDX)->GetDataType();
-    uint32_t alignSize = y1DataType == ge::DT_INT4 ? INT4_ALIGN_SIZE : BLOCK_SIZE;
-    this->dstType_ = static_cast<uint32_t>(y1DataType);
+    auto yDataType = context_->GetOutputDesc(Y_IDX)->GetDataType();
+    uint32_t alignSize = yDataType == ge::DT_INT4 ? INT4_ALIGN_SIZE : BLOCK_SIZE;
+    this->dstType_ = static_cast<uint32_t>(yDataType);
     this->numLastDimAligned_ =
         CeilDiv(numCol, static_cast<uint64_t>(alignSize)) * static_cast<uint64_t>(alignSize);
 
@@ -322,41 +294,23 @@ bool RmsNormDynamicQuantTilingHelper::CalculateShapeParameters()
 bool RmsNormDynamicQuantTilingHelper::SetFlagsAndCheckConsistency()
 {
     // 检查可选输入是否存在
-    const gert::StorageShape* smooth1Shape = this->context_->GetOptionalInputShape(SMOOTH1_IDX);
-    const gert::StorageShape* smooth2Shape = this->context_->GetOptionalInputShape(SMOOTH2_IDX);
+    const gert::StorageShape* smoothShape = this->context_->GetOptionalInputShape(SMOOTH_IDX);
     const gert::StorageShape* betaShape = this->context_->GetOptionalInputShape(BETA_IDX);
-    bool smooth1Exist = CheckOptionalShapeExisting(smooth1Shape);
-    bool smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
+    bool smoothExist = CheckOptionalShapeExisting(smoothShape);
     bool betaExist = CheckOptionalBetaExisting(betaShape);
 
     // 设置标志位
-    this->smoothNum1_ = (smooth1Exist) ? 1 : 0;
-    this->smoothNum2_ = (smooth2Exist) ? 1 : 0;
+    this->smoothNum1_ = (smoothExist) ? 1 : 0;
     this->betaFlag_ = (betaExist) ? 1 : 0;
 
     // 检查形状匹配性
     auto gammaShape = context_->GetInputShape(GAMMA_IDX)->GetStorageShape();
-    if (smooth1Exist && smooth1Shape->GetStorageShape() != gammaShape) {
+    if (smoothExist && smoothShape->GetStorageShape() != gammaShape) {
         std::string shapeMsg = Ops::Base::ToString(gammaShape) + " and " +
-            Ops::Base::ToString(smooth1Shape->GetStorageShape());
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "gamma and smooth_scale1",
-            shapeMsg.c_str(), "The shapes of input gamma and smooth_scale1 must be the same");
+            Ops::Base::ToString(smoothShape->GetStorageShape());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "gamma and smooth_scales",
+            shapeMsg.c_str(), "The shapes of input gamma and smooth_scales must be the same");
         return false;
-    }
-    if (smooth2Exist && smooth2Shape->GetStorageShape() != gammaShape) {
-        std::string shapeMsg = Ops::Base::ToString(gammaShape) + " and " +
-            Ops::Base::ToString(smooth2Shape->GetStorageShape());
-        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "gamma and smooth_scale2",
-            shapeMsg.c_str(), "The shapes of input gamma and smooth_scale2 must be the same");
-        return false;
-    }
-
-    // 检查量化标志和可选输入的一致性
-    if (this->outQuant1Flag == INT_NEGATIVE_ONE && this->outQuant2Flag == INT_NEGATIVE_ONE) {
-        OP_CHECK_IF(
-            (!smooth1Exist) && (smooth2Exist),
-            OP_LOGE(context_->GetNodeName(), "Input smooth_scale1 is required if input smooth_scale2 is present"),
-                return false);
     }
 
     return true;
@@ -505,31 +459,24 @@ bool RmsNormDynamicQuantTilingHelper::CheckInputOutputShape()
     const gert::StorageShape* xShape = this->context_->GetInputShape(X_IDX);
     const gert::StorageShape* gammaShape = this->context_->GetInputShape(GAMMA_IDX);
 
-    const gert::StorageShape* y1Shape = this->context_->GetOutputShape(Y1_IDX);
-    const gert::StorageShape* y2Shape = this->context_->GetOutputShape(Y2_IDX);
-    const gert::StorageShape* scale1Shape = this->context_->GetOutputShape(SCALE1_IDX);
-    const gert::StorageShape* scale2Shape = this->context_->GetOutputShape(SCALE2_IDX);
+    const gert::StorageShape* yShape = this->context_->GetOutputShape(Y_IDX);
+    const gert::StorageShape* scaleShape = this->context_->GetOutputShape(SCALE_IDX);
 
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, xShape);
     OP_CHECK_NULL_WITH_CONTEXT(this->context_, gammaShape);
-    OP_CHECK_NULL_WITH_CONTEXT(this->context_, y1Shape);
-    OP_CHECK_NULL_WITH_CONTEXT(this->context_, y2Shape);
-    OP_CHECK_NULL_WITH_CONTEXT(this->context_, scale1Shape);
-    OP_CHECK_NULL_WITH_CONTEXT(this->context_, scale2Shape);
+    OP_CHECK_NULL_WITH_CONTEXT(this->context_, yShape);
+    OP_CHECK_NULL_WITH_CONTEXT(this->context_, scaleShape);
 
     // Check Shape relations
     size_t xDimNum = xShape->GetStorageShape().GetDimNum();
     size_t gammaDimNum = gammaShape->GetStorageShape().GetDimNum();
-    size_t y1DimNum = y1Shape->GetStorageShape().GetDimNum();
-    size_t y2DimNum = y2Shape->GetStorageShape().GetDimNum();
-    size_t scale1DimNum = scale1Shape->GetStorageShape().GetDimNum();
-    size_t scale2DimNum = scale2Shape->GetStorageShape().GetDimNum();
+    size_t yDimNum = yShape->GetStorageShape().GetDimNum();
+    size_t scaleDimNum = scaleShape->GetStorageShape().GetDimNum();
 
     OP_LOGI(
         this->context_->GetNodeName(),
-        "ShapeDim info: x.dim=%zu, gamma.dim=%zu, y1.dim=%zu, y2.dim=%zu, scale1.dim=%zu, "
-        "scale2.dim=%zu",
-        xDimNum, gammaDimNum, y1DimNum, y2DimNum, scale1DimNum, scale2DimNum);
+        "ShapeDim info: x.dim=%zu, gamma.dim=%zu, y.dim=%zu, scale.dim=%zu",
+        xDimNum, gammaDimNum, yDimNum, scaleDimNum);
 
     bool hasZeroDimTensor = xDimNum <= 0 || gammaDimNum <= 0;
     if (hasZeroDimTensor) {

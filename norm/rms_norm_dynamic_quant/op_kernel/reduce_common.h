@@ -114,7 +114,7 @@ __aicore__ inline void ReduceSumHalfInterval(
             PipeBarrier<PIPE_V>();
         }
         while (bodyCount > ELEM_PER_REP_FP32) {
-            bodyCount = bodyCount / HALf_INTERVAL;
+            bodyCount = bodyCount / HALF_INTERVAL;
             Add(src_local, src_local, src_local[bodyCount], bodyCount);
             PipeBarrier<PIPE_V>();
         }
@@ -143,7 +143,7 @@ __aicore__ inline float ReduceSumHalfInterval(const LocalTensor<float>& src_loca
             PipeBarrier<PIPE_V>();
         }
         while (bodyCount > ELEM_PER_REP_FP32) {
-            bodyCount = bodyCount / HALf_INTERVAL;
+            bodyCount = bodyCount / HALF_INTERVAL;
             Add(src_local, src_local, src_local[bodyCount], bodyCount);
             PipeBarrier<PIPE_V>();
         }

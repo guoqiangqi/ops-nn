@@ -17,26 +17,26 @@
 #include "rms_norm_dynamic_quant_cut_d_kernel.h"
 
 extern "C" __global__ __aicore__ void rms_norm_dynamic_quant(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-    GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x, GM_ADDR gamma, GM_ADDR smooth, GM_ADDR beta, GM_ADDR y, GM_ADDR outScale,
+    GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
 
-#define INIT_AND_PROCESS                                                                                \
-    op.Init(x, gamma, smooth1, smooth2, beta, y1, y2, outScale1, outScale2, usrWorkspace, &tilingData); \
+#define INIT_AND_PROCESS                                                     \
+    op.Init(x, gamma, smooth, beta, y, outScale, usrWorkspace, &tilingData); \
     op.Process()
     if (TILING_KEY_IS(0)) {
         // 0 Tiling, Do Nothing.
     } else if (TILING_KEY_IS(1)) {
-        KernelRmsNormDynamicQuantNormal<DTYPE_X, DTYPE_Y1, 1> op(&pipe);
+        KernelRmsNormDynamicQuantNormal<DTYPE_X, DTYPE_Y, 1> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(2)) {
-        KernelRmsNormDynamicQuantSingleRow<DTYPE_X, DTYPE_Y1, 2> op(&pipe);
+        KernelRmsNormDynamicQuantSingleRow<DTYPE_X, DTYPE_Y, 2> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(3)) {
-        KernelRmsNormDynamicQuantSliceD<DTYPE_X, DTYPE_Y1, 3> op(&pipe);
+        KernelRmsNormDynamicQuantSliceD<DTYPE_X, DTYPE_Y, 3> op(&pipe);
         INIT_AND_PROCESS;
     }
 }
