@@ -304,6 +304,42 @@ check_relation() {
   logandprint "[DEBUG] check_relation: opp_ver=${opp_ver_info_val}, req_pkg=${req_pkg_name}, req_ver_path=${req_pkg_version}"
   if [ -f "${COMMON_INC_FILE}" ]; then
     . "${COMMON_INC_FILE}"
+
+    # 覆盖 common_func.inc 中的 check_pkg_ver_deps，适配 version.info 中 required_package_* 格式
+    check_pkg_ver_deps() {
+        local ver_path="$1"
+        local req_ver_path="$3"
+
+        # 从 ops_nn version.info 中读取 required_package_<接口>_version 字段
+        local ver_info_list=$(awk -F '=' '$1 ~ /^required_package_.*_version$/ {print $1":"$2}' "$ver_path")
+
+        for line in ${ver_info_list}; do
+            local itf=$(echo "$line" | sed 's/required_package_\(.*\)_version/\1/')
+            local ver_req=$(echo "$line" | cut -d':' -f2 | sed 's/"//g')
+
+            # 在被检查组件的 version.info 中查找 required_package_<接口>_version 作为实际版本
+            local req_ver=$(awk -F '=' '$1=="required_package_'"$itf"'_version" {print $2}' "$req_ver_path")
+            if [ -z "$req_ver" ]; then
+                logandprint "[DEBUG] check_pkg_ver_deps: no version found for interface=${itf} in component"
+                VerCheckStatus=FAIL
+                ver_check_status=FAIL
+                return
+            fi
+            req_ver=$(echo "$req_ver" | sed 's/"//g')
+
+            logandprint "[DEBUG] check_pkg_ver_deps: checking interface=${itf}, required=${ver_req}, actual=${req_ver}"
+            if ! version_vaild "$ver_req" "$req_ver"; then
+                logandprint "[DEBUG] check_pkg_ver_deps: ${itf} check FAILED, required=${ver_req}, actual=${req_ver}"
+                VerCheckStatus=FAIL
+                ver_check_status=FAIL
+                return
+            fi
+            logandprint "[DEBUG] check_pkg_ver_deps: ${itf} check PASSED, required=${ver_req}, actual=${req_ver}"
+        done
+        VerCheckStatus=SUCC
+        ver_check_status=SUCC
+    }
+
     check_pkg_ver_deps "${opp_ver_info_val}" "${req_pkg_name}" "${req_pkg_version}"
     ret_situation=$ver_check_status
     logandprint "[DEBUG] check_relation: ver_check_status=${ver_check_status}"
