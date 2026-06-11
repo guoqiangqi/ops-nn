@@ -1084,6 +1084,19 @@ struct IterateAll {
                     self->template GetTensorC<sync>(output, enAtomic);
                     self->template VecPostProcess<sync>(output, enAtomic);
 
+                    for (uint64_t mIdx = 1; mIdx < self->ctx.mIter_; mIdx++) {
+                        self->ctx.curMIdx_ = mIdx;
+                        UpdateL1ComputeInfo<Intf>(self);
+                        if (unlikely(hasBias)) {
+                            Compute<Intf, true>(self);
+                        } else {
+                            Compute<Intf, false>(self);
+                        }
+                        self->template VecPreProcess<sync>(output, enAtomic);
+                        self->template GetTensorC<sync>(output, enAtomic);
+                        self->template VecPostProcess<sync>(output, enAtomic);
+                    }
+
                     for (uint64_t nIdx = 1; nIdx < self->ctx.nIter_; nIdx++) {
                         self->ctx.curNIdx_ = nIdx;
                         self->ctx.curMIdx_ = 0;
