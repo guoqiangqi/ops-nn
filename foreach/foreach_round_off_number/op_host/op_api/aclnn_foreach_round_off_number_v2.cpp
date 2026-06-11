@@ -86,12 +86,12 @@ static inline bool CheckDtypeValid(const aclTensorList* self, const aclScalar* s
     // checkself input dtype, and check the releation of input and out
     auto selfDtyte = (*self)[0]->GetDataType();
     OP_CHECK_DTYPE_NOT_SUPPORT((*self)[0], dtypeSupportList, return false);
-    for (uint64_t i = 0; i < self->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*self)[i], selfDtyte, return false);
+    for (uint64_t b = 0; b < self->Size(); b++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*self)[b], selfDtyte, return false);
     }
 
-    for (uint64_t i = 0; i < out->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_MATCH((*out)[i], selfDtyte, return false);
+    for (uint64_t b = 0; b < out->Size(); b++) {
+        OP_CHECK_DTYPE_NOT_MATCH((*out)[b], selfDtyte, return false);
     }
 
     // check the releation of self and scalar
