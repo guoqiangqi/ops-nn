@@ -45,12 +45,6 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(RmsNormDynamicQuant, RmsNormDynamicQuantTilingData);
 
-constexpr uint32_t TILING_TYPE_NORMAL = 0;
-constexpr uint32_t TILING_TYPE_SPILT = 1;
-constexpr uint32_t TILING_OFFSET_HAS_QUANT = 10;
-constexpr uint32_t TILING_OFFSET_REGBASE = 100;
-constexpr uint64_t TILING_KEY_UNRUN = 199;
-
 struct RmsNormDynamicQuantCompileInfo {
     platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910B;
     uint64_t totalCoreNum = 0;

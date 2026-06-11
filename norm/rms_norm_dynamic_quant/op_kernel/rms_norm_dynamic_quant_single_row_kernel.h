@@ -100,7 +100,6 @@ private:
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<T> iputLocal = inRowsQue.template DeQue<T>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
-        LocalTensor<T> yLocalB16 = yBufFp32.Get<T>();
 
         Cast(xLocalFp32, iputLocal, RoundMode::CAST_NONE, this->numLastDim);
 
@@ -123,7 +122,7 @@ private:
         if (this->betaFlag == 1) {
             CopyInBeta();
             LocalTensor<T> betaLocal = inRowsQue.template DeQue<T>();
-            Cast(yLocalFp32, betaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalB16 <- Cast(beta)
+            Cast(yLocalFp32, betaLocal, RoundMode::CAST_NONE, this->numLastDim); // yLocalFp32 <- Cast(beta)
             PipeBarrier<PIPE_V>();
             Add(xLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim);
             PipeBarrier<PIPE_V>();
@@ -244,13 +243,6 @@ private:
             DataCopyEx(smoothCopyIn[0], this->smooth2Gm, this->numLastDim);
             inRowsQue.EnQue(smoothCopyIn);
         }
-    }
-
-    __aicore__ inline void CopyInGamma()
-    {
-        LocalTensor<T> gammaCopyIn = inRowsQue.template AllocTensor<T>();
-        DataCopyEx(gammaCopyIn[0], this->gammaGm, this->numLastDim);
-        inRowsQue.EnQue(gammaCopyIn);
     }
 
     __aicore__ inline void CopyInBeta()

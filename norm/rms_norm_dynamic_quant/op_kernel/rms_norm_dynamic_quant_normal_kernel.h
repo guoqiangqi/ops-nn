@@ -92,22 +92,6 @@ private:
         inRowsQue.EnQue(xLocalIn);
     }
 
-    __aicore__ inline void CopyOutY(int32_t gmOffset, int32_t rowCount, int32_t elementCount)
-    {
-        PipeBarrier<PIPE_ALL>();
-        LocalTensor<float> yLocal = xBufFp32.Get<float>();
-        LocalTensor<T> yOut = yBufFp32.Get<T>();
-        PipeBarrier<PIPE_ALL>();
-        if constexpr (is_same<T, half>::value) {
-            Cast(yOut, yLocal, RoundMode::CAST_NONE, elementCount);
-        } else { // BF16
-            Cast(yOut, yLocal, RoundMode::CAST_RINT, elementCount);
-        }
-        PipeBarrier<PIPE_ALL>();
-        DataCopyExStride(this->xGm[gmOffset], yOut, this->numLastDim, rowCount, this->ubAligned);
-        PipeBarrier<PIPE_ALL>();
-    }
-
     __aicore__ inline void CopyInWeights()
     {
         LocalTensor<T> gammaLocal = weightBuf01.template Get<T>();

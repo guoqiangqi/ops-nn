@@ -390,7 +390,6 @@ private:
     TBuf<TPosition::VECCALC> xBufFp32;
     TBuf<TPosition::VECCALC> yBufFp32;
     TBuf<TPosition::VECCALC> zBufFp32;
-    TBuf<TPosition::VECCALC> reduceBuf;
 
     float localMax1;
     float localMax2;

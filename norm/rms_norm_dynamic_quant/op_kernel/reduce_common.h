@@ -10,8 +10,8 @@
 /*!
  * \file reduce_common.h
  */
-#ifndef REDUCE_COMMON_H_RMS_NORM
-#define REDUCE_COMMON_H_RMS_NORM
+#ifndef REDUCE_COMMON_H_RMS_NORM_DYNAMIC_QUANT
+#define REDUCE_COMMON_H_RMS_NORM_DYNAMIC_QUANT
 #include "kernel_operator.h"
 using namespace AscendC;
 
@@ -19,7 +19,7 @@ constexpr uint32_t MAX_REP_NUM = 255;
 constexpr uint32_t ELEM_PER_REP_FP32 = 64;
 constexpr uint32_t ELEM_PER_BLK_FP32 = 8;
 constexpr float ZERO = 0;
-constexpr int32_t HALf_INTERVAL = 2;
+constexpr int32_t HALF_INTERVAL = 2;
 constexpr int32_t INDEX_TWO = 2;
 constexpr int32_t INDEX_FOUR = 4;
 constexpr int32_t INDEX_EIGHT = 8;
