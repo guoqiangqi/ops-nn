@@ -55,7 +55,7 @@ static const std::initializer_list<op::DataType> DAV_2201_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch == NpuArch::DAV_2201) || IsDav3510OrCompatible()) {
+    if ((npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series()) {
         return DAV_2201_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND310P_DTYPE_SUPPORT_LIST;
