@@ -63,7 +63,6 @@
 - 输入维度限制：输入张量维度不超过 8 维。
 - 数据类型限制：仅支持 FLOAT、FLOAT16、BFLOAT16，不支持 DOUBLE。
 - FP16/BF16 精度说明：FP16 和 BF16 类型在内部通过 Cast 到 FP32 进行中间计算，再 Cast 回原始类型，以保证计算精度。
-- 确定性说明：aclnnSoftsign 默认确定性实现。
 
 ## 调用说明
 
@@ -75,8 +74,8 @@
   </tr></thead>
 <tbody>
   <tr>
-    <td>aclnn 调用</td>
-    <td><a href="./examples/test_aclnn_softsign.cpp">test_aclnn_softsign</a></td>
-    <td>参见<a href="./docs/aclnnSoftsign.md">aclnnSoftsign 接口文档</a>了解接口详情。</td>
+    <td> 图模式调用 </td>
+    <td><a href="./examples/arch35/test_geir_softsign.cpp">test_geir_softsign</a></td>
+    <td> 通过[算子IR](./op_graph/softsign_proto.h)构图方式调用Softsign算子。 </td>
   </tr>
 </tbody></table>
