@@ -34,13 +34,16 @@ public:
     __aicore__ inline void ProcessSplitCol();
     __aicore__ inline void ProcessSplitRow();
     __aicore__ inline void CopyInUpdates(uint64_t updatesGmOffset, uint16_t blockCount, uint32_t blockLen);
+    __aicore__ inline void CopyInManyUpdates(uint64_t updatesGmOffset, uint16_t blockCount, uint32_t blockLen);
     __aicore__ inline void CopyOutUpdates(uint64_t varGmOffset, uint32_t updateOffset, uint32_t updatesCount);
+    __aicore__ inline void CopyOutUpdates(uint64_t varGmOffset, uint32_t updateOffset, uint32_t updatesCount, LocalTensor<T> updatesLocal);
 
 private:
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 1> updatesQueue_;
 
     uint64_t updatesBlockLoop_{0};
     uint64_t updatesTailLoopSize_{0};
+    uint64_t updateBlockColNum_{0};
 };
 
 template<typename T, typename U, typename MASK_T, bool splitCol, typename CAST_T, uint32_t castType>
@@ -52,9 +55,11 @@ __aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CA
     if constexpr (splitCol) {
         updatesBlockLoop_= this->tilingData_.updatesNormBlockLoop;
         updatesTailLoopSize_ = this->tilingData_.updatesNormBlockTailLoopSize;
+        updateBlockColNum_ = this->tilingData_.normBlockColNum;
         if (this->blockIdx_ == this->tilingData_.usedCoreNum - 1) {
             updatesBlockLoop_= this->tilingData_.updatesTailBlockLoop;
             updatesTailLoopSize_ = this->tilingData_.updatesTailBlockTailLoopSize;
+            updateBlockColNum_ = this->tilingData_.tailBlockColNum;
         }
         this->pipe_.InitBuffer(updatesQueue_, 1, this->tilingData_.updateColUbFactor * sizeof(T));
     } else {
@@ -77,6 +82,18 @@ __aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CA
 }
 
 template<typename T, typename U, typename MASK_T, bool splitCol, typename CAST_T, uint32_t castType>
+__aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CAST_T, castType>::CopyInManyUpdates(
+                     uint64_t updatesGmOffset, uint16_t blockCount, uint32_t blockLen)
+{
+    LocalTensor<T> updatesLocal = updatesQueue_.AllocTensor<T>();
+
+    DataCopyExtParams updatesCopyParams {blockCount, static_cast<uint32_t>(blockLen * sizeof(T)), static_cast<uint32_t>((this->tilingData_.varShape[1] - blockLen) * sizeof(T)), 0, 0};
+    DataCopyPadExtParams<T> updatesPadParams {false, 0, 0, 0};
+    DataCopyPad(updatesLocal, this->updatesGm_[updatesGmOffset], updatesCopyParams, updatesPadParams);
+    updatesQueue_.EnQue<T>(updatesLocal);
+}
+
+template<typename T, typename U, typename MASK_T, bool splitCol, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CAST_T, castType>::CopyOutUpdates(
                     uint64_t varGmOffset, uint32_t updateOffset, uint32_t updatesCount)
 {
@@ -84,6 +101,14 @@ __aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CA
     LocalTensor<T> updatesLocal = updatesQueue_.DeQue<T>();
     DataCopyPad(this->varGm_[varGmOffset], updatesLocal[updateOffset], outParams);
     updatesQueue_.FreeTensor(updatesLocal);
+}
+
+template<typename T, typename U, typename MASK_T, bool splitCol, typename CAST_T, uint32_t castType>
+__aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CAST_T, castType>::CopyOutUpdates(
+                    uint64_t varGmOffset, uint32_t updateOffset, uint32_t updatesCount, LocalTensor<T> updatesLocal)
+{
+    DataCopyExtParams outParams = { 1, static_cast<uint32_t>(updatesCount * sizeof(T)), 0, 0, 0 };
+    DataCopyPad(this->varGm_[varGmOffset], updatesLocal[updateOffset], outParams);
 }
 
 template<typename T, typename U, typename MASK_T, bool splitCol, typename CAST_T, uint32_t castType>
@@ -101,25 +126,44 @@ __aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CA
         SetFlag<HardEvent::MTE2_S>(eventIDMTE2_S);
         WaitFlag<HardEvent::MTE2_S>(eventIDMTE2_S);
         LocalTensor<U> indicesLocal = this->indicesQue_.template DeQue<U>();
-        for (uint32_t i = 0; i < indicesCount; i++) {
-            U indicesValue = indicesLocal.GetValue(i);
-            if (indicesValue < 0 || indicesValue >= this->tilingData_.varShape[0]) {
-                continue;
-            }
-            
-            uint64_t updatesGmOffset = (indicesGmOffset + i) * this->tilingData_.varShape[1] + 
-                                       this->blockIdx_ * this->tilingData_.normBlockColNum;
-            uint64_t varGmOffset = indicesValue * this->tilingData_.varStride + 
-                                   this->blockIdx_ * this->tilingData_.normBlockColNum;
-            uint32_t updatesCount = this->tilingData_.updateColUbFactor;
-            for (uint64_t j = 0; j < updatesBlockLoop_; j++) {
-                if (j == updatesBlockLoop_ - 1) {
-                    updatesCount = updatesTailLoopSize_;
+        if(this->tilingData_.updateColMany) {
+            for (uint32_t i = 0; i < indicesCount; ) {
+                uint64_t updatesGmOffset = (indicesGmOffset + i) * this->tilingData_.varShape[1] + 
+                                            this->blockIdx_ * this->tilingData_.normBlockColNum;
+                CopyInManyUpdates(updatesGmOffset, this->tilingData_.updateUbProNum, updateBlockColNum_);
+                LocalTensor<T> updatesLocal = updatesQueue_.DeQue<T>();
+                for (uint32_t j = 0; j < this->tilingData_.updateUbProNum; j++) {
+                    U indicesValue = indicesLocal.GetValue(j);
+                    if (indicesValue < 0 || indicesValue >= this->tilingData_.varShape[0]) {
+                        continue;
+                    }
+                    uint64_t varGmOffset = indicesValue * this->tilingData_.varStride + this->blockIdx_ * this->tilingData_.normBlockColNum;
+                    CopyOutUpdates(varGmOffset, j * updateBlockColNum_, updateBlockColNum_, updatesLocal);
                 }
-                CopyInUpdates(updatesGmOffset, 1, updatesCount);
-                updatesGmOffset += this->tilingData_.updateColUbFactor;
-                CopyOutUpdates(varGmOffset, 0, updatesCount);
-                varGmOffset += this->tilingData_.updateColUbFactor;
+                updatesQueue_.FreeTensor(updatesLocal);
+                i += this->tilingData_.updateUbProNum;
+            }
+        } else {
+            for (uint32_t i = 0; i < indicesCount; i++) {
+                U indicesValue = indicesLocal.GetValue(i);
+                if (indicesValue < 0 || indicesValue >= this->tilingData_.varShape[0]) {
+                    continue;
+                }
+
+                uint64_t updatesGmOffset = (indicesGmOffset + i) * this->tilingData_.varShape[1] + 
+                                           this->blockIdx_ * this->tilingData_.normBlockColNum;
+                uint64_t varGmOffset = indicesValue * this->tilingData_.varStride + 
+                                       this->blockIdx_ * this->tilingData_.normBlockColNum;
+                uint32_t updatesCount = this->tilingData_.updateColUbFactor;
+                for (uint64_t j = 0; j < updatesBlockLoop_; j++) {
+                    if (j == updatesBlockLoop_ - 1) {
+                        updatesCount = updatesTailLoopSize_;
+                    }
+                    CopyInUpdates(updatesGmOffset, 1, updatesCount);
+                    updatesGmOffset += this->tilingData_.updateColUbFactor;
+                    CopyOutUpdates(varGmOffset, 0, updatesCount);
+                    varGmOffset += this->tilingData_.updateColUbFactor;
+                }
             }
         }
         this->indicesQue_.FreeTensor(indicesLocal);
