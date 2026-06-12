@@ -148,7 +148,7 @@ struct Conv2dIntf {
     constexpr static bool isNoPad = ConvParam::isNoPad;
 
     constexpr static bool isKL1NL0FullLoad = ConvParam::smallWeight == 1 || ConvParam::smallWeight == 2;
-    constexpr static bool isL0BFullLoadable = false;
+    constexpr static bool isL0BFullLoadable = ConvParam::smallWeight == 2;
     constexpr static bool isMPreLoad = false;
 
 public:
