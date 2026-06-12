@@ -27,10 +27,10 @@ static ge::graphStatus TilingPrepare4MaxPoolGrad(gert::TilingParseContext* conte
 {
     OP_LOGD(context->GetNodeName(), "Enter TilingPrepare4MaxPoolGrad.");
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null, get platform info failed."), return ge::GRAPH_FAILED);
 
     auto compileInfoPtr = context->GetCompiledInfo<MaxPoolGradWithArgmaxCompileInfo>();
-    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null, get compile info failed."), return ge::GRAPH_FAILED);
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     compileInfoPtr->coreNum = ascendcPlatform.GetCoreNumAiv();

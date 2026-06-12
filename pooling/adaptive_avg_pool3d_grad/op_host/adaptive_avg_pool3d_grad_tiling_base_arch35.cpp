@@ -199,7 +199,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetShapeAttrsInfo()
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3dGradTilingBaseV35 GetShapeAttrsInfo.");
 
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(),
-                OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+                OP_LOGE(context_->GetNodeName(), "The input dtype is invalid or inputs dtype mismatch."),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!CheckInputShape(),
@@ -207,7 +207,10 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetShapeAttrsInfo()
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(),
-                OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
+                OP_LOGE(context_->GetNodeName(),
+                    "Set input shape failed, xDimNum=%lu, gradDimNum=%lu.",
+                    context_->GetInputShape(X_INDEX)->GetStorageShape().GetDimNum(),
+                    context_->GetInputShape(GRAD_INDEX)->GetStorageShape().GetDimNum()),
                 return ge::GRAPH_FAILED);
 
     SetOtherInputParams();
@@ -236,7 +239,7 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetPlatformInfo()
         auto compileInfoPtr =
             static_cast<const AdaptiveAvgPool3dGradCompileInfo*>(context_->GetCompileInfo());
         OP_CHECK_IF(compileInfoPtr == nullptr,
-                    OP_LOGE(context_->GetNodeName(), "compile info is null"),
+                    OP_LOGE(context_->GetNodeName(), "compile info is null, get compile info failed."),
                     return ge::GRAPH_FAILED);
         coreNum_ = compileInfoPtr->coreNum;
         ubSize_ = compileInfoPtr->ubSizePlatForm;

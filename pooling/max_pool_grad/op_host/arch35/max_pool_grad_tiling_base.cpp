@@ -419,10 +419,10 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
 
     OP_LOGD(context_->GetNodeName(), "Enter MaxPoolGradTilingBase GetShapeAttrsInfo.");
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+        ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid or inputs dtype mismatch."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        !CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
+        !CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input shape relationship is invalid, please check input shapes."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         ge::GRAPH_SUCCESS != CheckAttrShape(), OP_LOGE(context_->GetNodeName(), "The attr shape is invalid."),
@@ -434,7 +434,7 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
         ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr shape failed."),
+        ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr params failed."),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         ge::GRAPH_SUCCESS != CheckInputValid(), OP_LOGE(context_->GetNodeName(), "The input shape is invalid."),
