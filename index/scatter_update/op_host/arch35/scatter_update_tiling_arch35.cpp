@@ -374,6 +374,9 @@ void ScatterUpdateTiling::SetTilingData()
     tilingData->indicesCastMode = indicesCastMode_;
     tilingData->rowFormerNum = rowFormerNum_;
     tilingData->colFormerNum = colFormerNum_;
+    tilingData->updateColMany = updateColMany_;
+    tilingData->updateUbProNum = updateUbProNum_;
+    tilingData->updateOneColAlign = updateOneColAlign_;
 }
 
 static uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend)
@@ -561,8 +564,14 @@ void ScatterUpdateTiling::DoDeterministicTiling()
             indicesUbFactor_= Ops::Base::FloorAlign(ubSize_ - updateColUbFactor_ * varTypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_;
             indicesUbFactor_ =
                 std::min(indicesUbFactor_, Ops::Base::CeilAlign(indicesSize_ * indicesDtypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_);
+            uint64_t updateColUbFactorCur = Ops::Base::FloorAlign(ubSize_ - indicesUbFactor_ * indicesDtypeSize_,  UB_AGLIN_VALUE) / varTypeSize_;
+            if (updateColUbFactorCur > 2 * updateColUbFactor_) {
+                updateColMany_ = true;
+                updateOneColAlign_ = updateColUbFactor_;
+                updateColUbFactor_ = Ops::Base::FloorAlign(updateColUbFactorCur, updateOneColAlign_);
+                updateUbProNum_ =  Ops::Base::CeilDiv(updateColUbFactor_, updateOneColAlign_);
+            } 
         }
-
         indicesLoopSize_ = Ops::Base::CeilDiv(indicesSize_, indicesUbFactor_);
         indicesTailLoopNum_ = indicesSize_ - (indicesLoopSize_ - 1) * indicesUbFactor_;
         updatesNormBlockLoop_ = Ops::Base::CeilDiv(normBlockColNum_, updateColUbFactor_);

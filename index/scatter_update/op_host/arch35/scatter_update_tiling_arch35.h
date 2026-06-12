@@ -141,6 +141,9 @@ private:
     uint64_t maskNormBlockLen_ = 0;
     uint64_t maskTailBlockLen_ = 0;
     bool isIndicesSizeInt64_ = false;
+    bool updateColMany_ = false;
+    uint64_t updateUbProNum_ = 0;
+    uint64_t updateOneColAlign_ = 0;
     uint64_t indicesCastMode_ = 0;  // 0: 不Cast；1：int32 Cast int16；2：int64 Cast int32；3：int64 Cast int16
     uint64_t indicesCastDtypeSize_ = 0;
     int32_t rowFormerNum_ = 0;
