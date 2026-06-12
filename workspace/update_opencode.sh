@@ -1,0 +1,1 @@
+cp /tmp/opencode /root/.opencode/bin/opencode

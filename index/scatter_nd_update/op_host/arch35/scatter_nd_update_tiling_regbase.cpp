@@ -764,6 +764,7 @@ void ScatterNdUpdateTiling::CalcDeterministicCoreSplit()
     calcMaskUsedCoreNum_ = std::min(totalCoreNum_, calcMaskUsedCoreNum_);
     normCoreHandleIdx_ = Ops::Base::CeilDiv(indicesAxis_, calcMaskUsedCoreNum_);
     tailCoreHandleIdx_ = indicesAxis_ - normCoreHandleIdx_ * (calcMaskUsedCoreNum_ - 1);
+    
     maskNormBlockLen_ = Ops::Base::FloorDiv(varStorageInAxis_, calcMaskUsedCoreNum_);
     maskTailBlockLen_ = varStorageInAxis_ - maskNormBlockLen_ * (calcMaskUsedCoreNum_ - 1);
 

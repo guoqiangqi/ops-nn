@@ -1,0 +1,2 @@
+帮我写一个CustomScatterMaxWithArgmax算子，功能与torch-scatter的scatter_max_with_argmax对齐 1、需要支持uint8/int8/int16/int32/int64/float16/bf16/fp32, 2、需要支持非确定性和确定性版本(算子开发时是否开启确定性可以在tiling中通过context_->GetDeterministic()接口获取，测试用例的确定性开关可以通过在ttk的csv用例中的属性添加deterministic项）
+3、整个过程不要询问我任何问题
