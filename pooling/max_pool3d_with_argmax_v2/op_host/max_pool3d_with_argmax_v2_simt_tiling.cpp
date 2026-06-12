@@ -222,6 +222,7 @@ ge::graphStatus MaxPool3DWithArgmaxV2TilingSIMT::DoOpTiling()
         }
         isFp32NoOverlap = (noOverlapCount == DHW_DIMS);
     }
+    isFp32NoOverlap = isFp32NoOverlap && (outputDataCount > MAX_THREAD_NUM * coreNum);
     isThreadNum512 = isThreadNum512 || isFp32NoOverlap;
     if (isThreadNum512) {
         threads = MAX_THREAD_NUM;
