@@ -6,7 +6,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -26,6 +26,12 @@
   $$
   \frac{1}{S} = \frac{1}{\sqrt{Var(x) + eps}}
   $$
+
+  其中：
+  
+  - E[x]表示x的均值。
+  - Var(x)表示x的方差。
+  - S表示x的标准差。
 
 ## 函数原型
 

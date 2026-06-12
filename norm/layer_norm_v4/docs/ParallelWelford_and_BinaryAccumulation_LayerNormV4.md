@@ -15,7 +15,7 @@
 | 概念 | 说明 |
 |------|------|
 | **Ascend 950** | 华为昇腾 AI 处理器的一款型号。本文所述 LayerNormV4 的精度优化特性针对该芯片的硬件架构设计，与 Ascend 910B、910C 等系列芯片在向量单元宽度、UB 容量等参数上可能有所不同。 |
-| **arch35** | Ascend 950 对应的内部架构代号。在 CANN 源码中，与特定硬件架构绑定的 kernel 代码放置在 `op_kernel/arch35/` 路径下，表示该实现仅适用于 arch35（即 Ascend 950）架构。不同 arche 代表不同硬件代际。 |
+| **arch35** | Ascend 950 对应的内部架构代号。在 CANN 源码中，与特定硬件架构绑定的 kernel 代码放置在 `op_kernel/arch35/` 路径下，表示该实现仅适用于 arch35（即 Ascend 950）架构。不同 arch 代表不同硬件代际，避免读者以为是独立术语。 |
 | **V4 后缀** | 表示 LayerNorm 算子的第 4 代实现。CANN 中同一算子可能有多个版本（V1/V2/V3/V4），每次大版本迭代通常引入新的算法或优化策略。V4 的核心升级是引入 Parallel Welford 和二分累加算法以提升精度。 |
 
 ---
@@ -53,7 +53,7 @@ CANN 算子开发者需要同时维护 Host 端和 Kernel 端代码。
 
 **TILING_KEY 的生成流程：**
 
-```
+```mermaid
 输入 Tensor Shape + DataType
         ↓
   Host 端 Tiling 模板匹配（按优先级）
@@ -135,7 +135,7 @@ Tiling 模板注册时附带一个优先级数值（如 Welford 为 4000，TwoPa
 
 **double buffer** 是一种经典的 **流水线优化技术**：在 UB 中分配两块相同大小的缓冲区（Buffer A 和 Buffer B），使 **数据搬运** 和 **计算** 可以重叠执行：
 
-```
+```mermaid
 时间线 →   [搬入A] [计算A+搬入B] [计算B+搬入A] [计算A+...] ...
               ↑        ↑              ↑
           A就绪    搬运与计算并行   搬运与计算并行
@@ -152,18 +152,20 @@ Tiling 模板注册时附带一个优先级数值（如 Welford 为 4000，TwoPa
 由于浮点数的有限精度（float32 约为 7 位有效十进制数字，FP16 约 3 位，BF16 约 2 位），加法操作不满足数学上的结合律。即 `(a + b) + c ≠ a + (b + c)` 在浮点运算下可能成立。
 
 **具体例子：**
-```
+
+```Cpp
 (1.0e10 + 1.0) - 1.0e10   →   0.0   (1.0 被"吃掉"了)
 1.0e10 + (1.0 - 1.0e10)   →   0.0   (同样丢失)
 1.0 + (1.0e10 - 1.0e10)   →   1.0   (正确)
 ```
+
 当大数与小数相加时，小数的低位有效数字会被舍入误差湮没。在深度学习中，这种误差在梯度累加、归一化统计量计算等场景中尤为常见，因为 batch 内元素值的量级差异往往很大。
 
 #### 0.4.2 catastrophic cancellation（灾难性抵消 / 相消误差）
 
 当两个数值相近的大数相减时，结果的有效数字位数急剧减少，相对误差被极度放大。例如：
 
-```
+```Cpp
 √(1.0000001 × 10^10) - √(1.0000000 × 10^10)
      ↑ 真值约为 0.0005              ↑
 但由于浮点表示精度有限，这两个大数在浮点寄存器中可能完全相同，相减结果直接为 0，相对误差为 100%。
@@ -177,7 +179,7 @@ Tiling 模板注册时附带一个优先级数值（如 Welford 为 4000，TwoPa
 
 Layer Normalization 是深度学习中的基础算子，其核心计算为：
 
-```
+```Cpp
 mean = E[x]                                     // 均值
 rstd = 1 / sqrt(Var[x] + eps)                  // 标准差的倒数 (reciprocal standard deviation)
 y = gamma * ((x - mean) * rstd) + beta         // 归一化 + 仿射变换
@@ -199,7 +201,7 @@ LayerNormV4 在 950（arch35）平台上有三个算法分支，通过 **TILING_
 |-----------|------|--------|---------|
 | 400-422 | Parallel Welford | 最高（4000） | 通用场景，单遍扫描 |
 | 300-322 | Two-Pass + Binary 累加 | 中（200） | 超长轴场景（R 较大，Welford 不满足 UB 约束时） |
-| 500-522 | Two-Pass Perf | 低（150） | 中等长度轴，极致性能（额外要求 R ≤ 8192 且 A/R 不过大） |
+| 500-522 | Two-Pass Perf | 低（150） | 中等长度轴，极致性能（额外要求 rowAlign 不超硬限制、colSize/rowAlign 不触发联立阈值） |
 
 **分派逻辑**（入口代码位于 `op_kernel/layer_norm_v4_apt.h:80-143`）：
 
@@ -229,7 +231,7 @@ Welford 算法 [1] 是一种**在线算法（online algorithm）**，能够以**
 
 朴素方差计算公式为：
 
-```
+```Cpp
 σ² = Sum[(x_i - μ)²] / n      for i = 1 to n
 ```
 
@@ -239,7 +241,7 @@ Welford 的洞察是使用递推式更新，设前 n-1 个元素的均值和二�
 
 **Step 1 — 增量更新均值：**
 
-```
+```Cpp
 μ_n = μ_{n-1} + (x_n - μ_{n-1}) / n
 ```
 
@@ -249,19 +251,19 @@ Welford 的洞察是使用递推式更新，设前 n-1 个元素的均值和二�
 
 二阶中心矩定义为 `M_{2,n} = Sum[(x_i - μ_n)²]`（i=1 to n）。其递推式为：
 
-```
+```Cpp
 M_{2,n} = M_{2,n-1} + (x_n - μ_{n-1}) * (x_n - μ_n)
 ```
 
 代入 delta 后得到：
 
-```
+```Cpp
 M_{2,n} = M_{2,n-1} + delta * (x_n - μ_n)
 ```
 
 **Step 3 — 方差归一化：**
 
-```
+```Cpp
 σ_n² = M_{2,n} / n
 ```
 
@@ -269,7 +271,7 @@ M_{2,n} = M_{2,n-1} + delta * (x_n - μ_n)
 
 **最终更新公式（代码中使用的形式）：**
 
-```
+```Cpp
 delta = x - mean               // mean 为旧均值 μ_{n-1}
 mean += delta / n              // 更新为新均值 μ_n
 M2 += delta * (x - mean_new)   // mean_new 即更新后的 μ_n
@@ -280,7 +282,7 @@ variance = M2 / n              // 当前方差
 
 **M2** 是 "**Second Central Moment**"（二阶中心矩）的缩写。它是**未经归一化的方差**：
 
-```
+```Cpp
 M2 = Sum[(x_i - μ_n)²] = n * σ²       for i = 1 to n
 ```
 
@@ -294,7 +296,7 @@ M2 = Sum[(x_i - μ_n)²] = n * σ²       for i = 1 to n
 
 **核心流程** (`Process()` 方法, 第109-173行):
 
-```
+```Cpp
 对每一行 i (0 ~ currentBlockFactor):
     WelfordInitialize(mean, variance)     // 将均值累加器清零、M2 累加器清零
     for each tile:
@@ -310,7 +312,7 @@ M2 = Sum[(x_i - μ_n)²] = n * σ²       for i = 1 to n
 
 `WelfordUpdate` 是 CANN 框架在 AI Core 上提供的 **向量级内置函数**（vector intrinsic），用于在一条 SIMD 指令中完成对 64 个 float32 元素的 Welford 递推更新。它不是用户自定义函数，而是硬件指令的编译器封装。其逻辑等价于：
 
-```
+```Cpp
 for i in range(VL_F32):                    // VL_F32 = 64, SIMD 并行执行
     delta = data[i] - mean_acc
     mean_acc += delta / current_n
@@ -323,7 +325,7 @@ for i in range(VL_F32):                    // VL_F32 = 64, SIMD 并行执行
 
 **Tile 划分策略** (`op_host/layer_norm_v4_welford_tiling.cpp`):
 
-```
+```Cpp
 tileLength = 最大的满足 UB 空间约束的 64 对齐值
 welfordUpdateTimes = N / tileLength
 welfordUpdateTail = N % tileLength
@@ -368,15 +370,21 @@ Tile 大小通过 `IsValidTileLength()` 函数校验，确保 **double buffer（
 **算法步骤：**
 
 ```
-输入: R 个元素, 计算 PowerOfTwoForR = 大于等于 R 的最小 2 的幂
-Step 1: 在 binaryAddQuotient 处拆分
+输入: R 个元素
+Step 1: 定义两个拆分参数
+    binaryAddQuotient: R 内最大的 VL_F32 对齐的 2 的幂块大小
+        （在 IsCapable() 中计算，从 vlFp32=64 起逐次乘 2 直到 ≥ R 再除以 2）
+    powerOfTwoForR: 大于等于 R 的最小 2 的幂
+        （在 DoOpTiling() 中单独计算，从 1 起逐次乘 2 直到 ≥ R）
+
+Step 2: 在 binaryAddQuotient 处拆分
     left_part  = x[0 : binaryAddQuotient - 1]    // 2 的幂次部分
     right_part = x[binaryAddQuotient : R - 1]    // 剩余部分（非 2 的幂）
 
-Step 2: 左右部分分别乘以 1/n 后通过 ReduceSum 得到子块累加和
+Step 3: 左右部分分别通过 ReduceSum 得到子块累加和
         存入临时缓冲区 tmpBuf（位于 UB）
 
-Step 3: 二叉归并树 (代码第548-558行)
+Step 4: 二叉归并树 (代码第548-558行)
     设 level 0 有 binaryAddNum 个累加和
     for (i = 0; i < binaryAddK; i++) {         // binaryAddK: 归并层数
         curNum /= 2;
@@ -387,10 +395,11 @@ Step 3: 二叉归并树 (代码第548-558行)
     // 归并完成后 tmp[0] 即为最终总和
 ```
 
-**为什么二分累加精度更高？** 二叉归并树的每一层中，相加的两个数数量级接近（因为来自等长的子块），避免了"大数吃小数"。信息从叶子到根 O(log n) 层传播，舍入误差仅随 log n 增长（而非线性累加的 O(n) 增长）。
+**为什么二分累加精度更高？** 二叉归并树的每一层中，相加的两个数数量级接近（因为来自等长的子块），避免了"大数吃小数"。信息从叶子到根 O(log n) 层传播，舍入误差仅随log n增长（而非线性累加的 O(n) 增长）。
 
 **图示（以 8 个元素为例）：**
-```
+
+```mermaid
 Level 0 (叶子):  a0  a1  a2  a3  a4  a5  a6  a7
                   \  /    \  /    \  /    \  /
 Level 1:         s0+s1   s2+s3   s4+s5   s6+s7     ← 两两数量级相近
@@ -406,22 +415,37 @@ Level 3:              最终总和 (s0..s7)
 
 ### 4.3 参数计算
 
-在 `op_host/layer_norm_v4_regbase_two_pass_tiling.cpp` 的 `DoOpTiling()` 中（Host 端运行时计算）：
+binaryAddQuotient 和 powerOfTwoForR 是两个**独立计算**的参数，分别在 Host 端的不同位置生成：
+
+**binaryAddQuotient — 在 `IsCapable()` 中计算（约第63-67行）：**
+
+从 `vlFp32`（VL_F32 = 64）起步，每次乘 2 直到不小于 R，再除以 2，得到 R 内最大的 VL_F32 对齐的 2 的幂块大小：
 
 ```cpp
-// Step 1: 计算 powerOfTwoForR — 大于等于 R 的最小 2 的幂
-uint32_t powerOfTwoForR = 1;
-while (powerOfTwoForR < r) {
-    powerOfTwoForR *= 2;           // 如 R=1000 → powerOfTwoForR=1024
+binaryAddQuotient = commonParams.vlFp32;   // 从 64 起步
+while (binaryAddQuotient < r) {
+    binaryAddQuotient *= 2;                // 逐次翻倍: 64→128→256→512→1024...
 }
+binaryAddQuotient /= 2;                    // 退回一级，确保 < r
+// 如 R=1000: 64→128→256→512→1024(>=1000停) → 512 (=1024/2)
+```
 
-// Step 2: 计算 binaryAddQuotient — R 内最大的 2 的幂
-//   若 powerOfTwoForR >= R: binaryAddQuotient = powerOfTwoForR / 2
-//   若 powerOfTwoForR <  R: binaryAddQuotient = powerOfTwoForR
-//   (如 R=1000, powerOfTwoForR=1024, quotient=1024/2=512)
+**powerOfTwoForR — 在 `DoOpTiling()` 中单独计算（约第131-135行）：**
 
-// Step 3: 计算二分归并层数 binaryAddK
-//   以 VL_F32=64 为基本块大小
+从 1 起步，每次乘 2 直到不小于 R，得到大于等于 R 的最小 2 的幂：
+
+```cpp
+int64_t powerOfTwoForR = 1;
+while (powerOfTwoForR < r) {
+    powerOfTwoForR *= 2;                  // 如 R=1000 → powerOfTwoForR=1024
+}
+```
+
+**计算二分归并层数 binaryAddK（约第136-142行）：**
+
+以 VL_F32 = 64 为基本块大小：
+
+```cpp
 vcaddNum = binaryAddQuotient / VL_F32;       // 块数，如 512/64 = 8
 binaryAddNum = vcaddNum;                     // 初始归并块数
 curBinaryAddNum = 1;                         // 从 1 开始逐层翻倍
@@ -441,18 +465,22 @@ while (curBinaryAddNum < binaryAddNum) {
 与朴素线性累加相比，二分累加将 O(n) 的链式加法转化为 O(log n) 的多层树状加法：
 
 **线性累加（精度差）:**
-```
+
+```Cpp
 sum = ((...(a0 + a1) + a2) + ...) + a_n
 ```
+
 误差随 N 线性增长。每步都可能发生大数吃小数。
 
 **二分累加（精度优）:**
-```
+
+```Cpp
 level 0: a0+a1, a2+a3, a4+a5, ...        // 子块内部累加
 level 1: (a0+a1)+(a2+a3), ...             // 子块之间归并
 ...
 level k: 最终总和
 ```
+
 每级加法中操作数数量级相近，避免了大数吃小数。误差仅随 log N 增长。
 
 （二分累加将线性累加 O(n) 的误差增长降低为 O(log n)，这一结论源自浮点加法舍入误差的标准分析，详见拓展阅读 Higham 教材第 4 章。）
@@ -471,13 +499,16 @@ level k: 最终总和
 
 **3. 行配对 + FusedMulDstAdd 融合指令：**
 `CalculateNormalizeVF` 中每次处理 **两行**（row pairing），使用 `FusedMulDstAdd` 指令。`FusedMulDstAdd` 是 CANN 的 **向量融合指令**，在单个指令周期内同时完成：
-```
+
+```Cpp
 dst = src * gamma + beta
 ```
+
 即将 `(x - mean) * rstd * gamma + beta` 中的 `* gamma + beta` 两步融合为一条指令，减少指令发射次数和寄存器占用。
 
 **4. 多级归约（lastLoopNums 模板参数）：**
 `LAST_LOOP_NUMS` 模板参数控制二分累加树**最后一级**的归并策略：
+
 - `LAST_LOOP_NUMS = 1`：最后一级使用单次 `ReduceSum` 指令完成归约（简洁直接）
 - `LAST_LOOP_NUMS = 2`：最后一级先使用 `ShiftLefts` 将元素左移（对齐累加器的指数位），再执行 `Add` 完成归约。`ShiftLefts` 是向量移位指令，在此上下文中用于将多个累加器的数值指数对齐后再相加，减少因指数不匹配引入的舍入误差。这种方式在 R 维度足够长时能获得更高的累加精度，代价是增加少量指令。
 
@@ -513,20 +544,22 @@ CANN 框架在 Host 端按照注册的优先级顺序依次尝试匹配 Tiling �
 |------|---------------|------------------|
 | **Welford** | `isRegBase == true` | regbase 是 Welford 并行算法高效访问 M2 累加器的必要条件（参见 [前置知识 0.3.4](#034-regbase寄存器基址寻址模式)）。若不满足则回退 |
 | **TwoPass** | `isRegBase == true`<br>+ 满足 UB 容量约束 | 除 regbase 外还需确保 tile 大小 + 二分累加树的临时缓冲区在 UB 内放得下。若 R 过大导致缓冲溢出则不可用 |
-| **TwoPassPerf** | `isRegBase == true`<br>+ 满足 UB 容量约束<br>+ **R ≤ 2 × VL_F32²**（即 R ≤ 8192）<br>+ **排除超大 A/R** | 逐条解释见下 |
+| **TwoPassPerf** | `isRegBase == true`<br>+ rowAlign 不超出硬限制<br>+ colSize/rowAlign 不触发联立阈值<br>+ 满足 UB 容量约束 | 逐条解释见下 |
 
 **TwoPassPerf 的附加条件解释：**
 
-- **R ≤ 2 × VL_F32²（即 R ≤ 8192）**：VL_F32² = 4096 是 `xSubMeanUb` 临时缓冲区所关联的数据块大小上限。TwoPassPerf 中需要在 UB 中保存均值计算时的 (x - mean) 差值用于第二遍方差复用，R 过大时此缓冲区超出 UB 容量限制。代入 VL_F32 = 64，上限为 2 × 4096 = 8192。
+- **rowAlign 不超出硬限制**：`IsCapable()` 的第一条几何判断（约第63行）为 `rowAlign > LN_NUM_TWO * vlFp32 * vlFp32 * LN_NUM_TWO` 时返回 false，即约 `4 × VL_F32²` 这一量级（`LN_NUM_TWO = 2`，代入后为 `2 × 64 × 64 × 2 = 16384`）。这意味着 rowAlign 存在一个与 `VL_F32²` 相关的硬上限，超出则不可用。
 
-- **排除超大 A/R**：在 LayerNorm 中，A 是 outer dimension = batch_size × sequence_length（归一化轴之外的维度总数），R 是 normalization axis 的长度。当 A 远离大于 R（例如 A = 10⁶, R = 64）时，TwoPassPerf 的行配对优化收益递减——因为 R 轴很短时，两遍扫描的开销占比变大，而 Welford 单遍扫描反而更高效。具体的排除阈值定义在 `op_host/layer_norm_v4_regbase_two_pass_perf_tiling.cpp` 的 `IsCapable()` 方法中（约第 80-120 行区域），其判断逻辑为：当 `A / R` 超过 TwoPassPerf 的 `IsCapable()` 中定义的内部阈值时，行配对的边际收益已不足以弥补两遍扫描额外增加的数据搬运开销，因此该模板主动让位给 Welford。该阈值在代码中以常量形式定义，不同 CANN 版本间可能有差异。
+- **colSize/rowAlign 不触发联立阈值**：第二条判断（约第68行）为 `colSize >= LN_ROW_THRESHOLD && rowAlign >= LN_COL_THRESHOLD` 时返回 false。其中两个阈值为静态常量（= 4096 和 8192），分别对应 colSize 和 rowAlign 的上限。两条件需同时满足才触发拒绝——这避免了单独一个维度偏大但另一个维度较小时误判不可用。
+
+- **满足 UB 容量约束**：通过 `CanFitInBuffer(1)` 校验 tile 大小 + (x-mean) 差值缓冲区 + 其他临时空间总和不超过 UB 容量。
 
 **条件之间的逻辑关系（由严格到宽松）：**
 
-```
+```Cpp
 Welford 的 IsCapable 条件:     isRegBase == true                                    ← 最宽松
 TwoPass 的 IsCapable 条件:     isRegBase + UB约束                                    ← 中等
-TwoPassPerf 的 IsCapable 条件: isRegBase + UB约束 + R≤8192 + 非超大A/R              ← 最严格
+TwoPassPerf 的 IsCapable 条件: isRegBase + rowAlign硬限制 + 联立阈值 + UB约束          ← 最严格
 ```
 
 框架从 Welford（最宽松）开始检查，若满足则直接选中；不满足才逐级尝试更严格的分支。这与模板优先级（4000→200→150）的设计完全一致。
@@ -539,11 +572,12 @@ TwoPassPerf 的 IsCapable 条件: isRegBase + UB约束 + R≤8192 + 非超大A/R
 |------|---------|-----------|-------------|
 | **Welford** | 精度 + 单遍性能 | 更多 UB 空间（M2 累加器数组） | R 过大时 UB 溢出，不可用 |
 | **TwoPass** | 超长轴适应性 | 多一遍全局数据搬运（3 次 vs 2 次） | R 小时性能损失明显，无精度优势 |
-| **TwoPassPerf** | 极致性能 + 极好精度 | R 和 A/R 均受严格限制 | shape 越界时不可用，回退到较慢分支 |
+| **TwoPassPerf** | 极致性能 + 极好精度 | rowAlign 和 colSize/rowAlign 受联立阈值限制 | shape 越界时不可用，回退到较慢分支 |
 
 **设计哲学：** 三套算法不是互相替代的关系，而是对 **"shape 空间"** 的一个覆盖性划分。框架通过优先级（4000→200→150）对常见 case 做最优配置，通过 IsCapable 条件在极端 case 下做兜底保证。
 
 对于软件领域的读者来说，这种"多算法覆盖 shape 空间"的模式类似于：
+
 - **编译器的多级优化 pass**——不同优化等级适用不同代码特征
 - **数据库查询优化器的多计划候选**——基于 cost model 选择最优执行计划
 - **BLAS 库的 kernel 选择**——MKL/OpenBLAS 根据矩阵大小动态切换不同 kernel
@@ -562,9 +596,10 @@ TwoPassPerf 的 IsCapable 条件: isRegBase + UB约束 + R≤8192 + 非超大A/R
 | `op_host/layer_norm_v4_regbase_two_pass_perf_tiling.cpp` | Host CPU | TwoPass Perf tiling（含 IsCapable 中的 A/R 阈值定义） |
 | `op_kernel/layer_norm_v4_apt.h` | AI Core（设备端） | 950 平台 kernel 入口和 TILING_KEY 分派 |
 | `op_host/layer_norm_v4_tiling.h` | Host CPU | Tiling 数据结构定义（各模板共享） |
-| `op_host/layer_norm_v4_def.cpp:192` | Host CPU | 950 平台配置，注册为 `layer_norm_v4_apt` |
+| `op_host/layer_norm_v4_def.cpp:191` | Host CPU | 950 平台配置，注册为 `layer_norm_v4_apt` |
 
 代码分层小结：
+
 - `op_kernel/arch35/` 下的 `.h` 文件是 **架构相关的设备端 kernel 代码**，运行在 Ascend 950 的 AI Core 上
 - `op_host/` 下的 `.cpp`/`.h` 文件是 **Host 端控制代码**，运行在服务器 CPU 上，负责参数计算和调度
 - 开发一个算子需要同时维护两端代码——Host 端做"策略计算"，Kernel 端做"策略执行"

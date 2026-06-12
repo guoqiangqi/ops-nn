@@ -28,9 +28,10 @@
      $$
   3. `scale`按bit位取高19位截断，存储于`out`的bit位32位处，并将46位修改为1。
 
-     $$
-     out = out\ |\ (scale\ \&\ 0xFFFFE000)\ |\ (1\ll46)
-     $$
+    $$
+    out = out\ |\ (scale\ \&\ 0xFFFFE000)\ |\ (1\ll46)
+    $$
+
   4. 根据`offset`取值进行后续计算：
 
      - 若`offset`不存在，不再进行后续计算。
@@ -83,7 +84,7 @@
       <td>round_mode</td>
       <td>可选属性</td>
       <td><ul><li>量化计算中FP32填充到FP19的round模式，仅支持以下取值：0（aclnn
-      的V3兼容V2），1（提升计算精度）。对应公式中描述中的`round_mode`。</li><li>默认值为0。</li></ul></td>
+      的V3接口兼容V2接口），1（提升计算精度）。对应公式中描述中的`round_mode`。</li><li>默认值为0。</li></ul></td>
       <td>INT</td>
       <td>-</td>
     </tr>
@@ -115,4 +116,4 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口  | [test_aclnn_trans_quant_param_v2](examples/test_aclnn_trans_quant_param_v2.cpp) | 通过[aclnnTransQuantParamV2](docs/aclnnTransQuantParamV2.md)接口方式调用TransQuantParamV2算子。 |
 | aclnn接口  | [test_aclnn_trans_quant_param_v3](examples/test_aclnn_trans_quant_param_v3.cpp) | 通过[aclnnTransQuantParamV3](docs/aclnnTransQuantParamV3.md)接口方式调用TransQuantParamV2算子。 |
-| 图模式 | -  | 通过[算子IR](op_graph/trans_quant_param_v2_proto.h)构图方式调用TransQuantParamV2算子。         |
+| 图模式 | [test_geir_trans_quant_param_v2](examples/test_geir_trans_quant_param_v2.cpp) | 通过[算子IR](op_graph/trans_quant_param_v2_proto.h)构图方式调用TransQuantParamV2算子。         |

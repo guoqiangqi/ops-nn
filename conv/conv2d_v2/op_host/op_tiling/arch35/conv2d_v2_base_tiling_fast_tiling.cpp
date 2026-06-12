@@ -25,7 +25,7 @@ ge::graphStatus Conv2dBaseTiling::PrepareTiling()
         return ge::GRAPH_FAILED;
     }
     if (CheckFmapShape() != ge::GRAPH_SUCCESS || CheckWeightShape() != ge::GRAPH_SUCCESS ||
-        CheckBiasShape() != ge::GRAPH_SUCCESS || CheckOutputShape() != ge::GRAPH_SUCCESS) {
+        CheckOutputShape() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (CheckExtendDualOutputSpecial() != ge::GRAPH_SUCCESS) {
@@ -35,6 +35,9 @@ ge::graphStatus Conv2dBaseTiling::PrepareTiling()
         return ge::GRAPH_FAILED;
     }
     if (CheckInstructionLimits() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckC04Mdc() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     if (Conv2DInfoInitAndCheck() != ge::GRAPH_SUCCESS) {
@@ -106,8 +109,10 @@ ge::graphStatus Conv2dBaseTiling::Conv2DInfoInitAndCheck()
 ge::graphStatus Conv2dBaseTiling::GetC04TilingSplitMode()
 {
     flagInfo_.mSplitModeFlag = false;
-    bool forceHWSplitModeFlag = featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG &&
-                                shapeInfo_.wo > ENABLE_MMODE_CONV1D_WO_LIMIT_128;
+    bool forceHWSplitModeFlag = (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG &&
+                                 shapeInfo_.wo > ENABLE_MMODE_CONV1D_WO_LIMIT_128) ||
+                                (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_LOAD3D_FLAG &&
+                                 oriShapeAttrInfo_.oriFmapW > ENABLE_MMODE_LOAD3D_W_SIZE_LIMIT);
     if (!forceHWSplitModeFlag && convBase_.CheckC04L1SizeLimitsInMsplitMode() == ge::GRAPH_SUCCESS) {
         flagInfo_.mSplitModeFlag = true;
         return ge::GRAPH_SUCCESS;
@@ -141,8 +146,11 @@ ge::graphStatus Conv2dBaseTiling::GetTilingSplitMode()
     }
 
     flagInfo_.mSplitModeFlag = false;
-    if (!flagHWCheckFirst && (featureFlagInfo_ == ConvAscendcFeatureFlag::IS_LOAD3D_FLAG || (featureFlagInfo_ ==
-        ConvAscendcFeatureFlag::IS_CONV1D_FLAG && orgWo <= ENABLE_MMODE_CONV1D_WO_LIMIT_128)) &&
+    bool tryMmodeCondition1 = featureFlagInfo_ == ConvAscendcFeatureFlag::IS_LOAD3D_FLAG &&
+        oriShapeAttrInfo_.oriFmapW <= ENABLE_MMODE_LOAD3D_W_SIZE_LIMIT;
+    bool tryMmodeCondition2 = featureFlagInfo_ == ConvAscendcFeatureFlag::IS_CONV1D_FLAG &&
+        orgWo <= ENABLE_MMODE_CONV1D_WO_LIMIT_128;
+    if (!flagHWCheckFirst && (tryMmodeCondition1 || tryMmodeCondition2) &&
         convBase_.CheckL1SizeLimitsInMSplitMode() == ge::GRAPH_SUCCESS) { // M split mode check, conv1d/dma skip M split
         flagInfo_.mSplitModeFlag = true;
         SelectMModeAlgorithm();
@@ -243,12 +251,12 @@ ge::graphStatus Conv2dBaseTiling::GetConv2dApiTiling()
     Conv2dApiTilingSetShape();
 
     if (flagInfo_.mBasicBlockFlag) {
-        if (!conv2dApiTiling_.GetTiling(conv2dBasicBlockInfo_, tilingData_.convApiTiling)) {
+        if (!conv2dApiTiling_.GetTiling(conv2dBasicBlockInfo_, tilingData_)) {
             OP_LOGE(context_->GetNodeName(), "%s AscendC: get api tiling wrong", paramInfo_.nodeType.c_str());
             return ge::GRAPH_FAILED;
         }
     } else {
-        if (conv2dApiTiling_.GetTiling(tilingData_.convApiTiling) == -1) {
+        if (conv2dApiTiling_.GetTiling(tilingData_) == -1) {
             OP_LOGE(context_->GetNodeName(), "%s AscendC: get api tiling wrong", paramInfo_.nodeType.c_str());
             return ge::GRAPH_FAILED;
         }
@@ -326,39 +334,39 @@ void Conv2dBaseTiling::Conv2dOpTilingSetAttr()
 
 ge::graphStatus Conv2dBaseTiling::GetConv2dOpsTiling()
 {
-    tilingData_.convRunInfo.set_hin(static_cast<uint64_t>(shapeInfo_.hi));
-    tilingData_.convRunInfo.set_win(static_cast<uint64_t>(shapeInfo_.wi));
-    tilingData_.convRunInfo.set_hout(static_cast<uint64_t>(shapeInfo_.ho));
-    tilingData_.convRunInfo.set_wout(static_cast<uint64_t>(shapeInfo_.wo));
-    tilingData_.convRunInfo.set_batch(static_cast<uint32_t>(shapeInfo_.batch));
-    tilingData_.convRunInfo.set_cin(static_cast<uint32_t>(shapeInfo_.ci));
-    tilingData_.convRunInfo.set_cout(static_cast<uint32_t>(shapeInfo_.co));
-    tilingData_.convRunInfo.set_kh(static_cast<uint32_t>(shapeInfo_.kh));
-    tilingData_.convRunInfo.set_kw(static_cast<uint32_t>(shapeInfo_.kw));
-    tilingData_.convRunInfo.set_strideH(static_cast<uint32_t>(attrInfo_.strideH));
-    tilingData_.convRunInfo.set_strideW(static_cast<uint32_t>(attrInfo_.strideW));
-    tilingData_.convRunInfo.set_dilationH(static_cast<uint32_t>(attrInfo_.dilationH));
-    tilingData_.convRunInfo.set_dilationW(static_cast<uint32_t>(attrInfo_.dilationW));
-    tilingData_.convRunInfo.set_padTop(static_cast<uint32_t>(attrInfo_.padTop));
-    tilingData_.convRunInfo.set_padLeft(static_cast<uint32_t>(attrInfo_.padLeft));
-    tilingData_.convRunInfo.set_hasBias(static_cast<uint8_t>(flagInfo_.hasBias));
-    tilingData_.convRunInfo.set_batchDim(static_cast<uint32_t>(numBlocksRes.batchDim));
-    tilingData_.convRunInfo.set_nDim(static_cast<uint32_t>(numBlocksRes.nDim));
-    tilingData_.convRunInfo.set_groupDim(static_cast<uint32_t>(numBlocksRes.groupDim));
-    tilingData_.convRunInfo.set_groups(static_cast<uint32_t>(attrInfo_.groups));
+    tilingData_.set_hin(static_cast<uint64_t>(shapeInfo_.hi));
+    tilingData_.set_win(static_cast<uint64_t>(shapeInfo_.wi));
+    tilingData_.set_hout(static_cast<uint64_t>(shapeInfo_.ho));
+    tilingData_.set_wout(static_cast<uint64_t>(shapeInfo_.wo));
+    tilingData_.set_batch(static_cast<uint32_t>(shapeInfo_.batch));
+    tilingData_.set_cin(static_cast<uint32_t>(shapeInfo_.ci));
+    tilingData_.set_cout(static_cast<uint32_t>(shapeInfo_.co));
+    tilingData_.set_kh(static_cast<uint32_t>(shapeInfo_.kh));
+    tilingData_.set_kw(static_cast<uint32_t>(shapeInfo_.kw));
+    tilingData_.set_strideH(static_cast<uint32_t>(attrInfo_.strideH));
+    tilingData_.set_strideW(static_cast<uint32_t>(attrInfo_.strideW));
+    tilingData_.set_dilationH(static_cast<uint32_t>(attrInfo_.dilationH));
+    tilingData_.set_dilationW(static_cast<uint32_t>(attrInfo_.dilationW));
+    tilingData_.set_padTop(static_cast<uint32_t>(attrInfo_.padTop));
+    tilingData_.set_padLeft(static_cast<uint32_t>(attrInfo_.padLeft));
+    tilingData_.set_hasBias(static_cast<uint8_t>(flagInfo_.hasBias));
+    tilingData_.set_batchDim(static_cast<uint32_t>(numBlocksRes.batchDim));
+    tilingData_.set_nDim(static_cast<uint32_t>(numBlocksRes.nDim));
+    tilingData_.set_groupDim(static_cast<uint32_t>(numBlocksRes.groupDim));
+    tilingData_.set_groups(static_cast<uint32_t>(attrInfo_.groups));
     if (flagInfo_.convGroupType == ConvGroupType::OPT_GROUP_CONV) {
-        tilingData_.convRunInfo.set_cinOpt(static_cast<uint32_t>(optGroupInfo_.cinOpt));
-        tilingData_.convRunInfo.set_coutOpt(static_cast<uint32_t>(optGroupInfo_.coutOpt));
-        tilingData_.convRunInfo.set_groupOpt(static_cast<uint32_t>(optGroupInfo_.groupOpt));
-        tilingData_.convRunInfo.set_enlarge(static_cast<uint32_t>(optGroupInfo_.enlarge));
+        tilingData_.set_cinOpt(static_cast<uint32_t>(optGroupInfo_.cinOpt));
+        tilingData_.set_coutOpt(static_cast<uint32_t>(optGroupInfo_.coutOpt));
+        tilingData_.set_groupOpt(static_cast<uint32_t>(optGroupInfo_.groupOpt));
+        tilingData_.set_enlarge(static_cast<uint32_t>(optGroupInfo_.enlarge));
     }
 
     if (flagInfo_.mSplitModeFlag) {
-        tilingData_.convRunInfo.set_hoDim(static_cast<uint32_t>(numBlocksRes.mDim));
-        tilingData_.convRunInfo.set_woDim(static_cast<uint32_t>(1));
+        tilingData_.set_hoDim(static_cast<uint32_t>(numBlocksRes.mDim));
+        tilingData_.set_woDim(static_cast<uint32_t>(1));
     } else {
-        tilingData_.convRunInfo.set_hoDim(static_cast<uint32_t>(numBlocksRes.hoDim));
-        tilingData_.convRunInfo.set_woDim(static_cast<uint32_t>(numBlocksRes.woDim));
+        tilingData_.set_hoDim(static_cast<uint32_t>(numBlocksRes.hoDim));
+        tilingData_.set_woDim(static_cast<uint32_t>(numBlocksRes.woDim));
     }
     return ge::GRAPH_SUCCESS;
 }

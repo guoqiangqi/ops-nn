@@ -19,15 +19,12 @@
 #include "../../norm_common/reduce_common_regbase.h"
 
 namespace AddRmsNormDynamicQuant {
+using NormCommon::NormCommonRegbase::LoadRegForDtype;
+using NormCommon::NormCommonRegbase::StoreRegForDtype;
 
-template <typename T_X, typename T_Y, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y>
 class KernelAddRmsNormDynamicQuantRegbasePerf {
-#define INPUT_KEY ((TILING_KEY % 100) / 10)
-#define HAS_SMOOTH_SCALE1 ((INPUT_KEY >> 1) % 2 == 1)
-#define HAS_SMOOTH_SCALE2 (INPUT_KEY % 2 == 1)
-#define HAS_BETA (INPUT_KEY > 3)
-#define HAS_Y2_SCALE2 HAS_SMOOTH_SCALE2
-#define T_SMOOTH_SCALE T_X
+using T_SMOOTH_SCALE = T_X;
 public:
     __aicore__ inline KernelAddRmsNormDynamicQuantRegbasePerf(TPipe* pipe)
     {
@@ -35,14 +32,20 @@ public:
     }
 
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-        GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2, const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR smooathScale1, GM_ADDR smooathScale2,
+        GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR scale1, GM_ADDR scale2,
+        const AddRmsNormDynamicQuantRegbaseTilingData* tilingData)
     {
         InitTiling(numM_, numN_, baseM_, baseN_, baseNDtypeAlign_, baseNReduceAlign_, powerSplit_,
                    mPerCore_, mLastCore_, epsilon_, avgFactor_, tilingData);
+        hasSmoothScale1_ = tilingData->hasSmoothScale1;
+        hasSmoothScale2_ = tilingData->hasSmoothScale2;
+        hasBeta_ = tilingData->hasBeta;
+        hasY2Scale2_ = hasSmoothScale2_;
+
+        oriOverflowMode_ = GetOverflowMode<T_Y>();
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
-        oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         CalBlockTail();
         InitBuffer(x1, x2, gamma, smooathScale1, smooathScale2, beta, y1, y2, x, scale1, scale2);
@@ -70,19 +73,10 @@ public:
         y1Gm_.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
         xGm_.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
         scale1Gm_.SetGlobalBuffer((__gm__ float*)scale1 + scalesGmOffset, mCore_);
-        if constexpr (HAS_SMOOTH_SCALE1) {
-            smoothScale1Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale1, numN_);
-        }
-        if constexpr (HAS_SMOOTH_SCALE2) {
-            smoothScale2Gm_.SetGlobalBuffer((__gm__ T_SMOOTH_SCALE*)smooathScale2, numN_);
-        }
-        if constexpr (HAS_Y2_SCALE2) {
-            y2Gm_.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
-            scale2Gm_.SetGlobalBuffer((__gm__ float*)scale2 + scalesGmOffset, mCore_);
-        }
-        if constexpr (HAS_BETA) {
-            betaGm_.SetGlobalBuffer((__gm__ T_X*)beta, numN_);
-        }
+        InitOptionalGmBuffers<T_X, T_Y, T_SMOOTH_SCALE>(
+            smoothScale1Gm_, smoothScale2Gm_, y2Gm_, scale2Gm_, betaGm_, smooathScale1, smooathScale2,
+            y2, scale2, beta, gmOffset, gmLen, scalesGmOffset, mCore_, numN_, hasSmoothScale1_,
+            hasSmoothScale2_, hasY2Scale2_, hasBeta_);
 
         InitUBBuffer();
     }
@@ -106,38 +100,32 @@ public:
         pipe_->InitBuffer(rstdBuf_, ubFactorRstd * sizeof(float));
         pipe_->InitBuffer(xReduceTmpBuf_, ubFactorRstd * sizeof(float));
         pipe_->InitBuffer(xTmpBuf_, firstVcaddResult * sizeof(float));
-        if constexpr (HAS_SMOOTH_SCALE1) {
+        if (hasSmoothScale1_) {
             pipe_->InitBuffer(inQueueSmoothScale1_, 1, ubFactorQuant * sizeof(T_SMOOTH_SCALE));
         }
-        if constexpr (HAS_SMOOTH_SCALE2) {
+        if (hasSmoothScale2_) {
             pipe_->InitBuffer(inQueueSmoothScale2_, 1, ubFactorQuant * sizeof(T_SMOOTH_SCALE));
         }
-        if constexpr (HAS_Y2_SCALE2) {
+        if (hasY2Scale2_) {
             pipe_->InitBuffer(outQueueY2_, DOUBLE_BUFFER, baseM_ * baseNB8Align_ * sizeof(T_Y));
             pipe_->InitBuffer(outQueueScale2_, DOUBLE_BUFFER, ubFactorRstd * sizeof(float));
         }
-        if constexpr (HAS_BETA) {
+        if (hasBeta_) {
             pipe_->InitBuffer(inQueueBeta_, 1, baseNDtypeAlign_ * sizeof(T_X));
         }
     }
     __aicore__ inline void Process()
     {
-        CopyInGamma();
-        CopyInDynamicQuant();
+        CopyInParamToQueue(inQueueGamma_, gammaGm_, numN_);
+        CopyInDynamicQuantCommon(
+            inQueueSmoothScale1_, inQueueSmoothScale2_, smoothScale1Gm_, smoothScale2Gm_, numN_, hasSmoothScale1_,
+            hasSmoothScale2_);
         LocalTensor<T_X> gammaLocal = inQueueGamma_.DeQue<T_X>();
         LocalTensor<T_SMOOTH_SCALE> smoothScale1Local;
         LocalTensor<T_SMOOTH_SCALE> smoothScale2Local;
         LocalTensor<T_X> betaLocal;
-        if constexpr (HAS_SMOOTH_SCALE1) {
-            smoothScale1Local = inQueueSmoothScale1_.DeQue<T_SMOOTH_SCALE>();
-        }
-        if constexpr (HAS_SMOOTH_SCALE2) {
-            smoothScale2Local = inQueueSmoothScale2_.DeQue<T_SMOOTH_SCALE>();
-        }
-        if constexpr (HAS_BETA) {
-            CopyInBeta();
-            betaLocal = inQueueBeta_.DeQue<T_X>();
-        }
+        PrepareOptionalParamLocals(inQueueSmoothScale1_, inQueueSmoothScale2_, inQueueBeta_, betaGm_,
+            smoothScale1Local, smoothScale2Local, betaLocal, numN_, hasSmoothScale1_, hasSmoothScale2_, hasBeta_);
 
         for (uint64_t mOuterIdx = 0; mOuterIdx < mOuterCnt_; mOuterIdx++) {
             uint64_t realM = mOuterIdx == (mOuterCnt_ - 1) ? tailMOuter_ : baseM_;
@@ -145,7 +133,7 @@ public:
             uint64_t gmOffset = mOuterOffset * baseN_;
             LocalTensor<float> scale1Local = outQueueScale1_.AllocTensor<float>();
             LocalTensor<float> scale2Local;
-            if constexpr (HAS_Y2_SCALE2) {
+            if (hasY2Scale2_) {
                 scale2Local = outQueueScale2_.AllocTensor<float>();
             }
             // 1.x1 + x2
@@ -163,52 +151,55 @@ public:
             // 2.二分累加计算SquareReduceSum、Rstd
             LocalTensor<float> rstdLocal = rstdBuf_.Get<float>();
             LocalTensor<float> xReduceLocal = xReduceTmpBuf_.Get<float>();
-            CalculateSquareReduceSum(xOutTmpLocal, xReduceLocal, realM);
+            NormCommon::NormCommonRegbase::CalculateSquareReduceSum<float>(
+                xOutTmpLocal, xReduceLocal, xReduceTmpBuf_, static_cast<uint16_t>(realM),
+                static_cast<uint32_t>(baseNDtypeAlign_), static_cast<uint32_t>(baseN_),
+                static_cast<uint32_t>(powerSplit_), static_cast<uint32_t>(B32_BLOCK_NUM));
             NormCommon::ComputeRstdNewtonRaphson<true, true>(
                 xReduceLocal, rstdLocal, realM, epsilon_, avgFactor_, V_LENGTH);
 
             LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
             LocalTensor<float> y1TmpLocal = y1TmpBuf_.Get<float>();
             LocalTensor<T_Y> y2Local;
-            if constexpr (HAS_Y2_SCALE2) {
+            if (hasY2Scale2_) {
                 y2Local = outQueueY2_.AllocTensor<T_Y>();
             }
             SetOverflowMode<T_Y>(0);
-            ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE1, T_Y>(
-                scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+            DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(
+                scale1Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale1Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_, hasSmoothScale1_, hasBeta_);
             PipeBarrier<PIPE_V>();
             ComputeMutlY<T_Y>(y1Local, scale1Local, y1TmpLocal, baseN_, realM);
-            if constexpr (HAS_SMOOTH_SCALE2) {
-                ComputeMutlScale<float, T_X, T_SMOOTH_SCALE, HAS_SMOOTH_SCALE2, T_Y>(
-                    scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_);
+            if (hasSmoothScale2_) {
+                DispatchMutlScale<T_X, T_SMOOTH_SCALE, T_Y>(
+                    scale2Local, xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, smoothScale2Local, y1TmpLocal, baseN_, realM, baseN_, baseNDtypeAlign_, hasSmoothScale2_, hasBeta_);
                 PipeBarrier<PIPE_V>();
                 ComputeMutlY<T_Y>(y2Local, scale2Local, y1TmpLocal, baseN_, realM);
             }
             SetOverflowMode<T_Y>(oriOverflowMode_);
 
             outQueueY1_.EnQue<T_Y>(y1Local);
-            if constexpr (HAS_Y2_SCALE2) {
+            if (hasY2Scale2_) {
                 outQueueY2_.EnQue<T_Y>(y2Local);
             }
             CopyOutY(gmOffset, realM);
 
             outQueueScale1_.EnQue<float>(scale1Local);
-            if constexpr (HAS_Y2_SCALE2) {
+            if (hasY2Scale2_) {
                 outQueueScale2_.EnQue<float>(scale2Local);
             }
             CopyOutScale(scale1Gm_, outQueueScale1_, mOuterOffset, realM);
-            if constexpr (HAS_Y2_SCALE2) {
+            if (hasY2Scale2_) {
                 CopyOutScale(scale2Gm_, outQueueScale2_, mOuterOffset, realM);
             }
         }
         inQueueGamma_.FreeTensor(gammaLocal);
-        if constexpr (HAS_SMOOTH_SCALE1) {
+        if (hasSmoothScale1_) {
             inQueueSmoothScale1_.FreeTensor(smoothScale1Local);
         }
-        if constexpr (HAS_SMOOTH_SCALE2) {
+        if (hasSmoothScale2_) {
             inQueueSmoothScale2_.FreeTensor(smoothScale2Local);
         }
-        if constexpr (HAS_BETA) {
+        if (hasBeta_) {
             inQueueBeta_.FreeTensor(betaLocal);
         }
     }
@@ -237,32 +228,6 @@ private:
         inQueueX2_.EnQue(xLocal2);
     }
 
-    template <typename T_IN>
-    __aicore__ inline void LoadTensorForDtypeTIn(
-        __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
-    {
-        if constexpr (IsSameType<T_IN, float>::value) {
-            DataCopy<float, LoadDist::DIST_NORM>(dst, src + offset);
-        } else {
-            RegTensor<T_IN> xIn;
-            DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
-            Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
-        }
-    }
-
-    template <typename T_OUT>
-    __aicore__ inline void StoreTensorForDtypeTOut(
-        __local_mem__ T_OUT* dst, RegTensor<float>& src, MaskReg& preg, uint32_t offset)
-    {
-        if constexpr (IsSameType<T_OUT, float>::value) {
-            DataCopy<T_OUT, StoreDist::DIST_NORM>(dst + offset, src, preg);
-        } else {
-            RegTensor<T_OUT> xOut;
-            Cast<T_OUT, float, castTraitB322B16>(xOut, src, preg);
-            DataCopy<T_OUT, StoreDist::DIST_PACK_B32>(dst + offset, xOut, preg);
-        }
-    }
-
     __aicore__ inline void CopyOutX(uint64_t offset, uint32_t realM)
     {
         LocalTensor<T_X> xLocal = outQueueX_.DeQue<T_X>();
@@ -289,110 +254,10 @@ private:
         };
         DataCopyPad(y1Gm_[offset], y1Local, copyParams);
         outQueueY1_.FreeTensor(y1Local);
-        if constexpr (HAS_Y2_SCALE2) {
+        if (hasY2Scale2_) {
             LocalTensor<T_Y> y2Local = outQueueY2_.DeQue<T_Y>();
             DataCopyPad(y2Gm_[offset], y2Local, copyParams);
             outQueueY2_.FreeTensor(y2Local);
-        }
-    }
-
-    __aicore__ inline void CopyInGamma()
-    {
-        LocalTensor<T_X> gammaLocal = inQueueGamma_.AllocTensor<T_X>();
-        RmsNorm::DataCopyImpl<T_X>(gammaLocal, gammaGm_, 1, numN_);
-        inQueueGamma_.EnQue(gammaLocal);
-    }
-
-    __aicore__ inline void CopyInBeta()
-    {
-        LocalTensor<T_X> betaLocal = inQueueBeta_.AllocTensor<T_X>();
-        RmsNorm::DataCopyImpl<T_X>(betaLocal, betaGm_, 1, numN_);
-        inQueueBeta_.EnQue(betaLocal);
-    }
-
-    __aicore__ inline void CopyInDynamicQuant()
-    {
-        if constexpr (HAS_SMOOTH_SCALE1) {
-            LocalTensor<T_SMOOTH_SCALE> smoothScale1Local = inQueueSmoothScale1_.AllocTensor<T_SMOOTH_SCALE>();
-            RmsNorm::DataCopyImpl<T_SMOOTH_SCALE>(smoothScale1Local, smoothScale1Gm_, 1, numN_);
-            inQueueSmoothScale1_.EnQue(smoothScale1Local);
-        }
-        if constexpr (HAS_SMOOTH_SCALE2) {
-            LocalTensor<T_SMOOTH_SCALE> smoothScale2Local = inQueueSmoothScale2_.AllocTensor<T_SMOOTH_SCALE>();
-            RmsNorm::DataCopyImpl<T_SMOOTH_SCALE>(smoothScale2Local, smoothScale2Gm_, 1, numN_);
-            inQueueSmoothScale2_.EnQue(smoothScale2Local);
-        }
-    }
-
-    __aicore__ inline void CalculateSquareReduceSum(
-        LocalTensor<float>& xOutTmpLocal, LocalTensor<float>& xReduceLocal, uint32_t realM)
-    {
-        LocalTensor<float> binaryAddBuffTmp = xTmpBuf_.Get<float>();
-        __local_mem__ float* xOutTmp = (__local_mem__ float*)xOutTmpLocal.GetPhyAddr();
-        __local_mem__ float* xReduceUb = (__local_mem__ float*)xReduceLocal.GetPhyAddr();
-        __local_mem__ float* tmpUb = (__local_mem__ float*)binaryAddBuffTmp.GetPhyAddr();
-
-        if (baseN_ <= V_LENGTH) {
-            CalculateSquareReduceSumLessThanVL(xOutTmp, xReduceUb, realM, baseN_, baseNDtypeAlign_);
-        } else if (baseN_ <= V_LENGTH + V_LENGTH) {
-            CalculateSquareReduceSumLessThanTwoVL(xOutTmp, xReduceUb, realM, baseN_, baseNDtypeAlign_);
-        } else if (baseN_ <= V_LENGTH * V_LENGTH * NUM_TWO) {
-            CalculateSquareReduceSumCommon<NUM_ONE>(xOutTmp, xReduceUb, tmpUb, realM, baseN_, baseNDtypeAlign_);
-        } else {
-            CalculateSquareReduceSumCommon<NUM_TWO>(xOutTmp, xReduceUb, tmpUb, realM, baseN_, baseNDtypeAlign_);
-        }
-    }
-
-    __aicore__ inline void CalculateSquareReduceSumLessThanVL(
-        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, uint16_t realM, uint64_t baseN, uint64_t baseNDtypeAlign)
-    {
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> vMean;
-            RegTensor<float> onesReg;
-
-            uint32_t sreg0 = baseN;
-            MaskReg pregLoop = UpdateMask<float>(sreg0);
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            Duplicate(onesReg, float(1.0), pregOne);
-
-            for (uint16_t i = 0; i < realM; i++) {
-                LoadTensorForDtypeTIn<float>(xOutTmp, x, pregLoop, i * baseNDtypeAlign);
-                Mul(x, x, x, pregLoop);
-                ReduceSum(vMean, x, pregLoop);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb + i, vMean, pregOne);
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateSquareReduceSumLessThanTwoVL(
-        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, uint16_t realM, uint64_t baseN, uint64_t baseNDtypeAlign)
-    {
-        uint32_t tailLen = baseN - V_LENGTH;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> xFold;
-            RegTensor<float> onesReg;
-            RegTensor<float> sumReg;
-            RegTensor<float> vMean;
-
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregTail = UpdateMask<float>(tailLen);
-            Duplicate(onesReg, float(1.0), pregOne);
-
-            for (uint16_t i = 0; i < realM; ++i) {
-                LoadTensorForDtypeTIn<float>(xOutTmp, x, pregFull, i * baseNDtypeAlign);
-                LoadTensorForDtypeTIn<float>(xOutTmp + V_LENGTH, xFold, pregTail, i * baseNDtypeAlign);
-                Mul(x, x, x, pregFull);
-                Mul(xFold, xFold, xFold, pregTail);
-                ShiftLefts((RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregTail);
-                Add(sumReg, x, xFold, pregFull);
-                ReduceSum(vMean, sumReg, pregFull);
-                DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb + i, vMean, pregOne);
-            }
         }
     }
 
@@ -417,110 +282,18 @@ private:
             for (uint16_t i = 0; i < loopCount; ++i) {
                 uint32_t offset = i * V_LENGTH;
                 pregLoop = UpdateMask<float>(sreg);
-                LoadTensorForDtypeTIn<T_X>(x1InUb, x1, pregLoop, offset);
-                LoadTensorForDtypeTIn<T_X>(x2InUb, x2, pregLoop, offset);
+                LoadRegForDtype<T_X>(x1InUb, x1, pregLoop, offset);
+                LoadRegForDtype<T_X>(x2InUb, x2, pregLoop, offset);
                 Add(xSum, x1, x2, pregLoop);
-                StoreTensorForDtypeTOut<T_X>(xOutInUb, xSum, pregLoop, offset);
+                StoreRegForDtype<T_X>(xOutInUb, xSum, pregLoop, offset);
                 DataCopy<float, StoreDist::DIST_NORM_B32>(xOutTmp + offset, xSum, pregLoop);
-            }
-        }
-    }
-
-    template <int32_t LAST_LOOP_NUMS>
-    __aicore__ inline void CalculateSquareReduceSumCommon(
-        __local_mem__ float* xOutTmp, __local_mem__ float* xReduceUb, __local_mem__ float* tmpUb, uint16_t realM, uint64_t baseN, uint64_t baseNDtypeAlign)
-    {
-        uint32_t binaryAddQuotient = powerSplit_;
-        uint16_t binaryAddQuotientLoop = (binaryAddQuotient + V_LENGTH - 1) / V_LENGTH;
-
-        uint32_t lastBinaryAddNum = binaryAddQuotient / V_LENGTH;
-        uint32_t lastBinaryAddNumAlign = (binaryAddQuotientLoop + B32_BLOCK_NUM - 1) / B32_BLOCK_NUM * B32_BLOCK_NUM;
-
-        uint32_t binaryAddRemainder = baseN - binaryAddQuotient;
-        uint16_t binaryAddRemainderCeilLoop = (binaryAddRemainder + V_LENGTH - 1) / V_LENGTH;
-        uint16_t binaryAddRemainderFloorLoop = binaryAddRemainder / V_LENGTH;
-        __VEC_SCOPE__
-        {
-            RegTensor<float> x;
-            RegTensor<float> xFold;
-            RegTensor<float> sumReg;
-            RegTensor<float> vMean;
-            RegTensor<float> onesReg;
-
-            MaskReg pregFull = CreateMask<float, MaskPattern::ALL>();
-            MaskReg pregOne = CreateMask<float, MaskPattern::VL1>();
-            MaskReg pregLoop;
-            Duplicate(onesReg, float(1.0), pregOne);
-
-            for (uint16_t i = 0; i < realM; ++i) {
-                uint32_t baseOffset = i * baseNDtypeAlign;
-                for (uint16_t r = 0; r < binaryAddRemainderFloorLoop; ++r) {
-                    uint32_t offset = r * V_LENGTH + baseOffset;
-                    LoadTensorForDtypeTIn<float>(xOutTmp, x, pregFull, offset);
-                    LoadTensorForDtypeTIn<float>(xOutTmp + binaryAddQuotient, xFold, pregFull, offset);
-                    Mul(x, x, x, pregFull);
-                    Mul(xFold, xFold, xFold, pregFull);
-                    Add(sumReg, x, xFold, pregFull);
-                    ReduceSum(vMean, sumReg, pregFull);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + r), vMean, pregOne);
-                }
-                uint32_t sregRemainder = binaryAddRemainder - binaryAddRemainderFloorLoop * V_LENGTH;
-                for (uint16_t r = 0;
-                     r < static_cast<uint16_t>(binaryAddRemainderCeilLoop - binaryAddRemainderFloorLoop); r++) {
-                    uint16_t offset = baseOffset;
-                    pregLoop = UpdateMask<float>(sregRemainder);
-                    LoadTensorForDtypeTIn<float>(xOutTmp + binaryAddRemainderFloorLoop * V_LENGTH, x, pregFull, offset);
-                    LoadTensorForDtypeTIn<float>(
-                        xOutTmp + binaryAddRemainderFloorLoop * V_LENGTH + binaryAddQuotient, xFold, pregLoop, offset);
-                    Mul(x, x, x, pregFull);
-                    Mul(xFold, xFold, xFold, pregLoop);
-                    ShiftLefts(
-                        (RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregLoop);
-                    Add(sumReg, x, xFold, pregFull);
-                    ReduceSum(vMean, sumReg, pregFull);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + binaryAddRemainderFloorLoop), vMean,
-                        pregOne);
-                }
-                for (uint16_t r = 0; r < static_cast<uint16_t>(binaryAddQuotientLoop - binaryAddRemainderCeilLoop);
-                     r++) {
-                    uint32_t offset = r * V_LENGTH + baseOffset;
-                    LoadTensorForDtypeTIn<float>(xOutTmp + binaryAddRemainderCeilLoop * V_LENGTH, x, pregFull, offset);
-                    Mul(x, x, x, pregFull);
-                    ReduceSum(vMean, x, pregFull);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
-                        tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + binaryAddRemainderCeilLoop + r),
-                        vMean, pregOne);
-                }
-            }
-            LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
-            if constexpr (LAST_LOOP_NUMS == 1) {
-                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
-                for (uint16_t i = 0; i < realM; ++i) {
-                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
-                    ReduceSum(vMean, x, pregLast);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb + i, vMean, pregOne);
-                }
-            } else if constexpr (LAST_LOOP_NUMS == 2) {
-                lastBinaryAddNum -= V_LENGTH;
-                MaskReg pregLast = UpdateMask<float>(lastBinaryAddNum);
-                for (uint16_t i = 0; i < realM; ++i) {
-                    DataCopy(x, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign));
-                    DataCopy(xFold, tmpUb + static_cast<uint32_t>(i * lastBinaryAddNumAlign + V_LENGTH));
-                    ShiftLefts(
-                        (RegTensor<uint32_t>&)xFold, (RegTensor<uint32_t>&)xFold, static_cast<int16_t>(0), pregLast);
-                    Add(sumReg, x, xFold, pregFull);
-                    ReduceSum(vMean, sumReg, pregFull);
-                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(xReduceUb + i, vMean, pregOne);
-                }
             }
         }
     }
 
     template <
         typename T_XPF32, typename T_GAMMA, typename T_SMOOTHSCALE = float, bool HAS_SMOOTH_SCALE = true,
-        typename T_YB8>
+        bool HAS_BETA = false, typename T_YB8>
     __aicore__ inline void ComputeMutlScale(
         LocalTensor<float>& scaleLocal, LocalTensor<T_XPF32>& xLocal, LocalTensor<float>& rstdLocal,
         LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTHSCALE>& smoothScaleLocal,
@@ -639,6 +412,32 @@ private:
         }
     }
 
+    template <typename T_GAMMA, typename T_SMOOTHSCALE, typename T_YB8>
+    __aicore__ inline void DispatchMutlScale(
+        LocalTensor<float>& scaleLocal, LocalTensor<float>& xLocal, LocalTensor<float>& rstdLocal,
+        LocalTensor<T_GAMMA>& gammaLocal, LocalTensor<T_GAMMA>& betaLocal, LocalTensor<T_SMOOTHSCALE>& smoothScaleLocal,
+        LocalTensor<float>& yTmpLocal, uint32_t calCount, uint32_t realM, uint64_t baseN, uint64_t baseNDtypeAlign,
+        bool hasSmoothScale, bool hasBeta)
+    {
+        if (hasSmoothScale) {
+            if (hasBeta) {
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, true, true, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
+            } else {
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, true, false, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
+            }
+        } else {
+            if (hasBeta) {
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, false, true, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
+            } else {
+                ComputeMutlScale<float, T_GAMMA, T_SMOOTHSCALE, false, false, T_YB8>(
+                    scaleLocal, xLocal, rstdLocal, gammaLocal, betaLocal, smoothScaleLocal, yTmpLocal, calCount, realM, baseN, baseNDtypeAlign);
+            }
+        }
+    }
+
 private:
     TPipe* pipe_ = nullptr;
     // GM Buffer
@@ -684,6 +483,10 @@ private:
     uint64_t mLastCore_{0};
     float epsilon_{0};
     float avgFactor_{0};
+    bool hasSmoothScale1_{false};
+    bool hasSmoothScale2_{false};
+    bool hasBeta_{false};
+    bool hasY2Scale2_{false};
     // Platform
     int64_t blockIdx_{0};
     int64_t blockNum_{0};
@@ -693,7 +496,6 @@ private:
     uint64_t tailMOuter_;
     uint64_t baseNB8Align_;
     // Other
-    uint32_t vfLength_{0};
 };
 } // namespace AddRmsNormDynamicQuant
-#endif // _ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_H_
+#endif // ADD_RMS_NORM_DYNAMIC_QUANT_REGBASE_PERF_H_

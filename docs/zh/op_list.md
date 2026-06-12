@@ -6,6 +6,7 @@
 >
 > - **算子执行硬件单元**：大部分算子运行在AI Core，少部分算子运行在AI CPU。默认情况下，项目中提到的算子一般指AI Core算子。关于AI Core和AI CPU详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中“概念原理和术语 > 硬件架构与数据处理原理”。
 > - **算子接口列表**：为方便调用算子，CANN提供一套C API执行算子，一般以aclnn为前缀，全量接口参见[aclnn列表](op_api_list.md)。
+> - **V版本演进说明**：部分算子存在多个V版本，使用时选择最高V版本即可（高版本算子已兼容低版本算子的所有能力）。
 
 项目提供的所有算子分类和算子列表如下：
 
@@ -28,13 +29,23 @@
 <tbody>
   <tr>
     <td>activation</td>
+    <td><a href="../../activation/celu/README.md">celu</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>标准 CeLU 激活函数的昇腾硬件优化实现，用于网络非线性建模，保障训练稳定并提升运行效率。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
     <td><a href="../../activation/celu_v2/README.md">celu_v2</a></td>
     <td>✗</td>
     <td>✗</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>正数直接输出，负数用平滑指数曲线输出。</td>
   </tr>
  <tr>
     <td>activation</td>
@@ -55,6 +66,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>融合算子，将mul、sum、sub三个算子进行融合。</td>
+  </tr>
+    <tr>
+    <td>activation</td>
+    <td><a href="../../activation/bnll/README.md">bnll</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算BNLL (Binomial Normal Log Likelihood) 激活函数，即数值稳定版本的softplus：y = ln(1 + exp(x))。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -115,6 +136,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>FastGelu反向传播。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/fast_gelu_v2/README.md">fast_gelu</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入特征做非线性激活，用轻量化指数 /sigmoid 近似替代原版 GELU 的复杂计算。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -220,11 +251,11 @@
     <td>activation</td>
     <td><a href="../../activation/hard_shrink/README.md">hard_shrink</a></td>
     <td>✓</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>将输入张量中绝对值小于等于阈值 lambd 的元素置零，大于阈值的元素保持不变。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -249,12 +280,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/hard_sigmoid_grad/README.md">hard_sigmoid_grad</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对应Hardsigmoid操作的反向传播梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -404,7 +435,7 @@
     <td>✗</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>对应PRelu的的反向传播梯度实现的vector计算部分。</td>
+    <td>对应PRelu的反向传播梯度实现的vector计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -414,7 +445,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对应PRelu的的反向传播梯度实现的reduce计算部分。</td>
+    <td>对应PRelu的反向传播梯度实现的reduce计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -456,15 +487,35 @@
     <td>AI Core</td>
     <td>激活函数，返回与输入tensor shape相同的tensor，tensor中value大于等于0时，取该value，小于0，取0。</td>
   </tr>
+    <tr>
+    <td>activation</td>
+    <td><a href="../../activation/relu6/README.md">relu6</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>ReLU6 是受限版 ReLU 激活函数，将输出钳位在 [0, 6] 区间，具备数值稳定、抗溢出、适合量化与端侧推理的特点，广泛用于轻量级卷积神经网络。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/relu6_grad/README.md">relu6_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对应 ReLU6 操作的反向传播梯度，对前向输入落在开区间 (0, 6) 的位置透传上游梯度，落在区间外（含端点 0 与 6）的位置输出 0。</td>
+  </tr>
   <tr>
     <td>activation</td>
     <td><a href="../../activation/selu/README.md">selu</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对输入Tensor逐元素计算SELU（Scaled Exponential Linear Unit）激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -479,12 +530,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/shrink/README.md">shrink</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对输入张量进行非线性变换，根据输入值self与阈值lambd的关系，对输入通过偏移量bias进行缩放和偏移处理。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -578,13 +629,13 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/softshrink/README.md">softshrink</a></td>
-    <td>✗</td>
-    <td>✗</td>
+    <td><a href="../../activation/softsign_grad/README.md">softshrink</a></td>
+    <td>✓</td>
     <td>✓</td>
     <td>✗</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>对输入张量应用Softshrink激活函数。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -595,6 +646,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/softsign_grad/README.md">softsign_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>完成Softsign激活函数的反向梯度计算。给定上游梯度gradients和前向输入特征features，按元素计算输出梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -655,6 +716,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/threshold_v2/README.md">threshold_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入x进行阈值操作。当x中的elements大于threshold时，返回elements；否则，返回value。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -1174,7 +1245,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>遍历scaledGrads中的所有Tensor，检查是否存在Inf或NaN，如果存在则将foundInf设置为1.0，否则foundInf保持不变，并对scaledGrads中的所有Tensor进行反缩放。</td>
+    <td>遍历scaledGrads中的所有Tensor，检查是否存在Inf或NaN，如果存在则将foundInf设置为1.0，否则foundInf的值保持不变，并对scaledGrads中的所有Tensor进行反缩放。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -1194,7 +1265,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入张量列表的每个张量进行x2次方运算。</td>
+    <td>对输入张量列表的每个张量进行幂运算（底数为x1，指数为x2）。</td>
   </tr>
   <tr>
     <td>foreach</td>
@@ -1398,6 +1469,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/data_format_dim_map/README.md">data_format_dim_map</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据源数据格式和目标数据格式的维度映射关系，将输入的维度索引转换为目标格式下的对应维度索引。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/embedding/README.md">embedding</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1449,7 +1530,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/gather_elements/README.md">gather_elements</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1469,7 +1550,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/gather_nd/README.md">gather_nd</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1518,6 +1599,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/index_check/README.md">index_check</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>检查索引是否越界。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/index_fill_d/README.md">index_fill_d</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1531,7 +1622,7 @@
     <td><a href="../../index/index_put/README.md">index_put</a></td>
     <td>✗</td>
     <td>✗</td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
@@ -1719,7 +1810,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/reverse_v2/README.md">reverse_v2</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1759,7 +1850,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_elements/README.md">scatter_elements</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1789,7 +1880,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_nd/README.md">scatter_nd</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1808,8 +1899,28 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/scatter_nd_update/README.md">scatter_nd_update</a></td>
+    <td><a href="../../index/scatter_nd_max/README.md">scatter_nd_max</a></td>
+    <td>✓</td>
+    <td>✓</td>
     <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>算子功能：根据indices在给定变量内，在updates和单个值或切片之间求最大值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/scatter_nd_min/README.md">scatter_nd_min</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>算子功能：根据indices在给定变量内，在updates和单个值或切片之间求最小值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/scatter_nd_update/README.md">scatter_nd_update</a></td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -1830,7 +1941,7 @@
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_update/README.md">scatter_update</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
@@ -2099,6 +2210,16 @@
   </tr>
   <tr>
     <td>loss</td>
+    <td><a href="../../loss/kl_div_target_loss_grad/README.md">kl_div_target_loss_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>进行KL散度的target反向计算。</td>
+  </tr>
+  <tr>
+    <td>loss</td>
     <td><a href="../../loss/l1_loss_grad/README.md">l1_loss_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2250,7 +2371,7 @@
   <tr>
     <td>loss</td>
     <td><a href="../../loss/soft_margin_loss/README.md">soft_margin_loss</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -2399,6 +2520,16 @@
   </tr>
   <tr>
     <td>matmul</td>
+    <td><a href="../../matmul/matmul_v2_compress_dequant/README.md">matmul_v2_compress_dequant</a></td>
+    <td>✗</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>完成无损解压缩、矩阵乘、反量化计算。</td>
+  </tr>
+  <tr>
+    <td>matmul</td>
     <td><a href="../../matmul/mv/README.md">mv</a></td>
     <td>✗</td>
     <td>✓</td>
@@ -2475,7 +2606,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对张量x进行旋转变换，再执行对称动态量化。</td>
+    <td>对张量x进行旋转变换，然后执行可选的clamp操作，最后执行对称动态量化（目的数据类型为int8或者quint4x2）或者MX量化（目的数据类型为FLOAT4类、FLOAT8类）。</td>
   </tr>
   <tr>
     <td>matmul</td>
@@ -2609,6 +2740,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/add_layer_norm_quant_v2/README.md">add_layer_norm_quant_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuantV2算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个下游的量化算子融合起来，减少搬入搬出操作。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/add_rms_norm/README.md">add_rms_norm</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2719,6 +2860,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/bn_infer_grad/README.md">bn_infer_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>计算BatchNorm在推理模式（training=False）下输入数据关于损失函数的梯度，等价于PyTorch batch_norm_backward(..., training=false, ...) 中 grad_input 的子计算。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/bn_training_reduce/README.md">bn_training_reduce</a></td>
     <td>✗</td>
     <td>✗</td>
@@ -2759,6 +2910,16 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/euclidean_norm/README.md">euclidean_norm</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>EuclideanNorm算子是欧几里得范数的实现。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/gemma_rms_norm/README.md">gemma_rms_norm</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2793,7 +2954,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>x</td>
+    <td>✗</td>
     <td>AI Core</td>
     <td>计算输入self的组归一化，均值meanOut，标准差的倒数rstdOut，以及对silu的输出进行量化的结果out。</td>
   </tr>
@@ -2959,6 +3120,17 @@
   </tr>
   <tr>
     <td>norm</td>
+    <td><a href="../../norm/multi_add_rms_norm_dynamic_quant/README.md">multi_add_rms_norm_dynamic_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>RmsNorm算子是大模型常用的归一化操作。DynamicQuant算子则是为输入张量进行对称动态量化的算子。MultiAddRmsNormDynamicQuant算子将RmsNorm前的n个Add算子和RmsNorm归一化输出给到的DynamicQuant算子融合起来，减少搬入搬出操作（n支持0到4）。
+    </td>
+  </tr>
+  <tr>
+    <td>norm</td>
     <td><a href="../../norm/quantize_add_layer_norm/README.md">quantize_add_layer_norm</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3007,6 +3179,16 @@
     <td>AI Core</td>
     <td>RmsNorm的反向计算。用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度。</td>
   </tr>
+    <tr>
+    <td>norm</td>
+    <td><a href="../../norm/rms_norm_grad_quant/README.md">rms_norm_grad_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>RmsNormGrad是用于计算RmsNorm的梯度，即在反向传播过程中计算输入张量的梯度的算子。RmsNormGradQuant算子将RmsNormGrad和Quantize两个算子融合，RmsNormGrad计算完dx后进行quant计算，减少搬入搬出操作。</td>
+  </tr>
   <tr>
     <td>norm</td>
     <td><a href="../../norm/rms_norm_quant/README.md">rms_norm_quant</a></td>
@@ -3026,6 +3208,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。RmsNormQuantV2算子将RmsNorm算子以及RmsNorm归一化的输出给到1个或2个Quantize算子融合起来，减少搬入搬出操作。</td>
+  </tr>
+    <tr>
+    <td>norm</td>
+    <td><a href="../../norm/rms_norm_quant_v3/README.md">rms_norm_quant_v3</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。RmsNormQuantV3算子将RmsNorm算子以及RmsNorm归一化的输出给到1个或2个Quantize算子融合起来，减少搬入搬出操作。同时在RmsNormQuantV2算子的基础上新增了Rstd的输出。</td>
   </tr>
     <tr>
     <td>norm</td>
@@ -3096,6 +3288,36 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>vLLM是一个高性能的LLM推理和服务框架，专注于优化大规模语言模型的推理效率。它的核心特点包括PageAttention和高效内存管理。advance_step算子的主要作用是推进推理步骤，即在每个生成步骤中更新模型的状态并生成新的inputTokens、inputPositions、seqLens和slotMapping，为vLLM的推理提升效率。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adadelta/README.md">apply_adadelta</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行Adadelta优化器的单步参数更新，根据当前梯度、梯度平方累积accum和更新量平方累积accum_update，原地更新权重参数var以及accum、accum_update。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_adamax/README.md">apply_adamax</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行AdaMax优化器的单步参数更新，基于无穷范数的Adam变种，根据当前梯度更新一阶矩m和无穷范数v，原地更新权重参数var以及m、v。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_rms_prop/README.md">apply_rms_prop</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行RMSProp优化器（非centered版本）的单步参数更新，根据当前梯度更新梯度平方移动平均ms和动量累积mom，原地更新权重参数var以及ms、mom。对标TensorFlow的tf.raw_ops.ApplyRMSProp接口。</td>
   </tr>
   <tr>
     <td>optim</td>
@@ -3176,6 +3398,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现FusedEmaAdam融合优化器功能，结合了Adam优化器和指数移动平均（EMA）技术。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_proximal_adagrad/README.md">apply_proximal_adagrad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>结合Adagrad自适应学习率与FOBOS（Forward-Backward Splitting）Proximal近端算法的优化器，基于梯度平方累加器自适应调整学习率，并通过软阈值（L1正则化）与缩放（L2正则化）对模型参数进行原地更新。</td>
   </tr>
   <tr>
     <td>pooling</td>
@@ -3349,6 +3581,16 @@
   </tr>
   <tr>
     <td>pooling</td>
+    <td><a href="../../pooling/max_pool_grad_with_argmax/README.md">max_pool_grad_with_argmax</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>正向最大池化MaxPoolWithArgmax的反向梯度计算。</td>
+  </tr>
+  <tr>
+    <td>pooling</td>
     <td><a href="../../pooling/max_pool_grad_with_argmax_v3/README.md">max_pool_grad_with_argmax_v3</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3386,6 +3628,26 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>对于输入信号的输入通道，提供3维最大池化（Max pooling）操作，输出池化后的值out和索引indices。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/anti_mx_quant/README.md">anti_mx_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>将调用DynamicMxQuant量化得到的FLOAT4/FLOAT8的Tensor反量化为FLOAT16/BFLOAT16/FLOAT32格式。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/ascend_anti_quant/README.md">ascend_anti_quant</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>根据输入的scale和offset对输入x进行反量化。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -3559,6 +3821,26 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/fake_quant_with_min_max_args/README.md">fake_quant_with_min_max_args</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入x进行per-tensor假量化（Fake Quantization），通过Nudge算法将min/max调整为量化步长的整数倍后，执行量化-反量化操作。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/fake_quant_with_min_max_args_gradient/README.md">fake_quant_with_min_max_args_gradient</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>FakeQuantWithMinMaxArgs的反向梯度算子，通过Nudge后的nudgedMin/nudgedMax构建0/1 mask，对梯度进行乘法门控。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/flat_quant/README.md">flat_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3579,13 +3861,13 @@
   </tr>
   <tr>
     <td>quant</td>
-    <td><a href="../../quant/quant_max/README.md">group_quant</a></td>
+    <td><a href="../../quant/quant_max/README.md">group_max</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对输入张量x进行量化处理，并得到x绝对值的最大值。</td>
+    <td>根据输入的scale对输入x进行量化，并计算输入x的绝对值的最大值amax。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -3626,6 +3908,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>在SwiGlu激活函数后添加group_mx_quant操作，实现输入x的Swiglu操作后-1轴和-2轴同时量化计算，支持FP8或FP4量化输出。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
+    <td><a href="../../quant/swiglu_backward_mx_quant_with_dual_axis/README.md">swiglu_backward_mx_quant_with_dual_axis</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>在SwiGlu激活的反向梯度计算函数后添加group_mx_quant操作，实现输入x的Swiglu反向梯度操作后-1轴和-2轴同时量化计算，支持FP8量化输出。</td>
   </tr>
   <tr>
     <td>quant</td>
@@ -3826,6 +4118,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现momentum优化器功能。</td>
+  </tr>
+    <tr>
+    <td>optim</td>
+    <td><a href="../../optim/apply_proximal_gradient_descent/README.md">apply_proximal_gradient_descent</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>实现带L1/L2正则化的近端梯度下降一步更新，常用于带稀疏正则的优化场景。</td>
   </tr>
   <tr>
     <td>hash</td>

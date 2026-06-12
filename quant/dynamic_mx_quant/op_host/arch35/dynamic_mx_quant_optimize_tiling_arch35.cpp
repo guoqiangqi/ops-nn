@@ -25,6 +25,7 @@ namespace optiling {
 constexpr int64_t NUM_ZERO = 0;
 constexpr int64_t NUM_ONE = 1;
 constexpr int64_t NUM_TWO = 2;
+constexpr float DST_TYPE_DEFAULT = 0.0;
 constexpr float NUM_SIX_FLOAT = 6.0;
 constexpr float NUM_SEVEN_FLOAT = 7.0;
 constexpr int64_t NUM_TEN = 10;
@@ -138,19 +139,21 @@ ge::graphStatus DynamicMxQuantOptimzieTiling::SetCalcMode()
     } else if (tilingParam_.scaleAlg == NUM_ONE) {
         tilingParam_.calcMode = MODE_ONE;
     } else if (tilingParam_.scaleAlg == NUM_TWO) {
-        if (tilingParam_.dstTypeMax == NUM_ZERO || tilingParam_.dstTypeMax == NUM_SIX_FLOAT ||
-            tilingParam_.dstTypeMax == NUM_SEVEN_FLOAT) {
+        if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT) ||
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SEVEN_FLOAT)) {
             tilingParam_.calcMode = MODE_TWO;
         } else {
             tilingParam_.calcMode = MODE_THREE;
         }
     } else {
-        OP_LOGE(context_->GetNodeName(), "Invalid scaleAlg value: %ld", tilingParam_.scaleAlg);
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "scale_alg", std::to_string(tilingParam_.scaleAlg), "The value of scale_alg must be [0, 1, 2]");
         return ge::GRAPH_FAILED;
     }
 
     if (tilingParam_.calcMode == MODE_TWO) {
-        if (tilingParam_.dstTypeMax == NUM_ZERO || tilingParam_.dstTypeMax == NUM_SIX_FLOAT) {
+        if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
+            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT)) {
             tilingParam_.subNumForScale = 0x000000c1;
         } else {
             tilingParam_.subNumForScale = 0x000000e1;

@@ -45,7 +45,9 @@
 
 ### 2. 编译AddExample算子
 
-编译指定的算子，通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。
+本指南默认采用**单算子编译**：仅构建目标算子，编译时间短，适合快速入门与日常开发。通用命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。
+
+> 若需编译整个算子库（省略 `--ops`），请参阅 [源码构建指南 · 全量编译（ops-nn包）](zh/install/compile.md#ops-nn包)。
 
 以AddExample算子为例，编译命令如下：
 
@@ -53,15 +55,19 @@
 bash build.sh --pkg --soc=${soc_version} --ops=add_example -j16
 ```
 
-\$\{soc\_version\}设置方法如下：
+\$\{soc\_version\}取值请访问[CANN下载中心](https://www.hiascend.com/cann/download)：
 
-访问[CANN下载中心](https://www.hiascend.com/cann/download)，根据页面提示复制硬件查询命令，在当前环境中执行，返回芯片ID信息，再回填到官网按Enter键获取产品名，产品名对应的${soc_version}取值如下，请按实际场景传参。
+<img src="./zh/figures/socInfo.png" alt="芯片版本" width="800px" height="160px">
+
+①根据页面提示复制硬件查询命令，在当前环境中执行，返回芯片ID信息。
+
+②再将ID信息回填到官网，按Enter键获取产品名。
+
+③产品名对应的${soc_version}取值如下，请按实际场景传参。
 
 - Atlas A2 训练系列产品/Atlas A2 推理系列产品：取值为ascend910b
 - Atlas A3 训练系列产品/Atlas A3 推理系列产品：取值为ascend910_93
 - 950系列产品：取值为ascend950
-
-<img src="./zh/figures/socInfo.png" alt="芯片版本" width="800px" height="160px">
 
 若提示如下信息，说明编译成功。
 

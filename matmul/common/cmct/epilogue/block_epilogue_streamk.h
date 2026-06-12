@@ -37,6 +37,7 @@ public:
     struct Arguments {
         GM_ADDR cGmAddr{nullptr};
         GM_ADDR workspaceGmAddr{nullptr};
+        GM_ADDR x3GmAddr{nullptr};
     };
 
     using Params = Arguments;
@@ -183,7 +184,7 @@ public:
         aivParams_.kCntIndex = AscendC::GetBlockIdx() % (AscendC::GetTaskRation() * kCnt_);
         aivParams_.bCntIndex = newBlockIdx / (mCnt_ * nCnt_);
         aivParams_.indexParams = newBlockIdx;
-        uint64_t mnIndex = 
+        uint64_t mnIndex =
             (aivParams_.indexParams + (bCnt_ * mCnt_ * nCnt_ - bCnt_ * mCnt_ * nCnt_ % usedCoreNum_)) % (mCnt_ * nCnt_);
         uint64_t mainWindow = AscendC::Std::min(MAIN_WINDOW, mCnt_);
         uint64_t mainRow = mCnt_ / mainWindow - 1UL;
@@ -272,4 +273,3 @@ private:
 } // namespace Block
 } // namespace Gemm
 } // namespace Cmct
-
