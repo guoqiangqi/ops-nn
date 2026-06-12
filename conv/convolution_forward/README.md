@@ -5,13 +5,13 @@
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                       |    √     |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>       |    √     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>       |    √     |
+| <term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>       |    √     |
+| <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>       |    √     |
 
 ## 功能说明
 
 - 算子功能：实现卷积功能，支持1D卷积、2D卷积、3D卷积，同时支持转置卷积、空洞卷积、分组卷积。
-  对于入参`transposed = True`时，表示使用转置卷积或者分数步长卷积。它可以看作是普通卷积的梯度或者逆向操作，即从卷积的输出形状恢复到输入形状，同时保持与卷积相容的连接模式。它的参数和普通卷积类似，包括输入通道数、输出通道数、卷积核大小、步长、填充、输出填充、分组、偏置、扩张等。
+  对于入参`transposed = True` 时，表示使用转置卷积或者分数步长卷积。它可以看作是普通卷积的梯度或者逆向操作，即从卷积的输出形状恢复到输入形状，同时保持与卷积相容的连接模式。它的参数和普通卷积类似，包括输入通道数、输出通道数、卷积核大小、步长、填充、输出填充、分组、偏置、扩张等。
 
 - 计算公式：
 
@@ -44,17 +44,17 @@
 | output | 输出 | <ul><li>公式中的out，表示卷积输出。</li><li>数据类型需要与input与weight推导之后的数据类型保持一致。</li><li>通道数等于weight第一维，其他维度≥0。</li></ul> | FLOAT、FLOAT16、BFLOAT16、HIFLOAT8、FLOAT8_E4M3FN | NCL、NCHW、NCDHW |
 | cubeMathType | 输入 | <ul><li>用于判断Cube单元应该使用哪种计算逻辑进行运算。</li><li>0 (KEEP_DTYPE): 保持输入数据类型进行计算。</li><li> 1 (ALLOW_FP32_DOWN_PRECISION): 允许FLOAT32降低精度计算，提升性能。</li><li> 2 (USE_FP16): 使用FLOAT16精度进行计算。</li><li> 3 (USE_HF32): 使用HF32（混合精度）进行计算。</li></ul> | INT8 | - |
 
-* <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：
+* <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>、<term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>：
     - input、weight数据类型不支持HIFLOAT8、FLOAT8_E4M3FN。
     - bias数据类型不支持HIFLOAT8、FLOAT8_E4M3FN。数据类型与input、weight一致。
     - conv1d、conv2d、conv3d正向场景下bias会转成FLOAT参与计算。
     - conv2d和conv3d transposed=true场景，weight H、W的大小应该在[1,255]范围内，其他维度应该大于等于1。
     - conv1d transposed=true场景，weight L的大小应该在[1,255]范围内，其他维度应该大于等于1。
     - conv3d正向场景，weight H、W的大小应该在[1,511]范围内。
-    - cubeMathType为0(KEEP_DTYPE)时，当输入是FLOAT暂不支持。
-    - cubeMathType为1(ALLOW_FP32_DOWN_PRECISION)时，当输入是FLOAT允许转换为HFLOAT32计算。
-    - cubeMathType为2(USE_FP16)时，当输入是BFLOAT16不支持该选项。
-    - cubeMathType为3(USE_HF32)时，当输入是FLOAT转换为HFLOAT32计算。
+    - cubeMathType为0(KEEP_DTYPE) 时，当输入是FLOAT暂不支持。
+    - cubeMathType为1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是FLOAT允许转换为HFLOAT32计算。
+    - cubeMathType为2(USE_FP16) 时，当输入是BFLOAT16不支持该选项。
+    - cubeMathType为3(USE_HF32) 时，当输入是FLOAT转换为HFLOAT32计算。
 * <term>Ascend 950PR/Ascend 950DT</term>：
     - input、weight数据类型支持FLOAT、FLOAT16、BFLOAT16、HIFLOAT8。
     - transposed=true时：input数据类型额外支持FLOAT8_E4M3FN，支持N维度大于等于0，其他各个维度的大小应该大于等于1。
@@ -62,13 +62,13 @@
     - bias数据类型不支持HIFLOAT8、FLOAT8_E4M3FN。
     - transposed=true时：当input和weight数据类型是HIFLOAT8和FLOAT8_E4M3FN时，不支持带bias。
     - transposed=false时：当input和weight数据类型是HIFLOAT8时，bias数据类型会转成FLOAT参与计算。
-    - cubeMathType为1(ALLOW_FP32_DOWN_PRECISION)时，当输入是FLOAT允许转换为HFLOAT32计算。
-    - cubeMathType为2(USE_FP16)时，当输入是BFLOAT16不支持该选项。
-    - cubeMathType为3(USE_HF32)时，当输入是FLOAT转换为HFLOAT32计算。
+    - cubeMathType为1(ALLOW_FP32_DOWN_PRECISION) 时，当输入是FLOAT允许转换为HFLOAT32计算。
+    - cubeMathType为2(USE_FP16) 时，当输入是BFLOAT16不支持该选项。
+    - cubeMathType为3(USE_HF32) 时，当输入是FLOAT转换为HFLOAT32计算。
     
 ## 约束说明
 
-* <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
+* <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>、<term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>：input, weight, bias中每一组tensor的每一维大小都应不大于1000000。
 * <term>Ascend 950PR/Ascend 950DT</term>：transposed为true的场景，支持1D、2D和3D卷积，支持空Tensor。
 * 由于硬件资源限制，算子在部分参数取值组合场景下会执行失败，请根据日志信息提示分析并排查问题。若无法解决，请单击[Link](https://www.hiascend.com/support)获取技术支持。
 
