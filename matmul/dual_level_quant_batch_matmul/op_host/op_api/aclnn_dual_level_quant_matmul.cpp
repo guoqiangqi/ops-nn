@@ -207,6 +207,7 @@ static aclnnStatus InputTensorProcess(TupleRequiredTensor mandatoryTensors, aclO
             kOpName, "x2", op::ToString(x2->GetDataType()).GetString(),
             "INT8"),
         return ACLNN_ERR_PARAM_INVALID);
+    // 当前 InputPreProcess 的处理逻辑是以 x2 为转置且连续为前提
     CHECK_RET(InputPreProcess(x2, x2Ref, "x2", executor) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
