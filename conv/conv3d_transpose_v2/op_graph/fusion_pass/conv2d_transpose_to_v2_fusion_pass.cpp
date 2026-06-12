@@ -21,7 +21,7 @@ namespace ops {
 using namespace ge;
 using namespace ge::es;
 using namespace fusion;
-using namespace ConvBackpropFusionUtilsPass;
+using namespace ConvBackpropFusionUtils;
 
 namespace {
 const AscendString PASS_NAME = "Conv2DTransposeToV2FusionPass";
@@ -164,7 +164,7 @@ bool Conv2DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
 
 bool Conv2DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
 {
-    OP_CHECK_IF(!Conv3DBackpropFusionBasePass::GetNodeDesc(node),
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeDesc(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
 
     hasBias = false;
@@ -184,14 +184,14 @@ bool Conv2DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
 
 bool Conv2DTransposeToV2FusionPass::GetNodeAttrs(const GNode& node)
 {
-    OP_CHECK_IF(!Conv3DBackpropFusionBasePass::GetNodeAttrs(node),
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
     outputPadding = {0, 0, 0, 0};
     node.GetAttr("output_padding", outputPadding);
     offsetX = DEFAULT_OFFSET_X;
     node.GetAttr("offset_x", offsetX);
 
-    ExpandAttrs(conv3dBpAttr.strides, conv3dBpAttr.pads, conv3dBpAttr.dilations, outputPadding, conv3dBpAttr.dataFormat);
+    ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations, outputPadding, convBpAttr.dataFormat);
 
     return true;
 }
@@ -354,16 +354,16 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
         conv3dTransposeNode.UpdateInputDesc(OFFSET_W_INDEX, offsetWDesc);
     }
 
-    conv3dTransposeNode.SetAttr("strides", conv3dBpAttr.strides);
-    conv3dTransposeNode.SetAttr("pads", conv3dBpAttr.pads);
-    conv3dTransposeNode.SetAttr("dilations", conv3dBpAttr.dilations);
-    conv3dTransposeNode.SetAttr("groups", conv3dBpAttr.groups);
-    AscendString fmt = conv3dBpAttr.dataFormat.c_str();
+    conv3dTransposeNode.SetAttr("strides", convBpAttr.strides);
+    conv3dTransposeNode.SetAttr("pads", convBpAttr.pads);
+    conv3dTransposeNode.SetAttr("dilations", convBpAttr.dilations);
+    conv3dTransposeNode.SetAttr("groups", convBpAttr.groups);
+    AscendString fmt = convBpAttr.dataFormat.c_str();
     conv3dTransposeNode.SetAttr("data_format", fmt);
     conv3dTransposeNode.SetAttr("output_padding", outputPadding);
     conv3dTransposeNode.SetAttr("offset_x", offsetX);
-    conv3dTransposeNode.SetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum);
-    conv3dTransposeNode.SetAttr("enable_hf32", conv3dBpAttr.hf32);
+    conv3dTransposeNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
+    conv3dTransposeNode.SetAttr("enable_hf32", convBpAttr.hf32);
 
     conv3dTransposeNode.UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
 
