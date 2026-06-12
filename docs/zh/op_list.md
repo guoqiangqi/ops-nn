@@ -1459,16 +1459,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/concat_offset/README.md">concat_offset</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/data_format_dim_map/README.md">data_format_dim_map</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1619,16 +1609,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/index_put/README.md">index_put</a></td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/index_put_v2/README.md">index_put_v2</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1656,16 +1636,6 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>执行scatter操作，根据pos_idx的值循环对应的values，累加/替换到linear_index指向的self的位置。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/inplace_index_add/README.md">inplace_index_add</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
   <tr>
     <td>index</td>
@@ -1789,16 +1759,6 @@
   </tr>
   <tr>
     <td>index</td>
-    <td><a href="../../index/reverse_sequence/README.md">reverse_sequence</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core/AI CPU</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
     <td><a href="../../index/repeat_interleave_grad/README.md">repeat_interleave_grad</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -1887,16 +1847,6 @@
     <td>AI Core</td>
     <td>算子功能：拷贝data的数据至out，同时在指定indices处根据updates更新out中的数据。</td>
   </tr>
-    <tr>
-    <td>index</td>
-    <td><a href="../../index/scatter_nd_add/README.md">scatter_nd_add</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_nd_max/README.md">scatter_nd_max</a></td>
@@ -1928,62 +1878,12 @@
     <td>算子功能：根据indices在给定变量内，将updates应用于变量的单个值或切片。</td>
   </tr>
   </tr>
-    <tr>
-    <td>index</td>
-    <td><a href="../../index/scatter_sub/README.md">scatter_sub</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
   <tr>
     <td>index</td>
     <td><a href="../../index/scatter_update/README.md">scatter_update</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/segment_sum/README.md">segment_sum</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/sorted_sparse_segment_mean_grad/README.md">sorted_sparse_segment_mean_grad</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/sparse_segment_mean/README.md">sparse_segment_mean</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/sparse_slice/README.md">sparse_slice</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
     <td>✓</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
@@ -2055,26 +1955,6 @@
     <td>✗</td>
     <td>✓</td>
     <td>✗</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/unsorted_segment_common/README.md">unsorted_segment_common</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
-  </tr>
-  <tr>
-    <td>index</td>
-    <td><a href="../../index/unsorted_segment_min/README.md">unsorted_segment_min</a></td>
-    <td>✓</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>✓</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
   </tr>
@@ -2507,16 +2387,6 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>完成通用矩阵乘计算。</td>
-  </tr>
-  <tr>
-    <td>matmul</td>
-    <td><a href="../../matmul/matmul_compress/README.md">matmul_compress</a></td>
-    <td>✗</td>
-    <td>✗</td>
-    <td>✓</td>
-    <td>✗</td>
-    <td>AI Core</td>
-    <td>完成无损压缩矩阵乘计算。</td>
   </tr>
   <tr>
     <td>matmul</td>
