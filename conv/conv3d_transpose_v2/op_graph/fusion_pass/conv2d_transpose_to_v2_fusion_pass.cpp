@@ -120,22 +120,6 @@ AscendString Conv2DTransposeToV2FusionPass::GetNodeType() const
     return PASS_NAME;
 }
 
-bool Conv2DTransposeToV2FusionPass::CheckSocAndIntrinsic()
-{
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optionalInfo;
-    OP_CHECK_IF(
-        fe::PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
-        OP_LOGD(GetNodeType().GetString(), "Can't get platformInfo."), return false);
-
-    bool supportOut2L1Dn2Nz = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_out2l1_dn2nz") !=
-                               platformInfo.ai_core_intrinsic_dtype_map.end();
-    OP_CHECK_IF(!supportOut2L1Dn2Nz,
-        OP_LOGD(GetNodeType().GetString(), "Does not support current SOC version."), return false);
-
-    return true;
-}
-
 bool Conv2DTransposeToV2FusionPass::IsInputInt8(const GNode& matchedNode)
 {
     TensorDesc xDesc;
@@ -153,7 +137,7 @@ bool Conv2DTransposeToV2FusionPass::MeetRequirements(const GNode& matchedNode)
 {
     OP_LOGD(GetNodeType().GetString(), "Enter MeetRequirements");
 
-    OP_CHECK_IF(!CheckSocAndIntrinsic(),
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::CheckSocAndIntrinsic(),
         OP_LOGD(GetNodeType().GetString(), "SOC check failed."), return false);
 
     OP_CHECK_IF(IsInputInt8(matchedNode),
