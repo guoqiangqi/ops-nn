@@ -105,13 +105,13 @@ __aicore__ inline void HeavisideND<T>::Process()
     if (remain > 0) {
         totalTimes++;
     }
-    int64_t loopNum = totalTimes / needCoreNumber;
+    int64_t loopNum_0 = totalTimes / needCoreNumber;
     int64_t loopRemain = totalTimes % needCoreNumber;
 
     if (loopRemain > 0 && blockIdx < loopRemain) {
-        loopNum++;
+        loopNum_0++;
     }
-    int64_t eachCoreStartOffset = loopNum * blockIdx * PP_ELEMENT_NUM;
+    int64_t eachCoreStartOffset = loopNum_0 * blockIdx * PP_ELEMENT_NUM;
     if (loopRemain > 0) {
         if (blockIdx >= loopRemain) {
             eachCoreStartOffset += elementNum % (PP_ELEMENT_NUM * needCoreNumber);
@@ -123,11 +123,11 @@ __aicore__ inline void HeavisideND<T>::Process()
     pingPongFlag = 0;
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
-    for (int64_t i = 0; i < loopNum; i++) {
+    for (int64_t i = 0; i < loopNum_0; i++) {
         int64_t localOffset = i * PP_ELEMENT_NUM;
 
         // 最后一轮的最后一个核处理余数
-        if (remain > 0 && i == loopNum - 1 && blockIdx == lastCoreNum) {
+        if (remain > 0 && i == loopNum_0 - 1 && blockIdx == lastCoreNum) {
             calNum = remain;
         }
         eventId = pingPongFlag ? EVENT_ID1 : EVENT_ID0;

@@ -33,15 +33,15 @@ constexpr float SCALAR_ONE = 1.0f;
 constexpr float BETA = 0.044715f;
 constexpr float ALPHA = -1.5957691f;
 
-constexpr float ERF_PARAM1 = -0.3512339572e-8f;
-constexpr float ERF_PARAM2 = 0.2645266170e-6f;
-constexpr float ERF_PARAM3 = -0.7929488134e-5f;
-constexpr float ERF_PARAM4 = 0.1106123840e-3f;
-constexpr float ERF_PARAM5 = 0.6518995814e-4f;
-constexpr float ERF_PARAM6 = -0.7266616915e-1f;
-constexpr float ERF_PARAM7 = -0.1595769883e1f;
-constexpr float ERF_MIN = 5.751f;
-constexpr float ERF_MAX = -13.15f;
+constexpr float ERF_PARAM8 = -0.3512339572e-8f;
+constexpr float ERF_PARAM9 = 0.2645266170e-6f;
+constexpr float ERF_PARAM10 = -0.7929488134e-5f;
+constexpr float ERF_PARAM11 = 0.1106123840e-3f;
+constexpr float ERF_PARAM12 = 0.6518995814e-4f;
+constexpr float ERF_PARAM13 = -0.7266616915e-1f;
+constexpr float ERF_PARAM14 = -0.1595769883e1f;
+constexpr float ERF_MIN_0 = 5.751f;
+constexpr float ERF_MAX_0 = -13.15f;
 constexpr float MAX_INT8 = 127.0f;
 
 template <typename T>
@@ -255,45 +255,45 @@ template <typename T>
 __aicore__ inline void GeluMulND<T>::ComputeGeluErf(LocalTensor<float> &castFp32, LocalTensor<float> &tempRes,
                                         LocalTensor<float> &xSquared, int64_t calCount)
 {
-    Maxs(castFp32, castFp32, ERF_MAX, calCount);
+    Maxs(castFp32, castFp32, ERF_MAX_0, calCount);
     PipeBarrier<PIPE_V>();
-    Mins(tempRes, castFp32, ERF_MIN, calCount);
+    Mins(tempRes, castFp32, ERF_MIN_0, calCount);
     PipeBarrier<PIPE_V>();
 
     Mul(xSquared, tempRes, tempRes, calCount);
     PipeBarrier<PIPE_V>();
 
-    Muls(tempRes, xSquared, ERF_PARAM1, calCount);
+    Muls(tempRes, xSquared, ERF_PARAM8, calCount);
     PipeBarrier<PIPE_V>();
-    Adds(tempRes, tempRes, ERF_PARAM2, calCount);
-    PipeBarrier<PIPE_V>();
-
-    Mul(tempRes, tempRes, xSquared, calCount);
-    PipeBarrier<PIPE_V>();
-    Adds(tempRes, tempRes, ERF_PARAM3, calCount);
+    Adds(tempRes, tempRes, ERF_PARAM9, calCount);
     PipeBarrier<PIPE_V>();
 
     Mul(tempRes, tempRes, xSquared, calCount);
     PipeBarrier<PIPE_V>();
-    Adds(tempRes, tempRes, ERF_PARAM4, calCount);
+    Adds(tempRes, tempRes, ERF_PARAM10, calCount);
     PipeBarrier<PIPE_V>();
 
     Mul(tempRes, tempRes, xSquared, calCount);
     PipeBarrier<PIPE_V>();
-    Adds(tempRes, tempRes, ERF_PARAM5, calCount);
+    Adds(tempRes, tempRes, ERF_PARAM11, calCount);
     PipeBarrier<PIPE_V>();
 
     Mul(tempRes, tempRes, xSquared, calCount);
     PipeBarrier<PIPE_V>();
-    Adds(tempRes, tempRes, ERF_PARAM6, calCount);
+    Adds(tempRes, tempRes, ERF_PARAM12, calCount);
     PipeBarrier<PIPE_V>();
 
     Mul(tempRes, tempRes, xSquared, calCount);
     PipeBarrier<PIPE_V>();
-    Adds(tempRes, tempRes, ERF_PARAM7, calCount);
+    Adds(tempRes, tempRes, ERF_PARAM13, calCount);
     PipeBarrier<PIPE_V>();
 
-    Mins(xSquared, castFp32, ERF_MIN, calCount);
+    Mul(tempRes, tempRes, xSquared, calCount);
+    PipeBarrier<PIPE_V>();
+    Adds(tempRes, tempRes, ERF_PARAM14, calCount);
+    PipeBarrier<PIPE_V>();
+
+    Mins(xSquared, castFp32, ERF_MIN_0, calCount);
     PipeBarrier<PIPE_V>();
     Mul(tempRes, tempRes, xSquared, calCount);
     PipeBarrier<PIPE_V>();
@@ -361,12 +361,12 @@ __aicore__ inline void GeluMulND<T>::SmallTailProcess() {
     if (remain > 0 && blockIdx < remain) {
         eachCoreNum++;
     }
-    int32_t loopNum = eachCoreNum / n;
+    int32_t loopNum_0 = eachCoreNum / n;
     int32_t loopRemain = eachCoreNum % n;
 
 
     if (loopRemain > 0) {
-        loopNum++;
+        loopNum_0++;
     }
 
     int32_t totalOffset = eachCoreNum * blockIdx * lastDimSize;
@@ -380,9 +380,9 @@ __aicore__ inline void GeluMulND<T>::SmallTailProcess() {
     pingPongFlag = 0;
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
     SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID1);
-    for (int32_t i = 0; i < loopNum; i++) {
+    for (int32_t i = 0; i < loopNum_0; i++) {
         uint16_t tmpCalNum = n;
-        if (loopRemain > 0 && i == loopNum - 1) {
+        if (loopRemain > 0 && i == loopNum_0 - 1) {
             tmpCalNum = loopRemain;
         }
 
