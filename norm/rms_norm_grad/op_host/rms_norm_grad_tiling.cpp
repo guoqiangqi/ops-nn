@@ -429,7 +429,7 @@ static void SetTilingDataAndWorkspace(
         uint32_t need_chunk = tiling.get_need_chunk();
         // Deterministic mode: use chunk_size instead of col_val_align
         if (need_chunk == 1) {
-            usr_workspace_size = (tiling.get_chunk_size() + ALIGN_32 + block_factor) * tiling.get_block_dim() * 4;
+            usr_workspace_size = (tiling.get_chunk_size() + ALIGN_32 + block_factor) * tiling.get_block_dim() * SIZEOF_FLOAT;
         } else {
             usr_workspace_size = (col_val_align + ALIGN_32) * tiling.get_block_dim() * SIZEOF_FLOAT;
         }
