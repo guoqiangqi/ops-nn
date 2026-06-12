@@ -793,6 +793,10 @@ struct Init {
     {
         self->ctx.hasBias_ = hasBias;
         self->ctx.tiling_ = tiling;
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+        self->ctx.blockIdxCache_ = AscendC::GetBlockIdx();
+        self->ctx.subBlockIdxCache_ = GetSubBlockIdx();
+#endif
         if (tiling->hf32Flag) {
             SetHF32Mode(true);
         }
@@ -1179,7 +1183,7 @@ struct VecPostProcess {
                 CvCrossCoreSet<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);
             }
             if ASCEND_IS_AIV_SCALAR {
-                if (GetSubBlockIdx() != 0) {
+                if (self->ctx.subBlockIdxCache_ != 0) {
                     return;
                 }
                 CvCrossCoreWait<Intf, PIPE_FIX, PIPE_MTE2>(self, FLAG_MTE2_VEC_ID);

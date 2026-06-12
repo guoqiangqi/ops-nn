@@ -48,10 +48,10 @@ static __aicore__ inline uint64_t ComputeDstOffset(
             (self->ctx.curDinIdx_ - self->ctx.curDinStartIdx_) * singleCoreCinAlignBaseN * singleCoreMAlignBaseM +
             self->ctx.curNIdx_ * self->ctx.tiling_->baseN * singleCoreMAlignBaseM +
             self->ctx.curMIdx_ * self->ctx.tiling_->baseN * self->ctx.tiling_->baseM +
-            GetBlockIdx() * singleCoreWorkspaceSize;
+            self->ctx.blockIdxCache_ * singleCoreWorkspaceSize;
     } else if (self->ctx.useUbAccumForSplitK_) {
         fixPipeParams.dstStride = self->ctx.baseUseM_;
-        dstOffset = CalSplitKWorkspaceOffset<Intf>(self, self->ctx.baseUseN_, GetBlockIdx());
+        dstOffset = CalSplitKWorkspaceOffset<Intf>(self, self->ctx.baseUseN_, self->ctx.blockIdxCache_);
     } else {
         // loop2_dst_stride, element, c
         fixPipeParams.dstStride = self->ctx.diHiWi_; // dst N stride, loop2_dst_stride (unit: element)
@@ -125,7 +125,7 @@ static __aicore__ inline void LoadL0c2GmForNz2Nd(
 {
     uint64_t dstOffset = 0;
     if (self->ctx.useUbAccumForSplitK_) {
-        dstOffset = CalSplitKWorkspaceOffset<Intf>(self, self->ctx.baseUseN_, GetBlockIdx());
+        dstOffset = CalSplitKWorkspaceOffset<Intf>(self, self->ctx.baseUseN_, self->ctx.blockIdxCache_);
     } else {
         dstOffset = static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN + // cin offset
                     static_cast<uint64_t>(self->ctx.curDinIdx_) * self->ctx.hiWi_ *
