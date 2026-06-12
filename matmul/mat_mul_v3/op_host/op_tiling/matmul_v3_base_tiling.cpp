@@ -2906,39 +2906,114 @@ bool IsAL1FullLoadL0CFit(uint64_t baseM, uint64_t baseN, uint64_t l0CSize, uint6
     return baseM * baseN * dbL0c * DATA_SIZE_FP32 <= l0CSize;
 }
 
+struct AL1FullLoadNStripSplitInfo {
+    uint64_t nCnt = 0;
+    uint64_t usedCoreNum = 0;
+    uint64_t headCoreNum = 0;
+    uint64_t tailCoreNum = 0;
+};
+
+AL1FullLoadNStripSplitInfo CalcAL1FullLoadNStripSplitInfo(uint64_t nValue, uint64_t baseN, uint64_t aicNum)
+{
+    AL1FullLoadNStripSplitInfo info;
+    if (baseN == 0UL || aicNum == 0UL) {
+        return info;
+    }
+    info.nCnt = MathUtil::CeilDivision(nValue, baseN);
+    info.usedCoreNum = std::min(info.nCnt, aicNum);
+    uint64_t preCoreNum = info.nCnt % info.usedCoreNum;
+    if (preCoreNum == 0UL) {
+        preCoreNum = info.usedCoreNum;
+    }
+    info.headCoreNum = preCoreNum;
+    info.tailCoreNum = info.usedCoreNum - preCoreNum;
+    return info;
+}
+
+bool ShouldPromoteLargeBaseN(uint64_t tryBaseN, const AL1FullLoadNStripSplitInfo &splitInfo)
+{
+    constexpr uint64_t AL1_FULLLOAD_LARGE_BASE_N_384 = 384UL;
+    constexpr uint64_t AL1_FULLLOAD_MIN_CORE_FOR_512 = 16UL;
+    constexpr uint64_t AL1_FULLLOAD_MIN_CORE_FOR_384 = 20UL;
+
+    if (tryBaseN == BASIC_ALIGN_512) {
+        return splitInfo.usedCoreNum >= AL1_FULLLOAD_MIN_CORE_FOR_512 &&
+            (splitInfo.tailCoreNum == 0UL || splitInfo.headCoreNum >= splitInfo.tailCoreNum);
+    }
+    if (tryBaseN == AL1_FULLLOAD_LARGE_BASE_N_384) {
+        return splitInfo.usedCoreNum >= AL1_FULLLOAD_MIN_CORE_FOR_384 && splitInfo.tailCoreNum > 0UL &&
+            splitInfo.headCoreNum > 2UL * splitInfo.tailCoreNum;
+    }
+    return false;
+}
+
+bool TryFitAL1FullLoadBaseBlock(uint64_t l0ASize, uint64_t l0BSize, uint64_t l0CSize, uint64_t baseM,
+    uint64_t tryBaseN, uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t &outBaseK)
+{
+    constexpr uint64_t TARGET_BASE_K = 64;
+    constexpr uint64_t MIN_BASE_K = BASIC_ALIGN_16;
+    const uint64_t maxBaseNByL0C = CalcMaxBaseNForL0C(l0CSize, baseM, dbL0c);
+    if (tryBaseN > maxBaseNByL0C) {
+        return false;
+    }
+    const uint64_t maxBaseK = CalcMaxBaseKForL0Db(l0ASize, l0BSize, baseM, tryBaseN, aDtypeSize, bDtypeSize);
+    if (maxBaseK < MIN_BASE_K) {
+        return false;
+    }
+    uint64_t tryBaseK = std::min(TARGET_BASE_K, maxBaseK);
+    for (; tryBaseK >= MIN_BASE_K; tryBaseK -= BASIC_ALIGN_16) {
+        if (IsAL1FullLoadL0BlockFit(baseM, tryBaseN, tryBaseK, l0ASize, l0BSize, aDtypeSize, bDtypeSize) &&
+            IsAL1FullLoadL0CFit(baseM, tryBaseN, l0CSize, dbL0c)) {
+            outBaseK = tryBaseK;
+            return true;
+        }
+        if (tryBaseK == MIN_BASE_K) {
+            break;
+        }
+    }
+    return false;
+}
+
+bool SelectAL1PromotedLargeBaseBlock(uint64_t l0ASize, uint64_t l0BSize, uint64_t l0CSize, uint64_t baseM,
+    uint64_t nValue, uint64_t aicNum, uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c,
+    uint64_t &outBaseN, uint64_t &outBaseK)
+{
+    constexpr uint64_t AL1_FULLLOAD_LARGE_BASE_N_384 = 384UL;
+    const uint64_t largeBaseNCandidates[] = {BASIC_ALIGN_512, AL1_FULLLOAD_LARGE_BASE_N_384};
+
+    for (uint64_t tryBaseN : largeBaseNCandidates) {
+        uint64_t tryBaseK = 0UL;
+        if (!TryFitAL1FullLoadBaseBlock(l0ASize, l0BSize, l0CSize, baseM, tryBaseN, aDtypeSize, bDtypeSize,
+                dbL0c, tryBaseK)) {
+            continue;
+        }
+        const AL1FullLoadNStripSplitInfo splitInfo = CalcAL1FullLoadNStripSplitInfo(nValue, tryBaseN, aicNum);
+        if (!ShouldPromoteLargeBaseN(tryBaseN, splitInfo)) {
+            continue;
+        }
+        outBaseN = tryBaseN;
+        outBaseK = tryBaseK;
+        return true;
+    }
+    return false;
+}
+
 bool SelectAL1FullLoadBaseBlock(uint64_t l0ASize, uint64_t l0BSize, uint64_t l0CSize, uint64_t baseM,
     uint64_t aDtypeSize, uint64_t bDtypeSize, ge::DataType aType, uint64_t dbL0c, uint64_t &outBaseN,
     uint64_t &outBaseK)
 {
-    constexpr uint64_t TARGET_BASE_K = 64;
-    constexpr uint64_t MIN_BASE_K = BASIC_ALIGN_16;
-
     const uint64_t fp16BaseNCandidates[] = {BASIC_BLOCK_SIZE_256, BASIC_BLOCK_SIZE_128};
     const uint64_t fp32BaseNCandidates[] = {BASIC_BLOCK_SIZE_128, BASIC_BLOCK_SIZE_64};
     const uint64_t *baseNCandidates = (aType == ge::DT_FLOAT) ? fp32BaseNCandidates : fp16BaseNCandidates;
     constexpr size_t candidateCnt = 2;
-    const uint64_t maxBaseNByL0C = CalcMaxBaseNForL0C(l0CSize, baseM, dbL0c);
 
     for (size_t i = 0; i < candidateCnt; ++i) {
-        const uint64_t tryBaseN = baseNCandidates[i];
-        if (tryBaseN > maxBaseNByL0C) {
-            continue;
-        }
-        const uint64_t maxBaseK = CalcMaxBaseKForL0Db(l0ASize, l0BSize, baseM, tryBaseN, aDtypeSize, bDtypeSize);
-        if (maxBaseK < MIN_BASE_K) {
-            continue;
-        }
-        uint64_t tryBaseK = std::min(TARGET_BASE_K, maxBaseK);
-        for (; tryBaseK >= MIN_BASE_K; tryBaseK -= BASIC_ALIGN_16) {
-            if (IsAL1FullLoadL0BlockFit(baseM, tryBaseN, tryBaseK, l0ASize, l0BSize, aDtypeSize, bDtypeSize) &&
-                IsAL1FullLoadL0CFit(baseM, tryBaseN, l0CSize, dbL0c)) {
-                outBaseN = tryBaseN;
-                outBaseK = tryBaseK;
-                return true;
-            }
-            if (tryBaseK == MIN_BASE_K) {
-                break;
-            }
+        uint64_t tryBaseK = 0UL;
+        if (TryFitAL1FullLoadBaseBlock(l0ASize, l0BSize, l0CSize, baseM, baseNCandidates[i], aDtypeSize,
+                bDtypeSize, dbL0c, tryBaseK)) {
+            outBaseN = baseNCandidates[i];
+            outBaseK = tryBaseK;
+            return true;
         }
     }
     return false;
@@ -2994,7 +3069,11 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
 
     tmpRunInfo.baseM = ops::CeilAlign(args_.mValue, BASIC_ALIGN_16);
     tmpRunInfo.dbL0c = 1;
-    if (!SelectAL1FullLoadBaseBlock(compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize,
+    bool usePromotedLargeBaseN = SelectAL1PromotedLargeBaseBlock(compileInfo_.l0ASize, compileInfo_.l0BSize,
+        compileInfo_.l0CSize, tmpRunInfo.baseM, args_.nValue, compileInfo_.aicNum, aDtypeSize_, bDtypeSize_,
+        tmpRunInfo.dbL0c, tmpRunInfo.baseN, tmpRunInfo.baseK);
+    if (!usePromotedLargeBaseN &&
+        !SelectAL1FullLoadBaseBlock(compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize,
             tmpRunInfo.baseM, aDtypeSize_, bDtypeSize_, args_.aType, tmpRunInfo.dbL0c, tmpRunInfo.baseN,
             tmpRunInfo.baseK)) {
         OP_LOGI(args_.opName,
@@ -3004,6 +3083,16 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
             CalcMaxBaseNForL0C(compileInfo_.l0CSize, tmpRunInfo.baseM, tmpRunInfo.dbL0c),
             compileInfo_.l0ASize, compileInfo_.l0BSize, compileInfo_.l0CSize, tmpRunInfo.dbL0c);
         return false;
+    }
+
+    if (usePromotedLargeBaseN) {
+        const AL1FullLoadNStripSplitInfo splitInfo =
+            CalcAL1FullLoadNStripSplitInfo(args_.nValue, tmpRunInfo.baseN, compileInfo_.aicNum);
+        OP_LOGI(args_.opName,
+            "AL1 full load split K: promote large baseN=%lu baseK=%lu, nCnt=%lu usedCoreNum=%lu "
+            "headCore=%lu tailCore=%lu bMoveWidth=%luB",
+            tmpRunInfo.baseN, tmpRunInfo.baseK, splitInfo.nCnt, splitInfo.usedCoreNum,
+            splitInfo.headCoreNum, splitInfo.tailCoreNum, tmpRunInfo.baseN * bDtypeSize_);
     }
 
     OP_LOGI(args_.opName,
