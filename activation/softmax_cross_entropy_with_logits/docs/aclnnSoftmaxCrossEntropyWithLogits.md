@@ -139,7 +139,7 @@ aclnnStatus aclnnSoftmaxCrossEntropyWithLogits(
   </tbody>
   </table>
   
-   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。  
+   - <term>Atlas 训练系列产品</term>、<term>Atlas 推理系列产品</term>：数据类型支持FLOAT、FLOAT16。
 
 - **返回值：**
   
