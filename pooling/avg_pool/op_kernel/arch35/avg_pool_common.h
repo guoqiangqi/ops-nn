@@ -174,7 +174,7 @@ __simd_callee__ inline void CustomDuplicate(__local_mem__ T* dstAddr, uint32_t c
 }
 
 template <typename T>
-__simd_callee__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopy(__local_mem__ T* dstAddr, __local_mem__ T* srcAddr,
                                   uint32_t srcBatchStride, uint32_t srcRowStride, uint32_t dstBatchStride,
                                   uint32_t dstRowStride, uint32_t dstRowOffset, uint32_t dstColOffset, uint16_t batch,
                                   uint16_t rows, uint16_t loopCols, uint16_t tailCols, uint32_t repeatElm)
@@ -199,7 +199,7 @@ __simd_callee__ inline void CustomCopy(const __local_mem__ T* dstAddr, const __l
 }
 
 template <typename T, typename U>
-__simd_callee__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopyByScatterSingleRow(__local_mem__ T* dstAddr, __local_mem__ T* srcAddr,
                                                     uint16_t srcBatchStride, uint16_t srcRowStride,
                                                     uint16_t dstBatchStride, uint16_t dstRowStride,
                                                     uint16_t dstRowOffset, uint16_t dstColOffset, uint16_t batch,
@@ -228,7 +228,7 @@ __simd_callee__ inline void CustomCopyByScatterSingleRow(const __local_mem__ T* 
 }
 
 template <typename T, typename U>
-__simd_callee__ inline void CustomCopyByScatterMultiRows(const __local_mem__ T* dstAddr, const __local_mem__ T* srcAddr,
+__simd_callee__ inline void CustomCopyByScatterMultiRows(__local_mem__ T* dstAddr, __local_mem__ T* srcAddr,
                                                     MicroAPI::RegTensor<U> index, uint32_t srcBatchStride,
                                                     uint32_t srcRowStride, uint32_t dstBatchStride,
                                                     uint32_t dstRowStride, uint32_t dstOffset, uint16_t batch,
