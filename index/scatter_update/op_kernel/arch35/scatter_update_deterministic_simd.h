@@ -37,7 +37,7 @@ public:
     __aicore__ inline void CopyOutUpdates(uint64_t varGmOffset, uint32_t updateOffset, uint32_t updatesCount);
 
 private:
-    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 1> updatesQueue_;
+    TQueBind<QuePosition::VECIN, QuePosition::VECOUT, 2> updatesQueue_;
 
     uint64_t updatesBlockLoop_{0};
     uint64_t updatesTailLoopSize_{0};
@@ -82,6 +82,7 @@ __aicore__ inline void ScatterUpdateDeterministicSimd<T, U, MASK_T, splitCol, CA
 {
     DataCopyExtParams outParams = { 1, static_cast<uint32_t>(updatesCount * sizeof(T)), 0, 0, 0 };
     LocalTensor<T> updatesLocal = updatesQueue_.DeQue<T>();
+    pipe_all<mte3>
     DataCopyPad(this->varGm_[varGmOffset], updatesLocal[updateOffset], outParams);
     updatesQueue_.FreeTensor(updatesLocal);
 }

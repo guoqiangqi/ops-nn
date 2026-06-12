@@ -556,19 +556,29 @@ void ScatterUpdateTiling::DoDeterministicTiling()
             updateColUbFactor_ = Ops::Base::FloorAlign((ubSize_ - indicesUbFactor_ * indicesDtypeSize_), UB_AGLIN_VALUE) / varTypeSize_;
             updateColUbFactor_ =
                 std::min(updateColUbFactor_, Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE) / varTypeSize_);
+            indicesLoopSize_ = Ops::Base::CeilDiv(indicesSize_, indicesUbFactor_);
+            indicesTailLoopNum_ = indicesSize_ - (indicesLoopSize_ - 1) * indicesUbFactor_;
+            updatesNormBlockLoop_ = Ops::Base::CeilDiv(normBlockColNum_, updateColUbFactor_);
+            updatesTailBlockLoop_ = Ops::Base::CeilDiv(tailBlockColNum_, updateColUbFactor_);
+            updatesNormBlockTailLoopSize_ = normBlockColNum_ - (updatesNormBlockLoop_ - 1) * updateColUbFactor_;
+            updatesTailBlockTailLoopSize_ = tailBlockColNum_ - (updatesTailBlockLoop_ - 1) * updateColUbFactor_;
         } else {
+            // todo：这里问题在于 normBlockColNum_ * varTypeSize_ <= (ubSize_ - MIN_INDICES_SIZE) 时，会存在ub放不下一个 normBlockColNum_和ub可以放下多个 normBlockColNum_的情况，导致没有拆开。
             updateColUbFactor_ = Ops::Base::CeilAlign(normBlockColNum_ * varTypeSize_, UB_AGLIN_VALUE) / varTypeSize_;
             indicesUbFactor_= Ops::Base::FloorAlign(ubSize_ - updateColUbFactor_ * varTypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_;
             indicesUbFactor_ =
                 std::min(indicesUbFactor_, Ops::Base::CeilAlign(indicesSize_ * indicesDtypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_);
+            // todo：这里判断将剩余空间用到 updateColUbFactor_ 的搬运上。
+            // todo：最小改动的话，这里按照多行搬入，要给定标志，计算一次ub搬入几行，计算一个indices和ub内的update的关系。外层循环indices，二层循环对应的update，三层单个update搬出。
+            indicesLoopSize_ = Ops::Base::CeilDiv(indicesSize_, indicesUbFactor_);
+            indicesTailLoopNum_ = indicesSize_ - (indicesLoopSize_ - 1) * indicesUbFactor_;
+            updatesNormBlockLoop_ = Ops::Base::CeilDiv(normBlockColNum_, updateColUbFactor_);
+            updatesTailBlockLoop_ = Ops::Base::CeilDiv(tailBlockColNum_, updateColUbFactor_);
+            updatesNormBlockTailLoopSize_ = normBlockColNum_ - (updatesNormBlockLoop_ - 1) * updateColUbFactor_;
+            updatesTailBlockTailLoopSize_ = tailBlockColNum_ - (updatesTailBlockLoop_ - 1) * updateColUbFactor_;
         }
 
-        indicesLoopSize_ = Ops::Base::CeilDiv(indicesSize_, indicesUbFactor_);
-        indicesTailLoopNum_ = indicesSize_ - (indicesLoopSize_ - 1) * indicesUbFactor_;
-        updatesNormBlockLoop_ = Ops::Base::CeilDiv(normBlockColNum_, updateColUbFactor_);
-        updatesTailBlockLoop_ = Ops::Base::CeilDiv(tailBlockColNum_, updateColUbFactor_);
-        updatesNormBlockTailLoopSize_ = normBlockColNum_ - (updatesNormBlockLoop_ - 1) * updateColUbFactor_;
-        updatesTailBlockTailLoopSize_ = tailBlockColNum_ - (updatesTailBlockLoop_ - 1) * updateColUbFactor_;
+        
     } else {
         // 按行分核
         deterministicMode_ = DETERMINISTIC_MODE_ROW;
