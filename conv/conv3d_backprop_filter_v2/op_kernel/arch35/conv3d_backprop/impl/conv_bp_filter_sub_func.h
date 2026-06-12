@@ -364,11 +364,10 @@ __aicore__ inline bool UpdateMNIdxOrderN(Intf *self, Out2L1ScalarParams& out2L1P
         }
         out2L1Params.isLoad2L1B = true; // OrderN, N轴循环结束，需要置换BL1
     }
-    out2L1Params.isLoad2L1A = true; // OrderN, M轴循环结束，需要置换AL1
 
-    if (unlikely(self->ctx.curMIdx_ == self->ctx.mIter_ - 1)) { // yuxin: 这里的unlikely待商榷
-        out2L1Params.isFreeAL1 = true; // OrderN, M轴最后一次循环，需要释放AL1
-    }
+    out2L1Params.isLoad2L1A = true; // OrderN, M轴循环结束，需要置换AL1
+    out2L1Params.isFreeAL1 = true; // OrderN, M轴最后一次循环，需要释放AL1
+
     if (unlikely((self->ctx.curMIdx_ == self->ctx.mIter_ - 1) && (self->ctx.curNIdx_ == self->ctx.nIter_ - 1))) {
         out2L1Params.isFreeBL1 = true; // OrderN, N轴最后一次循环，需要释放BL1
     }
@@ -386,13 +385,12 @@ __aicore__ inline bool UpdateMNIdxOrderM(Intf *self, Out2L1ScalarParams& out2L1P
         }
         out2L1Params.isLoad2L1A = true; // OrderM, M轴循环结束，需要置换AL1
     }
+
     out2L1Params.isLoad2L1B = true; // OrderM, N轴循环结束，需要置换BL1
+    out2L1Params.isFreeBL1 = true; // OrderM, N轴最后一次循环，需要释放BL1
 
     if (unlikely((self->ctx.curNIdx_ == self->ctx.nIter_ - 1) && (self->ctx.curMIdx_ == self->ctx.mIter_ - 1))) {
         out2L1Params.isFreeAL1 = true; // OrderM, M轴最后一次循环，需要释放AL1
-    }
-    if (unlikely(self->ctx.curNIdx_ == self->ctx.nIter_ - 1)) {
-        out2L1Params.isFreeBL1 = true; // OrderM, N轴最后一次循环，需要释放BL1
     }
     return true;
 }
