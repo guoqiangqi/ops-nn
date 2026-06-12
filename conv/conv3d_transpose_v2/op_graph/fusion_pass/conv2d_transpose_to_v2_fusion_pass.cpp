@@ -238,6 +238,49 @@ bool Conv2DTransposeToV2FusionPass::CreateUnsqueezeNode(
     return true;
 }
 
+bool Conv2DTransposeToV2FusionPass::ConnectOptionalInput(
+    EsGraphBuilder& builder, size_t nodeInputsSize, size_t inputIndex,
+    const TensorDesc& inputDesc, GNode& outNode)
+{
+    if (nodeInputsSize <= inputIndex) {
+        return true;
+    }
+
+    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
+    auto rInput = builder.CreateInput(static_cast<int64_t>(inputIndex));
+    auto* producer = rInput.GetProducer();
+    OP_CHECK_IF(producer == nullptr,
+        OP_LOGE(GetNodeType().GetString(), "Optional input producer is nullptr"), return false);
+    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *producer,
+        rInput.GetProducerOutIndex(), outNode,
+        static_cast<int32_t>(inputIndex)) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Add edge for optional input failed"), return false);
+    outNode.UpdateInputDesc(inputIndex, inputDesc);
+
+    return true;
+}
+
+void Conv2DTransposeToV2FusionPass::SetConv3DTransposeAttrsAndDescs(
+    GNode& outNode, const TensorDesc& unsqueezeXOutDesc,
+    const TensorDesc& unsqueezeFilterOutDesc, const TensorDesc& output3DDesc)
+{
+    outNode.SetAttr("strides", convBpAttr.strides);
+    outNode.SetAttr("pads", convBpAttr.pads);
+    outNode.SetAttr("dilations", convBpAttr.dilations);
+    outNode.SetAttr("groups", convBpAttr.groups);
+    AscendString fmt = convBpAttr.dataFormat.c_str();
+    outNode.SetAttr("data_format", fmt);
+    outNode.SetAttr("output_padding", outputPadding);
+    outNode.SetAttr("offset_x", offsetX);
+    outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
+    outNode.SetAttr("enable_hf32", convBpAttr.hf32);
+
+    outNode.UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
+    outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
+    outNode.UpdateInputDesc(FILTER_INDEX, unsqueezeFilterOutDesc);
+    outNode.UpdateOutputDesc(OUTPUT_INDEX, output3DDesc);
+}
+
 bool Conv2DTransposeToV2FusionPass::BuildConv3DTransposeNode(
     EsGraphBuilder& builder, const GNode& convTransposeNode, EsTensorHolder& rInputSize,
     GNode& unsqueezeXNode, GNode& unsqueezeFilterNode,
@@ -288,45 +331,12 @@ bool Conv2DTransposeToV2FusionPass::BuildConv3DTransposeNode(
         0, outNode, static_cast<int32_t>(FILTER_INDEX)) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze filter failed"), return false);
 
-    if (nodeInputsSize > BIAS_INDEX) {
-        auto rBias = builder.CreateInput(static_cast<int64_t>(BIAS_INDEX));
-        auto* biasProducer = rBias.GetProducer();
-        OP_CHECK_IF(biasProducer == nullptr,
-            OP_LOGE(GetNodeType().GetString(), "Bias producer is nullptr"), return false);
-        OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *biasProducer,
-            rBias.GetProducerOutIndex(), outNode,
-            static_cast<int32_t>(BIAS_INDEX)) != GRAPH_SUCCESS,
-            OP_LOGE(GetNodeType().GetString(), "Add edge for bias failed"), return false);
-        outNode.UpdateInputDesc(BIAS_INDEX, biasDesc);
-    }
+    OP_CHECK_IF(!ConnectOptionalInput(builder, nodeInputsSize, BIAS_INDEX, biasDesc, outNode),
+        OP_LOGE(GetNodeType().GetString(), "Connect bias input failed"), return false);
+    OP_CHECK_IF(!ConnectOptionalInput(builder, nodeInputsSize, OFFSET_W_INDEX, offsetWDesc, outNode),
+        OP_LOGE(GetNodeType().GetString(), "Connect offset_w input failed"), return false);
 
-    if (nodeInputsSize > OFFSET_W_INDEX) {
-        auto rOffsetW = builder.CreateInput(static_cast<int64_t>(OFFSET_W_INDEX));
-        auto* offsetWProducer = rOffsetW.GetProducer();
-        OP_CHECK_IF(offsetWProducer == nullptr,
-            OP_LOGE(GetNodeType().GetString(), "Offset_w producer is nullptr"), return false);
-        OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *offsetWProducer,
-            rOffsetW.GetProducerOutIndex(), outNode,
-            static_cast<int32_t>(OFFSET_W_INDEX)) != GRAPH_SUCCESS,
-            OP_LOGE(GetNodeType().GetString(), "Add edge for offset_w failed"), return false);
-        outNode.UpdateInputDesc(OFFSET_W_INDEX, offsetWDesc);
-    }
-
-    outNode.SetAttr("strides", convBpAttr.strides);
-    outNode.SetAttr("pads", convBpAttr.pads);
-    outNode.SetAttr("dilations", convBpAttr.dilations);
-    outNode.SetAttr("groups", convBpAttr.groups);
-    AscendString fmt = convBpAttr.dataFormat.c_str();
-    outNode.SetAttr("data_format", fmt);
-    outNode.SetAttr("output_padding", outputPadding);
-    outNode.SetAttr("offset_x", offsetX);
-    outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
-    outNode.SetAttr("enable_hf32", convBpAttr.hf32);
-
-    outNode.UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
-    outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
-    outNode.UpdateInputDesc(FILTER_INDEX, unsqueezeFilterOutDesc);
-    outNode.UpdateOutputDesc(OUTPUT_INDEX, output3DDesc);
+    SetConv3DTransposeAttrsAndDescs(outNode, unsqueezeXOutDesc, unsqueezeFilterOutDesc, output3DDesc);
 
     return true;
 }

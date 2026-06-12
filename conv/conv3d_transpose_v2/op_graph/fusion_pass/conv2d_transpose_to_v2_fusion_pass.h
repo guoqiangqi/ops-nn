@@ -40,6 +40,11 @@ private:
                                   ge::GNode& unsqueezeFilterNode, const ge::TensorDesc& unsqueezeXOutDesc,
                                   const ge::TensorDesc& unsqueezeFilterOutDesc, const std::string& nodeNamePrefix,
                                   ge::GNode& outNode, ge::TensorDesc& output3DDesc);
+    bool ConnectOptionalInput(ge::es::EsGraphBuilder& builder, size_t nodeInputsSize,
+                              size_t inputIndex, const ge::TensorDesc& inputDesc, ge::GNode& outNode);
+    void SetConv3DTransposeAttrsAndDescs(ge::GNode& outNode, const ge::TensorDesc& unsqueezeXOutDesc,
+                                          const ge::TensorDesc& unsqueezeFilterOutDesc,
+                                          const ge::TensorDesc& output3DDesc);
     bool BuildSqueezeNode(ge::es::EsGraphBuilder& builder, ge::GNode& conv3dTransposeNode,
                           const ge::TensorDesc& output3DDesc, int32_t expandOutputAxis,
                           const std::string& nodeNamePrefix, ge::GNode& outNode);
