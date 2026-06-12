@@ -13,6 +13,10 @@
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "add_layer_norm_utils.h"
+#include "version/ge-compiler_version.h"
+#if GE_COMPILER_VERSION_NUM > 90000000
+#include "ge/fusion/infer_shape_util.h"
+#endif
 
 using namespace ge;
 using namespace fe;
@@ -365,7 +369,11 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
     //infershape
+    #if GE_COMPILER_VERSION_NUM > 90000000
+    if (InferShapeUtil::InferShape(*replaceGraph, *match_result) != SUCCESS) {
+    #else
     if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
+    #endif
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
