@@ -252,7 +252,11 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcSplitMaxRows(int64_t maxInCols)
             inputData.outShape[H_DIM]);
     }
     if (outUbFactorH_ <= 0) {
-        OP_LOGE(context_, "AvgPool outUbFactorH_ is %ld.", outUbFactorH_);
+        OP_LOGE_FOR_INVALID_VALUE(context_, "AvgPool NCHW outUbFactorH_",
+            (std::to_string(outUbFactorH_) + ", outShapeH=" + std::to_string(inputData.outShape[H_DIM]) +
+             ", kernelH=" + std::to_string(inputData.kernelSize[H_DIM]) +
+             ", strideH=" + std::to_string(inputData.stride[H_DIM])).c_str(),
+            "outUbFactorH_ should be greater than 0");
         return;
     }
     ubFactorN_ = 1;
@@ -265,7 +269,10 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcSplitMaxRows(int64_t maxInCols)
 void AvgPoolCommonNCHWSmallKernelTiling::CalcSplitMaxCols(int64_t minInRows)
 {
     if (minInRows <= 0) {
-        OP_LOGE(context_, "AvgPool minInRows is 0.");
+        OP_LOGE_FOR_INVALID_VALUE(context_, "AvgPool NCHW minInRows",
+            (std::to_string(minInRows) + ", outShapeH=" + std::to_string(inputData.outShape[H_DIM]) +
+             ", outShapeW=" + std::to_string(inputData.outShape[W_DIM])).c_str(),
+            "minInRows should be greater than 0");
         return;
     }
     int64_t outColsLower = 1;
@@ -290,7 +297,11 @@ void AvgPoolCommonNCHWSmallKernelTiling::CalcSplitMaxCols(int64_t minInRows)
             inputData.outShape[W_DIM]);
     }
     if (outUbFactorW_ <= 0) {
-        OP_LOGE(context_, "AvgPool outUbFactorW_ is %ld.", outUbFactorW_);
+        OP_LOGE_FOR_INVALID_VALUE(context_, "AvgPool NCHW outUbFactorW_",
+            (std::to_string(outUbFactorW_) + ", outShapeW=" + std::to_string(inputData.outShape[W_DIM]) +
+             ", kernelW=" + std::to_string(inputData.kernelSize[W_DIM]) +
+             ", strideW=" + std::to_string(inputData.stride[W_DIM])).c_str(),
+            "outUbFactorW_ should be greater than 0");
         return;
     }
     ubFactorN_ = 1;
