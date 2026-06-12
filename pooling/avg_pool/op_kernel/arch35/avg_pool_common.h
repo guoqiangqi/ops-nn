@@ -595,7 +595,7 @@ __simd_vf__ inline void GenScatterIndexVf(__ubuf__ U* dstAddr, uint32_t wIn, uin
 template <typename U, bool SingleRow>
 __aicore__ inline void GenScatterIndex(uint32_t wIn, uint32_t wInDst, LocalTensor<U>& indexLocal)
 {
-    GenScatterIndexVf<U, SingleRow>(indexLocal.GetPhyAddr(), wIn, wInDst);
+    GenScatterIndexVf<U, SingleRow>((__ubuf__ U*)indexLocal.GetPhyAddr(), wIn, wInDst);
 }
 
 template <typename U, bool SingleRow>
@@ -648,7 +648,7 @@ __simd_vf__ inline void NHWCGenScatterIndexVf(__ubuf__ U* dstAddr, uint32_t wIn,
 template <typename U, bool SingleRow>
 __aicore__ inline void NHWCGenScatterIndex(uint32_t wIn, uint32_t wInDstElms, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    NHWCGenScatterIndexVf<U, SingleRow>(indexLocal.GetPhyAddr(), wIn, wInDstElms, channels);
+    NHWCGenScatterIndexVf<U, SingleRow>((__ubuf__ U*)indexLocal.GetPhyAddr(), wIn, wInDstElms, channels);
 }
 
 template <typename U>
@@ -683,7 +683,7 @@ __simd_vf__ inline void NHWCGenGatherIndexSingleRowVf(__ubuf__ U* dstAddr, uint3
 template <typename U>
 __aicore__ inline void NHWCGenGatherIndexSingleRow(uint32_t wStride, uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    NHWCGenGatherIndexSingleRowVf<U>(indexLocal.GetPhyAddr(), wStride, channels);
+    NHWCGenGatherIndexSingleRowVf<U>((__ubuf__ U*)indexLocal.GetPhyAddr(), wStride, channels);
 }
 
 template <typename U>
@@ -742,7 +742,7 @@ template <typename U>
 __aicore__ inline void NHWCGenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wInElms, uint32_t hStride, uint32_t wStride,
                                               uint32_t channels, LocalTensor<U>& indexLocal)
 {
-    NHWCGenGatherIndexMultiRowVf<U>(indexLocal.GetPhyAddr(), wFactorOut, wInElms, hStride, wStride, channels);
+    NHWCGenGatherIndexMultiRowVf<U>((__ubuf__ U*)indexLocal.GetPhyAddr(), wFactorOut, wInElms, hStride, wStride, channels);
 }
 
 template <typename U>
@@ -815,7 +815,7 @@ __aicore__ inline void NHWCGenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_
 {
     U batchElemtsIn = hIn * wInElms;
     U batchElemtsOut = hFactorOut * wFactorOut * channels;
-    NHWCGenGatherIndexMultiBatchVf<U>(indexLocal.GetPhyAddr(), hFactorOut, wFactorOut, hIn, wInElms,
+    NHWCGenGatherIndexMultiBatchVf<U>((__ubuf__ U*)indexLocal.GetPhyAddr(), hFactorOut, wFactorOut, hIn, wInElms,
         hStride, wStride, channels, batchElemtsIn, batchElemtsOut);
 }
 
@@ -1374,7 +1374,7 @@ __simd_callee__ inline void DuplicateValue(const __local_mem__ void* dstAddr, ui
     MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<T>(num);
     MicroAPI::UnalignReg u0;
     DuplicateReg<T>(v0, p0);
-    __local_mem__ T* addr = dstAddr + offset;
+    __local_mem__ T* addr = (__local_mem__ T*)dstAddr + offset;
     MicroAPI::DataCopyUnAlign(addr, v0, u0, calNum);
     MicroAPI::DataCopyUnAlignPost(addr, u0, 0);
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
@@ -1399,7 +1399,7 @@ template <typename T, typename RegDstT>
 __simd_callee__ inline void LoadOneElement(const __local_mem__ void* input, RegDstT& dst, uint32_t offset)
 {
     MicroAPI::UnalignReg u0;
-    auto srcAddr = T) + offset;
+    auto srcAddr = (__local_mem__ T*)input + offset;
     MicroAPI::DataCopyUnAlignPre(u0, srcAddr);
     MicroAPI::DataCopyUnAlign(dst, u0, srcAddr, 1);
 }
@@ -1489,7 +1489,7 @@ __aicore__ inline void GenGatherIndexMultiBatch(uint32_t hFactorOut, uint32_t wF
                                                 uint32_t hStride, uint32_t wStride, LocalTensor<U>& indexLocal)
 {
     U batchElemtsOut = hFactorOut * wFactorOut;
-    GenGatherIndexMultiBatchVf<U>(indexLocal.GetPhyAddr(), hFactorOut, wFactorOut, batchElemtsIn, wIn, hStride,
+    GenGatherIndexMultiBatchVf<U>((__ubuf__ U*)indexLocal.GetPhyAddr(), hFactorOut, wFactorOut, batchElemtsIn, wIn, hStride,
         wStride, batchElemtsOut);
 }
 
@@ -1534,7 +1534,7 @@ template <typename U>
 __aicore__ inline void GenGatherIndexMultiRow(uint32_t wFactorOut, uint32_t wIn, uint32_t hStride, uint32_t wStride,
                                               LocalTensor<U>& indexLocal)
 {
-    GenGatherIndexMultiRowVf<U>(indexLocal.GetPhyAddr(), wFactorOut, wIn, hStride, wStride);
+    GenGatherIndexMultiRowVf<U>((__ubuf__ U*)indexLocal.GetPhyAddr(), wFactorOut, wIn, hStride, wStride);
 }
 
 template <typename U>
@@ -1555,7 +1555,7 @@ __simd_vf__ inline void GenGatherIndexSingleRowVf(__ubuf__ U* dstAddr, uint32_t 
 template <typename U>
 __aicore__ inline void GenGatherIndexSingleRow(uint32_t wStride, LocalTensor<U>& indexLocal)
 {
-    GenGatherIndexSingleRowVf<U>(indexLocal.GetPhyAddr(), wStride);
+    GenGatherIndexSingleRowVf<U>((__ubuf__ U*)indexLocal.GetPhyAddr(), wStride);
 }
 
 template <typename U>
@@ -1592,7 +1592,7 @@ template <typename U>
 __aicore__ inline void GenGatherIndexSingleKernel(uint32_t wIn, uint32_t kW, uint32_t kH,
                                               LocalTensor<U>& indexLocal)
 {
-    GenGatherIndexSingleKernelVf<U>(indexLocal.GetPhyAddr(), wIn, kW, kH);
+    GenGatherIndexSingleKernelVf<U>((__ubuf__ U*)indexLocal.GetPhyAddr(), wIn, kW, kH);
 }
 
 template <uint16_t REG_NUM, uint16_t IDX, typename U>
