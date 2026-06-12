@@ -89,8 +89,8 @@ static __aicore__ inline void UpdateLoadToA2ParamsM(Intf* self)
 template <class Intf>
 static __aicore__ inline void UpdateLoadToA2ParamsK(Intf* self, uint32_t kPos)
 {
-    // posK
-    self->ctx.load3d_.kStartPt = kPos * self->ctx.tiling_->baseK;
+    const uint32_t baseK = self->ctx.tiling_->baseK;
+    self->ctx.load3d_.kStartPt = kPos * baseK;
 }
 
 // 计算B2参数
@@ -113,31 +113,32 @@ template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsN(Intf* self)
 {
     self->ctx.blockBaseN_ = DivCeil16(self->ctx.baseUseN_);
-    uint32_t blockSize = self->ctx.tiling_->c0 << 4;
+    const uint32_t blockSize = self->ctx.tiling_->c0 << 4;
+    const uint32_t blockBaseN = self->ctx.blockBaseN_;
     if constexpr (Intf::conv3dConfig.loadB2Condition != TPL_REVERSE_ONLY) {
-        self->ctx.load2dv2_.kStep = self->ctx.blockBaseN_;
+        self->ctx.load2dv2_.kStep = blockBaseN;
         self->ctx.baseB1Offset_ = 0;
-        self->ctx.dstB2Stride_ = self->ctx.blockBaseN_ * blockSize;
+        self->ctx.dstB2Stride_ = blockBaseN * blockSize;
     } else {
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             if (self->ctx.kSCoutFullLoad_) {
                 if (self->ctx.tiling_->strideH == self->ctx.tiling_->hk) {
-                    self->ctx.load2dv2_.srcStride = self->ctx.blockBaseN_;
+                    self->ctx.load2dv2_.srcStride = blockBaseN;
                 } else {
-                    self->ctx.load2dv2_.srcStride = -self->ctx.blockBaseN_ * self->ctx.tiling_->strideW; // 逆序
+                    self->ctx.load2dv2_.srcStride = -blockBaseN * self->ctx.tiling_->strideW;
                 }
                 self->ctx.dstB2Stride_ =
-                    self->ctx.blockBaseN_ * self->ctx.splitHkWkList_[self->ctx.splitIndex_] * blockSize;
+                    blockBaseN * self->ctx.splitHkWkList_[self->ctx.splitIndex_] * blockSize;
             } else {
-                self->ctx.load2dv2_.srcStride = -self->ctx.blockBaseN_; // 逆序
+                self->ctx.load2dv2_.srcStride = -blockBaseN; // 逆序
                 self->ctx.dstB2Stride_ = 0;
             }
         } else {
-            self->ctx.load2dv2_.srcStride = -self->ctx.blockBaseN_; // 逆序
+            self->ctx.load2dv2_.srcStride = -blockBaseN;
             self->ctx.dstB2Stride_ = 0;
         }
-        self->ctx.load2dv2_.mStep = self->ctx.blockBaseN_;
-        self->ctx.load2dv2_.dstStride = self->ctx.blockBaseN_;
+        self->ctx.load2dv2_.mStep = blockBaseN;
+        self->ctx.load2dv2_.dstStride = blockBaseN;
     }
 }
 
@@ -152,14 +153,21 @@ static __aicore__ inline void UpdateLoadToB2ParamsK(Intf* self, uint32_t kPos)
 template <class Intf>
 static __aicore__ inline void UpdateLoadToB2ParamsKForKernelSplit(Intf* self, uint32_t kPos)
 {
-    uint32_t kRepeat = self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[self->ctx.splitIndex_]; // cout1
-    self->ctx.startAddrOffset_ = self->ctx.hkWk_ * kPos * kRepeat;                                   // 跳过多少个cout
-    self->ctx.load2dv2_.kStep = self->ctx.splitWkList_[self->ctx.splitIndex_]; // 当前kernel拆分场景只可以为1或者2
+    // P2优化：缓存tiling和ctx成员，消除重复accessor调用和双指针解引用
+    const auto *tiling = self->ctx.tiling_;
+    const uint32_t splitIndex = self->ctx.splitIndex_;
+    const uint32_t splitHk = self->ctx.splitHkList_[splitIndex];
+    const uint32_t splitWk = self->ctx.splitWkList_[splitIndex];
+    const uint32_t splitHkWkC0 = self->ctx.splitHkWkC0List_[splitIndex];
+    const uint32_t blockBaseN = self->ctx.blockBaseN_;
+    uint32_t kRepeat = tiling->baseK / splitHkWkC0;
+    self->ctx.startAddrOffset_ = self->ctx.hkWk_ * kPos * kRepeat;
+    self->ctx.load2dv2_.kStep = splitWk;
     self->ctx.load2dv2_.mStartPosition =
-        ((self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->strideH * self->ctx.tiling_->wk +
-         (self->ctx.splitWkList_[self->ctx.splitIndex_] - 1) * self->ctx.tiling_->strideW +
-         (self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_)) *
-        self->ctx.blockBaseN_;
+        ((splitHk - 1) * tiling->strideH * tiling->wk +
+         (splitWk - 1) * tiling->strideW +
+         (self->ctx.splitHIndex_ * tiling->wk + self->ctx.splitWIndex_)) *
+        blockBaseN;
 }
 
 template <class Intf>

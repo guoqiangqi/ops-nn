@@ -30,37 +30,40 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, uint32_t fmapW)
 {
-    // W
     self->ctx.load3d_.l1W = fmapW;
-    // H
     self->ctx.load3d_.l1H = fmapH;
-    // 设置pad, pad列表[left, right, top, down], 默认是0, 范围[0, 255]
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
-        self->ctx.load3d_.padList[0] =
-            self->ctx.subPadLeftList_[splitIndex] < 0 ? 0 : self->ctx.subPadLeftList_[splitIndex];
-        self->ctx.load3d_.padList[1] =
-            self->ctx.subPadRightList_[splitIndex] < 0 ? 0 : self->ctx.subPadRightList_[splitIndex];
+        // P2优化：缓存splitIndex避免重复计算
+        const uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
+        const int32_t padLeft = self->ctx.subPadLeftList_[splitIndex];
+        const int32_t padRight = self->ctx.subPadRightList_[splitIndex];
+        const int32_t padUp = self->ctx.subPadUpList_[splitIndex];
+        self->ctx.load3d_.padList[0] = padLeft < 0 ? 0 : padLeft;
+        self->ctx.load3d_.padList[1] = padRight < 0 ? 0 : padRight;
         if (self->ctx.curHoIdx_ < 0) {
-            self->ctx.load3d_.padList[2] =
-                self->ctx.subPadUpList_[splitIndex] < 0 ? 0 : self->ctx.subPadUpList_[splitIndex];
+            self->ctx.load3d_.padList[2] = padUp < 0 ? 0 : padUp;
         } else {
             self->ctx.load3d_.padList[2] = 0;
         }
     } else {
-        if (self->ctx.tiling_->backpropPadLeft < 0) {
-            self->ctx.load3d_.padList[0] = DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) * 
-                                           self->ctx.tiling_->strideW + self->ctx.tiling_->backpropPadLeft;
+        // P2优化：缓存tiling成员避免多级指针解引用
+        const auto *tiling = self->ctx.tiling_;
+        const int32_t bpPadLeft = tiling->backpropPadLeft;
+        const int32_t bpPadRight = tiling->backpropPadRight;
+        const uint32_t strideW = tiling->strideW;
+        const uint32_t wo = tiling->wo;
+        if (bpPadLeft < 0) {
+            self->ctx.load3d_.padList[0] = DivCeil(abs(bpPadLeft), strideW) * strideW + bpPadLeft;
         } else {
-            self->ctx.load3d_.padList[0] = self->ctx.tiling_->backpropPadLeft;
+            self->ctx.load3d_.padList[0] = bpPadLeft;
         }
 
-        if (self->ctx.tiling_->backpropPadRight < 0) {
-            uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
-            uint32_t woEnd = DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW);
-            self->ctx.load3d_.padList[1] = woExpand + self->ctx.tiling_->backpropPadRight - ((woEnd - 1) * self->ctx.tiling_->strideW + 1);
+        if (bpPadRight < 0) {
+            uint32_t woExpand = ((wo - 1) * strideW) + 1;
+            uint32_t woEnd = DivCeil((woExpand + bpPadRight), strideW);
+            self->ctx.load3d_.padList[1] = woExpand + bpPadRight - ((woEnd - 1) * strideW + 1);
         } else {
-            self->ctx.load3d_.padList[1] = self->ctx.tiling_->backpropPadRight;
+            self->ctx.load3d_.padList[1] = bpPadRight;
         }
 
         if (self->ctx.curHoIdx_ < 0) {
@@ -152,18 +155,21 @@ template <class Intf, bool ksCoutFullLoad>
 static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf *self, uint32_t kIdx, Dn2NzParams &dn2NzParams,
     uint32_t curDoutIdx, int64_t &curOriHoIdx, uint64_t &woOffset)
 {
+    const auto *tiling = self->ctx.tiling_;
     uint32_t curHoSize = self->ctx.curHoSize_;
-    uint32_t realWo = self->ctx.tiling_->wo;
-    // 反向pad为0时，子kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
-    uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
-    if (self->ctx.tiling_->backpropPadUp == 0) {
-        if (self->ctx.subPadUpList_[splitIndex] < 0) {
-            curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
+    uint32_t realWo = tiling->wo;
+    uint32_t splitIndex = self->ctx.splitHIndex_ * tiling->strideW + self->ctx.splitWIndex_;
+    // P2优化：缓存accessor调用结果避免同一if内重复调用
+    const int32_t padUp = self->ctx.subPadUpList_[splitIndex];
+    const int32_t padLeft = self->ctx.subPadLeftList_[splitIndex];
+    if (tiling->backpropPadUp == 0) {
+        if (padUp < 0) {
+            curOriHoIdx -= padUp;
         }
     }
-    if (self->ctx.tiling_->backpropPadLeft == 0) {
-        if (self->ctx.subPadLeftList_[splitIndex] < 0) {
-            woOffset -= self->ctx.subPadLeftList_[splitIndex];
+    if (tiling->backpropPadLeft == 0) {
+        if (padLeft < 0) {
+            woOffset -= padLeft;
         }
         CalcRealWo4KernelSplit(self, realWo);
     }

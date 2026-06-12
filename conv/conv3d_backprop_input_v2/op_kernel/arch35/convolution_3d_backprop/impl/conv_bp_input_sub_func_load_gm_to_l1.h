@@ -167,29 +167,30 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitH(Intf *self, uint32_
         InitZeroValue(self, useB1Buf);
     }
 
-    // DN (cout, cin, dk, hk, wk) -> NZ (cout1, splitHk, splitwk, cin1, cin0, cout0) = (cout1, splithkwk, cin_align, cout0)
-    // B: cin, D: cout, N: hkwk
-    // DN (B, D, N) -> (D1, N, B, D0)
-    uint32_t cinOffset = self->ctx.tiling_->cinG;
+    const auto *tiling = self->ctx.tiling_;
+    const uint32_t splitIndex = self->ctx.splitIndex_;
+    const uint32_t splitHkWk = self->ctx.splitHkWkList_[splitIndex];
+    const uint32_t splitWk = self->ctx.splitWkList_[splitIndex];
+    const uint32_t splitHk = self->ctx.splitHkList_[splitIndex];
+    uint32_t cinOffset = tiling->cinG;
     Dn2NzParams dn2NzParams;
-    dn2NzParams.dnNum = curCinSize; // B: cin
-    dn2NzParams.srcDnMatrixStride = self->ctx.dkHkWk_; // src B stride (unit: element)
-    dn2NzParams.dstNzMatrixStride = 1 << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
+    dn2NzParams.dnNum = curCinSize;
+    dn2NzParams.srcDnMatrixStride = self->ctx.dkHkWk_;
+    dn2NzParams.dstNzMatrixStride = 1 << tiling->c0BitsB;
 
-    dn2NzParams.dValue = curCoutSize; // D: cout
-    dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_; // src D stride (unit: element)
-    dn2NzParams.dstNzC0Stride = self->ctx.splitHkWkList_[self->ctx.splitIndex_] * curCin1Cin0Size; // dst D stride (unit: 32B)
+    dn2NzParams.dValue = curCoutSize;
+    dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_;
+    dn2NzParams.dstNzC0Stride = splitHkWk * curCin1Cin0Size;
 
-    dn2NzParams.nValue = self->ctx.splitWkList_[self->ctx.splitIndex_]; // N: splitWk
-    dn2NzParams.dstNzNStride = curCin1Cin0Size; // dst N stride (unit: 32B)
+    dn2NzParams.nValue = splitWk;
+    dn2NzParams.dstNzNStride = curCin1Cin0Size;
 
     uint64_t srcGmOffset = 0;
     uint32_t dstB1Offset = 0;
-    // 当cout不全载时，在load2B1阶段完成子kernel重排，splitHk在外部循环
-    for (uint32_t i = 0; i < self->ctx.splitHkList_[self->ctx.splitIndex_]; i++) {
+    for (uint32_t i = 0; i < splitHk; i++) {
         DataCopy(useB1Buf[dstB1Offset], self->ctx.weightGlobal_[out2B1SrcAddrOffset + srcGmOffset], dn2NzParams);
-        srcGmOffset += static_cast<uint64_t>(self->ctx.tiling_->wk) * self->ctx.tiling_->strideH;
-        dstB1Offset += self->ctx.splitWkList_[self->ctx.splitIndex_] * (dn2NzParams.dstNzNStride << self->ctx.tiling_->c0BitsB);
+        srcGmOffset += static_cast<uint64_t>(tiling->wk) * tiling->strideH;
+        dstB1Offset += splitWk * (dn2NzParams.dstNzNStride << tiling->c0BitsB);
     }
 }
 
@@ -267,6 +268,12 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf *self, uint32_t curCinSi
     if (self->ctx.tiling_->enableVecTrans) {
         cinOffset = AlignUp16(self->ctx.tiling_->cinG);
     }
+    // P2优化：缓存split accessor调用结果
+    const uint32_t splitIndex = self->ctx.splitIndex_;
+    const uint32_t splitWk = self->ctx.splitWkList_[splitIndex];
+    const uint32_t splitHkWk = self->ctx.splitHkWkList_[splitIndex];
+    const uint32_t splitHk = self->ctx.splitHkList_[splitIndex];
+    const uint32_t c0BitsB = self->ctx.tiling_->c0BitsB;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         out2B1SrcAddrOffset += (self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_) * cinOffset;
     } else {
@@ -274,13 +281,13 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf *self, uint32_t curCinSi
     }
 
     Dn2NzParams dn2NzParams;
-    dn2NzParams.dnNum = self->ctx.splitWkList_[self->ctx.splitIndex_]; // B: hkwk
-    dn2NzParams.srcDnMatrixStride = cinOffset * strideW; // src B stride (unit: element)
-    dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << self->ctx.tiling_->c0BitsB; // dst B stride (unit: element)
+    dn2NzParams.dnNum = splitWk;
+    dn2NzParams.srcDnMatrixStride = cinOffset * strideW;
+    dn2NzParams.dstNzMatrixStride = curCin1Cin0Size << c0BitsB;
 
-    dn2NzParams.dValue = curCoutSize; // D: cout
-    dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_; // src D stride (unit: element)
-    dn2NzParams.dstNzC0Stride = self->ctx.splitHkWkList_[self->ctx.splitIndex_] * curCin1Cin0Size; // dst D stride (unit: 32B)
+    dn2NzParams.dValue = curCoutSize;
+    dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_;
+    dn2NzParams.dstNzC0Stride = splitHkWk * curCin1Cin0Size;
 
     dn2NzParams.nValue = curCinSize; // N: cin
     dn2NzParams.dstNzNStride = 1; // dst N stride (unit: 32B)
@@ -288,10 +295,10 @@ __aicore__ inline void LoadToB1Nd2NzForKernelSplit(Intf *self, uint32_t curCinSi
     uint64_t srcGmOffset = 0;
     uint32_t dstB1Offset = 0;
     // 当cout不全载时，在load2B1阶段完成子kernel重排，splitHk在外部循环
-    for (uint32_t i = 0; i < self->ctx.splitHkList_[self->ctx.splitIndex_]; i++) {
+    for (uint32_t i = 0; i < splitHk; i++) {
         DataCopy(useB1Buf[dstB1Offset], self->ctx.weightGlobal_[out2B1SrcAddrOffset + srcGmOffset], dn2NzParams);
         srcGmOffset += static_cast<uint64_t>(self->ctx.tiling_->wk) * cinOffset * self->ctx.tiling_->strideH;
-        dstB1Offset += self->ctx.splitWkList_[self->ctx.splitIndex_] * dn2NzParams.dstNzMatrixStride;
+        dstB1Offset += splitWk * dn2NzParams.dstNzMatrixStride;
     }
 }
 

@@ -163,25 +163,32 @@ __aicore__ inline void InitFullLoadFlag(Intf *self)
     bool baseB1Cond = self->ctx.tiling_->baseN >= self->ctx.tiling_->singleCoreCin &&
         self->ctx.tiling_->enlarge == 1;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        bool needReloadA1 = self->ctx.tiling_->wk == 3 ||
-            ((self->ctx.tiling_->backpropPadLeft == 0 || self->ctx.tiling_->backpropPadLeft == 2) &&
-             (self->ctx.tiling_->wk == 4 || self->ctx.tiling_->wk == 2));
-        self->ctx.isA1FullLoadFlag_ = self->ctx.kSCoutFullLoad_ &&
-            self->ctx.tiling_->al1Pbuffer == 1 && isDoutDkFullLoad && !needReloadA1;
-        self->ctx.isB1FullLoadFlag_ = self->ctx.kSCoutFullLoad_ && baseB1Cond &&
-            self->ctx.tiling_->bl1Pbuffer == 1 && isDoutDkFullLoad;
-    } else if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-        self->ctx.isA1FullLoadFlag_ = false;
-        self->ctx.isB1FullLoadFlag_ = baseB1Cond && isDoutDkFullLoad &&
-            self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
-            self->ctx.tiling_->singleCoreCout * self->ctx.splitHkWkList_[0];
+        if (!self->ctx.kSCoutFullLoad_) {
+            self->ctx.isA1FullLoadFlag_ = false;
+            self->ctx.isB1FullLoadFlag_ = false;
+        } else {
+            bool isDoutDkFullLoad = (self->ctx.tiling_->dk == 1 || self->ctx.tiling_->dout == 1);
+            self->ctx.isA1FullLoadFlag_ = self->ctx.tiling_->al1Pbuffer == 1 && isDoutDkFullLoad;
+            // pad为奇数(反向pad为偶数)的场景，每个sub kernel需要重载L1A
+            // 当前仅支持各方向pad一致且kernel为4或2，简化条件
+            if (self->ctx.tiling_->wk == 3 || ((self->ctx.tiling_->backpropPadLeft == 0 ||
+                self->ctx.tiling_->backpropPadLeft == 2) && (self->ctx.tiling_->wk == 4 || self->ctx.tiling_->wk == 2))) {
+                self->ctx.isA1FullLoadFlag_ = false;
+            }
+            self->ctx.isB1FullLoadFlag_ = self->ctx.isB1FullLoadFlag_ &&
+                self->ctx.tiling_->bl1Pbuffer == 1 && isDoutDkFullLoad;
+        }
     } else {
         self->ctx.isA1FullLoadFlag_ = false;
-        self->ctx.isB1FullLoadFlag_ = baseB1Cond &&
-            self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
-            self->ctx.tiling_->singleCoreCout * self->ctx.singleShapeHWk_ &&
-            self->ctx.tiling_->bl1Pbuffer == 1 &&
-            self->ctx.tiling_->singleIterateDk == 1;
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
+            self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
+                self->ctx.tiling_->singleCoreCout * self->ctx.splitHkWkList_[0]) && self->ctx.isB1FullLoadFlag_ &&
+                (self->ctx.tiling_->dk == 1 || self->ctx.tiling_->dout == 1);
+        } else {
+            self->ctx.isB1FullLoadFlag_ = (self->ctx.tiling_->baseK * self->ctx.curStepKb_ >=
+                self->ctx.tiling_->singleCoreCout * self->ctx.singleShapeHWk_) && self->ctx.isB1FullLoadFlag_ &&
+                self->ctx.tiling_->bl1Pbuffer == 1 && self->ctx.tiling_->singleIterateDk == 1;
+        }
     }
 }
 
@@ -1055,10 +1062,68 @@ struct IterateAll {
             if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
-                while (self->template Iterate<sync>(false, hasBias)) {
+                // P1优化：将while(Iterate())状态机改为显式嵌套for循环
+                // 原AdvanceIterIndices为M→N→Din三级进位链，现拆为三层for
+                // for回跳走专用循环硬件，不进分支预测器；状态机每次Tile切换触发3-5次连续mispredict
+                InitFirstIterState<Intf>(self);
+                for (uint32_t dinIdx = 0; dinIdx < self->ctx.singleShapeDin_; dinIdx++) {
+                    self->ctx.curDinIdx_ = self->ctx.curDinStartIdx_ + dinIdx;
+                    self->ctx.curDkIdx_ = 0;
+                    if (dinIdx > 0) {
+                        self->ctx.curMIdx_ = 0;
+                        self->ctx.curNIdx_ = 0;
+                        self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+                    }
+                    UpdateL1ComputeInfo<Intf>(self);
+                    if (unlikely(hasBias)) {
+                        Compute<Intf, true>(self);
+                    } else {
+                        Compute<Intf, false>(self);
+                    }
                     self->template VecPreProcess<sync>(output, enAtomic);
                     self->template GetTensorC<sync>(output, enAtomic);
                     self->template VecPostProcess<sync>(output, enAtomic);
+
+                    for (uint64_t mIdx = 1; mIdx < self->ctx.mIter_; mIdx++) {
+                        self->ctx.curMIdx_ = mIdx;
+                        UpdateL1ComputeInfo<Intf>(self);
+                        if (unlikely(hasBias)) {
+                            Compute<Intf, true>(self);
+                        } else {
+                            Compute<Intf, false>(self);
+                        }
+                        self->template VecPreProcess<sync>(output, enAtomic);
+                        self->template GetTensorC<sync>(output, enAtomic);
+                        self->template VecPostProcess<sync>(output, enAtomic);
+                    }
+
+                    for (uint64_t nIdx = 1; nIdx < self->ctx.nIter_; nIdx++) {
+                        self->ctx.curNIdx_ = nIdx;
+                        self->ctx.curMIdx_ = 0;
+                        self->ctx.curHoIdx_ = self->ctx.curHoStartIdx_;
+                        UpdateL1ComputeInfo<Intf>(self);
+                        if (unlikely(hasBias)) {
+                            Compute<Intf, true>(self);
+                        } else {
+                            Compute<Intf, false>(self);
+                        }
+                        self->template VecPreProcess<sync>(output, enAtomic);
+                        self->template GetTensorC<sync>(output, enAtomic);
+                        self->template VecPostProcess<sync>(output, enAtomic);
+
+                        for (uint64_t mIdx = 1; mIdx < self->ctx.mIter_; mIdx++) {
+                            self->ctx.curMIdx_ = mIdx;
+                            UpdateL1ComputeInfo<Intf>(self);
+                            if (unlikely(hasBias)) {
+                                Compute<Intf, true>(self);
+                            } else {
+                                Compute<Intf, false>(self);
+                            }
+                            self->template VecPreProcess<sync>(output, enAtomic);
+                            self->template GetTensorC<sync>(output, enAtomic);
+                            self->template VecPostProcess<sync>(output, enAtomic);
+                        }
+                    }
                 }
             }
         } else {

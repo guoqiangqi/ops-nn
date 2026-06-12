@@ -238,46 +238,190 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c,
     uint64_t curInnerKdIdx, int64_t curDoutIdx, bool isFirstDk, uint8_t &l0PingPongFlag)
 {
-    uint32_t curStepKa = self->ctx.curStepKa_;
-    uint32_t curStepKb = self->ctx.curStepKb_;
+    // P4优化：K-Reduce循环三段式分离(Prologue/HotLoop/Epilogue)
+    // 消除热路径每轮4次分支判断(k==0, k==kIter-1, k==stepKaTail, k==stepKbTail)
+    const auto *tiling = self->ctx.tiling_;
+    const uint32_t baseK = tiling->baseK;
+    const uint8_t enableL0PingPong = self->ctx.enableL0PingPong_;
+    const uint64_t kIter = self->ctx.kIter_;
+    const uint64_t kIterStepKaTail = self->ctx.kIterStepKaTail;
+    const uint64_t kIterStepKbTail = self->ctx.kIterStepKbTail;
+    const uint32_t stepKaTail = self->ctx.stepKaTail;
+    const uint32_t stepKbTail = self->ctx.stepKbTail;
+    const uint32_t tailK = self->ctx.tailK_;
+    const uint32_t curStepKaInit = self->ctx.curStepKa_;
+    const uint32_t curStepKbInit = self->ctx.curStepKb_;
+    const uint32_t l0aPingPongAddr = self->ctx.l0aPingPongAddr_;
+    const uint32_t l0bPingPongAddr = self->ctx.l0bPingPongAddr_;
+
+    uint32_t curStepKa = curStepKaInit;
+    uint32_t curStepKb = curStepKbInit;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
-        UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
-        ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
-        ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
-        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
-        if (hasBias) {
-            ComputeBTBias<Intf>(self);
+
+    // ========== Prologue (kIdx=0): 初始化参数 ==========
+    // kIter==1时首迭代也是尾迭代，需使用tailK而非baseK；
+    // 同时需处理kIterStepKaTail==0 / kIterStepKbTail==0的边界切换
+    if (kIter == 1) {
+        if (unlikely(0 == kIterStepKaTail)) {
+            curStepKa = stepKaTail;
+        }
+        if (unlikely(0 == kIterStepKbTail)) {
+            curStepKb = stepKbTail;
+            self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+        } else {
+            self->ctx.curLoadKbl1_ = curStepKb * baseK;
+        }
+        self->ctx.baseUseK_ = tailK;
+        self->ctx.load3d_.kExtension = tailK;
+        if constexpr (Intf::conv3dConfig.enableC04Flag) {
+            self->ctx.mmad_.k = AlignUp(tailK, tiling->c0);
+        } else {
+            self->ctx.mmad_.k = tailK;
+        }
+    } else {
+        // kIter>1时，kIdx=0也可能命中kIterStepKaTail==0或kIterStepKbTail==0的边界
+        // 原始逻辑先设curLoadKbl1_=curStepKb*baseK，再在边界处覆写
+        self->ctx.curLoadKbl1_ = curStepKb * baseK;
+        self->ctx.baseUseK_ = baseK;
+        self->ctx.load3d_.kExtension = baseK;
+        self->ctx.mmad_.k = baseK;
+        if (unlikely(0 == kIterStepKaTail)) {
+            curStepKa = stepKaTail;
+        }
+        if (unlikely(0 == kIterStepKbTail)) {
+            curStepKb = stepKbTail;
+            self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+        }
+    }
+
+    ComputeL1A<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx);
+    ComputeL1B<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx);
+    ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, 0, curDoutIdx, l0aKIdx);
+    ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, 0, curInnerKdIdx, l0bKIdx);
+    if (hasBias) { ComputeBTBias<Intf>(self); }
+    if ASCEND_IS_AIC_SCALAR {
+        WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+        l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+        l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+        if (l0PingPongFlag) {
+            l0a = l0a[l0aPingPongAddr];
+            l0b = l0b[l0bPingPongAddr];
+        }
+        UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+        if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+            ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
+        } else {
+            ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+        }
+    }
+    ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, 0);
+    if ASCEND_IS_AIC_SCALAR {
+        SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+        WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+        CalcParamsMmad<Intf>(self, 0, isFirstDk);
+        MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+        SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+        l0PingPongFlag ^= enableL0PingPong;
+    }
+    CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+
+    // ========== HotLoop (kIdx=1..kIter-2): 零分支，仅处理stepKa/stepKb尾部切换 ==========
+    if (kIter > 2) {
+        uint64_t kIdx = 1;
+        // 下一个需要切换stepKa的边界
+        uint64_t nextStepKaBoundary = kIterStepKaTail;
+        uint64_t nextStepKbBoundary = kIterStepKbTail;
+        for (; kIdx < kIter - 1; kIdx++) {
+            // 仅在边界点切换stepKa/stepKb，绝大多数迭代无分支
+            if (unlikely(kIdx == nextStepKaBoundary)) {
+                curStepKa = stepKaTail;
+            }
+            if (unlikely(kIdx == nextStepKbBoundary)) {
+                curStepKb = stepKbTail;
+                self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
+            }
+
+            ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
+            ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
+            ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
+            ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
+            if (hasBias) { ComputeBTBias<Intf>(self); }
+            if ASCEND_IS_AIC_SCALAR {
+                WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
+                l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+                l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+                if (l0PingPongFlag) {
+                    l0a = l0a[l0aPingPongAddr];
+                    l0b = l0b[l0bPingPongAddr];
+                }
+                UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
+                if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+                    ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
+                } else {
+                    ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
+                }
+            }
+            ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+            if ASCEND_IS_AIC_SCALAR {
+                SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+                WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
+                CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
+                MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
+                SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
+                l0PingPongFlag ^= enableL0PingPong;
+            }
+            CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
+        }
+    }
+
+    // ========== Epilogue (kIdx=kIter-1): 尾块参数 + stepKa/stepKb边界切换 ==========
+    if (kIter > 1) {
+        // 尾迭代可能同时命中stepKa/stepKb边界，与原始UpdateL1KParams行为一致
+        if (unlikely((kIter - 1) == kIterStepKaTail)) {
+            curStepKa = stepKaTail;
+        }
+        if (unlikely((kIter - 1) == kIterStepKbTail)) {
+            curStepKb = stepKbTail;
+            self->ctx.curLoadKbl1_ = (curStepKb - 1) * baseK + tailK;
         }
 
+        self->ctx.baseUseK_ = tailK;
+        self->ctx.load3d_.kExtension = tailK;
+        if constexpr (Intf::conv3dConfig.enableC04Flag) {
+            self->ctx.mmad_.k = AlignUp(tailK, tiling->c0);
+        } else {
+            self->ctx.mmad_.k = tailK;
+        }
+
+        ComputeL1A<Intf, ksCoutFullLoad>(self, kIter - 1, curDoutIdx, l0aKIdx);
+        ComputeL1B<Intf, ksCoutFullLoad>(self, kIter - 1, curInnerKdIdx, l0bKIdx);
+        ComputeL1APreLoad<Intf, ksCoutFullLoad>(self, kIter - 1, curDoutIdx, l0aKIdx);
+        ComputeL1BPreLoad<Intf, ksCoutFullLoad>(self, kIter - 1, curInnerKdIdx, l0bKIdx);
+        if (hasBias) { ComputeBTBias<Intf>(self); }
         if ASCEND_IS_AIC_SCALAR {
             WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
             if (l0PingPongFlag) {
-                l0a = l0a[self->ctx.l0aPingPongAddr_];
-                l0b = l0b[self->ctx.l0bPingPongAddr_];
+                l0a = l0a[l0aPingPongAddr];
+                l0b = l0b[l0bPingPongAddr];
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
-            // kernel拆分后，A1全载处理
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
                 ComputeL0AForKernelSplit<Intf>(self, l0aKIdx, curInnerKdIdx, curStepKa, l0a);
             } else {
                 ComputeL0A<Intf>(self, l0aKIdx, curStepKa, l0a);
             }
         }
-
-        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIdx);
+        ComputeL0B<Intf, hasBias, ksCoutFullLoad>(self, l0bKIdx, curInnerKdIdx, curStepKb, l0b, kIter - 1);
         if ASCEND_IS_AIC_SCALAR {
             SetFlag<HardEvent::MTE1_M>(l0PingPongFlag);
             WaitFlag<HardEvent::MTE1_M>(l0PingPongFlag);
-            CalcParamsMmad<Intf>(self, kIdx, isFirstDk);
+            CalcParamsMmad<Intf>(self, kIter - 1, isFirstDk);
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
-
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+            l0PingPongFlag ^= enableL0PingPong;
         }
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
     }

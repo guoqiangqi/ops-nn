@@ -27,13 +27,13 @@ namespace Convolution3DBackpropFunc {
 template <class Intf>
 static __aicore__ inline void RecalcStepForKernelSplit(Intf *self)
 {
-    self->ctx.curStepKa_ = DivCeil(static_cast<uint64_t>(self->ctx.channelSize_ *
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_]),
-        static_cast<uint64_t>(self->ctx.tiling_->baseK));
-    self->ctx.curStepKb_ = DivCeil(static_cast<uint64_t>(self->ctx.coutChannelSize_ *
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_]), static_cast<uint64_t>(self->ctx.tiling_->baseK));
+    const uint32_t baseK = self->ctx.tiling_->baseK;
+    const uint32_t splitHkWk = self->ctx.splitHkWkList_[self->ctx.splitIndex_];
+    self->ctx.curStepKa_ = DivCeil(static_cast<uint64_t>(self->ctx.channelSize_ * splitHkWk),
+        static_cast<uint64_t>(baseK));
+    self->ctx.curStepKb_ = DivCeil(static_cast<uint64_t>(self->ctx.coutChannelSize_ * splitHkWk), static_cast<uint64_t>(baseK));
     if (self->ctx.tiling_->stepKb % self->ctx.curStepKb_ == 0) {
-        self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;   // 此时，子hk之间可以整除，因此可以增加stepkb
+        self->ctx.curStepKb_ = self->ctx.tiling_->stepKb;
     }
 }
 
@@ -125,7 +125,12 @@ static __aicore__ inline void CalcSubKernelPadListForKernelSplit(Intf *self)
     self->ctx.subPadUpList_[2] = CalcSubKernelBackpadBegin(self->ctx.tiling_->hk,
         self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadUp, 1);
     self->ctx.subPadUpList_[3] = self->ctx.subPadUpList_[2];
-    // load3d下pad值固定为255，这里不需要再计算下pad信息
+    self->ctx.subPadDownList_[0] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
+        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 0);
+    self->ctx.subPadDownList_[1] = self->ctx.subPadDownList_[0];
+    self->ctx.subPadDownList_[2] = CalcSubKernelBackpadEnd(self->ctx.tiling_->hk,
+        self->ctx.tiling_->strideH, self->ctx.tiling_->backpropPadDown, 1);
+    self->ctx.subPadDownList_[3] = self->ctx.subPadDownList_[2];
 }
 
 template <class Intf>
@@ -162,10 +167,10 @@ static __aicore__ inline void InitParamsForKernelSplitHW(Intf *self)
     if (self->ctx.kSCoutFullLoad_) {
         self->ctx.channelSize_ = alignedCout;
     } else {
-        uint32_t curChannelSize = (self->ctx.curStepKa_ * self->ctx.tiling_->baseK) / self->ctx.splitHkWkList_[0]; // 3: min sub_kernel size
+        uint32_t curChannelSize = (self->ctx.curStepKa_ * self->ctx.tiling_->baseK) / self->ctx.splitHkWkC0List_[0];
         self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
     }
-    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
+    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[0];
     self->ctx.curHoSize_ = CalFmapHForKernelSplit(self, self->ctx.tiling_->baseM);
     CalcSubKernelPadListForKernelSplit<Intf>(self);
 }
@@ -178,10 +183,10 @@ static __aicore__ inline void InitParamsForKernelSplitH(Intf *self)
     self->ctx.splitWkList_[0] = self->ctx.tiling_->wk;
     self->ctx.splitHkList_[0] = DivCeil(self->ctx.tiling_->hk, self->ctx.tiling_->strideH);
     self->ctx.splitHkWkList_[0] = self->ctx.splitHkList_[0] * self->ctx.tiling_->wk;
-    uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
+    uint32_t curChannelSize = self->ctx.curStepKa_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[0];
     uint32_t alignedCout = AlignUpC0<Intf>(self, self->ctx.tiling_->singleCoreCout);
     self->ctx.channelSize_ = curChannelSize > alignedCout ? alignedCout : curChannelSize;
-    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkList_[0];
+    self->ctx.coutChannelSize_ = self->ctx.curStepKb_ * self->ctx.tiling_->baseK / self->ctx.splitHkWkC0List_[0];
     uint32_t mL1Size = self->ctx.tiling_->baseM;
     mL1Size = mL1Size > self->ctx.tiling_->singleCoreM ? self->ctx.tiling_->singleCoreM : mL1Size;
     self->ctx.curHoSize_ = CalFmapH<Intf>(self, mL1Size);
@@ -290,9 +295,11 @@ struct SetSingleShapeParams {
     {
         self->ctx.curBackPropPadUp_ = curBackpropPadUp;
         self->ctx.splitHkList_[self->ctx.splitIndex_] = curSplitHk;
-        self->ctx.splitHkWkList_[self->ctx.splitIndex_] = self->ctx.splitHkList_[self->ctx.splitIndex_] *
+        self->ctx.splitHkWkList_[self->ctx.splitIndex_] =
+            self->ctx.splitHkList_[self->ctx.splitIndex_] *
             self->ctx.splitWkList_[self->ctx.splitIndex_];
-        self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] = self->ctx.splitHkWkList_[self->ctx.splitIndex_] *
+        self->ctx.splitHkWkC0List_[self->ctx.splitIndex_] =
+            self->ctx.splitHkWkList_[self->ctx.splitIndex_] *
             self->ctx.tiling_->c0;
         RecalcStepForKernelSplit<Intf>(self);
 

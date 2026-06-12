@@ -98,7 +98,7 @@ template <class Intf>
 static __aicore__ inline uint32_t DivHkWk(Intf *self, uint32_t a)
 {
     if constexpr (Intf::conv3dConfig.kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
-        return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
+return self->ctx.splitHkWkList_[self->ctx.splitIndex_] > 1 ?
             a / self->ctx.splitHkWkList_[self->ctx.splitIndex_] : a;
     } else {
         return self->ctx.singleShapeHWk_ > 1 ? a / self->ctx.singleShapeHWk_ : a;
