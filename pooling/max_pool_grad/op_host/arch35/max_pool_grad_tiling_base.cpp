@@ -419,25 +419,39 @@ ge::graphStatus MaxPoolGradTilingBase::GetShapeAttrsInfo()
 
     OP_LOGD(context_->GetNodeName(), "Enter MaxPoolGradTilingBase GetShapeAttrsInfo.");
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != CheckInputDtype(), OP_LOGE(context_->GetNodeName(), "The input dtype is invalid or inputs dtype mismatch."),
+        ge::GRAPH_SUCCESS != CheckInputDtype(),
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x1, x2, grad", "unknown",
+            "the input dtype is invalid or inputs dtype mismatch"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        !CheckInputShape(), OP_LOGE(context_->GetNodeName(), "The input shape relationship is invalid, please check input shapes."),
+        !CheckInputShape(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1, x2, grad", "unknown",
+            "the input shape relationship is invalid"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != CheckAttrShape(), OP_LOGE(context_->GetNodeName(), "The attr shape is invalid."),
+        ge::GRAPH_SUCCESS != CheckAttrShape(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "ksize, strides", "unknown",
+            "the attr shape is invalid"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != CheckAttrVal(), OP_LOGE(context_->GetNodeName(), "The attr value is invalid."),
+        ge::GRAPH_SUCCESS != CheckAttrVal(),
+        OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "ksize, strides, pads, data_format", "unknown",
+            "the attr value is invalid"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != SetInputParams(), OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
+        ge::GRAPH_SUCCESS != SetInputParams(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1, x2, grad", "unknown",
+            "set input shape failed"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != SetAttrParams(), OP_LOGE(context_->GetNodeName(), "Set attr params failed."),
+        ge::GRAPH_SUCCESS != SetAttrParams(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "ksize, strides", "unknown",
+            "set attr params failed"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
-        ge::GRAPH_SUCCESS != CheckInputValid(), OP_LOGE(context_->GetNodeName(), "The input shape is invalid."),
+        ge::GRAPH_SUCCESS != CheckInputValid(),
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x1, x2, grad", "unknown",
+            "the input shape is invalid"),
         return ge::GRAPH_FAILED);
     SetOtherInputParams();
     return ge::GRAPH_SUCCESS;
