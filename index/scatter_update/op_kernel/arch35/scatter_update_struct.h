@@ -68,6 +68,8 @@ public:
     uint64_t maskNormBlockLen;
     uint64_t maskTailBlockLen;
     uint64_t indicesCastMode;
+    uint64_t updateUbProNum;
+    bool updateColMany;
     int32_t rowFormerNum;
     int32_t colFormerNum;
     bool coreNeedSplitRow[CORE_TYPE];

@@ -374,6 +374,8 @@ void ScatterUpdateTiling::SetTilingData()
     tilingData->indicesCastMode = indicesCastMode_;
     tilingData->rowFormerNum = rowFormerNum_;
     tilingData->colFormerNum = colFormerNum_;
+    tilingData->updateColMany = updateColMany_;
+    tilingData->updateUbProNum = updateUbProNum_;
 }
 
 static uint64_t GetSortTmpSize(ge::DataType dataType, uint32_t lastAxisNum, bool isDescend)
@@ -561,14 +563,21 @@ void ScatterUpdateTiling::DoDeterministicTiling()
             indicesUbFactor_= Ops::Base::FloorAlign(ubSize_ - updateColUbFactor_ * varTypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_;
             indicesUbFactor_ =
                 std::min(indicesUbFactor_, Ops::Base::CeilAlign(indicesSize_ * indicesDtypeSize_, UB_AGLIN_VALUE) / indicesDtypeSize_);
+            uint64_t updateColUbFactorCur = Ops::Base::FloorAlign(ubSize_ - indicesUbFactor_ * indicesDtypeSize_,  UB_AGLIN_VALUE) / varTypeSize_;
+            if (updateColUbFactorCur > 2 * normBlockColNum_) {
+                updateColMany_ = true;
+                updateColUbFactor_ = Ops::Base::FloorAlign(updateColUbFactorCur, updateColUbFactor_);
+            } 
         }
-
         indicesLoopSize_ = Ops::Base::CeilDiv(indicesSize_, indicesUbFactor_);
         indicesTailLoopNum_ = indicesSize_ - (indicesLoopSize_ - 1) * indicesUbFactor_;
         updatesNormBlockLoop_ = Ops::Base::CeilDiv(normBlockColNum_, updateColUbFactor_);
         updatesTailBlockLoop_ = Ops::Base::CeilDiv(tailBlockColNum_, updateColUbFactor_);
         updatesNormBlockTailLoopSize_ = normBlockColNum_ - (updatesNormBlockLoop_ - 1) * updateColUbFactor_;
         updatesTailBlockTailLoopSize_ = tailBlockColNum_ - (updatesTailBlockLoop_ - 1) * updateColUbFactor_;
+        if(updateColMany_) {
+            updateUbProNum_ =  Ops::Base::CeilDiv(updateColUbFactor_, normBlockColNum_);
+        }
     } else {
         // 按行分核
         deterministicMode_ = DETERMINISTIC_MODE_ROW;
