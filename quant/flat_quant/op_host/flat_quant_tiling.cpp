@@ -374,7 +374,7 @@ bool FlatQuantTiling::CheckClipRatio() const
 bool FlatQuantTiling::CheckDstDtype(ge::DataType outDtype) const
 {
     if (dstDtype_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
-        OP_CHECK_IF(*dstDtype_ != ge::DT_FLOAT4_E2M1,
+        OP_CHECK_IF(dstDtype_ != ge::DT_FLOAT4_E2M1,
             OP_LOGE(tilingContext_->GetNodeName(), "dst_dtype mismatch for FLOAT4 output."),
             return false);
     }
