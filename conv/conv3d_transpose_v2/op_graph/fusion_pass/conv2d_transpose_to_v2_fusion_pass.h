@@ -35,7 +35,7 @@ private:
                              const ge::TensorDesc& inputDesc, int32_t expandAxis,
                              const std::string& nodeName, ge::GNode& outNode, ge::TensorDesc& outDesc);
     bool BuildConv3DTransposeNode(ge::es::EsGraphBuilder& builder, const ge::GNode& convTransposeNode,
-                                  ge::es::EsTensorHolder& rInputSize, ge::GNode& unsqueezeXNode,
+                                  ge::es::EsTensorHolder& iInputSize, ge::GNode& unsqueezeXNode,
                                   ge::GNode& unsqueezeFilterNode, const ge::TensorDesc& unsqueezeXOutDesc,
                                   const ge::TensorDesc& unsqueezeFilterOutDesc, const std::string& nodeNamePrefix,
                                   ge::GNode& outNode, ge::TensorDesc& output3DDesc);
