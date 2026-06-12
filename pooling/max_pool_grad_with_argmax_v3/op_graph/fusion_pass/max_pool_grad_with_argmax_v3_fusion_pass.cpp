@@ -276,7 +276,7 @@ std::vector<PatternUniqPtr> MaxPoolGradWithArgmaxV3FusionPass::Patterns()
     return patterns;
 }
 
-bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     if (!IsRegbaseSoc()) {
         return false;
@@ -284,7 +284,7 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
 
     NodeIo inputIo;
     OP_LOGE_IF(
-        matchResult->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, false, kPassName.c_str(),
+        match_result->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured input failed.");
     TensorDesc inputDesc;
     OP_LOGE_IF(
@@ -296,7 +296,7 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
 
     NodeIo poolIo;
     OP_LOGE_IF(
-        matchResult->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, false, kPassName.c_str(),
+        match_result->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
@@ -323,22 +323,22 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
     return true;
 }
 
-GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for MaxPoolGradWithArgmaxV3FusionPass");
 
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured input failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured input failed.");
     TensorDesc inputDesc;
     OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get input desc failed.");
 
     NodeIo gradIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxGrad, gradIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured grad failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kIdxGrad, gradIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured grad failed.");
     TensorDesc gradDesc;
     OP_LOGE_IF(gradIo.node.GetOutputDesc(gradIo.index, gradDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get grad desc failed.");
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured pool failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
     AscendString sourceType;
