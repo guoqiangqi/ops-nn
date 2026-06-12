@@ -1038,42 +1038,26 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
         return;
     }
 
-    uint64_t totalResult = 1;
+    uint64_t aTotalSize = 1;
     for (size_t i = 0; i < aStorageShape.GetDimNum(); i++) {
-        totalResult *= aStorageShape.GetDim(i);
+        aTotalSize *= aStorageShape.GetDim(i);
     }
     const uint64_t dimSizeSecondLast = aStorageShape.GetDim(dimNum - 2);
     const uint64_t dimSizeLast = aStorageShape.GetDim(dimNum - 1);
 
-    uint64_t ptsTotal = 1;
+    uint64_t bTotalSize = 1;
     for (size_t i = 0; i < bStorageShape.GetDimNum(); i++) {
-        ptsTotal *= bStorageShape.GetDim(i);
+        bTotalSize *= bStorageShape.GetDim(i);
     }
     if (dimSizeLast == 0) {
         return;
     }
 
-    const uint64_t batchSize = totalResult / dimSizeLast;
+    const uint64_t batchSize = aTotalSize / dimSizeLast;
     // 每个kernel的batch数
     uint64_t coreData = ops::CeilDiv(batchSize, coreNumber);
     coreData = ops::CeilAlign(coreData, VECTOR_ALIGN_NUM);
 
-    uint64_t coreLast = coreData;
-    if (coreData == 0) {
-        return;
-    }
-    if (batchSize % coreData != 0) {
-        coreLast = batchSize % coreData;
-    }
-
-    // 实际需要的核数：根据coreData对齐后重新计算，避免启动多余核导致越界访问
-    uint64_t usedCoreNum = ops::CeilDiv(batchSize, coreData);
-    usedCoreNum = std::min(usedCoreNum, coreNumber);
-
-    // rowsPerCore: 每次UB迭代可同时处理的"行数"（每行K个元素）
-    // 每行UB开销 = aBuf(K个) + bBuf(K个) + mulBuf(K个) + sharedTmpBuf(K个) + cBuf(1个)
-    //            = 4 * K * dtypeSize + dtypeSize = perRowUbCost
-    // rowsPerCore = 总UB字节数 / perRowUbCost，即UB能放下的最大行数
     uint64_t totalUbBytes;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
     const uint64_t alignedDimSizeLast = ops::CeilAlign(dimSizeLast * aDtypeSize_, (uint64_t)32) / aDtypeSize_;
@@ -1081,20 +1065,23 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     uint64_t rowsPerCore = totalUbBytes / perRowUbCost;
     rowsPerCore = ops::FloorAlign(rowsPerCore, VECTOR_ALIGN_NUM);
 
+    if (coreData == 0 || rowsPerCore == 0) {
+        return;
+    }
+    uint64_t usedCoreNum = ops::CeilDiv(batchSize, coreData);
+    usedCoreNum = std::min(usedCoreNum, coreNumber);
+
     bmmTilingData_.vectorTilingInfo.coreNumber = usedCoreNum;
     bmmTilingData_.vectorTilingInfo.coreData = coreData;
-    bmmTilingData_.vectorTilingInfo.copyLoop = coreData / rowsPerCore;
-    bmmTilingData_.vectorTilingInfo.copyTail = coreData % rowsPerCore;
-    bmmTilingData_.vectorTilingInfo.lastCopyLoop = coreLast / rowsPerCore;
-    bmmTilingData_.vectorTilingInfo.lastCopyTail = coreLast % rowsPerCore;
     bmmTilingData_.vectorTilingInfo.rowsPerCore = rowsPerCore;
-    bmmTilingData_.vectorTilingInfo.totalResult = totalResult;
-    bmmTilingData_.vectorTilingInfo.ptsTotal = ptsTotal;
+    bmmTilingData_.vectorTilingInfo.aTotalSize = aTotalSize;
+    bmmTilingData_.vectorTilingInfo.bTotalSize = bTotalSize;
     bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
     bmmTilingData_.vectorTilingInfo.dimSizeLast = dimSizeLast;
     bmmTilingData_.vectorTilingInfo.alignedDimSizeLast = alignedDimSizeLast;
     const uint64_t bDimNum = bStorageShape.GetDimNum();
-    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 2) * bStorageShape.GetDim(bDimNum - 1);
+    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 1);
+    // n=1都是按行处理C，cTotalSize=batch*M
     const uint64_t cTotalSize = batchSize;
     bmmTilingData_.vectorTilingInfo.bRowsPerBatch = bRowsPerBatch;
     bmmTilingData_.vectorTilingInfo.cTotalSize = cTotalSize;
@@ -1128,14 +1115,10 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
         return false;
     }
 
-    // 检查
-    // 1. B的最后一维是否为1
-    // 2. M, k, N是否相等
+    // 检查B的最后一维是否为1
+    // 这里用内轴，因为当n=1时，B默认转置，所以需要检查内轴是否为1
     bool bNDimIsOne = (bShape.GetDim(bDims - 2) == 1);
-    bool mKNEqual = (aShape.GetDim(aDims - 1) == aShape.GetDim(aDims - 2) &&
-        bShape.GetDim(aDims - 1) == bShape.GetDim(bDims - 2)) &&
-        aShape.GetDim(aDims - 1) == bShape.GetDim(bDims - 1);
-    if (!bNDimIsOne && !mKNEqual) {
+    if (!bNDimIsOne) {
         OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: shape does not meet requirements. "
             "Bmm vector opt version not supported.");
         return false;
