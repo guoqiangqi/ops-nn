@@ -8,11 +8,11 @@
 
 ## 功能说明
 
-- 接口功能：计算 SigmoidCrossEntropyWithLogitsV2 损失。
+- 接口功能：计算SigmoidCrossEntropyWithLogitsV2损失。
 
 - 计算公式：
 
-  设输入为 self（logits）与 target，定义：
+  设输入为self（logits）与target，定义：
 
   $$
   max\_val = \max(-self, 0)
@@ -22,13 +22,13 @@
   log\_term = max\_val + \log\left(\exp(-max\_val) + \exp(-self - max\_val)\right)
   $$
 
-  不带 posWeight 时：
+  不带posWeight时：
 
   $$
   loss = (1 - target) * self + log\_term
   $$
 
-  带 posWeight 时：
+  带posWeight时：
 
   $$
   log\_weight = (posWeight - 1) * target + 1
@@ -38,17 +38,17 @@
   loss = (1 - target) * self + log\_weight * log\_term
   $$
 
-  若 weight 非空：
+  若weight非空：
 
   $$
   loss = loss * weight
   $$
 
-  reduction 语义：0 表示 none，1 表示 mean，2 表示 sum。
+  reduction语义：0表示none，1表示mean，2表示sum。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize”接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用“aclnnBinaryCrossEntropyWithLogits”接口执行计算。
+每个算子分为[两段式接口](../../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnBinaryCrossEntropyWithLogits”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize(
@@ -98,8 +98,8 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
     <tr>
       <td class="tg-0pky">self(aclTensor*)</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">输入 logits，公式中的 self。</td>
-      <td class="tg-0pky">shape 需与 target 一致。</td>
+      <td class="tg-0pky">输入logits，公式中的self。</td>
+      <td class="tg-0pky">shape需与target一致。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -108,8 +108,8 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
     <tr>
       <td class="tg-0pky">target(aclTensor*)</td>
       <td class="tg-0pky">输入</td>
-      <td class="tg-0pky">标签输入，公式中的 target。</td>
-      <td class="tg-0pky">shape 需与 self 一致。</td>
+      <td class="tg-0pky">标签输入，公式中的target。</td>
+      <td class="tg-0pky">shape需与self一致。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
       <td class="tg-0pky">weightOptional(aclTensor*)</td>
       <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">样本权重。</td>
-      <td class="tg-0pky">若存在需可广播到 target 的 shape。</td>
+      <td class="tg-0pky">若存在需可广播到target的shape。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -129,7 +129,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
       <td class="tg-0pky">posWeightOptional(aclTensor*)</td>
       <td class="tg-0pky">可选输入</td>
       <td class="tg-0pky">正样本权重。</td>
-      <td class="tg-0pky">若存在需可广播到 target 的 shape。</td>
+      <td class="tg-0pky">若存在需可广播到target的shape。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
       <td class="tg-0pky">1-8</td>
@@ -139,7 +139,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
       <td class="tg-0pky">reduction（int64_t）</td>
       <td class="tg-0pky">可选属性</td>
       <td class="tg-0pky">指定输出缩减方式。</td>
-      <td class="tg-0pky">支持 0/1/2：0-none，1-mean，2-sum。</td>
+      <td class="tg-0pky">支持0/1/2：0-none，1-mean，2-sum。</td>
       <td class="tg-0pky">INT64</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -149,16 +149,16 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
       <td class="tg-0pky">out(aclTensor*)</td>
       <td class="tg-0pky">输出</td>
       <td class="tg-0pky">输出损失值。</td>
-      <td class="tg-0pky">当 reduction=0，out shape 与 self 一致；当 reduction=1/2，out 需为标量 shape。</td>
+      <td class="tg-0pky">当reduction=0，out shape与self一致；当reduction=1/2，out需为标量shape。</td>
       <td class="tg-0pky">FLOAT、FLOAT16、BFLOAT16</td>
       <td class="tg-0pky">ND</td>
-      <td class="tg-0pky">0 维或与输入同形</td>
+      <td class="tg-0pky">0维或与输入同形</td>
       <td class="tg-0pky">√</td>
     </tr>
     <tr>
       <td class="tg-0pky">workspaceSize（uint64_t*）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">返回需要在 Device 侧申请的 workspace 大小。</td>
+      <td class="tg-0pky">返回需要在Device侧申请的workspace大小。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -168,7 +168,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
     <tr>
       <td class="tg-0pky">executor（aclOpExecutor**）</td>
       <td class="tg-0pky">输出</td>
-      <td class="tg-0pky">返回 op 执行器，包含了算子计算流程。</td>
+      <td class="tg-0pky">返回op执行器，包含了算子计算流程。</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
       <td class="tg-0pky">-</td>
@@ -198,30 +198,30 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
     <tr>
       <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
       <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">传入的 self、target 或 out 是空指针时。</td>
+      <td class="tg-0pky">传入的self、target或out是空指针时。</td>
     </tr>
     <tr>
       <td class="tg-0pky" rowspan="7">ACLNN_ERR_PARAM_INVALID</td>
       <td class="tg-0pky" rowspan="7">161002</td>
-      <td class="tg-0pky">self、target 或 out 的数据类型不在支持范围内。</td>
+      <td class="tg-0pky">self、target或out的数据类型不在支持范围内。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">out 的数据类型与 target 不一致。</td>
+      <td class="tg-0pky">out的数据类型与target不一致。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">self 与 target 的 shape 不一致。</td>
+      <td class="tg-0pky">self与target的shape不一致。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">weightOptional 或 posWeightOptional 无法广播到 target 的 shape。</td>
+      <td class="tg-0pky">weightOptional或posWeightOptional无法广播到target的shape。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">reduction 不在 0/1/2 范围内。</td>
+      <td class="tg-0pky">reduction不在0/1/2范围内。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">输入维度超过 8 维。</td>
+      <td class="tg-0pky">输入维度超过8维。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">reduction 为 mean/sum 时，out 不是标量 shape。</td>
+      <td class="tg-0pky">reduction为mean/sum时，out不是标量shape。</td>
     </tr>
   </tbody>
   </table>
@@ -245,22 +245,22 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
         <tr>
           <td>workspace</td>
           <td>输入</td>
-          <td>在 Device 侧申请的 workspace 内存地址。</td>
+          <td>在Device侧申请的workspace内存地址。</td>
         </tr>
         <tr>
           <td>workspaceSize</td>
           <td>输入</td>
-          <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize 获取。</td>
+          <td>在Device侧申请的workspace大小，由第一段接口aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize获取。</td>
         </tr>
         <tr>
           <td>executor</td>
           <td>输入</td>
-          <td>op 执行器，包含了算子计算流程。</td>
+          <td>op执行器，包含了算子计算流程。</td>
         </tr>
         <tr>
           <td>stream</td>
           <td>输入</td>
-          <td>指定执行任务的 Stream。</td>
+          <td>指定执行任务的Stream。</td>
         </tr>
       </tbody>
     </table>
@@ -272,7 +272,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogits(
 ## 约束说明
 
 - 确定性计算：
-    - aclnnBinaryCrossEntropyWithLogits 默认确定性实现。
+    - aclnnBinaryCrossEntropyWithLogits默认确定性实现。
 
 ## 调用示例
 
@@ -335,7 +335,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 1.（固定写法）device/stream初始化，参考acl API手册
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
@@ -383,7 +383,7 @@ int main() {
       self, target, weight, posWeight, reduction, out, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyWithLogitsGetWorkspaceSize failed. ERROR: %d\\n", ret); return ret);
 
-  // 根据第一段接口返回的 workspaceSize 申请 device 内存
+  // 根据第一段接口返回的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -394,11 +394,11 @@ int main() {
   ret = aclnnBinaryCrossEntropyWithLogits(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBinaryCrossEntropyWithLogits failed. ERROR: %d\\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\\n", ret); return ret);
 
-  // 5. 获取输出并回拷到 host
+  // 5. 获取输出并回拷到host
   auto size = GetShapeSize(commonShape);
   std::vector<float> resultData(size, 0);
   ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
@@ -408,14 +408,14 @@ int main() {
     LOG_PRINT("result[%ld] is: %f\\n", i, resultData[i]);
   }
 
-  // 6. 释放 aclTensor
+  // 6. 释放aclTensor
   aclDestroyTensor(self);
   aclDestroyTensor(target);
   aclDestroyTensor(weight);
   aclDestroyTensor(posWeight);
   aclDestroyTensor(out);
 
-  // 7. 释放 device 资源
+  // 7. 释放device资源
   aclrtFree(selfDeviceAddr);
   aclrtFree(targetDeviceAddr);
   aclrtFree(weightDeviceAddr);

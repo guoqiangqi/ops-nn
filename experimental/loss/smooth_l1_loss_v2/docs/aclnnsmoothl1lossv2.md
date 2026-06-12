@@ -8,10 +8,10 @@
 
 ## 功能说明
 
-- 接口功能: 计算 SmoothL1 损失函数，支持 reduction 模式 `none`、`mean`、`sum`。
+- 接口功能: 计算SmoothL1损失函数，支持reduction模式`none`、`mean`、`sum`。
 - 计算公式:
 
-  当 `reduction` 为 `none` 时:
+  当`reduction`为`none`时:
 
   $$
   \ell(predict, label) = L = \{l_1, \dots, l_N\}^\top
@@ -27,7 +27,7 @@
   \end{cases}
   $$
 
-  当 `reduction` 为 `mean` 或 `sum` 时:
+  当`reduction`为`mean`或`sum`时:
 
   $$
   \ell(predict, label)=
@@ -39,7 +39,7 @@
 
 ## 函数原型
 
-每个算子分为两段式接口，必须先调用 `aclnnSmoothL1LossGetWorkspaceSize` 获取 workspace 大小和执行器，再调用 `aclnnSmoothL1Loss` 执行计算。
+每个算子分为两段式接口，必须先调用`aclnnSmoothL1LossGetWorkspaceSize`获取workspace大小和执行器，再调用`aclnnSmoothL1Loss`执行计算。
 
 ```cpp
 aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(
@@ -66,12 +66,12 @@ aclnnStatus aclnnSmoothL1Loss(
 
 | 参数名 | 输入/输出 | 描述 | 使用说明 | 数据类型 | 数据格式 | 维度(shape) | 非连续Tensor |
 |:--|:--:|:--|:--|:--|:--|:--|:--:|
-| self(aclTensor*) | 输入 | 输入张量，公式中的 `predict`。 | shape 需要与 `target` 完全一致，不支持 broadcast。dtype 需满足与 `target` 的类型推导规则。 | FLOAT、FLOAT16、BFLOAT16 | ND、NCL、NCHW、NHWC | 1-8 | √ |
-| target(aclTensor*) | 输入 | 标签张量，公式中的 `label`。 | shape 需要与 `self` 完全一致，不支持 broadcast。dtype 需满足与 `self` 的类型推导规则。 | FLOAT、FLOAT16、BFLOAT16 | ND、NCL、NCHW、NHWC | 1-8 | √ |
-| reduction(int64_t) | 输入 | 输出归约方式。 | 支持 `0(none)\|1(mean)\|2(sum)`。`none` 不归约，`mean` 输出均值，`sum` 输出求和。 | INT64 | - | - | - |
-| beta(float) | 输入 | 平滑阈值，等价于算子属性 `sigma`。 | 建议传入正数；当前实现中非正数会按默认值处理。 | FLOAT | - | - | - |
-| result(aclTensor*) | 输出 | 输出损失值。 | 当 `reduction=none` 时，shape 与 `self`/`target` 一致; 当 `reduction=mean` 或 `sum` 时，输出为标量。dtype 为可从 `self`/`target` 推导并可转换的类型。 | FLOAT、FLOAT16、BFLOAT16 | ND、NCL、NCHW、NHWC | 0-8 | √ |
-| workspaceSize(uint64_t*) | 输出 | Device 侧申请的 workspace 大小。 | - | - | - | - | - |
+| self(aclTensor*) | 输入 | 输入张量，公式中的`predict`。 | shape需要与`target`完全一致，不支持broadcast。dtype需满足与`target`的类型推导规则。 | FLOAT、FLOAT16、BFLOAT16 | ND、NCL、NCHW、NHWC | 1-8 | √ |
+| target(aclTensor*) | 输入 | 标签张量，公式中的`label`。 | shape需要与`self`完全一致，不支持broadcast。dtype需满足与`self`的类型推导规则。 | FLOAT、FLOAT16、BFLOAT16 | ND、NCL、NCHW、NHWC | 1-8 | √ |
+| reduction(int64_t) | 输入 | 输出归约方式。 | 支持`0(none)\|1(mean)\|2(sum)`。`none`不归约，`mean`输出均值，`sum`输出求和。 | INT64 | - | - | - |
+| beta(float) | 输入 | 平滑阈值，等价于算子属性`sigma`。 | 建议传入正数；当前实现中非正数会按默认值处理。 | FLOAT | - | - | - |
+| result(aclTensor*) | 输出 | 输出损失值。 | 当`reduction=none`时，shape与`self`/`target`一致;当`reduction=mean`或`sum`时，输出为标量。dtype为可从`self`/`target`推导并可转换的类型。 | FLOAT、FLOAT16、BFLOAT16 | ND、NCL、NCHW、NHWC | 0-8 | √ |
+| workspaceSize(uint64_t*) | 输出 | Device侧申请的workspace大小。 | - | - | - | - | - |
 | executor(aclOpExecutor**) | 输出 | 执行器，包含算子执行流程。 | - | - | - | - | - |
 
 - 返回值:
@@ -96,21 +96,21 @@ aclnnStatus aclnnSmoothL1Loss(
     <tr>
       <td class="tg-0pky">ACLNN_ERR_PARAM_NULLPTR</td>
       <td class="tg-0pky">161001</td>
-      <td class="tg-0pky">`self`、`target` 或 `result` 为空指针。</td>
+      <td class="tg-0pky">`self`、`target`或`result`为空指针。</td>
     </tr>
     <tr>
       <td class="tg-0pky" rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
       <td class="tg-0pky" rowspan="4">161002</td>
-      <td class="tg-0pky">`self`、`target` 或 `result` 的 dtype 不在支持范围内。</td>
+      <td class="tg-0pky">`self`、`target`或`result`的dtype不在支持范围内。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">`self` 与 `target` 的 shape 不一致。</td>
+      <td class="tg-0pky">`self`与`target`的shape不一致。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">`reduction` 不在 `0/1/2` 范围内。</td>
+      <td class="tg-0pky">`reduction`不在`0/1/2`范围内。</td>
     </tr>
     <tr>
-      <td class="tg-0pky">`reduction=0` 时，`result` shape 与输入 shape 不一致。</td>
+      <td class="tg-0pky">`reduction=0`时，`result` shape与输入shape不一致。</td>
     </tr>
   </tbody>
 </table>
@@ -121,10 +121,10 @@ aclnnStatus aclnnSmoothL1Loss(
 
 | 参数名 | 输入/输出 | 描述 |
 |:--|:--:|:--|
-| workspace | 输入 | Device 侧申请的 workspace 地址。 |
-| workspaceSize | 输入 | Device 侧申请的 workspace 大小，由第一段接口返回。 |
+| workspace | 输入 | Device侧申请的workspace地址。 |
+| workspaceSize | 输入 | Device侧申请的workspace大小，由第一段接口返回。 |
 | executor | 输入 | 执行器，包含算子执行流程。 |
-| stream | 输入 | 指定执行任务的 stream。 |
+| stream | 输入 | 指定执行任务的stream。 |
 
 - 返回值:
 
@@ -132,10 +132,10 @@ aclnnStatus aclnnSmoothL1Loss(
 
 ## 约束说明
 
-- `self` 与 `target` 不支持 broadcast，shape 必须严格一致。
-- `self` 与 `target` 的 dtype 必须可互推导并支持输出转换。
-- 建议 `beta` 传入正数；当前实现中非正数会按默认值处理。
-- `reduction=none` 输出逐元素; `reduction=mean/sum` 输出标量。
+- `self`与`target`不支持broadcast，shape必须严格一致。
+- `self`与`target`的dtype必须可互推导并支持输出转换。
+- 建议`beta`传入正数；当前实现中非正数会按默认值处理。
+- `reduction=none`输出逐元素; `reduction=mean/sum`输出标量。
 
 ## 调用示例
 

@@ -7,7 +7,7 @@
 发布日期：2026-03-30
 
 本版本新增多项新增特性、问题修复及性能改进，支持最新的950硬件。
-我们诚挚欢迎社区反馈，以进一步提升 ops-nn 的稳定性和功能完备性。
+我们诚挚欢迎社区反馈，以进一步提升ops-nn的稳定性和功能完备性。
 使用方式请参阅[官方文档](https://gitcode.com/cann/ops-nn/blob/master/README.md)。
 
 [CANN 9.0.0-beta.2](https://ascend.devcloud.huaweicloud.com/cann/run/software/9.0.0-beta.2/)
@@ -55,25 +55,25 @@
 
 ### 🚀 关键特性
 
-- 【工程能力】静态库工程适配  [!391](https://gitcode.com/cann/ops-nn/pull/391)
-- 【工程能力】算子工程适配950 [!450](https://gitcode.com/cann/ops-nn/pull/450)
-- 【工程能力】新增支持按模板编译特定算子kernel能力[#1097](https://gitcode.com/cann/ops-nn/issues/1097)
-- 【新特性】950支持PyTorch view的算子融合优化 [#864](https://gitcode.com/cann/ops-nn/issues/864)
-- 【新特性】950支持SIMD/SIMT新同构编程([#660](https://gitcode.com/cann/ops-nn/issues/660)、[#710](https://gitcode.com/cann/ops-nn/issues/710)、[#668](https://gitcode.com/cann/ops-nn/issues/668)、[#656](https://gitcode.com/cann/ops-nn/issues/656)、[#658](https://gitcode.com/cann/ops-nn/issues/658))
+-【工程能力】静态库工程适配  [!391](https://gitcode.com/cann/ops-nn/pull/391)
+-【工程能力】算子工程适配950 [!450](https://gitcode.com/cann/ops-nn/pull/450)
+-【工程能力】新增支持按模板编译特定算子kernel能力[#1097](https://gitcode.com/cann/ops-nn/issues/1097)
+-【新特性】950支持PyTorch view的算子融合优化 [#864](https://gitcode.com/cann/ops-nn/issues/864)
+-【新特性】950支持SIMD/SIMT新同构编程([#660](https://gitcode.com/cann/ops-nn/issues/660)、[#710](https://gitcode.com/cann/ops-nn/issues/710)、[#668](https://gitcode.com/cann/ops-nn/issues/668)、[#656](https://gitcode.com/cann/ops-nn/issues/656)、[#658](https://gitcode.com/cann/ops-nn/issues/658))
 
 ### 🐛 问题修复
 
 - ScatterNd算子确定性计算按列分核偏移修复([!3137](https://gitcode.com/cann/ops-nn/pull/3137))
-- scatter_elements 确定性模板([!3092](https://gitcode.com/cann/ops-nn/pull/3092))
+- scatter_elements确定性模板([!3092](https://gitcode.com/cann/ops-nn/pull/3092))
 - Matmul算子FP32场景下单核切K模板的精度（[!2651](https://gitcode.com/cann/ops-nn/pull/2651)）
 
 ## v8.5.0-beta.1
 
 发布日期：2025-12-30
 
-ops-nn 算子首个 Beta 版本 v8.5.0-beta.1 现已发布。
+ops-nn算子首个Beta版本v8.5.0-beta.1现已发布。
 本版本引入了多项新增特性、问题修复及性能改进，目前仍处于测试阶段。
-我们诚挚欢迎社区反馈，以进一步提升 ops-nn 的稳定性和功能完备性。
+我们诚挚欢迎社区反馈，以进一步提升ops-nn的稳定性和功能完备性。
 使用方式请参阅[官方文档](https://gitcode.com/cann/ops-nn/blob/master/README.md)。
 
 ### 🔗 版本地址
@@ -122,13 +122,13 @@ ops-nn 算子首个 Beta 版本 v8.5.0-beta.1 现已发布。
 
 ### 🚀 关键特性
 
-- 【工程能力】nn类onnx算子插件支持。([#452](https://gitcode.com/cann/ops-nn/pull/452))
-- 【工程能力】增加编译选项oom、asan、mssanitizer、build-type等工程级稳定性与可调试性能力。([#391](https://gitcode.com/cann/ops-nn/pull/391))
-- 【算子实现】部分算子新增对KirinX90支持。([#609](https://gitcode.com/cann/ops-nn/pull/609)、[#610](https://gitcode.com/cann/ops-nn/pull/610)、[#612](https://gitcode.com/cann/ops-nn/pull/612))
-- 【算子实现】新支持[稀疏4:2量化matmul算子](matmul/sparse4to2quant_matmul)，针对稀疏矩阵开启硬件加速能力。([#429](https://gitcode.com/cann/ops-nn/pull/429))
-- 【资料优化】增加QUICK_START，离线编译模式，aicore/aicpu/graph模式下开发指南完善。([#702](https://gitcode.com/cann/ops-nn/pull/702)、[#562](https://gitcode.com/cann/ops-nn/pull/562))
-- 【资料优化】优化贡献指南中新算子贡献流程。([#294](https://gitcode.com/cann/ops-nn/pull/294))
-- 【性能优化】增加asc_opc算子并行编译能力，优化编译效率；增加ccache，优化编译时长。([#692](https://gitcode.com/cann/ops-nn/pull/692))
+-【工程能力】nn类onnx算子插件支持。([#452](https://gitcode.com/cann/ops-nn/pull/452))
+-【工程能力】增加编译选项oom、asan、mssanitizer、build-type等工程级稳定性与可调试性能力。([#391](https://gitcode.com/cann/ops-nn/pull/391))
+-【算子实现】部分算子新增对KirinX90支持。([#609](https://gitcode.com/cann/ops-nn/pull/609)、[#610](https://gitcode.com/cann/ops-nn/pull/610)、[#612](https://gitcode.com/cann/ops-nn/pull/612))
+-【算子实现】新支持[稀疏4:2量化matmul算子](matmul/sparse4to2quant_matmul)，针对稀疏矩阵开启硬件加速能力。([#429](https://gitcode.com/cann/ops-nn/pull/429))
+-【资料优化】增加QUICK_START，离线编译模式，aicore/aicpu/graph模式下开发指南完善。([#702](https://gitcode.com/cann/ops-nn/pull/702)、[#562](https://gitcode.com/cann/ops-nn/pull/562))
+-【资料优化】优化贡献指南中新算子贡献流程。([#294](https://gitcode.com/cann/ops-nn/pull/294))
+-【性能优化】增加asc_opc算子并行编译能力，优化编译效率；增加ccache，优化编译时长。([#692](https://gitcode.com/cann/ops-nn/pull/692))
 
 ### 🐛 问题修复
 

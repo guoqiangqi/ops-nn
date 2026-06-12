@@ -8,19 +8,19 @@
 
 ## 功能说明
 
-计算预测值与标签值之间的 Lp 范数损失。`reduction` 指定损失的规约方式，支持 `"none"`、`"mean"`、`"sum"`。`"none"` 表示输出逐元素损失，`"mean"` 表示输出所有元素损失的平均值，`"sum"` 表示输出所有元素损失的求和值。
+计算预测值与标签值之间的Lp范数损失。`reduction`指定损失的规约方式，支持`"none"`、`"mean"`、`"sum"`。`"none"`表示输出逐元素损失，`"mean"`表示输出所有元素损失的平均值，`"sum"`表示输出所有元素损失的求和值。
 
-当前仅支持 `p=1`，此时逐元素损失计算公式为：
+当前仅支持`p=1`，此时逐元素损失计算公式为：
 
 $$
 loss_i = |predict_i - label_i|
 $$
 
-对于 `float16` 和 `bfloat16` 类型，内部会转换为 `float32` 进行高精度计算。
+对于`float16`和`bfloat16`类型，内部会转换为`float32`进行高精度计算。
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLpLossGetWorkspaceSize”接口获取计算所需 workspace 大小以及包含了算子计算流程的执行器，再调用“aclnnLpLoss”接口执行计算。
+每个算子分为[两段式接口](../../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnLpLossGetWorkspaceSize”接口获取计算所需workspace大小以及包含了算子计算流程的执行器，再调用“aclnnLpLoss”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnLpLossGetWorkspaceSize(
@@ -69,7 +69,7 @@ aclnnStatus aclnnLpLoss(
       <td>predict（aclTensor*）</td>
       <td>输入</td>
       <td>预测值输入。</td>
-      <td>shape 需要与 `label` 完全一致。数据类型需与 `label`、`out` 保持一致。</td>
+      <td>shape需要与`label`完全一致。数据类型需与`label`、`out`保持一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>任意维</td>
@@ -78,16 +78,16 @@ aclnnStatus aclnnLpLoss(
       <td>label（aclTensor*）</td>
       <td>输入</td>
       <td>标签值输入。</td>
-      <td>shape 需要与 `predict` 完全一致。数据类型需与 `predict`、`out` 保持一致。</td>
+      <td>shape需要与`predict`完全一致。数据类型需与`predict`、`out`保持一致。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>与 `predict` 一致</td>
+      <td>与`predict`一致</td>
     </tr>
     <tr>
       <td>p（int64_t）</td>
       <td>输入</td>
-      <td>Lp 范数的阶数。</td>
-      <td>当前仅支持 `1`。</td>
+      <td>Lp范数的阶数。</td>
+      <td>当前仅支持`1`。</td>
       <td>INT64</td>
       <td>-</td>
       <td>-</td>
@@ -96,7 +96,7 @@ aclnnStatus aclnnLpLoss(
       <td>reduction（const char*）</td>
       <td>输入</td>
       <td>指定要应用到输出的规约方式。</td>
-      <td>支持 `"none"`、`"mean"`、`"sum"`。</td>
+      <td>支持`"none"`、`"mean"`、`"sum"`。</td>
       <td>STRING</td>
       <td>-</td>
       <td>-</td>
@@ -105,15 +105,15 @@ aclnnStatus aclnnLpLoss(
       <td>out（aclTensor*）</td>
       <td>输出</td>
       <td>损失计算结果。</td>
-      <td>当 `reduction="none"` 时，`out` 的 shape 需与 `predict` 一致；当 `reduction="mean"` 或 `"sum"` 时，`out` 需为标量。</td>
+      <td>当`reduction="none"`时，`out`的shape需与`predict`一致；当`reduction="mean"`或`"sum"`时，`out`需为标量。</td>
       <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
-      <td>`predict` 同 shape 或标量</td>
+      <td>`predict`同shape或标量</td>
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
       <td>输出</td>
-      <td>返回需要在 Device 侧申请的 workspace 大小。</td>
+      <td>返回需要在Device侧申请的workspace大小。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -122,7 +122,7 @@ aclnnStatus aclnnLpLoss(
     <tr>
       <td>executor（aclOpExecutor**）</td>
       <td>输出</td>
-      <td>返回 op 执行器，包含了算子计算流程。</td>
+      <td>返回op执行器，包含了算子计算流程。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -136,11 +136,11 @@ aclnnStatus aclnnLpLoss(
 
   第一段接口完成入参校验，常见报错场景包括：
 
-  - `predict`、`label` 或 `out` 是空指针。
-  - `predict`、`label` 或 `out` 的数据类型不在支持范围内，或三者数据类型不一致。
-  - `predict` 与 `label` 的 shape 不一致。
-  - `reduction="none"` 时 `out` 的 shape 与输入不一致，或 `reduction="mean"`、`"sum"` 时 `out` 不是标量。
-  - `p` 不等于 `1`，或 `reduction` 取值不在支持范围内。
+  - `predict`、`label`或`out`是空指针。
+  - `predict`、`label`或`out`的数据类型不在支持范围内，或三者数据类型不一致。
+  - `predict`与`label`的shape不一致。
+  - `reduction="none"`时`out`的shape与输入不一致，或`reduction="mean"`、`"sum"`时`out`不是标量。
+  - `p`不等于`1`，或`reduction`取值不在支持范围内。
 
 ## aclnnLpLoss
 
@@ -161,22 +161,22 @@ aclnnStatus aclnnLpLoss(
       <tr>
         <td>workspace</td>
         <td>输入</td>
-        <td>在 Device 侧申请的 workspace 内存地址。</td>
+        <td>在Device侧申请的workspace内存地址。</td>
       </tr>
       <tr>
         <td>workspaceSize</td>
         <td>输入</td>
-        <td>在 Device 侧申请的 workspace 大小，由第一段接口 aclnnLpLossGetWorkspaceSize 获取。</td>
+        <td>在Device侧申请的workspace大小，由第一段接口aclnnLpLossGetWorkspaceSize获取。</td>
       </tr>
       <tr>
         <td>executor</td>
         <td>输入</td>
-        <td>op 执行器，包含了算子计算流程。</td>
+        <td>op执行器，包含了算子计算流程。</td>
       </tr>
       <tr>
         <td>stream</td>
         <td>输入</td>
-        <td>指定执行任务的 Stream。</td>
+        <td>指定执行任务的Stream。</td>
       </tr>
     </tbody>
   </table>
@@ -187,12 +187,12 @@ aclnnStatus aclnnLpLoss(
 
 ## 约束说明
 
-- 输入张量 `predict` 和 `label` 的 shape 必须完全一致，不支持广播。
-- 输入张量 `predict`、`label` 与输出张量 `out` 的数据类型必须一致。
-- 数据格式仅支持 `ND`。
-- 属性 `p` 当前仅支持 `1`。
-- `reduction` 仅支持 `"none"`、`"mean"`、`"sum"`。
-- 当 `reduction="none"` 时，输出 `out` 的 shape 与输入一致；当 `reduction="mean"` 或 `"sum"` 时，输出 `out` 为标量。
+- 输入张量`predict`和`label`的shape必须完全一致，不支持广播。
+- 输入张量`predict`、`label`与输出张量`out`的数据类型必须一致。
+- 数据格式仅支持`ND`。
+- 属性`p`当前仅支持`1`。
+- `reduction`仅支持`"none"`、`"mean"`、`"sum"`。
+- 当`reduction="none"`时，输出`out`的shape与输入一致；当`reduction="mean"`或`"sum"`时，输出`out`为标量。
 
 ## 调用示例
 
@@ -247,21 +247,21 @@ int CreateAclTensor(
 {
   auto size = GetShapeSize(shape) * sizeof(T);
 
-  // 调用 aclrtMalloc 申请 device 侧内存
+  // 调用aclrtMalloc申请device侧内存
   auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-  // 调用 aclrtMemcpy 将 host 侧数据拷贝到 device 侧内存上
+  // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
   ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-  // 计算连续 tensor 的 strides
+  // 计算连续tensor的strides
   std::vector<int64_t> strides(shape.size(), 1);
   for (int64_t i = shape.size() - 2; i >= 0; i--) {
     strides[i] = shape[i + 1] * strides[i + 1];
   }
 
-  // 调用 aclCreateTensor 接口创建 aclTensor
+  // 调用aclCreateTensor接口创建aclTensor
   *tensor = aclCreateTensor(
     shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
     *deviceAddr);
@@ -270,7 +270,7 @@ int CreateAclTensor(
 
 int main()
 {
-  // 1. （固定写法）device/stream 初始化
+  // 1.（固定写法）device/stream初始化
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
@@ -293,30 +293,30 @@ int main()
   std::vector<float> labelHostData = {2.0, 0.5, 2.0, 2.5};
   std::vector<float> yHostData = {0.0};
 
-  // 创建输入 Tensors
+  // 创建输入Tensors
   ret = CreateAclTensor(predictHostData, commonShape, &predictDeviceAddr, aclDataType::ACL_FLOAT, &predict);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   ret = CreateAclTensor(labelHostData, commonShape, &labelDeviceAddr, aclDataType::ACL_FLOAT, &label);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 创建输出 Tensor，mean 模式输出标量
+  // 创建输出Tensor，mean模式输出标量
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  // 准备 Attribute
+  // 准备Attribute
   int64_t p = 1;
   const char* reduction = "mean";
 
-  // 3. 调用 CANN 算子库 API
+  // 3. 调用CANN算子库API
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
 
-  // 获取 Workspace 大小
+  // 获取Workspace大小
   ret = aclnnLpLossGetWorkspaceSize(predict, label, p, reduction, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLpLossGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
 
-  // 申请 workspace
+  // 申请workspace
   void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -327,7 +327,7 @@ int main()
   ret = aclnnLpLoss(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnLpLoss failed. ERROR: %d\n", ret); return ret);
 
-  // 4. （固定写法）同步等待任务执行结束
+  // 4.（固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

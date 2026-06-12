@@ -82,10 +82,10 @@
   可通过如下宏打印算子执行过程中的日志信息，包括DEBUG、INFO、WARN、ERROR级别日志。
 
   ```Cpp
-  KERNEL_LOG_DEBUG(fmt, …)      // fmt参数表示格式控制字符串
-  KERNEL_LOG_INFO(fmt, …)
-  KERNEL_LOG_WARN(fmt, …)
-  KERNEL_LOG_ERROR(fmt, …)      // 默认打印ERROR级别日志
+  KERNEL_LOG_DEBUG(fmt,…)      // fmt参数表示格式控制字符串
+  KERNEL_LOG_INFO(fmt,…)
+  KERNEL_LOG_WARN(fmt,…)
+  KERNEL_LOG_ERROR(fmt,…)      // 默认打印ERROR级别日志
   ```
 
   如需打印非ERROR级别日志，需提前配置环境变量`ASCEND_GLOBAL_LOG_LEVEL`，具体使用方法参见[《环境变量参考》](https://hiascend.com/document/redirect/CannCommunityEnvRef)。

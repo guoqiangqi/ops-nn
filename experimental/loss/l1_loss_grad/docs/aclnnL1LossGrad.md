@@ -10,7 +10,7 @@
 
 ## 功能说明
 
-计算[aclnnL1LossBackward](../../../../loss/l1_loss/docs/aclnnL1Loss.md)平均绝对误差损失函数的反向传播梯度。reduction指定损失函数的计算方式，支持 'none'、'mean'、'sum'。'none' 表示不应用reduction，'mean' 表示输出的总和将除以输出中的元素数，'sum' 表示输出将被求和。
+计算[aclnnL1LossBackward](../../../../loss/l1_loss/docs/aclnnL1Loss.md)平均绝对误差损失函数的反向传播梯度。reduction指定损失函数的计算方式，支持'none'、'mean'、'sum'。'none'表示不应用reduction，'mean'表示输出的总和将除以输出中的元素数，'sum'表示输出将被求和。
 
 ## 函数原型
 
@@ -271,21 +271,21 @@ int CreateAclTensor(
 {
     auto size = GetShapeSize(shape) * sizeof(T);
 
-    // 调用 aclrtMalloc 申请 device 侧内存
+    // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
 
-    // 调用 aclrtMemcpy 将 host 侧数据拷贝到 device 侧内存上
+    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
 
-    // 计算连续 tensor 的 strides
+    // 计算连续tensor的strides
     std::vector<int64_t> strides(shape.size(), 1);
     for (int64_t i = shape.size() - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    // 调用 aclCreateTensor 接口创建 aclTensor
+    // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(
         shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
         *deviceAddr);
@@ -294,7 +294,7 @@ int CreateAclTensor(
 
 int main()
 {
-    // 1. （固定写法）device/stream 初始化
+    // 1.（固定写法）device/stream初始化
     int32_t deviceId = 0;
     aclrtStream stream;
     auto ret = Init(deviceId, &stream);
@@ -319,7 +319,7 @@ int main()
     std::vector<float> labelHostData = {1.0, 1.0, 1.0, 1.0};
     std::vector<float> yHostData = {0.0, 0.0, 0.0, 0.0};
 
-    // 创建输入 Tensors
+    // 创建输入Tensors
     ret = CreateAclTensor(gradsHostData, commonShape, &gradsDeviceAddr, aclDataType::ACL_FLOAT, &grads);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
@@ -329,23 +329,23 @@ int main()
     ret = CreateAclTensor(labelHostData, commonShape, &labelDeviceAddr, aclDataType::ACL_FLOAT, &label);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 创建输出 Tensor
+    // 创建输出Tensor
     ret = CreateAclTensor(yHostData, commonShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-    // 准备 Attribute
+    // 准备Attribute
     int64_t reduction = 1; // 0: none, 1: mean, 2: sum
 
-    // 3. 调用 CANN 算子库 API
+    // 3. 调用CANN算子库API
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
 
-    // 获取 Workspace 大小
+    // 获取Workspace大小
     ret = aclnnL1LossBackwardGetWorkspaceSize(grads, predict, label, reduction, y, &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnL1LossBackwardGetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
 
-    // 申请 workspace
+    // 申请workspace
     void* workspaceAddr = nullptr;
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -356,7 +356,7 @@ int main()
     ret = aclnnL1LossBackward(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnL1LossBackward failed. ERROR: %d\n", ret); return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

@@ -8,21 +8,21 @@
 
 ## 功能说明
 
-- 算子功能：计算二分类交叉熵（带 logits）损失对输入 logits 的梯度，支持可选输入 `weight` 和 `pos_weight`。
+- 算子功能：计算二分类交叉熵（带logits）损失对输入logits的梯度，支持可选输入`weight`和`pos_weight`。
 
-设输入为 `predict`（logits）、`target`、`dout`，定义：
+设输入为`predict`（logits）、`target`、`dout`，定义：
 
 $$
 p = sigmoid(predict) = \frac{1}{1 + e^{-predict}}
 $$
 
-当 `pos_weight` 不存在时：
+当`pos_weight`不存在时：
 
 $$
 grad\_base = p - target
 $$
 
-当 `pos_weight` 存在时：
+当`pos_weight`存在时：
 
 $$
 log\_weight = pos\_weight \cdot target
@@ -38,13 +38,13 @@ $$
 gradient = grad\_base \cdot dout
 $$
 
-若 `weight` 非空：
+若`weight`非空：
 
 $$
 gradient = gradient \cdot weight
 $$
 
-当 `reduction = mean` 时，再执行：
+当`reduction = mean`时，再执行：
 
 $$
 gradient = gradient \cdot \frac{1}{N}
@@ -73,7 +73,7 @@ $$
 		<tr>
 			<td>predict</td>
 			<td>输入</td>
-			<td>模型输出 logits。</td>
+			<td>模型输出logits。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
@@ -108,7 +108,7 @@ $$
 		<tr>
 			<td>reduction</td>
 			<td>可选属性</td>
-			<td>支持 none、mean、sum。</td>
+			<td>支持none、mean、sum。</td>
 			<td>STRING / INT64（接口映射）</td>
 			<td>-</td>
 		</tr>
@@ -123,13 +123,13 @@ $$
 
 ## 约束说明
 
-- 输入维度范围 1-8 维。
-- `predict`、`target`、`dout` 的 shape 需一致。
-- `weight`、`pos_weight` 为可选输入，若存在需与 `predict` shape 一致。
+- 输入维度范围1-8维。
+- `predict`、`target`、`dout`的shape需一致。
+- `weight`、`pos_weight`为可选输入，若存在需与`predict` shape一致。
 - 输入与输出数据类型需保持一致。
 
 ## 调用说明
 
 | 调用方式 | 调用样例 | 说明 |
 |:---|:---|:---|
-| aclnn调用 | [test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2](./examples/test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp) | 通过 [aclnnBinaryCrossEntropyWithLogitsBackward](./docs/aclnnBinaryCrossEntropyWithLogitsBackward.md) 文档说明的两段式接口调用该算子。 |
+| aclnn调用 | [test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2](./examples/test_aclnn_sigmoid_cross_entropy_with_logits_grad_v2.cpp) | 通过 [aclnnBinaryCrossEntropyWithLogitsBackward](./docs/aclnnBinaryCrossEntropyWithLogitsBackward.md)文档说明的两段式接口调用该算子。 |

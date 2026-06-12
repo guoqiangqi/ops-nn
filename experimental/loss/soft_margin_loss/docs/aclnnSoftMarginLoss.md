@@ -8,17 +8,17 @@
 
 ## 功能描述
 
-计算输入张量 `self` 与目标张量 `target` 之间的 SoftMarginLoss，即逐元素计算：
+计算输入张量`self`与目标张量`target`之间的SoftMarginLoss，即逐元素计算：
 
 $$\text{loss}_i = \log\!\left(1 + e^{-\text{target}_i \times \text{self}_i}\right)$$
 
-并根据 `reduction` 参数对结果进行归约：
+并根据`reduction`参数对结果进行归约：
 
-- `reduction=0`（none）：不归约，输出 shape 与输入相同。
+- `reduction=0`（none）：不归约，输出shape与输入相同。
 - `reduction=1`（mean）：对所有元素求均值，输出为标量。
 - `reduction=2`（sum）：对所有元素求和，输出为标量。
 
-- `self` 与 `target` 须具有相同的 shape 和数据类型。
+- `self`与`target`须具有相同的shape和数据类型。
 - 支持数据类型：float32、float16。
 
 ## 函数原型
@@ -45,16 +45,16 @@ aclnnStatus aclnnSoftMarginLoss(
 
 | 参数名 | 输入/输出 | 描述 |
 |-------|---------|------|
-| self | 输入 | 预测值张量。数据类型：float32、float16。数据格式：ND。支持非连续 tensor。 |
-| target | 输入 | 目标值张量（通常为 +1 或 -1）。数据类型须与 self 相同。数据格式：ND。shape 须与 self 相同。 |
-| reduction | 输入 | 归约模式。int64_t 类型，取值：0（none）、1（mean，默认）、2（sum）。 |
-| out | 输出 | 输出张量。数据类型与 self 相同。reduction=0 时 shape 与 self 相同；reduction=1 或 2 时为标量（0 维 tensor）。 |
-| workspaceSize | 输出 | 算子执行所需 workspace 大小，单位为 Byte。由本函数返回，调用方须据此分配 workspace 内存。 |
-| executor | 输出 | 算子执行器，包含算子计算流信息，由本函数返回后传入 aclnnSoftMarginLoss 执行。 |
+| self | 输入 | 预测值张量。数据类型：float32、float16。数据格式：ND。支持非连续tensor。 |
+| target | 输入 | 目标值张量（通常为 +1或 -1）。数据类型须与self相同。数据格式：ND。shape须与self相同。 |
+| reduction | 输入 | 归约模式。int64_t类型，取值：0（none）、1（mean，默认）、2（sum）。 |
+| out | 输出 | 输出张量。数据类型与self相同。reduction=0时shape与self相同；reduction=1或2时为标量（0维tensor）。 |
+| workspaceSize | 输出 | 算子执行所需workspace大小，单位为Byte。由本函数返回，调用方须据此分配workspace内存。 |
+| executor | 输出 | 算子执行器，包含算子计算流信息，由本函数返回后传入aclnnSoftMarginLoss执行。 |
 
 ### 返回值说明
 
-返回 `aclnnStatus` 错误码，详见 [aclnn 错误码](#错误码)。
+返回`aclnnStatus`错误码，详见 [aclnn错误码](#错误码)。
 
 ## aclnnSoftMarginLoss
 
@@ -62,37 +62,37 @@ aclnnStatus aclnnSoftMarginLoss(
 
 | 参数名 | 输入/输出 | 描述 |
 |-------|---------|------|
-| workspace | 输入 | workspace 内存地址。若 workspaceSize 为 0，可传入 nullptr。 |
-| workspaceSize | 输入 | workspace 大小，由 aclnnSoftMarginLossGetWorkspaceSize 返回。 |
-| executor | 输入 | 算子执行器，由 aclnnSoftMarginLossGetWorkspaceSize 返回。 |
+| workspace | 输入 | workspace内存地址。若workspaceSize为0，可传入nullptr。 |
+| workspaceSize | 输入 | workspace大小，由aclnnSoftMarginLossGetWorkspaceSize返回。 |
+| executor | 输入 | 算子执行器，由aclnnSoftMarginLossGetWorkspaceSize返回。 |
 | stream | 输入 | ACL stream，用于异步调度算子执行。 |
 
 ### 返回值说明
 
-返回 `aclnnStatus` 错误码，详见 [aclnn 错误码](#错误码)。
+返回`aclnnStatus`错误码，详见 [aclnn错误码](#错误码)。
 
 ## 错误码
 
 | 错误码 | 描述 |
 |-------|------|
 | ACLNN_SUCCESS（0） | 执行成功。 |
-| ACLNN_ERR_PARAM_NULLPTR（161001） | 输入/输出 tensor 指针为空。 |
-| ACLNN_ERR_PARAM_INVALID（161002） | 参数非法，包括：数据类型不支持、self 与 target 数据类型不一致、reduction 值不在 {0,1,2} 范围内、out shape 与预期不一致等。 |
+| ACLNN_ERR_PARAM_NULLPTR（161001） | 输入/输出tensor指针为空。 |
+| ACLNN_ERR_PARAM_INVALID（161002） | 参数非法，包括：数据类型不支持、self与target数据类型不一致、reduction值不在 {0,1,2} 范围内、out shape与预期不一致等。 |
 | ACLNN_ERR_INNER_CREATE_EXECUTOR | 内部创建算子执行器失败。 |
-| ACLNN_ERR_INNER_NULLPTR | 内部 tensor 分配失败。 |
-| ACLNN_ERR_INNER_INFERSHAPE_ERROR | 内部 InferShape 失败。 |
+| ACLNN_ERR_INNER_NULLPTR | 内部tensor分配失败。 |
+| ACLNN_ERR_INNER_INFERSHAPE_ERROR | 内部InferShape失败。 |
 
 ## 约束说明
 
-- `self` 与 `target` 须为相同数据类型和相同 shape。
-- `reduction` 仅支持 0（none）、1（mean）、2（sum），其他值返回 `ACLNN_ERR_PARAM_INVALID`。
-- `out` 的 shape 须与 reduction 模式匹配：reduction=0 时与 self 相同，reduction=1 或 2 时为 0 维标量（**注意：不是 shape=[1]，而是 dimNum=0 的标量 tensor**）。
-- 支持空 tensor（元素数为 0），此时 workspaceSize 为 0，直接返回成功。
-- workspace 须在调用 `aclnnSoftMarginLoss` 之前分配，在 stream 中算子执行完成后方可释放。
+- `self`与`target`须为相同数据类型和相同shape。
+- `reduction`仅支持0（none）、1（mean）、2（sum），其他值返回`ACLNN_ERR_PARAM_INVALID`。
+- `out`的shape须与reduction模式匹配：reduction=0时与self相同，reduction=1或2时为0维标量（**注意：不是shape=[1]，而是dimNum=0的标量tensor**）。
+- 支持空tensor（元素数为0），此时workspaceSize为0，直接返回成功。
+- workspace须在调用`aclnnSoftMarginLoss`之前分配，在stream中算子执行完成后方可释放。
 
 ## 调用示例
 
-以下示例展示了 SoftMarginLoss 算子的完整调用流程（reduction=mean）：
+以下示例展示了SoftMarginLoss算子的完整调用流程（reduction=mean）：
 
 ```cpp
 #include <iostream>
@@ -102,7 +102,7 @@ aclnnStatus aclnnSoftMarginLoss(
 #include "aclnn_soft_margin_loss.h"
 
 int main() {
-    // 1. 初始化 ACL 及设备
+    // 1. 初始化ACL及设备
     aclInit(nullptr);
     aclrtSetDevice(0);
     aclrtStream stream;
@@ -133,17 +133,17 @@ int main() {
     aclrtMemcpy(self_dev,   nbytes, self_host,   nbytes, ACL_MEMCPY_HOST_TO_DEVICE);
     aclrtMemcpy(target_dev, nbytes, target_host, nbytes, ACL_MEMCPY_HOST_TO_DEVICE);
 
-    // 3. 创建 aclTensor
+    // 3. 创建aclTensor
     aclTensor *self_t   = aclCreateTensor(shape, 2, ACL_FLOAT, strides, 0,
                                           ACL_FORMAT_ND, shape, 2, self_dev);
     aclTensor *target_t = aclCreateTensor(shape, 2, ACL_FLOAT, strides, 0,
                                           ACL_FORMAT_ND, shape, 2, target_dev);
 
-    // reduction=mean/sum 时 out 为 0 维标量 tensor
+    // reduction=mean/sum时out为0维标量tensor
     aclTensor *out_t = aclCreateTensor(nullptr, 0, ACL_FLOAT, nullptr, 0,
                                        ACL_FORMAT_ND, nullptr, 0, out_dev);
 
-    // 4. 查询 workspace 大小并分配
+    // 4. 查询workspace大小并分配
     int64_t reduction = 1;  // mean
     uint64_t workspaceSize = 0;
     aclOpExecutor *executor = nullptr;
@@ -175,4 +175,4 @@ int main() {
 }
 ```
 
-> **reduction=none 示例**：若 `reduction=0`，则 `out` 的 shape 须与 `self` 相同（例如 `[4, 8]`），输出为逐元素的 loss 值。
+> **reduction=none示例**：若`reduction=0`，则`out`的shape须与`self`相同（例如`[4, 8]`），输出为逐元素的loss值。
