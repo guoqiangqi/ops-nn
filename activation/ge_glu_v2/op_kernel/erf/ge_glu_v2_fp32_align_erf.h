@@ -34,13 +34,13 @@ public:
     constexpr static int64_t bufferSize = 6144;
 
 private:
-    __aicore__ inline void CopyInX(const int64_t& index, const int64_t& blockCount);
+    __aicore__ inline void CopyInX_3(const int64_t& index, const int64_t& blockCount);
     __aicore__ inline void ComputeGelu(const int64_t& ub_num);
+    __aicore__ inline void ProcessPerCore();
+    __aicore__ inline void ProcessLastCore();
     __aicore__ inline void CopyOutGelu(const int64_t& index, const int64_t& ub_num, const int64_t& group);
     __aicore__ inline void ComputeMul(const int64_t& ub_num);
     __aicore__ inline void CopyOutMul(const int64_t& index, const int64_t& ub_num, const int64_t& group);
-    __aicore__ inline void ProcessPerCore();
-    __aicore__ inline void ProcessLastCore();
 
 private:
     TPipe pipe;
@@ -86,7 +86,7 @@ __aicore__ inline void GeGluV2Fp32AlignErf<T>::ProcessPerCore()
 {
     // process core
     for (int64_t idx = 0; idx < this->m_tilingData.loopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+        CopyInX_3(idx, this->m_tilingData.group);
         ComputeGelu(this->group_ub_num);
         CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
         ComputeMul(this->group_ub_num);
@@ -94,7 +94,7 @@ __aicore__ inline void GeGluV2Fp32AlignErf<T>::ProcessPerCore()
     }
 
     if (this->m_tilingData.nLastTailGroup > 0) {
-        CopyInX(this->m_tilingData.loopNum, this->m_tilingData.nLastTailGroup);
+        CopyInX_3(this->m_tilingData.loopNum, this->m_tilingData.nLastTailGroup);
         ComputeGelu(this->nlast_tail_ub_num);
         CopyOutGelu(this->m_tilingData.loopNum, this->nlast_tail_ub_num, this->m_tilingData.nLastTailGroup);
         ComputeMul(this->nlast_tail_ub_num);
@@ -106,14 +106,14 @@ template <typename T>
 __aicore__ inline void GeGluV2Fp32AlignErf<T>::ProcessLastCore()
 {
     for (int64_t idx = 0; idx < this->m_tilingData.tailLoopNum; idx++) {
-        CopyInX(idx, this->m_tilingData.group);
+        CopyInX_3(idx, this->m_tilingData.group);
         ComputeGelu(this->group_ub_num);
         CopyOutGelu(idx, this->group_ub_num, this->m_tilingData.group);
         ComputeMul(this->group_ub_num);
         CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
     }
     if (this->m_tilingData.lastTailGroup > 0) {
-        CopyInX(this->m_tilingData.tailLoopNum, this->m_tilingData.lastTailGroup);
+        CopyInX_3(this->m_tilingData.tailLoopNum, this->m_tilingData.lastTailGroup);
         ComputeGelu(this->last_tail_ub_num);
         CopyOutGelu(this->m_tilingData.tailLoopNum, this->last_tail_ub_num, this->m_tilingData.lastTailGroup);
         ComputeMul(this->last_tail_ub_num);
@@ -122,7 +122,7 @@ __aicore__ inline void GeGluV2Fp32AlignErf<T>::ProcessLastCore()
 }
 
 template <typename T>
-__aicore__ inline void GeGluV2Fp32AlignErf<T>::CopyInX(const int64_t& index, const int64_t& blockCount)
+__aicore__ inline void GeGluV2Fp32AlignErf<T>::CopyInX_3(const int64_t& index, const int64_t& blockCount)
 {
     LocalTensor<T> ubX1 = inQueueX1.AllocTensor<T>();
     LocalTensor<T> ubX2 = inQueueX2.AllocTensor<T>();
