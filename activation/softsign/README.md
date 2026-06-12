@@ -76,7 +76,7 @@
 <tbody>
   <tr>
     <td>aclnn 调用</td>
-    <td><a href="./examples/test_aclnn_softsign.cpp">test_aclnn_softsign</a></td>
+    <td><a href="./examples/arch35/test_aclnn_softsign.cpp">test_aclnn_softsign</a></td>
     <td>参见<a href="./docs/aclnnSoftsign.md">aclnnSoftsign 接口文档</a>了解接口详情。</td>
   </tr>
 </tbody></table>

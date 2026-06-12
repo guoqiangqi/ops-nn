@@ -183,4 +183,4 @@ aclnnStatus aclnnSoftsign(
 
 ## 调用示例
 
-> 调用示例参见 [test_aclnn_softsign.cpp](../examples/test_aclnn_softsign.cpp)。
+> 调用示例参见 [test_aclnn_softsign.cpp](../examples/arch35/test_aclnn_softsign.cpp)。
