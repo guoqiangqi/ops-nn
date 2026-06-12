@@ -281,7 +281,8 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcSplitMaxRows(int64_t maxInCols)
             inputData_.outShape[H_DIM]);
     }
     if (outUbFactorH_ <= 0) {
-        OP_LOGE(context_, "MaxPool outUbFactorH_ is %ld.", outUbFactorH_);
+        OP_LOGE_FOR_INVALID_VALUE(context_, "AvgPool NHWC outUbFactorH_", std::to_string(outUbFactorH_).c_str(),
+            "outUbFactorH_ should be greater than 0");
         return;
     }
     ubFactorN_ = 1;
@@ -294,7 +295,8 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcSplitMaxRows(int64_t maxInCols)
 void AvgPoolCommonNHWCSmallKernelTiling::CalcSplitMaxCols(int64_t minInRows)
 {
     if (minInRows <= 0) {
-        OP_LOGE(context_, "MaxPool minInRows is 0.");
+        OP_LOGE_FOR_INVALID_VALUE(context_, "AvgPool NHWC minInRows", std::to_string(minInRows).c_str(),
+            "minInRows should be greater than 0");
         return;
     }
     int64_t outColsLower = 1;
@@ -319,7 +321,8 @@ void AvgPoolCommonNHWCSmallKernelTiling::CalcSplitMaxCols(int64_t minInRows)
             inputData_.outShape[W_DIM]);
     }
     if (outUbFactorW_ <= 0) {
-        OP_LOGE(context_, "MaxPool outUbFactorW_ is %ld.", outUbFactorW_);
+        OP_LOGE_FOR_INVALID_VALUE(context_, "AvgPool NHWC outUbFactorW_", std::to_string(outUbFactorW_).c_str(),
+            "outUbFactorW_ should be greater than 0");
         return;
     }
     ubFactorN_ = 1;

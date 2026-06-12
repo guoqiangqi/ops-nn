@@ -16,6 +16,7 @@
 #include "adaptive_avg_pool3d_grad_tiling.h"
 #include <iostream>
 #include "op_host/tiling_util.h"
+#include "graph/utils/type_utils.h"
 
 using Ops::NN::Optiling::TilingRegistry;
 
@@ -119,17 +120,26 @@ ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
     auto const yGradShape = context->GetInputShape(0)->GetStorageShape();
     OP_CHECK_IF(
         yGradShape.GetDimNum() != Y_GRAD_DIMS,
-        OP_LOGE(nodeName, "Check yGrad shape failed, the dims of yGrad not equal 4."), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "yGrad",
+            ("dims=" + std::to_string(yGradShape.GetDimNum()) + ", expect=" + std::to_string(Y_GRAD_DIMS)).c_str(),
+            "the dims of yGrad must be 4"),
+        return ge::GRAPH_FAILED);
 
     auto const xShapeVal = context->GetInputShape(1)->GetStorageShape();
     OP_CHECK_IF(
         (xShapeVal.GetDimNum() != X_DIMS_4 && xShapeVal.GetDimNum() != X_DIMS_5),
-        OP_LOGE(nodeName, "Check yGrad shape failed, the dims of yGrad not equal 4 or 5."), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(nodeName, "x",
+            ("dims=" + std::to_string(xShapeVal.GetDimNum()) + ", expect=4 or 5").c_str(),
+            "the dims of x must be 4 or 5"),
+        return ge::GRAPH_FAILED);
 
     auto const yGradDtype = context->GetInputDesc(0)->GetDataType();
     OP_CHECK_IF(
         GetDataTypeKey(yGradDtype) == false,
-        OP_LOGE(nodeName, "The dtype of input must be in [float32, float16, bfloat16]."), return ge::GRAPH_FAILED);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(nodeName, "grad",
+            ge::TypeUtils::DataTypeToSerialString(yGradDtype).c_str(),
+            "the dtype of grad must be float32, float16, or bfloat16"),
+        return ge::GRAPH_FAILED);
 
     dOut = yGradShape.GetDim(DIM0);
     hOut = yGradShape.GetDim(DIM1);
@@ -146,11 +156,17 @@ ge::graphStatus AdaptiveAvgPool3dGradTiling::Init()
     }
     OP_CHECK_IF(
         dOut <= 0 || hOut <= 0 || wOut <= 0 || ncNum <= 0,
-        OP_LOGE(nodeName, "Check yGradShape failed, the value of yGradShape should be greater than 0."),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName, "yGrad",
+            ("dOut=" + std::to_string(dOut) + ", hOut=" + std::to_string(hOut) +
+             ", wOut=" + std::to_string(wOut) + ", ncNum=" + std::to_string(ncNum)).c_str(),
+            "each dim should be greater than 0"),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(
         dIn <= 0 || hIn <= 0 || wIn <= 0,
-        OP_LOGE(nodeName, "Check xShape failed, the value of xShape should be greater than 0."),
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(nodeName, "x",
+            ("dIn=" + std::to_string(dIn) + ", hIn=" + std::to_string(hIn) +
+             ", wIn=" + std::to_string(wIn)).c_str(),
+            "each dim should be greater than 0"),
         return ge::GRAPH_FAILED);
     ncAlign = (ncNum + dataAlign - 1) / dataAlign * dataAlign;
     CalTilingKey(ubSize);
