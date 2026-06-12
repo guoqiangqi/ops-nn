@@ -217,6 +217,31 @@ public:
             nd2nzParams.dstNzC0Stride = Cmct::Gemm::Align(curML1, AscendC::BLOCK_CUBE);
             nd2nzParams.dstNzNStride = 1;
             nd2nzParams.dstNzMatrixStride = sliceM_ * C0_SIZE;
+            uint64_t loop1SrcStride = nd2nzParams.srcDValue * sizeof(A_T);
+            uint64_t loop4SrcStride = nd2nzParams.srcNdMatrixStride * sizeof(A_T);
+            uint16_t loop2DstStride = nd2nzParams.dstNzNStride;
+            uint16_t loop3DstStride = nd2nzParams.dstNzC0Stride;
+            uint16_t loop4DstStride = nd2nzParams.dstNzMatrixStride * sizeof(A_T) / BLOCK_BYTE_SIZE;
+            uint64_t mte2NzPara = static_cast<uint64_t>(loop4DstStride) << 48;
+            mte2NzPara |= static_cast<uint64_t>(loop3DstStride) << 32;
+            mte2NzPara |= static_cast<uint64_t>(loop2DstStride) << 16;
+            mte2NzPara |= static_cast<uint64_t>(nd2nzParams.ndNum);
+            printf(
+                "[GM2L1][BASIC_API] ndNum=%u srcNdMatrixStride=%llu srcDValue=%llu dstNzC0Stride=%llu "
+                "dstNzNStride=%llu dstNzMatrixStrideElements=%llu nValue=%llu dValue=%llu typeBytes=%u "
+                "c0Elements=%u loop2Dst=%u loop3Dst=%u loop4Dst=%u loop1Src=%llu loop4Src=%llu mte2NzPara=%llu\n",
+                static_cast<uint32_t>(nd2nzParams.ndNum),
+                static_cast<unsigned long long>(nd2nzParams.srcNdMatrixStride),
+                static_cast<unsigned long long>(nd2nzParams.srcDValue),
+                static_cast<unsigned long long>(nd2nzParams.dstNzC0Stride),
+                static_cast<unsigned long long>(nd2nzParams.dstNzNStride),
+                static_cast<unsigned long long>(nd2nzParams.dstNzMatrixStride),
+                static_cast<unsigned long long>(nd2nzParams.nValue),
+                static_cast<unsigned long long>(nd2nzParams.dValue), static_cast<uint32_t>(sizeof(A_T)),
+                static_cast<uint32_t>(C0_SIZE), static_cast<uint32_t>(loop2DstStride),
+                static_cast<uint32_t>(loop3DstStride), static_cast<uint32_t>(loop4DstStride),
+                static_cast<unsigned long long>(loop1SrcStride), static_cast<unsigned long long>(loop4SrcStride),
+                static_cast<unsigned long long>(mte2NzPara));
         } else if (innerBatch_ > 1) {
             nd2nzParams.ndNum = 1;
             uint64_t nDim = AType::isTrans ? curKL1 : curML1;
