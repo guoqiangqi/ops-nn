@@ -197,15 +197,20 @@ ge::graphStatus AdaptiveAvgPool3dGradTilingBaseV35::GetShapeAttrsInfo()
     OP_LOGD(context_->GetNodeName(), "Enter AdaptiveAvgPool3dGradTilingBaseV35 GetShapeAttrsInfo.");
 
     OP_CHECK_IF(ge::GRAPH_SUCCESS != CheckInputDtype(),
-                OP_LOGE(context_->GetNodeName(), "The input dtype is invalid."),
+                OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "x, grad", "unknown",
+                    "the input dtype is invalid or inputs dtype mismatch"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(!CheckInputShape(),
-                OP_LOGE(context_->GetNodeName(), "The input relationship is invalid."),
+                OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x, grad", "unknown",
+                    "the input shape relationship is invalid"),
                 return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(ge::GRAPH_SUCCESS != SetInputParams(),
-                OP_LOGE(context_->GetNodeName(), "Set input shape failed."),
+                OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "x, grad",
+                    ("xDimNum=" + std::to_string(context_->GetInputShape(X_INDEX)->GetStorageShape().GetDimNum()) +
+                     ", gradDimNum=" + std::to_string(context_->GetInputShape(GRAD_INDEX)->GetStorageShape().GetDimNum())).c_str(),
+                    "set input shape failed"),
                 return ge::GRAPH_FAILED);
 
     SetOtherInputParams();
