@@ -15,10 +15,10 @@
 #ifndef CONV3D_DX_SMALL_TILING_DATA_ADVANCE_H
 #define CONV3D_DX_SMALL_TILING_DATA_ADVANCE_H
 
-#include "register/tilingdata_base.h"
+#include <register/tilingdata_base.h>
 
-namespace conv_bp_v2_kernel {
-BEGIN_TILING_DATA_DEF(Conv3DBackpropInputV2SmallTilingData)
+namespace optiling {
+BEGIN_TILING_DATA_DEF(Conv3DBackpropInputSmallTilingData)
 TILING_DATA_FIELD_DEF(uint64_t, hiWi);
 TILING_DATA_FIELD_DEF(uint64_t, diHiWi);
 TILING_DATA_FIELD_DEF(uint64_t, doHoWo);
@@ -61,6 +61,10 @@ TILING_DATA_FIELD_DEF(int32_t, backpropPadRight);
 TILING_DATA_FIELD_DEF(int32_t, backpropPadUp);
 TILING_DATA_FIELD_DEF(uint32_t, reserved);
 END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputSmallTilingData);
+REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackpropInputSmallTilingData);
+REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackpropInputSmallTilingData);
 }  // namespace conv_bp_v2_kernel
 
 #endif  // CONV3D_DX_SMALL_TILING_DATA_ADVANCE_H
