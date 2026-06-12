@@ -145,12 +145,11 @@ struct QuantBatchMatmulV3BasicAPITilingData {
 #pragma pack(pop)
 
 #pragma pack(push, 8)
-struct alignas(8) QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
+struct QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
     uint32_t m = 0;
     uint32_t n = 0;
     uint32_t k = 0;
     uint32_t scaleKL1 = 0;
-    uint32_t kL1 = 0;
     uint32_t groupSizeM = 0;
     uint32_t groupSizeN = 0;
     uint32_t groupSizeK = 0;
@@ -165,12 +164,14 @@ struct alignas(8) QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
     uint16_t baseK = 0;
     uint16_t mmadM = 0;
     uint16_t mmadN = 0;
+    uint16_t stepKa = 0;
+    uint16_t stepKb = 0;
     uint8_t x1QuantMode = 0;
     uint8_t x2QuantMode = 0;
-    uint8_t nBufferNum = 0;
-    uint8_t dbL0C = 0;
     uint8_t isBias = 0;
     uint8_t biasDtype = 0;
+    uint8_t nBufferNum = 0;
+    uint8_t dbL0C = 0;
 };
 #pragma pack(pop)
 } // namespace DequantBmm

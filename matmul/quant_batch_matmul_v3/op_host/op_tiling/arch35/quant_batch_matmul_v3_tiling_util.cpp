@@ -151,8 +151,7 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
                                  !(inputParams.scaleDtype == ge::DT_UINT64 || inputParams.scaleDtype == ge::DT_INT64);
     bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix) &&
                             (inputParams.cDtype != ge::DT_INT32);
-    bool isMxWithoutBatch = IsTensorapiCapable && inputParams.isMxPerGroup && inputParams.batchC == 1UL &&
-                            !isBFullLoad && !isABFullLoad;
+    bool isMxWithoutBatch = IsTensorapiCapable && inputParams.isMxPerGroup && inputParams.batchC == 1UL;
     if (basicTiling.iterBatch >= 1U) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);

@@ -41,17 +41,17 @@ __aicore__ inline void QbmmMxWithoutBatchTensorApiKernel(
 
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& quantBmmTilingData =
-        *static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    const DequantBmm::BasicAPICubeTiling& matmulTiling = quantBmmTilingData.matmulTiling;
-    const DequantBmm::SlidingWindowParams& slidingWindowParams = quantBmmTilingData.adaptiveSlidingWin;
+    const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData& quantBmmTilingData =
+        *static_cast<const DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData*>(tilingData);
 
     MatmulKernel{}(Params{
-        {matmulTiling.m, matmulTiling.n, matmulTiling.k, 1L},
+        {quantBmmTilingData.m, quantBmmTilingData.n, quantBmmTilingData.k, 1L},
         {aGM, bGM, cGM, bias, perTokenScale, scale},
-        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
-        {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
-         slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
-         slidingWindowParams.nTailMain},
-        {matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK, matmulTiling.isBias, matmulTiling.dbL0C}});
+        {quantBmmTilingData.stepKb * quantBmmTilingData.baseK, quantBmmTilingData.scaleKL1,
+         quantBmmTilingData.nBufferNum},
+        {quantBmmTilingData.baseM, quantBmmTilingData.baseN, quantBmmTilingData.mTailTile,
+         quantBmmTilingData.nTailTile, quantBmmTilingData.mBaseTailSplitCnt,
+         quantBmmTilingData.nBaseTailSplitCnt, quantBmmTilingData.mTailMain, quantBmmTilingData.nTailMain},
+        {quantBmmTilingData.mmadM, quantBmmTilingData.mmadN, quantBmmTilingData.baseK, quantBmmTilingData.isBias,
+         quantBmmTilingData.dbL0C}});
 }

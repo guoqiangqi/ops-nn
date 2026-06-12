@@ -177,7 +177,8 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #define QUANT_BMMV3_MX_WITHOUT_BATCH_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                          \
     do {                                                                                                          \
         if ASCEND_IS_AIC {                                                                                        \
-            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);    \
+            GET_TILING_DATA_WITH_STRUCT(                                                                          \
+                DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, tiling);               \
             QbmmMxWithoutBatchTensorApiKernel<                                                                    \
                 DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, cLayout, fullLoadMode>(                            \
                 x1, x2, scale, bias, pertokenScale, y, &tilingData);                                              \
