@@ -985,7 +985,10 @@ static __aicore__ inline bool ProcessKernelSplitIteration(Intf *self, bool hasBi
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         if (IterateForKernelSplit<Intf>(self)) {
             UpdateFullLoadL1Status<Intf>(self);
-            if (unlikely(self->ctx.tiling_->hk == 1)) {
+            const bool isKernel1x1 = self->ctx.tiling_->hk == 1 && self->ctx.tiling_->wk == 1;
+            const bool onlyNeedBias = isKernel1x1 &&
+                (self->ctx.rearrangeHIndex_ != 0 || self->ctx.rearrangeWIndex_ != 0);
+            if (unlikely(onlyNeedBias)) {
                 if (unlikely(hasBias)) {
                     self->ctx.needComputeFlag_ = false;
                     Compute<Intf, true>(self);
