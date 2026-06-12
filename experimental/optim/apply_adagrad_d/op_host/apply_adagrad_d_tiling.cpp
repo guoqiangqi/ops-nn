@@ -15,6 +15,7 @@
  */
 
 #include "log/log.h"
+#include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/apply_adagrad_d_tiling_data.h"
