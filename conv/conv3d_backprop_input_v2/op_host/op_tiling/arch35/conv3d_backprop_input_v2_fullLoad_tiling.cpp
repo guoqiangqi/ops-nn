@@ -86,6 +86,7 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
 ge::graphStatus Conv3DDXV2FullLoadTiling::DoLibApiTiling()
 {
     OP_LOGD(opName_, "Enable full load tiling");
+    OP_LOGD(opName_, "Enable full load tiling");
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: FullLoad get tiling from knowledge_tiling success.");
         PrintTilingSummary();
