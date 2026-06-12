@@ -214,14 +214,14 @@
     <tr>
       <td>scale_alg</td>
       <td>属性</td>
-      <td>表示scale的计算算法</td>
+      <td>表示scale的计算方法。</td>
       <td>INT</td>
       <td>-</td>
     </tr>
     <tr>
       <td>dst_type_max</td>
       <td>属性</td>
-      <td>表示量化目标类型的最大值</td>
+      <td>表示量化目标类型的最大值。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
