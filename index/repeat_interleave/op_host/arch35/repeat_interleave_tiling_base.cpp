@@ -163,12 +163,10 @@ ge::graphStatus RepeatInterleaveBaseTiling::GetShapeAttrsInfo()
 
     ge::graphStatus ret = CheckShape();
     if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Check shape failed.");
         return ret;
     }
     ret = CheckDtype();
     if (ret != ge::GRAPH_SUCCESS) {
-        OP_LOGE(context_->GetNodeName(), "Check dtype failed.");
         return ret;
     }
     return ge::GRAPH_SUCCESS;
