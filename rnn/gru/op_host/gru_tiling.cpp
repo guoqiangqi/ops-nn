@@ -59,8 +59,8 @@ ge::graphStatus GetOpInfo(const gert::TilingContext* context, GruTiling& gruPara
         auto batchSizeShape = context->GetOptionalInputShape(5)->GetStorageShape();
         gruParams.timeStep = batchSizeShape.GetDim(0);
         
-        auto outputHShape = context->GetOutputShape(1)->GetStorageShape();   //  [T*B,H]
-        gruParams.batch = outputHShape.GetDim(0) / gruParams.timeStep;
+        auto outputHShape = context->GetOutputShape(1)->GetStorageShape();   //  [B,H]
+        gruParams.batch = outputHShape.GetDim(0);
         
     } else {
         OP_LOGE(context->GetNodeName(), "input_x only support 2D or 3D.");

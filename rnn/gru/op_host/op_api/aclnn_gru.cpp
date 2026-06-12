@@ -696,11 +696,11 @@ static aclnnStatus GruDataProcessParams(const GruDataParamsIn& inputs, const Gru
 
 //  PackedSequence模式调用Gru
 static aclnnStatus CallGruBaseOp(const GruBaseOpInputs& baseIn, const GruDataInfo& info, GruBaseOpOutputs& baseOut, aclOpExecutor *executor) {
-    //  y和门输出为紧凑shape [sum(batch_size), H]  output_h保持padded [T*B, H]
+    //  y和门输出为紧凑shape [sum(batch_size), H]  output_h也紧凑[B, H]
     op::Shape compactShape = {info.totalValidSteps, info.H};
-    op::Shape paddedShape = {info.T * info.B, info.H};
+    op::Shape hyShape = {info.B, info.H};
     baseOut.l0_yOut = executor->AllocTensor(compactShape, info.dtype, op::Format::FORMAT_ND);
-    baseOut.l0_outputHOut = executor->AllocTensor(paddedShape, info.dtype, op::Format::FORMAT_ND);
+    baseOut.l0_outputHOut = executor->AllocTensor(hyShape, info.dtype, op::Format::FORMAT_ND);
     baseOut.l0_rOut = executor->AllocTensor(compactShape, info.dtype, op::Format::FORMAT_ND);
     baseOut.l0_zOut = executor->AllocTensor(compactShape, info.dtype, op::Format::FORMAT_ND);
     baseOut.l0_nOut = executor->AllocTensor(compactShape, info.dtype, op::Format::FORMAT_ND);
@@ -746,35 +746,14 @@ static aclnnStatus GruDataGetParamsOut(const GruDataParamsIn& inputs, const GruD
     CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     //  从各层各方向的outputHOut中取出最后时刻的h，拼成hy
-    //  outputHOut是2D[T*B,H] 先reshape成3D[T,B,H] 再slice
-    op::Shape outH3dShape = {info.T, info.B, info.H};
-
-    //  正向偏移
-    const int64_t offsetUniDirectData[] = {info.T - INDEX_1, INDEX_0, INDEX_0};
-    aclIntArray* offsetUniDirect = executor->AllocIntArray(offsetUniDirectData, INDEX_3);
-    CHECK_RET(offsetUniDirect != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    //  反向偏移
-    const int64_t offsetReDirectData[] = {INDEX_0, INDEX_0, INDEX_0};
-    aclIntArray* offsetReDirect = executor->AllocIntArray(offsetReDirectData, INDEX_3);
-    CHECK_RET(offsetReDirect != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    const int64_t sizeData[] = {INDEX_1, info.B, info.H};
-    aclIntArray* size = executor->AllocIntArray(sizeData, INDEX_3);
-    CHECK_RET(size != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+    //  outputHOut紧凑[B,H]，直接Reshape为(1,B,H)
+    op::Shape size3dShape = {1, info.B, info.H};
     //  所有层*方向 切片+拼接
     std::vector<const aclTensor *> hyVec;
     for (int64_t idx = INDEX_0; idx < info.LD; idx++) {
-        auto outH3d = l0op::Reshape(baseOutVec.at(idx).l0_outputHOut, outH3dShape, executor);
-        CHECK_RET(outH3d != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        //  根据方向切出
-        res = l0op::Slice(
-            outH3d, 
-            ((info.D == INDEX_2 and idx %INDEX_2 != INDEX_0) ? offsetReDirect : offsetUniDirect), 
-            size, executor);
-        CHECK_RET(res != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        hyVec.push_back(res);
+        auto hyOut = l0op::Reshape(baseOutVec.at(idx).l0_outputHOut, size3dShape, executor);
+        CHECK_RET(hyOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        hyVec.push_back(hyOut);
     }
     auto hy = SplitToConcat(hyVec, INDEX_0, executor);
     CHECK_RET(hy != nullptr, ACLNN_ERR_INNER_NULLPTR);

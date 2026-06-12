@@ -74,8 +74,13 @@ public:
             this->ProcessInitHZero();
             //  根据方向，更新下一时刻隐藏态
             if (this->tiling->direction == 1) {
-                this->inputGm.initHGm = 
-                    this->outputGm.outHGm[(this->tiling->timeStep - 1) * this->tiling->batch * this->tiling->hiddenSize];
+                //  定长:padded 不定长:compact  offset=0
+                if (this->tiling->isSeqLength != 0) {
+                    this->inputGm.initHGm = this->outputGm.outHGm;
+                } else {
+                    this->inputGm.initHGm = 
+                        this->outputGm.outHGm[(this->tiling->timeStep - 1) * this->tiling->batch * this->tiling->hiddenSize];
+                }
             } else {
                 this->inputGm.initHGm = this->outputGm.outHGm;
             }
@@ -93,7 +98,10 @@ public:
 
             SyncAll();
             // 更新下一时刻的初始隐藏态
-            if (this->tiling->direction == 1) {
+            if (this->tiling->isSeqLength != 0) {
+                //  不定长:outHGm紧凑[B,H],每步覆盖写活跃batch
+                this->inputGm.initHGm = this->outputGm.outHGm;
+            } else if (this->tiling->direction == 1) {
                 this->inputGm.initHGm = 
                     this->outputGm.outHGm[(this->tiling->timeStep - 1 - tIdx) * this->tiling->batch * this->tiling->hiddenSize];
             } else {
@@ -252,8 +260,14 @@ private:
         //  绑定输出
         this->outputGm.outYGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(y),
                                 this->tiling->totalSteps * this->tiling->hiddenSize);
-        this->outputGm.outHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output_h),
+        if (this->tiling->isSeqLength != 0) {
+            this->outputGm.outHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output_h),
+                                this->tiling->batch * this->tiling->hiddenSize);
+        } else {
+            this->outputGm.outHGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(output_h),
                                 this->tiling->timeStep * this->tiling->batch * this->tiling->hiddenSize);
+        }
+        
         if (this->tiling->isTraining == 1) {
             this->outputGm.outRGm.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(r),
                                 this->tiling->totalSteps * this->tiling->hiddenSize);
@@ -594,6 +608,10 @@ private:
                         allStartM * this->tiling->hiddenSize + allStartN;
         }
         
+        //  不定长:outHGm紧凑，直接写allStartM*H + allStartN
+        if (this->tiling->isSeqLength != 0) {
+            baseOut = allStartM * this->tiling->hiddenSize + allStartN;
+        }
         auto outputRowLen = this->tiling->hiddenSize;
 
         PipeBarrier<PIPE_V>();
@@ -730,6 +748,12 @@ private:
             tIdx = this->tiling->timeStep - 1;
         }
         auto baseOut = tIdx * this->tiling->batch * this->tiling->hiddenSize + allStartM * this->tiling->hiddenSize + allStartN;
+
+        //  不定长:outHGm紧凑，直接写allStartM*H + allStartN
+        if (this->tiling->isSeqLength != 0) {
+            baseOut = allStartM * this->tiling->hiddenSize + allStartN;
+        }
+
         auto compactBaseOut = inputMMRow * this->tiling->hiddenSize + allStartN;
 
         auto outputRowLen = this->tiling->hiddenSize;
