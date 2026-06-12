@@ -1145,9 +1145,9 @@ void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
 
 void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
 {
-    const optiling::TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
-    const optiling::Conv3DBackpropInputV2Params& params = tilingData_.params;
-    const optiling::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
+    optiling::TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
+    optiling::Conv3DBackpropInputV2Params& params = tilingData_.params;
+    optiling::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
     ss << " coreNum: " << params.get_coreNum()
