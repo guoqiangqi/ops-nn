@@ -16,8 +16,6 @@
 #ifndef CONV3D_BACKPROP_INPUT_V2_VEC_TRANSPOSE_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_V2_VEC_TRANSPOSE_ADVANCE_H
 
-#include "conv3d_backprop_input_v2_tiling_data.h"
-
 namespace AscendC {
 namespace DxVecTranspose{
 static constexpr uint8_t SYNC_MODE0 = 0;

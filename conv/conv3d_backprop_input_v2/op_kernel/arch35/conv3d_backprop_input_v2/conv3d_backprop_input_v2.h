@@ -19,7 +19,6 @@
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_type.h"
 #include "lib/matmul_intf.h"
-#include "conv3d_backprop_input_v2_tiling_data.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 #ifndef DTYPE_BIAS

@@ -20,7 +20,6 @@
 #include "conv3d_bp_func.h"
 #include "conv3d_bp_util.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "../conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 
 namespace Convolution3DBackprop {
 // 用户可见的api原型集合
