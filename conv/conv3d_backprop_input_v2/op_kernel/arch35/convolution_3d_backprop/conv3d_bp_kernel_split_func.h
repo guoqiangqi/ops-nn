@@ -412,7 +412,7 @@ struct IterateAllForKernelSplit {
                 }
             }
             if ASCEND_IS_AIV_SCALAR {
-                if (self->ctx.subBlockIdxCache_ != 0) {
+                if (GetSubBlockIdx() != 0) {
                     continue;
                 }
                 if (self->ctx.rearrangeWIndex_ == lastRearrangeW) {

@@ -472,7 +472,7 @@ static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<l
 template <class Intf>
 static __aicore__ inline void LoadL0c2OutForKernelSplitHW(Intf *self, const LocalTensor<typename Intf::L0cT> &useC1Buf)
 {
-    if (self->ctx.subBlockIdxCache_ > 0) {
+    if (GetSubBlockIdx() > 0) {
         return;
     }
     constexpr uint32_t crossBlockNum = 1; // 1: two corss blocks shift bit is 1, use to *2 and /2
@@ -719,7 +719,7 @@ __aicore__ inline void Rearrange2Gm(Intf *self, const GlobalTensor<typename Intf
     if ASCEND_IS_AIC_SHOULD_RETURN {
         return;
     }
-    if (self->ctx.subBlockIdxCache_ > 0) {
+    if (GetSubBlockIdx() > 0) {
         return;
     }
     if (!enSequentialWrite) {
@@ -821,7 +821,7 @@ __aicore__ inline void CastToDstType(Intf *self, const GlobalTensor<typename Int
     if ASCEND_IS_AIC_SHOULD_RETURN {
         return;
     }
-    if (self->ctx.subBlockIdxCache_ > 0) {
+    if (GetSubBlockIdx() > 0) {
         return;
     }
     // 单核切Dk时Iterate接口里DinIdx会超出范围，跳过
@@ -939,7 +939,7 @@ __aicore__ inline void AccumulateSegmentOnWorkspace(Intf *self,
         return;
     }
 
-    if (self->ctx.subBlockIdxCache_ > 0) {
+    if (GetSubBlockIdx() > 0) {
         return;
     }
 
@@ -967,7 +967,7 @@ static __aicore__ inline void InitUbZero4Group(Intf *self)
 template <class Intf>
 static __aicore__ inline void LoadUbDiag4GroupNCDHW(Intf *self, uint64_t srcGmOffset)
 {
-    if (unlikely(self->ctx.groupIterIdx_ == self->ctx.subBlockIdxCache_)) {
+    if (unlikely(self->ctx.groupIterIdx_ == GetSubBlockIdx())) {
         uint32_t cinPerGroup = self->ctx.tiling_->cinG / self->ctx.tiling_->enlarge;
         uint32_t coutPerGroup = self->ctx.tiling_->coutG / self->ctx.tiling_->enlarge;
         // 因为扩维，所以是cinG
@@ -998,7 +998,7 @@ static __aicore__ inline void LoadUbDiag4GroupNCDHW(Intf *self, uint64_t srcGmOf
 template <class Intf>
 static __aicore__ inline void LoadUbDiag4GroupNDHWC(Intf *self, uint64_t srcGmOffset)
 {
-    if (unlikely(self->ctx.groupIterIdx_ == self->ctx.subBlockIdxCache_)) {
+    if (unlikely(self->ctx.groupIterIdx_ == GetSubBlockIdx())) {
         uint32_t cinPerGroup = self->ctx.tiling_->cinG / self->ctx.tiling_->enlarge;
         uint32_t coutPerGroup = self->ctx.tiling_->coutG / self->ctx.tiling_->enlarge;
         uint64_t dstCoutGStride = (self->ctx.curEnlargeCin1_ * self->ctx.hkWk_) << SHIFT_BIT_4;
@@ -1026,7 +1026,7 @@ static __aicore__ inline void LoadUbDiag4GroupNDHWC(Intf *self, uint64_t srcGmOf
 template <class Intf>
 static __aicore__ inline void LoadUbDiag4GroupDHWCN(Intf *self, uint64_t srcGmOffset)
 {
-    if (unlikely(self->ctx.groupIterIdx_ == self->ctx.subBlockIdxCache_)) {
+    if (unlikely(self->ctx.groupIterIdx_ == GetSubBlockIdx())) {
         uint32_t cinPerGroup = self->ctx.tiling_->cinG / self->ctx.tiling_->enlarge;
         uint32_t coutPerGroup = self->ctx.tiling_->coutG / self->ctx.tiling_->enlarge;
         uint64_t dstCoutGStride = (self->ctx.curEnlargeCin1_ * self->ctx.hkWk_) << SHIFT_BIT_4;
@@ -1101,7 +1101,7 @@ static __aicore__ inline void Dn2Nz4Group(Intf *self)
     // [coutG, cinG, hk, wk] -> [cinG1, hk, wk, coutG1, cout0, cin0]
     // 其中coutG = enlarge * coutPerGroup, cinG = enlarge * cinPerGroup
     // gather index only need set once
-    if (unlikely(self->ctx.groupIterIdx_ == self->ctx.subBlockIdxCache_)) {
+    if (unlikely(self->ctx.groupIterIdx_ == GetSubBlockIdx())) {
         SetGatherIdxDn2Nz<Intf>(self);
         PipeBarrier<PIPE_V>();
     }
@@ -1177,7 +1177,7 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf *self, uint32_t curC
     CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
 #endif
     // vdup wait vgather
-    if (self->ctx.groupIterIdx_ > self->ctx.subBlockIdxCache_) {
+    if (self->ctx.groupIterIdx_ > GetSubBlockIdx()) {
         PipeBarrier<PIPE_V>();
     }
     InitUbZero4Group<Intf>(self); // vDup (pipe_v)
@@ -1218,7 +1218,7 @@ static __aicore__ inline void GroupTransdataWeightCore(Intf *self, uint32_t curC
 template <class Intf>
 __aicore__ inline void GroupTransdataWeight(Intf *self, uint32_t kIdx, uint32_t curDkIdx)
 {
-    if (self->ctx.subBlockIdxCache_ != 0) {
+    if (GetSubBlockIdx() != 0) {
         return;
     }
 
@@ -1367,7 +1367,7 @@ template <class Intf>
 static __aicore__ inline void SetIdxAndMask4C04(Intf *self, uint32_t loopIdx)
 {
     // VGather的index只需要生成一次
-    if (likely(self->ctx.c04LoadToB1IterIdx_ != self->ctx.subBlockIdxCache_ || loopIdx > 0)) {
+    if (likely(self->ctx.c04LoadToB1IterIdx_ != GetSubBlockIdx() || loopIdx > 0)) {
         return;
     }
     SetGatherIdx4C04<Intf>(self);
@@ -1507,7 +1507,7 @@ __aicore__ inline void C04TransdataWeight(Intf *self, const uint32_t kIdx, uint3
     WaitForCubeBeforeLoadToB1<Intf>(self);
     LocalTensor<typename Intf::SrcBT> useB1Tbuf = GetB1Tbuf<Intf>(self, kIdx);
 
-    if (self->ctx.subBlockIdxCache_ == (self->ctx.c04LoadToB1IterIdx_ & 1)) {
+    if (GetSubBlockIdx() == (self->ctx.c04LoadToB1IterIdx_ & 1)) {
         uint32_t curCinIdx = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
         uint32_t b1CinSize = CalcCurCinSizeB1(self, curCinIdx);
         uint64_t srcGmOffset = static_cast<uint64_t>(curCinIdx) * self->ctx.dkHkWk_;
@@ -1517,7 +1517,7 @@ __aicore__ inline void C04TransdataWeight(Intf *self, const uint32_t kIdx, uint3
             !std::is_same<typename Intf::SrcBT, fp8_e4m3fn_t>::value &&
             !std::is_same<typename Intf::SrcBT, int8_t>::value) {
             // 每个AIV只在第一次计算时需要清零
-            if (self->ctx.subBlockIdxCache_ == self->ctx.c04LoadToB1IterIdx_) {
+            if (GetSubBlockIdx() == self->ctx.c04LoadToB1IterIdx_) {
                 InitUbZero4C04<Intf>(self, b1CinSize); // VDup
             }
             C04TransdataWeightCore<Intf>(self, b1CinSize, srcGmOffset, useB1Tbuf, curDkIdx);
@@ -1533,7 +1533,7 @@ __aicore__ inline void InitUbByteSize(Intf *self)
 #if __CCE_AICORE__ == 310 || (__NPU_ARCH__ == 5102)
     // 切K场景非fp32需要初始化AIV
     if (self->ctx.useUbAccumForSplitK_) {
-        if (self->ctx.subBlockIdxCache_ != 0) {
+        if (GetSubBlockIdx() != 0) {
             return;
         }
         if ASCEND_IS_AIV_SCALAR {
@@ -1543,7 +1543,7 @@ __aicore__ inline void InitUbByteSize(Intf *self)
     }
 
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
-        if (self->ctx.subBlockIdxCache_ != 0) {
+        if (GetSubBlockIdx() != 0) {
             return;
         }
         if (self->ctx.kSUseWorkSpace_) {
@@ -1595,7 +1595,7 @@ __aicore__ inline void CrossCoreWaitTail(Intf *self)
 #ifndef __CCE_KT_TEST__
     if ASCEND_IS_AIV_SCALAR {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
-            if (self->ctx.subBlockIdxCache_ == 0) {
+            if (GetSubBlockIdx() == 0) {
                 CvCrossCoreWait<Intf, PIPE_MTE1, PIPE_V>(self, FLAG_MTE1_ID_2);
             }
         }

@@ -217,8 +217,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, l0aPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, l0bPingPongAddr_);
         DEFINE_STUCT_FIELD(uint32_t, realWoSize_);
-        DEFINE_STUCT_FIELD(int64_t, blockIdxCache_);
-        DEFINE_STUCT_FIELD(int64_t, subBlockIdxCache_);
 #endif
     };
 };
