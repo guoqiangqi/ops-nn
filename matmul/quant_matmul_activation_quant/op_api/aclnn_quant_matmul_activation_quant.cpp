@@ -126,7 +126,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();
-    auto ret = aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(params, executorPtr);
+    ret = aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(params, executorPtr);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     // Standard syntax, get the size of workspace needed during computation.
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
