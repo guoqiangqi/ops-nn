@@ -8,11 +8,11 @@
 
 ## 功能说明
 
-- 算子功能：二分类交叉熵（带logits）损失计算，支持可选输入weight与pos_weight。
+- 算子功能：二分类交叉熵（带 logits）损失计算，支持可选输入 weight 与 pos_weight。
 
 - 计算公式：
 
-  设输入为self（logits）与target，定义：
+  设输入为 self（logits）与 target，定义：
 
   $$
   max\_val = \max(-self, 0)
@@ -22,13 +22,13 @@
   log\_term = max\_val + \log\left(\exp(-max\_val) + \exp(-self - max\_val)\right)
   $$
 
-  不带posWeight时：
+  不带 posWeight 时：
 
   $$
   loss = (1 - target) * self + log\_term
   $$
 
-  带posWeight时：
+  带 posWeight 时：
 
   $$
   log\_weight = (posWeight - 1) * target + 1
@@ -38,7 +38,7 @@
   loss = (1 - target) * self + log\_weight * log\_term
   $$
 
-  若weight非空：
+  若 weight 非空：
 
   $$
   loss = loss * weight
@@ -65,42 +65,42 @@
 		<tr>
 			<td>predict</td>
 			<td>输入</td>
-			<td>模型输出logits，公式中的predict。</td>
+			<td>模型输出 logits，公式中的 predict。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
 		<tr>
 			<td>target</td>
 			<td>输入</td>
-			<td>标签张量，公式中的target。</td>
+			<td>标签张量，公式中的 target。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
 		<tr>
 			<td>weight</td>
 			<td>可选输入</td>
-			<td>样本权重，可广播到predict形状。</td>
+			<td>样本权重，可广播到 predict 形状。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
 		<tr>
 			<td>pos_weight</td>
 			<td>可选输入</td>
-			<td>正样本权重，可广播到predict形状。</td>
+			<td>正样本权重，可广播到 predict 形状。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
 		<tr>
 			<td>reduction</td>
 			<td>可选属性</td>
-			<td>支持none、mean、sum。none返回逐元素损失；mean/sum在上层接口中完成归约。</td>
+			<td>支持 none、mean、sum。none 返回逐元素损失；mean/sum 在上层接口中完成归约。</td>
 			<td>STRING / INT64（接口映射）</td>
 			<td>ND</td>
 		</tr>
 		 <tr>
 			<td>loss</td>
 			<td>输出</td>
-			<td>公式中的输出loss。</td>
+			<td>公式中的输出 loss。</td>
 			<td>FLOAT</td>
 			<td>ND</td>
 		</tr>
@@ -108,9 +108,9 @@
 
 ## 约束说明
 
-- 输入维度范围1-8维。
-- predict与target的shape需要一致。
-- weight与pos_weight为可选输入，若存在需可广播到target的shape。
+- 输入维度范围 1-8 维。
+- predict 与 target 的 shape 需要一致。
+- weight 与 pos_weight 为可选输入，若存在需可广播到 target 的 shape。
 
 ## 调用说明
 

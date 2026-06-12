@@ -15,11 +15,11 @@
 
 - 接口功能：计算[aclnnSmoothL1Loss](../../../../loss//smooth_l1_loss_v2/docs/aclnnSmoothL1Loss.md)的反向传播。
 - 计算公式：
-  SmoothL1Loss的反向传播可以通过求导计算。设diff = x - y，beta为超参数（默认为1.0），其梯度的计算规则为：
+  SmoothL1Loss 的反向传播可以通过求导计算。设 diff = x - y，beta 为超参数（默认为 1.0），其梯度的计算规则为：
 
-  当 |diff| < beta时，梯度为diff / beta；
+  当 |diff| < beta 时，梯度为 diff / beta；
 
-  当 |diff| >= beta时，梯度为sign(diff)。
+  当 |diff| >= beta 时，梯度为 sign(diff)。
 
   即：
 
@@ -328,7 +328,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-  // 1.（固定写法）device/stream初始化，参考acl API手册
+  // 1. （固定写法）device/stream初始化，参考acl API手册
   // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
@@ -383,7 +383,7 @@ int main() {
   ret = aclnnSmoothL1LossBackward(workspaceAddr, workspaceSize, executor, stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSmoothL1LossBackward failed. ERROR: %d\n", ret); return ret);
 
-  // 4.（固定写法）同步等待任务执行结束
+  // 4. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

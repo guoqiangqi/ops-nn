@@ -17,8 +17,8 @@ grad\_input = -target \times \frac{exp(-target \times self)}{1 + exp(-target \ti
 $$
 
 其中：
-- 当`reduction="mean"`时，`cof = 1.0 / (shape_size)`
-- 当`reduction="none"`时，`cof = 1.0`
+- 当 `reduction="mean"` 时，`cof = 1.0 / (shape_size)`
+- 当 `reduction="none"` 时，`cof = 1.0`
 
 ## 参数说明
 
@@ -77,13 +77,13 @@ $$
 
 ## 约束说明
 
-1. 输入`x`、`y`、`grad_out`及输出`out`的数据类型必须一致。
-2. `x`、`y`、`grad_out`的shape需要满足broadcast关系，且`out`的shape需要与三者广播后的结果一致。
-3. `reduction`参数支持以下取值：
+1. 输入 `x`、`y`、`grad_out` 及输出 `out` 的数据类型必须一致。
+2. `x`、`y`、`grad_out` 的 shape 需要满足 broadcast 关系，且 `out` 的 shape 需要与三者广播后的结果一致。
+3. `reduction` 参数支持以下取值：
    - `"none"`：不做规约，直接按元素计算梯度。
    - `"mean"`：对输出结果做均值规约。
    - `"sum"`：对输出结果做求和规约。
-4. 当前默认`reduction="mean"`。
+4. 当前默认 `reduction="mean"`。
 
 ## 调用说明
 

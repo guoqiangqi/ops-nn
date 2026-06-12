@@ -8,11 +8,11 @@
 
 ## 功能说明
 
-- 算子功能：平滑L1损失计算，支持`none`、`mean`、`sum`三种reduction模式。
+- 算子功能：平滑 L1 损失计算，支持 `none`、`mean`、`sum` 三种 reduction 模式。
 
 - 计算公式：
 
-  设输入为`predict`与`label`，定义：
+  设输入为 `predict` 与 `label`，定义：
 
   $$
   diff = predict - label
@@ -40,7 +40,7 @@
   \end{cases}
   $$
 
-  reduction说明：
+  reduction 说明：
 
 	- `none`：返回逐元素损失。
 	- `sum`：返回所有元素损失和。
@@ -67,35 +67,35 @@
 		<tr>
 			<td>predict</td>
 			<td>输入</td>
-			<td>预测值张量，公式中的predict。</td>
+			<td>预测值张量，公式中的 predict。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
 		<tr>
 			<td>label</td>
 			<td>输入</td>
-			<td>标签张量，公式中的label。</td>
+			<td>标签张量，公式中的 label。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
 		<tr>
 			<td>sigma</td>
 			<td>可选属性</td>
-			<td>平滑阈值，控制二次段与一次段分界，默认值为1.0。aclnn接口参数名为beta，与算子属性sigma语义一致。</td>
+			<td>平滑阈值，控制二次段与一次段分界，默认值为 1.0。aclnn 接口参数名为 beta，与算子属性 sigma 语义一致。</td>
 			<td>FLOAT</td>
 			<td>ND</td>
 		</tr>
 		<tr>
 			<td>reduction</td>
 			<td>可选属性</td>
-			<td>支持none、mean、sum。none返回逐元素损失；mean/sum返回标量。</td>
+			<td>支持 none、mean、sum。none 返回逐元素损失；mean/sum 返回标量。</td>
 			<td>STRING / INT64（接口映射）</td>
 			<td>ND</td>
 		</tr>
 		 <tr>
 			<td>loss</td>
 			<td>输出</td>
-			<td>公式中的输出loss。</td>
+			<td>公式中的输出 loss。</td>
 			<td>BFLOAT16、FLOAT16、FLOAT</td>
 			<td>ND</td>
 		</tr>
@@ -103,10 +103,10 @@
 
 ## 约束说明
 
-- 输入维度范围1-8维。
-- `predict`与`label`的dtype需要一致。
-- `predict`与`label`不支持广播；二者的shape需要完全一致。当`reduction=none`时，输出shape与输入shape一致。
-- `sigma`必须为正数。
+- 输入维度范围 1-8 维。
+- `predict` 与 `label` 的 dtype 需要一致。
+- `predict` 与 `label` 不支持广播；二者的 shape 需要完全一致。当 `reduction=none` 时，输出 shape 与输入 shape 一致。
+- `sigma` 必须为正数。
 
 ## 调用说明
 

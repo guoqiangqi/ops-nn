@@ -6,14 +6,14 @@
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 
 ## 功能说明
-- 算子功能：计算L1 Loss的反向梯度。
+- 算子功能：计算 L1 Loss 的反向梯度。
 - 计算公式：
 $$
 dx = \text{grads} \times \text{sign}(\text{predict} - \text{label}) \times cof
 $$
 其中：
-- 当`reduction="mean"`时，`cof = 1.0 / (shape_size)`
-- 当`reduction="none"`或`reduction="sum"`时，`cof = 1.0`
+- 当 `reduction="mean"` 时，`cof = 1.0 / (shape_size)`
+- 当 `reduction="none"` 或`reduction="sum"` 时，`cof = 1.0`
 
 ## 参数说明
 <table style="undefined;table-layout: fixed; width: 980px"><colgroup>
@@ -70,9 +70,9 @@ $$
   </tbody></table>
 
 ## 约束说明
-- 输入张量`grads`、`predict`和`label`的形状必须完全一致，不支持广播机制。
+- 输入张量 `grads`、`predict` 和 `label` 的形状必须完全一致，不支持广播机制。
 - 输入输出数据类型必须一致。
-- 数据格式仅支持ND格式。
+- 数据格式仅支持 ND 格式。
 
 ## 调用说明
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
