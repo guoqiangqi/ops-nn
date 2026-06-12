@@ -39,7 +39,7 @@ const static int64_t DOUBLE = 2;
 const static uint32_t FOUR_BUFFER = 4;
 const static int64_t EXTRA_BYTE_FOR_COUNT = 64;
 const static uint32_t MIN_CACHE_LINE_SIZE = 256;
-const static uint32_t MAX_CACHE_LINE_LIMIT = 512;
+const static uint32_t MAX_CACHE_LINE_LIMIT = 384;
 
 static uint64_t ComputeTilingKey(const std::vector<uint32_t>& args)
 {

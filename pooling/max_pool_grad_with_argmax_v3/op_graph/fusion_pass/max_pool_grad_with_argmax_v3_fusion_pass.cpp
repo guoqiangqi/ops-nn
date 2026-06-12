@@ -62,6 +62,8 @@ const int64_t kIdxInput = 0L;
 const int64_t kIdxGrad = 1L;
 const int64_t kIdxPool = 2L;
 const size_t kListSize4 = 4U;
+const int64_t TWO = 2;
+const int64_t THREE = 3;
 
 inline static bool IsRegbaseSoc()
 {
@@ -103,7 +105,7 @@ bool CalcPaddingSame(
     }
     const int64_t outputSize = (inputSize + stride - 1) / stride;
     const int64_t totalPad = std::max(static_cast<int64_t>(0), (outputSize - 1) * stride + ksize - inputSize);
-    padBegin = totalPad / 2;
+    padBegin = totalPad / TWO;
     padEnd = totalPad - padBegin;
     return true;
 }
@@ -241,7 +243,7 @@ es::EsTensorHolder CreatePatternPoolGrad(
         es::AddEdgeAndUpdatePeerDesc(*graph, *grad.GetProducer(), grad.GetProducerOutIndex(), pool, 1) != GRAPH_SUCCESS,
         es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc for grad failed.");
     OP_LOGE_IF(
-        es::AddEdgeAndUpdatePeerDesc(*graph, *argmax.GetProducer(), argmax.GetProducerOutIndex(), pool, 2) !=
+        es::AddEdgeAndUpdatePeerDesc(*graph, *argmax.GetProducer(), argmax.GetProducerOutIndex(), pool, TWO) !=
             GRAPH_SUCCESS,
         es::EsTensorHolder(), kPassName.c_str(), "AddEdgeAndUpdatePeerDesc for argmax failed.");
 
@@ -276,7 +278,7 @@ std::vector<PatternUniqPtr> MaxPoolGradWithArgmaxV3FusionPass::Patterns()
     return patterns;
 }
 
-bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     if (!IsRegbaseSoc()) {
         return false;
@@ -284,7 +286,7 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
 
     NodeIo inputIo;
     OP_LOGE_IF(
-        matchResult->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, false, kPassName.c_str(),
+        match_result->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured input failed.");
     TensorDesc inputDesc;
     OP_LOGE_IF(
@@ -296,7 +298,7 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
 
     NodeIo poolIo;
     OP_LOGE_IF(
-        matchResult->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, false, kPassName.c_str(),
+        match_result->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
@@ -323,22 +325,22 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
     return true;
 }
 
-GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for MaxPoolGradWithArgmaxV3FusionPass");
 
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured input failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kIdxInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured input failed.");
     TensorDesc inputDesc;
     OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get input desc failed.");
 
     NodeIo gradIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxGrad, gradIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured grad failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kIdxGrad, gradIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured grad failed.");
     TensorDesc gradDesc;
     OP_LOGE_IF(gradIo.node.GetOutputDesc(gradIo.index, gradDesc) != SUCCESS, nullptr, kPassName.c_str(), "Get grad desc failed.");
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured pool failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kIdxPool, poolIo) != SUCCESS, nullptr, kPassName.c_str(), "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
     AscendString sourceType;
@@ -358,9 +360,9 @@ GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_pt
 
     bool ceilMode = false;
     (void)sourceNode.GetAttr("ceil_mode", ceilMode);
-    int32_t dtypeI32 = 3;
+    int32_t dtypeI32 = THREE;
     if (sourceNode.GetAttr("dtype", dtypeI32) != SUCCESS) {
-        dtypeI32 = 3;
+        dtypeI32 = THREE;
     }
     int64_t dtype = static_cast<int64_t>(dtypeI32);
 
@@ -378,7 +380,7 @@ GraphUniqPtr MaxPoolGradWithArgmaxV3FusionPass::Replacement(const std::unique_pt
     outNode->UpdateOutputDesc(0, outputDesc);
     outNode->UpdateInputDesc(0, inputDesc);
     outNode->UpdateInputDesc(1, gradDesc);
-    outNode->UpdateInputDesc(2, argmaxInputDesc);
+    outNode->UpdateInputDesc(TWO, argmaxInputDesc);
 
     auto replaceGraph = graphBuilder.BuildAndReset({repY});
     return replaceGraph;
