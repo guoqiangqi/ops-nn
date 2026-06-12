@@ -62,13 +62,13 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
                         NCDHW_DIM_NUM, CDHW_DIM_NUM, xDimNum, gradDimNum),
                 return false);
 
-    for (uint32_t i = 0; i < xDimNum; i++) {
+    for (uint32_t i = (xDimNum == NCDHW_DIM_NUM) ? 1 : 0; i < xDimNum; i++) {
         OP_CHECK_IF(xShape->GetStorageShape().GetDim(i) == 0,
                     OP_LOGE(context_->GetNodeName(), "Input x shape can not be 0."),
                     return false);
     }
 
-    for (uint32_t i = 0; i < gradDimNum; i++) {
+    for (uint32_t i = (gradDimNum == NCDHW_DIM_NUM) ? 1 : 0; i < gradDimNum; i++) {
         OP_CHECK_IF(gradShape->GetStorageShape().GetDim(i) == 0,
                     OP_LOGE(context_->GetNodeName(), "Input grad shape can not be 0."),
                     return false);
