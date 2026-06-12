@@ -69,14 +69,14 @@ public:
     ge::graphStatus RunBigKernelTiling();
 
 private:
-    bool ValidateAll();
-    bool CheckShapes();
-    bool CheckClipRatio();
-    bool CheckDstDtype(ge::DataType outDtype);
-    bool CheckDstTypeMax(ge::DataType outDtype);
-    ge::graphStatus GetKernelMode(int64_t aivNum);
-    uint8_t DetermineMmMode(ge::DataType outDtype);
-    ge::graphStatus CalculateWorkspace(int64_t aivNum, ge::DataType outDtype);
+    bool ValidateAll() const;
+    bool CheckShapes() const;
+    bool CheckClipRatio() const;
+    bool CheckDstDtype(ge::DataType outDtype) const;
+    bool CheckDstTypeMax(ge::DataType outDtype) const;
+    void GetKernelMode(int64_t aivNum);
+    uint8_t DetermineMmMode(ge::DataType outDtype) const;
+    void CalculateWorkspace(int64_t aivNum, ge::DataType outDtype);
     ge::graphStatus GetTCubeTiling();
     ge::graphStatus InitializeInputsAndAttributes();
     ge::graphStatus SetBasicTilingData();
@@ -176,9 +176,7 @@ ge::graphStatus FlatQuantTiling::CalculateIterBatch()
     auto compileInfo = tilingContext_->GetCompileInfo<FlatQuantCompileInfo>();
     int64_t aicNum = compileInfo->coreNum;
     int64_t aivNum = compileInfo->aivNum;
-    if (GetKernelMode(aivNum) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    GetKernelMode(aivNum);
     if (mmMode_ == MM_HIGH_MODE && GetTCubeTiling() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
@@ -229,7 +227,7 @@ ge::graphStatus FlatQuantTiling::RunBigKernelTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype)
+uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype) const
 {
     int64_t N = xShape_.GetDim(INDEX_TWO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
@@ -257,7 +255,7 @@ uint8_t FlatQuantTiling::DetermineMmMode(ge::DataType outDtype)
     return MM_BASE_MODE;
 }
 
-ge::graphStatus FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
+void FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType outDtype)
 {
     int64_t N = xShape_.GetDim(INDEX_TWO);
     int64_t M = xShape_.GetDim(INDEX_ONE);
@@ -272,7 +270,7 @@ ge::graphStatus FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType
                 useAivNum * (K_PER_VEC * M * N * BYTE_LEN_2 + FACTOR_TWO * K_PER_VEC * mAlign_ * N * BYTE_LEN_4) +
                 WORK_SPACE_SIZE_APT;
         }
-        return ge::GRAPH_SUCCESS;
+        return;
     }
 
     int64_t alignedK = K;
@@ -289,17 +287,15 @@ ge::graphStatus FlatQuantTiling::CalculateWorkspace(int64_t aivNum, ge::DataType
     } else {
         workspaces[0] = (alignedK * mAlign_ * N) * BYTE_LEN_2 + WORK_SPACE_SIZE;
     }
-    return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus FlatQuantTiling::GetKernelMode(int64_t aivNum)
+void FlatQuantTiling::GetKernelMode(int64_t aivNum)
 {
     auto outDesc = tilingContext_->GetOutputDesc(INDEX_ZERO);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext_, outDesc);
     auto outDtype = outDesc->GetDataType();
 
     mmMode_ = DetermineMmMode(outDtype);
-    return CalculateWorkspace(aivNum, outDtype);
+    CalculateWorkspace(aivNum, outDtype);
 }
 
 ge::graphStatus FlatQuantTiling::GetTCubeTiling()
@@ -331,7 +327,7 @@ ge::graphStatus FlatQuantTiling::GetTCubeTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool FlatQuantTiling::CheckShapes()
+bool FlatQuantTiling::CheckShapes() const
 {
     OP_CHECK_IF(xShape_.GetDimNum() != DIM_THREE,
         OP_LOGE(tilingContext_->GetNodeName(), "x shape dims must be 3, got %zu.", xShape_.GetDimNum()),
@@ -364,7 +360,7 @@ bool FlatQuantTiling::CheckShapes()
     return true;
 }
 
-bool FlatQuantTiling::CheckClipRatio()
+bool FlatQuantTiling::CheckClipRatio() const
 {
     OP_CHECK_IF(clipRatio_ == nullptr,
         OP_LOGE(tilingContext_->GetNodeName(), "clip_ratio attribute is null."),
@@ -375,7 +371,7 @@ bool FlatQuantTiling::CheckClipRatio()
     return true;
 }
 
-bool FlatQuantTiling::CheckDstDtype(ge::DataType outDtype)
+bool FlatQuantTiling::CheckDstDtype(ge::DataType outDtype) const
 {
     if (dstDtype_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
         OP_CHECK_IF(*dstDtype_ != ge::DT_FLOAT4_E2M1,
@@ -385,7 +381,7 @@ bool FlatQuantTiling::CheckDstDtype(ge::DataType outDtype)
     return true;
 }
 
-bool FlatQuantTiling::CheckDstTypeMax(ge::DataType outDtype)
+bool FlatQuantTiling::CheckDstTypeMax(ge::DataType outDtype) const
 {
     if (dstTypeMax_ != nullptr && outDtype == ge::DT_FLOAT4_E2M1) {
         float localDstTypeMax = *dstTypeMax_;
@@ -396,7 +392,7 @@ bool FlatQuantTiling::CheckDstTypeMax(ge::DataType outDtype)
     return true;
 }
 
-bool FlatQuantTiling::ValidateAll()
+bool FlatQuantTiling::ValidateAll() const
 {
     if (!CheckShapes()) {
         return false;
