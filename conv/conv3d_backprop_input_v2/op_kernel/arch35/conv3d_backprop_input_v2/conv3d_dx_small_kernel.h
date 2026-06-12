@@ -11,9 +11,6 @@
 #ifndef CONV3D_BACKPROP_INPUT_SMALL_KERNEL_ADVANCE_H
 #define CONV3D_BACKPROP_INPUT_SMALL_KERNEL_ADVANCE_H
 
-#include "conv3d_dx_rowc_block.h"
-#include "conv3d_dx_small_tiling_data.h"
-
 namespace AscendC {
 
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
@@ -29,12 +26,12 @@ public:
     __aicore__ inline Conv3dDxSmallKernel() {}
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-        const conv_bp_v2_kernel::Conv3DBackpropInputV2SmallTilingData *tilingData, GM_ADDR bias = nullptr,
+        const optiling::Conv3DBackpropInputV2TilingData& tilingData, GM_ADDR bias = nullptr,
         GM_ADDR scale = nullptr)
     {
         (void)workSpace;
         hasBias_ = bias != nullptr;
-        tiling_ = tilingData;
+        tiling_ = &tilingData.conv3DDxTiling;
         filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
@@ -60,7 +57,7 @@ public:
     }
 
 private:
-    const conv_bp_v2_kernel::Conv3DBackpropInputV2SmallTilingData *tiling_ = nullptr;
+    const optiling::TConv3DInputV2Tiling* tiling_ = nullptr;
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
