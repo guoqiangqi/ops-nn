@@ -38,7 +38,6 @@ protected:
     bool IsCapable() override;
     // 4、计算高阶API的TilingData
     ge::graphStatus DoLibApiTiling() override;
-    uint64_t GetTilingKey() const override;
     ge::graphStatus PostTiling() override;
 
 private:

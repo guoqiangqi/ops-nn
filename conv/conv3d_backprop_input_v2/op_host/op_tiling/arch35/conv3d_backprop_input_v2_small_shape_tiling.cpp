@@ -121,14 +121,6 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t Conv3DDXV2SmallShapeTiling::GetTilingKey() const
-{
-    const uint64_t tilingKey =
-        GET_TPL_TILING_KEY(TPL_REVERSE_ONLY, TPL_NO_SPLIT_KERNEL, TPL_GROUP_MODE_ORIGIN, true, TPL_SMALL_KERNEL);
-    OP_LOGD(context_->GetNodeName(), "small kernel tiling key: %lu", tilingKey);
-    return tilingKey;
-}
-
 void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
 {
     conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
