@@ -134,4 +134,5 @@ ops-nn 算子首个 Beta 版本 v8.5.0-beta.1 现已发布。
 
 - 修复conv类算子编译告警问题。([Issue33](https://gitcode.com/cann/ops-nn/issues/33))
 - 使用constexpr修饰if开启编译优化。([Issue98](https://gitcode.com/cann/ops-nn/issues/98))
+
 - add_example样例算子执行调用问题修复。([Issue245](https://gitcode.com/cann/ops-nn/issues/245))
