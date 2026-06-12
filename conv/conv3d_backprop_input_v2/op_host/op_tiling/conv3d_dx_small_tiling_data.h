@@ -65,6 +65,6 @@ END_TILING_DATA_DEF;
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputSmallTilingData);
 REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackpropInputSmallTilingData);
 REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackpropInputSmallTilingData);
-}  // namespace conv_bp_v2_kernel
+}  // namespace optiling
 
 #endif  // CONV3D_DX_SMALL_TILING_DATA_ADVANCE_H

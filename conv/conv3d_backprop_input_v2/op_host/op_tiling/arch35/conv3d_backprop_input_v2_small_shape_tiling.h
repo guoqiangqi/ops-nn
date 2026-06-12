@@ -20,7 +20,7 @@
 #include "op_host/tiling_templates_registry.h"
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"
-#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_small_tiling_data.h"
+#include "../conv3d_dx_small_tiling_data.h"
 
 namespace Ops {
 namespace NN {
@@ -46,7 +46,7 @@ private:
     void SetSmallKernelScalarTiling();
     void SetSmallKernelTilingData();
 
-    conv_bp_v2_kernel::Conv3DBackpropInputV2SmallTilingData smallTilingData_ = {};
+    Conv3DBackpropInputSmallTilingData smallTilingData_;
 };
 
 } // namespace Conv
