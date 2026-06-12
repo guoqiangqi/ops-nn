@@ -931,7 +931,7 @@ template <typename T1, typename T2, const uint32_t IS_PAD, typename UB_INDEXT, t
 __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDEXT, CAL_INDEXT>::SingleRowGather(
     __local_mem__ T1* computeAddr, __local_mem__ T1* maxValueAddr, __local_mem__ T2* argmaxAddr)
 {
-    uint16_t loopW = wOutputReal_ / vlT1_;
+uint16_t loopW = wOutputReal_ / vlT1_;
     uint16_t repeatsElem = vlT1_;
     uint16_t tailRepeatsElem = wOutputReal_ - loopW * vlT1_;
 
@@ -959,6 +959,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint32_t highAxisActual = highAxisActual_;
     uint32_t dInputActualPad = dInputActualPad_;
     uint32_t hInputActualPad = hInputActualPad_;
+    uint32_t wInputActualAlignedPad = wInputActualAlignedPad_;
     uint32_t wOutputActualAligned = wOutputActualAligned_;
     uint32_t dOutputActual = dOutputReal_;
     uint32_t hOutputActual = hOutputReal_;
@@ -967,11 +968,11 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
     uint16_t hDilation = tilingData_.hDilation;
     uint16_t wDilation = tilingData_.wDilation;
 
-    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad_;
+    uint32_t inputPlaneStride = dInputActualPad * hInputActualPad * wInputActualAlignedPad;
     uint32_t outputPlaneStride = dOutputActual * hOutputActual * wOutputActual;
-    uint32_t dInputStrideVal = dStride * hInputActualPad * wInputActualAlignedPad_;
+    uint32_t dInputStrideVal = dStride * hInputActualPad * wInputActualAlignedPad;
     uint32_t dOutputStrideVal = hOutputActual * wOutputActual;
-    uint32_t hInputStrideVal = wInputActualAlignedPad_ * hStride;
+    uint32_t hInputStrideVal = wInputActualAlignedPad * hStride;
     uint32_t wInputStep = static_cast<uint32_t>(repeatsElem) * wStride;
     uint32_t tailInputOffset = static_cast<uint32_t>(loopW) * wInputStep;
     uint32_t tailOutputOffset = static_cast<uint32_t>(loopW) * repeatsElem;
@@ -1001,24 +1002,24 @@ __aicore__ inline void MaxPool3DWithArgmaxV2GatherKernel<T1, T2, IS_PAD, UB_INDE
                         UB_INDEXT wOutOffset = static_cast<UB_INDEXT>(outputBase + wLoop * repeatsElem);
 
                         ProcessW(
-                            computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad_, hInputActualPad, indexReg,
+                            computeAddr, maxValueAddr, wOffset, wInputActualAlignedPad, hInputActualPad, indexReg,
                             dKernel, hKernel, wKernel, repeatsElem, wOutOffset, maxIndexReg, dDilation, hDilation,
                             wDilation);
 
                         ConvertBaseIndexAndWriteArgmax(
-                            maxIndexReg, wInputActualAlignedPad_, hInputActualPad, ncInputOffset, left, wInput,
+                            maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput,
                             hIndexBase, hInput, dIndexBase, argmaxAddrLocal, v2Part, repeatsElem);
                     }
 
                     UB_INDEXT wOffsetTail = static_cast<UB_INDEXT>(inputBase + tailInputOffset);
                     UB_INDEXT wOutOffsetTail = static_cast<UB_INDEXT>(outputBase + tailOutputOffset);
                     ProcessW(
-                        computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad_, hInputActualPad, indexReg,
+                        computeAddr, maxValueAddr, wOffsetTail, wInputActualAlignedPad, hInputActualPad, indexReg,
                         dKernel, hKernel, wKernel, tailRepeatsElem, wOutOffsetTail, maxIndexReg, dDilation, hDilation,
                         wDilation);
 
                     ConvertBaseIndexAndWriteArgmax(
-                        maxIndexReg, wInputActualAlignedPad_, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
+                        maxIndexReg, wInputActualAlignedPad, hInputActualPad, ncInputOffset, left, wInput, hIndexBase,
                         hInput, dIndexBase, argmaxAddrLocal, v2PartTail, tailRepeatsElem);
                 }
             }
