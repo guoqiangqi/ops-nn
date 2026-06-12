@@ -20,7 +20,6 @@
 #include "op_host/tiling_templates_registry.h"
 #include "conv3d_backprop_input_v2_inner_product_tiling.h"
 #include "conv3d_backprop_input_v2_common.h"
-#include "../conv3d_dx_small_tiling_data.h"
 
 namespace Ops {
 namespace NN {
@@ -38,14 +37,10 @@ protected:
     bool IsCapable() override;
     // 4、计算高阶API的TilingData
     ge::graphStatus DoLibApiTiling() override;
-    ge::graphStatus PostTiling() override;
 
 private:
     void AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     void SetSmallKernelScalarTiling();
-    void SetSmallKernelTilingData();
-
-    Conv3DBackpropInputSmallTilingData smallTilingData_;
 };
 
 } // namespace Conv

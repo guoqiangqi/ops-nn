@@ -126,97 +126,33 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     dxt.al0Pbuffer = 1;
     dxt.bl0Pbuffer = 1;
-    dxt.smallHiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
-    dxt.smallDiHiWi = static_cast<uint64_t>(dxt.di) * dxt.smallHiWi;
-    dxt.smallHoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;
-    dxt.smallDoHoWo = static_cast<uint64_t>(dxt.dout) * dxt.smallHoWo;
-    dxt.smallHkWk = static_cast<uint64_t>(dxt.hk) * dxt.wk;
-    dxt.smallCoutAlign = static_cast<uint32_t>(
+    dxt.hiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
+    dxt.diHiWi = static_cast<uint64_t>(dxt.di) * dxt.hiWi;
+    uint64_t hoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;
+    dxt.doHoWo = static_cast<uint64_t>(dxt.dout) * hoWo;
+    dxt.hoExpand = (static_cast<uint64_t>(dxt.ho) - 1) * dxt.strideH + 1;
+    dxt.woExpand = (static_cast<uint64_t>(dxt.wo) - 1) * dxt.strideW + 1;
+    dxt.hkWk = static_cast<uint64_t>(dxt.hk) * dxt.wk;
+    dxt.coutAlign = static_cast<uint32_t>(
         Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.cout), static_cast<uint64_t>(tilingRunInfo_.k0)));
     uint32_t smallCinAlign = static_cast<uint32_t>(
         Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(tilingRunInfo_.n0)));
-    dxt.smallKTotal = static_cast<uint32_t>(
-        static_cast<uint64_t>(dxt.smallCoutAlign) * dxt.hk * dxt.wk);
-    dxt.smallKIter = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.smallKTotal, dxt.baseK));
-    dxt.smallMCnt = Ops::Base::CeilDiv(dxt.smallHiWi, dxt.singleCoreM);
-    dxt.smallNCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.cin), static_cast<uint64_t>(dxt.singleCoreCin));
-    uint64_t smallTotalCnt = static_cast<uint64_t>(dxt.batch) * dxt.smallMCnt * dxt.smallNCnt;
-    dxt.smallUsedCoreNum = std::min(smallTotalCnt, static_cast<uint64_t>(coreNum_));
-    dxt.smallCalRound = dxt.smallUsedCoreNum == 0 ? 0 : smallTotalCnt / dxt.smallUsedCoreNum;
-    dxt.smallTailCnt = dxt.smallUsedCoreNum == 0 ? 0 : smallTotalCnt - dxt.smallCalRound * dxt.smallUsedCoreNum;
-    uint64_t smallHoExpand = (static_cast<uint64_t>(dxt.ho) - 1) * dxt.strideH + 1;
-    uint64_t smallWoExpand = (static_cast<uint64_t>(dxt.wo) - 1) * dxt.strideW + 1;
-    dxt.smallA1ElemCount = static_cast<uint32_t>(smallHoExpand * smallWoExpand * dxt.smallCoutAlign);
-    dxt.smallB1OffBytes = dxt.smallA1ElemCount * dtypeByteL0a_;
-    dxt.smallB1ElemCount = static_cast<uint32_t>(dxt.smallHkWk * dxt.smallCoutAlign * smallCinAlign);
-    tilingData_.params.coreNum = dxt.smallUsedCoreNum;
-    SetSmallKernelTilingData();
-}
-
-void Conv3DDXV2SmallShapeTiling::SetSmallKernelTilingData()
-{
-    const conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
-    smallTilingData_.set_hiWi(dxt.smallHiWi);
-    smallTilingData_.set_diHiWi(dxt.smallDiHiWi);
-    smallTilingData_.set_doHoWo(dxt.smallDoHoWo);
-    smallTilingData_.set_hoExpand((static_cast<uint64_t>(dxt.ho) - 1) * dxt.strideH + 1);
-    smallTilingData_.set_woExpand((static_cast<uint64_t>(dxt.wo) - 1) * dxt.strideW + 1);
-    smallTilingData_.set_hkWk(dxt.smallHkWk);
-    smallTilingData_.set_mCnt(dxt.smallMCnt);
-    smallTilingData_.set_nCnt(dxt.smallNCnt);
-    smallTilingData_.set_usedCoreNum(dxt.smallUsedCoreNum);
-    smallTilingData_.set_calRound(dxt.smallCalRound);
-    smallTilingData_.set_tailCnt(dxt.smallTailCnt);
-    smallTilingData_.set_coutAlign(dxt.smallCoutAlign);
-    smallTilingData_.set_kTotal(dxt.smallKTotal);
-    smallTilingData_.set_kIter(dxt.smallKIter);
-    smallTilingData_.set_a1ElemCount(dxt.smallA1ElemCount);
-    smallTilingData_.set_b1OffBytes(dxt.smallB1OffBytes);
-    smallTilingData_.set_b1ElemCount(dxt.smallB1ElemCount);
-    smallTilingData_.set_al0BufBytes(L0A_SIZE / dxt.al0Pbuffer);
-    smallTilingData_.set_bl0BufBytes(L0B_SIZE / dxt.bl0Pbuffer);
-    smallTilingData_.set_l0Pbuffer(std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer));
-    smallTilingData_.set_singleCoreM(static_cast<uint32_t>(dxt.singleCoreM));
-    smallTilingData_.set_singleCoreCin(dxt.singleCoreCin);
-    smallTilingData_.set_cin(dxt.cin);
-    smallTilingData_.set_cout(dxt.cout);
-    smallTilingData_.set_ho(dxt.ho);
-    smallTilingData_.set_wo(dxt.wo);
-    smallTilingData_.set_wk(dxt.wk);
-    smallTilingData_.set_hk(dxt.hk);
-    smallTilingData_.set_dilationW(dxt.dilationW);
-    smallTilingData_.set_dilationH(dxt.dilationH);
-    smallTilingData_.set_strideW(dxt.strideW);
-    smallTilingData_.set_strideH(dxt.strideH);
-    smallTilingData_.set_c0(dxt.c0);
-    smallTilingData_.set_c0BitsA(dxt.c0BitsA);
-    smallTilingData_.set_c0BitsB(dxt.c0BitsB);
-    smallTilingData_.set_baseK(dxt.baseK);
-    smallTilingData_.set_quantMode(dxt.quantMode);
-    smallTilingData_.set_backpropPadLeft(dxt.backpropPadLeft);
-    smallTilingData_.set_backpropPadRight(dxt.backpropPadRight);
-    smallTilingData_.set_backpropPadUp(dxt.backpropPadUp);
-    smallTilingData_.set_reserved(0);
-}
-
-ge::graphStatus Conv3DDXV2SmallShapeTiling::PostTiling()
-{
-    OP_LOGD(opName_, "final small tiling data size: %zu", smallTilingData_.GetDataSize());
-
-    OP_TILING_CHECK(
-        smallTilingData_.GetDataSize() % sizeof(uint64_t) != 0,
-        CUBE_INNER_ERR_REPORT(opName_, "small tiling data size[%zu] not aligned to 8", smallTilingData_.GetDataSize()),
-        return ge::GRAPH_FAILED);
-    OP_TILING_CHECK(
-        smallTilingData_.GetDataSize() > context_->GetRawTilingData()->GetCapacity(),
-        CUBE_INNER_ERR_REPORT(opName_, "small tiling data size[%zu] exceeds capacity[%zu]",
-            smallTilingData_.GetDataSize(), context_->GetRawTilingData()->GetCapacity()),
-        return ge::GRAPH_FAILED);
-
-    context_->SetBlockDim(smallTilingData_.get_usedCoreNum());
-    smallTilingData_.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(smallTilingData_.GetDataSize());
-    return ge::GRAPH_SUCCESS;
+    dxt.kTotal = static_cast<uint32_t>(static_cast<uint64_t>(dxt.coutAlign) * dxt.hk * dxt.wk);
+    dxt.kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(dxt.kTotal, dxt.baseK));
+    dxt.mCnt = Ops::Base::CeilDiv(dxt.hiWi, dxt.singleCoreM);
+    dxt.nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.cin), static_cast<uint64_t>(dxt.singleCoreCin));
+    uint64_t smallTotalCnt = static_cast<uint64_t>(dxt.batch) * dxt.mCnt * dxt.nCnt;
+    dxt.usedCoreNum = std::min(smallTotalCnt, static_cast<uint64_t>(coreNum_));
+    dxt.calRound = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt / dxt.usedCoreNum;
+    dxt.tailCnt = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt - dxt.calRound * dxt.usedCoreNum;
+    dxt.a1ElemCount = static_cast<uint32_t>(dxt.hoExpand * dxt.woExpand * dxt.coutAlign);
+    dxt.b1OffBytes = dxt.a1ElemCount * dtypeByteL0a_;
+    dxt.b1ElemCount = static_cast<uint32_t>(dxt.hkWk * dxt.coutAlign * smallCinAlign);
+    dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;
+    dxt.bl0BufBytes = L0B_SIZE / dxt.bl0Pbuffer;
+    dxt.l0Pbuffer = std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer);
+    dxt.reserved = 0;
+    tilingData_.params.coreNum = dxt.usedCoreNum;
 }
 
 void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params)

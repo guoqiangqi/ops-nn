@@ -26,12 +26,12 @@ public:
     __aicore__ inline Conv3dDxSmallKernel() {}
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-        const Conv3DBackpropInputSmallTilingData& tilingData, GM_ADDR bias = nullptr,
+        const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
         GM_ADDR scale = nullptr)
     {
         (void)workSpace;
         hasBias_ = bias != nullptr;
-        tiling_ = &tilingData;
+        tiling_ = &tilingData->conv3DDxTiling;
         filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
         dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         yGm_.SetGlobalBuffer((__gm__ yType *)y);
@@ -57,7 +57,7 @@ public:
     }
 
 private:
-    const Conv3DBackpropInputSmallTilingData* tiling_;;
+    const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_ = nullptr;
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
     GlobalTensor<yType> yGm_;
