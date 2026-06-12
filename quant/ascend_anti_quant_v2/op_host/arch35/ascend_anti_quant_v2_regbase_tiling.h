@@ -29,9 +29,9 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/arch35/ascend_anti_quant_v2_tilingdata.h"
 
+namespace optiling {
 using namespace Ops::NN::Optiling;
 
-namespace optiling {
 struct AscendAntiQuantV2CompileInfo {
     int32_t vectorCoreNum = 0;
     uint64_t ubSize = 0;

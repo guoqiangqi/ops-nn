@@ -29,15 +29,14 @@ constexpr size_t ATTR_DST_TYPE_INDEX = 0;
 constexpr size_t ATTR_SQRT_MODE_INDEX = 1;
 constexpr size_t SYNC_WORKSPACE_SIZE = 16777216;
 constexpr int64_t CACHE_SIZE_950 = 128;
-constexpr int64_t g_BaseLen = 128;
 constexpr int64_t g_BlockSize = 32;
-constexpr int64_t g_HalfBase = 2;
-constexpr int32_t g_AxisMax = 2;
+constexpr int64_t HALF_FACTOR = 2;
+constexpr int64_t QUANT_PARAM_COUNT_WITH_OFFSET = 2;
+constexpr int64_t QUANT_PARAM_COUNT_NO_OFFSET = 1;
+constexpr size_t SECOND_LAST_DIM_OFFSET = 2;
 constexpr size_t g_FirstShapeDim = 0;
 constexpr size_t g_SecondShapeDim = 1;
 constexpr size_t g_ThirdShapeDim = 2;
-constexpr int64_t FP32_BYTE_SIZE = 4;
-constexpr int64_t FP16_BYTE_SIZE = 2;
 static constexpr int64_t INT4_NUMS_IN_INT8_SPACE = 2;
 constexpr int64_t DEFAULT_BASE_LEN = 128;
 constexpr int64_t LAST_DIM_NUM = 128;
@@ -122,7 +121,8 @@ ge::graphStatus AscendAntiQuantV2Regbase::CheckInputDtype()
         OP_CHECK_IF(
             scaleDtype_ != ge::DT_FLOAT,
             OP_LOGE(
-                context_->GetNodeName(), "when x is of type %s, the scale must be type FP32", Ops::Base::ToString(xDtype_).c_str()),
+                context_->GetNodeName(), "when x is of type %s, the scale must be type FP32",
+                Ops::Base::ToString(xDtype_).c_str()),
             return ge::GRAPH_FAILED);
     }
 
@@ -144,31 +144,31 @@ ge::graphStatus AscendAntiQuantV2Regbase::CheckInputValid(
 
     if (input1DimNum == static_cast<size_t>(1) && input2.GetDim(0) != 1 && input2.GetDim(0) != input1.GetDim(0)) {
         OP_LOGE(
-            context_->GetNodeName(),
-            "when the dim of x is 1, the shape of %s must be either 1 or the same as x", param.c_str());
+            context_->GetNodeName(), "when the dim of x is 1, the shape of %s must be either 1 or the same as x",
+            param.c_str());
         return ge::GRAPH_FAILED;
     }
 
     if (input1DimNum > 1) {
-        if (input2DimNum == static_cast<size_t>(1) && input2.GetDim(0) != input1.GetDim(input1DimNum - 1) && 
-            input2.GetDim(0) != input1.GetDim(input1DimNum - 2) && input2.GetDim(0) != 1) {
+        if (input2DimNum == static_cast<size_t>(1) && input2.GetDim(0) != input1.GetDim(input1DimNum - 1) &&
+            input2.GetDim(0) != input1.GetDim(input1DimNum - SECOND_LAST_DIM_OFFSET) && input2.GetDim(0) != 1) {
             OP_LOGE(
                 context_->GetNodeName(),
                 "when the dim of %s is 1, its shape must be either 1, or match the -1 or -2 dim of x", param.c_str());
             return ge::GRAPH_FAILED;
         }
         if (input2DimNum > static_cast<size_t>(1)) {
-            size_t input2Axis = (input2.GetDim(input2DimNum - 2) != 1 ? input2DimNum - 2 : input2DimNum - 1);
+            size_t input2Axis =
+                (input2.GetDim(input2DimNum - SECOND_LAST_DIM_OFFSET) != 1 ? input2DimNum - SECOND_LAST_DIM_OFFSET :
+                                                                             input2DimNum - 1);
             auto input2Size = input2.GetShapeSize();
             if (input2Size != input2.GetDim(input2Axis)) {
-                OP_LOGE(
-                    context_->GetNodeName(),
-                    "the %s can have at most one dimension that is not 1.", param.c_str());
+                OP_LOGE(context_->GetNodeName(), "the %s can have at most one dimension that is not 1.", param.c_str());
                 return ge::GRAPH_FAILED;
             }
         }
     }
-    
+
     return ge::GRAPH_SUCCESS;
 }
 
@@ -177,11 +177,13 @@ ge::graphStatus AscendAntiQuantV2Regbase::CheckOutputValid(const gert::Shape& in
     size_t inputDimNum = input.GetDimNum();
     size_t outputDimNum = output.GetDimNum();
     OP_CHECK_IF(
-        inputDimNum != outputDimNum, OP_LOGE(context_->GetNodeName(), "x dim and y dim must be same."), return ge::GRAPH_FAILED);
+        inputDimNum != outputDimNum, OP_LOGE(context_->GetNodeName(), "x dim and y dim must be same."),
+        return ge::GRAPH_FAILED);
 
     for (uint32_t i = 0; i < inputDimNum; i++) {
-        OP_CHECK_IF(input.GetDim(i) != output.GetDim(i), OP_LOGE(context_->GetNodeName(), 
-        "x shape and y shape must be same."), return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            input.GetDim(i) != output.GetDim(i), OP_LOGE(context_->GetNodeName(), "x shape and y shape must be same."),
+            return ge::GRAPH_FAILED);
     }
 
     return ge::GRAPH_SUCCESS;
@@ -240,7 +242,8 @@ ge::graphStatus AscendAntiQuantV2Regbase::CheckAttrs(const gert::Shape& xShape)
         OP_CHECK_IF(
             sqrtMode_ != 0,
             OP_LOGE(
-                context_->GetNodeName(), "when x is of type %s, sqrtMode must be False", Ops::Base::ToString(xDtype_).c_str()),
+                context_->GetNodeName(), "when x is of type %s, sqrtMode must be False",
+                Ops::Base::ToString(xDtype_).c_str()),
             return ge::GRAPH_FAILED);
     }
 
@@ -259,10 +262,10 @@ void AscendAntiQuantV2Regbase::MergeInputShape(const gert::Shape& input)
         }
     } else if (mode_ == static_cast<uint32_t>(TPL_PER_HEAD)) {
         // perhead merge [x0*x1...*x(n-2), x(n-1), xn]
-        for (size_t idx = 0; idx < static_cast<size_t>(input.GetDimNum() - 2); ++idx) {
+        for (size_t idx = 0; idx < static_cast<size_t>(input.GetDimNum() - SECOND_LAST_DIM_OFFSET); ++idx) {
             shape0 = shape0 * input.GetDim(idx);
         }
-        shape1 = input.GetDim(input.GetDimNum() - 2);
+        shape1 = input.GetDim(input.GetDimNum() - SECOND_LAST_DIM_OFFSET);
         shape2 = input.GetDim(input.GetDimNum() - 1);
     } else {
         // perchannel merge [x0*x1*...*x(n-1), xn, 1]
@@ -340,13 +343,13 @@ ge::graphStatus AscendAntiQuantV2Regbase::GetOpParam()
     if (scaleInputShape.GetShapeSize() == 1) {
         mode_ = static_cast<decltype(mode_)>(TPL_PER_TENSOR);
     } else if (scaleDimNum == 1) {
-        if (xDimNum > 1 && xInputShape.GetDim(xDimNum - 1) != xInputShape.GetDim(xDimNum - 2) && 
-            scaleInputShape.GetDim(0) == xInputShape.GetDim(xDimNum - 2)) {
+        if (xDimNum > 1 && xInputShape.GetDim(xDimNum - 1) != xInputShape.GetDim(xDimNum - SECOND_LAST_DIM_OFFSET) &&
+            scaleInputShape.GetDim(0) == xInputShape.GetDim(xDimNum - SECOND_LAST_DIM_OFFSET)) {
             mode_ = static_cast<decltype(mode_)>(TPL_PER_HEAD);
         } else {
             mode_ = static_cast<decltype(mode_)>(TPL_PER_CHANNEL);
         }
-    } else if (scaleDimNum > 1 && scaleInputShape.GetDim(scaleDimNum - 2) != 1) {
+    } else if (scaleDimNum > 1 && scaleInputShape.GetDim(scaleDimNum - SECOND_LAST_DIM_OFFSET) != 1) {
         mode_ = static_cast<decltype(mode_)>(TPL_PER_HEAD);
     } else {
         mode_ = static_cast<decltype(mode_)>(TPL_PER_CHANNEL);
@@ -369,7 +372,8 @@ int64_t AscendAntiQuantV2Regbase::CalcMaxBaseLen(int64_t ubSize) const
     int64_t xDtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
     int64_t yDtypeSize = ge::GetSizeByDataType(yDtype_);
     int64_t scaleDtypeSize = ge::GetSizeByDataType(scaleDtype_);
-    int64_t baseInput = hasOffset_ ? 2 : 1; // hasoffset means 2 input, else means 1 input
+    int64_t baseInput = hasOffset_ ? QUANT_PARAM_COUNT_WITH_OFFSET :
+                                     QUANT_PARAM_COUNT_NO_OFFSET; // hasoffset means 2 input, else means 1 input
     if (mode_ == static_cast<int64_t>(TPL_PER_TENSOR)) {
         baseInput = 0;
     }
@@ -387,7 +391,7 @@ int64_t AscendAntiQuantV2Regbase::CalcMaxN(int64_t ubSize, int64_t base) const
         int64_t offsetDtypeSize = ge::GetSizeByDataType(scaleDtype_);
         leftXBytes -= base * offsetDtypeSize * BUFF_NUM;
     }
-    
+
     if (leftXBytes <= 0) {
         return 1;
     }
@@ -473,7 +477,7 @@ void AscendAntiQuantV2Regbase::CalcPerChannelUBFactor(int64_t numPerCache)
     int64_t blockBase = blockAxis_ == 0 ? xInputShape_.GetDim(1) : blockFactor_; // block的宽度，n方向
     blockBase = Ops::Base::CeilAlign(blockBase, numPerCache);                    // 用cacheLine对齐
     // 至少能放下2行时走第一分支
-    if (blockBase <= maxBase / 2) {
+    if (blockBase <= maxBase / HALF_FACTOR) {
         // need calc max n with real base
         int64_t maxN = CalcMaxN(availableUb, blockBase); // 一个UB能处理几行
         int64_t blockNSize = blockAxis_ == 0 ? blockFactor_ : xInputShape_.GetDim(0);
@@ -490,15 +494,15 @@ void AscendAntiQuantV2Regbase::CalcPerChannelNddmaUBFactor()
     // ub can split to three input: x_dtype_size * n * base, x_dtype_size * base, x_dtype_size * base
     // and one output: y_dtype_size * n * base
     int64_t availableUb = ubSize_ - reserveUb_;
-    int64_t maxBase = CalcMaxBaseLen(availableUb);                                // 一个UB能算的数
-    int64_t blockBase = blockAxis_ == 0 ? xInputShape_.GetDim(1) : blockFactor_;  // block的宽度，n方向
+    int64_t maxBase = CalcMaxBaseLen(availableUb);                               // 一个UB能算的数
+    int64_t blockBase = blockAxis_ == 0 ? xInputShape_.GetDim(1) : blockFactor_; // block的宽度，n方向
     // 至少能放下2行时走第一分支
-    if (blockBase <= maxBase / 2) {
+    if (blockBase <= maxBase / HALF_FACTOR) {
         // need calc max n with real base
-        int64_t maxN = CalcPerChannelNddmaMaxN(availableUb, blockBase);  // 一个UB能处理几行
+        int64_t maxN = CalcPerChannelNddmaMaxN(availableUb, blockBase); // 一个UB能处理几行
         int64_t blockInnerSize = blockAxis_ == 0 ? blockFactor_ : xInputShape_.GetDim(0);
-        baseN_ = std::min(maxN, blockInnerSize);  // UB块的行数
-        baseLen_ = blockBase;                     // UB块的宽度
+        baseN_ = std::min(maxN, blockInnerSize); // UB块的行数
+        baseLen_ = blockBase;                    // UB块的宽度
     } else {
         baseN_ = 1;
         baseLen_ = std::min(blockBase, maxBase);
@@ -620,7 +624,7 @@ void AscendAntiQuantV2Regbase::CalcPerHeadBlockFactor()
     blockTailFactor_ = blockTailFactor_ == 0 ? blockFactor_ : blockTailFactor_;
 }
 
-void AscendAntiQuantV2Regbase::CalcPerHeadNddmaUBFactor() 
+void AscendAntiQuantV2Regbase::CalcPerHeadNddmaUBFactor()
 {
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
     int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
@@ -730,8 +734,8 @@ ge::graphStatus AscendAntiQuantV2Regbase::WriteTilingData()
 
     OP_LOGD(
         context_->GetNodeName(),
-        "actCoreNum:%ld, blockAxis:%d, blockFactor:%ld, blockTailFactor:%ld, baseN:%ld, baseLen:%ld",
-        actCoreNum_, blockAxis_, blockFactor_, blockTailFactor_, baseN_, baseLen_);
+        "actCoreNum:%ld, blockAxis:%d, blockFactor:%ld, blockTailFactor:%ld, baseN:%ld, baseLen:%ld", actCoreNum_,
+        blockAxis_, blockFactor_, blockTailFactor_, baseN_, baseLen_);
 
     int64_t shape0 = xInputShape_.GetDim(g_FirstShapeDim);
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
@@ -751,8 +755,9 @@ ge::graphStatus AscendAntiQuantV2Regbase::WriteTilingData()
     tilingData.sqrtMode = sqrtMode_;
 
     uint64_t tilingDataSize = sizeof(tilingData);
-    errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
-                            reinterpret_cast<void *>(&tilingData), tilingDataSize);
+    errno_t ret = memcpy_s(
+        context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
+        reinterpret_cast<void*>(&tilingData), tilingDataSize);
     if (ret != EOK) {
         OP_LOGD(context_->GetNodeName(), "memcpy_s failed, ret=%d", ret);
         return ge::GRAPH_FAILED;
@@ -769,8 +774,7 @@ static ge::graphStatus TilingForAscendAntiQuantV2(gert::TilingContext* context)
     OP_LOGD("AscendAntiQuantV2Tiling", "Enter TilingForAscendAntiQuantV2Tiling");
 
     OP_CHECK_IF(
-        context == nullptr, OP_LOGE("AscendAntiQuantV2Tiling", "Tiling context is null."),
-        return ge::GRAPH_FAILED);
+        context == nullptr, OP_LOGE("AscendAntiQuantV2Tiling", "Tiling context is null."), return ge::GRAPH_FAILED);
 
     AscendAntiQuantV2Regbase AscendAntiQuantV2Tiling(context);
     return AscendAntiQuantV2Tiling.DoAscendAntiQuantV2Tiling();
