@@ -60,14 +60,16 @@ bool AdaptiveAvgPool3dGradTilingBaseV35::CheckInputShape()
                         ("the dims of x and grad must be " + std::to_string(NCDHW_DIM_NUM) + " or " + std::to_string(CDHW_DIM_NUM)).c_str()),
                 return false);
 
-    for (uint32_t i = 0; i < xDimNum; i++) {
+    uint32_t xStartIdx = (xDimNum == NCDHW_DIM_NUM) ? 1 : 0;
+    for (uint32_t i = xStartIdx; i < xDimNum; i++) {
         uint64_t xDimVal = xShape->GetStorageShape().GetDim(i);
         OP_CHECK_IF(xDimVal == 0,
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "x", std::to_string(xDimVal).c_str(),
                         ("the dim" + std::to_string(i) + " of x should not be 0").c_str()), return false);
     }
 
-    for (uint32_t i = 0; i < gradDimNum; i++) {
+    uint32_t gradStartIdx = (gradDimNum == NCDHW_DIM_NUM) ? 1 : 0;
+    for (uint32_t i = gradStartIdx; i < gradDimNum; i++) {
         uint64_t gDimVal = gradShape->GetStorageShape().GetDim(i);
         OP_CHECK_IF(gDimVal == 0,
                     OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(context_->GetNodeName(), "grad", std::to_string(gDimVal).c_str(),
