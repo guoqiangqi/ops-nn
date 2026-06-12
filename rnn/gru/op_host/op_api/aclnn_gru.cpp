@@ -358,7 +358,7 @@ static aclnnStatus CheckParams(const aclTensor *input, const aclTensorList *para
 }
 
 //  通用工具函数
-aclTensorList *ProcessInputContiguous(const aclTensorList *inputParam, aclOpExecutor *executor) {
+static aclTensorList *ProcessInputContiguous(const aclTensorList *inputParam, aclOpExecutor *executor) {
     std::vector<const aclTensor *> inputVec;
     for (size_t i = 0; i < inputParam->Size(); ++i) {
         auto secondContiguous = l0op::Contiguous((*inputParam)[i], executor);
