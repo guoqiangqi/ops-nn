@@ -62,6 +62,17 @@ static const int32_t kInputNumTwo = 2;
 static const int32_t kInputNumThree = 3;
 static const int32_t kAttrNeg = -1;
 
+// Subgraph input / node port indices
+static constexpr int32_t kIdxVar = 0;
+static constexpr int32_t kIdxIndices = 1;
+static constexpr int32_t kIdxX = 2;
+static constexpr int32_t kIdxScale = 3;
+static constexpr int32_t kIdxOffset = 4;
+
+// Scatter attribute values
+static constexpr int64_t kScatterDefaultAxis = 0L;
+static constexpr int32_t kAxisValZero = 0;
+
 // Supported quant output data types
 static bool IsSupportedQuantOutputDtype(DataType dtype) {
     static const std::vector<DataType> supportedDtypes = {
@@ -137,8 +148,8 @@ es::EsTensorHolder BuildAscendQuantV2(es::EsGraphBuilder& graphBuilder, const es
     SetTensorDescForNode(quantV2Node, DT_INT8);
 
     // Connect inputs to AscendQuantV2
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node, 1);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, kIdxX);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node, kIdxScale);
     
     return es::EsTensorHolder(
         graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
@@ -162,15 +173,15 @@ es::EsTensorHolder BuildScatter(es::EsGraphBuilder& graphBuilder, const es::EsTe
         })
         .IrDefAttrs({
             {"reduce", es::CompliantNodeBuilder::kEsAttrOptional, "String", es::CreateFrom(ge::AscendString("update"))},
-            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", es::CreateFrom(static_cast<int64_t>(0))}
+            {"axis", es::CompliantNodeBuilder::kEsAttrOptional, "Int", es::CreateFrom(kScatterDefaultAxis)}
         })
         .Build();
     SetTensorDescForNode(scatterNode, DT_FLOAT16);
 
     // Connect inputs to Scatter
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *var.GetProducer(), var.GetProducerOutIndex(), scatterNode, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *indices.GetProducer(), indices.GetProducerOutIndex(), scatterNode, 1);
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *ascend_quant_v2.GetProducer(), ascend_quant_v2.GetProducerOutIndex(), scatterNode, 2);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *var.GetProducer(), var.GetProducerOutIndex(), scatterNode, kIdxVar);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *indices.GetProducer(), indices.GetProducerOutIndex(), scatterNode, kIdxIndices);
+    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *ascend_quant_v2.GetProducer(), ascend_quant_v2.GetProducerOutIndex(), scatterNode, kIdxX);
 
     // Build graph with scatter output
     auto scatterOutput = es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(scatterNode, 0));
@@ -184,10 +195,10 @@ std::vector<PatternUniqPtr> AscendQuantV2ScatterFusionPass::Patterns()
 
     auto graphBuilder = es::EsGraphBuilder(kPassName.c_str());
     // Create input nodes
-    auto var = graphBuilder.CreateInput(0);      // Scatter input 0 (var)
-    auto indices = graphBuilder.CreateInput(1);   // Scatter input 1 (indices)
-    auto x = graphBuilder.CreateInput(2);         // AscendQuantV2 input 0 (x)
-    auto scale = graphBuilder.CreateInput(3);     // AscendQuantV2 input 1 (scale)
+    auto var = graphBuilder.CreateInput(kIdxVar);      // Scatter input 0 (var)
+    auto indices = graphBuilder.CreateInput(kIdxIndices);   // Scatter input 1 (indices)
+    auto x = graphBuilder.CreateInput(kIdxX);         // AscendQuantV2 input 0 (x)
+    auto scale = graphBuilder.CreateInput(kIdxScale);     // AscendQuantV2 input 1 (scale)
     // Set default tensor desc for input nodes
     SetTensorDescForNode(*var.GetProducer(), DT_FLOAT16);
     SetTensorDescForNode(*indices.GetProducer(), DT_INT32);
@@ -268,7 +279,7 @@ static bool CheckQuantAttr(NodeIo& quantV2NodeIo)
     // 8. Check optional offset input
     if (quantV2InputSize == kInputNumThree) {
         TensorDesc quantV2Input2Desc;
-        quantV2NodeIo.node.GetInputDesc(2, quantV2Input2Desc);
+        quantV2NodeIo.node.GetInputDesc(kIdxOffset, quantV2Input2Desc);
         DataType input2Dtype = quantV2Input2Desc.GetDataType();
         if (input2Dtype != DT_BF16 && input2Dtype != DT_INT32) {
             OPS_LOG_D(kPassName.c_str(), "AscendQuantV2 input2 dtype %d not satisfied.", input2Dtype);
@@ -299,7 +310,7 @@ static bool CheckQuant(NodeIo& quantV2NodeIo)
 
     // 3. Check AscendQuantV2 input dtype
     TensorDesc quantV2Input0Desc;
-    quantV2NodeIo.node.GetInputDesc(0, quantV2Input0Desc);
+    quantV2NodeIo.node.GetInputDesc(kIdxX, quantV2Input0Desc);
     DataType input0Dtype = quantV2Input0Desc.GetDataType();
     if (input0Dtype != DT_FLOAT16 && input0Dtype != DT_BF16) {
         OPS_LOG_D(kPassName.c_str(), "AscendQuantV2 input0 dtype %d not satisfied.", input0Dtype);
@@ -307,7 +318,7 @@ static bool CheckQuant(NodeIo& quantV2NodeIo)
     }
 
     TensorDesc quantV2Input1Desc;
-    quantV2NodeIo.node.GetInputDesc(1, quantV2Input1Desc);
+    quantV2NodeIo.node.GetInputDesc(kIdxScale, quantV2Input1Desc);
     DataType input1Dtype = quantV2Input1Desc.GetDataType();
     if (input1Dtype != DT_BF16 && input1Dtype != DT_FLOAT) {
         OPS_LOG_D(kPassName.c_str(), "AscendQuantV2 input1 dtype %d not satisfied.", input1Dtype);
@@ -350,7 +361,7 @@ static bool CheckScatter(NodeIo& scatterNodeIo)
     }
     int32_t axis = static_cast<int32_t>(axisVal);
     // Note: Original code rejects axis == -1 or axis == 0
-    if (axis == -1 || axis == 0) {
+    if (axis == kAttrNeg || axis == kAxisValZero) {
         OPS_LOG_D(kPassName.c_str(), "Scatter axis %d equals -1 or 0, skip.", axis);
         return false;
     }
@@ -419,14 +430,14 @@ es::EsTensorHolder BuildQuantUpdateScatter(
         .Build();
 
     // Connect inputs
-    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[0].GetProducer(), inputs[0].GetProducerOutIndex(), node, 0);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[1].GetProducer(), inputs[1].GetProducerOutIndex(), node, 1);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[2].GetProducer(), inputs[2].GetProducerOutIndex(), node, 2);
-    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[3].GetProducer(), inputs[3].GetProducerOutIndex(), node, 3);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[kIdxVar].GetProducer(), inputs[kIdxVar].GetProducerOutIndex(), node, kIdxVar);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[kIdxIndices].GetProducer(), inputs[kIdxIndices].GetProducerOutIndex(), node, kIdxIndices);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[kIdxX].GetProducer(), inputs[kIdxX].GetProducerOutIndex(), node, kIdxX);
+    es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[kIdxScale].GetProducer(), inputs[kIdxScale].GetProducerOutIndex(), node, kIdxScale);
 
     if (hasOffset) {
         // Connect offset input (index 4)
-        es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[4].GetProducer(), inputs[4].GetProducerOutIndex(), node, 4);
+        es::AddEdgeAndUpdatePeerDesc(*graph, *inputs[kIdxOffset].GetProducer(), inputs[kIdxOffset].GetProducerOutIndex(), node, kIdxOffset);
     }
 
     return es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
@@ -438,36 +449,36 @@ static std::vector<es::EsTensorHolder> CreateInputs(
 {
     // Create inputs
     std::vector<int64_t> varDims;
-    for (size_t i = 0; i < inputShapes[0].GetDimNum(); i++) {
-        varDims.push_back(inputShapes[0].GetDim(i));
+    for (size_t i = 0; i < inputShapes[kIdxVar].GetDimNum(); i++) {
+        varDims.push_back(inputShapes[kIdxVar].GetDim(i));
     }
-    auto rVar = replaceGraphBuilder.CreateInput(0, "var", inputDtypes[0], inputFormats[0], varDims);
+    auto rVar = replaceGraphBuilder.CreateInput(kIdxVar, "var", inputDtypes[kIdxVar], inputFormats[kIdxVar], varDims);
 
     std::vector<int64_t> indicesDims;
-    for (size_t i = 0; i < inputShapes[1].GetDimNum(); i++) {
-        indicesDims.push_back(inputShapes[1].GetDim(i));
+    for (size_t i = 0; i < inputShapes[kIdxIndices].GetDimNum(); i++) {
+        indicesDims.push_back(inputShapes[kIdxIndices].GetDim(i));
     }
-    auto rIndices = replaceGraphBuilder.CreateInput(1, "indices", inputDtypes[1], inputFormats[1], indicesDims);
+    auto rIndices = replaceGraphBuilder.CreateInput(kIdxIndices, "indices", inputDtypes[kIdxIndices], inputFormats[kIdxIndices], indicesDims);
 
     std::vector<int64_t> xDims;
-    for (size_t i = 0; i < inputShapes[2].GetDimNum(); i++) {
-        xDims.push_back(inputShapes[2].GetDim(i));
+    for (size_t i = 0; i < inputShapes[kIdxX].GetDimNum(); i++) {
+        xDims.push_back(inputShapes[kIdxX].GetDim(i));
     }
-    auto rX = replaceGraphBuilder.CreateInput(2, "x", inputDtypes[2], inputFormats[2], xDims);
+    auto rX = replaceGraphBuilder.CreateInput(kIdxX, "x", inputDtypes[kIdxX], inputFormats[kIdxX], xDims);
 
     std::vector<int64_t> scaleDims;
-    for (size_t i = 0; i < inputShapes[3].GetDimNum(); i++) {
-        scaleDims.push_back(inputShapes[3].GetDim(i));
+    for (size_t i = 0; i < inputShapes[kIdxScale].GetDimNum(); i++) {
+        scaleDims.push_back(inputShapes[kIdxScale].GetDim(i));
     }
-    auto rScale = replaceGraphBuilder.CreateInput(3, "scale", inputDtypes[3], inputFormats[3], scaleDims);
+    auto rScale = replaceGraphBuilder.CreateInput(kIdxScale, "scale", inputDtypes[kIdxScale], inputFormats[kIdxScale], scaleDims);
 
     es::EsTensorHolder rOffset;
     if (hasOffset) {
         std::vector<int64_t> offsetDims;
-        for (size_t i = 0; i < inputShapes[4].GetDimNum(); i++) {
-            offsetDims.push_back(inputShapes[4].GetDim(i));
+        for (size_t i = 0; i < inputShapes[kIdxOffset].GetDimNum(); i++) {
+            offsetDims.push_back(inputShapes[kIdxOffset].GetDim(i));
         }
-        rOffset = replaceGraphBuilder.CreateInput(4, "offset", inputDtypes[4], inputFormats[4], offsetDims);
+        rOffset = replaceGraphBuilder.CreateInput(kIdxOffset, "offset", inputDtypes[kIdxOffset], inputFormats[kIdxOffset], offsetDims);
     }
 
     std::vector<es::EsTensorHolder> res = {rVar, rIndices, rX, rScale, rOffset};
