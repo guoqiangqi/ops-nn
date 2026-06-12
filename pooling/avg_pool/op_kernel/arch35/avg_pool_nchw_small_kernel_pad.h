@@ -442,7 +442,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeSingleRow(i
     __local_mem__ M* inLocalAddr = (__local_mem__ M*)inLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
     using Z = typename std::conditional<sizeof(T)==B16 && OUT_DIV, float32_t, T>::type;
-    __local_mem__ Z* dstLocalAddr = maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
+    __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr();
 
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
@@ -520,7 +520,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiRow(in
     __local_mem__ M* inLocalAddr = (__local_mem__ M*)inLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
     using Z = typename std::conditional<sizeof(T)==B16 && OUT_DIV, float32_t, T>::type;
-    __local_mem__ Z* dstLocalAddr = maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
+    __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr();
 
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
@@ -580,7 +580,7 @@ __aicore__ inline void AvgPoolNCHWSmallPadKernel<T, OUT_DIV>::ComputeMultiBatch(
     __local_mem__ M* inLocalAddr = (__local_mem__ M*)inLocal.GetPhyAddr();
     __local_mem__ M* xLocalAddr = (__local_mem__ M*)xLocal.GetPhyAddr();
     using Z = typename std::conditional<sizeof(T)==B16 && OUT_DIV, float32_t, T>::type;
-    __local_mem__ Z* dstLocalAddr = maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr());
+    __local_mem__ Z* dstLocalAddr = (__local_mem__ Z*)maxOutLocal.template ReinterpretCast<Z>().GetPhyAddr();
 
     constexpr uint32_t repeatElm = Ops::Base::GetVRegSize() / sizeof(U);
     uint32_t outUbFactorW = outCols;
