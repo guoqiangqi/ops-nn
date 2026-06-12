@@ -68,19 +68,12 @@ bool BatchMatMulV3BasicStreamKTiling::CheckStreamKSKTiling() const
 
 bool BatchMatMulV3BasicStreamKTiling::IsCapable()
 {
-    // Batch一致性控制：deterministic_level > 1时拒绝StreamK模板
-    if (context_->GetDeterministic() == 1) {
-        int32_t deterministicLevel = 1;
-        if (context_->GetDeterministicLevel() != INT32_MAX) {
-            deterministicLevel = context_->GetDeterministicLevel();
-        }
-        
-        if (deterministicLevel > 1) {
-            OP_LOGI(args_.opName, 
-                    "Skip BatchMatMulV3 StreamK strategy due to deterministic_level=%d (>1) for batch consistency",
-                    deterministicLevel);
-            return false;  
-        }
+    // Batch一致性控制，注意当getdeterministiclevel接口异常时，为int32_max，拒绝切k
+    if (context_->GetDeterministic() == 1 && context_->GetDeterministicLevel() > 1) {
+        OP_LOGI(args_.opName, 
+                "Skip BatchMatMulV3 StreamK strategy due to deterministic_level=%d (>1) for batch consistency",
+                context_->GetDeterministicLevel());
+        return false;
     }
     
     bool isNotEqualBatch = batchInfo_->batchA0 != batchInfo_->batchB0 || batchInfo_->batchA1 != batchInfo_->batchB1 ||
