@@ -52,8 +52,8 @@ __global__ __aicore__ void conv3d_transpose_v2_arch35(GM_ADDR input_size, GM_ADD
     if (usrWsp == nullptr) {
         return;
     }
-    REGISTER_TILING_DEFAULT(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData);
-    GET_TILING_DATA_WITH_STRUCT(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(optiling::Conv3DBackpropInputV2TilingData);
+    GET_TILING_DATA_WITH_STRUCT(optiling::Conv3DBackpropInputV2TilingData, tilingData, tiling);
 #if defined(__DAV_310R6__)
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_1);
 #elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)

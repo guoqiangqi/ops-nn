@@ -123,7 +123,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 
 void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
 {
-    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    optiling::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     dxt.set_al0Pbuffer(1);
     dxt.set_bl0Pbuffer(1);
     dxt.set_hiWi(static_cast<uint64_t>(dxt.get_hi()) * dxt.get_wi());

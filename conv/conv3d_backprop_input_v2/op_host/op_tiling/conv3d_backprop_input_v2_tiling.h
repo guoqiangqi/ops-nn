@@ -136,13 +136,8 @@ TILING_DATA_FIELD_DEF_STRUCT(TConv3DInputV2KSTiling, conv3DDxKSTiling);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputV2TilingData);
+REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackpropInputV2TilingData);
+REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackpropInputV2TilingData);
 }  // namespace optiling
-
-namespace conv_bp_v2_kernel {
-using optiling::Conv3DBackpropInputV2Params;
-using optiling::Conv3DBackpropInputV2TilingData;
-using optiling::TConv3DInputV2KSTiling;
-using optiling::TConv3DInputV2Tiling;
-}  // namespace conv_bp_v2_kernel
 
 #endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_H

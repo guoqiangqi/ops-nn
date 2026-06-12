@@ -472,7 +472,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    optiling::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     // singleCore
     dxt.set_singleCoreBatch(1);
     dxt.set_singleCoreGroup(1);

@@ -259,12 +259,12 @@ protected:
     bool CalBaseBlockTiling(TilingValueDavid& tilingParams, const TilingBestBaseBlock& baseBlock);
     void CalTbeBlockTiling(TilingValueDavid& tilingParams);
     void InitTilingValue(TilingValueDavid& tilingParams, const uint32_t coreNum);
-    void SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
-    void SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
+    void SetRunBaseShapeInfoTiling(optiling::TConv3DInputV2Tiling& dxt);
+    void SetRunInfoTiling(optiling::TConv3DInputV2Tiling& dxt);
     void SetLoadB2Condition(const TilingValueDavid& tilingParams);
-    void SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
-    void SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt);
-    void SetTilingValue(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
+    void SetGroupConvMode(optiling::TConv3DInputV2Tiling& dxt);
+    void SetBackpropPadInfo(optiling::TConv3DInputV2Tiling& dxt);
+    void SetTilingValue(optiling::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams);
     ge::graphStatus SetCoreMemSizeInfo();
     void PrintRunInfoData();
     void PrintTilingRunInfo();
@@ -295,7 +295,7 @@ protected:
     const char* opName_ = "";
     uint64_t usrSpaceSizeForSplitDk_ = 0;
     optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
-    conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData tilingData_ = {};
+    optiling::Conv3DBackpropInputV2TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
     PlatformInfo platformInfo_;
     TilingRunInfo tilingRunInfo_;
@@ -308,7 +308,7 @@ private:
     DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
         const ge::DataType yDtype) const;
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
-    bool PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling);
+    bool PrintInputsAttrs(optiling::TConv3DInputV2Tiling& tiling);
 };
 
 } // namespace Conv

@@ -300,7 +300,7 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling){
+bool Conv3DBackpropInputV2TilingArch35::PrintInputsAttrs(optiling::TConv3DInputV2Tiling& tiling){
     const auto op_name = context_->GetNodeName();
     size_t weight_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) ? TRANSPOSE_FILTER_INDEX : FILTER_INDEX; // dx filter idx 1 | transpose filter idx 2
     size_t dedy_x_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) ? TRANSPOSE_X_INDEX : OUTPUT_BP_INDEX; // dx dedy idx 2 | transpose x idx 1
@@ -968,7 +968,7 @@ void Conv3DBackpropInputV2TilingArch35::SetLoadB2Condition([[maybe_unused]] cons
     loadB2Condition_ = 2; // 2表示load2b1时同时做转置的情况
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetGroupConvMode(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetGroupConvMode(optiling::TConv3DInputV2Tiling& dxt)
 {
     if (dxt.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
@@ -978,7 +978,7 @@ void Conv3DBackpropInputV2TilingArch35::SetGroupConvMode(conv_bp_v2_kernel::TCon
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
-    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams)
+    optiling::TConv3DInputV2Tiling& dxt, const TilingValueDavid& tilingParams)
 {
     tilingData_.params.set_batchDim(tilingParams.batchDim);
     tilingData_.params.set_groupDim(tilingParams.groupDim);
@@ -1021,7 +1021,7 @@ void Conv3DBackpropInputV2TilingArch35::SetTilingValue(
     SetLoadB2Condition(tilingParams);
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetBackpropPadInfo(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetBackpropPadInfo(optiling::TConv3DInputV2Tiling& dxt)
 {
     int64_t bpPadTail = runInfo_.dedx_d - (static_cast<int64_t>(runInfo_.dedy_d - 1) * runInfo_.stride_d + 1) +
                         (runInfo_.kernel_d - 1) * runInfo_.dilation_d - runInfo_.backprop_pad_h;
@@ -1048,7 +1048,7 @@ void Conv3DBackpropInputV2TilingArch35::SetBackpropPadInfo(conv_bp_v2_kernel::TC
     OP_LOGD(opName_, "backprop right pad: %ld, origin backprop_pad_r: %d", bpPadRight, runInfo_.backprop_pad_r);
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(optiling::TConv3DInputV2Tiling& dxt)
 {
     dxt.set_batch(runInfo_.batch_n);
     dxt.set_cin(runInfo_.dedx_cin);
@@ -1088,7 +1088,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(conv_bp_v2_ker
     dxt.set_dk(runInfo_.kernel_d);
 }
 
-void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
+void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(optiling::TConv3DInputV2Tiling& dxt)
 {
     // shape
     SetRunBaseShapeInfoTiling(dxt);
@@ -1120,7 +1120,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TCon
 
 void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
 {
-    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    optiling::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     TilingValueDavid tilingParams;
     // key:
     // "N_Do_Co1_Ho_Wo_Di_Ci1_Hi_Wi_Dk_Hk_Wk_strideD_strideH_strideW_
@@ -1145,9 +1145,9 @@ void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
 
 void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
 {
-    const conv_bp_v2_kernel::TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
-    const conv_bp_v2_kernel::Conv3DBackpropInputV2Params& params = tilingData_.params;
-    const conv_bp_v2_kernel::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
+    const optiling::TConv3DInputV2Tiling& tiling = tilingData_.conv3DDxTiling;
+    const optiling::Conv3DBackpropInputV2Params& params = tilingData_.params;
+    const optiling::TConv3DInputV2KSTiling& ksTiling = tilingData_.conv3DDxKSTiling;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
     ss << " coreNum: " << params.get_coreNum()
