@@ -32,6 +32,17 @@ protected:
 
 private:
     bool IsInputInt8(const ge::GNode& matchedNode);
+    bool CreateUnsqueezeNode(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& inputHolder,
+                             const ge::TensorDesc& inputDesc, int32_t expandAxis,
+                             const std::string& nodeName, ge::GNode& outNode, ge::TensorDesc& outDesc);
+    bool BuildConv3DTransposeNode(ge::es::EsGraphBuilder& builder, const ge::GNode& convTransposeNode,
+                                  ge::es::EsTensorHolder& rInputSize, ge::GNode& unsqueezeXNode,
+                                  ge::GNode& unsqueezeFilterNode, const ge::TensorDesc& unsqueezeXOutDesc,
+                                  const ge::TensorDesc& unsqueezeFilterOutDesc, const std::string& nodeNamePrefix,
+                                  ge::GNode& outNode, ge::TensorDesc& output3DDesc);
+    bool BuildSqueezeNode(ge::es::EsGraphBuilder& builder, ge::GNode& conv3dTransposeNode,
+                          const ge::TensorDesc& output3DDesc, int32_t expandOutputAxis,
+                          const std::string& nodeNamePrefix, ge::GNode& outNode);
     void ResetInputSize(ge::GNode &conv3dTransposeNode);
 
     ge::TensorDesc biasDesc;

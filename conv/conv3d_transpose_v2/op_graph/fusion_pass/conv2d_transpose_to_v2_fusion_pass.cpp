@@ -201,93 +201,51 @@ bool Conv2DTransposeToV2FusionPass::CheckTransposeNeeded()
     return true;
 }
 
-GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTransposeNode)
+bool Conv2DTransposeToV2FusionPass::CreateUnsqueezeNode(
+    EsGraphBuilder& builder, EsTensorHolder& inputHolder, const TensorDesc& inputDesc,
+    int32_t expandAxis, const std::string& nodeName, GNode& outNode, TensorDesc& outDesc)
 {
-    OP_LOGD(GetNodeType().GetString(), "Replacement start");
-
-    OP_CHECK_IF(!GetNodeDesc(convTransposeNode),
-                OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
-
-    OP_CHECK_IF(!GetNodeAttrs(convTransposeNode),
-                OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
-
-    auto builder = EsGraphBuilder("replacement");
-
-    auto [rInputSize, rX, rFilter] = builder.CreateInputs<CONV2D_TRANSPOSE_INPUT_NUM>();
-
-    int32_t expandXAxis = GetExpandAxis(input1Desc.GetFormat());
-    int32_t expandFilterAxis = GetExpandAxis(input2Desc.GetFormat());
-    int32_t expandOutputAxis = GetExpandAxis(outputDesc.GetFormat());
-
     auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
-    OP_CHECK_IF(cGraph == nullptr,
-        OP_LOGE(GetNodeType().GetString(), "Get C graph failed"), return nullptr);
 
-    AscendString matchedNodeName;
-    convTransposeNode.GetName(matchedNodeName);
-    std::string nodeNamePrefix = matchedNodeName.GetString();
+    outDesc.SetFormat(Get3DFormat(inputDesc.GetFormat()));
+    outDesc.SetOriginFormat(Get3DFormat(inputDesc.GetOriginFormat()));
+    outDesc.SetDataType(inputDesc.GetDataType());
+    outDesc.SetShape(Get3DShape(inputDesc.GetShape(), inputDesc.GetFormat()));
+    outDesc.SetOriginShape(Get3DShape(inputDesc.GetOriginShape(), inputDesc.GetOriginFormat()));
 
-    TensorDesc unsqueezeXOutDesc;
-    unsqueezeXOutDesc.SetFormat(Get3DFormat(input1Desc.GetFormat()));
-    unsqueezeXOutDesc.SetOriginFormat(Get3DFormat(input1Desc.GetOriginFormat()));
-    unsqueezeXOutDesc.SetDataType(input1Desc.GetDataType());
-    unsqueezeXOutDesc.SetShape(Get3DShape(input1Desc.GetShape(), input1Desc.GetFormat()));
-    unsqueezeXOutDesc.SetOriginShape(Get3DShape(input1Desc.GetOriginShape(), input1Desc.GetOriginFormat()));
-
-    auto unsqueezeXOutDims = unsqueezeXOutDesc.GetShape().GetDims();
-    std::string unsqueezeXName = nodeNamePrefix + "_Unsqueeze_0";
-    auto unsqueezeXNode = CompliantNodeBuilder(cGraph)
+    auto outDims = outDesc.GetShape().GetDims();
+    outNode = CompliantNodeBuilder(cGraph)
         .OpType("Unsqueeze")
-        .Name(unsqueezeXName.c_str())
+        .Name(nodeName.c_str())
         .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
         .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .InstanceOutputDataType("y", input1Desc.GetDataType())
-        .InstanceOutputShape("y", unsqueezeXOutDims)
-        .InstanceOutputFormat("y", Get3DFormat(input1Desc.GetFormat()))
+        .InstanceOutputDataType("y", inputDesc.GetDataType())
+        .InstanceOutputShape("y", outDims)
+        .InstanceOutputFormat("y", Get3DFormat(inputDesc.GetFormat()))
         .Build();
 
-    auto* xProducer = rX.GetProducer();
-    OP_CHECK_IF(xProducer == nullptr,
-        OP_LOGE(GetNodeType().GetString(), "x producer is nullptr"), return nullptr);
-    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *xProducer,
-        rX.GetProducerOutIndex(), unsqueezeXNode, 0) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for x to Unsqueeze failed"), return nullptr);
-    unsqueezeXNode.UpdateInputDesc(0, input1Desc);
-    unsqueezeXNode.UpdateOutputDesc(0, unsqueezeXOutDesc);
-    std::vector<int64_t> unsqueezeXAxes = {expandXAxis};
-    unsqueezeXNode.SetAttr("axes", unsqueezeXAxes);
+    auto* producer = inputHolder.GetProducer();
+    OP_CHECK_IF(producer == nullptr,
+        OP_LOGE(GetNodeType().GetString(), "Producer is nullptr"), return false);
+    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *producer,
+        inputHolder.GetProducerOutIndex(), outNode, 0) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Add edge to Unsqueeze failed"), return false);
+    outNode.UpdateInputDesc(0, inputDesc);
+    outNode.UpdateOutputDesc(0, outDesc);
+    std::vector<int64_t> axes = {expandAxis};
+    outNode.SetAttr("axes", axes);
 
-    TensorDesc unsqueezeFilterOutDesc;
-    unsqueezeFilterOutDesc.SetFormat(Get3DFormat(input2Desc.GetFormat()));
-    unsqueezeFilterOutDesc.SetOriginFormat(Get3DFormat(input2Desc.GetOriginFormat()));
-    unsqueezeFilterOutDesc.SetDataType(input2Desc.GetDataType());
-    unsqueezeFilterOutDesc.SetShape(Get3DShape(input2Desc.GetShape(), input2Desc.GetFormat()));
-    unsqueezeFilterOutDesc.SetOriginShape(Get3DShape(input2Desc.GetOriginShape(), input2Desc.GetOriginFormat()));
+    return true;
+}
 
-    auto unsqueezeFilterOutDims = unsqueezeFilterOutDesc.GetShape().GetDims();
-    std::string unsqueezeFilterName = nodeNamePrefix + "_Unsqueeze_1";
-    auto unsqueezeFilterNode = CompliantNodeBuilder(cGraph)
-        .OpType("Unsqueeze")
-        .Name(unsqueezeFilterName.c_str())
-        .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .InstanceOutputDataType("y", input2Desc.GetDataType())
-        .InstanceOutputShape("y", unsqueezeFilterOutDims)
-        .InstanceOutputFormat("y", Get3DFormat(input2Desc.GetFormat()))
-        .Build();
+bool Conv2DTransposeToV2FusionPass::BuildConv3DTransposeNode(
+    EsGraphBuilder& builder, const GNode& convTransposeNode, EsTensorHolder& rInputSize,
+    GNode& unsqueezeXNode, GNode& unsqueezeFilterNode,
+    const TensorDesc& unsqueezeXOutDesc, const TensorDesc& unsqueezeFilterOutDesc,
+    const std::string& nodeNamePrefix, GNode& outNode, TensorDesc& output3DDesc)
+{
+    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
 
-    auto* filterProducer = rFilter.GetProducer();
-    OP_CHECK_IF(filterProducer == nullptr,
-        OP_LOGE(GetNodeType().GetString(), "filter producer is nullptr"), return nullptr);
-    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *filterProducer,
-        rFilter.GetProducerOutIndex(), unsqueezeFilterNode, 0) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for filter to Unsqueeze failed"), return nullptr);
-    unsqueezeFilterNode.UpdateInputDesc(0, input2Desc);
-    unsqueezeFilterNode.UpdateOutputDesc(0, unsqueezeFilterOutDesc);
-    std::vector<int64_t> unsqueezeFilterAxes = {expandFilterAxis};
-    unsqueezeFilterNode.SetAttr("axes", unsqueezeFilterAxes);
-
-    TensorDesc output3DDesc;
     output3DDesc.SetFormat(Get3DFormat(outputDesc.GetFormat()));
     output3DDesc.SetOriginFormat(Get3DFormat(outputDesc.GetOriginFormat()));
     output3DDesc.SetDataType(outputDesc.GetDataType());
@@ -298,7 +256,7 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     size_t nodeInputsSize = convTransposeNode.GetInputsSize();
     std::string conv3dTransposeName = nodeNamePrefix + "_to_Conv3DTranspose";
 
-    auto conv3dTransposeNode = CompliantNodeBuilder(cGraph)
+    outNode = CompliantNodeBuilder(cGraph)
         .OpType("Conv3DTranspose")
         .Name(conv3dTransposeName.c_str())
         .IrDefInputs({
@@ -316,63 +274,72 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
 
     auto* inputSizeProducer = rInputSize.GetProducer();
     OP_CHECK_IF(inputSizeProducer == nullptr,
-        OP_LOGE(GetNodeType().GetString(), "Input_size producer is nullptr"), return nullptr);
+        OP_LOGE(GetNodeType().GetString(), "Input_size producer is nullptr"), return false);
     OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *inputSizeProducer,
-        rInputSize.GetProducerOutIndex(), conv3dTransposeNode,
+        rInputSize.GetProducerOutIndex(), outNode,
         static_cast<int32_t>(INPUT_SIZE_INDEX)) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for input_size failed"), return nullptr);
+        OP_LOGE(GetNodeType().GetString(), "Add edge for input_size failed"), return false);
 
     OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, unsqueezeXNode,
-        0, conv3dTransposeNode, static_cast<int32_t>(X_INDEX)) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze x failed"), return nullptr);
+        0, outNode, static_cast<int32_t>(X_INDEX)) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze x failed"), return false);
 
     OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, unsqueezeFilterNode,
-        0, conv3dTransposeNode, static_cast<int32_t>(FILTER_INDEX)) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze filter failed"), return nullptr);
+        0, outNode, static_cast<int32_t>(FILTER_INDEX)) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze filter failed"), return false);
 
     if (nodeInputsSize > BIAS_INDEX) {
         auto rBias = builder.CreateInput(static_cast<int64_t>(BIAS_INDEX));
         auto* biasProducer = rBias.GetProducer();
         OP_CHECK_IF(biasProducer == nullptr,
-            OP_LOGE(GetNodeType().GetString(), "Bias producer is nullptr"), return nullptr);
+            OP_LOGE(GetNodeType().GetString(), "Bias producer is nullptr"), return false);
         OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *biasProducer,
-            rBias.GetProducerOutIndex(), conv3dTransposeNode,
+            rBias.GetProducerOutIndex(), outNode,
             static_cast<int32_t>(BIAS_INDEX)) != GRAPH_SUCCESS,
-            OP_LOGE(GetNodeType().GetString(), "Add edge for bias failed"), return nullptr);
-        conv3dTransposeNode.UpdateInputDesc(BIAS_INDEX, biasDesc);
+            OP_LOGE(GetNodeType().GetString(), "Add edge for bias failed"), return false);
+        outNode.UpdateInputDesc(BIAS_INDEX, biasDesc);
     }
 
     if (nodeInputsSize > OFFSET_W_INDEX) {
         auto rOffsetW = builder.CreateInput(static_cast<int64_t>(OFFSET_W_INDEX));
         auto* offsetWProducer = rOffsetW.GetProducer();
         OP_CHECK_IF(offsetWProducer == nullptr,
-            OP_LOGE(GetNodeType().GetString(), "Offset_w producer is nullptr"), return nullptr);
+            OP_LOGE(GetNodeType().GetString(), "Offset_w producer is nullptr"), return false);
         OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *offsetWProducer,
-            rOffsetW.GetProducerOutIndex(), conv3dTransposeNode,
+            rOffsetW.GetProducerOutIndex(), outNode,
             static_cast<int32_t>(OFFSET_W_INDEX)) != GRAPH_SUCCESS,
-            OP_LOGE(GetNodeType().GetString(), "Add edge for offset_w failed"), return nullptr);
-        conv3dTransposeNode.UpdateInputDesc(OFFSET_W_INDEX, offsetWDesc);
+            OP_LOGE(GetNodeType().GetString(), "Add edge for offset_w failed"), return false);
+        outNode.UpdateInputDesc(OFFSET_W_INDEX, offsetWDesc);
     }
 
-    conv3dTransposeNode.SetAttr("strides", convBpAttr.strides);
-    conv3dTransposeNode.SetAttr("pads", convBpAttr.pads);
-    conv3dTransposeNode.SetAttr("dilations", convBpAttr.dilations);
-    conv3dTransposeNode.SetAttr("groups", convBpAttr.groups);
+    outNode.SetAttr("strides", convBpAttr.strides);
+    outNode.SetAttr("pads", convBpAttr.pads);
+    outNode.SetAttr("dilations", convBpAttr.dilations);
+    outNode.SetAttr("groups", convBpAttr.groups);
     AscendString fmt = convBpAttr.dataFormat.c_str();
-    conv3dTransposeNode.SetAttr("data_format", fmt);
-    conv3dTransposeNode.SetAttr("output_padding", outputPadding);
-    conv3dTransposeNode.SetAttr("offset_x", offsetX);
-    conv3dTransposeNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
-    conv3dTransposeNode.SetAttr("enable_hf32", convBpAttr.hf32);
+    outNode.SetAttr("data_format", fmt);
+    outNode.SetAttr("output_padding", outputPadding);
+    outNode.SetAttr("offset_x", offsetX);
+    outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
+    outNode.SetAttr("enable_hf32", convBpAttr.hf32);
 
-    conv3dTransposeNode.UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
+    outNode.UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
+    outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
+    outNode.UpdateInputDesc(FILTER_INDEX, unsqueezeFilterOutDesc);
+    outNode.UpdateOutputDesc(OUTPUT_INDEX, output3DDesc);
 
-    conv3dTransposeNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
-    conv3dTransposeNode.UpdateInputDesc(FILTER_INDEX, unsqueezeFilterOutDesc);
-    conv3dTransposeNode.UpdateOutputDesc(OUTPUT_INDEX, output3DDesc);
+    return true;
+}
+
+bool Conv2DTransposeToV2FusionPass::BuildSqueezeNode(
+    EsGraphBuilder& builder, GNode& conv3dTransposeNode,
+    const TensorDesc& output3DDesc, int32_t expandOutputAxis,
+    const std::string& nodeNamePrefix, GNode& outNode)
+{
+    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
 
     std::string squeezeName = nodeNamePrefix + "_Squeeze_0";
-    auto squeezeNode = CompliantNodeBuilder(cGraph)
+    outNode = CompliantNodeBuilder(cGraph)
         .OpType("Squeeze")
         .Name(squeezeName.c_str())
         .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
@@ -383,13 +350,65 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
         .Build();
 
     OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, conv3dTransposeNode,
-        static_cast<int32_t>(OUTPUT_INDEX), squeezeNode, 0) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for Conv3DTranspose to Squeeze failed"), return nullptr);
+        static_cast<int32_t>(OUTPUT_INDEX), outNode, 0) != GRAPH_SUCCESS,
+        OP_LOGE(GetNodeType().GetString(), "Add edge for Conv3DTranspose to Squeeze failed"), return false);
 
-    squeezeNode.UpdateInputDesc(0, output3DDesc);
-    squeezeNode.UpdateOutputDesc(0, outputDesc);
+    outNode.UpdateInputDesc(0, output3DDesc);
+    outNode.UpdateOutputDesc(0, outputDesc);
     std::vector<int64_t> squeezeAxis = {expandOutputAxis};
-    squeezeNode.SetAttr("axis", squeezeAxis);
+    outNode.SetAttr("axis", squeezeAxis);
+
+    return true;
+}
+
+GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTransposeNode)
+{
+    OP_LOGD(GetNodeType().GetString(), "Replacement start");
+
+    OP_CHECK_IF(!GetNodeDesc(convTransposeNode),
+                OP_LOGE(GetNodeType().GetString(), "GetNodeDesc failed"), return nullptr);
+
+    OP_CHECK_IF(!GetNodeAttrs(convTransposeNode),
+                OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
+
+    auto builder = EsGraphBuilder("replacement");
+    auto [rInputSize, rX, rFilter] = builder.CreateInputs<CONV2D_TRANSPOSE_INPUT_NUM>();
+
+    int32_t expandXAxis = GetExpandAxis(input1Desc.GetFormat());
+    int32_t expandFilterAxis = GetExpandAxis(input2Desc.GetFormat());
+    int32_t expandOutputAxis = GetExpandAxis(outputDesc.GetFormat());
+
+    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
+    OP_CHECK_IF(cGraph == nullptr,
+        OP_LOGE(GetNodeType().GetString(), "Get C graph failed"), return nullptr);
+
+    AscendString matchedNodeName;
+    convTransposeNode.GetName(matchedNodeName);
+    std::string nodeNamePrefix = matchedNodeName.GetString();
+
+    GNode unsqueezeXNode;
+    TensorDesc unsqueezeXOutDesc;
+    OP_CHECK_IF(!CreateUnsqueezeNode(builder, rX, input1Desc, expandXAxis,
+                 nodeNamePrefix + "_Unsqueeze_0", unsqueezeXNode, unsqueezeXOutDesc),
+                 OP_LOGE(GetNodeType().GetString(), "Create unsqueeze x node failed"), return nullptr);
+
+    GNode unsqueezeFilterNode;
+    TensorDesc unsqueezeFilterOutDesc;
+    OP_CHECK_IF(!CreateUnsqueezeNode(builder, rFilter, input2Desc, expandFilterAxis,
+                 nodeNamePrefix + "_Unsqueeze_1", unsqueezeFilterNode, unsqueezeFilterOutDesc),
+                 OP_LOGE(GetNodeType().GetString(), "Create unsqueeze filter node failed"), return nullptr);
+
+    GNode conv3dTransposeNode;
+    TensorDesc output3DDesc;
+    OP_CHECK_IF(!BuildConv3DTransposeNode(builder, convTransposeNode, rInputSize,
+                 unsqueezeXNode, unsqueezeFilterNode, unsqueezeXOutDesc, unsqueezeFilterOutDesc,
+                 nodeNamePrefix, conv3dTransposeNode, output3DDesc),
+                 OP_LOGE(GetNodeType().GetString(), "Build Conv3DTranspose node failed"), return nullptr);
+
+    GNode squeezeNode;
+    OP_CHECK_IF(!BuildSqueezeNode(builder, conv3dTransposeNode, output3DDesc, expandOutputAxis,
+                 nodeNamePrefix, squeezeNode),
+                 OP_LOGE(GetNodeType().GetString(), "Build Squeeze node failed"), return nullptr);
 
     auto rSqueezeOutput = EsTensorHolder(
         builder.GetCGraphBuilder()->GetTensorHolderFromNode(squeezeNode, OUTPUT_INDEX));
