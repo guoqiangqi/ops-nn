@@ -30,6 +30,13 @@ using namespace AscendC;
         op.Process();                                           \
     } while (0)                             
 
+#define CONV3D_DX_INPUT_RUN_SMALL_OP(...)                    \
+    do {                                                        \
+        __VA_ARGS__ op;                                             \
+        op.Init(filter, out_backprop, y, usrWsp, &smallTilingData);  \
+        op.Process();                                           \
+    } while (0)
+
 template <uint8_t loadB2Condition, uint8_t kernelSplitMode, uint8_t groupConvMode, bool isBasicBlockTiling, uint8_t loadB1Condition>
 __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, GM_ADDR filter, GM_ADDR out_backprop,
                                                                GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
@@ -42,6 +49,21 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     if (usrWsp == nullptr) {
         return;
     }
+
+    if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
+                  isBasicBlockTiling == true && loadB1Condition == TPL_SMALL_KERNEL) {
+        REGISTER_TILING_DEFAULT(conv_bp_v2_kernel::Conv3DBackpropInputV2SmallTilingData);
+        GET_TILING_DATA_WITH_STRUCT(conv_bp_v2_kernel::Conv3DBackpropInputV2SmallTilingData, smallTilingData, tiling);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
+#endif
+        CONV3D_DX_INPUT_RUN_SMALL_OP(Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,
+                                                          FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, DTYPE_BIAS,
+                                                          FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode,
+                                                          loadB1Condition>);
+        return;
+    }
+
     REGISTER_TILING_DEFAULT(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData);
     GET_TILING_DATA_WITH_STRUCT(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData, tilingData, tiling);
 
@@ -64,16 +86,6 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
             opVecTranspose.Process();
             opVecTranspose.Destroy();
         }
-    }
-
-
-    if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
-                  isBasicBlockTiling == true && loadB1Condition == TPL_GM_TO_L1) {
-        CONV3D_DX_INPUT_RUN_OP(Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_OUT_BACKPROP,
-                                                    FORMAT_OUT_BACKPROP, DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
-                                                    loadB2Condition, kernelSplitMode, groupConvMode,
-                                                    loadB1Condition>);
-        return;
     }
 
     // if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
