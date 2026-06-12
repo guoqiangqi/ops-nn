@@ -147,9 +147,9 @@ aclnnStatus aclnnMatmulWeightNz(
     - cubeMathType=4，当输入数据类型为FLOAT32且k轴大于2048时，会使用分组累加进行计算，当输入为其他数据类型或k轴小于2048时不做处理。
   - <term>Ascend 950PR/Ascend 950DT</term>：
     - 调用此接口之前，必须使用aclnnNpuFormatCast接口完成mat2的原始输入Format从ND到NZ格式的转换。
-    - 不支持 cubeMathType为1：ALLOW_FP32_DOWN_PRECISION 的选项
-    - 不支持 cubeMathType为3：USE_HF32 的选项
-    - 不支持 cubeMathType为4：USE_FP32_ADD 的选项
+    - 不支持cubeMathType为1：ALLOW_FP32_DOWN_PRECISION的选项
+    - 不支持cubeMathType为3：USE_HF32的选项
+    - 不支持cubeMathType为4：USE_FP32_ADD的选项
 
 - **返回值**
 
@@ -375,7 +375,7 @@ aclnnStatus aclnnMatmulWeightNz(
   }
 
   int main() {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 1.（固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -392,8 +392,8 @@ aclnnStatus aclnnMatmulWeightNz(
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> selfHostData(512, 0x3C00); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(512, 0x3C00); // float16_t 用0x3C00表示int_16的1
+    std::vector<uint16_t> selfHostData(512, 0x3C00); // float16_t用0x3C00表示int_16的1
+    std::vector<uint16_t> mat2HostData(512, 0x3C00); // float16_t用0x3C00表示int_16的1
     std::vector<uint16_t> outHostData(256, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
@@ -439,7 +439,7 @@ aclnnStatus aclnnMatmulWeightNz(
     ret = aclnnMatmulWeightNz(workspaceAddrMm, workspaceSizeMm, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMatmulWeightNz failed. ERROR: %d\n", ret); return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -515,7 +515,7 @@ aclnnStatus aclnnMatmulWeightNz(
       uint32_t mantissa =  h & 0x007FU;                           // mantissa bits
 
       // 指数偏移不变
-      // mantissa 左移 23 - 7 ，其余补0
+      // mantissa左移23 - 7 ，其余补0
       uint32_t f_bits = sign | (exponent << 23) | (mantissa << (23 - 7));
       // 强转float
       return *reinterpret_cast<float*>(&f_bits);
@@ -603,10 +603,10 @@ aclnnStatus aclnnMatmulWeightNz(
       aclTensor* out = nullptr;
       aclTensor* mat2NZ = nullptr;
 
-      std::vector<uint16_t> selfHostData(m * k, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
-      std::vector<uint16_t> mat2HostData(k * n, 0x3F80); // bfloat16_t 用0x3F80表示uint_16的1
+      std::vector<uint16_t> selfHostData(m * k, 0x3F80); // bfloat16_t用0x3F80表示uint_16的1
+      std::vector<uint16_t> mat2HostData(k * n, 0x3F80); // bfloat16_t用0x3F80表示uint_16的1
       std::vector<uint16_t> outHostData(m * n, 0);
-      // weightNz需要的空间大于等于原[k,n]矩阵, 需要对齐16
+      // weightNz需要的空间大于等于原[k,n]矩阵,需要对齐16
       int64_t kAlign = (k + 16 - 1) / 16 * 16;
       int64_t nAlign = (n + 16 - 1) / 16 * 16;
       std::vector<uint16_t> dstTensorHostData(kAlign * nAlign, 0x3F80);
