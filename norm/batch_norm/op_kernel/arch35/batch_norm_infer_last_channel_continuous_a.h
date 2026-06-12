@@ -85,7 +85,7 @@ public:
         pipe_->InitBuffer(xQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         pipe_->InitBuffer(yQueue_, BUFFER_NUM, xShapeLen * sizeof(T));
         int64_t varOffset = AlignUp(tilingData_->tileBlockALen, BLOCK_SIZE / sizeof(T_RUNNING_MEAN));
-        pipe_->InitBuffer(meanVarOutQueue_, 1, MEAN_VAR_OUTPUT_COUNT * varOffset * sizeof(T_RUNNING_MEAN));
+        pipe_->InitBuffer(meanVarOutQueue_, BUFFER_DEPTH, MEAN_VAR_OUTPUT_COUNT * varOffset * sizeof(T_RUNNING_MEAN));
     }
 
     __aicore__ inline void Process()
