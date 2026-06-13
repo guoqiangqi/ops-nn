@@ -17,7 +17,7 @@
 
 - 接口功能：计算输入self的组归一化结果out，均值meanOut，标准差的倒数rstdOut，以及silu的输出。
 - 计算公式：
-  - **GroupNorm:**
+  - **GroupNorm：**
   记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
   $$
   \left\{
@@ -28,11 +28,11 @@
   \end{array}
   \right.
   $$
-  - **Silu:**
+  - **Silu：**
   $$
   out = \frac{x}{1+e^{-x}}
   $$
-    当activateSilu为True时，会计算Silu， 此时Silu计算公式的x为GroupNorm公式得到的out。
+    当activateSilu为True时，会计算Silu，此时Silu计算公式的x为GroupNorm公式得到的out。
 
 ## 函数原型
 

@@ -15,7 +15,7 @@
 
 - 接口功能：计算输入self的组归一化，输出均值meanOut，标准差的倒数rstdOut，以及对silu的输出结果进行量化的结果out。
 - 计算公式：
-  - **GroupNorm:**
+  - **GroupNorm：**
   记 $E[x] = \bar{x}$代表$x$的均值，$Var[x] = \frac{1}{n} * \sum_{i=1}^n(x_i - E[x])^2$代表$x$的方差，则
   
   $$
@@ -28,13 +28,13 @@
   \right.
   $$
 
-  - **Silu:**
+  - **Silu：**
 
   $$
   siluOut = \frac{groupNormOut}{1+e^{-groupNormOut}}
   $$
 
-  - **Quant:**
+  - **Quant：**
 
   $$
   out = round(siluOut / quantScale)
