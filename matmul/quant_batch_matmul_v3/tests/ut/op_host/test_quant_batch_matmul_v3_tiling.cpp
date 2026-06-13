@@ -17,9 +17,6 @@
 #include <thread>
 #include <vector>
 
-#include <cstddef>
-#include <cstring>
-
 #include "log/log.h"
 #include "nlohmann/json.hpp"
 
@@ -104,16 +101,6 @@ static string TilingData2Str(const void *tilingData, size_t tilingSize)
         result += " ";
     }
     return result;
-}
-
-template <typename T>
-static void SetExpectedTilingFieldIfPresent(std::vector<int32_t> &tilingDataInt, size_t fieldOffset, const T &value)
-{
-    size_t tilingDataSize = tilingDataInt.size() * sizeof(int32_t);
-    if (fieldOffset + sizeof(T) > tilingDataSize) {
-        return;
-    }
-    std::memcpy(reinterpret_cast<char *>(tilingDataInt.data()) + fieldOffset, &value, sizeof(T));
 }
 
 static gert::Shape TransNd2Nz(const gert::Shape &inShape) {
