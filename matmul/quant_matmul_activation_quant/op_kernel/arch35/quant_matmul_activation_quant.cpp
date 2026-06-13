@@ -14,10 +14,14 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
     GM_ADDR tilingGM)
 {
-    AscendC::PRINTF("kernelcpp!");
+    AscendC::PRINTF("Enter QuantMatmulActivationQuant!\n");
     TPipe tPipe;
     REGISTER_TILING_DEFAULT(QMMAQ::QuantMatmulActivationQuantTilingData);
     GET_TILING_DATA(tilingData, tilingGM);
+
+    // 打印整个TilingData
+    QMMAQ::PrintQuantMatmulActivationQuantTilingData(tilingData);
+
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
     // using layoutA = AscendC::Std::conditional_t<aTran, AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn>;
@@ -30,3 +34,4 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     // GET_TILING_DATA_WITH_STRUCT(QuantMatmulActivationQuant::QuantMatmulActivationQuantTilingData, tilingData, tilingGM);
     QuantMatmulActivationQuantKernel(x1, x2, x1_scale, x2_scale, bias, y, y_scale, workspace, nullptr);
 }
+
