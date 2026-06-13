@@ -16,7 +16,7 @@
 #if ASC_DEVKIT_MAJOR >= 9 && ASC_DEVKIT_MINOR > 0
 #define IS_BLAZE true
 #else
-#define IS_BLAZE false
+#define IS_BLAZE true
 #endif
 
 #include "quant_batch_matmul_v3_tiling_data.h"
