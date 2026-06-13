@@ -53,9 +53,10 @@ __aicore__ inline void SetQuantGlobalBuffersV2(
     GM_ADDR resOut,
     uint64_t blockIdx, uint64_t mPerCore, uint64_t mCore, uint64_t numN)
 {
-    constexpr bool HAS_RES_OUT = ((TILING_KEY / 10000) == 1);
-    constexpr bool HAS_BETA = (((TILING_KEY % 1000) / 100) == 1);
-    constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
+    constexpr bool HAS_RES_OUT = ((TILING_KEY / 1000) == 2);
+    constexpr uint64_t BASE_KEY = (TILING_KEY % 1000);
+    constexpr bool HAS_BETA = ((BASE_KEY / 100) == 1);
+    constexpr uint64_t INPUT_KEY = ((BASE_KEY % 100) / 10);
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
     constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
@@ -102,9 +103,10 @@ __aicore__ inline void InitQuantPipeBuffersV2(
     TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
     uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
 {
-    constexpr bool HAS_RES_OUT = ((TILING_KEY / 10000) == 1);
-    constexpr bool HAS_BETA = (((TILING_KEY % 1000) / 100) == 1);
-    constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
+    constexpr bool HAS_RES_OUT = ((TILING_KEY / 1000) == 2);
+    constexpr uint64_t BASE_KEY = (TILING_KEY % 1000);
+    constexpr bool HAS_BETA = ((BASE_KEY / 100) == 1);
+    constexpr uint64_t INPUT_KEY = ((BASE_KEY % 100) / 10);
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
     constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
