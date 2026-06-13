@@ -7,13 +7,15 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
 /*!
  * \file quant_matmul_activation_quant_tiling_data_printer.h
  * \brief Printer utility for QuantMatmulActivationQuantTilingData
  */
+
 #pragma once
 #include "quant_matmul_activation_quant_tiling_data.h"
-namespace QMMAQ {
+
 __aicore__ inline void PrintQuantBatchMatmulV3BasicAPIDataParams(const QuantBatchMatmulV3BasicAPIDataParams& params)
 {
     AscendC::PRINTF("=== QuantBatchMatmulV3BasicAPIDataParams ===\n");
@@ -50,7 +52,7 @@ __aicore__ inline void PrintSlidingWindowParams(const SlidingWindowParams& adapt
                     adaptiveSlidingWin.mBaseTailSplitCnt, adaptiveSlidingWin.nBaseTailSplitCnt);
     AscendC::PRINTF("mTailMain: %u, nTailMain: %u\n", adaptiveSlidingWin.mTailMain, adaptiveSlidingWin.nTailMain);
 }
-__aicore__ inline void PrintQuantMatmulActivationQuantTilingData(const QuantMatmulActivationQuantTilingData& tilingData)
+__aicore__ inline void PrintQuantMatmulActivationQuantTilingData(const QMMAQ::QuantMatmulActivationQuantTilingData& tilingData)
 {
     AscendC::PRINTF("\n========== QuantMatmulActivationQuantTilingData ==========\n");
     PrintQuantBatchMatmulV3BasicAPIDataParams(tilingData.params);
@@ -58,4 +60,3 @@ __aicore__ inline void PrintQuantMatmulActivationQuantTilingData(const QuantMatm
     PrintSlidingWindowParams(tilingData.adaptiveSlidingWin);
     AscendC::PRINTF("==========================================================\n\n");
 }
-} // namespace QMMAQ
