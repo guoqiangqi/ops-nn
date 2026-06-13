@@ -71,19 +71,19 @@ struct Conv3DBpFilterV2TilingTestParam {
 
 class Conv3DBackpropFilterV2TilingRunTime3 : public testing::TestWithParam<Conv3DBpFilterV2TilingTestParam> {};
 
-static string TilingData2Str(const gert::TilingData *tiling_data)
+static string TilingData2Str(const gert::TilingData* tiling_data)
 {
     auto data = tiling_data->GetData();
     string result;
     for (size_t i = 0; i < tiling_data->GetDataSize(); i += sizeof(int32_t)) {
-        result += std::to_string((reinterpret_cast<const int32_t *>(tiling_data->GetData())[i / sizeof(int32_t)]));
+        result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
         result += " ";
     }
 
     return result;
 }
 
-static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
+static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam& param)
 {
     std::cout << "run case " << param.case_name << std::endl;
 
@@ -91,7 +91,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
     gert::StorageShape out_backprop_shape = {param.out_backprop_ori_shape, param.out_backprop_shape};
     gert::StorageShape fmap_shape = {param.fmap_ori_shape, param.fmap_shape};
     std::vector<gert::StorageShape> output_shapes(1, {param.filter_ori_shape, param.filter_shape});
-    std::vector<void *> output_shapes_ref(1);
+    std::vector<void*> output_shapes_ref(1);
 
     for (size_t i = 0; i < output_shapes.size(); ++i) {
         output_shapes_ref[i] = &output_shapes[i];
@@ -103,7 +103,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
-            .Inputs({const_cast<char *>(param.compile_info.c_str()), reinterpret_cast<void *>(&platform_info)})
+            .Inputs({const_cast<char*>(param.compile_info.c_str()), reinterpret_cast<void*>(&platform_info)})
             .Outputs({&compile_info})
             .Build();
     map<string, string> soc_infos;
@@ -111,11 +111,13 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
     map<string, string> intrinsics;
     map<string, string> soc_version;
     GetPlatFormInfos(param.compile_info.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
-    map<string, string> soc_version_infos = {{"SoC_version", param.soc_version},
-                                           {"Short_SoC_version", param.short_soc_version}};
-                                           
-    map<string, string> npuarchs = {{"SoC_version", param.soc_version},
-                                           {"Short_SoC_version", param.short_soc_version}, {"NpuArch", param.short_soc_version}};
+    map<string, string> soc_version_infos = {
+        {"SoC_version", param.soc_version}, {"Short_SoC_version", param.short_soc_version}};
+
+    map<string, string> npuarchs = {
+        {"SoC_version", param.soc_version},
+        {"Short_SoC_version", param.short_soc_version},
+        {"NpuArch", param.short_soc_version}};
 
     std::string op_type("Conv3DBackpropFilterV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -125,12 +127,11 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
     kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap",
-                                                                                            intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                          soc_version_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version",
-                                                                                          npuarchs);                                                                                      
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "AICoreintrinsicDtypeMap", intrinsics);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
+        "version", soc_version_infos);
+    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("version", npuarchs);
     if (param.parse_result) {
         ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::TilingParseContext>()), ge::GRAPH_SUCCESS);
     } else {
@@ -139,7 +140,7 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
     }
 
     auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
-    auto workspace = reinterpret_cast<gert::ContinuousVector *>(workspaceHolder.get());
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
 
     auto tiling_data = gert::TilingData::CreateCap(2048);
 
@@ -149,14 +150,15 @@ static void TestOneParamCase(const Conv3DBpFilterV2TilingTestParam &param)
                       .IrInstanceNum({1, 1, 1})
                       .InputShapes({&fmap_shape, &filter_sizes, &out_backprop_shape})
                       .OutputShapes(output_shapes_ref)
-                      .PlatformInfo(reinterpret_cast<void *>(&platform_info))
-                      .NodeAttrs({{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
-                                  {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
-                                  {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
-                                  {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
-                                  {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
-                                  {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
-                                  {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
+                      .PlatformInfo(reinterpret_cast<void*>(&platform_info))
+                      .NodeAttrs(
+                          {{"strides", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.strides)},
+                           {"pads", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.pads)},
+                           {"dilations", Ops::NN::AnyValue::CreateFrom<std::vector<int64_t>>(param.dilations)},
+                           {"groups", Ops::NN::AnyValue::CreateFrom<int64_t>(param.groups)},
+                           {"data_format", Ops::NN::AnyValue::CreateFrom<std::string>(param.data_format)},
+                           {"enable_hf32", Ops::NN::AnyValue::CreateFrom<bool>(false)},
+                           {"padding", Ops::NN::AnyValue::CreateFrom<std::string>(param.padding)}})
                       .NodeInputTd(0, param.dtype, param.fmap_ori_format, param.fmap_format)
                       .NodeInputTd(1, ge::DT_INT32, param.filter_ori_format, param.filter_format)
                       .NodeInputTd(2, param.dtype, param.out_backprop_ori_format, param.out_backprop_format)
@@ -215,11 +217,35 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
      {1, 1, 1, 2, 2}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 0,
      true, true, 32, 0, "33 4 1152 4 1152 1 16 16 1 32 32 1 2 2 1 1 1 2 2 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 144 112 64 16 16 16 3 3 1 21504 48384 0 1 1 144 16 16 1 32 144 64 256 1 0 16 0 9 0 "},
 
-    {"conv_stdit_01_hifp8", "3510", "3510", COMPILE_INFO_STR_950,
-     {16, 4, 1, 32, 32}, {16, 4, 1, 32, 32}, {1152, 4, 1, 2, 2}, {1152, 4, 1, 2, 2}, {16, 1152, 1, 16, 16}, {16, 1152, 1, 16, 16},
-     ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::DT_HIFLOAT8,
-     {1, 1, 1, 2, 2}, {0, 0, 0, 0, 0, 0}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 0,
-     true, false, 32, 0, ""},
+    {"conv_stdit_01_hifp8",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {16, 4, 1, 32, 32},
+     {16, 4, 1, 32, 32},
+     {1152, 4, 1, 2, 2},
+     {1152, 4, 1, 2, 2},
+     {16, 1152, 1, 16, 16},
+     {16, 1152, 1, 16, 16},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_HIFLOAT8,
+     {1, 1, 1, 2, 2},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     0,
+     true,
+     false,
+     32,
+     0,
+     ""},
 
     {"conv_stdit_01_depthwise", "3510", "3510", COMPILE_INFO_STR_950,
      {1, 512, 1, 32, 32}, {1, 512, 1, 32, 32}, {512, 1, 1, 2, 2}, {512, 1, 1, 2, 2}, {1, 512, 1, 16, 16}, {1, 512, 1, 16, 16},
@@ -323,11 +349,35 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
     {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 2147483646, 1, 1}, 1, "NCDHW", "VALID", 1,
     true, true, 32, 0, "1 1 1 1 1 1 11 11 1 12 12 1 2 2 1 1 1 1 1 0 0 0 0 0 0 1 1 1 16 2 2 2 2 2 16 16 64 16 16 16 1 1 0 768 256 0 1 1 16 1 11 2 32 16 64 11 1 0 16 0 1 0 "},
 
-    {"aclnnConvolutionBackward_3DDW_DilationOver", "3510", "3510", COMPILE_INFO_STR_950,
-    {1, 1, 1, 12, 12}, {1, 1, 1, 12, 12}, {1, 1, 1, 2, 2}, {1, 1, 1, 2, 2}, {1, 1, 1, 11, 11}, {1, 1, 1, 11, 11},
-    ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::DT_BF16,
-    {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0}, {1, 1, 2147483647, 1, 1}, 1, "NCDHW", "VALID", 1,
-    true, false, 32, 1, ""},
+    {"aclnnConvolutionBackward_3DDW_DilationOver",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {1, 1, 1, 12, 12},
+     {1, 1, 1, 12, 12},
+     {1, 1, 1, 2, 2},
+     {1, 1, 1, 2, 2},
+     {1, 1, 1, 11, 11},
+     {1, 1, 1, 11, 11},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_BF16,
+     {1, 1, 1, 1, 1},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 2147483647, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     1,
+     true,
+     false,
+     32,
+     1,
+     ""},
 
     {"aclnnConvolutionBackward_3DDW_StrideMin", "3510", "3510", COMPILE_INFO_STR_950,
     {1, 1, 1, 3, 301}, {1, 1, 1, 3, 301}, {1, 1, 1, 2, 2}, {1, 1, 1, 2, 2}, {1, 1, 1, 2, 300}, {1, 1, 1, 2, 300},
@@ -365,17 +415,65 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
     {1, 1, 1, 61, 57}, {0, 0, 0, 0, 25, 26}, {1, 1, 1, 8, 2}, 1, "NCDHW", "VALID", 1,
     true, true, 32, 257, "1 3 3 3 3 1 1 3 1 54 142 1 1 40 1 1 1 61 57 0 0 0 0 25 26 1 1 2 16 2 2 2 2 2 16 16 224 16 16 16 1 1 0 336 512 0 1 1 16 1 16 0 32 16 640 3 1 0 16 0 1 0 "},
 
-    {"aclnnConvolutionBackward_3DDW_CheckHoShapeErr", "3510", "3510", COMPILE_INFO_STR_950_36_CORE,
-    {32, 16, 1, 1, 1}, {32, 16, 1, 1, 1}, {16, 16, 1, 1, 3}, {16, 16, 1, 1, 3}, {32, 16, 1, 1, 751},{32, 16, 1, 1, 751},
-    ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,ge::DT_FLOAT,
-    {1, 1, 1, 1, 2}, {0, 0, 0, 0, 1, 1}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
-    true, false, 36, 1, ""},
+    {"aclnnConvolutionBackward_3DDW_CheckHoShapeErr",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950_36_CORE,
+     {32, 16, 1, 1, 1},
+     {32, 16, 1, 1, 1},
+     {16, 16, 1, 1, 3},
+     {16, 16, 1, 1, 3},
+     {32, 16, 1, 1, 751},
+     {32, 16, 1, 1, 751},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT,
+     {1, 1, 1, 1, 2},
+     {0, 0, 0, 0, 1, 1},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     1,
+     true,
+     false,
+     36,
+     1,
+     ""},
 
-    {"aclnnConvolutionBackward_3DDW_CheckWoShapeErr", "3510", "3510", COMPILE_INFO_STR_950_36_CORE,
-    {32, 16, 1, 3, 1}, {32, 16, 1, 3, 1}, {16, 16, 1, 1, 3}, {16, 16, 1, 1, 3}, {32, 16, 1, 1, 1},{32, 16, 1, 1, 1},
-    ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW,ge::DT_FLOAT,
-    {1, 1, 1, 1, 2}, {0, 0, 0, 0, 1, 1}, {1, 1, 1, 1, 1}, 1, "NCDHW", "VALID", 1,
-    true, false, 36, 1, ""},
+    {"aclnnConvolutionBackward_3DDW_CheckWoShapeErr",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950_36_CORE,
+     {32, 16, 1, 3, 1},
+     {32, 16, 1, 3, 1},
+     {16, 16, 1, 1, 3},
+     {16, 16, 1, 1, 3},
+     {32, 16, 1, 1, 1},
+     {32, 16, 1, 1, 1},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT,
+     {1, 1, 1, 1, 2},
+     {0, 0, 0, 0, 1, 1},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     1,
+     true,
+     false,
+     36,
+     1,
+     ""},
 
     {"aclnnConvolutionBackward_3DDW_CheckDoShapeErr", "3510", "3510", COMPILE_INFO_STR_950_36_CORE,
     {32, 16, 3, 1, 1}, {32, 16, 3, 1, 1}, {16, 16, 1, 1, 3}, {16, 16, 1, 1, 3}, {32, 16, 1, 1, 1},{32, 16, 1, 1, 1},
@@ -414,15 +512,46 @@ Conv3DBpFilterV2TilingTestParam cases_params_950[] = {
     true, true, 32, 0, "21 18 18 18 18 1 38 277 1 570 4155 1 15 15 1 1 1 15 15 0 0 0 0 0 0 1 1 1 8 2 2 2 1 1 32 16 256 16 8 16 1 1 0 90000 1024 0 1 1 32 3 16 2 32 32 3600 831 1 0 16 0 21 0 "}
 };
 
-static void ThreadFunc(const Conv3DBpFilterV2TilingTestParam *params, size_t testcase_num, size_t thread_idx,
-                       size_t thread_num)
+    {"aclnnConvolutionBackward_2DDW_AdjustSmallCaseBaseBlockForSingleCoreN",
+     "3510",
+     "3510",
+     COMPILE_INFO_STR_950,
+     {21, 18, 1, 570, 4155},
+     {21, 18, 1, 570, 4155},
+     {18, 18, 1, 15, 15},
+     {18, 18, 1, 15, 15},
+     {21, 18, 1, 38, 277},
+     {21, 18, 1, 38, 277},
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,
+     ge::DT_FLOAT,
+     {1, 1, 1, 15, 15},
+     {0, 0, 0, 0, 0, 0},
+     {1, 1, 1, 1, 1},
+     1,
+     "NCDHW",
+     "VALID",
+     1,
+     true,
+     true,
+     32,
+     0,
+     "21 18 18 18 18 1 38 277 1 570 4155 1 15 15 1 1 1 15 15 0 0 0 0 0 0 1 1 1 8 2 2 2 1 1 32 16 256 16 8 16 1 1 0 "
+     "90000 1024 0 1 1 32 3 16 2 32 32 3600 831 1 0 16 0 21 0 "}};
+
+static void ThreadFunc(
+    const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_idx, size_t thread_num)
 {
     for (size_t idx = thread_idx; idx < testcase_num; idx += thread_num) {
         TestOneParamCase(params[idx]);
     }
 }
 
-static void TestMultiThread(const Conv3DBpFilterV2TilingTestParam *params, size_t testcase_num, size_t thread_num)
+static void TestMultiThread(const Conv3DBpFilterV2TilingTestParam* params, size_t testcase_num, size_t thread_num)
 {
     std::thread threads[thread_num];
     for (size_t idx = 0; idx < thread_num; ++idx) {
@@ -440,4 +569,4 @@ TEST_F(Conv3DBackpropFilterV2TilingRunTime3, cases_params_950_thread)
 }
 
 INSTANTIATE_TEST_CASE_P(CONV3DDW950, Conv3DBackpropFilterV2TilingRunTime3, testing::ValuesIn(cases_params_950));
-}
+} // namespace
