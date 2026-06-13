@@ -93,15 +93,15 @@ protected:
     template <
         typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
         void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+    __aicore__ inline void ProcessPerf(CLS_NAME* objPtr);
     template <
         typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
         void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
     __aicore__ inline void ProcessLessEqual(CLS_NAME* objPtr);
-    __aicore__ inline void ProcessGreater(CLS_NAME* objPtr);
     template <
         typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
         void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
-    __aicore__ inline void ProcessPerf(CLS_NAME* objPtr);
+    __aicore__ inline void ProcessGreater(CLS_NAME* objPtr);
 
     __aicore__ inline void ComputeCDF(LocalTensor<float>& y, LocalTensor<float>& x, const int64_t& realProcCount);
     __aicore__ inline void ComputePDF(LocalTensor<float>& y, LocalTensor<float>& x, const int64_t& realProcCount);
