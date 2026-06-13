@@ -1,0 +1,74 @@
+[
+  {
+    "rule_no": "1",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "检查文本中是否存在多余空格\n【检查维度1 - 中英文排版空格】\n1. 纯中文词语/句子间：分隔空格最多1个\n   正例：我是 一个 测试【反例：我是  一个  测试】\n2. 中文标点前：不允许有空格\n   中标符号：，。：？！\n   正例：这是测试。【反例：这是测试 。】\n3. 英文单词间：仅1个空格\n   正例：Hello world【反例：Hello  world】\n4. 英文标点后：仅1个空格\n   标点符号：,.:;\n   正例：This is a test.【反例：This is a test.  】\n5. 括号内侧：无空格\n   正例：(content)【反例：( content )】\n6. 中英文混用：不加空格\n   中-英文间：不加空格\n   中文-数字间：不加空格\n   中文-中文间：不加空格\n   正例：Python版本3.5【反例：Python 版本 3.5】\n   【例外】产品名称白名单中的名称，中英文间允许加空格\n   白名单配置文件：references/product_names_whitelist.json\n   正例：Atlas A3 训练系列产品、Atlas A3 推理系列产品\n【检查维度2 - 代码和命令空格】\n1. 函数名与左括号间：无空格\n   正例：print(a)【反例：print (a)】\n 正例：aclInit()【反例：aclInit ()】\n2. 参数间空格：仅1个空格\n   正例：func(1, 2)【反例：func(1,  2)】\n3. 参数名与等号间：仅1个空格\n   正例：func(epoch = 10)【反例：func(epoch=10)】\n4. 代码缩进：按语言约定\n   Python：4个空格\n   Java：4个空格或1个Tab\n   同一代码块缩进必须一致\n5. 行尾：禁止多余空格\n   可通过编辑器“删除行尾空格”功能处理\n【检查维度3 - 命令行空格】\n1. 命令与参数间：1个空格\n   正例：ls -l/home【反例：ls -1/home】\n2. 管道符(|)：前后各1个空格\n   正例：cat log.txt | grep \"error\"【反例：cat log.txt|grep \"error\"】\n【检查维度4 - 特殊内容空格】\n1. 表格/结构化内容：文字前后无多余空格\n2. 数值/参数：需紧凑呈现\n   正例：2.0版本【反例：2 . 0 版本】\n3. 变量名/文件名：中间禁止空格\n   正例：model_config.json【反例：model config.json】\n   正例：device_id【反例：device id】\n4. 路径与URL：整体无空格\n5. 英文单词、函数变量、函数名称、接口原型、目录和路径、参数、命令：中间禁止多余空格\n【检查维度5 - 单位和数字空格】\n1. 数字与单位符号：禁止多余空格\n   正例：3.5GHz【反例：3.5 GHz】\n   正例：10ms【反例：10 ms】\n   正例：100MB/S【反例：100 MB/S】",
+    "rule_level": "提示",
+    "reference_doc_path": ""
+  },
+  {
+    "rule_no": "2",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "检查文档中是否缺少必要空格\n【检查维度1 - 英文单词间距】\n1. 英文单词之间必须有至少1个空格\n   - 缺少空格会被视为拼写错误\n   - 正例：hello world\n   - 反例：helloworld（缺少空格）\n\n【检查维度2 - 句子间距】\n2. 前一句尾标点与下一句首字母之间必须有1个空格\n   - 适用标点：。？！等句子结束标点\n   - 正例：Wrong number! Please try again.\n   - 反例：Wrong number!Please try again.\n【检查维度3 - 技术术语间距】\n3. 技术缩写词与紧接的数字或字母之间需要适当空格\n   - 适用场景：带编号时的技术术语\n   - 适用术语：MSC、MS、slot、NPU、GPU等\n   - 正例：MSC 1、MS 1、slot 3\n   - 反例：MSC1、MS1、slot3\n【检查维度4 - 键盘快捷键】\n4. 键盘组合快捷键中“+”号前后不留空格\n   - 正例：Ctrl+S、Alt+Tab\n   - 反例：Ctrl + S、Alt+ Tab\n【检查维度5 - 英文标点间距】\n5. 英文标点与紧接的前一个英文单词之间没有空格\n   - 适用标点：. , : ; ? !\n   - 正例：word.yes\n   - 反例：word .yes\n【检查维度6 - 货币符号间距】\n6. 货币符号/代码与金额之间没有空格\n   - 正例：$3、CNY100\n   - 反例：$ 3、CNY 100\n【检查维度7 - 破折号间距】\n7. 破折号间距规则：\n   - 短破折号前后不留空格（作减号时除外）\n   - 长破折号前后加空格\n   - 正例：Value range:0-65536、This is a sentence — with em dash\n   - 反例：Value range: 0-65536\n【检查维度8 - 温度符号间距】\n8. 温度数值与温度符号之间没有空格\n   - 正例：36℃、100℃\n   - 反例：36 ℃、100 ℃\n【检查维度9 - 斜杠间距】\n9. 斜杠“/”前后不加空格\n   - 正例：input/output、and/or\n   - 反例：input /output、input/ output\n【检查维度10 - 正负号间距】\n10. ±符号前后不加空格\n    - 正例：-48±20%\n    - 反例：-48 ± 20%\n【检查维度11 - 比较符号间距】\n11. 大于/小于号(＞、＜、≥、≤)前后必须加空格\n    - 正例：X ＞ Y ＞ Z、value ＜ 100\n    - 反例：X＞Y＞Z、value＜100\n【检查维度12 - 圆括号间距】\n12. 圆括号间距规则：\n    - 前括号与前面单词：有1个空格\n    - 后括号与后面单词：有1个空格\n    - 括号内字符与括号：无空格\n    - 正例：The user number (that is, MSISDN) is a numeric string.\n    - 反例：The user number(that is, MSISDN)is a numeric string.\n【检查维度13 - 连字符间距】\n13. 复合词中连字符前后不加空格\n    - 例外：类似hot-and cold-rolled这样的特殊结构用法除外\n    - 正例：well-known、state-of-the-art\n    - 反例：well- known、state-of-the- art\n【检查维度14 - 表头间距】\n14. 表头单词和省略号之间不加空格\n    - 正例：Table... Content\n    - 反例：Table ... Content\n【检查维度15 - 公式符号间距】\n15. 公式符号（=、~、<、>等）前后必须有空格\n    - 正例：x = 10、a ~ b\n    - 反例：x=10、a~b\n【检查维度16 - 单位符号间距】\n16. 数值与单位符号中间不加空格\n    - 正例：44.45mm、100MB、2.5GHz\n    - 反例：44.45 mm、100 MB、2.5 GHz\n【检查维度17 - 软件版本格式】\n17. 软件包和版本号同时出现时的格式：\n    - 标准格式：软件包名 + 1个空格 + 版本号\n    - 例外：表示软件包名称和文件路径时\n    - 正例：Nginx 1.14.2（标准格式）\n    - 正例：nginx-1.14.2.tar.gz（文件名格式）\n    - 反例：Nginx1.14.2（缺少空格）\n【检查维度18 - 中英文混合间距】\n18. 中英文混合场景遵循中文习惯，一般不加空格\n    - 正例：这是English单词、Python脚本是important\n    - 反例：这是 English 单词、Python 脚本是 important",
+    "rule_level": "提示",
+    "reference_doc_path": ""
+  },
+  {
+    "rule_no": "3",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "检查英文内容中是否使用了中文符号，规则如下：\n1、回显/代码示例/命令/参数的英文单词拼写中必须使用英文下划线（“_”）\n2、回显/代码示例/命令/参数的英文单词拼写中必须使用英文短横线（“-”），而不是中文中横线（“——”）\n3、回显/代码示例/命令等纯英文内容中不能包含中文标点符号（注释、字符串等例外）。例外场景：Linux回显信息中包含中文符号，如wget返回信息、命令/程序结果。",
+    "rule_level": "一般",
+    "reference_doc_path": ""
+  },
+  {
+    "rule_no": "4",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "禁止出现连续两个及以上标点符号。例外场景：成对标点符号后紧接句号、问号、感叹号等结尾标点符号时不算违规，【正例】\"这里需要用引号。\"（引号后加句号）",
+    "rule_level": "严重",
+    "reference_doc_path": ""
+  },
+  {
+    "rule_no": "5",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "检查成对标点符号是否完整。\n例外场景：\n1.字符串中的使用半边小括号作为编号格式；\n2.回显里面的标点符号不成对；\n3.数学表达式中表示区间的取值范围允许混用小括号和中括号时，括号必须成对，【正例】[0, 3)、[3, 6)、[6, 10) 【反例】0, 3), [3, 6",
+    "rule_level": "一般",
+    "reference_doc_path": ""
+  },
+  {
+    "rule_no": "6",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "检查段落里中英文标点符号是否混用。例外场景：代码样例、注释等英文段落不检查",
+    "rule_level": "一般",
+    "reference_doc_path": ""
+  },
+  {
+    "rule_no": "7",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "检查路径符号是否使用错误，规则如下：\n1、分隔符错误。Windows中的反斜杠\\在代码中要转义成“\\\\”。【反例】C:\\Users\\name\\file.txt。Linux中要使用正斜杠“/”，例如：/home/name/file.txt。\n2、禁止分隔符混用，既有“\\”又有“/”\n3、禁止分隔符重复，例如“//”或者“\\\\”\n4、禁止路径中存在非法字符，非法字符有：<>:\"|?*+以及空格\n5、Unix/Linux路径建议统一使用小写，Windows路径保持原始大小写，Windows路径中的盘符建议使用大写，如'C:\\Users\\test",
+    "rule_level": "提示",
+    "reference_doc_path": ""
+  },
+  {
+    "rule_no": "8",
+    "rule_item_name": "StaticCheck_punctuation_check",
+    "rule_name": "punctuation-check",
+    "rule_type": "规范性",
+    "rule_desc": "检查正文中是否缺失标点符号。\n1、描述性句子末尾必须使用句号、问号或感叹号\n2、列表项、标题等非完整句子可以不使用句号",
+    "rule_level": "一般",
+    "reference_doc_path": ""
+  }
+]
