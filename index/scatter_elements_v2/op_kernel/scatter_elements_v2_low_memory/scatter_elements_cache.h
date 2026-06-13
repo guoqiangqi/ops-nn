@@ -27,16 +27,17 @@ using namespace std;
  * \tparam T: dtype of x
  * \tparam U: dtype of indices
  * \tparam V: dtype of x in ub
- * \tparam MODE: scatter_elements mode, 0: scatter_elements, 1: scatter_add_elements
+ * \tparam MODE: scatter_elements mode, 1: none/set, 2: add, 3: mul, 4: min, 5: max, 6: mean
  * \tparam IsScalar: whether updates is scalar
- *  MODE = 1
+ *  MODE = 2/3/4/5/6
  *  T: half/bfloat16 V: float
- *  T: float32/int32/uint8/int8/bool V: T
- *  MODE = 0
- *  T = V
+ *  other cases: T = V
  */
-template <typename T, typename U, typename V, const uint32_t MODE, const bool IsScalar>
+template <typename T, typename U, typename V, const uint32_t MODE, const bool IsScalar, const bool INCLUDE_SELF>
 class ScatterElementsCacheOp {
+    static constexpr bool NEED_HIT_COUNT_LOCAL = (MODE >= 2 && MODE <= 6);
+    static constexpr bool IS_MEAN_MODE_LOCAL = (MODE == 6);
+
 public:
     __aicore__ inline ScatterElementsCacheOp() {}
 
@@ -46,15 +47,24 @@ public:
         this->indicesGm = indices;
         this->updatesGm = updates;
         this->workspace = workspace;
-        // ub内存分配
+        uint64_t xBytes = X_LOCAL_LENGTH * sizeof(V);
+        if constexpr (NEED_HIT_COUNT_LOCAL) {
+            uint64_t tailBytes = INDICES_LOCAL_LENGTH * sizeof(int64_t) + INDICES_LOCAL_LENGTH * sizeof(V) +
+                                 AGG_INDICES_NUM * sizeof(int32_t) + AGG_INDICES_NUM * sizeof(uint32_t);
+            this->xLocalLength = (ALL_UB_SIZE - tailBytes) / (sizeof(V) + sizeof(int32_t));
+            xBytes = this->xLocalLength * sizeof(V);
+            this->hitCountLocal = allUbLocal[xBytes].template ReinterpretCast<int32_t>();
+            xBytes += this->xLocalLength * sizeof(int32_t);
+        }
+
         this->xLocalTensor = allUbLocal.ReinterpretCast<V>();
-        this->indicesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V)].ReinterpretCast<U>();
-        this->updatesLocalTensor = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t)].ReinterpretCast<V>();
-        this->aggIndicesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) +
-                                            INDICES_LOCAL_LENGTH * sizeof(int32_t)].template ReinterpretCast<int32_t>();
-        this->aggUpdatesOffset = allUbLocal[X_LOCAL_LENGTH * sizeof(V) + INDICES_LOCAL_LENGTH * sizeof(int64_t) + 
-                                            INDICES_LOCAL_LENGTH * sizeof(int32_t) + AGG_INDICES_NUM * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
-        
+        this->indicesLocalTensor = allUbLocal[xBytes].ReinterpretCast<U>();
+        this->updatesLocalTensor = allUbLocal[xBytes + INDICES_LOCAL_LENGTH * sizeof(int64_t)].ReinterpretCast<V>();
+        this->aggIndicesOffset = allUbLocal[xBytes + INDICES_LOCAL_LENGTH * sizeof(int64_t) +
+                                            INDICES_LOCAL_LENGTH * sizeof(V)].template ReinterpretCast<int32_t>();
+        this->aggUpdatesOffset = allUbLocal[xBytes + INDICES_LOCAL_LENGTH * sizeof(int64_t) +
+                                            INDICES_LOCAL_LENGTH * sizeof(V) +
+                                            AGG_INDICES_NUM * sizeof(int32_t)].template ReinterpretCast<uint32_t>();
     }
 
     __aicore__ inline void SetXInfo(uint64_t xDim0, uint64_t xDim1) {
@@ -188,7 +198,7 @@ private:
         if constexpr (std::is_same<T, V>::value) {
             dstUbLocal = this->xLocalTensor;
         } else {
-            dstUbLocal = this->xLocalTensor[X_LOCAL_LENGTH / 2].template ReinterpretCast<T>();
+            dstUbLocal = this->xLocalTensor[this->xLocalLength / 2].template ReinterpretCast<T>();
         }
         DataCopyPad(dstUbLocal, this->xGm[src], copyParams, padParams);
         PIPE_MTE2_S();
@@ -196,6 +206,7 @@ private:
             Cast(this->xLocalTensor, dstUbLocal, RoundMode::CAST_NONE, tasks * this->xDim1);
             PIPE_V_S();
         }
+        this->InitHitCount(tasks * this->xDim1);
     }
 
     __aicore__ inline void CopyOutXRows(uint64_t startTask, uint64_t tasks) {
@@ -296,7 +307,10 @@ private:
     }
 
     __aicore__ inline void DoRowsScatterElements() {
-        this->aggTasks = X_LOCAL_LENGTH / this->xDim1;
+        this->aggTasks = this->xLocalLength / this->xDim1;
+        if (this->aggTasks == 0) {
+            return;
+        }
         this->aggTimes = this->coreTasks / this->aggTasks;
         this->aggLeftTasks = this->coreTasks - this->aggTimes * this->aggTasks;
 
@@ -315,6 +329,7 @@ private:
             PIPE_V_S();
             PIPE_S_MTE3();
             PIPE_S_V();
+            this->CalcMeanValue(tasks * this->xDim1);
             this->CopyOutXRows(startTask, tasks);
         }
         PIPE_MTE3_S();
@@ -358,10 +373,58 @@ private:
         cache[idx++] = *(ubAddress + baseOffset + off++);
     }
 
+    __aicore__ inline void InitHitCount(uint64_t count) {
+        if constexpr (NEED_HIT_COUNT_LOCAL) {
+            for (uint64_t i = 0; i < count; i++) {
+                this->hitCountLocal.SetValue(i, 0);
+            }
+        }
+    }
+
+    __aicore__ inline void CalcMeanValue(uint64_t count) {
+        if constexpr (IS_MEAN_MODE_LOCAL) {
+            for (uint64_t i = 0; i < count; i++) {
+                int32_t hitCount = this->hitCountLocal.GetValue(i);
+                if (hitCount == 0) {
+                    continue;
+                }
+                int32_t divisor = INCLUDE_SELF ? hitCount + 1 : hitCount;
+                this->xLocalTensor.SetValue(i, this->xLocalTensor.GetValue(i) / static_cast<V>(divisor));
+            }
+        }
+    }
+
+    __aicore__ inline void ScatterSetValue(__ubuf__ V* xUbAddress, __ubuf__ int32_t* hitCountAddress,
+                                           int32_t indexValue, V value) {
+        if constexpr (MODE == 1) {
+            *(xUbAddress + indexValue) = value;
+        } else {
+            int32_t hitCount = *(hitCountAddress + indexValue);
+            *(hitCountAddress + indexValue) = hitCount + 1;
+            bool useUpdateOnly = !INCLUDE_SELF && hitCount == 0;
+            V inputValue = *(xUbAddress + indexValue);
+            if constexpr (MODE == 2) {
+                *(xUbAddress + indexValue) = useUpdateOnly ? value : static_cast<V>(inputValue + value);
+            } else if constexpr (MODE == 3) {
+                *(xUbAddress + indexValue) = useUpdateOnly ? value : static_cast<V>(inputValue * value);
+            } else if constexpr (MODE == 4) {
+                *(xUbAddress + indexValue) = useUpdateOnly ? value : (inputValue < value ? inputValue : value);
+            } else if constexpr (MODE == 5) {
+                *(xUbAddress + indexValue) = useUpdateOnly ? value : (inputValue > value ? inputValue : value);
+            } else if constexpr (MODE == 6) {
+                *(xUbAddress + indexValue) = useUpdateOnly ? value : static_cast<V>(inputValue + value);
+            }
+        }
+    }
+
     __aicore__ inline void DoScatterElementsOneByOne(uint64_t indicesStart, uint64_t indicesNums, uint64_t updatesStart, uint64_t xStart) {
         auto indicesUbAddress = reinterpret_cast<__ubuf__ U *>(this->indicesLocalTensor.GetPhyAddr(indicesStart));
         auto updatesUbAddress = reinterpret_cast<__ubuf__ V *>(this->updatesLocalTensor.GetPhyAddr(updatesStart));
         auto xUbAddress = reinterpret_cast<__ubuf__ V *>(this->xLocalTensor.GetPhyAddr(xStart));
+        __ubuf__ int32_t* hitCountAddress = nullptr;
+        if constexpr (NEED_HIT_COUNT_LOCAL) {
+            hitCountAddress = reinterpret_cast<__ubuf__ int32_t *>(this->hitCountLocal.GetPhyAddr(xStart));
+        }
         U indicesCache[LOOP_UNROLL_SIZE];
         V updatesCache[LOOP_UNROLL_SIZE];
         uint64_t staticTimes = indicesNums / LOOP_UNROLL_SIZE;
@@ -377,11 +440,7 @@ private:
                 if constexpr (!IsScalar) {
                     value = updatesCache[k];
                 }
-                if constexpr (MODE == 0) {
-                    *(xUbAddress + indexValue) = value;
-                } else {
-                    *(xUbAddress + indexValue) += value;
-                }
+                this->ScatterSetValue(xUbAddress, hitCountAddress, indexValue, value);
             }
         }
         
@@ -391,11 +450,7 @@ private:
             if constexpr (!IsScalar) {
                 value = *(updatesUbAddress + i);
             }
-            if constexpr (MODE == 0) {
-                *(xUbAddress + indexValue) = value;
-            } else {
-                *(xUbAddress + indexValue) += value;
-            }
+            this->ScatterSetValue(xUbAddress, hitCountAddress, indexValue, value);
         }
     }
 
@@ -502,6 +557,7 @@ private:
     LocalTensor<U> indicesLocalTensor;
     LocalTensor<V> updatesLocalTensor;
     LocalTensor<V> xLocalTensor;
+    LocalTensor<int32_t> hitCountLocal;
     LocalTensor<int32_t> aggIndicesOffset;
     LocalTensor<uint32_t> aggUpdatesOffset;
 
@@ -524,6 +580,7 @@ private:
     uint64_t aggLeftTasks = 0; // 剩余的任务行
 
     V updatesValue = 0;
+    uint64_t xLocalLength = X_LOCAL_LENGTH;
 };
 }
 #endif
