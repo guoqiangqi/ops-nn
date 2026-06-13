@@ -144,7 +144,6 @@ protected:
     template <typename T2>
     __aicore__ inline void TransposeDXBack(LocalTensor<T2>& dst, LocalTensor<T2>& src, const int64_t& nBatch);
 
-
 private:
     __aicore__ inline void BaseInit();
 
