@@ -69,7 +69,8 @@ public:
                 auto offsetUbLocal = this->allUbLocal.template ReinterpretCast<int32_t>();
                 CreateVecIndex(offsetUbLocal, (int32_t)(i * updatesRowLengthUb), this->dimValue);
                 PipeBarrier<PIPE_V>();
-                if constexpr ((std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && MODE == 1) {
+                if constexpr ((std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) &&
+                              (MODE >= 2 && MODE <= 6)) {
                     Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(float)), this->dimValue);
                 } else {
                     Muls(offsetUbLocal, offsetUbLocal, (int32_t)(sizeof(T)), this->dimValue);
