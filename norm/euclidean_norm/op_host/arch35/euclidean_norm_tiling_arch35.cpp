@@ -156,15 +156,18 @@ static ge::graphStatus GetShapeAndDtype(gert::TilingContext* context, EuclideanN
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     const gert::Shape& xS = xShapePtr->GetStorageShape();
     const size_t rank = xS.GetDimNum();
-    OP_CHECK_IF(rank == 0, OP_LOGE(context, "x rank is 0; scalar input not supported"), return ge::GRAPH_FAILED);
-    ctx.xShape.assign(rank, 0);
-    for (size_t i = 0; i < rank; ++i) {
-        ctx.xShape[i] = xS.GetDim(i);
-        // 允许 == 0（空 tensor 模板）；负数仍非法（dynamic shape 已在更外层处理）
-        OP_CHECK_IF(
-            ctx.xShape[i] < 0,
-            OP_LOGE(context, "x dim[%zu]=%ld is negative (dynamic shape not allowed at tiling)", i, ctx.xShape[i]),
-            return ge::GRAPH_FAILED);
+    ctx.xShape.clear();
+    if (rank == 0) {
+        // Scalar (0-D) normalized to 1-element 1-D tensor for tiling.
+        ctx.xShape.push_back(1);
+    } else {
+        for (size_t i = 0; i < rank; ++i) {
+            OP_CHECK_IF(
+                xS.GetDim(i) < 0,
+                OP_LOGE(context, "x dim[%zu]=%ld is negative (dynamic shape not allowed at tiling)", i, xS.GetDim(i)),
+                return ge::GRAPH_FAILED);
+            ctx.xShape.push_back(xS.GetDim(i));
+        }
     }
 
     auto xDesc = context->GetInputDesc(kInputXIdx);
