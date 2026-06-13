@@ -62,6 +62,15 @@ public:
     };
 
 protected:
+    template <
+        typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+        void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+    __aicore__ inline void ProcessLessEqual(CLS_NAME* objPtr);
+    template <
+        typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
+        void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
+    __aicore__ inline void ProcessGreater(CLS_NAME* objPtr);
+
     template <typename T1, typename T2>
     __aicore__ inline T1 CeilDiv(T1 a, T2 b)
     {
@@ -73,19 +82,11 @@ protected:
     template <typename T1, typename T2>
     __aicore__ inline T1 CeilAlignA2B(T1 a, T2 b)
     {
-        a = int64_t(a);
         b = int64_t(b);
+        a = int64_t(a);
         return T1(b == 0 ? a : CeilDiv(a, b) * b);
     };
 
-    template <
-        typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-        void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
-    __aicore__ inline void ProcessLessEqual(CLS_NAME* objPtr);
-    template <
-        typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
-        void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
-    __aicore__ inline void ProcessGreater(CLS_NAME* objPtr);
     template <
         typename CLS_NAME, void (CLS_NAME::*funComputeLeftHalf)(const int64_t&),
         void (CLS_NAME::*funComputeRightHalf)(const int64_t&)>
