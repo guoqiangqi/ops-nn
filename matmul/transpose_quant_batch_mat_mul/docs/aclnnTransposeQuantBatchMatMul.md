@@ -155,14 +155,9 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <td>用于指定输出矩阵的数据类型，支持的值为：1、27、34。</td>
         <td>
         <ul>
-<<<<<<< Updated upstream
-          <li>取值为1,表示输出矩阵类型为FLOAT16。</li>
-          <li>取值为27,表示输出矩阵类型为BFLOAT16。</li>
-=======
           <li>取值为1, 表示输出矩阵类型为FLOAT16。</li>
           <li>取值为27, 表示输出矩阵类型为BFLOAT16。</li>
           <li>取值为34, 表示输出矩阵类型为HIFLOAT8(仅在T-C量化支持)。</li>
->>>>>>> Stashed changes
         </ul>
         </td>
         <td>INT32</td>
