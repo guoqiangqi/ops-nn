@@ -37,9 +37,9 @@ protected:
 
 TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_1)
 {
-    auto self_desc = TensorDesc({1220, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto mat2_desc = TensorDesc({1220, 4, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_desc = TensorDesc({1220, 4, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    auto self_desc = TensorDesc({12200, 4, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2_desc = TensorDesc({12200, 4, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({12200, 4, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 1;
     auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self_desc, mat2_desc), OUTPUT(out_desc), cube_math_type);
 
@@ -63,9 +63,9 @@ TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_2)
 
 TEST_F(l2_batch_matmul_vector_compute_test, ascend910b_vector_case_3)
 {
-    auto self_desc = TensorDesc({1220, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto mat2_desc = TensorDesc({1220, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
-    auto out_desc = TensorDesc({1220, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
+    auto self_desc = TensorDesc({12200, 3, 3}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto mat2_desc = TensorDesc({12200, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
+    auto out_desc = TensorDesc({12200, 3, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2).Precision(0.005, 0.005);
     int8_t cube_math_type = 1;
     auto ut = OP_API_UT(aclnnBatchMatMul, INPUT(self_desc, mat2_desc), OUTPUT(out_desc), cube_math_type);
 
