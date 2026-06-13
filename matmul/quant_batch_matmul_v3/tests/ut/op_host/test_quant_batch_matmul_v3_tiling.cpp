@@ -853,12 +853,10 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
 
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
-    // fe::PlatFormInfos may crash when destroyed from worker threads in libplatform.so.
     TestMultiThread(kCasesParams310P3.data(), kCasesParams310P3.size(), 3);
 }
 
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread950)
 {
-    // fe::PlatFormInfos may crash when destroyed from worker threads in libplatform.so.
     TestMultiThread(kCasesParams950.data(), kCasesParams950.size(), 3);
 }
