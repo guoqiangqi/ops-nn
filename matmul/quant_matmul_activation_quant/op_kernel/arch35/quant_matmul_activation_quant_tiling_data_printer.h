@@ -16,7 +16,7 @@
 #pragma once
 #include "quant_matmul_activation_quant_tiling_data.h"
 
-__aicore__ inline void PrintQuantBatchMatmulV3BasicAPIDataParams(const QuantBatchMatmulV3BasicAPIDataParams& params)
+__aicore__ inline void PrintQuantBatchMatmulV3BasicAPIDataParams(const QMMAQ::QuantBatchMatmulV3BasicAPIDataParams& params)
 {
     AscendC::PRINTF("=== QuantBatchMatmulV3BasicAPIDataParams ===\n");
     AscendC::PRINTF("batchA: %u, batchB: %u, batchC: %u\n", params.batchA, params.batchB, params.batchC);
@@ -31,7 +31,7 @@ __aicore__ inline void PrintQuantBatchMatmulV3BasicAPIDataParams(const QuantBatc
     AscendC::PRINTF("groupSizeM: %u, groupSizeN: %u, groupSizeK: %u\n", 
                     params.groupSizeM, params.groupSizeN, params.groupSizeK);
 }
-__aicore__ inline void PrintBasicAPICubeTiling(const BasicAPICubeTiling& matmulTiling)
+__aicore__ inline void PrintBasicAPICubeTiling(const QMMAQ::BasicAPICubeTiling& matmulTiling)
 {
     AscendC::PRINTF("=== BasicAPICubeTiling ===\n");
     AscendC::PRINTF("m: %u, n: %u, k: %u\n", matmulTiling.m, matmulTiling.n, matmulTiling.k);
@@ -44,7 +44,7 @@ __aicore__ inline void PrintBasicAPICubeTiling(const BasicAPICubeTiling& matmulT
     AscendC::PRINTF("nBufferNum: %u, isBias: %u, dbL0C: %u, reserved: %u\n", 
                     matmulTiling.nBufferNum, matmulTiling.isBias, matmulTiling.dbL0C, matmulTiling.reserved);
 }
-__aicore__ inline void PrintSlidingWindowParams(const SlidingWindowParams& adaptiveSlidingWin)
+__aicore__ inline void PrintSlidingWindowParams(const QMMAQ::SlidingWindowParams& adaptiveSlidingWin)
 {
     AscendC::PRINTF("=== SlidingWindowParams ===\n");
     AscendC::PRINTF("mTailTile: %u, nTailTile: %u\n", adaptiveSlidingWin.mTailTile, adaptiveSlidingWin.nTailTile);
