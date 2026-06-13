@@ -11,6 +11,8 @@
 #include "tiling_context_faker.h"
 #include <algorithm>
 
+#include <algorithm>
+
 namespace gert {
 TilingContextFaker& TilingContextFaker::operator=(TilingContextFaker&& faker)
 {
