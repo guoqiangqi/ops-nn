@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../../../../common/inc/op_kernel/marco.h"
 
 #define ENABLE_L2_CACHE
 #include "../weight_quant_batch_matmul_v2_constant.h"

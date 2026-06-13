@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include "../../../../common/inc/op_kernel/marco.h"
+
 #include "ascendc/host_api/tiling/template_argument.h"
 #include "quant_batch_matmul_v4_tiling_data_apt.h"
 
@@ -97,7 +99,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(KERNEL_TEMPLATE_TYPE, ASCENDC_TPL_UI_LIST, QBMMV4_LUT_ASW), ),
 #endif
 
-#if !defined(__CCE_AICORE__) || __LUT_SUPPORT__
+#if !defined(__CCE_AICORE__) || __FIXED_POINT_ONLY_CUBE_TO_L0C__
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),
         ASCENDC_TPL_UINT_SEL(TRANS, ASCENDC_TPL_UI_LIST, QBMMV4_NOT_TRANS),

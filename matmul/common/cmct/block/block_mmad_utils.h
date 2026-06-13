@@ -14,6 +14,8 @@
  */
 #pragma once
 
+#include "../../../../common/inc/op_kernel/marco.h"
+
 #include <type_traits>
 #include "../utils/common_utils.h"
 #include "../utils/integral_constant.h"
