@@ -123,7 +123,7 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
 
 void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
 {
-    optiling::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    optiling::Conv3DBackPropInputTilingData& dxt = tilingData_;
     dxt.set_al0Pbuffer(1);
     dxt.set_bl0Pbuffer(1);
     dxt.set_hiWi(static_cast<uint64_t>(dxt.get_hi()) * dxt.get_wi());
@@ -152,7 +152,7 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.set_bl0BufBytes(L0B_SIZE / dxt.get_bl0Pbuffer());
     dxt.set_l0Pbuffer(std::min(dxt.get_al0Pbuffer(), dxt.get_bl0Pbuffer()));
     dxt.set_reserved(0);
-    tilingData_.params.set_coreNum(dxt.get_usedCoreNum());
+    tilingData_.set_coreNum(dxt.get_usedCoreNum());
 }
 
 void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params)

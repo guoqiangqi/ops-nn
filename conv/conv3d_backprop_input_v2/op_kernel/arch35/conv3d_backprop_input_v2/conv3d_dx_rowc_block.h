@@ -38,7 +38,7 @@ class Conv3dDxOswBlock : public Conv3dDx<filterType, filterFormat, dedyType, ded
 public:
     __aicore__ inline Conv3dDxOswBlock() {};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const optiling::Conv3DBackpropInputV2TilingData &tilingData,
+                                const Conv3DBackPropInputTilingData &tilingData,
                                 GM_ADDR bias = nullptr, GM_ADDR scale=nullptr)
     {
         InitTilingData(tilingData);
@@ -77,7 +77,7 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
 #endif
-        this->dedx_.Init(&(tilingData.conv3DDxTiling), this->hasBias_);
+        this->dedx_.Init(&(tilingData), this->hasBias_);
     }
 
     __aicore__ inline void Process() {
@@ -232,7 +232,7 @@ protected:
         }
     }
 
-    __aicore__ inline void InitTilingData(const optiling::Conv3DBackpropInputV2TilingData &tilingData) {
+    __aicore__ inline void InitTilingData(const Conv3DBackPropInputTilingData &tilingData) {
         Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
             b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag, scaleType, scaleFormat>::InitTilingData(tilingData);
         this->singleShapeM_ = this->tiling_->singleCoreM;
@@ -288,7 +288,7 @@ protected:
          if (this->tiling_->enableFullLoad == 1 && this->preEnableFullLoad == this->tiling_->enableFullLoad) {
              // 释放上一轮全载且后续不全载
              this->dedx_.FreeB1Tensor();
-             const_cast<optiling::TConv3DInputV2Tiling*>(this->tiling_)->enableFullLoad = 0;
+             const_cast<Conv3DBackPropInputTilingData*>(this->tiling_)->enableFullLoad = 0;
          }
          this->preEnableFullLoad = this->tiling_->enableFullLoad;
      }

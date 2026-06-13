@@ -9,16 +9,23 @@
  */
 
 /*!
- * \file conv3d_backprop_input_v2_tiling.h
+ * \file conv3d_backprop_input_v2_tiling_data_arch35.h
  * \brief
  */
-#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_H
-#define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_H
+#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ARCH35_H
+#define OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ARCH35_H
 
 #include <register/tilingdata_base.h>
 
 namespace optiling {
-BEGIN_TILING_DATA_DEF(TConv3DInputV2Tiling)
+BEGIN_TILING_DATA_DEF(Conv3DBackPropInputTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, batchDim);
+TILING_DATA_FIELD_DEF(uint32_t, groupDim);
+TILING_DATA_FIELD_DEF(uint32_t, mDim);
+TILING_DATA_FIELD_DEF(uint32_t, kDim);
+TILING_DATA_FIELD_DEF(uint32_t, nDim);
+TILING_DATA_FIELD_DEF(uint32_t, dDim);
+TILING_DATA_FIELD_DEF(uint64_t, coreNum);
 TILING_DATA_FIELD_DEF(uint8_t, al0Pbuffer);
 TILING_DATA_FIELD_DEF(uint8_t, bl0Pbuffer);
 TILING_DATA_FIELD_DEF(uint8_t, cl0Pbuffer);
@@ -112,32 +119,13 @@ TILING_DATA_FIELD_DEF(uint32_t, reserved);
 TILING_DATA_FIELD_DEF(bool, enableSplitK);
 TILING_DATA_FIELD_DEF(bool, useUbAccumForSplitK);
 TILING_DATA_FIELD_DEF(int8_t, offsetX);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(Conv3DBackpropInputV2Params)
-TILING_DATA_FIELD_DEF(uint32_t, batchDim);
-TILING_DATA_FIELD_DEF(uint32_t, groupDim);
-TILING_DATA_FIELD_DEF(uint32_t, mDim);
-TILING_DATA_FIELD_DEF(uint32_t, kDim);
-TILING_DATA_FIELD_DEF(uint32_t, nDim);
-TILING_DATA_FIELD_DEF(uint32_t, dDim);
-TILING_DATA_FIELD_DEF(uint64_t, coreNum);
-END_TILING_DATA_DEF;
-
-BEGIN_TILING_DATA_DEF(TConv3DInputV2KSTiling)
 TILING_DATA_FIELD_DEF(uint32_t, kSCoutFullLoad);
 TILING_DATA_FIELD_DEF(uint32_t, kSUseWorkSpace);
 END_TILING_DATA_DEF;
 
-BEGIN_TILING_DATA_DEF(Conv3DBackpropInputV2TilingData)
-TILING_DATA_FIELD_DEF_STRUCT(Conv3DBackpropInputV2Params, params);
-TILING_DATA_FIELD_DEF_STRUCT(TConv3DInputV2Tiling, conv3DDxTiling);
-TILING_DATA_FIELD_DEF_STRUCT(TConv3DInputV2KSTiling, conv3DDxKSTiling);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputV2TilingData);
-REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackpropInputV2TilingData);
-REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackpropInputV2TilingData);
+REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackPropInputTilingData);
+REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackPropInputTilingData);
+REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackPropInputTilingData);
 }  // namespace optiling
 
-#endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_H
+#endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ARCH35_H

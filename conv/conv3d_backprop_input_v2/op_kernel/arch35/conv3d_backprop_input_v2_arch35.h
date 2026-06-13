@@ -68,7 +68,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_MIX_AIC_1_2);
 #endif
 
-    if (tilingData.conv3DDxTiling.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
+    if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
         opInitOutput.Init(y, tilingData);
         opInitOutput.Process(y);
@@ -76,7 +76,7 @@ __global__ __aicore__ void conv3d_backprop_input_v2_arch35(GM_ADDR input_size, G
     }
 
     if ASCEND_IS_AIV_SCALAR {
-        if (tilingData.conv3DDxTiling.enableVecTrans) {
+        if (tilingData.enableVecTrans) {
             // VecTranspose
             DxVecTranspose::Conv3dDxVecTranspose<DTYPE_FILTER> opVecTranspose;
             opVecTranspose.Init(filter, workSpace, tilingData);

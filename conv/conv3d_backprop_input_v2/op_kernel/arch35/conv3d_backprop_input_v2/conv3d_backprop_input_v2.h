@@ -70,7 +70,7 @@ class Conv3dDx {
 public:
     __aicore__ inline Conv3dDx(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const optiling::Conv3DBackpropInputV2TilingData &tilingData, GM_ADDR bias = nullptr,
+                                const Conv3DBackPropInputTilingData &tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale=nullptr)
     {
         InitTilingData(tilingData);
@@ -98,7 +98,7 @@ public:
             hasBias_ = true;
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        dedx_.Init(&(tilingData.conv3DDxTiling), hasBias_);
+        dedx_.Init(&(tilingData), hasBias_);
 
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
@@ -247,13 +247,13 @@ protected:
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
 
-    const optiling::TConv3DInputV2Tiling* tiling_;
-    const optiling::Conv3DBackpropInputV2Params* params_;
+    const Conv3DBackPropInputTilingData* tiling_;
+    const Conv3DBackPropInputTilingData* params_;
 
-    __aicore__ inline void InitTilingData(const optiling::Conv3DBackpropInputV2TilingData &tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackPropInputTilingData &tilingData)
     {
-        tiling_ = &(tilingData.conv3DDxTiling);
-        params_ = &(tilingData.params);
+        tiling_ = &(tilingData);
+        params_ = &(tilingData);
     }
 
     __aicore__ inline void InitBlockStride()

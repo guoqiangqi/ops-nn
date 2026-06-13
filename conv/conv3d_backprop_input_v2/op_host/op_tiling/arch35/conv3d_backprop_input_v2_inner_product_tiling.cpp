@@ -124,7 +124,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
         CUBE_INNER_ERR_REPORT(
             this->opName_, "Failed to get valid core number from platform information. core num: %d", coreNum_),
         return ge::GRAPH_FAILED);
-    SetRunInfoTiling(tilingData_.conv3DDxTiling);
+    SetRunInfoTiling(tilingData_);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -224,7 +224,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetShapeAttrsInfo()
     if (GetLargeHkWkTilingMode() != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    SetGroupConvMode(tilingData_.conv3DDxTiling);
+    SetGroupConvMode(tilingData_);
 
     tilingRunInfo_.enableC04Flag = CheckC04Enable();
     if (tilingRunInfo_.enableC04Flag) {
@@ -463,18 +463,18 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    optiling::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    optiling::Conv3DBackPropInputTilingData& dxt = tilingData_;
     // singleCore
     dxt.set_singleCoreBatch(1);
     dxt.set_singleCoreGroup(1);
     dxt.set_singleCoreDin(coreParams.singleCoreDin);
 
-    tilingData_.params.set_batchDim(1);
-    tilingData_.params.set_groupDim(1);
-    tilingData_.params.set_mDim(1);
-    tilingData_.params.set_kDim(1);
-    tilingData_.params.set_nDim(1);
-    tilingData_.params.set_dDim(1);
+    tilingData_.set_batchDim(1);
+    tilingData_.set_groupDim(1);
+    tilingData_.set_mDim(1);
+    tilingData_.set_kDim(1);
+    tilingData_.set_nDim(1);
+    tilingData_.set_dDim(1);
 
     dxt.set_singleCoreM(coreParams.singleCoreM);
     dxt.set_singleCoreCout(coreParams.singleCoreCout);
@@ -505,14 +505,14 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
     SetCommonTilingData(coreParams, l1Params, l0Params);
-    tilingData_.conv3DDxKSTiling.set_kSCoutFullLoad(0);
-    tilingData_.conv3DDxKSTiling.set_kSUseWorkSpace(0);
+    tilingData_.set_kSCoutFullLoad(0);
+    tilingData_.set_kSUseWorkSpace(0);
 
-    tilingData_.conv3DDxTiling.set_enableSplitK(tilingRunInfo_.enableSplitK);
-    tilingData_.conv3DDxTiling.set_kSegment(tilingRunInfo_.kSegment);
-    tilingData_.conv3DDxTiling.set_kSegmentTail(tilingRunInfo_.kSegmentTail);
-    tilingData_.conv3DDxTiling.set_kValueSegment(tilingRunInfo_.kValueSegment);
-    tilingData_.conv3DDxTiling.set_useUbAccumForSplitK(tilingRunInfo_.useUbAccumForSplitK);
+    tilingData_.set_enableSplitK(tilingRunInfo_.enableSplitK);
+    tilingData_.set_kSegment(tilingRunInfo_.kSegment);
+    tilingData_.set_kSegmentTail(tilingRunInfo_.kSegmentTail);
+    tilingData_.set_kValueSegment(tilingRunInfo_.kValueSegment);
+    tilingData_.set_useUbAccumForSplitK(tilingRunInfo_.useUbAccumForSplitK);
 
     uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
     uint64_t totalCnt = static_cast<uint64_t>(runInfo_.batch_n) * static_cast<uint64_t>(runInfo_.real_g) *
@@ -526,7 +526,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingData(
         uint64_t tmpCnt = Ops::Base::CeilDiv(cntCoutCin1, GetCVRation()); // v100, v120 C:V=1:2
         totalCnt = std::max(totalCnt, tmpCnt); // vector需要的aiCoreNum和cube需要的aiCoreNum不一定一样，取大值
     }
-    tilingData_.params.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
+    tilingData_.set_coreNum(std::min(totalCnt, static_cast<uint64_t>(coreNum_)));
 }
 
 bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
@@ -544,7 +544,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingFromRepo()
     TranslateRunInfoData();
     TranslateTilingData(tunerTiling);
     TranslateTilingRunInfo(tunerTiling);
-    if (tilingData_.conv3DDxTiling.get_enlarge() == 1) {
+    if (tilingData_.get_enlarge() == 1) {
         groupConvMode_ = TILING_GROUP_MODE_ORIGIN;
     } else {
         groupConvMode_ = TILING_GROUP_MODE_ENLARGE;
@@ -635,7 +635,7 @@ bool Conv3DDXV2InnerProductTiling::GetTilingInputArgs(std::shared_ptr<void>& inp
 }
 
 void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
-    auto& dxt = tilingData_.conv3DDxTiling;
+    auto& dxt = tilingData_;
     dxt.set_hf32Flag(runInfo_.hf32_flag);
     dxt.set_batch(runInfo_.batch_n);
     dxt.set_cin(runInfo_.dedx_cin);
@@ -666,7 +666,7 @@ void Conv3DDXV2InnerProductTiling::TranslateRunInfoData() {
 }
 
 void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling) {
-    auto& dxt = tilingData_.conv3DDxTiling;
+    auto& dxt = tilingData_;
     dxt.set_al0Pbuffer(tunerTiling->al0Pbuffer);
     dxt.set_bl0Pbuffer(tunerTiling->bl0Pbuffer);
     dxt.set_cl0Pbuffer(tunerTiling->cl0Pbuffer);
@@ -711,9 +711,9 @@ void Conv3DDXV2InnerProductTiling::TranslateTilingData(std::shared_ptr<tuningtil
     dxt.set_kValueSegment(tunerTiling->kValueSegment);
     dxt.set_enableSplitK(tunerTiling->enableSplitK);
     dxt.set_useUbAccumForSplitK(tunerTiling->useUbAccumForSplitK);
-    tilingData_.params.set_coreNum(tunerTiling->coreNum);
-    tilingData_.conv3DDxKSTiling.set_kSCoutFullLoad(tunerTiling->kSCoutFullLoad);
-    tilingData_.conv3DDxKSTiling.set_kSUseWorkSpace(tunerTiling->kSUseWorkSpace);
+    tilingData_.set_coreNum(tunerTiling->coreNum);
+    tilingData_.set_kSCoutFullLoad(tunerTiling->kSCoutFullLoad);
+    tilingData_.set_kSUseWorkSpace(tunerTiling->kSUseWorkSpace);
 }
 
 void Conv3DDXV2InnerProductTiling::TranslateTilingRunInfo(std::shared_ptr<tuningtiling::Conv3DBackpropInputTunerTiling> tunerTiling) {
@@ -804,7 +804,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetWorkspaceSize()
             static_cast<uint64_t>(runInfo_.dedx_h) * static_cast<uint64_t>(runInfo_.dedx_w),
             static_cast<uint64_t>(tilingRunInfo_.m0));
         uint64_t singleCoreUsrSpaceSize = singleCoreDin * singleCoreCin * singleCoreM * sizeof(float);
-        uint64_t usrSpaceSizeForSplitK = tilingData_.params.get_coreNum() * singleCoreUsrSpaceSize;
+        uint64_t usrSpaceSizeForSplitK = tilingData_.get_coreNum() * singleCoreUsrSpaceSize;
         workspaces[0] += usrSpaceSizeForSplitK;
         OP_LOGD(opName_, "SplitK non-fp32 workspace size = %ld", usrSpaceSizeForSplitK);
     }
