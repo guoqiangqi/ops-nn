@@ -17,6 +17,7 @@
 #include "blaze/epilogue/block/block_epilogue_empty.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
+#include "qbmm_mx_tensor_api_blaze_tiling_data_printer.h"
 
 using namespace Blaze::Gemm;
 template <
@@ -50,6 +51,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
+    PrintQuantMatmulActivationQuantTilingData(quantBmmTilingData_);
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
     DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
