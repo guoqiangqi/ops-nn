@@ -84,3 +84,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口 | [test_aclnn_scatter_min](examples/arch35/test_aclnn_scatter_min.cpp) | 通过[aclnnScatterMin](docs/aclnnScatterMin.md)接口方式调用ScatterMin算子。 |
+| 图模式 | - | 通过[算子IR](op_graph/scatter_min_proto.h)构图方式调用ScatterMin算子。 |
