@@ -56,6 +56,8 @@ public:
     __aicore__ inline GeGluGradV2ErfBase(
         GM_ADDR dy, GM_ADDR x, GM_ADDR gelu, GM_ADDR dx, const GeGluGradV2TilingData* tilingDataPtr)
     {
+        tailUbLoopNum = tilingDataPtr->tailUbLoopNum;
+        groupNum = tilingDataPtr->groupNum;
         approximate = tilingDataPtr->approximate;
         activateLeft = static_cast<bool>(tilingDataPtr->activateLeft);
         maxProcCount = tilingDataPtr->maxProcCount;
@@ -63,8 +65,6 @@ public:
         needCoreNum = tilingDataPtr->needCoreNum;
         loopNumPerCore = tilingDataPtr->loopNumPerCore;
         tailCoreIndex = tilingDataPtr->tailCoreIndex;
-        tailUbLoopNum = tilingDataPtr->tailUbLoopNum;
-        groupNum = tilingDataPtr->groupNum;
 
         dyGm.SetGlobalBuffer((__gm__ T*)dy);
         xGm.SetGlobalBuffer((__gm__ T*)x);
