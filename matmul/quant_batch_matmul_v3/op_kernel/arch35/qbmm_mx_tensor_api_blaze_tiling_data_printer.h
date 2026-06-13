@@ -52,9 +52,9 @@ __aicore__ inline void PrintSlidingWindowParams(const DequantBmm::SlidingWindowP
                     adaptiveSlidingWin.mBaseTailSplitCnt, adaptiveSlidingWin.nBaseTailSplitCnt);
     AscendC::PRINTF("mTailMain: %u, nTailMain: %u\n", adaptiveSlidingWin.mTailMain, adaptiveSlidingWin.nTailMain);
 }
-__aicore__ inline void PrintQuantMatmulActivationQuantTilingData(const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData)
+__aicore__ inline void PrintQuantBatchMatmulV3MXTilingData(const DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData)
 {
-    AscendC::PRINTF("\n========== QuantMatmulActivationQuantTilingData ==========\n");
+    AscendC::PRINTF("\n========== QuantBatchMatmulV3MXTilingData ==========\n");
     PrintQuantBatchMatmulV3BasicAPIDataParams(tilingData.params);
     PrintBasicAPICubeTiling(tilingData.matmulTiling);
     PrintSlidingWindowParams(tilingData.adaptiveSlidingWin);

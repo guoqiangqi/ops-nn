@@ -51,7 +51,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
     using Params = typename MatmulKernel::Params;
     const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    PrintQuantMatmulActivationQuantTilingData(*quantBmmTilingData_);
+    PrintQuantBatchMatmulV3MXTilingData(*quantBmmTilingData_);
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
     DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
