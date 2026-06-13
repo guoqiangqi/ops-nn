@@ -28,12 +28,13 @@ namespace AdaptivePool3DTiling{
 #define TPL_MODE_0 0
 #define TPL_MODE_1 1
 #define TPL_MODE_2 2
+#define TPL_MODE_3 3
 #define TPL_MULTI_MODE_0 0
 #define TPL_DATA_FORMAT_MODE_0 0
 #define TPL_DATA_FORMAT_MODE_1 1
 
 ASCENDC_TPL_ARGS_DECL(AdaptiveMaxPool3d,
-    ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 2, ASCENDC_TPL_UI_LIST, TPL_MODE_0, TPL_MODE_1, TPL_MODE_2),
+    ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 2, ASCENDC_TPL_UI_LIST, TPL_MODE_0, TPL_MODE_1, TPL_MODE_2, TPL_MODE_3),
     ASCENDC_TPL_UINT_DECL(DYTPE_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0, TPL_INT32_UINT32, TPL_INT64_UINT32, TPL_INT32_UINT64, TPL_INT64_UINT64),
     ASCENDC_TPL_UINT_DECL(MULTI_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
     ASCENDC_TPL_UINT_DECL(FORMAT_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0, TPL_DATA_FORMAT_MODE_1)
@@ -63,6 +64,14 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(MULTI_MODE, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
         ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0),
         ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool3DTiling::AdaptivePool3dParaKernelTilingData)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_3),
+        ASCENDC_TPL_UINT_SEL(DYTPE_MODE, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0),
+        ASCENDC_TPL_UINT_SEL(MULTI_MODE, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
+        ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0),
+        ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool3DTiling::AdaptiveAvgPool3dReduceTilingData)
     ),
 );
 class AdaptivePool3DSimtTilingData {
@@ -119,6 +128,26 @@ public:
     int64_t woTail = 1;
     int64_t maxInputSize = 1;
     int64_t maxDimOut = 1;
+};
+
+// Tiling data for the reduce template (TPL_MODE_3):
+// Used when wOut == 1. All three sub-cases (REDUCE_W, REDUCE_HW, REDUCE_DHW)
+// share this struct; differences are encoded in totalTask, reduceLen, dOut, hOut.
+class AdaptiveAvgPool3dReduceTilingData {
+public:
+    int64_t nc = 1;          // N * C
+    int64_t dIn = 1;         // Input D dimension
+    int64_t hIn = 1;         // Input H dimension
+    int64_t wIn = 1;         // Input W dimension
+    int64_t dOut = 1;        // Output D (= dIn for REDUCE_W/HW, = 1 for REDUCE_DHW)
+    int64_t hOut = 1;        // Output H (= hIn for REDUCE_W, = 1 for REDUCE_HW/DHW)
+    // wOut is always 1 for this template
+    int64_t totalTask = 1;   // nc * dOut * hOut (total output elements)
+    int64_t reduceLen = 1;   // contiguous elements to reduce per task
+    int64_t blockFactor = 1; // tasks per main core
+    int64_t blockTail = 1;   // number of cores that handle blockFactor+1 tasks
+    int64_t useCoreNum = 1;  // actual cores used
+    int64_t maxCount = 1;    // max T-type elements loadable in UB at once
 };
 
 }
