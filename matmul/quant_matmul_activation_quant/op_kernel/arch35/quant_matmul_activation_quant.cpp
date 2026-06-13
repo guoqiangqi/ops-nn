@@ -20,7 +20,7 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     GET_TILING_DATA(tilingData, tilingGM);
 
     // 打印整个TilingData
-    QMMAQ::PrintQuantMatmulActivationQuantTilingData(tilingData);
+    PrintQuantMatmulActivationQuantTilingData(tilingData);
 
     constexpr bool aTran = (A_TRANS == 1);
     constexpr bool bTran = (B_TRANS == 1);
