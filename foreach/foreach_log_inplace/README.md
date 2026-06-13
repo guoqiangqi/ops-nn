@@ -11,7 +11,9 @@
 - 算子功能：对输入张量列表中的每个张量执行逐元素自然对数运算（原地）。
 - 计算公式：
 
-$x_i = \ln(x_i)$
+  $$
+  x_i = \ln(x_i)
+  $$
 
 ## 参数说明
 
@@ -24,3 +26,9 @@ $x_i = \ln(x_i)$
 ## 约束说明
 
 无
+
+## 调用说明
+
+| 调用方式 | 样例代码 | 说明 |
+| --- | --- | --- |
+| aclnn接口 | [test_aclnn_foreach_log_inplace](examples/arch35/test_aclnn_foreach_log_inplace.cpp) | 通过[aclnnForeachLogInplace](docs/aclnnForeachLogInplace.md)接口方式调用ForeachLogInplace算子。 |

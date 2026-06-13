@@ -12,11 +12,11 @@
 
 - 计算公式：
 
-$next\_v = inputv \times mul2\_x + grad^2 \times mul3\_x$
+  $next\_v = inputv \times mul2\_x + grad^2 \times mul3\_x$
 
-$next\_m = inputm \times mul0\_x + grad \times mul1\_x$
+  $next\_m = inputm \times mul0\_x + grad \times mul1\_x$
 
-$output0 = \frac{next\_m / (1 - mul0\_x^{steps})}{\sqrt{next\_v / (1 - mul2\_x^{steps})} + add2\_y} + input3 \times weight\_decay\_rate \times do\_use\_weight$
+  $output0 = \frac{next\_m / (1 - mul0\_x^{steps})}{\sqrt{next\_v / (1 - mul2\_x^{steps})} + add2\_y} + input3 \times weight\_decay\_rate \times do\_use\_weight$
 
 ## 参数说明
 

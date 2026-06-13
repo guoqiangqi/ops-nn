@@ -11,7 +11,9 @@
 - 算子功能：对两个张量列表执行逐元素相除，结果原地写回第一个列表。
 - 计算公式：
 
-$x1_i = x1_i / x2_i$
+  $$
+  x1_i = x1_i / x2_i
+  $$
 
 ## 参数说明
 
@@ -25,3 +27,9 @@ $x1_i = x1_i / x2_i$
 ## 约束说明
 
 无
+
+## 调用说明
+
+| 调用方式 | 样例代码 | 说明 |
+| --- | --- | --- |
+| aclnn接口 | [test_aclnn_foreach_div_list_inplace](examples/arch35/test_aclnn_foreach_div_list_inplace.cpp) | 通过[aclnnForeachDivListInplace](docs/aclnnForeachDivListInplace.md)接口方式调用ForeachDivListInplace算子。 |

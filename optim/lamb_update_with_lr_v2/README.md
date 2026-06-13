@@ -12,9 +12,9 @@
 
 - 计算公式：
 
-$ratio = where(x1>greater\_y,\ where(x2>greater\_y,\ x1/x2,\ select\_e),\ select\_e)$
+  $ratio = where(x1>greater\_y,\ where(x2>greater\_y,\ x1/x2,\ select\_e),\ select\_e)$
 
-$y = x5 - x3 \times ratio \times x4$
+  $y = x5 - x3 \times ratio \times x4$
 
 ## 参数说明
 
