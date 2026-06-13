@@ -12,6 +12,10 @@
 #define NN_ADD_LAYER_NORM_FUSION_UTILS_H
 #include "ge/ge_utils.h"
 #include "version/ge-compiler_version.h"
+#if GE_COMPILER_VERSION_NUM > 90000000
+#include "acl/acl_rt.h"
+#include "fusion_pass_compat_weak_symbols.h"
+#endif
 
 namespace ops {
 static bool IsScaler(const Shape& shape)
@@ -40,8 +44,8 @@ static void GetInputsInfo(
     }
 }
 
-#if GE_COMPILER_VERSION_NUM <= 90000000
-static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+static Status InferShapeByGeUtils(
+    const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
     std::vector<Shape> input_shapes;
     for (const auto& subgraph_input : subgraph_inputs) {
@@ -52,7 +56,29 @@ static Status InferShape(const GraphUniqPtr& replace_graph, const std::vector<Su
     }
     return GeUtils::InferShape(*replace_graph, input_shapes);
 }
+
+#if GE_COMPILER_VERSION_NUM > 90000000
+constexpr int32_t kInferShapeUtilMinRuntimeVersion = 90100000;
+
+static bool IsInferShapeUtilAvailable()
+{
+    int32_t version = 0;
+    auto _ = aclsysGetVersionNum("compiler", &version);
+    return version >= kInferShapeUtilMinRuntimeVersion;
+}
 #endif
+
+static Status InferShapeForReplacement(
+    const GraphUniqPtr& replace_graph, const std::unique_ptr<MatchResult>& match_result,
+    const std::vector<SubgraphInput>& subgraph_inputs)
+{
+#if GE_COMPILER_VERSION_NUM > 90000000
+    if (IsInferShapeUtilAvailable()) {
+        return ge::fusion::InferShapeUtil::InferShape(*replace_graph, *match_result);
+    }
+#endif
+    return InferShapeByGeUtils(replace_graph, subgraph_inputs);
+}
 
 static bool IsAdd2InputValid(
     const GNode& add1_node, const GNode& add2_node,

@@ -15,11 +15,6 @@
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "add_layer_norm_utils.h"
-#include "version/ge-compiler_version.h"
-#if GE_COMPILER_VERSION_NUM > 90000000
-#include "ge/fusion/infer_shape_util.h"
-#endif
-
 namespace ops {
 namespace {
 const std::string kPassName = "AddLayerNormV4FusionPass";
@@ -495,11 +490,7 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
         replaceGraph->AddControlEdge(*r_normalize_shape.GetProducer(),*addlayernorm.y.GetProducer()) != SUCCESS,
         kPassName.c_str(), "Add control edge failed.");
     OPS_LOG_I(kPassName.c_str(), "Add control edge from normalize_shape to addlayernorm.");
-    #if GE_COMPILER_VERSION_NUM > 90000000
-    if (InferShapeUtil::InferShape(*replaceGraph, *match_result) != SUCCESS) {
-    #else
-    if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
-    #endif
+    if (InferShapeForReplacement(replaceGraph, match_result, subgraph_inputs) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
