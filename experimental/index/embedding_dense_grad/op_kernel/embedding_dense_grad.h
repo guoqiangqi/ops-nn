@@ -1,0 +1,343 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file embedding_dense_grad.h
+ * \brief EmbeddingDenseGrad ascend310p kernel（第一阶段：原子加路径，正确性优先）
+ *
+ * 输入 grad 行与升序 sort_indices 同序，同索引段在 grad 上连续：
+ * 段内 UB Add 累加，段切换/核尾 SetAtomicAdd<float>+DataCopy 写 y[idx*D]。
+ * D%8==0 走 32B 对齐主路径；非对齐 D 单核标量 fallback。
+ * SCALE：段计数原子加到 counts workspace，SyncAll 后按 numWeights 均分核 Muls(1/count)。
+ */
+
+#ifndef __EMBEDDING_DENSE_GRAD_H__
+#define __EMBEDDING_DENSE_GRAD_H__
+
+#include "kernel_operator.h"
+#include "embedding_dense_grad_tiling_data.h"
+
+namespace NsEmbeddingDenseGrad {
+using namespace AscendC;
+
+constexpr int64_t EDG_INVALID_IDX = -0x7FFFFFFF;
+constexpr uint64_t EDG_BLOCK_FP32 = 8;       // 32B / sizeof(float)
+constexpr uint64_t EDG_FLUSH_LIMIT = 64;     // 段内累加上限，防长段精度漂移
+constexpr uint64_t EDG_CNT_CHUNK = 2048;
+
+template <bool SCALE>
+class EmbeddingDenseGradKernel {
+public:
+    __aicore__ inline EmbeddingDenseGradKernel() {}
+
+    __aicore__ inline void Init(GM_ADDR grad, GM_ADDR sortIndices, GM_ADDR y, GM_ADDR usrWs,
+                                const EmbeddingDenseGradTilingData* t)
+    {
+        t_ = t;
+        blockIdx_ = static_cast<uint64_t>(GetBlockIdx());
+        dim_ = t_->embeddingDim;
+        if (blockIdx_ < t_->formerRowRepTime) {
+            rowCnt_ = t_->formerRowNum;
+            rowStart_ = blockIdx_ * t_->formerRowNum;
+        } else {
+            rowCnt_ = t_->tailRowNum;
+            rowStart_ = t_->formerRowRepTime * t_->formerRowNum + (blockIdx_ - t_->formerRowRepTime) * t_->tailRowNum;
+        }
+        chunkW_ = t_->formerEmbeddingDim;
+        chunkCnt_ = t_->formerDimRepTime + (t_->tailEmbeddingDim > 0 ? 1 : 0);
+
+        gradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(grad));
+        idxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sortIndices));
+        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(y));
+        if constexpr (SCALE) {
+            cntGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(usrWs));
+            // 同步区紧跟 counts 之后（host tiling: [counts][sync usedCoreNum*32B]）
+            syncGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(usrWs + t_->countWsLen),
+                                    t_->usedCoreNum * EDG_BLOCK_FP32);
+        }
+
+        pipe_.InitBuffer(idxBuf_, (t_->idxPerLoop + 2 * EDG_BLOCK_FP32) * sizeof(int32_t));
+        pipe_.InitBuffer(rowBuf_, chunkW_ * sizeof(float));
+        pipe_.InitBuffer(accBuf_, chunkW_ * sizeof(float));
+        pipe_.InitBuffer(tmpBuf_, EDG_BLOCK_FP32 * sizeof(float));
+        if constexpr (SCALE) {
+            pipe_.InitBuffer(cntBuf_, EDG_CNT_CHUNK * sizeof(float));
+            pipe_.InitBuffer(zeroBuf_, EDG_CNT_CHUNK * sizeof(float));
+            pipe_.InitBuffer(syncBuf_, t_->usedCoreNum * EDG_BLOCK_FP32 * sizeof(int32_t));
+        }
+    }
+
+    __aicore__ inline void Process()
+    {
+        if constexpr (SCALE) {
+            ClearCounts();
+            SoftSync();
+        }
+        if (t_->tailDim == 0) {
+            AlignedAccumulate();
+        } else {
+            ScalarAccumulate();
+        }
+        if constexpr (SCALE) {
+            SoftSync();
+            ScalePhase();
+        }
+    }
+
+private:
+    // ------------------ 对齐主路径：D%8==0，多核 ------------------
+    __aicore__ inline void AlignedAccumulate()
+    {
+        if (rowCnt_ == 0) {
+            return;
+        }
+        LocalTensor<int32_t> idxLocal = idxBuf_.Get<int32_t>();
+        LocalTensor<float> row = rowBuf_.Get<float>();
+        LocalTensor<float> acc = accBuf_.Get<float>();
+        for (uint64_t c = 0; c < chunkCnt_; ++c) {
+            const uint64_t cOff = c * t_->formerEmbeddingDim;
+            const uint64_t w = (c == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
+            int64_t curIdx = EDG_INVALID_IDX;
+            uint64_t segCnt = 0;
+            uint64_t accRows = 0;
+            Duplicate(acc, 0.0f, w);
+            PipeBarrier<PIPE_ALL>();
+            uint64_t done = 0;
+            while (done < rowCnt_) {
+                uint64_t n = rowCnt_ - done;
+                if (n > t_->idxPerLoop) {
+                    n = t_->idxPerLoop;
+                }
+                const uint64_t blkStart = rowStart_ + done;
+                const uint64_t base = blkStart / EDG_BLOCK_FP32 * EDG_BLOCK_FP32;
+                const uint64_t lead = blkStart - base;
+                const uint64_t copyLen = (lead + n + EDG_BLOCK_FP32 - 1) / EDG_BLOCK_FP32 * EDG_BLOCK_FP32;
+                DataCopy(idxLocal, idxGm_[base], copyLen);
+                PipeBarrier<PIPE_ALL>();
+                for (uint64_t i = 0; i < n; ++i) {
+                    const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
+                    if (id == t_->paddingIdx) {
+                        continue;
+                    }
+                    if (id != curIdx) {
+                        FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+                        curIdx = id;
+                        segCnt = 0;
+                        accRows = 0;
+                    }
+                    DataCopy(row, gradGm_[(blkStart + i) * dim_ + cOff], w);
+                    PipeBarrier<PIPE_ALL>();
+                    Add(acc, acc, row, w);
+                    PipeBarrier<PIPE_ALL>();
+                    ++segCnt;
+                    ++accRows;
+                    if constexpr (!SCALE) {
+                        if (accRows >= EDG_FLUSH_LIMIT) {
+                            FlushData(acc, curIdx, cOff, w);
+                            Duplicate(acc, 0.0f, w);
+                            PipeBarrier<PIPE_ALL>();
+                            accRows = 0;
+                        }
+                    }
+                }
+                done += n;
+            }
+            FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+        }
+    }
+
+    __aicore__ inline void FlushData(LocalTensor<float>& acc, int64_t idx, uint64_t cOff, uint64_t w)
+    {
+        SetAtomicAdd<float>();
+        DataCopy(yGm_[static_cast<uint64_t>(idx) * dim_ + cOff], acc, w);
+        SetAtomicNone();
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    __aicore__ inline void FlushSeg(LocalTensor<float>& acc, int64_t idx, uint64_t segCnt, uint64_t accRows,
+                                    uint64_t cOff, uint64_t w, bool doCount)
+    {
+        if (idx == EDG_INVALID_IDX || segCnt == 0) {
+            return;
+        }
+        if (accRows > 0) {
+            if constexpr (SCALE) {
+                if (segCnt > 1) {
+                    Muls(acc, acc, 1.0f / static_cast<float>(static_cast<int64_t>(segCnt)), w);
+                    PipeBarrier<PIPE_ALL>();
+                }
+            }
+            FlushData(acc, idx, cOff, w);
+            Duplicate(acc, 0.0f, w);
+            PipeBarrier<PIPE_ALL>();
+        }
+    }
+
+    // ------------------ 非对齐 D fallback：单核标量（可粗糙但正确） ------------------
+    __aicore__ inline void ScalarAccumulate()
+    {
+        if (blockIdx_ != 0 || rowCnt_ == 0) {
+            return;
+        }
+        LocalTensor<float> acc = accBuf_.Get<float>();
+        for (uint64_t c = 0; c < chunkCnt_; ++c) {
+            const uint64_t cOff = c * t_->formerEmbeddingDim;
+            const uint64_t w = (c == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
+            int64_t curIdx = EDG_INVALID_IDX;
+            uint64_t segCnt = 0;
+            Duplicate(acc, 0.0f, w);
+            PipeBarrier<PIPE_ALL>();
+            for (uint64_t r = 0; r < rowCnt_; ++r) {
+                const int64_t id = static_cast<int64_t>(idxGm_.GetValue(r));
+                if (id == t_->paddingIdx) {
+                    continue;
+                }
+                if (id != curIdx) {
+                    ScalarFlush(acc, curIdx, segCnt, cOff, w, c == 0);
+                    curIdx = id;
+                    segCnt = 0;
+                }
+                for (uint64_t j = 0; j < w; ++j) {
+                    acc.SetValue(j, acc.GetValue(j) + gradGm_.GetValue(r * dim_ + cOff + j));
+                }
+                ++segCnt;
+            }
+            ScalarFlush(acc, curIdx, segCnt, cOff, w, c == 0);
+        }
+    }
+
+    __aicore__ inline void ScalarFlush(LocalTensor<float>& acc, int64_t idx, uint64_t segCnt,
+                                       uint64_t cOff, uint64_t w, bool doCount)
+    {
+        if (idx == EDG_INVALID_IDX || segCnt == 0) {
+            return;
+        }
+        const uint64_t yOff = static_cast<uint64_t>(idx) * dim_ + cOff;
+        float scale = 1.0f;
+        if constexpr (SCALE) {
+            if (segCnt > 1) {
+                scale = 1.0f / static_cast<float>(static_cast<int64_t>(segCnt));
+            }
+        }
+        for (uint64_t j = 0; j < w; ++j) {
+            yGm_.SetValue(yOff + j, yGm_.GetValue(yOff + j) + acc.GetValue(j) * scale);
+            acc.SetValue(j, 0.0f);
+        }
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    // ------------------ SCALE：跨核软同步（310P 无硬件 SyncAll，用 GM workspace 软同步） ------------------
+    __aicore__ inline void SoftSync()
+    {
+        LocalTensor<int32_t> syncUb = syncBuf_.Get<int32_t>();
+        SyncAll<false>(syncGm_, syncUb, static_cast<int>(t_->usedCoreNum));
+    }
+
+    // ------------------ SCALE：counts 清零 + 第二阶段 Muls(1/count) ------------------
+    __aicore__ inline void ClearCounts()
+    {
+        const uint64_t total = t_->countWsLen / sizeof(float); // 8 的整数倍
+        const uint64_t blocks = total / EDG_BLOCK_FP32;
+        const uint64_t per = (blocks + t_->usedCoreNum - 1) / t_->usedCoreNum;
+        uint64_t b0 = blockIdx_ * per;
+        uint64_t b1 = (b0 + per < blocks) ? (b0 + per) : blocks;
+        if (b0 >= b1) {
+            return;
+        }
+        LocalTensor<float> zero = zeroBuf_.Get<float>();
+        Duplicate(zero, 0.0f, EDG_CNT_CHUNK);
+        PipeBarrier<PIPE_ALL>();
+        uint64_t e0 = b0 * EDG_BLOCK_FP32;
+        const uint64_t e1 = b1 * EDG_BLOCK_FP32;
+        while (e0 < e1) {
+            uint64_t n = e1 - e0;
+            if (n > EDG_CNT_CHUNK) {
+                n = EDG_CNT_CHUNK;
+            }
+            DataCopy(cntGm_[e0], zero, n);
+            e0 += n;
+        }
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    __aicore__ inline void ScalePhase()
+    {
+        const uint64_t w0 = blockIdx_ * t_->scaleWeightPerCore;
+        uint64_t w1 = w0 + t_->scaleWeightPerCore;
+        if (w1 > t_->numWeights) {
+            w1 = t_->numWeights;
+        }
+        if (w0 >= w1) {
+            return;
+        }
+        LocalTensor<float> cnt = cntBuf_.Get<float>();
+        LocalTensor<float> row = rowBuf_.Get<float>();
+        uint64_t base = w0;
+        while (base < w1) {
+            uint64_t n = w1 - base;
+            if (n > EDG_CNT_CHUNK) {
+                n = EDG_CNT_CHUNK;
+            }
+            const uint64_t copyLen = (n + EDG_BLOCK_FP32 - 1) / EDG_BLOCK_FP32 * EDG_BLOCK_FP32;
+            DataCopy(cnt, cntGm_[base], copyLen); // base 8 对齐（scaleWeightPerCore 为 8 倍数）
+            PipeBarrier<PIPE_ALL>();
+            for (uint64_t i = 0; i < n; ++i) {
+                const float c = cnt.GetValue(i);
+                if (c <= 1.0f) {
+                    continue;
+                }
+                const float recip = 1.0f / c;
+                const uint64_t wRow = base + i;
+                if (t_->tailDim == 0) {
+                    for (uint64_t ck = 0; ck < chunkCnt_; ++ck) {
+                        const uint64_t cOff = ck * t_->formerEmbeddingDim;
+                        const uint64_t w = (ck == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
+                        DataCopy(row, yGm_[wRow * dim_ + cOff], w);
+                        PipeBarrier<PIPE_ALL>();
+                        Muls(row, row, recip, w);
+                        PipeBarrier<PIPE_ALL>();
+                        DataCopy(yGm_[wRow * dim_ + cOff], row, w);
+                        PipeBarrier<PIPE_ALL>();
+                    }
+                } else {
+                    for (uint64_t j = 0; j < dim_; ++j) {
+                        yGm_.SetValue(wRow * dim_ + j, yGm_.GetValue(wRow * dim_ + j) * recip);
+                    }
+                    PipeBarrier<PIPE_ALL>();
+                }
+            }
+            base += n;
+        }
+    }
+
+    TPipe pipe_;
+    GlobalTensor<float> gradGm_;
+    GlobalTensor<int32_t> idxGm_;
+    GlobalTensor<float> yGm_;
+    GlobalTensor<float> cntGm_;
+    GlobalTensor<int32_t> syncGm_;
+    TBuf<TPosition::VECCALC> idxBuf_;
+    TBuf<TPosition::VECCALC> rowBuf_;
+    TBuf<TPosition::VECCALC> accBuf_;
+    TBuf<TPosition::VECCALC> tmpBuf_;
+    TBuf<TPosition::VECCALC> cntBuf_;
+    TBuf<TPosition::VECCALC> zeroBuf_;
+    TBuf<TPosition::VECCALC> syncBuf_;
+    const EmbeddingDenseGradTilingData* t_ = nullptr;
+    uint64_t blockIdx_ = 0;
+    uint64_t rowStart_ = 0;
+    uint64_t rowCnt_ = 0;
+    uint64_t dim_ = 0;
+    uint64_t chunkW_ = 0;
+    uint64_t chunkCnt_ = 0;
+};
+} // namespace NsEmbeddingDenseGrad
+
+#endif // __EMBEDDING_DENSE_GRAD_H__
