@@ -10,6 +10,6 @@
 # ----------------------------------------------------------------------------
 
 # 算子定义支持的芯片类型；tiling 位于 op_host/arch32
-set(SUPPORT_COMPUTE_UNIT "ascend310p;ascend910b")
-set(SUPPORT_TILING_DIR "arch32;arch32")
+set(SUPPORT_COMPUTE_UNIT "ascend310p")
+set(SUPPORT_TILING_DIR "arch32")
 add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE embedding_dense_grad ACLNNTYPE aclnn COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)

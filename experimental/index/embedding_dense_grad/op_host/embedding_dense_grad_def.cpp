@@ -53,7 +53,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "embedding_dense_grad");
         this->AICore().AddConfig("ascend310p", aicoreConfig310P);
-        this->AICore().AddConfig("ascend910b", aicoreConfig310P);
     }
 };
 OP_ADD(EmbeddingDenseGrad);
