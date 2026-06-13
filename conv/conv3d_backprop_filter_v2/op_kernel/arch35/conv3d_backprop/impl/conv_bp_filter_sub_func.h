@@ -22,8 +22,6 @@
 #include "conv_bp_filter_sub_func_store_l0c_dispatch.h"
 
 namespace ConvolutionBackpropFunc {
-constexpr uint8_t FLAG_FIXP_ID = 5;
-constexpr uint8_t FLAG_MTE3_ID = 6;
 constexpr uint16_t MMAD_THRESHOLD = 2560;
 
 template <class Intf>
@@ -120,7 +118,6 @@ __aicore__ inline void InitTque(Intf *self)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
     // streamK场景，AIV需要申请UB空间，扩维场景AIC,AIV需要申请UB空间
     self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, AscendC::TOTAL_UB_SIZE);
-
 #endif
     if ASCEND_IS_AIC {
         uint32_t al1BoundByteSize = self->ctx.tiling_->al1Bound * sizeof(typename Intf::SrcT);

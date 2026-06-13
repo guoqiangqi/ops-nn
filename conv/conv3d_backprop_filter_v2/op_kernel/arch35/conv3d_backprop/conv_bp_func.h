@@ -40,7 +40,10 @@ DECLARE_CHECK_SYNC_IMPL(IterateAll);
 DECLARE_CHECK_SYNC_IMPL(GetTensorC);
 DECLARE_CHECK_SYNC_IMPL(VecPostProcess);
 DECLARE_CHECK_IMPL(End);
+
 namespace ConvolutionBackpropFunc {
+constexpr uint8_t FLAG_FIXP_ID = 5;
+constexpr uint8_t FLAG_MTE3_ID = 6;
 
 using TypeFalse = struct {
     __uint128_t _[1024];

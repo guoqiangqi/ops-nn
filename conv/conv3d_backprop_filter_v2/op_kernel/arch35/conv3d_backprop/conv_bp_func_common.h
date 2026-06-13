@@ -16,7 +16,6 @@
 #ifndef CONV_BP_FUNC_COMMON_H
 #define CONV_BP_FUNC_COMMON_H
 
-
 namespace ConvolutionBackpropFunc {
 
 template <class Intf>
@@ -100,20 +99,15 @@ __aicore__ inline void updateParasForSplitW(Intf *self, Out2L1ScalarParams& out2
     } else {
         self->ctx.load3d_.l1W = 0;
     }
-
-    return ;
 }
 
 template <class Intf>
 __aicore__ inline void calculateWoIterTimes(Intf *self, int32_t &woIterateTimes, const int32_t splitWo) {
     if (splitWo == 0) {
         woIterateTimes = 1;
-        return ;
+        return;
     }
-
     woIterateTimes = Ceil(self->ctx.tiling_->wo, splitWo);
-
-    return ;
 }
 
 template <class Intf>
@@ -126,16 +120,12 @@ __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2
             self->ctx.singleShapeWo_ = splitWo;
         }
         // 包含pad等在内，所以singleShapeWi可能大于wi。关注特殊case，当singleShapeWi > wi时是否能够正常运行；
-        out2L1Params.singleShapeWi = self->ctx.singleShapeWo_ * self->ctx.tiling_->strideW +
-                            self->ctx.strideKernelDilationW;
-
+        out2L1Params.singleShapeWi = self->ctx.singleShapeWo_ * self->ctx.tiling_->strideW + self->ctx.strideKernelDilationW;
     } else {
         self->ctx.singleShapeWo_ = self->ctx.tiling_->wo;
         uint64_t singleShapeWi = self->ctx.singleShapeWo_ * self->ctx.tiling_->strideW + self->ctx.strideKernelDilationW;
         out2L1Params.singleShapeWi = singleShapeWi;
     }
-
-    return ;
 }
 
 template <class Intf>
