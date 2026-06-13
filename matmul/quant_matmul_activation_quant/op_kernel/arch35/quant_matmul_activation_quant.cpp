@@ -3,6 +3,7 @@
 #include "kernel_operator_intf.h"
 #include "quant_matmul_activation_quant_tiling_data.h"
 #include "quant_matmul_activation_quant_tiling_key.h"
+#include "quant_matmul_activation_quant_tiling_data_printer.h"
 
 using namespace AscendC;
 // using namespace matmul;
