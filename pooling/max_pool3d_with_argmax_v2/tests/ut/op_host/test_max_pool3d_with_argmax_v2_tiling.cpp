@@ -1949,7 +1949,7 @@ TEST_F(MaxPool3DWithArgmaxV2Tiling, MaxPool3DWithArgmaxV2NcTranspose_tiling_fall
     bool ceil_mode = false;
     std::string data_format = "NCDHW";
     // Should fallback to other template, NOT 500001
-    uint64_t except_tilingkey = 600101;
+    uint64_t except_tilingkey = 600001;
     std::string expect = " ";
     ExecuteTestCase(xShape, yShape, argmaxShape, ksize, strides, pads, dilation, dtype, index_dtype, ceil_mode,
                     data_format, except_tilingkey, expect);
