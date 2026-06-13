@@ -73,7 +73,7 @@ public:
                                 const Conv3DBackpropInputArch35TilingData &tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale=nullptr)
     {
-        tiling_ = &(tilingData);
+        InitTilingData(tilingData);
         enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
@@ -98,7 +98,7 @@ public:
             hasBias_ = true;
             biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        dedx_.Init(&(tilingData), hasBias_);
+        dedx_.Init(tilingData, hasBias_);
 
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
@@ -248,6 +248,11 @@ protected:
     bool freeBiasFlag_ = false;
 
     const Conv3DBackpropInputArch35TilingData* tiling_;
+
+    __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData &tilingData)
+    {
+        tiling_ = &(tilingData);
+    }
 
     __aicore__ inline void InitBlockStride()
     {

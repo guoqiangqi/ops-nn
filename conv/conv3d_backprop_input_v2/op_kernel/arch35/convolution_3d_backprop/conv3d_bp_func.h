@@ -782,11 +782,11 @@ template <class Intf>
 struct Init {
     // 定义call函数的默认重载函数，支持任意类型任意数量的参数
     DECLARE_DEFAULT_OVERLOADING_FUN(Intf, Convolution3DBackpropFunc);
-    static __aicore__ inline void call(Intf *self, const Conv3DBackpropInputArch35TilingData * tiling, const bool hasBias)
+    static __aicore__ inline void call(Intf *self, const Conv3DBackpropInputArch35TilingData &tiling, const bool hasBias)
     {
         self->ctx.hasBias_ = hasBias;
-        self->ctx.tiling_ = tiling;
-        if (tiling->hf32Flag) {
+        self->ctx.tiling_ = &(tiling);
+        if (self->ctx.tiling_->hf32Flag) {
             SetHF32Mode(true);
         }
         CheckTiling<Intf>(self);

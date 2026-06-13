@@ -77,7 +77,7 @@ public:
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         InitMixCoreBuffer(workSpace);
 #endif
-        this->dedx_.Init(&(tilingData), this->hasBias_);
+        this->dedx_.Init(tilingData, this->hasBias_);
     }
 
     __aicore__ inline void Process() {
