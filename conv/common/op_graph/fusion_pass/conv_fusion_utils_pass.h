@@ -19,10 +19,15 @@
 #include <vector>
 
 #include "ge/compliant_node_builder.h"
+#include "ge/es_graph_builder.h"
 #include "ge/es_tensor_holder.h"
 #include "ge/fusion/subgraph_boundary.h"
+#include "graph/graph.h"
 #include "graph/operator.h"
+#include "graph/utils/type_utils.h"
+#include "log/log.h"
 #include "platform/soc_spec.h"
+#include "register/register_custom_pass.h"
 
 namespace Ops {
 namespace NN {
