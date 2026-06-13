@@ -36,6 +36,17 @@ using namespace fusion;
  */
 namespace ops {
 namespace {
+#if GE_COMPILER_VERSION_NUM > 90000000
+CustomPassStage GetAddLayerNormFusionPassStage() {
+    uint32_t version = 0;
+    aclsysGetVersionNum(&version);
+    if (version >= 9000000) {
+        return CustomPassStage::kAfterInferShape;
+    }
+    return CustomPassStage::kCompatibleInherited;
+}
+#endif
+
 const std::string kPassName = "AddLayerNormFusionPass";
 const std::string kPatternOutputCast = "Cast1";
 const std::string kPatternOutputAdd = "Add2";
@@ -297,6 +308,13 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
 #endif
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
+#if GE_COMPILER_VERSION_NUM > 90000000
+    uint32_t version = 0;
+    aclsysGetVersionNum("compiler", &version);
+    if (version < 9000000) {
+        return false;
+    }
+#endif
 
     if (!IsTargetPlatform()) {
         OPS_LOG_D(kPassName.c_str(), "Check platform fail");
@@ -406,5 +424,9 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     return std::move(replaceGraph);
 }
 
+#if GE_COMPILER_VERSION_NUM > 90000000
+REG_FUSION_PASS(AddLayerNormFusionPass).Stage(GetAddLayerNormFusionPassStage());
+#else
 REG_FUSION_PASS(AddLayerNormFusionPass).Stage(CustomPassStage::kAfterInferShape);
+#endif
 } //namespace ops

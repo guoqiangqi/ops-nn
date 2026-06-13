@@ -154,6 +154,7 @@ function(gen_opgraph_symbol)
     ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64
     ${CMAKE_BINARY_DIR}/es_packages/lib64
   )
+  target_link_options(${OPGRAPH_NAME} PRIVATE "-Wl,-z,lazy")
 
   if(TARGET ${GRAPH_PLUGIN_NAME}_obj)
     unset(GRAPH_SOURCE)
