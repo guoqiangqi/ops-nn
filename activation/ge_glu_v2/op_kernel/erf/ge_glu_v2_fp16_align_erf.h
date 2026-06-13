@@ -96,7 +96,6 @@ __aicore__ inline void GeGluV2Fp16AlignErf<T>::ProcessPerCore()
         ComputeMul(this->group_ub_num);
         CopyOutMul(idx, this->group_ub_num, this->m_tilingData.group);
     }
-
     if (this->m_tilingData.nLastTailGroup > 0) {
         CopyInX(this->m_tilingData.loopNum, this->m_tilingData.nLastTailGroup);
         ComputeGelu(this->nlast_tail_ub_num);
