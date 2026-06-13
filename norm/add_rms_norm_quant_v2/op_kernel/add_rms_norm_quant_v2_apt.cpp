@@ -1,0 +1,472 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file add_rms_norm_quant_v2_apt.cpp
+ * \brief Kernel entry point for AddRmsNormQuantV2 on arch35 (Ascend 950).
+ *        Dispatches to V1 kernel classes (no res_out) or V2 kernel classes (with res_out).
+ */
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
+#include "../../add_rms_norm_quant/op_kernel/arch35/add_rms_norm_quant_regbase.h"
+#include "../../add_rms_norm_quant/op_kernel/arch35/add_rms_norm_quant_regbase_perf.h"
+#include "../../add_rms_norm_quant/op_kernel/arch35/add_rms_norm_quant_regbase_split_reduce.h"
+#include "arch35/add_rms_norm_quant_v2_regbase.h"
+#include "arch35/add_rms_norm_quant_v2_regbase_perf.h"
+#include "arch35/add_rms_norm_quant_v2_regbase_split_reduce.h"
+#else
+#include "../add_rms_norm_quant/add_rms_norm_quant.h"
+#include "../add_rms_norm_quant/add_rms_norm_quant_split_d.h"
+#include "../add_rms_norm_quant/add_rms_norm_quant_single_n.h"
+#endif
+
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
+using namespace AddRmsNormQuant;
+using namespace AddRmsNormQuantV2;
+#endif
+using namespace AscendC;
+
+#ifndef DTYPE_ZERO_POINTS2
+#define DTYPE_ZERO_POINTS2 float
+#endif
+
+#ifndef DTYPE_ZERO_POINTS1
+#define DTYPE_ZERO_POINTS1 DTYPE_ZERO_POINTS2
+#endif
+
+// V1 kernel Init (no res_out)
+#define INIT_AND_PROCESS_V1                                                                            \
+    do {                                                                                             \
+        op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, x, tilingData); \
+        op.Process();                                                                                \
+    } while (0)
+
+// V2 kernel Init (with res_out)
+#define INIT_AND_PROCESS_V2                                                                            \
+    do {                                                                                             \
+        op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, x, res_out, tilingData); \
+        op.Process();                                                                                \
+    } while (0)
+
+extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2,
+    GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out, GM_ADDR workspace, GM_ADDR tiling)
+{
+    TPipe pipe;
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
+    GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
+    const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
+
+    // ============================================================
+    // hasResOut=false: tiling keys 1000-1172, use V1 kernel classes
+    // ============================================================
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1000)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 0> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1001)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 1> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1002)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1100)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 100> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1101)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 101> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1102)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 102> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1010)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1011)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 11> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1012)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 12> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1110)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 110> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1111)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 111> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1112)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 112> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1040)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 40> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1041)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 41> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1042)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 42> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1140)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 140> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1141)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 141> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1142)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 142> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1050)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 50> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1051)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 51> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1052)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 52> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1150)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 150> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1151)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 151> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1152)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 152> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1020)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 20> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1021)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 21> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1022)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 22> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1120)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 120> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1121)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 121> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1122)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 122> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1030)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 30> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1031)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 31> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1032)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 32> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1130)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 130> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1131)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 131> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1132)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 132> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1060)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 60> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1061)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 61> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1062)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 62> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1160)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 160> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1161)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 161> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1162)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 162> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1070)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 70> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1071)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 71> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1072)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 72> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(1170)) {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 170> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1171)) {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 171> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        } else if (TILING_KEY_IS(1172)) {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 172> op(&pipe);
+            INIT_AND_PROCESS_V1;
+        }
+    #endif
+
+    // ============================================================
+    // hasResOut=true: tiling keys 11000-11172, use V2 kernel classes
+    // ============================================================
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11000)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10000> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11001)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10001> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11002)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10002> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11100)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10100> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11101)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10101> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11102)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10102> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11010)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10010> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11011)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10011> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11012)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10012> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11110)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10110> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11111)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10111> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11112)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10112> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11040)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10040> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11041)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10041> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11042)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10042> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11140)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10140> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11141)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10141> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11142)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10142> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11050)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10050> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11051)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10051> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11052)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10052> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11150)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10150> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11151)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10151> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11152)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10152> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11020)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10020> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11021)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10021> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11022)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10022> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11120)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10120> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11121)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10121> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11122)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10122> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11030)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10030> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11031)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10031> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11032)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10032> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11130)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10130> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11131)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10131> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11132)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10132> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11060)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10060> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11061)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10061> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11062)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10062> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11160)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10160> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11161)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10161> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11162)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10162> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11070)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10070> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11071)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10071> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11072)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10072> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+        if (TILING_KEY_IS(11170)) {
+            KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10170> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11171)) {
+            KernelAddRmsNormQuantV2RegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10171> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        } else if (TILING_KEY_IS(11172)) {
+            KernelAddRmsNormQuantV2RegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10172> op(&pipe);
+            INIT_AND_PROCESS_V2;
+        }
+    #endif
+#else
+    GET_TILING_DATA_WITH_STRUCT(AddRMSNormQuantTilingData, tilingDataIn, tiling);
+    const AddRMSNormQuantTilingData* __restrict tilingData = &tilingDataIn;
+    if (TILING_KEY_IS(0)) {
+        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
+        INIT_AND_PROCESS_V1;
+    } else if (TILING_KEY_IS(1)) {
+        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
+        INIT_AND_PROCESS_V1;
+    } else if (TILING_KEY_IS(3)) {
+        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
+        INIT_AND_PROCESS_V1;
+    }
+#endif
+}
