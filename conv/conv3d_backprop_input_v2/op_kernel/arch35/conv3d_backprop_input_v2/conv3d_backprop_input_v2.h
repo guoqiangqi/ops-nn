@@ -70,7 +70,7 @@ class Conv3dDx {
 public:
     __aicore__ inline Conv3dDx(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const Conv3DBackPropInputTilingData &tilingData, GM_ADDR bias = nullptr,
+                                const Conv3DBackpropInputArch35TilingData &tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale=nullptr)
     {
         tiling_ = &(tilingData);
@@ -247,7 +247,7 @@ protected:
     bool fullLoadBiasFlag_ = false;
     bool freeBiasFlag_ = false;
 
-    const Conv3DBackPropInputTilingData* tiling_;
+    const Conv3DBackpropInputArch35TilingData* tiling_;
 
     __aicore__ inline void InitBlockStride()
     {

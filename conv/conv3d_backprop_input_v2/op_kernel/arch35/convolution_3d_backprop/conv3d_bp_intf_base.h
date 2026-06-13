@@ -45,7 +45,7 @@ public:
 public:
     __aicore__ inline ConvBpIntf() {}
 
-    __aicore__ inline void Init(const Conv3DBackPropInputTilingData * tiling, const bool hasBias=false)
+    __aicore__ inline void Init(const Conv3DBackpropInputArch35TilingData * tiling, const bool hasBias=false)
     {
         using Local = typename Ext::Init;
         // CheckFun检查impl是否实现了Init的call函数

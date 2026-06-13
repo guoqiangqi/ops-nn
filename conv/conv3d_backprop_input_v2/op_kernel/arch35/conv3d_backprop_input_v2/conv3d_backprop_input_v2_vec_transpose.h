@@ -54,7 +54,7 @@ protected:
     uint32_t curCoutCnt_ = 0;
     uint32_t curCin1Cnt_ = 0;
 
-    __aicore__ inline void InitTilingData(const Conv3DBackPropInputTilingData &tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData &tilingData)
     {
         cout_ = tilingData.cout;
         cin_ = tilingData.cin;
@@ -223,7 +223,7 @@ protected:
     }
 public:
     __aicore__ inline Conv3dDxVecTranspose() {}
-    __aicore__ inline void Init(GM_ADDR filter, GM_ADDR workSpace, const Conv3DBackPropInputTilingData &tilingData)
+    __aicore__ inline void Init(GM_ADDR filter, GM_ADDR workSpace, const Conv3DBackpropInputArch35TilingData &tilingData)
     {
         InitTilingData(tilingData);
         filterGm_.SetGlobalBuffer((__gm__ filterType *)filter); // ub输入数据

@@ -18,7 +18,7 @@
 #include <register/tilingdata_base.h>
 
 namespace optiling {
-BEGIN_TILING_DATA_DEF(Conv3DBackPropInputTilingData)
+BEGIN_TILING_DATA_DEF(Conv3DBackpropInputArch35TilingData)
 TILING_DATA_FIELD_DEF(uint32_t, batchDim);
 TILING_DATA_FIELD_DEF(uint32_t, groupDim);
 TILING_DATA_FIELD_DEF(uint32_t, mDim);
@@ -123,9 +123,9 @@ TILING_DATA_FIELD_DEF(uint32_t, kSCoutFullLoad);
 TILING_DATA_FIELD_DEF(uint32_t, kSUseWorkSpace);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackPropInputTilingData);
-REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackPropInputTilingData);
-REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackPropInputTilingData);
+REGISTER_TILING_DATA_CLASS(Conv3DBackpropInputV2, Conv3DBackpropInputArch35TilingData);
+REGISTER_TILING_DATA_CLASS(Conv3DTransposeV2, Conv3DBackpropInputArch35TilingData);
+REGISTER_TILING_DATA_CLASS(ExtendConvTransposeV2, Conv3DBackpropInputArch35TilingData);
 }  // namespace optiling
 
 #endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_CONV3D_BACKPROP_INPUT_V2_TILING_DATA_ARCH35_H

@@ -463,7 +463,7 @@ void Conv3DDXV2InnerProductTiling::SetTilingCondition(
 void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params)
 {
-    optiling::Conv3DBackPropInputTilingData& dxt = tilingData_;
+    optiling::Conv3DBackpropInputArch35TilingData& dxt = tilingData_;
     // singleCore
     dxt.set_singleCoreBatch(1);
     dxt.set_singleCoreGroup(1);

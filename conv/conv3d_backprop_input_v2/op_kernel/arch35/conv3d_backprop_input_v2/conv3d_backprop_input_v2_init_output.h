@@ -33,7 +33,7 @@ template <typename yType>
 class Conv3dDxInitOutput {
 public:
     __aicore__ inline Conv3dDxInitOutput() {}
-    __aicore__ inline void Init(GM_ADDR y, const Conv3DBackPropInputTilingData &tilingData)
+    __aicore__ inline void Init(GM_ADDR y, const Conv3DBackpropInputArch35TilingData &tilingData)
     {
         InitTilingData(tilingData);
     }
@@ -109,7 +109,7 @@ protected:
     TPipe pipe_;
     TBuf<TPosition::CO1> localBuffer_;
 
-    __aicore__ inline void InitTilingData(const Conv3DBackPropInputTilingData &tilingData)
+    __aicore__ inline void InitTilingData(const Conv3DBackpropInputArch35TilingData &tilingData)
     {
         uint64_t mSize = static_cast<uint64_t>(tilingData.hi) * tilingData.wi;
         uint64_t nSize = static_cast<uint64_t>(tilingData.cin);

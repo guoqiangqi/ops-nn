@@ -259,12 +259,12 @@ protected:
     bool CalBaseBlockTiling(TilingValueDavid& tilingParams, const TilingBestBaseBlock& baseBlock);
     void CalTbeBlockTiling(TilingValueDavid& tilingParams);
     void InitTilingValue(TilingValueDavid& tilingParams, const uint32_t coreNum);
-    void SetRunBaseShapeInfoTiling(optiling::Conv3DBackPropInputTilingData& dxt);
-    void SetRunInfoTiling(optiling::Conv3DBackPropInputTilingData& dxt);
+    void SetRunBaseShapeInfoTiling(optiling::Conv3DBackpropInputArch35TilingData& dxt);
+    void SetRunInfoTiling(optiling::Conv3DBackpropInputArch35TilingData& dxt);
     void SetLoadB2Condition(const TilingValueDavid& tilingParams);
-    void SetGroupConvMode(optiling::Conv3DBackPropInputTilingData& dxt);
-    void SetBackpropPadInfo(optiling::Conv3DBackPropInputTilingData& dxt);
-    void SetTilingValue(optiling::Conv3DBackPropInputTilingData& dxt, const TilingValueDavid& tilingParams);
+    void SetGroupConvMode(optiling::Conv3DBackpropInputArch35TilingData& dxt);
+    void SetBackpropPadInfo(optiling::Conv3DBackpropInputArch35TilingData& dxt);
+    void SetTilingValue(optiling::Conv3DBackpropInputArch35TilingData& dxt, const TilingValueDavid& tilingParams);
     ge::graphStatus SetCoreMemSizeInfo();
     void PrintRunInfoData();
     void PrintTilingRunInfo();
@@ -294,7 +294,7 @@ protected:
     const char* opName_ = "";
     uint64_t usrSpaceSizeForSplitDk_ = 0;
     optiling::OpTypeV2 opType_ = optiling::OpTypeV2::kConv3DBackpropInputV2;
-    optiling::Conv3DBackPropInputTilingData tilingData_ = {};
+    optiling::Conv3DBackpropInputArch35TilingData tilingData_ = {};
     Conv3dBpInputV2RunInfo runInfo_ = {};
     PlatformInfo platformInfo_;
     TilingRunInfo tilingRunInfo_;
@@ -307,7 +307,7 @@ private:
     DtypeFlags ComputeDtypeFlags(const ge::DataType outputBackpropDtype, const ge::DataType filterDtype,
         const ge::DataType yDtype) const;
     bool CheckL0Size(uint32_t baseM, uint32_t baseN, uint32_t baseK, uint32_t l0Pbuffer = DB_ON);
-    bool PrintInputsAttrs(optiling::Conv3DBackPropInputTilingData& tiling);
+    bool PrintInputsAttrs(optiling::Conv3DBackpropInputArch35TilingData& tiling);
 };
 
 } // namespace Conv
