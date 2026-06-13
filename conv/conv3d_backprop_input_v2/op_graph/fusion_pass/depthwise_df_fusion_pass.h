@@ -50,7 +50,8 @@ private:
                               const ge::es::EsTensorHolder& filterInput,
                               const ge::es::EsTensorHolder& gradOutputInput,
                               const std::vector<int64_t>& reshapeShapeVec,
-                              ge::es::EsTensorHolder& output) const;
+                              ge::es::EsTensorHolder& output,
+                              const ge::es::EsTensorHolder* inputSizeInput = nullptr) const;
 };
 
 } // namespace ops

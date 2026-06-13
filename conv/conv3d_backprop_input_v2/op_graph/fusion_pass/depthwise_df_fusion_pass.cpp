@@ -232,8 +232,6 @@ bool DepthwiseDfFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const EsTe
                            .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""},
                                          {"shape", CompliantNodeBuilder::kEsIrInputRequired, ""}})
                            .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                           .IrDefAttrs({{"shape", CompliantNodeBuilder::kEsAttrOptional, "ListInt",
-                                         CreateFrom(reshapeShapeVec)}})
                            .Build();
 
     auto addXEdgeRet = AddEdgeAndUpdatePeerDesc(*graph, *producer, kTensorDefaultOutputIndex,
@@ -274,23 +272,38 @@ bool DepthwiseDfFusionPass::BuildReshapeNode(EsGraphBuilder& builder, const EsTe
 }
 
 bool DepthwiseDfFusionPass::BuildDepthwiseDxNode(EsGraphBuilder& builder, const GNode& origNode,
-                                                  const std::string& targetOpType,
-                                                  const EsTensorHolder& filterInput,
-                                                  const EsTensorHolder& gradOutputInput,
-                                                  const std::vector<int64_t>& reshapeShapeVec,
-                                                  EsTensorHolder& output) const
+                                                   const std::string& targetOpType,
+                                                   const EsTensorHolder& filterInput,
+                                                   const EsTensorHolder& gradOutputInput,
+                                                   const std::vector<int64_t>& reshapeShapeVec,
+                                                   EsTensorHolder& output,
+                                                   const EsTensorHolder* inputSizeInput) const
 {
     auto* graph = builder.GetCGraphBuilder()->GetGraph();
     OP_CHECK_IF(graph == nullptr,
                 OP_LOGE(DEPTHWISE_DF_PASS_NAME.GetString(), "Get graph failed"), return false);
 
-    auto dxNode = CompliantNodeBuilder(graph)
-                      .OpType(targetOpType.c_str())
-                      .Name("depthwise_dx")
-                      .IrDefInputs({{"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                    {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-                      .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                      .Build();
+    bool hasInputSize = (inputSizeInput != nullptr);
+
+    auto dxNode = [&]() -> GNode {
+        if (hasInputSize) {
+            return CompliantNodeBuilder(graph)
+                .OpType(targetOpType.c_str())
+                .Name("depthwise_dx")
+                .IrDefInputs({{"input_size", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                              {"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                              {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+                .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+                .Build();
+        }
+        return CompliantNodeBuilder(graph)
+            .OpType(targetOpType.c_str())
+            .Name("depthwise_dx")
+            .IrDefInputs({{"filter", CompliantNodeBuilder::kEsIrInputRequired, ""},
+                          {"out_backprop", CompliantNodeBuilder::kEsIrInputRequired, ""}})
+            .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+            .Build();
+    }();
 
     auto* filterProducer = filterInput.GetProducer();
     auto* gradOutputProducer = gradOutputInput.GetProducer();
@@ -298,14 +311,33 @@ bool DepthwiseDfFusionPass::BuildDepthwiseDxNode(EsGraphBuilder& builder, const 
                 OP_LOGE(DEPTHWISE_DF_PASS_NAME.GetString(), "Input producer is nullptr for dx node"),
                 return false);
 
+    if (hasInputSize) {
+        constexpr int32_t kDxInputSizeIndex = 0;
+        auto* inputSizeProducer = inputSizeInput->GetProducer();
+        OP_CHECK_IF(inputSizeProducer == nullptr,
+                    OP_LOGE(DEPTHWISE_DF_PASS_NAME.GetString(), "Input_size producer is nullptr"),
+                    return false);
+        auto addInputSizeEdgeRet = AddEdgeAndUpdatePeerDesc(*graph, *inputSizeProducer,
+                                                             kTensorDefaultOutputIndex,
+                                                             dxNode, kDxInputSizeIndex);
+        OP_CHECK_IF(addInputSizeEdgeRet != GRAPH_SUCCESS,
+                    OP_LOGE(DEPTHWISE_DF_PASS_NAME.GetString(),
+                            "Add edge for dx input_size input failed"),
+                    return false);
+
+        TensorDesc inputSizeDesc;
+        origNode.GetInputDesc(0, inputSizeDesc);
+        dxNode.UpdateInputDesc(kDxInputSizeIndex, inputSizeDesc);
+    }
+
     auto addFilterEdgeRet = AddEdgeAndUpdatePeerDesc(*graph, *filterProducer, kTensorDefaultOutputIndex,
-                                                      dxNode, kDxFilterIndex);
+                                                      dxNode, hasInputSize ? 1 : kDxFilterIndex);
     OP_CHECK_IF(addFilterEdgeRet != GRAPH_SUCCESS,
                 OP_LOGE(DEPTHWISE_DF_PASS_NAME.GetString(), "Add edge for dx filter input failed"),
                 return false);
 
     auto addGradEdgeRet = AddEdgeAndUpdatePeerDesc(*graph, *gradOutputProducer, kTensorDefaultOutputIndex,
-                                                    dxNode, kDxGradOutputIndex);
+                                                    dxNode, hasInputSize ? 2 : kDxGradOutputIndex);
     OP_CHECK_IF(addGradEdgeRet != GRAPH_SUCCESS,
                 OP_LOGE(DEPTHWISE_DF_PASS_NAME.GetString(), "Add edge for dx grad_output input failed"),
                 return false);
@@ -325,9 +357,11 @@ bool DepthwiseDfFusionPass::BuildDepthwiseDxNode(EsGraphBuilder& builder, const 
     dxNode.SetAttr("dilations", dilations);
     dxNode.SetAttr("data_format", dataFormat);
 
-    std::vector<int64_t> inputSize;
-    if (origNode.GetAttr("input_size", inputSize) == GRAPH_SUCCESS) {
-        dxNode.SetAttr("input_size", inputSize);
+    if (!hasInputSize) {
+        std::vector<int64_t> inputSize;
+        if (origNode.GetAttr("input_size", inputSize) == GRAPH_SUCCESS) {
+            dxNode.SetAttr("input_size", inputSize);
+        }
     }
 
     AscendString origNodeType;
@@ -340,11 +374,11 @@ bool DepthwiseDfFusionPass::BuildDepthwiseDxNode(EsGraphBuilder& builder, const 
     origNode.GetInputDesc(origFilterIdx, filterInputDesc);
     filterInputDesc.SetShape(Shape(reshapeShapeVec));
     filterInputDesc.SetOriginShape(Shape(reshapeShapeVec));
-    dxNode.UpdateInputDesc(kDxFilterIndex, filterInputDesc);
+    dxNode.UpdateInputDesc(hasInputSize ? 1 : kDxFilterIndex, filterInputDesc);
 
     TensorDesc gradOutputDesc;
     origNode.GetInputDesc(origGradOutputIdx, gradOutputDesc);
-    dxNode.UpdateInputDesc(kDxGradOutputIndex, gradOutputDesc);
+    dxNode.UpdateInputDesc(hasInputSize ? 2 : kDxGradOutputIndex, gradOutputDesc);
 
     TensorDesc outputDesc;
     origNode.GetOutputDesc(kOutputIndex, outputDesc);
@@ -460,7 +494,7 @@ GraphUniqPtr DepthwiseDfFusionPass::Replacement(const GNode& node)
 
         EsTensorHolder dxOutput;
         bool dxRet = BuildDepthwiseDxNode(builder, node, targetOpType, reshapeOutput, gradOutput,
-                                          reshapeShapeVec, dxOutput);
+                                          reshapeShapeVec, dxOutput, &inputSize);
         OP_CHECK_IF(!dxRet,
                     OP_LOGE(DEPTHWISE_DF_PASS_NAME.GetString(), "Build depthwise dx node failed"),
                     return nullptr);
