@@ -12,11 +12,11 @@
 
 - 计算公式：
 
-$ratio = where(input\_greater1>greater\_y,\ input\_greater\_realdiv/input\_realdiv,\ select\_e)$
+  $ratio = where(input\_greater1>greater\_y,\ input\_greater\_realdiv/input\_realdiv,\ select\_e)$
 
-$clip = max(min(ratio,\ minimum\_y),\ greater\_y)$
+  $clip = max(min(ratio,\ minimum\_y),\ greater\_y)$
 
-$y = input\_sub - clip \times input\_mul0 \times input\_mul1$
+  $y = input\_sub - clip \times input\_mul0 \times input\_mul1$
 
 ## 参数说明
 

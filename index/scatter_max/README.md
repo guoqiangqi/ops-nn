@@ -84,3 +84,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口 | [test_aclnn_scatter_max](examples/arch35/test_aclnn_scatter_max.cpp) | 通过[aclnnScatterMax](docs/aclnnScatterMax.md)接口方式调用ScatterMax算子。 |
+| 图模式 | - | 通过[算子IR](op_graph/scatter_max_proto.h)构图方式调用ScatterMax算子。 |

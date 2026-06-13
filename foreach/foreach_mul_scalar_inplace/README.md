@@ -11,7 +11,9 @@
 - 算子功能：对输入张量列表中的每个张量逐元素乘以同一个标量（原地）。
 - 计算公式：
 
-$x_i = x_i \times scalar$
+  $$
+  x_i = x_i \times scalar
+  $$
 
 ## 参数说明
 
@@ -25,3 +27,10 @@ $x_i = x_i \times scalar$
 ## 约束说明
 
 无
+
+## 调用说明
+
+| 调用方式 | 样例代码 | 说明 |
+| --- | --- | --- |
+| aclnn接口 | [test_aclnn_foreach_mul_scalar_inplace](examples/arch35/test_aclnn_foreach_mul_scalar_inplace.cpp) | 通过[aclnnForeachMulScalarInplace](docs/aclnnForeachMulScalarInplace.md)接口方式调用ForeachMulScalarInplace算子。 |
+| 图模式 | - | 通过[算子IR](op_graph/foreach_mul_scalar_inplace_proto.h)构图方式调用ForeachMulScalarInplace算子。 |

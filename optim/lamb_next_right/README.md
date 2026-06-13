@@ -12,9 +12,9 @@
 
 - 计算公式：
 
-$y1 = input\_mul2 \times mul2\_x + input\_square^2 \times mul3\_x\quad(next\_v)$
+  $y1 = input\_mul2 \times mul2\_x + input\_square^2 \times mul3\_x\quad(next\_v)$
 
-$y2 = \sqrt{y1 \times truediv1\_recip} + add2\_y$
+  $y2 = \sqrt{y1 \times truediv1\_recip} + add2\_y$
 
 ## 参数说明
 

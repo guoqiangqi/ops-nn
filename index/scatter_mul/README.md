@@ -84,3 +84,4 @@
 | 调用方式   | 样例代码           | 说明                                         |
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口 | [test_aclnn_scatter_mul](examples/arch35/test_aclnn_scatter_mul.cpp) | 通过[aclnnScatterMul](docs/aclnnScatterMul.md)接口方式调用ScatterMul算子。 |
+| 图模式 | - | 通过[算子IR](op_graph/scatter_mul_proto.h)构图方式调用ScatterMul算子。 |
