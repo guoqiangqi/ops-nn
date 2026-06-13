@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../../../../common/inc/op_kernel/marco.h"
 
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #define IS_BLAZE false

@@ -14,6 +14,9 @@
  */
 
 #pragma once
+
+#include "../../../../common/inc/op_kernel/marco.h"
+
 #include "./block_mmad.h"
 #include "../utils/common_utils.h"
 #include "../utils/layout_utils.h"
