@@ -14,9 +14,8 @@
 #include "platform/platform_info.h"
 #include "add_layer_norm_utils.h"
 #include "version/ge-compiler_version.h"
-#if GE_COMPILER_VERSION_NUM > 90000000
-#include "ge/fusion/infer_shape_util.h"
-#endif
+#include "add_layer_norm_weak_symbols.h"
+#include "acl/acl_rt.h"
 
 using namespace ge;
 using namespace fe;
@@ -369,13 +368,18 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
     //infershape
-    #if GE_COMPILER_VERSION_NUM > 90000000
-    if (InferShapeUtil::InferShape(*replaceGraph, *match_result) != SUCCESS) {
-    #else
-    if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
-    #endif
-        OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
-        return nullptr;
+    uint32_t version = 0;
+    auto _ = aclsysGetVersionNum("compiler", &version);
+    if (version >= 9010000) {
+        if (InferShapeUtil::InferShape(*replaceGraph, *match_result) != SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
+            return nullptr;
+        }
+    } else {
+        if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
+            return nullptr;
+        }
     }
     return std::move(replaceGraph);
 }
