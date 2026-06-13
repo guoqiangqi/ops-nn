@@ -1,0 +1,66 @@
+[
+ {
+  "case_id": "L2-001",
+  "id": 0,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "unsupported fp8_e8m0"
+ },
+ {
+  "case_id": "L2-002",
+  "id": 1,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "unsupported fp8_e4m3"
+ },
+ {
+  "case_id": "L2-003",
+  "id": 2,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "grad/self dtype mismatch"
+ },
+ {
+  "case_id": "L2-005",
+  "id": 3,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "out dtype mismatch"
+ },
+ {
+  "case_id": "L2-006",
+  "id": 4,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "int64 unsupported"
+ },
+ {
+  "case_id": "L2-007",
+  "id": 5,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "null gradOutput"
+ },
+ {
+  "case_id": "L2-008",
+  "id": 6,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "null self"
+ },
+ {
+  "case_id": "L2-009",
+  "id": 7,
+  "aclnn_name": "aclnnThresholdBackward",
+  "api_type": "function_thresholdbackward",
+  "expect": "exception",
+  "description": "null out"
+ }
+]
