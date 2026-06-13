@@ -195,6 +195,104 @@ public:
             .AutoContiguous();
         config310P.DynamicCompileStaticFlag(true).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true);
         this->AICore().AddConfig("ascend310p", config310P);
+
+        // ascend950 config — all outputs REQUIRED, extended dtype support
+        static const std::vector<ge::DataType> xDataTypeRegbase = {
+            ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,
+            ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,
+            ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16,
+            ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT16,  ge::DT_BF16
+        };
+        static const std::vector<ge::DataType> scalesDataTypeRegbase = {
+            ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,
+            ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,
+            ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,
+            ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT
+        };
+        static const std::vector<ge::DataType> zeroPointsDataTypeRegbase = {
+            ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,
+            ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,
+            ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT,
+            ge::DT_INT32,    ge::DT_INT32,    ge::DT_FLOAT,    ge::DT_FLOAT16,  ge::DT_BF16,     ge::DT_FLOAT,    ge::DT_FLOAT
+        };
+        static const std::vector<ge::DataType> yDataTypeRegbase = {
+            ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,     ge::DT_INT8,
+            ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
+            ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E4M3FN,
+            ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
+            ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,   ge::DT_FLOAT8_E5M2,
+            ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8, ge::DT_HIFLOAT8
+        };
+        static const std::vector<ge::Format> formatRegbase(28, ge::FORMAT_ND);
+
+        OpAICoreConfig configRegbase;
+        configRegbase.Input("x1")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Input("x2")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Input("gamma")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Input("scales1")
+            .ParamType(REQUIRED)
+            .DataType(scalesDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Input("scales2")
+            .ParamType(OPTIONAL)
+            .DataType(scalesDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Input("zero_points1")
+            .ParamType(OPTIONAL)
+            .DataType(zeroPointsDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Input("zero_points2")
+            .ParamType(OPTIONAL)
+            .DataType(zeroPointsDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Input("bias")
+            .ParamType(OPTIONAL)
+            .DataType(xDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Output("y1")
+            .ParamType(REQUIRED)
+            .DataType(yDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Output("y2")
+            .ParamType(REQUIRED)
+            .DataType(yDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Output("x")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.Output("resOut")
+            .ParamType(REQUIRED)
+            .DataType(xDataTypeRegbase)
+            .Format(formatRegbase)
+            .UnknownShapeFormat(formatRegbase);
+        configRegbase.DynamicCompileStaticFlag(true)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .ExtendCfgInfo("opFile.value", "add_rms_norm_quant_v2_apt");
+
+        this->AICore().AddConfig("ascend950", configRegbase);
+        this->AICore().AddConfig("ascend910_55", configRegbase);
     }
 };
 OP_ADD(AddRmsNormQuantV2);
