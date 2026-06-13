@@ -29,6 +29,10 @@ using namespace matmul;
 #define DTYPE_BIAS half
 #endif
 
+#ifndef DTYPE_X1_SCALE
+#define DTYPE_X1_SCALE DTYPE_X2_SCALE
+#endif
+
 #ifndef FORMAT_FRACTAL_NZ
 #define FORMAT_FRACTAL_NZ
 #endif
