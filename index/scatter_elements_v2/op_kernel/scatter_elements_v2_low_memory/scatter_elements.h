@@ -21,7 +21,15 @@ namespace ScatterElementsV2NS {
 using namespace AscendC;
 using namespace std;
 
-template <typename T, typename U, const uint32_t MODE, const bool IsScalar>
+template <typename T, const uint32_t MODE>
+struct ScatterElementsUbType {
+    using Type = typename std::conditional<
+        (std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && (MODE >= 2 && MODE <= 6),
+        float,
+        T>::type;
+};
+
+template <typename T, typename U, const uint32_t MODE, const bool IsScalar, const bool INCLUDE_SELF>
 class ScatterElements {
 public:
     __aicore__ inline ScatterElements() {}
@@ -56,23 +64,14 @@ public:
 
     __aicore__ inline void Process() {
         if (this->xDim1 < X_LOCAL_LENGTH) {
-            if constexpr ((std::is_same<T, half>::value || std::is_same<T, bfloat16_t>::value) && MODE == 1) {
-                ScatterElementsCacheOp<T, U, float, MODE, IsScalar> op;
-                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal, this->workspace);
-                op.SetXInfo(this->xDim0, this->xDim1);
-                op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-                op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-                op.SetCoreNums(this->coreNums);
-                op.Process();
-            } else {
-                ScatterElementsCacheOp<T, U, T, MODE, IsScalar> op;
-                op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal, this->workspace);
-                op.SetXInfo(this->xDim0, this->xDim1);
-                op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
-                op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
-                op.SetCoreNums(this->coreNums);
-                op.Process();
-            }
+            using V = typename ScatterElementsUbType<T, MODE>::Type;
+            ScatterElementsCacheOp<T, U, V, MODE, IsScalar, INCLUDE_SELF> op;
+            op.Init(this->xGm, this->indicesGm, this->updatesGm, this->allUbLocal, this->workspace);
+            op.SetXInfo(this->xDim0, this->xDim1);
+            op.SetIndicesInfo(this->indicesDim0, this->indicesDim1);
+            op.SetUpdatesInfo(this->updatesDim0, this->updatesDim1);
+            op.SetCoreNums(this->coreNums);
+            op.Process();
         }
     }
 
