@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../../../../common/inc/op_kernel/marco.h"
 
 #include "../fused_quant_mat_mul_swiglu.h"
 #include "../../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_abl1_full_load.h"
