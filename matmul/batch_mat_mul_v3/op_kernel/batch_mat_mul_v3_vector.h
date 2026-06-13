@@ -99,15 +99,19 @@ public:
             return;
         }
         uint64_t totalRows = this->coreData;
+        // 最后一个核处理剩余行
         if (coreId == this->coreNumber - 1) {
             totalRows = this->cTotalSize - startAddress;
         }
+
+        // 按照rowsPerCore分块处理，每次迭代计算rowsPerCore行，即ub可操作的最大行数
         uint64_t fullIters = totalRows / this->rowsPerCore;
         uint64_t tailRows = totalRows % this->rowsPerCore;
         for (uint64_t i = 0; i < fullIters; i++) {
             uint64_t address = startAddress + i * this->rowsPerCore;
             indicesCompute(this->rowsPerCore, address);
         }
+        // 处理尾块计算
         if (tailRows != 0) {
             uint64_t address = startAddress + fullIters * this->rowsPerCore;
             indicesCompute(tailRows, address);
@@ -123,31 +127,73 @@ private:
         cUb = cBuf.Get<C_T>();
         sharedTmpUb = sharedTmpBuf.Get<C_T>();
 
+        // A: 一条DataCopyPad拷贝所有行
+        // rightPadding已将每个block扩展到alignedDimSizeLast，dstStride=0即可
         DataCopyExtParams copyParamsA{1, (uint32_t)(dimSizeLast * sizeof(A_T)), 0, 0, 0};
-        DataCopyExtParams copyParamsB{1, (uint32_t)(dimSizeLast * sizeof(B_T)), 0, 0, 0};
+        copyParamsA.blockCount = tensorSize;
+        DataCopyPad(aUb, aGm[address * dimSizeLast], copyParamsA, padParamsA);
 
-        for (int32_t i = 0; i < tensorSize; i++) {
-            DataCopyPad(aUb[i * alignedDimSizeLast], aGm[(address + i) * dimSizeLast], copyParamsA, padParamsA);
-        }
-
-        for (int32_t i = 0; i < tensorSize; i++) {
-            uint64_t curAddress = address + i;
-            uint64_t bBatchIdx = curAddress / dimSizeSecondLast;
-            uint64_t bOffset = bBatchIdx * bRowsPerBatch;
-            DataCopyPad(bUb[i * alignedDimSizeLast], bGm[bOffset], copyParamsB, padParamsB);
-        }
-
+        CopyAndBroadcastB(tensorSize, address);
         BmmByVec(tensorSize, address);
-        
     }
 
+    /**
+     * @brief 复制并广播B向量: (1, dimSizeLast) -> (tensorSize, dimSizeLast)
+     * 
+     * @param tensorSize 单核内矩阵行数
+     * @param address 矩阵起始地址
+     */
+    __aicore__ inline void CopyAndBroadcastB(int32_t tensorSize, uint64_t address)
+    {
+        // B: GM→UB每个batch只读一次，用Copy指令广播到同batch其余行
+        DataCopyExtParams copyParamsB{1, (uint32_t)(dimSizeLast * sizeof(B_T)), 0, 0, 0};
+        constexpr uint32_t elementsPerBlock = 32 / sizeof(B_T);  // 每个block的元素数
+        for (int32_t i = 0; i < tensorSize; ) {
+            uint64_t curAddress = address + i;
+            uint64_t bBatchIdx = curAddress / dimSizeSecondLast;
+            uint64_t batchEndRow = (bBatchIdx + 1) * dimSizeSecondLast;
+            int32_t batchCount = (tensorSize - i < static_cast<int32_t>(batchEndRow - address - i))
+                                 ? (tensorSize - i) : static_cast<int32_t>(batchEndRow - address - i);
+            uint64_t bOffset = bBatchIdx * bRowsPerBatch;
+            DataCopyPad(bUb[i * alignedDimSizeLast], bGm[bOffset], copyParamsB, padParamsB);
+            PipeBarrier<PIPE_ALL>();
+            // 用Copy指令广播B行到同batch其余行
+            // srcRepeatSize=0: 源每次repeat回到同一行
+            // dstRepeatSize: 目标每次repeat跳一行（单位：block）
+            if (batchCount > 1) {
+                // 每个block的元素数为alignedDimSizeLast
+                uint64_t mask = alignedDimSizeLast;
+                CopyRepeatParams copyRepeatParams;
+                copyRepeatParams.srcStride = 0;
+                copyRepeatParams.dstStride = 0;
+                copyRepeatParams.srcRepeatSize = 0;  // 源不前进
+                // 目标每行间隔（block）
+                copyRepeatParams.dstRepeatSize = alignedDimSizeLast / elementsPerBlock;
+                Copy(bUb[(i + 1) * alignedDimSizeLast], bUb[i * alignedDimSizeLast],
+                     mask, static_cast<uint8_t>(batchCount - 1), copyRepeatParams);
+            }
+            i += batchCount;
+        }
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    /**
+     * @brief 矩阵乘法: vector核内进行逐元素相乘，然后沿dimSizeLast维度进行归一化计算reduce sum
+     * 
+     * @param tensorSize 单核内矩阵行数
+     * @param address 矩阵起始地址
+     */
     __aicore__ inline void BmmByVec(int32_t tensorSize, uint64_t address)
     {
-        PipeBarrier<PIPE_ALL>();
+        // 1. 逐元素相乘
         Mul(mulUb, aUb, bUb, tensorSize * alignedDimSizeLast);
         PipeBarrier<PIPE_ALL>();
-        uint32_t srcShape[2] = {static_cast<uint32_t>(tensorSize), static_cast<uint32_t>(alignedDimSizeLast)};
-        ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb, sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, true);
+        uint32_t srcShape[2] = {static_cast<uint32_t>(tensorSize),
+            static_cast<uint32_t>(alignedDimSizeLast)};
+        
+        // 2. 沿dimSizeLast维度进行归一化计算reduce sum
+        ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb,
+            sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, true);
         PipeBarrier<PIPE_ALL>();
 
         DataCopyExtParams copyParamsC{1, (uint32_t)(tensorSize * sizeof(C_T)), 0, 0, 0};

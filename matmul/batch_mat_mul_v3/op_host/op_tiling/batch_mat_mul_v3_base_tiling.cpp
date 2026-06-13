@@ -1058,6 +1058,7 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     uint64_t coreData = ops::CeilDiv(batchSize, coreNumber);
     coreData = ops::CeilAlign(coreData, VECTOR_ALIGN_NUM);
 
+    // 单个核内矩阵行数
     uint64_t totalUbBytes;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
     const uint64_t alignedDimSizeLast = ops::CeilAlign(dimSizeLast * aDtypeSize_, (uint64_t)32) / aDtypeSize_;
@@ -1068,6 +1069,8 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     if (coreData == 0 || rowsPerCore == 0) {
         return;
     }
+
+    // 实际使用的vector核数
     uint64_t usedCoreNum = ops::CeilDiv(batchSize, coreData);
     usedCoreNum = std::min(usedCoreNum, coreNumber);
 
@@ -1078,6 +1081,7 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     bmmTilingData_.vectorTilingInfo.bTotalSize = bTotalSize;
     bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
     bmmTilingData_.vectorTilingInfo.dimSizeLast = dimSizeLast;
+    // 对齐后的dimSizeLast，方便dataCopyPad搬运
     bmmTilingData_.vectorTilingInfo.alignedDimSizeLast = alignedDimSizeLast;
     const uint64_t bDimNum = bStorageShape.GetDimNum();
     const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 1);
