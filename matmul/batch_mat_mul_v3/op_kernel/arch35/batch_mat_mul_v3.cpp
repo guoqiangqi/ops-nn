@@ -12,6 +12,9 @@
  * \file batch_mat_mul_v3.cpp
  * \brief
  */
+
+#include "../../../../common/inc/op_kernel/marco.h"
+
 #if ASC_DEVKIT_MAJOR < 9 || (ASC_DEVKIT_MAJOR == 9 && ASC_DEVKIT_MINOR <= 0)
 #define IS_BLAZE false
 #else

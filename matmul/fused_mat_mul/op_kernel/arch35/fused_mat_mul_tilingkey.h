@@ -15,6 +15,8 @@
 
 #pragma once
 
+#include "../../../../common/inc/op_kernel/marco.h"
+
 #include "ascendc/host_api/tiling/template_argument.h"
 #include "fused_mat_mul_tiling_key_public.h"
 #if defined(__CCE_AICORE__)

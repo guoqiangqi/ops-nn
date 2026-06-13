@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "../../../../common/inc/op_kernel/marco.h"
 
 #define K_MAX_SHAPE_DIM 0
 #if ASC_DEVKIT_MAJOR >= 9

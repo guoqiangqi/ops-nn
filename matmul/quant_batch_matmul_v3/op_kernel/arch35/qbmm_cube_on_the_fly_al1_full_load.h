@@ -14,6 +14,8 @@
  */
 #pragma once
 
+#include "../../../../common/inc/op_kernel/marco.h"
+
 #include "qbmm_cube_on_the_fly.h"
 #include "qbmm_asw_block.h"
 #include "../quant_batch_matmul_v3_base.h"
