@@ -805,7 +805,7 @@ uint64_t Conv3DDWV2BasicBlockTilingArch35::CalBL1BoundSplitWo(
         ++bL1Cin1CopyLen; // 除了尾块是0.5，其他场景都要搬2行
     }
 
-    uint64_t singleCoreCin = std::max(blockTiling.blockBaseN / (runInfo_.kh * runInfo_.kw * BLOCK_CUBE),
+    uint64_t singleCoreCin = std::max(static_cast<uint64_t>(blockTiling.blockBaseN) / (runInfo_.kh * runInfo_.kw * BLOCK_CUBE),
         static_cast<uint64_t>(1)) * BLOCK_CUBE;
     uint64_t bL1Size = static_cast<uint64_t>(hiCal) * currentSplitWi *
                        std::min(singleCoreCin, static_cast<uint64_t>(bL1Cin1CopyLen) * BLOCK_CUBE);
