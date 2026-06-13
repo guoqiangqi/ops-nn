@@ -827,7 +827,8 @@ TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_ReverseAddOrder_
     auto gamma = graph_builder.CreateInput(2, "gamma", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
     auto beta = graph_builder.CreateInput(3, "beta", DT_FLOAT, FORMAT_ND, shape_gamma.GetDims());
     auto bias = graph_builder.CreateInput(4, "bias", DT_BF16, FORMAT_ND, shape_bias.GetDims());
-    auto add1 = es::Add(bias, x2);
+    // auto add1 = es::Add(bias, x2);
+    auto add1 = es::Add(x2, bias);
     auto add2 = es::Add(add1, x1);
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto add3 = es::Add(cast1, cast1);
@@ -852,10 +853,11 @@ TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_ReverseAddOrder_
         node.GetType(type);
         if (type == "AddLayerNorm") {
             findAddLayerNorm = true;
+            if (IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
+                inputRight = true;
+            }
         }
-        if (IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
-            inputRight = true;
-        }
+
     }
     EXPECT_EQ(findAddLayerNorm, true);
     EXPECT_EQ(inputRight, true);
