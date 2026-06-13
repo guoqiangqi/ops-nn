@@ -120,8 +120,8 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
         DFX_OUT(y, yScale));
 
     // Step 1: 设置original_shape（必须在Contiguous之前）
-    auto ret = PreProcessOriginalShape(x1, x1Scale, x2Scale);
-    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    auto ret_1 = PreProcessOriginalShape(x1, x1Scale, x2Scale);
+    CHECK_RET(ret_1 == ACLNN_SUCCESS, ret_1);
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
