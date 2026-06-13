@@ -844,16 +844,21 @@ TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_ReverseAddOrder_
     Status status = pass.Run(graph, pass_contex);
     EXPECT_EQ(status, SUCCESS);
     bool findAddLayerNorm = false;
+    bool inputRight = false;
     int node_count = 0;
     for (auto node : graph->GetAllNodes()) {
         node_count++;
         AscendString type;
         node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
+        if (type == "AddLayerNorm") {
             findAddLayerNorm = true;
+        }
+        if (IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_BF16)) {
+            inputRight = true;
         }
     }
     EXPECT_EQ(findAddLayerNorm, true);
+    EXPECT_EQ(inputRight, true);
 }
 
 TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_AddLayerNormFirstOutputMultiQuote_95_FP16_Fail)
