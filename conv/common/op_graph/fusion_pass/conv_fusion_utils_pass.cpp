@@ -24,11 +24,6 @@ using namespace ge;
 using namespace fe;
 using namespace fusion;
 
-namespace {
-constexpr int32_t BASE = 10;
-constexpr int32_t NPU_ARCH_VAL_MAX_LEN = 32;
-}
-
 bool ConvFusionUtilsPass::AddSubgraphInput(std::unique_ptr<SubgraphBoundary> &boundary, const GNode &node,
     const int64_t subgraphIndex, const int64_t boundaryIndex)
 {
@@ -55,7 +50,7 @@ bool ConvFusionUtilsPass::AddSubgraphOutput(std::unique_ptr<SubgraphBoundary> &b
     return true;
 }
 
-bool ConvFusionUtilsPass::CheckSocSupport(const std::map<std::string, NpuArch> &supportSocList, NpuArch &npuArch)
+bool ConvFusionUtilsPass::CheckSocList(const std::map<std::string, NpuArch> &socList, NpuArch &npuArch)
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -64,10 +59,11 @@ bool ConvFusionUtilsPass::CheckSocSupport(const std::map<std::string, NpuArch> &
         OP_LOGW(UTIL_NAME, "Get platform_info failed."), return false);
     const std::string soc = platformInfo.str_info.short_soc_version;
 
-    FUSION_PASS_CHECK(supportSocList.find(soc) == supportSocList.end(),
-        OP_LOGD(UTIL_NAME, "Current soc %s not supported.", soc.c_str()), return false);
+    FUSION_PASS_CHECK(socList.find(soc) == socList.end(),
+        OP_LOGD(UTIL_NAME, "Current soc %s not in check list %s.", soc.c_str(), SocListToString(socList).c_str()),
+        return false);
 
-    npuArch = supportSocList.at(soc);
+    npuArch = socList.at(soc);
     OP_LOGD(UTIL_NAME, "Current NpuArch is DAV_%u.", npuArch);
 
     return true;
@@ -95,12 +91,11 @@ bool ConvFusionUtilsPass::GetConvBaseAttr(const GNode &convNode, ConvBaseAttrs &
     FUSION_PASS_CHECK(convNode.GetAttr(OFFSET_X, baseAttrs.offsetX) != GRAPH_SUCCESS,
         OP_LOGE(UTIL_NAME, "Get offset_x from %s failed.", convDescInfo.nodeNameStr.c_str()), return false);
 
-    AscendString attrPadding = "";
-    convNode.GetAttr(PADDING, attrPadding);
+    convNode.GetAttr(PADDING, baseAttrs.padding);
     AscendString attrAutoPad = "";
     convNode.GetAttr(AUTO_PAD, attrAutoPad);
 
-    AscendString tmpPadMode = attrPadding.GetLength() != 0 ? attrPadding :
+    AscendString tmpPadMode = baseAttrs.padding.GetLength() != 0 ? baseAttrs.padding :
         (attrAutoPad.GetLength() != 0 ? attrAutoPad : "NOTSET");
     baseAttrs.padMode = SPECIFIC_PAD_LIST.count(tmpPadMode) != 0 ? "SPECIFIC" : tmpPadMode;
 
