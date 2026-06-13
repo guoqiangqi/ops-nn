@@ -64,7 +64,7 @@ public:
         }
 
         pipe_.InitBuffer(idxBuf_, (t_->idxPerLoop + 2 * EDG_BLOCK_FP32) * sizeof(int32_t));
-        pipe_.InitBuffer(rowBuf_, chunkW_ * sizeof(float));
+        pipe_.InitBuffer(rowBuf_, t_->rowsPerLoop * chunkW_ * sizeof(float));
         pipe_.InitBuffer(accBuf_, chunkW_ * sizeof(float));
         pipe_.InitBuffer(tmpBuf_, EDG_BLOCK_FP32 * sizeof(float));
         if constexpr (SCALE) {
@@ -115,11 +115,18 @@ private:
                 if (n > t_->idxPerLoop) {
                     n = t_->idxPerLoop;
                 }
+                if (n > t_->rowsPerLoop) {
+                    n = t_->rowsPerLoop;
+                }
                 const uint64_t blkStart = rowStart_ + done;
                 const uint64_t base = blkStart / EDG_BLOCK_FP32 * EDG_BLOCK_FP32;
                 const uint64_t lead = blkStart - base;
                 const uint64_t copyLen = (lead + n + EDG_BLOCK_FP32 - 1) / EDG_BLOCK_FP32 * EDG_BLOCK_FP32;
+                const bool contiguousChunk = (w == dim_);
                 DataCopy(idxLocal, idxGm_[base], copyLen);
+                if (contiguousChunk) {
+                    DataCopy(row, gradGm_[blkStart * dim_ + cOff], n * w);
+                }
                 PipeBarrier<PIPE_ALL>();
                 for (uint64_t i = 0; i < n; ++i) {
                     const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
@@ -132,9 +139,13 @@ private:
                         segCnt = 0;
                         accRows = 0;
                     }
-                    DataCopy(row, gradGm_[(blkStart + i) * dim_ + cOff], w);
-                    PipeBarrier<PIPE_ALL>();
-                    Add(acc, acc, row, w);
+                    if (contiguousChunk) {
+                        Add(acc, acc, row[i * w], w);
+                    } else {
+                        DataCopy(row, gradGm_[(blkStart + i) * dim_ + cOff], w);
+                        PipeBarrier<PIPE_ALL>();
+                        Add(acc, acc, row, w);
+                    }
                     PipeBarrier<PIPE_ALL>();
                     ++segCnt;
                     ++accRows;
