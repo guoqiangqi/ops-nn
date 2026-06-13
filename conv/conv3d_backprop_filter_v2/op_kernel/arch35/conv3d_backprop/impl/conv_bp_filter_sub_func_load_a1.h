@@ -297,12 +297,8 @@ static __aicore__ inline void LoadToA1ForTransFormat(
     LocalTensor<typename Intf::SrcT>& useA1Buf)
 {
 <<<<<<< HEAD
-    if (self->ctx.baseUseM_ == 1) {
-        LoadToA1BaseUseMEqualOne(self, kaIdx, params, kaStepIdx, useA1Buf);
-        return;
-    }
 =======
->>>>>>> 40d6b2d74 (scalar)
+>>>>>>> c2989d0bc (update conv3d_backprop_filter_v2 scalar related files)
     if constexpr (Intf::Config::cType::format == ConvolutionBackprop::CubeFormat::NCDHW) {
         uint64_t offset = kaStepIdx * self->ctx.kal1_;
         if (unlikely(self->ctx.isSplitWo_)) {

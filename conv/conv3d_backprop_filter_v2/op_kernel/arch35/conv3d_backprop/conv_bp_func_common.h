@@ -126,6 +126,7 @@ __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2
         uint64_t singleShapeWi = self->ctx.singleShapeWo_ * self->ctx.tiling_->strideW + self->ctx.strideKernelDilationW;
         out2L1Params.singleShapeWi = singleShapeWi;
     }
+<<<<<<< HEAD
 }
 
 template <class Intf>
@@ -254,6 +255,8 @@ __aicore__ inline void UpdateIdx(
     } else {
         ++kbIdx;
     }
+=======
+>>>>>>> c2989d0bc (update conv3d_backprop_filter_v2 scalar related files)
 }
 
 template <class Intf>
