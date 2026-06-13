@@ -73,7 +73,7 @@ public:
                                 const Conv3DBackPropInputTilingData &tilingData, GM_ADDR bias = nullptr,
                                 GM_ADDR scale=nullptr)
     {
-        InitTilingData(tilingData);
+        tiling_ = &(tilingData);
         enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
@@ -248,13 +248,6 @@ protected:
     bool freeBiasFlag_ = false;
 
     const Conv3DBackPropInputTilingData* tiling_;
-    const Conv3DBackPropInputTilingData* params_;
-
-    __aicore__ inline void InitTilingData(const Conv3DBackPropInputTilingData &tilingData)
-    {
-        tiling_ = &(tilingData);
-        params_ = &(tilingData);
-    }
 
     __aicore__ inline void InitBlockStride()
     {
@@ -456,12 +449,12 @@ protected:
     __aicore__ inline void CalSingleCoreShape()
     {
         uint64_t blockIdx = GetAicBlockIdx();
-        kCoreIdx_ = blockIdx % params_->kDim;
-        nCoreIdx_ = (blockIdx / params_->kDim) % params_->nDim;
-        mCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim)) % params_->mDim;
-        batchCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim)) % params_->batchDim;
-        dCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim * params_->batchDim)) % params_->dDim;
-        groupCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim * params_->batchDim * params_->dDim)) % params_->groupDim;
+        kCoreIdx_ = blockIdx % tiling_->kDim;
+        nCoreIdx_ = (blockIdx / tiling_->kDim) % tiling_->nDim;
+        mCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim)) % tiling_->mDim;
+        batchCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim * tiling_->mDim)) % tiling_->batchDim;
+        dCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim * tiling_->mDim * tiling_->batchDim)) % tiling_->dDim;
+        groupCoreIdx_ = (blockIdx / (tiling_->kDim * tiling_->nDim * tiling_->mDim * tiling_->batchDim * tiling_->dDim)) % tiling_->groupDim;
         // 放大后的绝对坐标
         uint32_t backpropPadUp = tiling_->backpropPadUp;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
@@ -511,7 +504,7 @@ protected:
         }
 
         uint64_t blockIdx = GetAicBlockIdx();
-        nCoreIdx_ = (blockIdx / params_->kDim) % params_->nDim;
+        nCoreIdx_ = (blockIdx / tiling_->kDim) % tiling_->nDim;
         if (nTail <= nCoreIdx_ * tiling_->singleCoreCin) {
             singleShapeNInGroup_ = 0;
             return;
