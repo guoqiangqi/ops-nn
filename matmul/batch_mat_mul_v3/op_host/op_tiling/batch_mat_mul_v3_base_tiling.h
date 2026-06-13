@@ -149,6 +149,32 @@ protected:
     // 4. 输入和输出的数据类型均为fp32
     // 5. A矩阵的最后一维（K轴）与B矩阵的倒数第二维（K轴）长度相同，满足矩阵乘法约束
     bool CheckVectorComputationCondition();
+
+private:
+    // CheckVectorComputationCondition的子检查函数
+    bool CheckVectorNpuArch();
+    bool CheckVectorShapeDims();
+    bool CheckVectorDtypeAndKAxis();
+    bool CheckVectorBatchBroadcast();
+    // DoVectorTiling的子计算函数
+    struct VectorShapeInfo {
+        uint64_t coreNumber;
+        uint64_t aTotalSize;
+        uint64_t bTotalSize;
+        uint64_t dimSizeSecondLast;
+        uint64_t dimSizeLast;
+        uint64_t batchSize;
+        uint64_t bRowsPerBatch;
+    };
+    bool CalcVectorShapeInfo(VectorShapeInfo &shapeInfo);
+    struct VectorCoreParams {
+        uint64_t coreData;
+        uint64_t rowsPerCore;
+        uint64_t alignedDimSizeLast;
+    };
+    bool CalcVectorCoreParams(const VectorShapeInfo &shapeInfo, VectorCoreParams &coreParams);
+    void SetVectorTilingParams(const VectorShapeInfo &shapeInfo, const VectorCoreParams &coreParams);
+
 protected:
     BatchShapeInfo batchInfo_;
     BatchMatmulTilingData &bmmTilingData_;

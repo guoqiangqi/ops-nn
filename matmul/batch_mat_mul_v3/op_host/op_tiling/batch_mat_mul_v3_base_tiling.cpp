@@ -1021,78 +1021,74 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
     }
 }
 
-void BatchMatmulV3BaseTiling::DoVectorTiling()
+bool BatchMatmulV3BaseTiling::CalcVectorShapeInfo(VectorShapeInfo &shapeInfo)
 {
     auto platformInfoptr = context_->GetPlatformInfo();
-    if (platformInfoptr == nullptr) {
-        return;
-    }
+    if (platformInfoptr == nullptr) { return false; }
     auto ascendplatformInfo = platform_ascendc::PlatformAscendC(platformInfoptr);
-    // vector核数 (= cube核数 * 2)
-    const uint64_t coreNumber = ascendplatformInfo.GetCoreNumAiv();
+    shapeInfo.coreNumber = ascendplatformInfo.GetCoreNumAiv();
 
     auto aStorageShape = context_->GetInputShape(0)->GetStorageShape();
     auto bStorageShape = context_->GetInputShape(1)->GetStorageShape();
     const auto dimNum = aStorageShape.GetDimNum();
-    if (dimNum < VECTOR_DIM_THRESHOLD) {
-        return;
-    }
+    if (dimNum < VECTOR_DIM_THRESHOLD) { return false; }
 
-    uint64_t aTotalSize = 1;
+    shapeInfo.aTotalSize = 1;
     for (size_t i = 0; i < aStorageShape.GetDimNum(); i++) {
-        aTotalSize *= aStorageShape.GetDim(i);
+        shapeInfo.aTotalSize *= aStorageShape.GetDim(i);
     }
-    const uint64_t dimSizeSecondLast = aStorageShape.GetDim(dimNum - 2);
-    const uint64_t dimSizeLast = aStorageShape.GetDim(dimNum - 1);
+    shapeInfo.dimSizeSecondLast = aStorageShape.GetDim(dimNum - 2);
+    shapeInfo.dimSizeLast = aStorageShape.GetDim(dimNum - 1);
 
-    uint64_t bTotalSize = 1;
+    shapeInfo.bTotalSize = 1;
     for (size_t i = 0; i < bStorageShape.GetDimNum(); i++) {
-        bTotalSize *= bStorageShape.GetDim(i);
+        shapeInfo.bTotalSize *= bStorageShape.GetDim(i);
     }
-    if (dimSizeLast == 0) {
-        return;
-    }
+    if (shapeInfo.dimSizeLast == 0) { return false; }
 
-    const uint64_t batchSize = aTotalSize / dimSizeLast;
-    // 每个kernel的batch数
-    uint64_t coreData = ops::CeilDiv(batchSize, coreNumber);
-    coreData = ops::CeilAlign(coreData, VECTOR_ALIGN_NUM);
+    shapeInfo.batchSize = shapeInfo.aTotalSize / shapeInfo.dimSizeLast;
+    const uint64_t bDimNum = bStorageShape.GetDimNum();
+    shapeInfo.bRowsPerBatch = bStorageShape.GetDim(bDimNum - 1);
+    return true;
+}
 
-    // 单个核内矩阵行数
+bool BatchMatmulV3BaseTiling::CalcVectorCoreParams(const VectorShapeInfo &shapeInfo, VectorCoreParams &coreParams)
+{
+    auto platformInfoptr = context_->GetPlatformInfo();
+    auto ascendplatformInfo = platform_ascendc::PlatformAscendC(platformInfoptr);
+
+    coreParams.coreData = ops::CeilDiv(shapeInfo.batchSize, shapeInfo.coreNumber);
+    coreParams.coreData = ops::CeilAlign(coreParams.coreData, VECTOR_ALIGN_NUM);
+
     uint64_t totalUbBytes;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
-    const uint64_t alignedDimSizeLast = ops::CeilAlign(dimSizeLast * aDtypeSize_, (uint64_t)32) / aDtypeSize_;
-    const uint64_t perRowUbCost = 4 * alignedDimSizeLast * aDtypeSize_ + aDtypeSize_;
-    uint64_t rowsPerCore = totalUbBytes / perRowUbCost;
-    rowsPerCore = ops::FloorAlign(rowsPerCore, VECTOR_ALIGN_NUM);
+    coreParams.alignedDimSizeLast = ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, (uint64_t)32) / aDtypeSize_;
+    const uint64_t perRowUbCost = 4 * coreParams.alignedDimSizeLast * aDtypeSize_ + aDtypeSize_;
+    coreParams.rowsPerCore = totalUbBytes / perRowUbCost;
+    coreParams.rowsPerCore = ops::FloorAlign(coreParams.rowsPerCore, VECTOR_ALIGN_NUM);
 
-    if (coreData == 0 || rowsPerCore == 0) {
-        return;
-    }
+    if (coreParams.coreData == 0 || coreParams.rowsPerCore == 0) { return false; }
+    return true;
+}
 
-    // 实际使用的vector核数
-    uint64_t usedCoreNum = ops::CeilDiv(batchSize, coreData);
-    usedCoreNum = std::min(usedCoreNum, coreNumber);
+void BatchMatmulV3BaseTiling::SetVectorTilingParams(const VectorShapeInfo &shapeInfo,
+                                                     const VectorCoreParams &coreParams)
+{
+    uint64_t usedCoreNum = ops::CeilDiv(shapeInfo.batchSize, coreParams.coreData);
+    usedCoreNum = std::min(usedCoreNum, shapeInfo.coreNumber);
 
     bmmTilingData_.vectorTilingInfo.coreNumber = usedCoreNum;
-    bmmTilingData_.vectorTilingInfo.coreData = coreData;
-    bmmTilingData_.vectorTilingInfo.rowsPerCore = rowsPerCore;
-    bmmTilingData_.vectorTilingInfo.aTotalSize = aTotalSize;
-    bmmTilingData_.vectorTilingInfo.bTotalSize = bTotalSize;
-    bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = dimSizeSecondLast;
-    bmmTilingData_.vectorTilingInfo.dimSizeLast = dimSizeLast;
-    // 对齐后的dimSizeLast，方便dataCopyPad搬运
-    bmmTilingData_.vectorTilingInfo.alignedDimSizeLast = alignedDimSizeLast;
-    const uint64_t bDimNum = bStorageShape.GetDimNum();
-    const uint64_t bRowsPerBatch = bStorageShape.GetDim(bDimNum - 1);
-    // n=1都是按行处理C，cTotalSize=batch*M
-    const uint64_t cTotalSize = batchSize;
-    bmmTilingData_.vectorTilingInfo.bRowsPerBatch = bRowsPerBatch;
-    bmmTilingData_.vectorTilingInfo.cTotalSize = cTotalSize;
+    bmmTilingData_.vectorTilingInfo.coreData = coreParams.coreData;
+    bmmTilingData_.vectorTilingInfo.rowsPerCore = coreParams.rowsPerCore;
+    bmmTilingData_.vectorTilingInfo.aTotalSize = shapeInfo.aTotalSize;
+    bmmTilingData_.vectorTilingInfo.bTotalSize = shapeInfo.bTotalSize;
+    bmmTilingData_.vectorTilingInfo.dimSizeSecondLast = shapeInfo.dimSizeSecondLast;
+    bmmTilingData_.vectorTilingInfo.dimSizeLast = shapeInfo.dimSizeLast;
+    bmmTilingData_.vectorTilingInfo.alignedDimSizeLast = coreParams.alignedDimSizeLast;
+    bmmTilingData_.vectorTilingInfo.bRowsPerBatch = shapeInfo.bRowsPerBatch;
+    bmmTilingData_.vectorTilingInfo.cTotalSize = shapeInfo.batchSize;
 
     isVectorMode_ = true;
-
-    // 满足vector计算条件，设置相关参数
     tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
     tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_TRUE;
     tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::VECTOR_FULL_LOAD;
@@ -1100,73 +1096,106 @@ void BatchMatmulV3BaseTiling::DoVectorTiling()
     tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
 }
 
-bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
+void BatchMatmulV3BaseTiling::DoVectorTiling()
 {
-    // 获取输入张量的原始形状
+    VectorShapeInfo shapeInfo{};
+    if (!CalcVectorShapeInfo(shapeInfo)) { return; }
+
+    VectorCoreParams coreParams{};
+    if (!CalcVectorCoreParams(shapeInfo, coreParams)) { return; }
+
+    SetVectorTilingParams(shapeInfo, coreParams);
+}
+
+bool BatchMatmulV3BaseTiling::CheckVectorNpuArch()
+{
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_2201) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A2/A3 is required. "
+             "Bmm vector opt version not supported.");
+        return false;
+    }
+    return true;
+}
+
+bool BatchMatmulV3BaseTiling::CheckVectorShapeDims()
+{
     auto aShape = context_->GetInputShape(0)->GetOriginShape();
     auto bShape = context_->GetInputShape(1)->GetOriginShape();
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
 
     // 检查是否都为3-6维
-    size_t MIN_DIM = 3;
-    size_t MAX_DIM = 6;
-    bool aValidDims = (aDims >= MIN_DIM && aDims <= MAX_DIM);
-    bool bValidDims = (bDims >= MIN_DIM && bDims <= MAX_DIM);
-    if (!aValidDims || !bValidDims) {
-        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: A and B must have between %d and %d dimensions. "
+    const size_t MIN_DIM = 3;
+    const size_t MAX_DIM = 6;
+    if (aDims < MIN_DIM || aDims > MAX_DIM || bDims < MIN_DIM || bDims > MAX_DIM) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have between %d and %d dimensions. "
              "Bmm vector opt version not supported.", MIN_DIM, MAX_DIM);
         return false;
     }
 
-    // 检查B的最后一维是否为1
-    // 这里用内轴，因为当n=1时，B默认转置，所以需要检查内轴是否为1
-    bool bNDimIsOne = (bShape.GetDim(bDims - 2) == 1);
-    if (!bNDimIsOne) {
-        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: shape does not meet requirements. "
+    // 检查B的最后一维是否为1（内轴，因为当n=1时B默认转置）
+    if (bShape.GetDim(bDims - 2) != 1) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: shape does not meet requirements. "
             "Bmm vector opt version not supported.");
         return false;
     }
 
     // 检查两个输入张量的维数是否相同
-    bool sameDims = (aDims == bDims);
-    if (!sameDims) {
+    if (aDims != bDims) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same number of dimensions. "
              "Bmm vector opt version not supported.");
         return false;
     }
+    return true;
+}
 
+bool BatchMatmulV3BaseTiling::CheckVectorDtypeAndKAxis()
+{
     // 检查输入和输出的数据类型是否均为fp32
-    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT && args_.cType == ge::DT_FLOAT);
-    if (!isFp32) {
+    if (!(args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT && args_.cType == ge::DT_FLOAT)) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: input A, B, and output C must be fp32 data type. "
              "Bmm vector opt version not supported.");
         return false;
     }
 
-    // 检查A矩阵的K轴与B矩阵的K轴长度是否相同，满足矩阵乘法约束
-    uint64_t aK = aShape.GetDim(aDims - 1);
-    uint64_t bK = bShape.GetDim(bDims - 1); // 当n = 1时b默认转置
-    bool kAxisMatch = (aK == bK);
-    if (!kAxisMatch) {
+    // 检查A矩阵的K轴与B矩阵的K轴长度是否相同
+    auto aShape = context_->GetInputShape(0)->GetOriginShape();
+    auto bShape = context_->GetInputShape(1)->GetOriginShape();
+    size_t aDims = aShape.GetDimNum();
+    size_t bDims = bShape.GetDimNum();
+    if (aShape.GetDim(aDims - 1) != bShape.GetDim(bDims - 1)) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same length on K axis. "
              "Bmm vector opt version not supported.");
         return false;
     }
+    return true;
+}
 
-    // 检查是否可以互相广播
+bool BatchMatmulV3BaseTiling::CheckVectorBatchBroadcast()
+{
+    auto aShape = context_->GetInputShape(0)->GetOriginShape();
+    auto bShape = context_->GetInputShape(1)->GetOriginShape();
+    size_t aDims = aShape.GetDimNum();
     for (size_t i = 0; i < aDims - 2; i++) {
-        uint64_t aDim = aShape.GetDim(i);
-        uint64_t bDim = bShape.GetDim(i);
-
-        if (aDim != bDim) {
+        if (aShape.GetDim(i) != bShape.GetDim(i)) {
             OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same batch size. "
                  "Bmm vector opt version not supported.");
             return false;
         }
     }
+    return true;
+}
 
-    OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: vector tiling condition check passed, "
+bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
+{
+    if (!CheckVectorNpuArch()) { return false; }
+    if (!CheckVectorShapeDims()) { return false; }
+    if (!CheckVectorDtypeAndKAxis()) { return false; }
+    if (!CheckVectorBatchBroadcast()) { return false; }
+
+    OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: vector tiling condition check passed, "
                           "enter bmm vector opt version");
     return true;
 }
