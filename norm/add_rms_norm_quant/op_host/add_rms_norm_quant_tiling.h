@@ -176,6 +176,7 @@ struct AddRmsNormQuantRegbaseTilingParams {
     bool hasZeroPoints2{false};
     bool hasY2{false};
     bool hasBeta{false};
+    bool hasResOut{false};
     bool needGetCompileInfo{false};
 };
 

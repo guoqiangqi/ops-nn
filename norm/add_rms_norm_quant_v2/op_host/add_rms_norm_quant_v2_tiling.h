@@ -1,0 +1,149 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software; you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file add_rms_norm_quant_v2_tiling.h
+ * \brief Tiling header for AddRmsNormQuantV2 with arch35 (Ascend 950) support.
+ */
+#ifndef OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_QUANT_V2_H_
+#define OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_QUANT_V2_H_
+
+#include "../add_rms_norm_quant/op_host/add_rms_norm_quant_tiling.h"
+
+namespace optiling {
+
+constexpr uint64_t RES_OUT_INDEX = 3;
+constexpr uint32_t TILING_OFFSET_HAS_RES_OUT = 1000;
+
+// Register V2 tiling data classes for arch35 keys (hasResOut=false: 1000-1172)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1000, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1010, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1020, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1030, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1040, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1050, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1060, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1070, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1100, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1110, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1120, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1130, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1140, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1150, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1160, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1170, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1001, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1011, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1021, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1031, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1041, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1051, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1061, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1071, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1101, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1111, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1121, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1131, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1141, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1151, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1161, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1171, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1002, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1012, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1022, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1032, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1042, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1052, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1062, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1072, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1102, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1112, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1122, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1132, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1142, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1152, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1162, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_1172, AddRmsNormQuantRegbaseTilingData)
+
+// Register V2 tiling data classes for arch35 keys (hasResOut=true: 11000-11172)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2000, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2010, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2020, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2030, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2040, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2050, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2060, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2070, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2100, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2110, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2120, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2130, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2140, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2150, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2160, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2170, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2001, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2011, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2021, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2031, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2041, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2051, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2061, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2071, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2101, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2111, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2121, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2131, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2141, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2151, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2161, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2171, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2002, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2012, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2022, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2032, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2042, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2052, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2062, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2072, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2102, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2112, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2122, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2132, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2142, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2152, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2162, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2_2172, AddRmsNormQuantRegbaseTilingData)
+
+/**
+ * @brief V2 tiling class that extends V1's regbase tiling with res_out support.
+ */
+class AddRmsNormQuantV2RegbaseTiling : public AddRmsNormQuantRegbaseTiling {
+public:
+    explicit AddRmsNormQuantV2RegbaseTiling(gert::TilingContext* tilingContext)
+        : AddRmsNormQuantRegbaseTiling(tilingContext)
+    {}
+    ~AddRmsNormQuantV2RegbaseTiling() override {}
+
+    const string nodeName = "AddRmsNormQuantV2Regbase";
+
+    void CheckResOut();
+    uint64_t CalUBTotalSizeV2(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);
+
+protected:
+    ge::graphStatus DoOpTiling() override;
+    uint64_t GetTilingKey() const override;
+};
+
+ge::graphStatus Tiling4AddRmsNormQuantV2Regbase(gert::TilingContext* context);
+
+} // namespace optiling
+
+#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_QUANT_V2_H_
