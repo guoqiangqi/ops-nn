@@ -47,17 +47,6 @@ __aicore__ inline uint64_t CeilHkWk(uint64_t a, uint32_t hkWk)
     }
 }
 
-__aicore__ inline uint64_t RemainderOfHkWk(uint64_t a, uint32_t hkWk)
-{
-    if (hkWk > a) {
-        return a;
-    } else if (hkWk == 1) {
-        return 0;
-    } else {
-        return a % hkWk;
-    }
-}
-
 // only use for div channelSize
 template <class Intf>
 static __aicore__ inline uint64_t ShiftDivChannelSize(uint64_t a, uint32_t channelSize)

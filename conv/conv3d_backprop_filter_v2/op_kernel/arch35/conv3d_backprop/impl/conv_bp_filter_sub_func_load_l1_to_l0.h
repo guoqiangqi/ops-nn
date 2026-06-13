@@ -40,6 +40,11 @@ static __aicore__ inline void CalcParamsL12L0a(Intf* self)
             self->ctx.load2dv2_.dstStride = self->ctx.load2dv2_.kStep >> 1;
             self->ctx.load2dv2_.ifTranspose = 1;
         }
+    } else if (self->ctx.baseUseM_ == 1) { // fp16 且self->ctx.baseUseM_ == 1
+        self->ctx.load2dv2_.ifTranspose = 0;
+        self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0);
+        self->ctx.load2dv2_.srcStride = self->ctx.load2dv2_.mStep;
+        self->ctx.load2dv2_.dstStride = self->ctx.load2dv2_.mStep;
     } else {
         self->ctx.load2dv2_.kStep = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0);
         self->ctx.load2dv2_.dstStride = self->ctx.load2dv2_.kStep;
@@ -90,6 +95,9 @@ static __aicore__ inline void LoadL12L0a(
                 (kOffset * self->ctx.tiling_->m0) * self->ctx.tiling_->k0 +
                 (kPos / self->ctx.tiling_->stepKa) * self->ctx.kal1_ % self->ctx.singleShapeWo_ * self->ctx.tiling_->k0;
         }
+    } else if (self->ctx.baseUseM_ == 1) { // fp16 且 baseUseM_ == 1
+        self->ctx.load2dv2_.kStep = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0);
+        self->ctx.srcL12L0aOffset_ = (kOffset * self->ctx.alignedL1UseM_) * self->ctx.tiling_->k0;
     } else {
         self->ctx.load2dv2_.srcStride = ShiftDivM0(self->ctx.alignedL1UseKa_, self->ctx.tiling_->k0);
         self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseK_, self->ctx.tiling_->k0);
