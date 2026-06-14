@@ -30,6 +30,9 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "ge/ge_utils.h"
 #include "ge/fusion/pass/decompose_pass.h"
+#if GE_COMPILER_VERSION_NUM > 90000000
+#include "ge/fusion/graph_fuse_inspector_utils.h"
+#endif
 #include "common/inc/error_util.h"
 #include "indexbytensor_static_fusion_pass.h"
 
@@ -40,7 +43,7 @@ using namespace fe;
 namespace ops {
 
 static const std::string kPassName = "IndexByTensorStaticFusionPass";
-static const size_t kMinInputSize = 2; // IndexByTensor 至少需要 x + 1个indices
+static const size_t kMinInputSize = 2;
 
 static bool IsDynamicShape(const std::vector<int64_t>& dims)
 {
@@ -235,8 +238,20 @@ static std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode& 
 }
 
 // 对单个 IndexByTensor 节点执行替换
+#if GE_COMPILER_VERSION_NUM > 90000000
+static bool ReplaceIndexByTensor(const GNode& node, CustomPassContext& passContext)
+#else
 static bool ReplaceIndexByTensor(const GNode& node)
+#endif
 {
+#if GE_COMPILER_VERSION_NUM > 90000000
+    AscendString failedReason;
+    if (!GraphFuseInspectorUtils::CanFuse({node}, failedReason)) {
+        OPS_LOG_E(kPassName.c_str(), "CanFuse check failed: %s", failedReason.GetString());
+        return false;
+    }
+#endif
+
     auto replacement = Replacement(node);
     if (replacement == nullptr) {
         OPS_LOG_E(kPassName.c_str(), "Failed to create replacement graph.");
@@ -248,6 +263,13 @@ static bool ReplaceIndexByTensor(const GNode& node)
         OPS_LOG_E(kPassName.c_str(), "Failed to construct subgraph boundary.");
         return false;
     }
+
+#if GE_COMPILER_VERSION_NUM > 90000000
+    if (GraphFuseInspectorUtils::ReportFuse({node}, {}, passContext) != SUCCESS) {
+        OPS_LOG_E(kPassName.c_str(), "ReportFuse failed.");
+        return false;
+    }
+#endif
 
     if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "SubgraphRewriter::Replace failed.");
@@ -296,7 +318,11 @@ Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& pa
 
     // 遍历每个符合条件的节点进行替换
     for (auto& node : matchedNodes) {
+#if GE_COMPILER_VERSION_NUM > 90000000
+        if (!ReplaceIndexByTensor(node, passContext)) {
+#else
         if (!ReplaceIndexByTensor(node)) {
+#endif
             OPS_LOG_E(kPassName.c_str(), "ReplaceIndexByTensor failed.");
             *graph = originGraph;
             return FAILED;
