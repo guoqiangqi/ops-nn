@@ -1,0 +1,128 @@
+========================================
+apply_ftrl UT  (op_host=true, op_kernel=true)
+工作目录: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/ut   清理构建: false
+========================================
+>>> CMake 配置...
+-- ASCEND_HOME_PATH: /usr/local/Ascend/cann-9.0.0
+-- ARCH_DIR: aarch64-linux
+-- 
+-- === Building Google Test from source with OLD ABI ===
+--   Reason: System gtest uses new ABI, incompatible with libplatform.so
+--   Target ABI: _GLIBCXX_USE_CXX11_ABI=0 (old ABI)
+-- 
+-- 
+-- === Google Test Build Configuration (ops-math mode) ===
+--   Version: 1.14.0
+--   Install Dir: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/ut/build/3rd_party/gtest
+--   ABI: OLD (_GLIBCXX_USE_CXX11_ABI=0)
+--   Reason: Match CANN libraries (libplatform.so, libtiling_api.a)
+-- =====================================================
+-- 
+-- OPS_NN_ROOT: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl
+-- Build Type: Debug
+-- SOC Version: ascend910b
+-- Building op_host UT for SOC_VERSION: ascend910b
+-- === ApplyFtrl op_host UT ===
+--   UT Executable : apply_ftrl_op_host_ut
+--   OP Host Lib   : libapply_ftrl_op_host_ut_lib.so
+--   SOC Version   : ascend910b
+-- ============================
+-- === ApplyFtrl op_kernel UT (CPU twin) ===
+--   Kernel UT Executable : apply_ftrl_op_kernel_ut
+--   CPU twin SoC         : Ascend910B3
+-- =========================================
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/ut/build
+>>> 编译...
+Consolidate compiler generated dependencies of target apply_ftrl_op_host_ut_lib
+[ 36%] Built target third_party_gtest
+[ 54%] Built target apply_ftrl_op_host_ut_lib
+Consolidate compiler generated dependencies of target apply_ftrl_op_kernel_ut
+Consolidate compiler generated dependencies of target apply_ftrl_op_host_ut
+[ 63%] Built target apply_ftrl_op_kernel_ut
+[100%] Built target apply_ftrl_op_host_ut
+
+>>> 运行 op_host UT (Tiling + InferShape) <<<
+[==========] Running 19 tests from 2 test suites.
+[----------] Global test environment set-up.
+Global Environment SetUp.
+Loading op_host .so from: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/ut/build/op_host/libapply_ftrl_op_host_ut_lib.so
+OpImplSpaceRegistryV2 initialized successfully
+[----------] 8 tests from ApplyFtrlInfershapeTest
+ApplyFtrlInfershapeTest SetUp
+[ RUN      ] ApplyFtrlInfershapeTest.S001_BasicShape2D
+[       OK ] ApplyFtrlInfershapeTest.S001_BasicShape2D (0 ms)
+[ RUN      ] ApplyFtrlInfershapeTest.S002_1D_Shape
+[       OK ] ApplyFtrlInfershapeTest.S002_1D_Shape (0 ms)
+[ RUN      ] ApplyFtrlInfershapeTest.S003_DynamicShape
+[       OK ] ApplyFtrlInfershapeTest.S003_DynamicShape (0 ms)
+[ RUN      ] ApplyFtrlInfershapeTest.S004_Scalar0D_IsValid
+[       OK ] ApplyFtrlInfershapeTest.S004_Scalar0D_IsValid (0 ms)
+[ RUN      ] ApplyFtrlInfershapeTest.S005_Scalar1D_IsValid
+[       OK ] ApplyFtrlInfershapeTest.S005_Scalar1D_IsValid (0 ms)
+[ RUN      ] ApplyFtrlInfershapeTest.S006_Err_AccumShapeMismatch
+[       OK ] ApplyFtrlInfershapeTest.S006_Err_AccumShapeMismatch (0 ms)
+[ RUN      ] ApplyFtrlInfershapeTest.S007_Err_LinearShapeMismatch
+[       OK ] ApplyFtrlInfershapeTest.S007_Err_LinearShapeMismatch (0 ms)
+[ RUN      ] ApplyFtrlInfershapeTest.S008_Err_GradShapeMismatch
+[       OK ] ApplyFtrlInfershapeTest.S008_Err_GradShapeMismatch (0 ms)
+ApplyFtrlInfershapeTest TearDown
+[----------] 8 tests from ApplyFtrlInfershapeTest (0 ms total)
+
+[----------] 11 tests from ApplyFtrlTilingTest
+ApplyFtrlTilingTest SetUp.
+[ RUN      ] ApplyFtrlTilingTest.T001_CorePath_Fp16_MultiCore_Succeeds
+[       OK ] ApplyFtrlTilingTest.T001_CorePath_Fp16_MultiCore_Succeeds (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T002_UbSplit_8KBSelectTmpDeducted
+[T002] ubSize=49152 ubFactor=384 predWith8KB=384 predNo8KB=512
+[       OK ] ApplyFtrlTilingTest.T002_UbSplit_8KBSelectTmpDeducted (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T003_SmallShape_UbFactor64Floor
+[       OK ] ApplyFtrlTilingTest.T003_SmallShape_UbFactor64Floor (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T004_EmptyTensor_ShortCircuit
+[       OK ] ApplyFtrlTilingTest.T004_EmptyTensor_ShortCircuit (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T005_CorePath_Fp32_Succeeds
+[       OK ] ApplyFtrlTilingTest.T005_CorePath_Fp32_Succeeds (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T006_CorePath_Bf16_Succeeds
+[       OK ] ApplyFtrlTilingTest.T006_CorePath_Bf16_Succeeds (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T007_PadTail_TilingKeyDiffers
+TilingKey aligned(PAD_TAIL=0)=65537, tail(PAD_TAIL=1)=65793
+[       OK ] ApplyFtrlTilingTest.T007_PadTail_TilingKeyDiffers (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T008_Err_AccumShapeMismatch_Fails
+[       OK ] ApplyFtrlTilingTest.T008_Err_AccumShapeMismatch_Fails (9 ms)
+[ RUN      ] ApplyFtrlTilingTest.T009_Err_LinearShapeMismatch_Fails
+[       OK ] ApplyFtrlTilingTest.T009_Err_LinearShapeMismatch_Fails (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T010_Err_GradShapeMismatch_Fails
+[       OK ] ApplyFtrlTilingTest.T010_Err_GradShapeMismatch_Fails (0 ms)
+[ RUN      ] ApplyFtrlTilingTest.T011_Err_UnsupportedDtypeInt32_Fails
+[       OK ] ApplyFtrlTilingTest.T011_Err_UnsupportedDtypeInt32_Fails (0 ms)
+ApplyFtrlTilingTest TearDown.
+[----------] 11 tests from ApplyFtrlTilingTest (12 ms total)
+
+[----------] Global test environment tear-down
+Global Environment TearDown
+[==========] 19 tests from 2 test suites ran. (22 ms total)
+[  PASSED  ] 19 tests.
+[PASS] op_host UT
+
+>>> 运行 op_kernel UT (CPU twin) <<<
+Running main() from /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/ut/build/3rd_party/gtest-src/googletest/src/gtest_main.cc
+[==========] Running 1 test from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 1 test from ApplyFtrlKernelTest
+ApplyFtrlKernelTest SetUp
+[ RUN      ] ApplyFtrlKernelTest.T001_CorePath_Fp16_HasL1_Aligned
+[TmSim]: Run in serial mode.
+[SUCCESS][CORE_0][pid 556745] exit success!
+[       OK ] ApplyFtrlKernelTest.T001_CorePath_Fp16_HasL1_Aligned (500 ms)
+ApplyFtrlKernelTest TearDown
+[----------] 1 test from ApplyFtrlKernelTest (500 ms total)
+
+[----------] Global test environment tear-down
+[==========] 1 test from 1 test suite ran. (506 ms total)
+[  PASSED  ] 1 test.
+[PASS] op_kernel UT
+
+========================================
+测试结果: PASS
+========================================
