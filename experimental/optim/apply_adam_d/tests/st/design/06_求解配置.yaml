@@ -1,0 +1,217 @@
+# 求解配置
+# 基于约束定义自动生成
+# 
+# 依赖关系分析：
+# - IMPLICIT-SHAPE-var: var.shape <- var.dimensions (隐式)
+# - IMPLICIT-RANGE-var: var.value_range <- var.dtype (隐式)
+# - IMPLICIT-RANGE-m: m.value_range <- m.dtype (隐式)
+# - IMPLICIT-RANGE-v: v.value_range <- v.dtype (隐式)
+# - IMPLICIT-RANGE-grad: grad.value_range <- grad.dtype (隐式)
+# - IMPLICIT-RANGE-beta1_power: beta1_power.value_range <- beta1_power.dtype (隐式)
+# - IMPLICIT-RANGE-beta2_power: beta2_power.value_range <- beta2_power.dtype (隐式)
+# - IMPLICIT-RANGE-lr: lr.value_range <- lr.dtype (隐式)
+# - IMPLICIT-RANGE-beta1: beta1.value_range <- beta1.dtype (隐式)
+# - IMPLICIT-RANGE-beta2: beta2.value_range <- beta2.dtype (隐式)
+# - IMPLICIT-RANGE-epsilon: epsilon.value_range <- epsilon.dtype (隐式)
+# - C-DTYPE-001: m.dtype <- var.dtype
+# - C-DTYPE-002: v.dtype <- var.dtype
+# - C-DTYPE-003: grad.dtype <- var.dtype
+# - C-DTYPE-004: beta1_power.dtype <- var.dtype
+# - C-DTYPE-005: beta2_power.dtype <- var.dtype
+# - C-DTYPE-006: lr.dtype <- var.dtype
+# - C-DTYPE-007: beta1.dtype <- var.dtype
+# - C-DTYPE-008: beta2.dtype <- var.dtype
+# - C-DTYPE-009: epsilon.dtype <- var.dtype
+# - C-DTYPE-010: var_out.dtype <- var.dtype
+# - C-DTYPE-011: m_out.dtype <- var.dtype
+# - C-DTYPE-012: v_out.dtype <- var.dtype
+# - IMPLICIT-SHAPE-m: m.shape <- var.shape
+# - IMPLICIT-SHAPE-v: v.shape <- var.shape
+# - IMPLICIT-SHAPE-grad: grad.shape <- var.shape
+# - IMPLICIT-SHAPE-var_out: var_out.shape <- var.shape
+# - IMPLICIT-SHAPE-m_out: m_out.shape <- var.shape
+# - IMPLICIT-SHAPE-v_out: v_out.shape <- var.shape
+# - IMPLICIT-SHAPE-beta1_power: beta1_power.shape <- beta1_power.dimensions
+# - IMPLICIT-SHAPE-beta2_power: beta2_power.shape <- beta2_power.dimensions
+# - IMPLICIT-SHAPE-lr: lr.shape <- lr.dimensions
+# - IMPLICIT-SHAPE-beta1: beta1.shape <- beta1.dimensions
+# - IMPLICIT-SHAPE-beta2: beta2.shape <- beta2.dimensions
+# - IMPLICIT-SHAPE-epsilon: epsilon.shape <- epsilon.dimensions
+
+solver:
+  strategy: topological
+  
+  # ========== 锚点因子 ==========
+  # 定义：入度为0的因子，无依赖，可独立随机采样
+  anchors:
+    # 类型锚点
+    - use_locking.value
+    - use_nesterov.value
+    - var.dtype
+    # 固定值因子（无依赖）
+    - beta1.dimensions
+    - beta1_power.dimensions
+    - beta2.dimensions
+    - beta2_power.dimensions
+    - epsilon.dimensions
+    - grad.dimensions
+    - grad.exist
+    - lr.dimensions
+    - m.dimensions
+    - m.exist
+    - m_out.dimensions
+    - v.dimensions
+    - v.exist
+    - v_out.dimensions
+    - var.dimensions
+    - var.exist
+    - var.format
+    - var_out.dimensions
+  
+  # ========== 推导顺序 ==========
+  derivation_order:
+    # Level 0: 锚点因子（无依赖，可独立采样）
+    level_0:
+      - beta1.dimensions
+      - beta1_power.dimensions
+      - beta2.dimensions
+      - beta2_power.dimensions
+      - epsilon.dimensions
+      - grad.dimensions
+      - grad.exist
+      - lr.dimensions
+      - m.dimensions
+      - m.exist
+      - m_out.dimensions
+      - use_locking.value
+      - use_nesterov.value
+      - v.dimensions
+      - v.exist
+      - v_out.dimensions
+      - var.dimensions
+      - var.dtype
+      - var.exist
+      - var.format
+      - var_out.dimensions
+    # Level 1: 从前面层级推导
+    #   - beta1.dtype <- [var.dtype]
+    #   - beta1.shape <- [beta1.dimensions]
+    #   - beta1_power.dtype <- [var.dtype]
+    #   - beta1_power.shape <- [beta1_power.dimensions]
+    #   - beta2.dtype <- [var.dtype]
+    #   ... (+15 more)
+    level_1:
+      - beta1.dtype
+      - beta1.shape
+      - beta1_power.dtype
+      - beta1_power.shape
+      - beta2.dtype
+      - beta2.shape
+      - beta2_power.dtype
+      - beta2_power.shape
+      - epsilon.dtype
+      - epsilon.shape
+      - grad.dtype
+      - lr.dtype
+      - lr.shape
+      - m.dtype
+      - m_out.dtype
+      - v.dtype
+      - v_out.dtype
+      - var.shape
+      - var.value_range
+      - var_out.dtype
+    # Level 2: 从前面层级推导
+    #   - beta1.value_range <- [beta1.dtype]
+    #   - beta1_power.value_range <- [beta1_power.dtype]
+    #   - beta2.value_range <- [beta2.dtype]
+    #   - beta2_power.value_range <- [beta2_power.dtype]
+    #   - epsilon.value_range <- [epsilon.dtype]
+    #   ... (+10 more)
+    level_2:
+      - beta1.value_range
+      - beta1_power.value_range
+      - beta2.value_range
+      - beta2_power.value_range
+      - epsilon.value_range
+      - grad.shape
+      - grad.value_range
+      - lr.value_range
+      - m.shape
+      - m.value_range
+      - m_out.shape
+      - v.shape
+      - v.value_range
+      - v_out.shape
+      - var_out.shape
+
+# ========== 隐式依赖说明 ==========
+# 
+# 隐式约束由 generate_implicit_constraints.py 自动生成，
+# 描述参数内部属性的推导关系。
+# 
+#   var.shape <- var.dimensions  (IMPLICIT-SHAPE-var: 根据dimensions生成var.shape)
+#   var.value_range <- var.dtype  (IMPLICIT-RANGE-var: 根据dtype选择var.value_range)
+#   m.value_range <- m.dtype  (IMPLICIT-RANGE-m: 根据dtype选择m.value_range)
+#   v.value_range <- v.dtype  (IMPLICIT-RANGE-v: 根据dtype选择v.value_range)
+#   grad.value_range <- grad.dtype  (IMPLICIT-RANGE-grad: 根据dtype选择grad.value_range)
+#   beta1_power.value_range <- beta1_power.dtype  (IMPLICIT-RANGE-beta1_power: 根据dtype选择beta1_power.value_range)
+#   beta2_power.value_range <- beta2_power.dtype  (IMPLICIT-RANGE-beta2_power: 根据dtype选择beta2_power.value_range)
+#   lr.value_range <- lr.dtype  (IMPLICIT-RANGE-lr: 根据dtype选择lr.value_range)
+#   beta1.value_range <- beta1.dtype  (IMPLICIT-RANGE-beta1: 根据dtype选择beta1.value_range)
+#   beta2.value_range <- beta2.dtype  (IMPLICIT-RANGE-beta2: 根据dtype选择beta2.value_range)
+#   epsilon.value_range <- epsilon.dtype  (IMPLICIT-RANGE-epsilon: 根据dtype选择epsilon.value_range)
+# 
+# ========== 依赖图说明 ==========
+# 
+# 类型依赖图：
+#   var.shape <- var.dimensions  (IMPLICIT-SHAPE-var)
+#   var.value_range <- var.dtype  (IMPLICIT-RANGE-var)
+#   m.value_range <- m.dtype  (IMPLICIT-RANGE-m)
+#   v.value_range <- v.dtype  (IMPLICIT-RANGE-v)
+#   grad.value_range <- grad.dtype  (IMPLICIT-RANGE-grad)
+#   beta1_power.value_range <- beta1_power.dtype  (IMPLICIT-RANGE-beta1_power)
+#   beta2_power.value_range <- beta2_power.dtype  (IMPLICIT-RANGE-beta2_power)
+#   lr.value_range <- lr.dtype  (IMPLICIT-RANGE-lr)
+#   beta1.value_range <- beta1.dtype  (IMPLICIT-RANGE-beta1)
+#   beta2.value_range <- beta2.dtype  (IMPLICIT-RANGE-beta2)
+#   epsilon.value_range <- epsilon.dtype  (IMPLICIT-RANGE-epsilon)
+#   m.dtype <- var.dtype  (C-DTYPE-001)
+#   v.dtype <- var.dtype  (C-DTYPE-002)
+#   grad.dtype <- var.dtype  (C-DTYPE-003)
+#   beta1_power.dtype <- var.dtype  (C-DTYPE-004)
+#   beta2_power.dtype <- var.dtype  (C-DTYPE-005)
+#   lr.dtype <- var.dtype  (C-DTYPE-006)
+#   beta1.dtype <- var.dtype  (C-DTYPE-007)
+#   beta2.dtype <- var.dtype  (C-DTYPE-008)
+#   epsilon.dtype <- var.dtype  (C-DTYPE-009)
+#   var_out.dtype <- var.dtype  (C-DTYPE-010)
+#   m_out.dtype <- var.dtype  (C-DTYPE-011)
+#   v_out.dtype <- var.dtype  (C-DTYPE-012)
+#   m.shape <- var.shape  (IMPLICIT-SHAPE-m)
+#   v.shape <- var.shape  (IMPLICIT-SHAPE-v)
+#   grad.shape <- var.shape  (IMPLICIT-SHAPE-grad)
+#   var_out.shape <- var.shape  (IMPLICIT-SHAPE-var_out)
+#   m_out.shape <- var.shape  (IMPLICIT-SHAPE-m_out)
+#   v_out.shape <- var.shape  (IMPLICIT-SHAPE-v_out)
+#   beta1_power.shape <- beta1_power.dimensions  (IMPLICIT-SHAPE-beta1_power)
+#   beta2_power.shape <- beta2_power.dimensions  (IMPLICIT-SHAPE-beta2_power)
+#   lr.shape <- lr.dimensions  (IMPLICIT-SHAPE-lr)
+#   beta1.shape <- beta1.dimensions  (IMPLICIT-SHAPE-beta1)
+#   beta2.shape <- beta2.dimensions  (IMPLICIT-SHAPE-beta2)
+#   epsilon.shape <- epsilon.dimensions  (IMPLICIT-SHAPE-epsilon)
+# 
+# 形状依赖图：
+#   var.shape <- var.dimensions  (IMPLICIT-SHAPE-var)
+#   m.shape <- var.shape  (IMPLICIT-SHAPE-m)
+#   v.shape <- var.shape  (IMPLICIT-SHAPE-v)
+#   grad.shape <- var.shape  (IMPLICIT-SHAPE-grad)
+#   var_out.shape <- var.shape  (IMPLICIT-SHAPE-var_out)
+#   m_out.shape <- var.shape  (IMPLICIT-SHAPE-m_out)
+#   v_out.shape <- var.shape  (IMPLICIT-SHAPE-v_out)
+#   beta1_power.shape <- beta1_power.dimensions  (IMPLICIT-SHAPE-beta1_power)
+#   beta2_power.shape <- beta2_power.dimensions  (IMPLICIT-SHAPE-beta2_power)
+#   lr.shape <- lr.dimensions  (IMPLICIT-SHAPE-lr)
+#   beta1.shape <- beta1.dimensions  (IMPLICIT-SHAPE-beta1)
+#   beta2.shape <- beta2.dimensions  (IMPLICIT-SHAPE-beta2)
+#   epsilon.shape <- epsilon.dimensions  (IMPLICIT-SHAPE-epsilon)

@@ -1,0 +1,191 @@
+# ============================================================
+# ApplyAdamD 约束定义（测试设计 stage 5）
+# ------------------------------------------------------------
+# 真值源: experimental/optim/apply_adam_d/docs/spec.yaml
+#   * dtype 等值（10 输入 + 3 输出 = var.dtype） -> spec.dtype_policy.promotion=same_as_first_input
+#                                                  / supported_combinations（同 dtype 三档）
+#   * 同形约束（var/m/v/grad + outputs 同 shape） -> spec.outputs[].shape_rule: x.shape = grad.shape
+#                                                  / shape_constraints.global_constraints
+#   * 标量参数 shape=[1]                          -> spec.inputs[scalar].shape.symbolic=[1]
+# 锚点: var.dtype + var.shape（其余 dtype/shape 由其推导）
+# 说明:
+#   * 6 个标量参数 shape 固定为 [1]，用 IMPLICIT-SHAPE-{p} 自引用 dimensions、expression="[1]"
+#     覆盖（抑制隐式 dimensions→随机 shape 生成）。
+#   * m/v/grad/var_out/m_out/v_out 的 shape = var.shape，用 IMPLICIT-SHAPE-{p} 覆盖隐式生成。
+#   * var.shape 由隐式约束（IMPLICIT-SHAPE-var ← var.dimensions）生成，覆盖 rank 1..4。
+#   * rank=0（标量张量）与 空 Tensor（[0]）为框架随机生成器不便覆盖/派生覆盖的边界，
+#     在 TEST.md 与 L0/L1 空 tensor 派生用例中显式覆盖。
+# ============================================================
+metadata:
+  operator: "ApplyAdamD"
+  version: "1.0"
+  description: "ApplyAdamD 算子约束关系定义（同 dtype + 同形张量 + 标量 shape[1]）"
+
+factors:
+  # ── var（锚点）──
+  var.exist: {type: exist, param: var, io_type: input}
+  var.dtype: {type: dtype, param: var, io_type: input}
+  var.shape: {type: shape, param: var, io_type: input}
+  var.format: {type: format, param: var, io_type: input}
+  var.dimensions: {type: dimensions, param: var, io_type: input}
+  # ── m / v / grad（同形同 dtype 张量）──
+  m.exist: {type: exist, param: m, io_type: input}
+  m.dtype: {type: dtype, param: m, io_type: input}
+  m.shape: {type: shape, param: m, io_type: input}
+  m.dimensions: {type: dimensions, param: m, io_type: input}
+  v.exist: {type: exist, param: v, io_type: input}
+  v.dtype: {type: dtype, param: v, io_type: input}
+  v.shape: {type: shape, param: v, io_type: input}
+  v.dimensions: {type: dimensions, param: v, io_type: input}
+  grad.exist: {type: exist, param: grad, io_type: input}
+  grad.dtype: {type: dtype, param: grad, io_type: input}
+  grad.shape: {type: shape, param: grad, io_type: input}
+  grad.dimensions: {type: dimensions, param: grad, io_type: input}
+  # ── 标量参数（shape=[1]，同 dtype）──
+  beta1_power.dtype: {type: dtype, param: beta1_power, io_type: input}
+  beta1_power.shape: {type: shape, param: beta1_power, io_type: input}
+  beta1_power.dimensions: {type: dimensions, param: beta1_power, io_type: input}
+  beta2_power.dtype: {type: dtype, param: beta2_power, io_type: input}
+  beta2_power.shape: {type: shape, param: beta2_power, io_type: input}
+  beta2_power.dimensions: {type: dimensions, param: beta2_power, io_type: input}
+  lr.dtype: {type: dtype, param: lr, io_type: input}
+  lr.shape: {type: shape, param: lr, io_type: input}
+  lr.dimensions: {type: dimensions, param: lr, io_type: input}
+  beta1.dtype: {type: dtype, param: beta1, io_type: input}
+  beta1.shape: {type: shape, param: beta1, io_type: input}
+  beta1.dimensions: {type: dimensions, param: beta1, io_type: input}
+  beta2.dtype: {type: dtype, param: beta2, io_type: input}
+  beta2.shape: {type: shape, param: beta2, io_type: input}
+  beta2.dimensions: {type: dimensions, param: beta2, io_type: input}
+  epsilon.dtype: {type: dtype, param: epsilon, io_type: input}
+  epsilon.shape: {type: shape, param: epsilon, io_type: input}
+  epsilon.dimensions: {type: dimensions, param: epsilon, io_type: input}
+  # ── 属性 ──
+  use_locking.value: {type: value, param: use_locking, io_type: input}
+  use_nesterov.value: {type: value, param: use_nesterov, io_type: input}
+  # ── 输出（同形同 dtype）──
+  var_out.dtype: {type: dtype, param: var_out, io_type: output}
+  var_out.shape: {type: shape, param: var_out, io_type: output}
+  var_out.dimensions: {type: dimensions, param: var_out, io_type: output}
+  m_out.dtype: {type: dtype, param: m_out, io_type: output}
+  m_out.shape: {type: shape, param: m_out, io_type: output}
+  m_out.dimensions: {type: dimensions, param: m_out, io_type: output}
+  v_out.dtype: {type: dtype, param: v_out, io_type: output}
+  v_out.shape: {type: shape, param: v_out, io_type: output}
+  v_out.dimensions: {type: dimensions, param: v_out, io_type: output}
+
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-var"
+    type: calculate
+    sources: [var.dimensions]
+    target: "var.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成var.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-var"
+    type: calculate
+    sources: [var.dtype]
+    target: "var.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择var.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-m"
+    type: calculate
+    sources: [m.dtype]
+    target: "m.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择m.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-v"
+    type: calculate
+    sources: [v.dtype]
+    target: "v.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择v.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-grad"
+    type: calculate
+    sources: [grad.dtype]
+    target: "grad.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择grad.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-beta1_power"
+    type: calculate
+    sources: [beta1_power.dtype]
+    target: "beta1_power.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择beta1_power.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-beta2_power"
+    type: calculate
+    sources: [beta2_power.dtype]
+    target: "beta2_power.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择beta2_power.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr"
+    type: calculate
+    sources: [lr.dtype]
+    target: "lr.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-beta1"
+    type: calculate
+    sources: [beta1.dtype]
+    target: "beta1.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择beta1.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-beta2"
+    type: calculate
+    sources: [beta2.dtype]
+    target: "beta2.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择beta2.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-epsilon"
+    type: calculate
+    sources: [epsilon.dtype]
+    target: "epsilon.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择epsilon.value_range"
+    implicit: True
+
+  # ===== A. dtype 等值（全部 = var.dtype）=====
+  - {id: "C-DTYPE-001", type: calculate, sources: ["var.dtype"], target: "m.dtype",           expression: "sources[0]", description: "m.dtype = var.dtype"}
+  - {id: "C-DTYPE-002", type: calculate, sources: ["var.dtype"], target: "v.dtype",           expression: "sources[0]", description: "v.dtype = var.dtype"}
+  - {id: "C-DTYPE-003", type: calculate, sources: ["var.dtype"], target: "grad.dtype",        expression: "sources[0]", description: "grad.dtype = var.dtype"}
+  - {id: "C-DTYPE-004", type: calculate, sources: ["var.dtype"], target: "beta1_power.dtype", expression: "sources[0]", description: "beta1_power.dtype = var.dtype"}
+  - {id: "C-DTYPE-005", type: calculate, sources: ["var.dtype"], target: "beta2_power.dtype", expression: "sources[0]", description: "beta2_power.dtype = var.dtype"}
+  - {id: "C-DTYPE-006", type: calculate, sources: ["var.dtype"], target: "lr.dtype",          expression: "sources[0]", description: "lr.dtype = var.dtype"}
+  - {id: "C-DTYPE-007", type: calculate, sources: ["var.dtype"], target: "beta1.dtype",       expression: "sources[0]", description: "beta1.dtype = var.dtype"}
+  - {id: "C-DTYPE-008", type: calculate, sources: ["var.dtype"], target: "beta2.dtype",       expression: "sources[0]", description: "beta2.dtype = var.dtype"}
+  - {id: "C-DTYPE-009", type: calculate, sources: ["var.dtype"], target: "epsilon.dtype",     expression: "sources[0]", description: "epsilon.dtype = var.dtype"}
+  - {id: "C-DTYPE-010", type: calculate, sources: ["var.dtype"], target: "var_out.dtype",     expression: "sources[0]", description: "var_out.dtype = var.dtype"}
+  - {id: "C-DTYPE-011", type: calculate, sources: ["var.dtype"], target: "m_out.dtype",       expression: "sources[0]", description: "m_out.dtype = var.dtype"}
+  - {id: "C-DTYPE-012", type: calculate, sources: ["var.dtype"], target: "v_out.dtype",       expression: "sources[0]", description: "v_out.dtype = var.dtype"}
+
+  # ===== B. 同形约束（m/v/grad + outputs = var.shape）=====
+  # 使用 IMPLICIT-SHAPE-{p} 作为 id，覆盖隐式 dimensions→随机 shape 生成，使其等于 var.shape
+  - {id: "IMPLICIT-SHAPE-m",       type: calculate, sources: ["var.shape"], target: "m.shape",       expression: "sources[0]", description: "m.shape = var.shape"}
+  - {id: "IMPLICIT-SHAPE-v",       type: calculate, sources: ["var.shape"], target: "v.shape",       expression: "sources[0]", description: "v.shape = var.shape"}
+  - {id: "IMPLICIT-SHAPE-grad",    type: calculate, sources: ["var.shape"], target: "grad.shape",    expression: "sources[0]", description: "grad.shape = var.shape"}
+  - {id: "IMPLICIT-SHAPE-var_out", type: calculate, sources: ["var.shape"], target: "var_out.shape", expression: "sources[0]", description: "var_out.shape = var.shape（原地）"}
+  - {id: "IMPLICIT-SHAPE-m_out",   type: calculate, sources: ["var.shape"], target: "m_out.shape",   expression: "sources[0]", description: "m_out.shape = var.shape（原地）"}
+  - {id: "IMPLICIT-SHAPE-v_out",   type: calculate, sources: ["var.shape"], target: "v_out.shape",   expression: "sources[0]", description: "v_out.shape = var.shape（原地）"}
+
+  # ===== C. 标量参数 shape 固定为 [1] =====
+  # 使用 IMPLICIT-SHAPE-{p} 覆盖隐式生成，固定为标量 shape [1]（GetShapeSize()==1）
+  - {id: "IMPLICIT-SHAPE-beta1_power", type: calculate, sources: ["beta1_power.dimensions"], target: "beta1_power.shape", expression: "[1]", description: "beta1_power.shape = [1]（标量）"}
+  - {id: "IMPLICIT-SHAPE-beta2_power", type: calculate, sources: ["beta2_power.dimensions"], target: "beta2_power.shape", expression: "[1]", description: "beta2_power.shape = [1]（标量）"}
+  - {id: "IMPLICIT-SHAPE-lr",          type: calculate, sources: ["lr.dimensions"],          target: "lr.shape",          expression: "[1]", description: "lr.shape = [1]（标量）"}
+  - {id: "IMPLICIT-SHAPE-beta1",       type: calculate, sources: ["beta1.dimensions"],       target: "beta1.shape",       expression: "[1]", description: "beta1.shape = [1]（标量）"}
+  - {id: "IMPLICIT-SHAPE-beta2",       type: calculate, sources: ["beta2.dimensions"],       target: "beta2.shape",       expression: "[1]", description: "beta2.shape = [1]（标量）"}
+  - {id: "IMPLICIT-SHAPE-epsilon",     type: calculate, sources: ["epsilon.dimensions"],     target: "epsilon.shape",     expression: "[1]", description: "epsilon.shape = [1]（标量）"}

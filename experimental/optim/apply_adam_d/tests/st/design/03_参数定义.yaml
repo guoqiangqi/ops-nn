@@ -1,0 +1,217 @@
+# ============================================================
+# ApplyAdamD 参数定义（测试设计 stage 3）
+# ------------------------------------------------------------
+# 真值源: experimental/optim/apply_adam_d/docs/spec.yaml
+#   * inputs / attributes / outputs               -> spec.inputs / spec.attributes / spec.outputs
+#   * dtype 取值 {bfloat16,float16,float32}        -> spec.dtype_policy.supported_combinations
+#   * tensor rank 0..8                             -> spec.inputs[].rank_range = [0,8]
+#   * 标量参数 shape=[1]（GetShapeSize()==1）       -> spec.inputs[scalar].shape.symbolic=[1]
+# 说明:
+#   * 本算子无 aclnn L2 接口（图模式 GE/IR）。aclnn_name 字段为 st-design 脚本必填项，
+#     此处填 OpType "ApplyAdamD" 仅作脚本占位，不代表存在 aclnnApplyAdamD 两段式原型。
+#   * 6 个标量参数在 GE 图模式中以 shape=[1] 的 ND 张量传入，故建模为 aclTensor + dimensions:[1]。
+#   * var/m/v/grad 同形（dimensions 同档），output var/m/v 同形同 dtype（见 05_约束定义.yaml）。
+# ============================================================
+aclnn_name: "ApplyAdamD"   # 图模式占位（无 aclnn），= OpType
+
+parameters:
+# ── 同形张量输入：var / m / v / grad（dtype 与 shape 互绑，见约束）──
+- name: "var"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1, 2, 3, 4]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[-1, 1], [-100, 100], [-10, -2], [2, 10], [-0.01, 0.01], [0, 0]]
+    - dtype: "float16"
+      value_range: [[-1, 1], [-100, 100], [-10, -2], [2, 10], [-0.01, 0.01], [0, 0]]
+    - dtype: "bfloat16"
+      value_range: [[-1, 1], [-100, 100], [-10, -2], [2, 10], [-0.01, 0.01], [0, 0]]
+
+- name: "m"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1, 2, 3, 4]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[-1, 1], [-100, 100], [0.01, 1], [-0.01, 0.01], [0, 0]]
+    - dtype: "float16"
+      value_range: [[-1, 1], [-100, 100], [0.01, 1], [-0.01, 0.01], [0, 0]]
+    - dtype: "bfloat16"
+      value_range: [[-1, 1], [-100, 100], [0.01, 1], [-0.01, 0.01], [0, 0]]
+
+- name: "v"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1, 2, 3, 4]
+  # v 为二阶矩（平方累计），Adam 语义下非负；取值限定 >=0 以保证 sqrt(v_new) 有界
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [0, 0]]
+    - dtype: "float16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [0, 0]]
+    - dtype: "bfloat16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 1], [1, 2], [2, 10], [0, 0]]
+
+- name: "grad"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1, 2, 3, 4]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[-1, 1], [-100, 100], [-10, -2], [2, 10], [-0.01, 0.01], [0, 0]]
+    - dtype: "float16"
+      value_range: [[-1, 1], [-100, 100], [-10, -2], [2, 10], [-0.01, 0.01], [0, 0]]
+    - dtype: "bfloat16"
+      value_range: [[-1, 1], [-100, 100], [-10, -2], [2, 10], [-0.01, 0.01], [0, 0]]
+
+# ── 标量参数输入（shape=[1] 张量，同 dtype）──
+- name: "beta1_power"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  # beta1^t 幂次，典型 (0,1)；含极端 1e-6（(1-beta1_power)≈1）
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0.001, 0.01], [0.01, 0.5], [0.5, 0.999], [1e-06, 1e-06]]
+    - dtype: "float16"
+      value_range: [[0.001, 0.01], [0.01, 0.5], [0.5, 0.999], [1e-06, 1e-06]]
+    - dtype: "bfloat16"
+      value_range: [[0.001, 0.01], [0.01, 0.5], [0.5, 0.999], [1e-06, 1e-06]]
+
+- name: "beta2_power"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0.001, 0.01], [0.01, 0.5], [0.5, 0.999]]
+    - dtype: "float16"
+      value_range: [[0.001, 0.01], [0.01, 0.5], [0.5, 0.999]]
+    - dtype: "bfloat16"
+      value_range: [[0.001, 0.01], [0.01, 0.5], [0.5, 0.999]]
+
+- name: "lr"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  # 学习率，正小值
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 0.1]]
+    - dtype: "float16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 0.1]]
+    - dtype: "bfloat16"
+      value_range: [[0, 0.001], [0.001, 0.01], [0.01, 0.1]]
+
+- name: "beta1"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  # 一阶矩衰减率，(0,1)
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0.5, 0.9], [0.9, 0.999], [0.01, 0.5]]
+    - dtype: "float16"
+      value_range: [[0.5, 0.9], [0.9, 0.999], [0.01, 0.5]]
+    - dtype: "bfloat16"
+      value_range: [[0.5, 0.9], [0.9, 0.999], [0.01, 0.5]]
+
+- name: "beta2"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  # 二阶矩衰减率，(0,1)
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[0.9, 0.999], [0.99, 0.9999], [0.5, 0.9]]
+    - dtype: "float16"
+      value_range: [[0.9, 0.999], [0.99, 0.9999], [0.5, 0.9]]
+    - dtype: "bfloat16"
+      value_range: [[0.9, 0.999], [0.99, 0.9999], [0.5, 0.9]]
+
+- name: "epsilon"
+  type: "aclTensor"
+  required: true
+  io_type: "input"
+  format: ["ND"]
+  dimensions: [1]
+  # 数值稳定小常数，正小值；含极小 1e-12
+  dtype_with_ranges:
+    - dtype: "float32"
+      value_range: [[1e-08, 1e-08], [1e-12, 1e-12], [0.0001, 0.001]]
+    - dtype: "float16"
+      value_range: [[1e-08, 1e-08], [1e-12, 1e-12], [0.0001, 0.001]]
+    - dtype: "bfloat16"
+      value_range: [[1e-08, 1e-08], [1e-12, 1e-12], [0.0001, 0.001]]
+
+# ── 属性（bool）──
+- name: "use_locking"
+  type: "bool"
+  required: false
+  io_type: "input"
+  is_enum: true
+  dtype_with_values:
+    - dtype: "bool"
+      value: [false]      # 端侧实现不改变数值结果，固定 false
+
+- name: "use_nesterov"
+  type: "bool"
+  required: false
+  io_type: "input"
+  is_enum: true
+  dtype_with_values:
+    - dtype: "bool"
+      value: [false, true]   # 两分支：决定 var 更新公式
+
+# ── 输出（原地 / ref 更新；shape/dtype 同输入张量）──
+- name: "var_out"
+  type: "aclTensor"
+  required: true
+  io_type: "output"
+  format: ["ND"]
+  dimensions: [1, 2, 3, 4]
+  dtype_with_ranges:
+    - dtype: "float32"
+    - dtype: "float16"
+    - dtype: "bfloat16"
+
+- name: "m_out"
+  type: "aclTensor"
+  required: true
+  io_type: "output"
+  format: ["ND"]
+  dimensions: [1, 2, 3, 4]
+  dtype_with_ranges:
+    - dtype: "float32"
+    - dtype: "float16"
+    - dtype: "bfloat16"
+
+- name: "v_out"
+  type: "aclTensor"
+  required: true
+  io_type: "output"
+  format: ["ND"]
+  dimensions: [1, 2, 3, 4]
+  dtype_with_ranges:
+    - dtype: "float32"
+    - dtype: "float16"
+    - dtype: "bfloat16"
