@@ -1,0 +1,249 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+# ============================================================
+# apply_ftrl — L0 数学约束 spec
+# 覆盖范式: Elementwise
+# 由 ops/ops-spec-gen/scripts/generate_spec.py 生成；请手动填充 {{...}} 占位符
+# ============================================================
+schema_version: 1
+
+op:
+  name: apply_ftrl
+  version: "1.0"
+  description: "FTRL-proximal optimizer: in-place update of var/accum/linear (Elementwise; internal fp32 compute)"
+  category: elementwise
+  paradigms: [Elementwise]
+  lifecycle: experimental
+  error_codes:
+    - null_input
+    - dtype_not_supported
+    - shape_mismatch
+  platform_constraints:
+    supported_chips: [Ascend910B]
+    requires_hccl: false
+
+inputs:
+  - name: var
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...var"]
+  - name: accum
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...accum"]
+  - name: linear
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...linear"]
+  - name: grad
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...grad"]
+  - name: lr
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...lr"]
+  - name: l1
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...l1"]
+  - name: l2
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...l2"]
+  - name: lr_power
+    role: tensor
+    dtype_set: [bfloat16, float16, float32]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...lr_power"]
+
+attributes:
+  - name: use_locking
+    type: bool
+    default: false
+    semantics: "是否加锁保护更新；与 TF/IR 一致，仅支持 false（不影响数学语义）"
+    machine_constraint: {kind: bool}
+
+outputs:
+  # Out0=var / Out1=accum / Out2=linear；三者均与对应输入共享存储（Ref，原地更新）。
+  # GE proto 仅声明 1 个输出端口 var；accum/linear 经各自 input ref 端口原地写回。
+  # 注：输出名 var/accum/linear 与同名输入冲突（评估器用 output slot 覆盖同名 input），
+  # 故 shape_rule/dtype_rule 的 RHS 引用 grad（与 var/accum/linear 同 shape、同 dtype，见
+  # shape_constraints.global_constraints；grad 非输出名，不被覆盖）。
+  - name: var
+    description: "更新后的参数张量（原地写回输入 var）；shape/dtype 同 grad（=输入 var）"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      var.shape = grad.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      var.dtype = grad.dtype
+    layout: ND
+    aliasing: inplace_with(var)
+  - name: accum
+    description: "更新后的梯度平方累加器 accum_new = accum + grad*grad（原地写回输入 accum）"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      accum.shape = grad.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      accum.dtype = grad.dtype
+    layout: ND
+    aliasing: inplace_with(accum)
+  - name: linear
+    description: "更新后的校正项 linear（原地写回输入 linear）"
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      linear.shape = grad.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      linear.dtype = grad.dtype
+    layout: ND
+    aliasing: inplace_with(linear)
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "rank(var) <= 8"
+    - "var.shape == accum.shape == linear.shape == grad.shape  # 四张量逐元素，shape 完全一致"
+    - "lr / l1 / l2 / lr_power 为标量：0-D 或 1 元素 1-D，广播到张量 shape"
+  notes:
+    - "值域前置条件（由调用方保证，算子内不做运行时校验）：accum >= 0、lr != 0"
+    - "幂运算 a^(-lr_power) 经 exp(-lr_power*ln(a)) 实现，要求底数 a > 0；底数 <= 0 产生 Inf/NaN（与 TF 原生一致）"
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {var: bfloat16, accum: bfloat16, linear: bfloat16, grad: bfloat16, lr: bfloat16, l1: bfloat16, l2: bfloat16, lr_power: bfloat16}, outputs: {var: bfloat16, accum: bfloat16, linear: bfloat16}}
+    - {inputs: {var: float16, accum: float16, linear: float16, grad: float16, lr: float16, l1: float16, l2: float16, lr_power: float16}, outputs: {var: float16, accum: float16, linear: float16}}
+    - {inputs: {var: float32, accum: float32, linear: float32, grad: float32, lr: float32, l1: float32, l2: float32, lr_power: float32}, outputs: {var: float32, accum: float32, linear: float32}}
+  # bf16/fp16 入口 Cast 到 fp32 完成全部中间计算（accum_new / 幂 / sign+软阈值 / quadratic / div），
+  # 末尾 Cast 回原 dtype 输出（参 canndev apply_ftrl_d.py）；fp32 直接计算。
+  accumulator_dtype: float32
+
+broadcast:
+  # 仅 scalar（lr/l1/l2/lr_power）广播到张量 shape；var/accum/linear/grad 之间不广播（shape 须一致）
+  kind: numpy
+
+math_semantics:
+  formula_kind: numpy_expr
+  # FTRL-proximal（逐元素）。RHS 的 accum/linear/var 为更新前值；内部以 fp32 计算
+  # （bf16/fp16 先 cast 到 fp32，末尾 cast 回原 dtype）。a^(-lr_power) 经 exp(-lr_power*ln(a))
+  # 实现（canndev _pow），此处用 numpy ** 等价表达。var 的更新使用更新后的 linear（linear_t）。
+  formula: |
+    accum_new = accum + grad * grad
+    accum_new_pow = accum_new ** (-lr_power)
+    accum_pow = accum ** (-lr_power)
+    linear_t = linear + grad - ((accum_new_pow - accum_pow) / lr) * var
+    quadratic = accum_new_pow / lr + 2.0 * l2
+    x_res = np.sign(linear_t) * l1 - linear_t
+    var = np.where(np.abs(linear_t) > l1, x_res / quadratic, np.zeros_like(linear_t))
+    accum = accum_new
+    linear = linear_t
+
+  reference_oracle:
+    # 无 CANN 已部署 aclnn / 无单一 torch/numpy callable 等价（ApplyFtrl 是 TF/GE 融合优化器算子）。
+    # 语义真值 = 本 spec 的 numpy formula（对标 tf.raw_ops.ApplyFtrl / canndev apply_ftrl_d.py），
+    # 由上面的 formula（stage 8 跑通）+ invariants + boundary_conditions 共同覆盖。
+    # governance：absent=true 经架构师裁定——CPU golden 按 formula 在 fp64/fp32 上实现（见 REQUIREMENTS §4.4）。
+    framework: numpy
+    available_for_dtype: [bfloat16, float16, float32]
+    absent: true
+
+  invariants:
+    # accum 输出恒非负：accum_new = accum + grad^2，且前置条件 accum >= 0 ⇒ accum_new >= 0
+    - name: accum_out_nonneg
+      kind: elementwise_ge
+      applies_to: accum
+      value: 0.0
+      tolerance_inherit: true
+
+
+numerical_stability:
+  required: false
+  techniques: []
+  affects_invariants: false
+
+numerical_tolerance:
+  # 浮点计算类社区标准（MERE/MARE Threshold，单标杆比对）；阈值见 REQUIREMENTS §4.4。
+  # MERE < Threshold 且 MARE < 10×Threshold。
+  source: "ops-precision-standard/float_compute_community.md"
+  per_dtype:
+    float16:  {rtol: 9.77e-4, atol: 9.77e-4, metric: max_relative}   # 2^-10 ≈ 0.000977
+    bfloat16: {rtol: 7.81e-3, atol: 7.81e-3, metric: max_relative}   # 2^-7  ≈ 0.007813
+    float32:  {rtol: 1.22e-4, atol: 1.22e-4, metric: max_relative}   # 2^-13 ≈ 0.000122
+
+boundary_conditions:
+  - case: "标量输入为 0-D（rank=0）：lr/l1/l2/lr_power 接受 0-D 标量，正常更新"
+    synthesize: { var.shape: "[2, 3]", accum.shape: "[2, 3]", linear.shape: "[2, 3]", grad.shape: "[2, 3]", lr.shape: "[]", l1.shape: "[]", l2.shape: "[]", lr_power.shape: "[]" }
+    machine_check: {kind: matches_invariant, name: accum_out_nonneg}
+  - case: "标量输入为 1 元素 1-D：lr/l1/l2/lr_power 接受 [1]，正常更新"
+    synthesize: { var.shape: "[2, 3]", accum.shape: "[2, 3]", linear.shape: "[2, 3]", grad.shape: "[2, 3]", lr.shape: "[1]", l1.shape: "[1]", l2.shape: "[1]", lr_power.shape: "[1]" }
+    machine_check: {kind: matches_invariant, name: accum_out_nonneg}
+  - case: "空 Tensor（0 元素）直通：infershape var_out.shape=var.shape，kernel 不计算不写越界"
+    synthesize: { var.shape: "[0, 3]", accum.shape: "[0, 3]", linear.shape: "[0, 3]", grad.shape: "[0, 3]", lr.shape: "[1]", l1.shape: "[1]", l2.shape: "[1]", lr_power.shape: "[1]" }
+    machine_check: {kind: returns_empty}
+  - case: "var/accum/linear/grad shape 不一致 → 报错"
+    synthesize: { var.shape: "[2, 3]", accum.shape: "[2, 4]" }
+    machine_check: {kind: raises_error, error_type: shape_mismatch}
+  - case: "输入 dtype 不一致或不在 {bf16,fp16,fp32} → 报错"
+    synthesize: { var.shape: "[2, 3]" }
+    machine_check: {kind: raises_error, error_type: dtype_not_supported}
+
+extreme_inputs:
+  - case: "grad 含 NaN：accum_new = accum + grad^2 受污染，NaN 沿元素传播到 accum/linear 输出"
+    synthesize:
+      shapes: { var: "[8]", accum: "[8]", linear: "[8]", grad: "[8]", lr: "[1]", l1: "[1]", l2: "[1]", lr_power: "[1]" }
+      patterns:
+        - {pattern: inject_nan_one_element, target: grad}
+    machine_check: {kind: nan_propagates, along_axis: -1}
+  - case: "accum_new=0 且 lr_power>0（accum=grad=0, lr_power 正）：0 的负幂 ⇒ Inf，Inf-Inf ⇒ NaN（与 TF 原生一致，调用方规避）"
+    synthesize:
+      shapes: { var: "[8]", accum: "[8]", linear: "[8]", grad: "[8]", lr: "[1]", l1: "[1]", l2: "[1]", lr_power: "[1]" }
+      patterns:
+        - {pattern: all_zero, target: accum}
+        - {pattern: all_zero, target: grad}
+        - {pattern: "all_same(0.5)", target: lr_power}
+    machine_check: {kind: produces_nan, scope: "整张量"}
+  - case: "lr=0（除以 0）：linear 与 quadratic 计算除零 ⇒ Inf/NaN（与 TF 原生一致，调用方规避）"
+    synthesize:
+      shapes: { var: "[8]", accum: "[8]", linear: "[8]", grad: "[8]", lr: "[1]", l1: "[1]", l2: "[1]", lr_power: "[1]" }
+      patterns:
+        - {pattern: "all_same(0.0)", target: lr}
+    machine_check: {kind: produces_nan, scope: "整张量"}
+
+
+determinism:
+  required: true
+  accumulation_order: none
+  partition_constraint: ""
+  bitwise_reproducible: true
