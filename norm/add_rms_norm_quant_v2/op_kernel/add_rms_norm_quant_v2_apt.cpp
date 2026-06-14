@@ -28,6 +28,8 @@ using namespace AddRmsNormQuantV2;
 #endif
 using namespace AscendC;
 
+REGISTER_TILING_DEFAULT(AddRmsNormQuantV2RegbaseTilingData);
+
 #ifndef DTYPE_ZERO_POINTS2
 #define DTYPE_ZERO_POINTS2 float
 #endif
@@ -56,8 +58,8 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
 {
     TPipe pipe;
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
-    GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
-    const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
+    GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantV2RegbaseTilingData, tilingDataIn, tiling);
+    const AddRmsNormQuantV2RegbaseTilingData* __restrict tilingData = &tilingDataIn;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
     // ============================================================

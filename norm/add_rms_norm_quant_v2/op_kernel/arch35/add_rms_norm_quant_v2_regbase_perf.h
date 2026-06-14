@@ -40,7 +40,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR resOut,
-        const AddRmsNormQuantRegbaseTilingData* tilingData)
+        const AddRmsNormQuantV2RegbaseTilingData* tilingData)
     {
         numM = tilingData->numM;
         numN = tilingData->numN;
