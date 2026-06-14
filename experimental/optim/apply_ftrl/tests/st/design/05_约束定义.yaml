@@ -1,0 +1,243 @@
+# ApplyFtrl 算子约束定义
+# 真值源：spec.yaml（shape_constraints.global_constraints / dtype_policy / broadcast）
+#  - var/accum/linear/grad shape 完全一致；lr/l1/l2/lr_power 为 0-D 或 1 元素 1-D 标量
+#  - 全部 8 输入 + 3 输出 dtype 完全一致（无类型推导/提升）
+# 锚点：var.dtype（dtype 锚）、var.dimensions（shape 锚）
+# 说明：本文件预置了 IMPLICIT-SHAPE-* 约束（覆盖 accum/linear/grad=var.shape、
+#       scalar=0-D或[1]、output=var.shape），使 generate_implicit_constraints
+#       仅补充 IMPLICIT-RANGE-*（value_range<-dtype）与 IMPLICIT-SHAPE-var（var.shape<-var.dimensions）。
+metadata:
+  operator: "aclnnApplyFtrl"
+  version: "1.0"
+  description: "ApplyFtrl 算子约束关系定义（同 shape 张量 + 标量 + 同 dtype + 三原地输出）"
+
+factors:
+  # ── dtype ──
+  var.dtype: {type: dtype, param: var, io_type: input}
+  accum.dtype: {type: dtype, param: accum, io_type: input}
+  linear.dtype: {type: dtype, param: linear, io_type: input}
+  grad.dtype: {type: dtype, param: grad, io_type: input}
+  lr.dtype: {type: dtype, param: lr, io_type: input}
+  l1.dtype: {type: dtype, param: l1, io_type: input}
+  l2.dtype: {type: dtype, param: l2, io_type: input}
+  lr_power.dtype: {type: dtype, param: lr_power, io_type: input}
+  varOut.dtype: {type: dtype, param: varOut, io_type: output}
+  accumOut.dtype: {type: dtype, param: accumOut, io_type: output}
+  linearOut.dtype: {type: dtype, param: linearOut, io_type: output}
+  # ── dimensions ──
+  var.dimensions: {type: dimensions, param: var, io_type: input}
+  lr.dimensions: {type: dimensions, param: lr, io_type: input}
+  l1.dimensions: {type: dimensions, param: l1, io_type: input}
+  l2.dimensions: {type: dimensions, param: l2, io_type: input}
+  lr_power.dimensions: {type: dimensions, param: lr_power, io_type: input}
+  # ── shape ──
+  var.shape: {type: shape, param: var, io_type: input}
+  accum.shape: {type: shape, param: accum, io_type: input}
+  linear.shape: {type: shape, param: linear, io_type: input}
+  grad.shape: {type: shape, param: grad, io_type: input}
+  lr.shape: {type: shape, param: lr, io_type: input}
+  l1.shape: {type: shape, param: l1, io_type: input}
+  l2.shape: {type: shape, param: l2, io_type: input}
+  lr_power.shape: {type: shape, param: lr_power, io_type: input}
+  varOut.shape: {type: shape, param: varOut, io_type: output}
+  accumOut.shape: {type: shape, param: accumOut, io_type: output}
+  linearOut.shape: {type: shape, param: linearOut, io_type: output}
+
+constraints:
+
+  # ========================================
+  # 隐式约束（自动生成）
+  # ========================================
+
+  - id: "IMPLICIT-SHAPE-var"
+    type: calculate
+    sources: [var.dimensions]
+    target: "var.shape"
+    expression: "derive_shape_from_dimensions(sources[0])"
+    description: "根据dimensions生成var.shape"
+    implicit: True
+  - id: "IMPLICIT-RANGE-var"
+    type: calculate
+    sources: [var.dtype]
+    target: "var.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择var.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-accum"
+    type: calculate
+    sources: [accum.dtype]
+    target: "accum.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择accum.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-linear"
+    type: calculate
+    sources: [linear.dtype]
+    target: "linear.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择linear.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-grad"
+    type: calculate
+    sources: [grad.dtype]
+    target: "grad.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择grad.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr"
+    type: calculate
+    sources: [lr.dtype]
+    target: "lr.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-l1"
+    type: calculate
+    sources: [l1.dtype]
+    target: "l1.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择l1.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-l2"
+    type: calculate
+    sources: [l2.dtype]
+    target: "l2.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择l2.value_range"
+    implicit: True
+  - id: "IMPLICIT-RANGE-lr_power"
+    type: calculate
+    sources: [lr_power.dtype]
+    target: "lr_power.value_range"
+    expression: "derive_value_range_from_dtype(sources[0])"
+    description: "根据dtype选择lr_power.value_range"
+    implicit: True
+
+  # ============ dtype 一致：全部 = var.dtype（锚） ============
+  - id: "C-DTYPE-ACCUM"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "accum.dtype"
+    expression: "sources[0]"
+    description: "accum.dtype == var.dtype"
+  - id: "C-DTYPE-LINEAR"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "linear.dtype"
+    expression: "sources[0]"
+    description: "linear.dtype == var.dtype"
+  - id: "C-DTYPE-GRAD"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "grad.dtype"
+    expression: "sources[0]"
+    description: "grad.dtype == var.dtype"
+  - id: "C-DTYPE-LR"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "lr.dtype"
+    expression: "sources[0]"
+    description: "lr.dtype == var.dtype"
+  - id: "C-DTYPE-L1"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "l1.dtype"
+    expression: "sources[0]"
+    description: "l1.dtype == var.dtype"
+  - id: "C-DTYPE-L2"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "l2.dtype"
+    expression: "sources[0]"
+    description: "l2.dtype == var.dtype"
+  - id: "C-DTYPE-LRPOWER"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "lr_power.dtype"
+    expression: "sources[0]"
+    description: "lr_power.dtype == var.dtype"
+  - id: "C-DTYPE-VAROUT"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "varOut.dtype"
+    expression: "sources[0]"
+    description: "varOut.dtype == var.dtype"
+  - id: "C-DTYPE-ACCUMOUT"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "accumOut.dtype"
+    expression: "sources[0]"
+    description: "accumOut.dtype == var.dtype"
+  - id: "C-DTYPE-LINEAROUT"
+    type: calculate
+    sources: ["var.dtype"]
+    target: "linearOut.dtype"
+    expression: "sources[0]"
+    description: "linearOut.dtype == var.dtype"
+
+  # ============ shape 一致：accum/linear/grad = var.shape ============
+  # 使用 IMPLICIT-SHAPE-* ID 以抑制隐式生成器为这些张量生成 shape<-dimensions
+  - id: "IMPLICIT-SHAPE-accum"
+    type: calculate
+    sources: ["var.shape"]
+    target: "accum.shape"
+    expression: "sources[0]"
+    description: "accum.shape == var.shape（逐元素）"
+  - id: "IMPLICIT-SHAPE-linear"
+    type: calculate
+    sources: ["var.shape"]
+    target: "linear.shape"
+    expression: "sources[0]"
+    description: "linear.shape == var.shape（逐元素）"
+  - id: "IMPLICIT-SHAPE-grad"
+    type: calculate
+    sources: ["var.shape"]
+    target: "grad.shape"
+    expression: "sources[0]"
+    description: "grad.shape == var.shape（逐元素）"
+
+  # ============ scalar shape：0-D（dimensions=0→[]）或 1 元素 1-D（dimensions=1→[1]）============
+  - id: "IMPLICIT-SHAPE-lr"
+    type: calculate
+    sources: ["lr.dimensions"]
+    target: "lr.shape"
+    expression: "[] if sources[0] == 0 else [1]"
+    description: "lr 为 0-D 标量或 1 元素 1-D"
+  - id: "IMPLICIT-SHAPE-l1"
+    type: calculate
+    sources: ["l1.dimensions"]
+    target: "l1.shape"
+    expression: "[] if sources[0] == 0 else [1]"
+    description: "l1 为 0-D 标量或 1 元素 1-D"
+  - id: "IMPLICIT-SHAPE-l2"
+    type: calculate
+    sources: ["l2.dimensions"]
+    target: "l2.shape"
+    expression: "[] if sources[0] == 0 else [1]"
+    description: "l2 为 0-D 标量或 1 元素 1-D"
+  - id: "IMPLICIT-SHAPE-lr_power"
+    type: calculate
+    sources: ["lr_power.dimensions"]
+    target: "lr_power.shape"
+    expression: "[] if sources[0] == 0 else [1]"
+    description: "lr_power 为 0-D 标量或 1 元素 1-D"
+
+  # ============ output shape：varOut/accumOut/linearOut = var.shape（原地写回）============
+  - id: "IMPLICIT-SHAPE-varOut"
+    type: calculate
+    sources: ["var.shape"]
+    target: "varOut.shape"
+    expression: "sources[0]"
+    description: "varOut.shape == var.shape（原地）"
+  - id: "IMPLICIT-SHAPE-accumOut"
+    type: calculate
+    sources: ["var.shape"]
+    target: "accumOut.shape"
+    expression: "sources[0]"
+    description: "accumOut.shape == var.shape（原地）"
+  - id: "IMPLICIT-SHAPE-linearOut"
+    type: calculate
+    sources: ["var.shape"]
+    target: "linearOut.shape"
+    expression: "sources[0]"
+    description: "linearOut.shape == var.shape（原地）"
