@@ -339,11 +339,29 @@ S9  [HAS_L1=1] bTmpA = Abs(bLinearNew); mask = CompareScalar(bTmpA, l1Scalar_, G
 
 ### 3.8 内存管理与 UB 容量验证
 
-**尾块 padding（计算稳定性，承接 apply_proximal_adagrad ISSUE-001 + MED-2 对齐）**：CopyIn 时把 tail lanes
-`[currentNum, alignedNum)` 右 pad，其中 `alignedNum` = `currentNum` **向上取整到 256B(=64 fp32 元素)**（满足
-Compare/CompareScalar/Select 的 256B count 约束，MED-2）：`accum`/`grad` 影响幂运算底数 → **`accum` pad 1.0**
-（避免 `Ln(0)=-Inf`），`grad`/`var`/`linear` pad 0.0。pad lanes 经 DataCopyPad 精确 byte 写回**不落 GM**，仅保 UB 内
-Ln/Div/Compare/Select 不产 NaN、不越读。因 `ubFactor` 本身为 64 倍数，`alignedNum ≤ ubFactor`，scratch buffer 容量足够。
+**尾块 padding —— 两级对齐（NPU 实测修正，507035 根因；承接 apply_proximal_adagrad ISSUE-001 + MED-2 对齐）**：
+
+> **⚠️ NPU 实测修正（穿刺1 `apply_ftrl_fp16_pad_l1` / 穿刺3 `apply_ftrl_fp16_empty` 的 RESULT.md）**：
+> 早期设计「CopyIn 时 `DataCopyPad` 直接把尾块补到 256B(=64 fp32 元素)」**在真实 NPU 上必现 507035 向量核异常**。
+> 根因：`DataCopyPad` 的 `rightPadding` **只能在单个 32B block 内补齐**（fp16/bf16 ≤15~16 元素、fp32 ≤7 元素，
+> 即 rightPadding 字节数 ≤32B），跨多个 32B block 不被硬件支持。CPU 孪生 UT 不复现该崩溃。
+> 故**必须把「DMA 对齐」与「计算对齐」两级解耦**：
+
+1. **DMA 级（32B）**：`nDma = CeilAlign(currentNum, 32B/sizeof(T))`（fp16/bf16→16 元素、fp32→8 元素）。
+   `DataCopyPad` 尾块**只补到 32B 块**，`rightPad = nDma − currentNum ≤ kDmaBlockElem−1`（硬件可行）：
+   `accum` pad **1.0**（避免 `Ln(0)=-Inf`），`grad`/`var`/`linear` pad **0.0**。
+2. **计算级（256B）**：`nComp = CeilAlign(currentNum, 64)`（满足 Compare/CompareScalar/Select 的 256B count 约束，MED-2）。
+   在 **fp32 计算域**把 `[nDma, nComp)` 缺口用 `Duplicate` 填安全默认值（**accum=1.0**、其余 0.0）：
+   - bf16/fp16 路径：先 `Duplicate` 整段 `[0, nComp)` 默认值，再 `Cast` 覆盖 `[0, nDma)` 真实+32B-pad 区（同一 V-pipe 程序序，缺口保留默认）；
+   - fp32 路径（`ReinterpretCast`，无 Cast）：真实+32B-pad 已在 `[0, nDma)`，仅 `Duplicate` 填 `[nDma, nComp)` 缺口。
+
+   计算全程用 `n = nComp`（256B 对齐），保证 Compare/Select 不越读、Ln/Div 不产 NaN（缺口 accum=1.0 ⇒ Ln(1)=0）。
+3. **回写**：三输出 `DataCopyPad` 仅按 `currentNum * sizeof(T)` 精确 byte 写回**真实元素数**，pad/缺口 lanes **不落 GM**、不越界。
+4. **对齐快路**：`currentNum` 已 32B 对齐时 `rightPad=0` 且 `nComp==nDma`（无 Duplicate 缺口填充）—— PAD_TAIL=0 路径零开销。
+
+因 `ubFactor` 本身为 64 倍数，`nDma ≤ nComp ≤ ubFactor`，IN/OUT/源/scratch buffer 容量足够。
+
+> 同族模板 `apply_proximal_adagrad` 仅按 32B 补 pad、Compare/Select count 仅按 32B 对齐，存在同源潜在缺陷（穿刺已识别，迭代二整合时一并对齐）。
 
 **Buffer 列表与大小**（`N = ubFactor`，**256B 对齐**，TILE_ELEM_NUM_TARGET=2048=32×64）：
 
