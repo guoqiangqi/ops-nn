@@ -22,6 +22,7 @@
 #include <string>
 #include <algorithm>
 
+#include "acl/acl_rt.h"
 #include "es_nn_ops.h"
 #include "platform/platform_info.h"
 #include "ge/ge_utils.h"
@@ -30,7 +31,9 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "ge/ge_utils.h"
 #include "ge/fusion/pass/decompose_pass.h"
+#if GE_COMPILER_VERSION_NUM > 90000000
 #include "ge/fusion/graph_fuse_inspector_utils.h"
+#endif
 #include "common/inc/error_util.h"
 #include "indexbytensor_static_fusion_pass.h"
 
@@ -41,7 +44,18 @@ using namespace fe;
 namespace ops {
 
 static const std::string kPassName = "IndexByTensorStaticFusionPass";
-static const size_t kMinInputSize = 2; // IndexByTensor 至少需要 x + 1个indices
+static const size_t kMinInputSize = 2;
+constexpr int32_t kCompilerVersion910 = 90100000;
+
+static int32_t GetCompilerRuntimeVersion()
+{
+    int32_t version = 0;
+    (void)aclsysGetVersionNum("compiler", &version);
+    if (version == 0) {
+        return static_cast<int32_t>(GE_COMPILER_VERSION_NUM);
+    }
+    return version;
+}
 
 static bool IsDynamicShape(const std::vector<int64_t>& dims)
 {
@@ -238,12 +252,17 @@ static std::unique_ptr<SubgraphBoundary> ConstructSubgraphBoundary(const GNode& 
 // 对单个 IndexByTensor 节点执行替换
 static bool ReplaceIndexByTensor(const GNode& node, CustomPassContext& passContext)
 {
-    // 检查节点是否可以被融合，避免重复融合
-    AscendString failedReason;
-    if (!GraphFuseInspectorUtils::CanFuse({node}, failedReason)) {
-        OPS_LOG_E(kPassName.c_str(), "CanFuse check failed: %s", failedReason.GetString());
-        return false;
+#if GE_COMPILER_VERSION_NUM > 90000000
+    if (GetCompilerRuntimeVersion() >= kCompilerVersion910) {
+        AscendString failedReason;
+        if (!GraphFuseInspectorUtils::CanFuse({node}, failedReason)) {
+            OPS_LOG_E(kPassName.c_str(), "CanFuse check failed: %s", failedReason.GetString());
+            return false;
+        }
     }
+#else
+    (void)passContext;
+#endif
 
     auto replacement = Replacement(node);
     if (replacement == nullptr) {
@@ -257,12 +276,14 @@ static bool ReplaceIndexByTensor(const GNode& node, CustomPassContext& passConte
         return false;
     }
 
-    // 上报融合结果，通知融合检查器该融合规则已生效
-    // 必须在 Replace 之前调用，因为 Replace 会移除旧节点导致 node 引用失效
-    if (GraphFuseInspectorUtils::ReportFuse({node}, {}, passContext) != SUCCESS) {
-        OPS_LOG_E(kPassName.c_str(), "ReportFuse failed.");
-        return false;
+#if GE_COMPILER_VERSION_NUM > 90000000
+    if (GetCompilerRuntimeVersion() >= kCompilerVersion910) {
+        if (GraphFuseInspectorUtils::ReportFuse({node}, {}, passContext) != SUCCESS) {
+            OPS_LOG_E(kPassName.c_str(), "ReportFuse failed.");
+            return false;
+        }
     }
+#endif
 
     if (SubgraphRewriter::Replace(*boundary, *replacement) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "SubgraphRewriter::Replace failed.");
