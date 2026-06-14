@@ -1,0 +1,308 @@
+{
+  "status": "passed",
+  "operator": "ApplyAdamD",
+  "run_env": "NPU (Atlas 910B3)",
+  "route": "st_real (kernel direct-call <<<>>>)",
+  "cases_file": "S5_mapped_cases_high.json",
+  "tolerance_source": "spec.yaml numerical_tolerance.per_dtype (max_relative)",
+  "summary": {
+    "total": 73,
+    "passed": 73,
+    "failed": 0,
+    "skipped": 0
+  },
+  "results": [
+    {
+      "case_id": "case00001_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00001_all_with_nan",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00002_all_with_nan",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00003_all_with_nan",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00004_all_with_nan",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00005_all_with_nan",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00006_all_with_nan",
+      "status": "passed"
+    },
+    {
+      "case_id": "case00007_empty",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00001_all_with_nan",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_normal",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_extreme",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_negative",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_tiny_pos",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_all_ones",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_near_zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_with_inf",
+      "status": "passed"
+    },
+    {
+      "case_id": "network00002_all_with_nan",
+      "status": "passed"
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "cases": [
+    {
+      "id": "network00001",
+      "enabled": true,
+      "params": {
+        "dtype": "float32",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [
+          4096
+        ],
+        "tiling_key": 0,
+        "_group": "nesterov_off",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [
+              4096
+            ],
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "id": "network00002",
+      "enabled": true,
+      "params": {
+        "dtype": "float16",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [
+          1024
+        ],
+        "tiling_key": 1,
+        "_group": "nesterov_off",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [
+              1024
+            ],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [
+              1024
+            ],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [
+              1024
+            ],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [
+              1024
+            ],
+            "dtype": "float16",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [
+              1024
+            ],
+            "dtype": "float16"
+          },
+          "m": {
+            "shape": [
+              1024
+            ],
+            "dtype": "float16"
+          },
+          "v": {
+            "shape": [
+              1024
+            ],
+            "dtype": "float16"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+[
+  {"config": {"total_elems": 4096, "dtype": "float32"}, "source": null, "reason": "优化器更新逐元素作用于权重张量；典型隐层维/权重列 4096 的 1D 展平规模"},
+  {"config": {"total_elems": 1024, "dtype": "float16"}, "source": null, "reason": "混合精度训练中常见 1024 维权重；fp16 优化器状态更新"}
+]

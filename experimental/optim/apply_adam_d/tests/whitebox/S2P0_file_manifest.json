@@ -1,0 +1,28 @@
+{
+  "operator": "apply_adam_d",
+  "platform": "ascend910b",
+  "npu_arch": "dav-2201",
+  "verification": {"status": "pass", "method": "manual source recon (single op dir, flat ascend910b path, no arch35 for native AscendC 910b path)"},
+  "tiling": {
+    "file_list": [
+      {"path": "op_host/apply_adam_d_tiling.cpp", "priority": "P0", "read_strategy": "full", "symbols": ["ApplyAdamDTilingFunc", "ComputeMultiCoreSplit", "ComputeUbSplit", "SelectTilingKey", "GetShapeAttrsInfo"]},
+      {"path": "op_kernel/apply_adam_d_tiling_key.h", "priority": "P0", "read_strategy": "full", "symbols": ["ASCENDC_TPL_ARGS_DECL", "ASCENDC_TPL_SEL", "D_T", "USE_NESTEROV"]},
+      {"path": "op_kernel/apply_adam_d_tiling_data.h", "priority": "P1", "read_strategy": "symbols", "symbols": ["ApplyAdamDTilingData", "totalNum", "blockFactor", "ubFactor"]},
+      {"path": "op_host/apply_adam_d_def.cpp", "priority": "P1", "read_strategy": "symbols", "symbols": ["OP_ADD(ApplyAdamD)", "Input", "Attr(use_nesterov)", "AddConfig(ascend910b)"]}
+    ],
+    "excluded": []
+  },
+  "kernel": {
+    "file_list": [
+      {"path": "op_kernel/apply_adam_d.cpp", "priority": "P0", "pattern": "template_dispatch", "key_count": 6, "symbols": ["apply_adam_d(template<D_T,USE_NESTEROV>)"]},
+      {"path": "op_kernel/apply_adam_d.h", "priority": "P0", "pattern": "if_constexpr_branch", "key_count": 6, "symbols": ["NsApplyAdamD::ApplyAdamD", "Compute", "Process", "LoadScalars"]}
+    ],
+    "excluded": [],
+    "dispatch_mode": "ASCENDC_TPL (template instantiation, no TILING_KEY_IS macro) + if constexpr(IS_FP16) / if constexpr(USE_NESTEROV)",
+    "total_key_count": 6
+  },
+  "notes": [
+    "无 arch35 隔离：本任务为 ascend910b(DAV_2201) 端侧原生 AscendC 实现，扁平目录（INTEGRATION_REPORT §1）。",
+    "TilingKey 不随 shape 变化：tiling 仅算 blockFactor/ubFactor，SelectTilingKey 只读 var.dtype + use_nesterov attr。"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "op_name": "apply_adam_d",
+  "platform": "ascend910b",
+  "note": "抽象参数组合（path 覆盖）：6 reachable TilingKey = 3 dtype x 2 use_nesterov。每条选代表性 total_elems（小对齐 / 非 32B 对齐 tail-block 兼顾）。shape 不影响 TilingKey，仅触发多核/UB 切分子分支。",
+  "cases": [
+    {"id": "case00001", "group": "nesterov_off", "path": "P_fp32_nes0", "tiling_key": 0,   "params": {"dtype": "float32",  "use_nesterov": false, "total_elems": 6}},
+    {"id": "case00002", "group": "nesterov_on",  "path": "P_fp32_nes1", "tiling_key": 256, "params": {"dtype": "float32",  "use_nesterov": true,  "total_elems": 4093}},
+    {"id": "case00003", "group": "nesterov_off", "path": "P_fp16_nes0", "tiling_key": 1,   "params": {"dtype": "float16",  "use_nesterov": false, "total_elems": 4093}},
+    {"id": "case00004", "group": "nesterov_on",  "path": "P_fp16_nes1", "tiling_key": 257, "params": {"dtype": "float16",  "use_nesterov": true,  "total_elems": 6}},
+    {"id": "case00005", "group": "nesterov_off", "path": "P_bf16_nes0", "tiling_key": 27,  "params": {"dtype": "bfloat16", "use_nesterov": false, "total_elems": 6}},
+    {"id": "case00006", "group": "nesterov_on",  "path": "P_bf16_nes1", "tiling_key": 283, "params": {"dtype": "bfloat16", "use_nesterov": true,  "total_elems": 4093}}
+  ]
+}

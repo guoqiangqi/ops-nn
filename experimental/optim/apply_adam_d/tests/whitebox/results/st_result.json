@@ -1,0 +1,675 @@
+{
+  "status": "passed",
+  "operator": "ApplyAdamD",
+  "run_env": "NPU (Atlas 910B3)",
+  "route_breakdown": {
+    "st_real_functional_npu": 73
+  },
+  "tolerance_source": "spec.yaml numerical_tolerance.per_dtype (max_relative)",
+  "cases_file": "S5_mapped_cases_high.json",
+  "note": "白盒 enabled 用例经 kernel 直调(<<<>>>)在真实 NPU(910B3) 执行真实 NsApplyAdamD 内核, NPU 输出 vs CPU(numpy FP32-internal) golden, 达 spec 阈值.",
+  "summary": {
+    "total": 73,
+    "passed": 73,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case_id": "case00001_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00001_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00002_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 256,
+      "dtype": "float32",
+      "mere": 1.5243802178848072e-11,
+      "mare": 6.237763851584631e-08
+    },
+    {
+      "case_id": "case00003_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00003_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00004_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 257,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00005_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 27,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00006_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 283,
+      "dtype": "bfloat16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "case00007_empty",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00001_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00001_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00001_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00001_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 3.5635391594273e-11,
+      "mare": 7.754170840558017e-08
+    },
+    {
+      "case_id": "network00001_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00001_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00001_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00001_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 1.5296429667248067e-11,
+      "mare": 6.263887948738083e-08
+    },
+    {
+      "case_id": "network00001_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 0,
+      "dtype": "float32",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_normal",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_extreme",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_negative",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_tiny_pos",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_all_ones",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_near_zero",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_with_inf",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    },
+    {
+      "case_id": "network00002_all_with_nan",
+      "status": "passed",
+      "route": "st_real",
+      "tiling_key": 1,
+      "dtype": "float16",
+      "mere": 0.0,
+      "mare": 0.0
+    }
+  ]
+}

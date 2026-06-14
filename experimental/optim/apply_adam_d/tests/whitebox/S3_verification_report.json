@@ -1,0 +1,39 @@
+{
+  "op_name": "apply_adam_d",
+  "platform": "ascend910b",
+  "status": "pass",
+  "rounds": 1,
+  "summary": {"pass": 7, "warn": 0, "fail": 0},
+  "checks": [
+    {
+      "id": "C1_tilingkey_completeness", "result": "pass",
+      "detail": "S2P2 tiling_keys=[0,1,27,256,257,283] 与 S2P1 6 条 reachable path 的 tiling_key 一一对应；与源码 SelectTilingKey(C_DT(dtype)+(use_nesterov<<8)) 推导一致（INTEGRATION_REPORT §2 实测确认全部出二进制）。"
+    },
+    {
+      "id": "C2_group_path_consistency", "result": "pass",
+      "detail": "S2P2 groups{nesterov_off,nesterov_on} 与 S2P1 groups 列表一致；每个 group 至少被一条 reachable path 引用（nesterov_off:[0,1,27], nesterov_on:[256,257,283]）。"
+    },
+    {
+      "id": "C3_per_dtype_key_binding", "result": "pass",
+      "detail": "per_dtype 每项含 path/key/compute_path；fp32->{0,256} fp16->{1,257} bf16->{27,283}，与 tiling_key 公式逐一吻合。"
+    },
+    {
+      "id": "C4_dtype_set_vs_spec", "result": "pass",
+      "detail": "支持 dtype {bfloat16,float16,float32} 与 spec.dtype_policy.supported_combinations 及 op_def DataType 列表一致。"
+    },
+    {
+      "id": "C5_branch_coverage", "result": "pass",
+      "detail": "kernel 分支维度全覆盖：FP32 no-cast vs FP16/BF16 cast-up（IS_FP16）、USE_NESTEROV 0/1、空 tensor 早退（B_empty）、tail-block/multi-loop（B_tail_multiloop）。S5 用例分别由 6 path + 空 case + shape>ubFactor 的 4093/4096 case 覆盖。"
+    },
+    {
+      "id": "C6_tiling_shape_independence", "result": "pass",
+      "detail": "确认 TilingKey 与 shape 无关（SelectTilingKey 仅读 var.dtype + use_nesterov）；shape 仅影响 blockFactor/ubFactor。故 path 维度只需 dtype x use_nesterov，total_elems 作为 group 级取值列表覆盖切分子分支，无遗漏路由维度。"
+    },
+    {
+      "id": "C7_tolerance_alignment", "result": "pass",
+      "detail": "S6 比对阈值取 spec.yaml numerical_tolerance.per_dtype（max_relative）：fp32=1.22e-4 / fp16=9.77e-4 / bf16=7.81e-3；golden 为 numpy FP32-internal（镜像 op_kernel/apply_adam_d.h，nesterov 分母用更新后 v_new），与 kernel 计算路径逐步一致。"
+    }
+  ],
+  "disputed": [],
+  "conclusion": "交叉验证通过：参数维度建模、TilingKey 映射、分支覆盖、精度阈值均与源码/spec 一致，无 fail/warn。进入 Step 5。"
+}

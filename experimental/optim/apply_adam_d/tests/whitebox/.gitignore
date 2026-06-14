@@ -1,0 +1,7 @@
+# 白盒可重建产物（由 S5_case_mapper.py / wb_runtime.py / wb_exec.py 重新生成，不入库）
+real/data/
+real/out/
+real/build/
+real/cases_func.txt
+__pycache__/
+.pytest_cache/

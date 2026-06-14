@@ -1,0 +1,49 @@
+{
+  "op_name": "apply_adam_d",
+  "platform": "ascend910b",
+  "groups": ["nesterov_off", "nesterov_on"],
+  "paths": [
+    {
+      "id": "P_fp32_nes0", "reachability": "reachable", "group": "nesterov_off", "tiling_key": 0,
+      "conditions": ["var.dtype == float32", "use_nesterov == false"],
+      "branch_code": ["SelectTilingKey: dtypeKey=C_DT_FLOAT(0), useNesterov=0", "Compute: if constexpr(!IS_FP16) FP32 reinterpret 无 Cast", "if constexpr(USE_NESTEROV==0) numerator=m_new"],
+      "source_constraints": ["totalNum>=0", "denom=epsilon+sqrt(v_new)"]
+    },
+    {
+      "id": "P_fp32_nes1", "reachability": "reachable", "group": "nesterov_on", "tiling_key": 256,
+      "conditions": ["var.dtype == float32", "use_nesterov == true"],
+      "branch_code": ["SelectTilingKey: dtypeKey=0, useNesterov=1 -> 1<<8=256", "Compute FP32 path", "if constexpr(USE_NESTEROV==1) numerator=m_new*beta1+(1-beta1)*grad"],
+      "source_constraints": ["分母仍用更新后 v_new"]
+    },
+    {
+      "id": "P_fp16_nes0", "reachability": "reachable", "group": "nesterov_off", "tiling_key": 1,
+      "conditions": ["var.dtype == float16", "use_nesterov == false"],
+      "branch_code": ["SelectTilingKey: dtypeKey=C_DT_FLOAT16(1), useNesterov=0", "Compute: if constexpr(IS_FP16) Cast-up FP16->FP32, compute, Cast-down RINT", "numerator=m_new"],
+      "source_constraints": ["LoadScalars: fp16 标量经向量 Cast 升 FP32"]
+    },
+    {
+      "id": "P_fp16_nes1", "reachability": "reachable", "group": "nesterov_on", "tiling_key": 257,
+      "conditions": ["var.dtype == float16", "use_nesterov == true"],
+      "branch_code": ["dtypeKey=1, useNesterov=1 -> 256+1=257", "Cast-up path + nesterov numerator"],
+      "source_constraints": []
+    },
+    {
+      "id": "P_bf16_nes0", "reachability": "reachable", "group": "nesterov_off", "tiling_key": 27,
+      "conditions": ["var.dtype == bfloat16", "use_nesterov == false"],
+      "branch_code": ["dtypeKey=C_DT_BF16(27), useNesterov=0", "Cast-up BF16->FP32 path + numerator=m_new"],
+      "source_constraints": ["DESIGN §3.6 标重点风险：bf16 Cast 全链路；实测 max_rel=0"]
+    },
+    {
+      "id": "P_bf16_nes1", "reachability": "reachable", "group": "nesterov_on", "tiling_key": 283,
+      "conditions": ["var.dtype == bfloat16", "use_nesterov == true"],
+      "branch_code": ["dtypeKey=27, useNesterov=1 -> 256+27=283", "Cast-up path + nesterov numerator"],
+      "source_constraints": []
+    }
+  ],
+  "structural_subbranches": [
+    {"id": "B_empty", "reachability": "reachable", "in_paths": "all", "code": "Process(): if (blockLength_ <= 0) return;（空 tensor returns_empty）", "covered_by": "case00007_empty"},
+    {"id": "B_tail_multiloop", "reachability": "reachable", "in_paths": "all", "code": "Process(): loopCount=ceil(blockLength_/ubFactor)，末 loop currentNum 尾块 + DataCopyPad", "covered_by": "case00002/case00003/case00006/network00001(shape>ubFactor 触发)"}
+  ],
+  "dead_paths": [],
+  "reachability_summary": {"reachable": 6, "api_dead": 0, "api_warn": 0, "dead": 0, "disputed": 0, "total": 6}
+}

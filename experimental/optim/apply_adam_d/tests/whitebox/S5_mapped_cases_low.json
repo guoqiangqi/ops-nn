@@ -1,0 +1,508 @@
+{
+  "cases": [
+    {
+      "id": "case00001",
+      "enabled": true,
+      "params": {
+        "dtype": "float32",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [2, 3],
+        "tiling_key": 0,
+        "_group": "nesterov_off",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [2, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [2, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [2, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [2, 3],
+            "dtype": "float32",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [2, 3],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [2, 3],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [2, 3],
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "id": "case00002",
+      "enabled": true,
+      "params": {
+        "dtype": "float32",
+        "use_nesterov": true,
+        "use_locking": false,
+        "shape": [4093],
+        "tiling_key": 256,
+        "_group": "nesterov_on",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [4093],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [4093],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [4093],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [4093],
+            "dtype": "float32",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [4093],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [4093],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [4093],
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "id": "case00003",
+      "enabled": true,
+      "params": {
+        "dtype": "float16",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [4093],
+        "tiling_key": 1,
+        "_group": "nesterov_off",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [4093],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [4093],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [4093],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [4093],
+            "dtype": "float16",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [4093],
+            "dtype": "float16"
+          },
+          "m": {
+            "shape": [4093],
+            "dtype": "float16"
+          },
+          "v": {
+            "shape": [4093],
+            "dtype": "float16"
+          }
+        }
+      }
+    },
+    {
+      "id": "case00004",
+      "enabled": true,
+      "params": {
+        "dtype": "float16",
+        "use_nesterov": true,
+        "use_locking": false,
+        "shape": [2, 3],
+        "tiling_key": 257,
+        "_group": "nesterov_on",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [2, 3],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [2, 3],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [2, 3],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [2, 3],
+            "dtype": "float16",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [2, 3],
+            "dtype": "float16"
+          },
+          "m": {
+            "shape": [2, 3],
+            "dtype": "float16"
+          },
+          "v": {
+            "shape": [2, 3],
+            "dtype": "float16"
+          }
+        }
+      }
+    },
+    {
+      "id": "case00005",
+      "enabled": true,
+      "params": {
+        "dtype": "bfloat16",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [2, 3],
+        "tiling_key": 27,
+        "_group": "nesterov_off",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [2, 3],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [2, 3],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [2, 3],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [2, 3],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [2, 3],
+            "dtype": "bfloat16"
+          },
+          "m": {
+            "shape": [2, 3],
+            "dtype": "bfloat16"
+          },
+          "v": {
+            "shape": [2, 3],
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "id": "case00006",
+      "enabled": true,
+      "params": {
+        "dtype": "bfloat16",
+        "use_nesterov": true,
+        "use_locking": false,
+        "shape": [4093],
+        "tiling_key": 283,
+        "_group": "nesterov_on",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [4093],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [4093],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [4093],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [4093],
+            "dtype": "bfloat16",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [4093],
+            "dtype": "bfloat16"
+          },
+          "m": {
+            "shape": [4093],
+            "dtype": "bfloat16"
+          },
+          "v": {
+            "shape": [4093],
+            "dtype": "bfloat16"
+          }
+        }
+      }
+    },
+    {
+      "id": "network00001",
+      "enabled": true,
+      "params": {
+        "dtype": "float32",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [4096],
+        "tiling_key": 0,
+        "_group": "nesterov_off",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [4096],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [4096],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [4096],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [4096],
+            "dtype": "float32",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [4096],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [4096],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [4096],
+            "dtype": "float32"
+          }
+        }
+      }
+    },
+    {
+      "id": "network00002",
+      "enabled": true,
+      "params": {
+        "dtype": "float16",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [1024],
+        "tiling_key": 1,
+        "_group": "nesterov_off",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [1024],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [1024],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [1024],
+            "dtype": "float16",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [1024],
+            "dtype": "float16",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [1024],
+            "dtype": "float16"
+          },
+          "m": {
+            "shape": [1024],
+            "dtype": "float16"
+          },
+          "v": {
+            "shape": [1024],
+            "dtype": "float16"
+          }
+        }
+      }
+    },
+    {
+      "id": "case00007_empty",
+      "enabled": true,
+      "params": {
+        "dtype": "float32",
+        "use_nesterov": false,
+        "use_locking": false,
+        "shape": [0],
+        "tiling_key": 0,
+        "_group": "var_m_v_grad_empty",
+        "beta1_power": 0.9,
+        "beta2_power": 0.999,
+        "lr": 0.001,
+        "beta1": 0.9,
+        "beta2": 0.999,
+        "epsilon": 1e-08
+      },
+      "tensors": {
+        "inputs": {
+          "var": {
+            "shape": [0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "m": {
+            "shape": [0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "v": {
+            "shape": [0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          },
+          "grad": {
+            "shape": [0],
+            "dtype": "float32",
+            "_data_range": "normal"
+          }
+        },
+        "outputs": {
+          "var": {
+            "shape": [0],
+            "dtype": "float32"
+          },
+          "m": {
+            "shape": [0],
+            "dtype": "float32"
+          },
+          "v": {
+            "shape": [0],
+            "dtype": "float32"
+          }
+        }
+      }
+    }
+  ]
+}

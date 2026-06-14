@@ -1,0 +1,87 @@
+{
+  "operator": "apply_adam_d",
+  "platform": "ascend910b",
+  "method": "derived_from_executed_case_template_instantiation (kernel direct-call <<<>>>; host 'Tiling Key:' plog lines N/A for this path)",
+  "total_keys": 6,
+  "expected_keys": [
+    0,
+    1,
+    27,
+    256,
+    257,
+    283
+  ],
+  "covered_keys": [
+    0,
+    1,
+    27,
+    256,
+    257,
+    283
+  ],
+  "uncovered_keys": [],
+  "coverage_rate": 1.0,
+  "total_cases_executed": 73,
+  "details": [
+    {
+      "key": 0,
+      "hit": true,
+      "case_count": 19
+    },
+    {
+      "key": 1,
+      "hit": true,
+      "case_count": 18
+    },
+    {
+      "key": 27,
+      "hit": true,
+      "case_count": 9
+    },
+    {
+      "key": 256,
+      "hit": true,
+      "case_count": 9
+    },
+    {
+      "key": 257,
+      "hit": true,
+      "case_count": 9
+    },
+    {
+      "key": 283,
+      "hit": true,
+      "case_count": 9
+    }
+  ],
+  "per_group": {
+    "nesterov_off": {
+      "expected": [
+        0,
+        1,
+        27
+      ],
+      "covered": [
+        0,
+        1,
+        27
+      ],
+      "uncovered": [],
+      "rate": 1.0
+    },
+    "nesterov_on": {
+      "expected": [
+        256,
+        257,
+        283
+      ],
+      "covered": [
+        256,
+        257,
+        283
+      ],
+      "uncovered": [],
+      "rate": 1.0
+    }
+  }
+}

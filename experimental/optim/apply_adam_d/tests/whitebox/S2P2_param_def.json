@@ -1,0 +1,33 @@
+{
+  "op_name": "apply_adam_d",
+  "op_type": "ApplyAdamD",
+  "platform": "ascend910b",
+  "platform_cores": 48,
+  "tiling_keys": [0, 1, 27, 256, 257, 283],
+  "groups": [
+    {
+      "id": "nesterov_off",
+      "mode": "use_nesterov=false：var 更新 numerator = m_new（编译期模板参数 USE_NESTEROV=0）",
+      "group_tilingkeys": [0, 1, 27],
+      "total_elems": [1, 6, 16, 56, 256, 257, 1024, 4093, 4096, 65536],
+      "per_dtype": {
+        "float32":  {"path": "P_fp32_nes0", "key": 0,  "compute_path": "FP32 reinterpret 无 Cast", "total_elems": [6, 56, 256, 4093, 4096]},
+        "float16":  {"path": "P_fp16_nes0", "key": 1,  "compute_path": "Cast-up FP16->FP32->Cast-down(RINT)", "total_elems": [6, 56, 256, 1024, 4093]},
+        "bfloat16": {"path": "P_bf16_nes0", "key": 27, "compute_path": "Cast-up BF16->FP32->Cast-down(RINT)", "total_elems": [6, 56, 256, 4093, 4096]}
+      },
+      "constraint_note": "use_nesterov=false 时 TilingKey = C_DT(var.dtype) + 0；var/m/v/grad 同形且 dtype 与 var 一致；6 个标量 shape=[1]、同 dtype。TilingKey 仅由 var.dtype 与 use_nesterov 决定，与 total_elems 无关（total_elems 仅影响多核切分 blockFactor 与 UB 切分 ubFactor）。"
+    },
+    {
+      "id": "nesterov_on",
+      "mode": "use_nesterov=true：var 更新 numerator = m_new*beta1 + (1-beta1)*grad（编译期模板参数 USE_NESTEROV=1，分母仍用更新后 v_new）",
+      "group_tilingkeys": [256, 257, 283],
+      "total_elems": [1, 6, 16, 56, 256, 257, 1024, 4093, 4096, 65536],
+      "per_dtype": {
+        "float32":  {"path": "P_fp32_nes1", "key": 256, "compute_path": "FP32 reinterpret + nesterov numerator", "total_elems": [6, 56, 256, 4093, 4096]},
+        "float16":  {"path": "P_fp16_nes1", "key": 257, "compute_path": "Cast-up FP16->FP32 + nesterov", "total_elems": [6, 56, 256, 1024, 4093]},
+        "bfloat16": {"path": "P_bf16_nes1", "key": 283, "compute_path": "Cast-up BF16->FP32 + nesterov", "total_elems": [6, 56, 256, 4093, 4096]}
+      },
+      "constraint_note": "use_nesterov=true 时 TilingKey = C_DT(var.dtype) + (1<<8) = C_DT + 256；fp32->256、fp16->257、bf16->283。numerator 走 nesterov 分支，分母 epsilon + sqrt(v_new) 与非 nesterov 一致。"
+    }
+  ]
+}
