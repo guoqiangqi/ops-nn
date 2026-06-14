@@ -42,6 +42,8 @@ public:
 
     void CheckResOut();
     uint64_t CalUBTotalSizeV2(uint64_t baseM, uint64_t baseN, const uint32_t tilingType);
+    int64_t CalFullLoadBaseMV2(uint64_t baseN, int64_t& tmpPower);
+    ge::graphStatus SetTilingParamsV2();
 
 protected:
     ge::graphStatus DoOpTiling() override;

@@ -294,6 +294,10 @@ private:
             RegTensor<T_IN> xIn;
             DataCopy<int32_t, LoadDist::DIST_NORM>(xIn, src + offset);
             Cast<float, T_IN, castTraitInt322Fp32>(dst, xIn, preg);
+        } else if constexpr (IsSameType<T_IN, bfloat16_t>::value) {
+            RegTensor<T_IN> xIn;
+            DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
+            Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
         } else {
             RegTensor<T_IN> xIn;
             DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
@@ -522,7 +526,7 @@ private:
 
     TQue<QuePosition::VECIN, 1> inQueueX1, inQueueX2, inQueueOther;
     TQue<QuePosition::VECOUT, 1> outQueueY1, outQueueY2, outQueueX;
-    TQue<QuePosition::VECOUT, 1> outQueueResOut;
+    TQue<QuePosition::VECOUT, 2> outQueueResOut;
     TBuf<TPosition::VECCALC> rstdBuf, reduceTmpBuf, xOutTmpBuf;
 
     LocalTensor<T_X> gammaLocal, betaLocal;
