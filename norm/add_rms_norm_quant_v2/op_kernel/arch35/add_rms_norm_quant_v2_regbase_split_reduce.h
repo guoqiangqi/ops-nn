@@ -303,6 +303,7 @@ private:
 
         // Compute res_out = x * rstd * gamma (NO beta) BEFORE ComputeY
         if constexpr (HAS_RES_OUT) {
+            PipeBarrier<PIPE_V>();
             LocalTensor<T_X> resOutLocal = outQueueResOut_.AllocTensor<T_X>();
             ComputeResOut<T_X>(resOutLocal, x1Local, rstdLocal, gammaLocal, mIdx, baseNDtypeAlign_);
             outQueueResOut_.EnQue<T_X>(resOutLocal);

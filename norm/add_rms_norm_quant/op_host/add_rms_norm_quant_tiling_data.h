@@ -44,6 +44,7 @@ TILING_DATA_FIELD_DEF(uint64_t, mLastCore);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(uint32_t, divMode);
+TILING_DATA_FIELD_DEF(uint64_t, resOutGmAddr);
 END_TILING_DATA_DEF;
 
 } // namespace optiling
