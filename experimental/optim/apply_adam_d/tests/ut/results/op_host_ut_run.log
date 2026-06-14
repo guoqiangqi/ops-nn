@@ -1,0 +1,110 @@
+========================================
+apply_adam_d op_host UT (Tiling + InferShape)
+工作目录: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/ut
+========================================
+ASCEND_HOME_PATH=/usr/local/Ascend/cann-9.0.0
+NLOHMANN_JSON_INCLUDE=/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/third_party/json/single_include
+-- ASCEND_HOME_PATH: /usr/local/Ascend/cann-9.0.0
+-- ASCEND_ARCH_DIR: aarch64-linux
+-- NLOHMANN_JSON_INCLUDE: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/third_party/json/single_include
+-- 
+-- === Building Google Test from source with OLD ABI ===
+--   Reason: System gtest uses new ABI, incompatible with libplatform.so
+--   Target ABI: _GLIBCXX_USE_CXX11_ABI=0 (old ABI)
+-- 
+-- 
+-- === Google Test Build Configuration (ops-math mode) ===
+--   Version: 1.14.0
+--   Install Dir: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/ut/build/3rd_party/gtest
+--   ABI: OLD (_GLIBCXX_USE_CXX11_ABI=0)
+--   Reason: Match CANN libraries (libplatform.so, libtiling_api.a)
+-- =====================================================
+-- 
+-- Build Type: Debug
+-- SOC Version: Ascend910B
+-- Building UT for SOC_VERSION: Ascend910B
+-- 
+-- === UT Build Configuration ===
+--   UT Executable:   apply_adam_d_op_host_ut
+--   OP Host Library: libapply_adam_d_op_host_ut_lib.so
+--   SOC Version:     Ascend910B
+-- ===============================
+-- 
+-- Configuring done
+-- Generating done
+-- Build files have been written to: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/ut/build
+Consolidate compiler generated dependencies of target apply_adam_d_op_host_ut_lib
+[ 40%] Built target third_party_gtest
+[ 60%] Built target apply_adam_d_op_host_ut_lib
+Consolidate compiler generated dependencies of target apply_adam_d_op_host_ut
+[100%] Built target apply_adam_d_op_host_ut
+
+>>> 运行 op_host UT <<<
+[==========] Running 22 tests from 2 test suites.
+[----------] Global test environment set-up.
+Global Environment SetUp.
+Loading op_host .so from: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/ut/build/op_host/libapply_adam_d_op_host_ut_lib.so
+OpImplSpaceRegistryV2 initialized successfully
+[----------] 7 tests from ApplyAdamDInfershape
+ApplyAdamDInfershape SetUp
+[ RUN      ] ApplyAdamDInfershape.S001_Rank2_OutputsEqualInput
+[       OK ] ApplyAdamDInfershape.S001_Rank2_OutputsEqualInput (0 ms)
+[ RUN      ] ApplyAdamDInfershape.S002_Rank1_OutputsEqualInput
+[       OK ] ApplyAdamDInfershape.S002_Rank1_OutputsEqualInput (0 ms)
+[ RUN      ] ApplyAdamDInfershape.S003_Rank4_OutputsEqualInput
+[       OK ] ApplyAdamDInfershape.S003_Rank4_OutputsEqualInput (0 ms)
+[ RUN      ] ApplyAdamDInfershape.S004_Rank1_SingleElement
+[       OK ] ApplyAdamDInfershape.S004_Rank1_SingleElement (0 ms)
+[ RUN      ] ApplyAdamDInfershape.S005_Rank5_Fp16_OutputsEqualInput
+[       OK ] ApplyAdamDInfershape.S005_Rank5_Fp16_OutputsEqualInput (0 ms)
+[ RUN      ] ApplyAdamDInfershape.S006_DynamicShape
+[       OK ] ApplyAdamDInfershape.S006_DynamicShape (0 ms)
+[ RUN      ] ApplyAdamDInfershape.S007_PerInput_IndependentCopy
+[       OK ] ApplyAdamDInfershape.S007_PerInput_IndependentCopy (0 ms)
+ApplyAdamDInfershape TearDown
+[----------] 7 tests from ApplyAdamDInfershape (0 ms total)
+
+[----------] 15 tests from ApplyAdamDTilingTest
+ApplyAdamDTilingTest SetUp.
+[ RUN      ] ApplyAdamDTilingTest.T001_Fp32_NoNesterov_Key0
+[       OK ] ApplyAdamDTilingTest.T001_Fp32_NoNesterov_Key0 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T002_Fp16_NoNesterov_Key1
+[       OK ] ApplyAdamDTilingTest.T002_Fp16_NoNesterov_Key1 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T003_Bf16_NoNesterov_Key27
+[       OK ] ApplyAdamDTilingTest.T003_Bf16_NoNesterov_Key27 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T004_Fp32_Nesterov_Key256
+[       OK ] ApplyAdamDTilingTest.T004_Fp32_Nesterov_Key256 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T005_Fp16_Nesterov_Key257
+[       OK ] ApplyAdamDTilingTest.T005_Fp16_Nesterov_Key257 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T006_Bf16_Nesterov_Key283
+[       OK ] ApplyAdamDTilingTest.T006_Bf16_Nesterov_Key283 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T006b_Fp32_UseLockingTrue_SameAsFalse
+[       OK ] ApplyAdamDTilingTest.T006b_Fp32_UseLockingTrue_SameAsFalse (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T007_Rank1_SingleElement
+[       OK ] ApplyAdamDTilingTest.T007_Rank1_SingleElement (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T008_EmptyTensor
+[       OK ] ApplyAdamDTilingTest.T008_EmptyTensor (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T009_Rank0_Scalar
+[       OK ] ApplyAdamDTilingTest.T009_Rank0_Scalar (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T010_LargeShape_MultiCore_MultiLoop_Fp32
+[       OK ] ApplyAdamDTilingTest.T010_LargeShape_MultiCore_MultiLoop_Fp32 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T011_HighRank4_MultiCore_Align_Fp32
+[       OK ] ApplyAdamDTilingTest.T011_HighRank4_MultiCore_Align_Fp32 (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T012_LargeShape_MultiCore_Bf16_Nesterov
+[       OK ] ApplyAdamDTilingTest.T012_LargeShape_MultiCore_Bf16_Nesterov (0 ms)
+[ RUN      ] ApplyAdamDTilingTest.T013_Err_UnsupportedDtypeInt32
+[       OK ] ApplyAdamDTilingTest.T013_Err_UnsupportedDtypeInt32 (9 ms)
+[ RUN      ] ApplyAdamDTilingTest.T014_Err_UnsupportedDtypeInt64
+[       OK ] ApplyAdamDTilingTest.T014_Err_UnsupportedDtypeInt64 (0 ms)
+ApplyAdamDTilingTest TearDown.
+[----------] 15 tests from ApplyAdamDTilingTest (14 ms total)
+
+[----------] Global test environment tear-down
+Global Environment TearDown
+[==========] 22 tests from 2 test suites ran. (24 ms total)
+[  PASSED  ] 22 tests.
+[gen_report] total=22 passed=22 failed=0 status=passed
+
+========================================
+测试结果: PASS
+report: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/ut/test-report.json

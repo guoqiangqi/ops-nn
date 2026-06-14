@@ -1,0 +1,268 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file test_apply_adam_d_tiling.cpp
+ * \brief ApplyAdamD Tiling UT（全覆盖：6 TilingKey 分支 + 多核/UB 切分 + 边界 + 异常）
+ *
+ * 算子接口：10 输入(var,m,v,beta1_power,beta2_power,lr,beta1,beta2,epsilon,grad) /
+ *           3 输出(var,m,v) / 2 属性(use_locking,use_nesterov)。
+ *
+ * TilingKey 由 ASCENDC_TPL_SEL_PARAM(context, dtypeKey, useNesterov) 生成
+ * （FastEncodeTilingKeyDirect: 低位 D_T = C_DT 枚举值[8bw]，高位 USE_NESTEROV 在 {0,1} 的索引[8bw]）：
+ *   C_DT_FLOAT=0, C_DT_FLOAT16=1, C_DT_BF16=27；nesterov=1 -> +(1<<8)=256
+ *   => 6 组合 key: fp32/0=0  fp16/0=1  bf16/0=27  fp32/1=256  fp16/1=257  bf16/1=283
+ *   （与 docs/INTEGRATION_REPORT.md §2 实测二进制后缀一致）
+ *
+ * TilingData = {int64 totalNum, int64 blockFactor, int64 ubFactor}（apply_adam_d_tiling_data.h）。
+ * 平台: coreNum=64, ubSize=262144(=256KB), RESERVED_UB=48KB -> availableUb=212992。
+ *   fp32 : alignElem=32/4=8 , bytePerElem=64 -> ubFactor=FloorAlign(212992/64=3328,256)=3328
+ *   16bit: alignElem=32/2=16, bytePerElem=52 -> ubFactor=FloorAlign(212992/52=4096,256)=4096
+ *
+ * 覆盖场景：
+ *   T001..T006  6 TilingKey 组合（3 dtype × 2 useNesterov），小 shape [2,3]
+ *   T007        rank1 单元素 [1]           -> totalNum=1, blockFactor=1, 单核
+ *   T008        空 tensor [0]              -> totalNum=0, blockFactor=0, 单核（kernel 早退）
+ *   T009        rank0 标量 []              -> EnsureNotScalar->[1], totalNum=1
+ *   T010        大 shape [4096,64] fp32    -> 多核(64) + 每核多 loop(blockFactor>ubFactor)
+ *   T011        高 rank4 [2,3,4,5] fp32    -> 多核切分 + CeilAlign（blockFactor=8, 15 核）
+ *   T012        大 shape [256,256] bf16/1  -> bf16 多核 + key=283
+ *   T013        unsupported dtype DT_INT32 -> GRAPH_FAILED
+ *   T014        unsupported dtype DT_INT64 -> GRAPH_FAILED
+ */
+
+#include <cstdint>
+#include <iostream>
+#include <gtest/gtest.h>
+#include "tiling_context_faker.h"
+#include "tiling_case_executor.h"
+#include "apply_adam_d_tiling_data.h"  // struct ApplyAdamDTilingData（op_kernel，host↔kernel 同名）
+
+namespace ApplyAdamDUT {
+
+using namespace std;
+using namespace ge;
+using namespace gert;
+
+static const std::string OP_NAME = "ApplyAdamD";
+
+// 平台 / Tiling 常量（与 op_host/apply_adam_d_tiling.cpp 一致）
+static constexpr uint64_t CORE_NUM = 64;
+static constexpr uint64_t UB_SIZE = 262144;        // 256KB
+static constexpr int64_t RESERVED_UB = 48 * 1024;  // 49152
+static constexpr int64_t AVAILABLE_UB = static_cast<int64_t>(UB_SIZE) - RESERVED_UB;  // 212992
+static constexpr int64_t UB_FACTOR_FP32 = 3328;    // FloorAlign(212992/64,256)
+static constexpr int64_t UB_FACTOR_16BIT = 4096;   // FloorAlign(212992/52,256)
+
+class AddExampleTilingCompileInfo {};
+
+class ApplyAdamDTilingTest : public testing::Test {
+protected:
+    static void SetUpTestCase()
+    {
+        std::cout << "ApplyAdamDTilingTest SetUp." << std::endl;
+    }
+    static void TearDownTestCase()
+    {
+        std::cout << "ApplyAdamDTilingTest TearDown." << std::endl;
+    }
+};
+
+// 构造 10 输入 + 3 输出 + 2 bool attr 的 Tiling 上下文。
+//   var/m/v/grad 取 varShape；6 个标量取 [1]；全部同 dtype。
+//   attr 顺序: use_locking(idx0), use_nesterov(idx1) —— 与 op_def 注册顺序一致。
+static gert::TilingContextPara MakeTilingPara(const std::initializer_list<int64_t>& varShape,
+                                              ge::DataType dtype,
+                                              bool useLocking,
+                                              bool useNesterov,
+                                              void* compileInfo)
+{
+    gert::StorageShape tensorShape = {varShape, varShape};
+    gert::StorageShape scalarShape = {{1}, {1}};
+
+    std::vector<TilingContextPara::TensorDescription> inputs({
+        {tensorShape, dtype, ge::FORMAT_ND},  // var
+        {tensorShape, dtype, ge::FORMAT_ND},  // m
+        {tensorShape, dtype, ge::FORMAT_ND},  // v
+        {scalarShape, dtype, ge::FORMAT_ND},  // beta1_power
+        {scalarShape, dtype, ge::FORMAT_ND},  // beta2_power
+        {scalarShape, dtype, ge::FORMAT_ND},  // lr
+        {scalarShape, dtype, ge::FORMAT_ND},  // beta1
+        {scalarShape, dtype, ge::FORMAT_ND},  // beta2
+        {scalarShape, dtype, ge::FORMAT_ND},  // epsilon
+        {tensorShape, dtype, ge::FORMAT_ND},  // grad
+    });
+    std::vector<TilingContextPara::TensorDescription> outputs({
+        {tensorShape, dtype, ge::FORMAT_ND},  // var
+        {tensorShape, dtype, ge::FORMAT_ND},  // m
+        {tensorShape, dtype, ge::FORMAT_ND},  // v
+    });
+    std::vector<TilingContextPara::OpAttr> attrs({
+        {"use_locking",  Ops::Math::AnyValue::CreateFrom<bool>(useLocking)},
+        {"use_nesterov", Ops::Math::AnyValue::CreateFrom<bool>(useNesterov)},
+    });
+    return gert::TilingContextPara(OP_NAME, inputs, outputs, attrs, compileInfo, CORE_NUM, UB_SIZE, 4096);
+}
+
+// 校验成功路径的 TilingKey + TilingData + 多核/workspace
+static void CheckTilingSuccess(const gert::TilingContextPara& para,
+                               int64_t expectKey,
+                               int64_t expectTotalNum,
+                               int64_t expectBlockFactor,
+                               int64_t expectUbFactor,
+                               size_t expectBlockNum)
+{
+    TilingInfo info;
+    bool ok = ExecuteTiling(para, info);
+    ASSERT_TRUE(ok) << "Tiling should succeed";
+
+    EXPECT_EQ(info.tilingKey, expectKey) << "TilingKey mismatch";
+    EXPECT_EQ(info.blockNum, expectBlockNum) << "usedCoreNum(blockDim) mismatch";
+
+    ASSERT_GE(info.tilingDataSize, sizeof(ApplyAdamDTilingData))
+        << "TilingData size insufficient";
+    auto* td = reinterpret_cast<ApplyAdamDTilingData*>(info.tilingData.get());
+    EXPECT_EQ(td->totalNum, expectTotalNum) << "totalNum mismatch";
+    EXPECT_EQ(td->blockFactor, expectBlockFactor) << "blockFactor mismatch";
+    EXPECT_EQ(td->ubFactor, expectUbFactor) << "ubFactor mismatch";
+
+    // workspace：仅系统预留 0
+    ASSERT_EQ(info.workspaceSizes.size(), 1u);
+    EXPECT_EQ(info.workspaceSizes[0], 0);
+}
+
+// ---- T001..T006: 6 TilingKey 组合（小 shape [2,3]，totalNum=6 < alignElem -> blockFactor=totalNum，单核）----
+TEST_F(ApplyAdamDTilingTest, T001_Fp32_NoNesterov_Key0)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3}, ge::DT_FLOAT, false, false, &ci);
+    CheckTilingSuccess(para, /*key*/ 0, /*total*/ 6, /*block*/ 6, UB_FACTOR_FP32, /*cores*/ 1);
+}
+
+TEST_F(ApplyAdamDTilingTest, T002_Fp16_NoNesterov_Key1)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3}, ge::DT_FLOAT16, false, false, &ci);
+    CheckTilingSuccess(para, /*key*/ 1, 6, 6, UB_FACTOR_16BIT, 1);
+}
+
+TEST_F(ApplyAdamDTilingTest, T003_Bf16_NoNesterov_Key27)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3}, ge::DT_BF16, false, false, &ci);
+    CheckTilingSuccess(para, /*key*/ 27, 6, 6, UB_FACTOR_16BIT, 1);
+}
+
+TEST_F(ApplyAdamDTilingTest, T004_Fp32_Nesterov_Key256)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3}, ge::DT_FLOAT, false, true, &ci);
+    CheckTilingSuccess(para, /*key*/ 256, 6, 6, UB_FACTOR_FP32, 1);
+}
+
+TEST_F(ApplyAdamDTilingTest, T005_Fp16_Nesterov_Key257)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3}, ge::DT_FLOAT16, false, true, &ci);
+    CheckTilingSuccess(para, /*key*/ 257, 6, 6, UB_FACTOR_16BIT, 1);
+}
+
+TEST_F(ApplyAdamDTilingTest, T006_Bf16_Nesterov_Key283)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3}, ge::DT_BF16, false, true, &ci);
+    CheckTilingSuccess(para, /*key*/ 283, 6, 6, UB_FACTOR_16BIT, 1);
+}
+
+// use_locking=true 不应改变数值/分支（仅图层语义）；与 use_locking=false 同 key/同 tiling
+TEST_F(ApplyAdamDTilingTest, T006b_Fp32_UseLockingTrue_SameAsFalse)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3}, ge::DT_FLOAT, true, false, &ci);
+    CheckTilingSuccess(para, /*key*/ 0, 6, 6, UB_FACTOR_FP32, 1);
+}
+
+// ---- T007: rank1 单元素 ----
+TEST_F(ApplyAdamDTilingTest, T007_Rank1_SingleElement)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({1}, ge::DT_FLOAT, false, false, &ci);
+    // totalNum=1 < alignElem(8) -> blockFactor=1, 单核
+    CheckTilingSuccess(para, 0, /*total*/ 1, /*block*/ 1, UB_FACTOR_FP32, 1);
+}
+
+// ---- T008: 空 tensor ----
+TEST_F(ApplyAdamDTilingTest, T008_EmptyTensor)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({0}, ge::DT_FLOAT, false, false, &ci);
+    // totalNum=0 -> blockFactor=0, usedCoreNum=1（kernel Process 早退）
+    CheckTilingSuccess(para, 0, /*total*/ 0, /*block*/ 0, UB_FACTOR_FP32, 1);
+}
+
+// ---- T009: rank0 标量（EnsureNotScalar -> [1]）----
+TEST_F(ApplyAdamDTilingTest, T009_Rank0_Scalar)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({}, ge::DT_FLOAT, false, false, &ci);
+    // 0-dim -> EnsureNotScalar 视作 [1] -> totalNum=1
+    CheckTilingSuccess(para, 0, /*total*/ 1, /*block*/ 1, UB_FACTOR_FP32, 1);
+}
+
+// ---- T010: 大 shape，多核 + 每核多 UB loop（blockFactor=4096 > ubFactor=3328）----
+TEST_F(ApplyAdamDTilingTest, T010_LargeShape_MultiCore_MultiLoop_Fp32)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({4096, 64}, ge::DT_FLOAT, false, false, &ci);
+    // totalNum=262144; perCoreRaw=CeilDiv(262144,64)=4096; blockFactor=CeilAlign(4096,8)=4096;
+    // usedCoreNum=CeilDiv(262144,4096)=64; ubFactor=3328 -> 每核 loopCount=ceil(4096/3328)=2
+    CheckTilingSuccess(para, 0, /*total*/ 262144, /*block*/ 4096, UB_FACTOR_FP32, 64);
+}
+
+// ---- T011: 高 rank，多核 + CeilAlign 对齐（blockFactor=8）----
+TEST_F(ApplyAdamDTilingTest, T011_HighRank4_MultiCore_Align_Fp32)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({2, 3, 4, 5}, ge::DT_FLOAT, false, false, &ci);
+    // totalNum=120; perCoreRaw=CeilDiv(120,64)=2; blockFactor=CeilAlign(2,8)=8;
+    // usedCoreNum=CeilDiv(120,8)=15
+    CheckTilingSuccess(para, 0, /*total*/ 120, /*block*/ 8, UB_FACTOR_FP32, 15);
+}
+
+// ---- T012: bf16 大 shape 多核 + nesterov（key=283）----
+TEST_F(ApplyAdamDTilingTest, T012_LargeShape_MultiCore_Bf16_Nesterov)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({256, 256}, ge::DT_BF16, false, true, &ci);
+    // totalNum=65536; alignElem=16; perCoreRaw=CeilDiv(65536,64)=1024;
+    // blockFactor=CeilAlign(1024,16)=1024; usedCoreNum=CeilDiv(65536,1024)=64; ubFactor=4096
+    CheckTilingSuccess(para, /*key*/ 283, /*total*/ 65536, /*block*/ 1024, UB_FACTOR_16BIT, 64);
+}
+
+// ---- T013/T014: 不支持 dtype -> Tiling 失败 ----
+TEST_F(ApplyAdamDTilingTest, T013_Err_UnsupportedDtypeInt32)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({32, 32}, ge::DT_INT32, false, false, &ci);
+    TilingInfo info;
+    bool ok = ExecuteTiling(para, info);
+    EXPECT_FALSE(ok) << "Tiling should fail for DT_INT32";
+}
+
+TEST_F(ApplyAdamDTilingTest, T014_Err_UnsupportedDtypeInt64)
+{
+    AddExampleTilingCompileInfo ci;
+    auto para = MakeTilingPara({16, 16}, ge::DT_INT64, false, false, &ci);
+    TilingInfo info;
+    bool ok = ExecuteTiling(para, info);
+    EXPECT_FALSE(ok) << "Tiling should fail for DT_INT64";
+}
+
+}  // namespace ApplyAdamDUT

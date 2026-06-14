@@ -1,0 +1,98 @@
+{
+  "status": "passed",
+  "summary": {
+    "total": 22,
+    "passed": 22,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case_id": "ApplyAdamDInfershape.S001_Rank2_OutputsEqualInput",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDInfershape.S002_Rank1_OutputsEqualInput",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDInfershape.S003_Rank4_OutputsEqualInput",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDInfershape.S004_Rank1_SingleElement",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDInfershape.S005_Rank5_Fp16_OutputsEqualInput",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDInfershape.S006_DynamicShape",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDInfershape.S007_PerInput_IndependentCopy",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T001_Fp32_NoNesterov_Key0",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T002_Fp16_NoNesterov_Key1",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T003_Bf16_NoNesterov_Key27",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T004_Fp32_Nesterov_Key256",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T005_Fp16_Nesterov_Key257",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T006_Bf16_Nesterov_Key283",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T006b_Fp32_UseLockingTrue_SameAsFalse",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T007_Rank1_SingleElement",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T008_EmptyTensor",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T009_Rank0_Scalar",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T010_LargeShape_MultiCore_MultiLoop_Fp32",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T011_HighRank4_MultiCore_Align_Fp32",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T012_LargeShape_MultiCore_Bf16_Nesterov",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T013_Err_UnsupportedDtypeInt32",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T014_Err_UnsupportedDtypeInt64",
+      "status": "passed"
+    }
+  ]
+}

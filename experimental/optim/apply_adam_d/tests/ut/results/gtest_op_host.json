@@ -1,0 +1,253 @@
+{
+  "tests": 22,
+  "failures": 0,
+  "disabled": 0,
+  "errors": 0,
+  "timestamp": "2026-06-15T01:22:52Z",
+  "time": "0.024s",
+  "name": "AllTests",
+  "testsuites": [
+    {
+      "name": "ApplyAdamDInfershape",
+      "tests": 7,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-06-15T01:22:52Z",
+      "time": "0s",
+      "testsuite": [
+        {
+          "name": "S001_Rank2_OutputsEqualInput",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_infershape.cpp",
+          "line": 110,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDInfershape"
+        },
+        {
+          "name": "S002_Rank1_OutputsEqualInput",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_infershape.cpp",
+          "line": 119,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDInfershape"
+        },
+        {
+          "name": "S003_Rank4_OutputsEqualInput",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_infershape.cpp",
+          "line": 128,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDInfershape"
+        },
+        {
+          "name": "S004_Rank1_SingleElement",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_infershape.cpp",
+          "line": 137,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDInfershape"
+        },
+        {
+          "name": "S005_Rank5_Fp16_OutputsEqualInput",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_infershape.cpp",
+          "line": 146,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDInfershape"
+        },
+        {
+          "name": "S006_DynamicShape",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_infershape.cpp",
+          "line": 156,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDInfershape"
+        },
+        {
+          "name": "S007_PerInput_IndependentCopy",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_infershape.cpp",
+          "line": 166,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDInfershape"
+        }
+      ]
+    },
+    {
+      "name": "ApplyAdamDTilingTest",
+      "tests": 15,
+      "failures": 0,
+      "disabled": 0,
+      "errors": 0,
+      "timestamp": "2026-06-15T01:22:52Z",
+      "time": "0.014s",
+      "testsuite": [
+        {
+          "name": "T001_Fp32_NoNesterov_Key0",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 142,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T002_Fp16_NoNesterov_Key1",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 149,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T003_Bf16_NoNesterov_Key27",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 156,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T004_Fp32_Nesterov_Key256",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 163,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T005_Fp16_Nesterov_Key257",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 170,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T006_Bf16_Nesterov_Key283",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 177,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T006b_Fp32_UseLockingTrue_SameAsFalse",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 185,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T007_Rank1_SingleElement",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 193,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T008_EmptyTensor",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 202,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T009_Rank0_Scalar",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 211,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T010_LargeShape_MultiCore_MultiLoop_Fp32",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 220,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T011_HighRank4_MultiCore_Align_Fp32",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 230,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T012_LargeShape_MultiCore_Bf16_Nesterov",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 240,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T013_Err_UnsupportedDtypeInt32",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 250,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0.009s",
+          "classname": "ApplyAdamDTilingTest"
+        },
+        {
+          "name": "T014_Err_UnsupportedDtypeInt64",
+          "file": "\/home\/zhj-container\/repo\/OperatorLibrary\/ops-nn\/worktrees\/feat+apply_adam_d\/experimental\/optim\/apply_adam_d\/tests\/ut\/op_host\/test_apply_adam_d_tiling.cpp",
+          "line": 259,
+          "status": "RUN",
+          "result": "COMPLETED",
+          "timestamp": "2026-06-15T01:22:52Z",
+          "time": "0s",
+          "classname": "ApplyAdamDTilingTest"
+        }
+      ]
+    }
+  ]
+}

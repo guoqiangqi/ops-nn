@@ -1,0 +1,5 @@
+# UT build artifacts (do not track)
+build/
+*.o
+*.gcda
+*.gcno
