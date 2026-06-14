@@ -5,7 +5,7 @@
 |------|------|
 | **算子名称** | ApplyAdamD（snake_case 目录名：apply_adam_d） |
 | **开发开始时间** | 2026-06-14 21:38 |
-| **最后更新时间** | 2026-06-14 21:38 |
+| **最后更新时间** | 2026-06-15 |
 | **算子目录** | ops-nn/experimental/optim/apply_adam_d |
 | **开发分支** | feat/apply_adam_d |
 | **目标芯片** | ascend910b |
@@ -55,10 +55,10 @@
 ## 当前开发状态
 | 项目 | 状态 |
 |------|------|
-| **当前阶段** | 第一阶段-设计 / 1.1 开发准备完成 |
-| **当前子阶段** | 1.1 开发准备完成（下一步：1.2 需求分析） |
-| **当前迭代** | 不适用 |
-| **当前任务** | 1.1 开发准备已完成，待进入 1.2 需求分析 |
+| **当前阶段** | 第三阶段-验收 / 白盒生成 + 最终精度验收（进行中） |
+| **当前子阶段** | CP1/CP2 已通过；CP2 validator STATUS: PASSED；进入白盒测试生成（W 任务） |
+| **当前迭代** | 阶段二按用户裁剪压缩为单迭代完成（全 6 TilingKey 一次实现 + UT/ST/汇合/验收） |
+| **当前任务** | ascendc-whitebox-design 白盒生成 → C PyTorch ST → 3.1 精度验收 → CP3 |
 
 ## 开发进度跟踪
 
@@ -169,5 +169,33 @@
 
     #### 下一步计划
     - 进入 1.2 需求分析：对标 arch35 真值源与 CANN-Dev TBE/DSL，明确输入/输出/属性、dtype 三档（BF16/FLOAT16/FLOAT）与 useNesterov 分支语义。
+
+### 2026-06-15（阶段一 1.2 ~ 阶段二 CP2 汇总）
+
+    #### 阶段一：需求与设计（全部通过评审）
+    - 1.2 需求分析：REQUIREMENTS.md + aclnnApplyAdamD.md（确认无 aclnn、图模式 aclnn_exclude；dtype {BF16,FLOAT16,FLOAT}×useNesterov；性能基线=已部署 builtin）。
+    - ⛔ CP1 用户确认：dtype 三档定稿（BF16+FLOAT16+FLOAT），批准进入设计。
+    - 1.2.5 spec 生成：spec.yaml 9-stage 全 PASS（stage9 SKIP）。1.2.5R 自审：13 条 SPEC-* 通过（8 机器可判 ✓ / 5 v1-schema 暂缓 / 0 ❌）。
+    - 1.3 方案设计 + 1.3R 评审（12/12 PASS）：单一 tiling、6 TilingKey、普通向量原语 + FP32 内部计算、标量按 GM[1] 读取、压缩三迭代 PLAN。
+    - 1.4 测试设计 + 1.4R 评审（7/7 PASS）：515 黑盒用例（L0=8/L1=501/L2=6），golden 用 v_new。
+    - ⛔ CP2 用户确认：批准进入开发。
+
+    #### 阶段二：开发（按用户裁剪压缩为单迭代）
+    - A1-Main：registry-invoke 全量实现（6 TilingKey 出 ascend910b 二进制），真机 NPU smoke 6 组合 max_rel=0。ascendc_config.json 无需改（experimental 经 ENABLE_EXPERIMENTAL 隔离，由 op_kernel/CMakeLists add_kernel_sources 驱动）。
+    - B：515 用例 C++ ST 工程，Mock CPU-golden 515/515。
+    - A2：op_host UT 22/22（6 TilingKey + 边界/多核 tiling），test-report.json 真实。
+    - 汇合验证：UT 22/22 + 真机 NPU ST 515/515（route st_real，kernel 直调），iter3-integration-report.md ✅通过。
+    - 测试工程师验收：C++ ST 515/515，四方对齐、缺口 0，iter3-acceptance-report.md ✅通过。
+    - ⛔ CP2 validator：STATUS: PASSED（黑盒 515/515，UT 22/22）。修正 2 项机器证据格式（TEST.md blackbox_case_targets 可解析格式 + tests/st/real/cases_exception.txt 列 L2 负向 case_id）；新增 worktree 根 `ops` 符号链接（本地校验基建，未入库）。
+
+    #### 关键决策
+    - 阶段二按用户「建议阶段二压成单迭代」裁剪：一次实现全 6 TilingKey，质量门（UT/ST/汇合/验收/validator）各跑一次。
+    - 无 aclnn → ST 走 kernel 直调真机执行（GE 图模式因 515 动态 shape 建图成本回退，已记录）。
+
+    #### Git 记录
+    - tags: requirements-approved / spec-approved / design-approved / iter3-passed
+
+    #### 下一步计划
+    - W 白盒生成（ascendc-whitebox-design）→ C PyTorch ST → 3.1 精度验收 + evidence_index → CP3。
 
 ---
