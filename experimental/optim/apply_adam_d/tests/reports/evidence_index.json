@@ -1,0 +1,45 @@
+{
+  "status": "passed",
+  "operator": "ApplyAdamD",
+  "chip": "ascend910b",
+  "evidence_paths": [
+    "tests/st/case_manifest.json",
+    "tests/st/results/st_real_result.json",
+    "tests/st/results/st_dev_result.json",
+    "tests/ut/test-report.json",
+    "tests/whitebox/WORKFLOW_PROVENANCE.json",
+    "tests/whitebox/S2P2_param_def.json",
+    "tests/whitebox/S3_verification_report.json",
+    "tests/whitebox/S5_mapped_cases_low.json",
+    "tests/whitebox/S5_mapped_cases_high.json",
+    "tests/whitebox/S6_tilingkey_coverage.json",
+    "tests/whitebox/results/st_result.json",
+    "tests/whitebox/results/pytest_collect.json",
+    "tests/whitebox/results/pytest_result.json",
+    "tests/reports/iter3-integration-report.md",
+    "tests/reports/iter3-acceptance-report.md",
+    "tests/reports/test-branches-merge-exec-report.md",
+    "docs/precision-report.md"
+  ],
+  "summary": {
+    "blackbox": {
+      "required": 515,
+      "passed": 515,
+      "failed": 0,
+      "missing": 0
+    },
+    "whitebox": {
+      "enabled": 73,
+      "passed": 73,
+      "failed": 0,
+      "missing": 0,
+      "st_passed": 73,
+      "st_failed": 0,
+      "st_missing": 0,
+      "collected": 73,
+      "pytest_passed": 73,
+      "pytest_failed": 0,
+      "pytest_missing": 0
+    }
+  }
+}
