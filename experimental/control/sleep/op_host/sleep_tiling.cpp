@@ -51,6 +51,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 static ge::graphStatus SleepTilingFunc(gert::TilingContext* context)
 {
     auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* cyclesPtr = attrs->GetAttrPointer<int64_t>(0);
     OP_CHECK_IF(cyclesPtr == nullptr, OP_LOGE(context, "GetAttr cycles failed"), return ge::GRAPH_FAILED);
     int64_t cycles = *cyclesPtr;
