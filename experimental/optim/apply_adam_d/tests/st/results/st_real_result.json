@@ -1,0 +1,4654 @@
+{
+  "status": "passed",
+  "operator": "ApplyAdamD",
+  "run_env": "NPU (Atlas 910B3)",
+  "route_breakdown": {
+    "st_real_functional_npu": 509,
+    "st_cpp_negative_host": 6
+  },
+  "tolerance_source": "spec.yaml numerical_tolerance.per_dtype (max_relative)",
+  "elem_cap": 4093,
+  "note": "功能用例(L0/L1)经 kernel 直调(<<<>>>)在真实 NPU(910B3) 执行真实 NsApplyAdamD 内核, NPU 输出 vs CPU(numpy FP32-internal) golden, 达 spec 阈值; L2 负向用例为 host 侧拒绝校验(非 NPU 计算).",
+  "summary": {
+    "total": 515,
+    "passed": 515,
+    "failed": 0
+  },
+  "results": [
+    {
+      "case_id": "ApplyAdamD_L0_001",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L0_002",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L0_003",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L0_004",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 8.405483852428531e-08,
+      "mare": 2.765293045361066e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.77e-07 max_abs=2.91e-11 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L0_005",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L0_006",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.6688476541909641e-07,
+      "mare": 0.0006830593448603616,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=6.83e-04 max_abs=6.10e-05 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L0_007",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L0_EmptyTensor_001",
+      "level": "L0",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "empty_tensor(returns_empty) on NPU"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_001",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_002",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_003",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 8.098728682886682e-08,
+      "mare": 2.9994088204451973e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=3.00e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_004",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.0683711567399944e-08,
+      "mare": 6.4935554540375654e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=6.49e-06 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_005",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_006",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_007",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_008",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_009",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.2069468488104472e-11,
+      "mare": 9.03303345218116e-08,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=9.03e-08 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_010",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 8.772588587259869e-08,
+      "mare": 2.9840121848241755e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.98e-07 max_abs=3.91e-03 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_011",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_012",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_013",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_014",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_015",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_016",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.3523304197852235e-08,
+      "mare": 9.124889001068837e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=9.12e-06 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_017",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_018",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_019",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_020",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_021",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_022",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_023",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_024",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.478760400924562e-11,
+      "mare": 1.0230069747513455e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.02e-07 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_025",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.3027221059526588e-07,
+      "mare": 0.0009425041579664233,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=9.43e-04 max_abs=3.05e-05 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_026",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_027",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_028",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_029",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_030",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 7.671855209193422e-09,
+      "mare": 2.627968993091121e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.63e-06 max_abs=1.86e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_031",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_032",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.4695758619472066e-07,
+      "mare": 9.622833834985643e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=9.62e-07 max_abs=1.40e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_033",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.3774855874871753e-08,
+      "mare": 6.4041660711806635e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=6.40e-06 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_034",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_035",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.9304396226054272e-11,
+      "mare": 7.901289375324013e-08,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=7.90e-08 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_036",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.321600249175808e-10,
+      "mare": 1.1718401364218014e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.17e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_037",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_038",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_039",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_040",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_041",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.6863723337025437e-07,
+      "mare": 0.0001631231197339557,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.63e-04 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_042",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_043",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.3538757214388114e-10,
+      "mare": 1.1903022916028238e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.19e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_044",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_045",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_046",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1094931288381458e-08,
+      "mare": 1.8671067193955828e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.87e-07 max_abs=4.66e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_047",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_048",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_049",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_050",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_051",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.0962186985681336e-08,
+      "mare": 1.8506530410582876e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.85e-07 max_abs=2.33e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_052",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_053",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_054",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_055",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.9801906591436964e-07,
+      "mare": 0.001629092036787515,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=1.63e-03 max_abs=1.19e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_056",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_057",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_058",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_059",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_060",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 5.630827060348861e-09,
+      "mare": 7.883157884488406e-08,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=7.88e-08 max_abs=4.66e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_061",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_062",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_063",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_064",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_065",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_066",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_067",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.016249713751446e-11,
+      "mare": 1.1168144211671985e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.12e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_068",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_069",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_070",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_071",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_072",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_073",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_074",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_075",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_076",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_077",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 6.106020507613802e-10,
+      "mare": 1.182220616560592e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.18e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_078",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_079",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_080",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_081",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_082",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_083",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.225491942842147e-08,
+      "mare": 1.549482465597475e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.55e-05 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_084",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.0911995553676445e-08,
+      "mare": 1.8307222700862318e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.83e-07 max_abs=4.66e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_085",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_086",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.115458185802347e-08,
+      "mare": 2.07599479029021e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.08e-05 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_087",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_088",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_089",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_090",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_091",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.513212436436707e-11,
+      "mare": 1.0286578502335441e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.03e-07 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_092",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_093",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_094",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 5.907594915583275e-11,
+      "mare": 1.0776992701583297e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.08e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_095",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_096",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_097",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.2679873127670197e-08,
+      "mare": 1.4765624989689162e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.48e-06 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_098",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.20980218451456e-08,
+      "mare": 2.7360906452552316e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.74e-05 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_099",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_100",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1459092890615934e-08,
+      "mare": 2.355226162382426e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.36e-07 max_abs=4.66e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_101",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_102",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1178000954456699e-08,
+      "mare": 1.703814302411416e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.70e-07 max_abs=4.88e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_103",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_104",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_105",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_106",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_107",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_108",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_109",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_110",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_111",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_112",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.553782152001435e-08,
+      "mare": 3.220859144965716e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=3.22e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_113",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_114",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_115",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_116",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_117",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.0842344173212854e-08,
+      "mare": 3.223386462571225e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=3.22e-07 max_abs=9.77e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_118",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.063404460547623e-08,
+      "mare": 1.817372430909932e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.82e-07 max_abs=1.16e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_119",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_120",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_121",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_122",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.5345851739581606e-08,
+      "mare": 4.7970907895939e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=4.80e-06 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_123",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_124",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 7.650053910019409e-11,
+      "mare": 1.1253230396284378e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.13e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_125",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_126",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.275405260793938e-07,
+      "mare": 1.2653943179219005e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.27e-06 max_abs=2.33e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_127",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_128",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_129",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_130",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_131",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_132",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_133",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_134",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.5594691007767317e-10,
+      "mare": 1.1559771392555984e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.16e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_135",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_136",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.432715433640867e-07,
+      "mare": 5.510894597571483e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=5.51e-05 max_abs=7.45e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_137",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_138",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_139",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 7.28353332303151e-08,
+      "mare": 3.124249856720349e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=3.12e-07 max_abs=6.98e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_140",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_141",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_142",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_143",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_144",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.41062095012987e-10,
+      "mare": 1.0262857325639073e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.03e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_145",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_146",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_147",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_148",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_149",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.567296201541153e-11,
+      "mare": 1.0363833334742115e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.04e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_150",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 5.6869053621480585e-08,
+      "mare": 2.7013894683261244e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.70e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_151",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.0815348414822666e-08,
+      "mare": 3.557287244020056e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=3.56e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_152",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_153",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_154",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_155",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_156",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_157",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_158",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.519082929258067e-07,
+      "mare": 0.0007142856097959337,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=7.14e-04 max_abs=4.88e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_159",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.2614748251848331e-06,
+      "mare": 0.005163216459481522,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=5.16e-03 max_abs=5.96e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_160",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_161",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_162",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_163",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_164",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_165",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_166",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_167",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.751020802639585e-11,
+      "mare": 7.847734975253005e-08,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=7.85e-08 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_168",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1385280040983544e-08,
+      "mare": 1.9314564751369927e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.93e-07 max_abs=1.16e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_169",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_170",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.598522026213303e-07,
+      "mare": 0.00012412531709172665,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.24e-04 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_171",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_172",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_173",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_174",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_175",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_176",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_177",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.631764396719916e-07,
+      "mare": 7.496069955670144e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=7.50e-07 max_abs=1.86e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_178",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 6.74036144241583e-07,
+      "mare": 0.00033513477407940724,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=3.35e-04 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_179",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_180",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_181",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.4803010016077916e-08,
+      "mare": 1.3115872735303997e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.31e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_182",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 7.892169074401114e-09,
+      "mare": 1.1049036704161559e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.10e-07 max_abs=4.66e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_183",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_184",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_185",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_186",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_187",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_188",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.907464795691865e-11,
+      "mare": 1.0564686263545981e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.06e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_189",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_190",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_191",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 8.213213623660335e-10,
+      "mare": 1.1037818512563596e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.10e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_192",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 7.291800699858808e-11,
+      "mare": 1.0091222420811377e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.01e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_193",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_194",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_195",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_196",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_197",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_198",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_199",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_200",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_201",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_202",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.0167882472238925e-08,
+      "mare": 1.0374654894524887e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.04e-05 max_abs=7.45e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_203",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 6.043123173450613e-08,
+      "mare": 2.910095228892507e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.91e-07 max_abs=6.98e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_204",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_205",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_206",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_207",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.5302721145107817e-08,
+      "mare": 2.724605009131078e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.72e-06 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_208",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_209",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.8367472111668395e-07,
+      "mare": 9.965649659477903e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=9.97e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_210",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_211",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_212",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_213",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_214",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_215",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1568594434962877e-08,
+      "mare": 2.0625376903491877e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.06e-07 max_abs=6.98e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_216",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_217",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_218",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_219",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_220",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_221",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.3990731193559887e-10,
+      "mare": 1.1650246860390439e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.17e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_222",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_223",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_224",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_225",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_226",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_227",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_228",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.901842866469325e-08,
+      "mare": 4.524013237206099e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=4.52e-06 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_229",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_230",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_231",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_232",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_233",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.3421952477291618e-10,
+      "mare": 9.703464921296454e-08,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=9.70e-08 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_234",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.624012327018379e-07,
+      "mare": 0.0006647082454486224,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=6.65e-04 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_235",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1900154582924647e-07,
+      "mare": 4.5124391323862757e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=4.51e-07 max_abs=1.86e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_236",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_237",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 7.633106212304916e-07,
+      "mare": 0.0009427934420000171,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=9.43e-04 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_238",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1031936611408902e-08,
+      "mare": 2.101866098331729e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.10e-07 max_abs=2.44e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_239",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_240",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_241",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_242",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_243",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_244",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_245",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_246",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.707472960926115e-10,
+      "mare": 1.1049041988979675e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.10e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_247",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.5950845574335808e-10,
+      "mare": 1.0710272705809792e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.07e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_248",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_249",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_250",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_251",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_252",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.3273810882574876e-08,
+      "mare": 5.107806857288796e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=5.11e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_253",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.9519112212320505e-08,
+      "mare": 7.944841264065255e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=7.94e-06 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_254",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_255",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.9336138130705703e-07,
+      "mare": 1.765495427387933e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.77e-06 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_256",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.066400090365412e-08,
+      "mare": 2.231578734323871e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.23e-07 max_abs=2.44e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_257",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_258",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.8892063645085283e-08,
+      "mare": 1.6595798467307462e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.66e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_259",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_260",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_261",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_262",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_263",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_264",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_265",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_266",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_267",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_268",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_269",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.255102781084721e-08,
+      "mare": 8.899687435025945e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=8.90e-06 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_270",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_271",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1559496452430359e-08,
+      "mare": 4.657813857302422e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=4.66e-06 max_abs=1.86e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_272",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_273",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_274",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_275",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.6654491025920762e-07,
+      "mare": 1.9593437454388984e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.96e-05 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_276",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_277",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.7178603857160467e-08,
+      "mare": 1.1342796846015506e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.13e-05 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_278",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.035152290026706e-07,
+      "mare": 0.00047921446441188086,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=4.79e-04 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_279",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_280",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_281",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_282",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_283",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.048847695758386e-08,
+      "mare": 1.9777299681702902e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.98e-07 max_abs=1.22e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_284",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_285",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_286",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_287",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_288",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_289",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_290",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.102784034652294e-08,
+      "mare": 2.0632453835526887e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.06e-07 max_abs=4.66e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_291",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.999997192171798e-08,
+      "mare": 2.8962282862618357e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.90e-07 max_abs=1.86e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_292",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.413950025834356e-11,
+      "mare": 1.0779628887481688e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.08e-07 max_abs=9.54e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_293",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.559798148917272e-07,
+      "mare": 0.0002000650538571412,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.00e-04 max_abs=4.47e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_294",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_295",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1127548660826326e-08,
+      "mare": 1.9508518961895196e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.95e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_296",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_297",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_298",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.667742824850523e-07,
+      "mare": 0.0005770296807597047,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=5.77e-04 max_abs=7.63e-06 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_299",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_300",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_301",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_302",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.412248067912055e-07,
+      "mare": 1.437366322149299e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.44e-05 max_abs=7.45e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_303",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_304",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_305",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_306",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.8158613101313847e-11,
+      "mare": 1.1525320342367758e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.15e-07 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_307",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_308",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_309",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.5518073855039028e-07,
+      "mare": 0.0006351547628867475,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=6.35e-04 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_310",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_311",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_312",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_313",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.2132283005751973e-08,
+      "mare": 1.953869274234016e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.95e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_314",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_315",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_316",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_317",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_318",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_319",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_320",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.0723628846709972e-08,
+      "mare": 2.269816745238158e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.27e-07 max_abs=1.22e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_321",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_322",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_323",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.6959128845558407e-07,
+      "mare": 7.870850374835802e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=7.87e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_324",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_325",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_326",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_327",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_328",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_329",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.8402689713007327e-08,
+      "mare": 2.802041033358749e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.80e-06 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_330",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_331",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_332",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.104429271896528e-08,
+      "mare": 2.0543640200983756e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.05e-07 max_abs=2.33e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_333",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_334",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_335",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_336",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_337",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_338",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_339",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_340",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_341",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1061422258642398e-08,
+      "mare": 2.0561778690282754e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.06e-07 max_abs=5.82e-11 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_342",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_343",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.8797372827685585e-07,
+      "mare": 1.741597455344519e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.74e-06 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_344",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_345",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_346",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1689919407057935e-08,
+      "mare": 1.9202165401845398e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.92e-07 max_abs=2.33e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_347",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_348",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_349",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_350",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_351",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.074570037338306e-08,
+      "mare": 3.4168082415120014e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=3.42e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_352",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_353",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_354",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_355",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_356",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.536573751350676e-08,
+      "mare": 8.37627932962034e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=8.38e-06 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_357",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_358",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_359",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_360",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_361",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.1550862018656045e-07,
+      "mare": 0.0006937233914346024,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=6.94e-04 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_362",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_363",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_364",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_365",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.0533746341661122e-07,
+      "mare": 2.0218869928210805e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.02e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_366",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_367",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_368",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.2739937507457257e-07,
+      "mare": 5.812774908299987e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=5.81e-06 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_369",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_370",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_371",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_372",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.075876137033994e-07,
+      "mare": 5.103429216701468e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=5.10e-06 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_373",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.088543868537138e-06,
+      "mare": 0.0009807020187033964,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=9.81e-04 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_374",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_375",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_376",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_377",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_378",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_379",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_380",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_381",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.037591424268527e-11,
+      "mare": 9.195766392490225e-08,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=9.20e-08 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_382",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_383",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_384",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.584978987331694e-08,
+      "mare": 1.2241771315759106e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.22e-07 max_abs=2.33e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_385",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.279709077676574e-08,
+      "mare": 2.3805234625624616e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.38e-07 max_abs=4.66e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_386",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.4728835654622433e-08,
+      "mare": 2.1759454765484585e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.18e-06 max_abs=2.38e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_387",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_388",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_389",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_390",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_391",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_392",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_393",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.404382797155625e-08,
+      "mare": 2.496054016640141e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.50e-06 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_394",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_395",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_396",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_397",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_398",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_399",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_400",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_401",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_402",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.45564872028807e-11,
+      "mare": 8.09369048275304e-08,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=8.09e-08 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_403",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_404",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_405",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_406",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.0371748783391975e-08,
+      "mare": 3.7469409854492193e-06,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=3.75e-06 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_407",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.3469613690032315e-07,
+      "mare": 3.7955781332829954e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=3.80e-07 max_abs=1.86e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_408",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_409",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_410",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_411",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_412",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_413",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.0254874672016291e-06,
+      "mare": 0.0013057577137772739,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.31e-03 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_414",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_415",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_416",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_417",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_418",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_419",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.037120133944296e-08,
+      "mare": 1.729255039113401e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.73e-07 max_abs=2.33e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_420",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.7208869756307764e-08,
+      "mare": 1.9436913876332314e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.94e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_421",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_422",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_423",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_424",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_425",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_426",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.8208423614635172e-07,
+      "mare": 1.768428710366614e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.77e-05 max_abs=7.45e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_427",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.4692541826929868e-07,
+      "mare": 1.1902866772484545e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.19e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_428",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_429",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_430",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_431",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_432",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_433",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_434",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_435",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_436",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_437",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.55079512213173e-10,
+      "mare": 1.1183259024828803e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.12e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_438",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.166074544161873e-08,
+      "mare": 2.964741951776875e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.96e-05 max_abs=3.73e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_439",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_440",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_441",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_442",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.0484130346169471e-08,
+      "mare": 2.0995177693716682e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=2.10e-07 max_abs=2.44e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_443",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_444",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_445",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_446",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.696275669425541e-11,
+      "mare": 1.094328464283163e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.09e-07 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_447",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_448",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_449",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_450",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_451",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 5.1251083933164396e-08,
+      "mare": 2.6962903806054822e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.70e-05 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_452",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_453",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_454",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 9.791807090914376e-08,
+      "mare": 3.489975451345618e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=3.49e-07 max_abs=4.88e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_455",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_456",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_457",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_458",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_459",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_460",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_461",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_462",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_463",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_464",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_465",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_466",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_467",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 2.0406897213213796e-07,
+      "mare": 3.3964510862784627e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=3.40e-05 max_abs=1.49e-08 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_468",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 5.83883906497921e-06,
+      "mare": 0.005208244445961455,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=5.21e-03 max_abs=3.05e-05 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_469",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.2481119803413404e-08,
+      "mare": 1.2665382316976097e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=1 | var:max_rel=1.27e-05 max_abs=7.45e-09 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_470",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_471",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_472",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_473",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_474",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_475",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_476",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1568890101605064e-08,
+      "mare": 2.1321288824885334e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.13e-07 max_abs=1.16e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_477",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_478",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_479",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1439611467771705e-08,
+      "mare": 2.0638096964175085e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.06e-07 max_abs=1.16e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_480",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 3.3283293559223326e-07,
+      "mare": 0.0008365264731102701,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=8.37e-04 max_abs=7.63e-06 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_481",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.0858872330040143e-08,
+      "mare": 1.684246411484189e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.68e-07 max_abs=2.33e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_482",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_483",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_484",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_485",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_486",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 4.17978519945419e-08,
+      "mare": 1.6681630722882215e-05,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=1.67e-05 max_abs=4.77e-07 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_487",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_488",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_489",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_490",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_491",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_492",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_493",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_494",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=float16 rtol=9.77e-04 atol=9.77e-04 nes=0 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_495",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 7.619179261261467e-08,
+      "mare": 2.74749656958112e-07,
+      "note": "dtype=float32 rtol=1.22e-04 atol=1.22e-04 nes=0 | var:max_rel=2.75e-07 max_abs=9.31e-10 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_496",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_497",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 1.1917980179347342e-06,
+      "mare": 0.004878029287406867,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=4.88e-03 max_abs=1.22e-04 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_498",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_499",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_500",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "dtype=bfloat16 rtol=7.81e-03 atol=7.81e-03 nes=1 | var:max_rel=0.00e+00 max_abs=0.00e+00 m:max_rel=0.00e+00 max_abs=0.00e+00 v:max_rel=0.00e+00 max_abs=0.00e+00"
+    },
+    {
+      "case_id": "ApplyAdamD_L1_EmptyTensor_001",
+      "level": "L1",
+      "status": "passed",
+      "route": "st_real",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "empty_tensor(returns_empty) on NPU"
+    },
+    {
+      "case_id": "ApplyAdamD_float64_random_var_dtype_exception",
+      "level": "L2",
+      "status": "passed",
+      "route": "st_cpp",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "negative(host-reject) detected=dtype_not_supported (deployed op InferShape/InferDataType/Tiling rejects)"
+    },
+    {
+      "case_id": "ApplyAdamD_int64_float16_random_dtype_combo_exception",
+      "level": "L2",
+      "status": "passed",
+      "route": "st_cpp",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "negative(host-reject) detected=dtype_not_supported (deployed op InferShape/InferDataType/Tiling rejects)"
+    },
+    {
+      "case_id": "ApplyAdamD_float32_random_var_dim_exception",
+      "level": "L2",
+      "status": "passed",
+      "route": "st_cpp",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "negative(host-reject) detected=shape_mismatch (deployed op InferShape/InferDataType/Tiling rejects)"
+    },
+    {
+      "case_id": "ApplyAdamD_float32_random_var_format_exception",
+      "level": "L2",
+      "status": "passed",
+      "route": "st_cpp",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "negative(host-reject) detected=shape_mismatch (deployed op InferShape/InferDataType/Tiling rejects)"
+    },
+    {
+      "case_id": "ApplyAdamD_float32_ND_ND_ND_exception_shape_dim_error",
+      "level": "L2",
+      "status": "passed",
+      "route": "st_cpp",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "negative(host-reject) detected=shape_mismatch (deployed op InferShape/InferDataType/Tiling rejects)"
+    },
+    {
+      "case_id": "ApplyAdamD_float32_null_input_var_exception",
+      "level": "L2",
+      "status": "passed",
+      "route": "st_cpp",
+      "mere": 0.0,
+      "mare": 0.0,
+      "note": "negative(host-reject) detected=null_input (deployed op InferShape/InferDataType/Tiling rejects)"
+    }
+  ]
+}
