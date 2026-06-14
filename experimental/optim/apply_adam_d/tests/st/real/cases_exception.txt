@@ -1,0 +1,10 @@
+# ApplyAdamD L2 negative (exception) case manifest
+# Executed as host-reject (route=st_cpp) by tests/st/test_apply_adam_d.cpp (L2 branch, CheckParams)
+# and tests/st/real/st_real_driver.py (detect_exception). Generated from tests/st/testcases/ApplyAdamD_l2_test_cases.csv
+# columns: case_id  expected_exception
+ApplyAdamD_float64_random_var_dtype_exception	dtype_error
+ApplyAdamD_int64_float16_random_dtype_combo_exception	dtype_error
+ApplyAdamD_float32_random_var_dim_exception	dim_error
+ApplyAdamD_float32_random_var_format_exception	format_error
+ApplyAdamD_float32_ND_ND_ND_exception_shape_dim_error	shape_error
+ApplyAdamD_float32_null_input_var_exception	null_error

@@ -68,9 +68,9 @@
 
 ```yaml
 blackbox_case_targets:
-  L0: {target_count: 8,   csv: tests/st/testcases/ApplyAdamD_l0_test_cases.csv}
-  L1: {target_count: 501, csv: tests/st/testcases/ApplyAdamD_l1_test_cases.csv}
-  L2: {target_count: 6,   csv: tests/st/testcases/ApplyAdamD_l2_test_cases.csv}
+  L0: 8     # tests/st/testcases/ApplyAdamD_l0_test_cases.csv
+  L1: 501   # tests/st/testcases/ApplyAdamD_l1_test_cases.csv
+  L2: 6     # tests/st/testcases/ApplyAdamD_l2_test_cases.csv
 ```
 
 > **注**：脚本 `generate_test_cases.py` 在本算子（无 aclTensorList、ND-only、无 case_name 列的 TTK schema）下触发 3 处 bundled-script 缺陷（`TensorProcessData` 缺省、`generate_format_error_cases` 未定义 `case_name_str`、空 tensor 派生脚本依赖 `case_name` 列）。已通过 **不修改 skill 源文件**的运行期补丁（`/tmp/run_gen_cases.py`，仅补默认值/补缺名）跑通 L0/L1/L2；空 tensor 用例按 `empty-tensor-guide`「逐元素=1 场景(single_axis_zero)」规则由正常用例派生（最后一轴置 0，7 个同形张量同步，标量保持 `[1]`）。
