@@ -98,17 +98,8 @@ ge::graphStatus AddRmsNormQuantV2RegbaseTiling::PostTiling()
 {
     OP_LOGD(nodeName.c_str(), "V2 Tiling usedCoreNum is %lu.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
-    auto rawTilingData = context_->GetRawTilingData();
-    OP_CHECK_IF(
-        sizeof(tilingData) > rawTilingData->GetCapacity(),
-        OP_LOGE(context_->GetNodeName(), "actual tiling data size %zu > context tiling data size %zu",
-            sizeof(tilingData), rawTilingData->GetCapacity()),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        memcpy_s(rawTilingData->GetData(), rawTilingData->GetCapacity(),
-            static_cast<void*>(&tilingData), sizeof(tilingData)) != 0,
-        OP_LOGE(context_->GetNodeName(), "Set tiling data is failed!"), return ge::GRAPH_FAILED);
-    rawTilingData->SetDataSize(sizeof(tilingData));
+    tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
     size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();

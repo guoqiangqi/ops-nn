@@ -87,7 +87,7 @@ public:
             pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
             inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_,
             outQueueResOut_,
-            rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, numN_, reduceBufAlign_);
+            rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, numN_, baseM_, reduceBufAlign_);
     }
 
     __aicore__ inline void Process()

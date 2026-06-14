@@ -139,7 +139,7 @@ __aicore__ inline void InitQuantPipeBuffersV2(
     TQue<QuePosition::VECOUT, 1>& outQueueY2, TQue<QuePosition::VECOUT, 1>& outQueueResOut,
     TBuf<TPosition::VECCALC>& rstdBuf,
     TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
-    uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
+    uint64_t baseNB8Align, uint64_t baseN, uint64_t baseM, uint64_t reduceBufAlign)
 {
     constexpr bool HAS_RES_OUT = ((TILING_KEY / 1000) == 2);
     constexpr uint64_t BASE_KEY = (TILING_KEY % 1000);
@@ -151,7 +151,7 @@ __aicore__ inline void InitQuantPipeBuffersV2(
     constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
 
     uint64_t ubFactorQuant = CeilAlign(baseN, BLOCK_SIZE / sizeof(T_SCALES));
-    uint64_t ubFactorRstd = B32_BLOCK_NUM;
+    uint64_t ubFactorRstd = CeilAlign(baseM, B32_BLOCK_NUM);
     pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));

@@ -170,13 +170,7 @@ public:
                 static_cast<uint32_t>(powerSplit), static_cast<uint32_t>(B32_BLOCK_NUM));
             NormCommon::ComputeRstdNewtonRaphson<true, true>(
                 reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor, V_LENGTH);
-
-            // 3. Compute res_out = x * rstd * gamma (NO beta) BEFORE quantization
-            if constexpr (HAS_RES_OUT) {
-                LocalTensor<T_X> resLocal = outQueueResOut.AllocTensor<T_X>();
-                CalculateResOut(resLocal, xOutTmpLocal, rstdLocal, gammaLocal, realM, baseN, xGammaAlign);
-                outQueueResOut.EnQue<T_X>(resLocal);
-            }
+            PipeBarrier<PIPE_V>();
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
@@ -184,12 +178,20 @@ public:
                 y2Local = outQueueY2.AllocTensor<T_Y>();
             }
 
-            // 4. Quant
+            // 3. Quant (runs first to avoid pipeline issues)
             SetOverflowMode<T_Y>(0);
             CalculateQuant(xOutTmpLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local,
                 zeroPoints1Local, zeroPoints2Local, y1Local, y2Local, realM, baseN,
                 xGammaAlign, scalesAlign, zeroPointsAlign, yAlign);
             SetOverflowMode<T_Y>(oriOverflowMode);
+
+            // 4. Compute res_out = x * rstd * gamma (NO beta) AFTER quantization
+            if constexpr (HAS_RES_OUT) {
+                PipeBarrier<PIPE_V>();
+                LocalTensor<T_X> resLocal = outQueueResOut.AllocTensor<T_X>();
+                CalculateResOut(resLocal, xOutTmpLocal, rstdLocal, gammaLocal, realM, baseN, xGammaAlign);
+                outQueueResOut.EnQue<T_X>(resLocal);
+            }
 
             outQueueY1.EnQue<T_Y>(y1Local);
             if constexpr (HAS_Y2) {
@@ -347,26 +349,26 @@ private:
 
         __VEC_SCOPE__
         {
-            RegTensor<float> xReg, rstdReg, gammaRegFp32;
-            RegTensor<T_X> gammaReg, resReg;
+            RegTensor<float> xReg, rstdReg, gammaReg, mul1Reg, mul2Reg;
+            RegTensor<T_X> resReg;
             MaskReg pregCurLoop;
             for (uint16_t i = 0; i < loopsA; i++) {
+                uint32_t sregElewiseNum = baseN;
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
                 for (uint16_t j = 0; j < loopsR; j++) {
-                    pregCurLoop = UpdateMask<float>(sregR);
+                    pregCurLoop = UpdateMask<float>(sregElewiseNum);
                     uint32_t xOffset = i * sregxGammaAlign + j * vectorLenB32;
-                    DataCopy<float, LoadDist::DIST_NORM>(xReg, xAddr + xOffset);
-                    DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(gammaReg, gammaAddr + j * vectorLenB32);
-                    Cast<float, T_X, NormCommon::castTraitB162B32>(gammaRegFp32, gammaReg, pregCurLoop);
-                    Mul(xReg, xReg, rstdReg, pregCurLoop);
-                    Mul(xReg, xReg, gammaRegFp32, pregCurLoop);
+                    LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, xOffset);
+                    Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
+                    LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
+                    Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
                     if constexpr (IsSameType<T_X, float>::value) {
-                        DataCopy<float, StoreDist::DIST_NORM>(resAddr + xOffset, xReg, pregCurLoop);
+                        DataCopy<float, StoreDist::DIST_NORM>(resAddr + xOffset, mul2Reg, pregCurLoop);
                     } else if constexpr (IsSameType<T_X, half>::value) {
-                        Cast<T_X, float, castTraitFp322Fp16>(resReg, xReg, pregCurLoop);
+                        Cast<T_X, float, castTraitFp322Fp16>(resReg, mul2Reg, pregCurLoop);
                         DataCopy<T_X, StoreDist::DIST_PACK_B32>(resAddr + xOffset, resReg, pregCurLoop);
                     } else {
-                        Cast<T_X, float, castTraitFp322Bf16>(resReg, xReg, pregCurLoop);
+                        Cast<T_X, float, castTraitFp322Bf16>(resReg, mul2Reg, pregCurLoop);
                         DataCopy<T_X, StoreDist::DIST_PACK_B32>(resAddr + xOffset, resReg, pregCurLoop);
                     }
                 }
