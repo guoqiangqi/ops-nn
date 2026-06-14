@@ -29,7 +29,8 @@ using namespace AscendC;
 
 constexpr int64_t EDG_INVALID_IDX = -0x7FFFFFFF;
 constexpr uint64_t EDG_BLOCK_FP32 = 8;       // 32B / sizeof(float)
-constexpr uint64_t EDG_FLUSH_LIMIT = 64;     // 段内累加上限，防长段精度漂移
+constexpr uint64_t EDG_FLUSH_LIMIT = 256;    // 段内累加上限，兼顾长段写回次数与精度漂移
+constexpr uint64_t EDG_D64_ACC_NUM = 4;      // D=64 hot path: break long dependency chain
 constexpr uint64_t EDG_CNT_CHUNK = 2048;
 
 template <bool SCALE>
@@ -66,6 +67,7 @@ public:
         pipe_.InitBuffer(idxBuf_, (t_->idxPerLoop + 2 * EDG_BLOCK_FP32) * sizeof(int32_t));
         pipe_.InitBuffer(rowBuf_, t_->rowsPerLoop * chunkW_ * sizeof(float));
         pipe_.InitBuffer(accBuf_, chunkW_ * sizeof(float));
+        pipe_.InitBuffer(acc4Buf_, EDG_D64_ACC_NUM * 64 * sizeof(float));
         pipe_.InitBuffer(tmpBuf_, EDG_BLOCK_FP32 * sizeof(float));
         if constexpr (SCALE) {
             pipe_.InitBuffer(cntBuf_, EDG_CNT_CHUNK * sizeof(float));
@@ -101,14 +103,20 @@ private:
         LocalTensor<int32_t> idxLocal = idxBuf_.Get<int32_t>();
         LocalTensor<float> row = rowBuf_.Get<float>();
         LocalTensor<float> acc = accBuf_.Get<float>();
+        LocalTensor<float> acc4 = acc4Buf_.Get<float>();
         for (uint64_t c = 0; c < chunkCnt_; ++c) {
             const uint64_t cOff = c * t_->formerEmbeddingDim;
             const uint64_t w = (c == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
+            const bool useD64Acc4 = (!SCALE && dim_ == 64 && w == 64 && cOff == 0);
             int64_t curIdx = EDG_INVALID_IDX;
             uint64_t segCnt = 0;
             uint64_t accRows = 0;
-            Duplicate(acc, 0.0f, w);
-            PipeBarrier<PIPE_ALL>();
+            if (useD64Acc4) {
+                ClearD64Acc4(acc4);
+            } else {
+                Duplicate(acc, 0.0f, w);
+                PipeBarrier<PIPE_ALL>();
+            }
             uint64_t done = 0;
             while (done < rowCnt_) {
                 uint64_t n = rowCnt_ - done;
@@ -134,34 +142,69 @@ private:
                         continue;
                     }
                     if (id != curIdx) {
-                        FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+                        if (useD64Acc4) {
+                            FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
+                        } else {
+                            FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+                        }
                         curIdx = id;
                         segCnt = 0;
                         accRows = 0;
                     }
-                    if (contiguousChunk) {
+                    if (useD64Acc4) {
+                        const uint64_t lane = accRows & (EDG_D64_ACC_NUM - 1);
+                        Add(acc4[lane * 64], acc4[lane * 64], row[i * w], w);
+                    } else if (contiguousChunk) {
                         Add(acc, acc, row[i * w], w);
                     } else {
                         DataCopy(row, gradGm_[(blkStart + i) * dim_ + cOff], w);
                         PipeBarrier<PIPE_ALL>();
                         Add(acc, acc, row, w);
                     }
-                    PipeBarrier<PIPE_ALL>();
                     ++segCnt;
                     ++accRows;
                     if constexpr (!SCALE) {
                         if (accRows >= EDG_FLUSH_LIMIT) {
-                            FlushData(acc, curIdx, cOff, w);
-                            Duplicate(acc, 0.0f, w);
-                            PipeBarrier<PIPE_ALL>();
+                            if (useD64Acc4) {
+                                FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
+                            } else {
+                                FlushData(acc, curIdx, cOff, w);
+                                Duplicate(acc, 0.0f, w);
+                                PipeBarrier<PIPE_ALL>();
+                            }
                             accRows = 0;
                         }
                     }
                 }
                 done += n;
             }
-            FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+            if (useD64Acc4) {
+                FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
+            } else {
+                FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+            }
         }
+    }
+
+    __aicore__ inline void ClearD64Acc4(LocalTensor<float>& acc4)
+    {
+        Duplicate(acc4, 0.0f, EDG_D64_ACC_NUM * 64);
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    __aicore__ inline void FlushD64Acc4(LocalTensor<float>& acc4, LocalTensor<float>& acc, int64_t idx,
+                                        uint64_t segCnt, uint64_t accRows)
+    {
+        if (idx == EDG_INVALID_IDX || segCnt == 0 || accRows == 0) {
+            return;
+        }
+        Duplicate(acc, 0.0f, 64);
+        PipeBarrier<PIPE_ALL>();
+        for (uint64_t lane = 0; lane < EDG_D64_ACC_NUM; ++lane) {
+            Add(acc, acc, acc4[lane * 64], 64);
+        }
+        FlushData(acc, idx, 0, 64);
+        ClearD64Acc4(acc4);
     }
 
     __aicore__ inline void FlushData(LocalTensor<float>& acc, int64_t idx, uint64_t cOff, uint64_t w)
@@ -337,6 +380,7 @@ private:
     TBuf<TPosition::VECCALC> idxBuf_;
     TBuf<TPosition::VECCALC> rowBuf_;
     TBuf<TPosition::VECCALC> accBuf_;
+    TBuf<TPosition::VECCALC> acc4Buf_;
     TBuf<TPosition::VECCALC> tmpBuf_;
     TBuf<TPosition::VECCALC> cntBuf_;
     TBuf<TPosition::VECCALC> zeroBuf_;
