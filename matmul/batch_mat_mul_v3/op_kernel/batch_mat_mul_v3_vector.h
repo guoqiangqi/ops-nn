@@ -145,33 +145,38 @@ private:
      */
     __aicore__ inline void CopyAndBroadcastB(int32_t tensorSize, uint64_t address)
     {
-        // B: GM→UB每个batch只读一次，用Copy指令广播到同batch其余行
-        DataCopyExtParams copyParamsB{1, (uint32_t)(dimSizeLast * sizeof(B_T)), 0, 0, 0};
-        constexpr uint32_t elementsPerBlock = 32 / sizeof(B_T);  // 每个block的元素数
+        // 计算需要读取的B矩阵batch范围
+        uint64_t firstBatchIdx = address / dimSizeSecondLast;
+        uint64_t lastBatchIdx = (address + tensorSize - 1) / dimSizeSecondLast;
+        int32_t numBatches = static_cast<int32_t>(lastBatchIdx - firstBatchIdx + 1);
+
+        // Step 1: 一次性从GM拷贝所有B行到mulUb临时空间
+        // B数据在GM中连续存储，每个batch一行(dimSizeLast个元素)
+        DataCopyExtParams copyParamsB{static_cast<uint16_t>(numBatches),
+                                       (uint32_t)(dimSizeLast * sizeof(B_T)), 0, 0, 0};
+        auto tempUb = mulUb.template ReinterpretCast<B_T>();
+        DataCopyPad(tempUb, bGm[firstBatchIdx * bRowsPerBatch], copyParamsB, padParamsB);
+        PipeBarrier<PIPE_ALL>();
+
+        // Step 2: 从临时空间广播到bUb目标位置
+        constexpr uint32_t elementsPerBlock = 32 / sizeof(B_T);
         for (int32_t i = 0; i < tensorSize; ) {
             uint64_t curAddress = address + i;
             uint64_t bBatchIdx = curAddress / dimSizeSecondLast;
             uint64_t batchEndRow = (bBatchIdx + 1) * dimSizeSecondLast;
             int32_t batchCount = (tensorSize - i < static_cast<int32_t>(batchEndRow - address - i))
                                  ? (tensorSize - i) : static_cast<int32_t>(batchEndRow - address - i);
-            uint64_t bOffset = bBatchIdx * bRowsPerBatch;
-            DataCopyPad(bUb[i * alignedDimSizeLast], bGm[bOffset], copyParamsB, padParamsB);
-            PipeBarrier<PIPE_ALL>();
-            // 用Copy指令广播B行到同batch其余行
-            // srcRepeatSize=0: 源每次repeat回到同一行
-            // dstRepeatSize: 目标每次repeat跳一行（单位：block）
-            if (batchCount > 1) {
-                // 每个block的元素数为alignedDimSizeLast
-                uint64_t mask = alignedDimSizeLast;
-                CopyRepeatParams copyRepeatParams;
-                copyRepeatParams.srcStride = 0;
-                copyRepeatParams.dstStride = 0;
-                copyRepeatParams.srcRepeatSize = 0;  // 源不前进
-                // 目标每行间隔（block）
-                copyRepeatParams.dstRepeatSize = alignedDimSizeLast / elementsPerBlock;
-                Copy(bUb[(i + 1) * alignedDimSizeLast], bUb[i * alignedDimSizeLast],
-                     mask, static_cast<uint8_t>(batchCount - 1), copyRepeatParams);
-            }
+            int32_t localBatchIdx = static_cast<int32_t>(bBatchIdx - firstBatchIdx);
+
+            // 广播: 从tempUb[localBatchIdx行] 到 bUb[i行..i+batchCount-1行]
+            uint64_t mask = alignedDimSizeLast;
+            CopyRepeatParams copyRepeatParams;
+            copyRepeatParams.srcStride = 0;
+            copyRepeatParams.dstStride = 0;
+            copyRepeatParams.srcRepeatSize = 0;  // 源不前进
+            copyRepeatParams.dstRepeatSize = alignedDimSizeLast / elementsPerBlock;
+            Copy(bUb[i * alignedDimSizeLast], tempUb[localBatchIdx * alignedDimSizeLast],
+                 mask, static_cast<uint8_t>(batchCount), copyRepeatParams);
             i += batchCount;
         }
         PipeBarrier<PIPE_ALL>();
