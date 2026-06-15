@@ -293,9 +293,8 @@ void BatchMatmulV3BaseTiling::DoL2CacheAndCalOrderTiling()
     }
 }
 
-ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
+void BatchMatmulV3BaseTiling::SetBatchDimInfo()
 {
-    auto ret = MatmulV3BaseTiling::DoLibApiTiling();
     bmmTilingData_.multiBatchInfo.batchUsedCoreNum = bmmTilingData_.matmulTiling.matmulTiling.usedCoreNum;
     bmmTilingData_.multiBatchInfo.aBatchDim3 = static_cast<uint32_t>(batchInfo_.batchA3);
     bmmTilingData_.multiBatchInfo.aBatchDim2 = static_cast<uint32_t>(batchInfo_.batchA2);
@@ -309,7 +308,10 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     bmmTilingData_.multiBatchInfo.cBatchDim2 = static_cast<uint32_t>(batchInfo_.batchC2);
     bmmTilingData_.multiBatchInfo.cBatchDim1 = static_cast<uint32_t>(batchInfo_.batchC1);
     bmmTilingData_.multiBatchInfo.cBatchDim0 = static_cast<uint32_t>(batchInfo_.batchC0);
+}
 
+void BatchMatmulV3BaseTiling::CalcBatchDimAll()
+{
     aBatchDimAll_ = batchInfo_.batchA0 * batchInfo_.batchA1 * batchInfo_.batchA2 * batchInfo_.batchA3;
     bBatchDimAll_ = batchInfo_.batchB0 * batchInfo_.batchB1 * batchInfo_.batchB2 * batchInfo_.batchB3;
     cBatchDimAll_ = batchInfo_.batchC0 * batchInfo_.batchC1 * batchInfo_.batchC2 * batchInfo_.batchC3;
@@ -317,23 +319,47 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     bmmTilingData_.multiBatchInfo.bBatchDimAll = static_cast<uint32_t>(bBatchDimAll_);
     bmmTilingData_.multiBatchInfo.cBatchDimAll = static_cast<uint32_t>(cBatchDimAll_);
     bmmTilingData_.multiBatchInfo.batchTileBlock = static_cast<uint32_t>(cBatchDimAll_);
+}
+
+bool BatchMatmulV3BaseTiling::CheckNd2NzOnTheFlyLimit()
+{
+    uint64_t innerSizeA = args_.isATrans ? args_.mValue : args_.kValue;
+    uint64_t innerSizeB = args_.isBTrans ? args_.kValue : args_.nValue;
+    return innerSizeA > ND2NZ_ON_THE_FLY_LIMIT || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT;
+}
+
+void BatchMatmulV3BaseTiling::DoMultiBatchAndL1FullLoadTiling()
+{
+    if (compileInfo_.supportL0c2out && tilingSelect_ != TilingCalcSelect::COMMON &&
+        std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
+        args_.bFormat != ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGD("Enter DoMultiBatchTiling");
+        DoMultiBatchTiling();
+        if (IsMultiBatchAL1FullLoad()) {
+            OP_LOGD("Enter DoMultiBatchL1FullLoadTiling");
+            DoMultiBatchL1FullLoadTiling();
+        }
+    }
+}
+
+ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
+{
+    auto ret = MatmulV3BaseTiling::DoLibApiTiling();
+    SetBatchDimInfo();
+    CalcBatchDimAll();
     if (CheckBMMTilingDataIsVaild()) {
         return ge::GRAPH_FAILED;
     }
     bmmTilingData_.multiBatchInfo.biasWithBatch = static_cast<uint32_t>(batchInfo_.biasWithBatch);
     bmmTilingData_.multiBatchInfo.mOri = static_cast<uint32_t>(args_.mOriValue);
 
-    uint64_t innerSizeA = args_.isATrans ? args_.mValue : args_.kValue;
-    uint64_t innerSizeB = args_.isBTrans ? args_.kValue : args_.nValue;
-    if (innerSizeA > ND2NZ_ON_THE_FLY_LIMIT || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT) {
+    if (CheckNd2NzOnTheFlyLimit()) {
         DoUnAlignCommonTiling();
         DoTilingKeyCustom();
         return ret;
     }
 
     DoCommonTiling();
-    // 注意：vector kernel被实现为特殊的VECTOR_FULL_LOAD模式，这是为了架构一致性
-    // vector计算不使用L1全载，而是使用UB全载进行数据处理
     if (CheckVectorComputationCondition()) {
         DoVectorTiling();
         DoTilingKeyCustom();
@@ -342,17 +368,7 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     
     DoL1FullLoadTiling();
     DoL2CacheAndCalOrderTiling();
-    if (compileInfo_.supportL0c2out && tilingSelect_ != TilingCalcSelect::COMMON &&
-        std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
-        args_.bFormat != ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGD("Enter DoMultiBatchTiling");
-        DoMultiBatchTiling();
-        if (IsMultiBatchAL1FullLoad()) { // 多batch AL1全载
-            OP_LOGD("Enter DoMultiBatchL1FullLoadTiling");
-            DoMultiBatchL1FullLoadTiling();
-        }
-    }
-
+    DoMultiBatchAndL1FullLoadTiling();
     DoTilingKeyCustom();
     return ret;
 }
@@ -1080,6 +1096,8 @@ void BatchMatmulV3BaseTiling::SetVectorTilingParams(const VectorShapeInfo &shape
     bmmTilingData_.vectorTilingInfo.cTotalSize = shapeInfo.batchSize;
 
     isVectorMode_ = true;
+    // 注意：vector kernel被实现为特殊的VECTOR_FULL_LOAD模式，这是为了架构一致性
+    // vector计算不使用L1全载，而是使用UB全载进行数据处理
     tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
     tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_TRUE;
     tilingEnable_.tilingEnableLoadMode = TilingEnableLoadMode::VECTOR_FULL_LOAD;
