@@ -60,7 +60,6 @@ __aicore__ inline void MatMulBasicKernel(
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
         {aGM, bGM, cGM, biasGM,
          tilingData.mL1,
          tilingData.nL1,
