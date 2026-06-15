@@ -60,6 +60,25 @@ constexpr int64_t SELECT_TMP_BYTES = 8192;
 // (tightest) uses ~20.25 slots/elem (IN 8*4 + OUT 6*4 + scratch 24 + mask 1 = 81B
 // / 4B); 24 keeps headroom.  Update both together when changing the UB layout.
 constexpr int64_t UB_FP32_SLOTS = 24;
+// Adaptive block-dim floor (PERF, small/medium shapes): minimum elements assigned
+// to one AI vector core.  The plain even split CeilAlign(CeilDiv(total, coreNum), ..)
+// spawns up to coreNum cores even for tiny tensors, so every core pays the fixed
+// per-core overhead (kernel launch + the four scalar GM LoadScalar reads + buffer
+// init + multi-core scheduling) while doing trivial compute -> the head overhead
+// dominates and the kernel runs no faster (often slower) than on few cores.  Raising
+// blockFactor to this floor reduces usedCoreNum for small/medium shapes so each core
+// has enough work to amortise that fixed cost; the FTRL math, dtype and the three
+// in-place outputs are unchanged (purely a multi-core split decision -> no numerical
+// effect).  Empirically tuned on ascend910b (DAV_2201) via an msprof-op block-dim
+// sweep (kernel Task Duration, warm-up=10, launch-count=10, fp32):
+//   N=1024   32c -> 2c   4.76us -> 3.48us  (-27%)
+//   N=4096   40c -> 8c   6.02us -> 3.86us  (-36%)
+//   N=16384  40c -> 32c  5.94us -> ~5.5us  (modest)
+// A balanced 512 elem/core split is the measured sweet spot for the smallest shapes.
+// Large shapes are unaffected: once totalElements >= MIN_ELEM_PER_CORE * coreNum the
+// plain blockFactor already exceeds the floor, so all cores are used exactly as before
+// (no regression on >=64K / >=1M shapes; verified by the perf re-test).
+constexpr int64_t MIN_ELEM_PER_CORE = 512;
 
 // var / accum / linear / grad input indices.
 constexpr size_t kIdxVar = 0;
@@ -188,6 +207,15 @@ static ge::graphStatus ApplyFtrlTilingFunc(gert::TilingContext* context)
 
     // Multi-core split: ceil-aligned to DMA granularity.
     int64_t blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
+    // Adaptive block-dim (PERF): floor blockFactor at MIN_ELEM_PER_CORE (DMA-aligned)
+    // so small/medium shapes use fewer cores and amortise the fixed per-core head
+    // overhead.  This only ever raises blockFactor (lowers usedCoreNum); for large
+    // shapes the plain blockFactor already exceeds the floor -> no change (all cores).
+    // Pure multi-core split decision: no effect on the FTRL math / dtype / outputs.
+    int64_t minBlockFactor = CeilAlign(MIN_ELEM_PER_CORE, ubBlockSize);
+    if (blockFactor < minBlockFactor) {
+        blockFactor = minBlockFactor;
+    }
     int64_t usedCoreNum = CeilDiv(totalElements, blockFactor);
 
     // UB split: reserve the 8KB Select tmp first (MED-1), then budget by fp32 slots,

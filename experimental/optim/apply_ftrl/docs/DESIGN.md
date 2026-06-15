@@ -5,6 +5,7 @@
 | 版本 | 修订内容 | 修订时间 | 修订人(gitId) |
 |-----|---------|---------|-------|
 | v1.0 | 初始版本（1.3 方案设计）；ascend910b 经典 intrinsic kernel | 2026-06-14 | zhaohujie |
+| v1.1 | 3.3 性能优化：多核切分新增自适应 block-dim 下限 `MIN_ELEM_PER_CORE=512`（小/中 shape 降用核数摊薄固定头开销，**纯分核决策、不改数值语义**，大 shape 不触发）。见 §3.3 步骤 5 与 `docs/performance-report.md`「## 性能优化」 | 2026-06-15 | zhaohujie |
 
 > **真值源约定**：本设计的 dtype 矩阵 / shape 约束 / invariant / boundary / tolerance 全部以
 > `docs/spec.yaml`（L0 数学契约，9-stage 全 PASS，1.2.5R 自审 ✅）为准；§9「spec.yaml 一致性映射」
@@ -204,6 +205,10 @@ struct ApplyFtrlTilingData {
 4. 空 Tensor（totalElements==0）：blockFactor=ubFactor=0；SetBlockDim(1)；选最简 binary(PAD_TAIL=0,HAS_L1=1)；
    kernel Process() 短路（对应 spec boundary「空 Tensor 直通」）
 5. 多核切分：blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize)   // 32B DMA 粒度，相邻核 GM 不重叠
+            // v1.1 PERF：自适应 block-dim 下限——blockFactor 抬到 CeilAlign(MIN_ELEM_PER_CORE=512, ubBlockSize)，
+            // 仅抬高不降低（小/中 shape 降用核数摊薄固定头开销；大 shape 朴素 blockFactor 已≥下限 → 不触发，仍用满核）。
+            // 纯分核决策，不改 FTRL 计算/dtype/三输出原地写回 ABI（不涉及数值变更）。取值经 ascend910b msprof block-dim 扫描确定。
+            if (blockFactor < CeilAlign(MIN_ELEM_PER_CORE, ubBlockSize)) blockFactor = CeilAlign(MIN_ELEM_PER_CORE, ubBlockSize)
             usedCoreNum = CeilDiv(totalElements, blockFactor)；SetBlockDim(usedCoreNum)
 6. UB 切分（**计算 count 按 256B 对齐**，MED-2）：
             kCmpAlignElem = 256 / sizeof(float) = 64    // Compare/CompareScalar/Select 的 count 须 256B 对齐（内部 fp32）

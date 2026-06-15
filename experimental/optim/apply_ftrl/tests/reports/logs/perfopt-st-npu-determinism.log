@@ -1,0 +1,39 @@
+=== [1/2] 设置 CANN 环境 ===
+    ASCEND_RT_VISIBLE_DEVICES=1
+=== [2/2] 逐用例: 同输入两次 NPU 执行 + 三输出 sha256 字节一致比对 ===
+
+########## [DT01_fp32_aligned_1024] dtype=fp32 N=1024 padTail=0 hasL1=1 l1=0.01 ##########
+    run1 sha256(var/accum/linear): 8f6c0a929efc39cf9bda1fc768b353809293a8bb2cf3a05383e89ae775d77615 e93c0797e02c52a352e415efd151b5b4e89922e33cea50baf31e82f4a90e6237 09db0e7bd2bcf8514a2b0ac9ec7ff93a368f1f8af08f0461a3808c03201f8e6f 
+    run2 sha256(var/accum/linear): 8f6c0a929efc39cf9bda1fc768b353809293a8bb2cf3a05383e89ae775d77615 e93c0797e02c52a352e415efd151b5b4e89922e33cea50baf31e82f4a90e6237 09db0e7bd2bcf8514a2b0ac9ec7ff93a368f1f8af08f0461a3808c03201f8e6f 
+>>> [DT01_fp32_aligned_1024] PASS (bit-identical)
+
+########## [DT02_fp32_tail_12716] dtype=fp32 N=12716 padTail=1 hasL1=1 l1=0.005 ##########
+    run1 sha256(var/accum/linear): 86fb9fc096d617147459d2521c8ec46fa321efb0c30f1f4c841bafb1be0c6a91 c61642b7f97b2d84249a1c8b849e13285b3c11dc13ad4b5959efdaea7b04edc0 e74f589514bf1c94626b3e2896418c2fc1b699baf16e439958fd048bf0c18eab 
+    run2 sha256(var/accum/linear): 86fb9fc096d617147459d2521c8ec46fa321efb0c30f1f4c841bafb1be0c6a91 c61642b7f97b2d84249a1c8b849e13285b3c11dc13ad4b5959efdaea7b04edc0 e74f589514bf1c94626b3e2896418c2fc1b699baf16e439958fd048bf0c18eab 
+>>> [DT02_fp32_tail_12716] PASS (bit-identical)
+
+########## [DT03_fp16_aligned_1024] dtype=fp16 N=1024 padTail=0 hasL1=1 l1=0.01 ##########
+    run1 sha256(var/accum/linear): 47273f77e09958f9c8bb61763dbac3368d144283aa006f3aa5a906b395edb8ca 287507c245167aa944386af15c29d80a6a6b6381c0b9b644adc1dc2b71295f79 3e6c8169275d99f46e56c1c4d19e0202f65804e1268077c46e6f3ba0c12035df 
+    run2 sha256(var/accum/linear): 47273f77e09958f9c8bb61763dbac3368d144283aa006f3aa5a906b395edb8ca 287507c245167aa944386af15c29d80a6a6b6381c0b9b644adc1dc2b71295f79 3e6c8169275d99f46e56c1c4d19e0202f65804e1268077c46e6f3ba0c12035df 
+>>> [DT03_fp16_aligned_1024] PASS (bit-identical)
+
+########## [DT04_fp16_tail_12716] dtype=fp16 N=12716 padTail=1 hasL1=1 l1=0.005 ##########
+    run1 sha256(var/accum/linear): 4946fb9a892fc05c943abdfb9bff1f976d68614703d38f2b917b08b44788a7fd ebfdc712c2a9ffc6b1bd75b844c0e137d810fb2b6dec12093f1897d470aabc7c fbe02d7c32c81bc703bbeeee632b1876924805d8b7b93970ae9c5d3f820be403 
+    run2 sha256(var/accum/linear): 4946fb9a892fc05c943abdfb9bff1f976d68614703d38f2b917b08b44788a7fd ebfdc712c2a9ffc6b1bd75b844c0e137d810fb2b6dec12093f1897d470aabc7c fbe02d7c32c81bc703bbeeee632b1876924805d8b7b93970ae9c5d3f820be403 
+>>> [DT04_fp16_tail_12716] PASS (bit-identical)
+
+########## [DT05_bf16_aligned_1024] dtype=bf16 N=1024 padTail=0 hasL1=1 l1=0.01 ##########
+    run1 sha256(var/accum/linear): 460f590a728b834e745f2026cdd24472cc1d91375e5e017cf0c3daa9291e08b8 151e6bb26ec1722543bc45ce11cfd3fcb0dba9e2d61a2e8db121f42034d0d2c4 2282f8f1491ae2a92d49e8943d0d9a8ced8c3e6d930b16e4678c62a17832502c 
+    run2 sha256(var/accum/linear): 460f590a728b834e745f2026cdd24472cc1d91375e5e017cf0c3daa9291e08b8 151e6bb26ec1722543bc45ce11cfd3fcb0dba9e2d61a2e8db121f42034d0d2c4 2282f8f1491ae2a92d49e8943d0d9a8ced8c3e6d930b16e4678c62a17832502c 
+>>> [DT05_bf16_aligned_1024] PASS (bit-identical)
+
+########## [DT06_bf16_tail_12716] dtype=bf16 N=12716 padTail=1 hasL1=1 l1=0.005 ##########
+    run1 sha256(var/accum/linear): 5626e9069c30ba1468c4865d4583414637d4603930900ee489b784284f9278f6 057a98ac2a78166387807d0ef41f276bf36a2b6ccb2df19310ab69d55851c919 c7bbcf3970923df27715a43cf9d26daf6e57221622570bb9a72f8902da355f40 
+    run2 sha256(var/accum/linear): 5626e9069c30ba1468c4865d4583414637d4603930900ee489b784284f9278f6 057a98ac2a78166387807d0ef41f276bf36a2b6ccb2df19310ab69d55851c919 c7bbcf3970923df27715a43cf9d26daf6e57221622570bb9a72f8902da355f40 
+>>> [DT06_bf16_tail_12716] PASS (bit-identical)
+
+========================================
+ApplyFtrl ST 确定性（bit-wise）NPU 结果
+  总计: 6   通过: 6   失败: 0
+  RESULT: PASS (100%)
+========================================

@@ -12,9 +12,11 @@
 
 ---
 
-**状态**: ✅通过（软目标：已完成 ≥8 组 (shape,dtype) 测量并逐例上报达成比值；测量与上报视为通过）
+**状态**: ✅通过（软目标：已完成 ≥8 组 (shape,dtype) 测量并逐例上报达成比值；**3.2 基线测量 + 3.3 性能优化（自适应 block-dim）均完成**，测量与上报视为通过）
 
 > 达成情况摘要：**大 shape（≥1M 元素，本算子的 IO+compute 稳态代表场景）逐例达成比值 0.585–0.611，几何平均 0.597 ≤ 0.6 — 达成目标**；小/中 shape 受固定启动/头开销主导，比值 0.90–1.13（与基线相当，未达 0.6x）。bf16 无可运行基线（绝对 us/op 上报，标注「无基线」）。
+>
+> **🔧 3.3 性能优化（2026-06-15，见文末「## 性能优化」章节）**：针对小/中 shape 固定头开销实施**自适应 block-dim 下限**（tiling 级，**不改数值语义**）。小 shape（N=1024）kernel 耗时降 **~32%**（fp32 5.22→3.51us、fp16 5.30→3.59us、bf16 5.66→3.86us），fp32 1024 比值由 ~1.13 降到 **0.72**（已快于基线）；中/大 shape 用核数不变 → 性能不回退（fp32 1M 21.24→21.25us）。正确性回归全过（op_host UT 45 + op_kernel UT 19 + ST 42 + 生产 tiling NPU 复核 13，无精度/功能回退）。
 
 ---
 
@@ -100,3 +102,97 @@ kernel 直调 ST 工程默认 `kUbFactor=512`；正式 op_host tiling 取 `ubFac
 - ≥8 组 (shape,dtype) 测量完成并逐例上报达成比值/绝对值 —— **满足验收标准**。
 - 软目标 ≤0.6x：**大 shape（≥1M，稳态代表场景）达成（0.585~0.611，几何平均 0.597）**；小/中 shape 受头开销主导未达 0.6（与基线相当），**属软目标范畴，不阻断交付**。
 - 基线可运行性已实测厘清：精确名 `ApplyFtrl` 仅经 GE 图下发（降级 `ApplyFtrlD`），`ApplyFtrlD` legacy 二进制为 fp16/fp32 有效基线；bf16 无基线。
+
+---
+
+## 性能优化（3.3，自适应 block-dim；2026-06-15）
+
+**状态**: ✅完成（小 shape 显著改善，中/大 shape 未回退，正确性全回归通过；**不涉及数值变更**）
+
+### 优化点：小数据自适应 block-dim 下限（`MIN_ELEM_PER_CORE = 512`）
+
+- **文件**：`op_host/apply_ftrl_tiling.cpp`（多核切分阶段，**仅改 host tiling 的分核决策**）。
+- **改动**：在原朴素均分 `blockFactor = CeilAlign(CeilDiv(total, coreNum), ubBlockSize)` 之后，将 `blockFactor`
+  抬高到 `CeilAlign(MIN_ELEM_PER_CORE=512, ubBlockSize)` 的下限：
+
+  ```cpp
+  int64_t blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
+  int64_t minBlockFactor = CeilAlign(MIN_ELEM_PER_CORE, ubBlockSize);   // 512 (DMA 对齐)
+  if (blockFactor < minBlockFactor) { blockFactor = minBlockFactor; }   // 仅抬高，不降低
+  int64_t usedCoreNum = CeilDiv(totalElements, blockFactor);
+  ```
+
+- **根因（msprof 定位）**：朴素均分对小/中 shape 会**拉满核数**——`N=1024` → `blockFactor=32`、`usedCores=32`，
+  每核仅处理 32 元素，而每核都要付固定头开销（kernel 启动 + **4 个标量 GM `LoadScalar` 读** + buffer init +
+  多核调度）。N=1024 的 `PipeUtilization` 显示每核 **SCALAR bound**（`aiv_scalar_ratio` 0.91~0.94，`aiv_vec_ratio`
+  仅 0.16），且 40 核间 `aiv_time` 不均衡（2.64/3.69/3.90us）——典型「数据量不足、固定头开销主导」。抬高 `blockFactor`
+  下限后用核数降到 2，每核工作量（512 元素）足以摊薄固定开销，`aiv_time` 均衡到 2.98us，`aiv_mte2_active_bw`
+  从 ~2.1 GB/s 升到 ~18.9 GB/s（搬运粒度变大）。
+- **数值语义不变（强约束达成）**：本优化**只改变多核切分的 `blockFactor`/`usedCoreNum`**，不触碰 FTRL 计算链、
+  dtype、fp32 内算、三输出原地写回 ABI、kernel 源码。`op_kernel/apply_ftrl.h` **一字未改**。→ **不涉及数值变更，无需全量 CP3 重跑**（仍按要求做了完整正确性回归，见下）。
+- **大 shape 不受影响（无回退保证）**：当 `total ≥ MIN_ELEM_PER_CORE × coreNum` 时，朴素 `blockFactor` 已 ≥ 512，
+  下限不触发，仍用满核——块切分与优化前**逐位相同**。
+- **取值依据**：ascend910b（DAV_2201）`msprof op` block-dim 扫描（fp32）。最优 elem/core：N=1024→512(2 核)、
+  4096→512(8 核)、16384→1024(16 核)；512 是最小 shape 的实测最优点，且对 ≥64K/≥1M 不触发（无回退）。
+  16384 区间（32 核 vs 最优 16 核）尚有 ~1us 余量，因不在 3.2 报告测量集内、且单一常数下限无法兼顾 1024（下限>512 会把 1024 压成 1 核反而劣化）而保留，作为后续 size-scaled 下限的优化空间。
+
+### 优化前→后逐例对比（`msprof op --warm-up=10 --launch-count=10`，ascend910b，freq=1800MHz 满频，device 1）
+
+> custom 仍为 production-tiling kernel 直调（与正式构建同一份 `op_kernel/apply_ftrl.h`，host tiling 复用 op_host
+> 正式公式 + 本次新增的 `MIN_ELEM_PER_CORE` 下限）。before = 优化前（朴素均分），after = 优化后（自适应下限）。
+> baseline = `ApplyFtrlD` 部署二进制（与 3.2 同一基线；本次同会话重测，small shape 取 5× 均值；bf16 无基线）。
+
+| # | dtype | N | 类别 | block_dim 前→后 | before(us) | after(us) | Δ% | baseline(us) | 比值 before | 比值 **after** | ≤0.6 |
+|---|-------|---|------|-----------------|-----------|-----------|-----|--------------|------------|---------------|------|
+| 1 | fp32 | 1024 | 小 | 32→**2** | 5.22 | **3.51** | **-32.7%** | 4.88 | 1.069 | **0.719** | ✗(↓显著) |
+| 2 | fp16 | 1024 | 小 | 32→**2** | 5.30 | **3.59** | **-32.2%** | 4.68 | 1.133 | **0.768** | ✗(↓显著) |
+| 3 | bf16 | 1024 | 小 | 32→**2** | 5.66 | **3.86** | **-31.9%** | 无基线 | — | — | 无基线 |
+| 4 | fp32 | 131072 | 中 | 40→40 | 8.00 | 7.61 | -4.8% | 8.30 | 0.964 | 0.917 | ✗ |
+| 5 | fp16 | 131072 | 中 | 40→40 | 7.52 | 7.80 | +3.7%(噪声) | 8.46 | 0.889 | 0.922 | ✗ |
+| 6 | bf16 | 131072 | 中 | 40→40 | 8.84 | 8.34 | -5.7% | 无基线 | — | — | 无基线 |
+| 7 | fp32 | 1048576 | 大 | 40→40 | 21.24 | 21.25 | +0.1% | 36.40 | 0.584 | **0.584** | ✅ |
+| 8 | fp16 | 1048576 | 大 | 40→40 | 22.52 | 22.08 | -2.0% | 37.36 | 0.603 | **0.591** | ✅ |
+| 9 | bf16 | 1048576 | 大 | 40→40 | 23.08 | 23.30 | +1.0%(噪声) | 无基线 | — | — | 无基线 |
+| 10 | fp32 | 1048573 | 大尾块 | 40→40 | 21.08 | 21.46 | +1.8%(噪声) | 35.96 | 0.586 | **0.597** | ✅ |
+| 11 | fp16 | 1000001 | 大尾块 | 40→40 | 21.96 | 22.06 | +0.5%(噪声) | 35.54 | 0.618 | 0.621 | ≈ |
+| 12 | bf16 | 1000001 | 大尾块 | 40→40 | 22.96 | 22.76 | -0.9% | 无基线 | — | — | 无基线 |
+
+- 覆盖 **12 组 (shape,dtype)**（≥8 满足要求）：fp32/fp16/bf16 × 小(1024)/中(128K)/大(1M) × 对齐/非对齐尾块。
+- small shape（#1-3）取 **5× 重复（launch-count=20）均值**（tiny 单/双核头开销噪声大）；其余取代表值，中/大已重复确认（见下）。
+
+### 是否改善
+
+- **小 shape 显著改善**：N=1024 三 dtype kernel 耗时降 **31.9%~32.7%**；fp32 1024 相对基线比值由 ~1.13（3.2 报告）
+  /1.07（本次同会话 before）降到 **0.72**——**由「慢于基线」转为「快于基线 ~28%」**。虽仍未达 0.6x 软目标，但已大幅逼近，
+  且为该算子小 shape 头开销可达的实测最优（2 核为扫描最优点）。
+- **中 shape 基本持平/微改善**：N=131072 用核数不变（40 核），before/after 差异在 ±6% 运行噪声内（fp32 8.00→7.61、
+  bf16 8.84→8.34 偏改善，fp16 7.52→7.80 偏噪声）。
+- **大 shape 维持 3.2 达标水平**：≥1M 比值 0.584~0.621（与 3.2 的 0.585~0.611 一致，几何平均仍 ~0.59）。
+
+### 大 shape 未回退证据
+
+- **机理**：N ≥ 512×coreNum（910B3：512×40=20480）时下限不触发，`blockFactor`/`usedCoreNum`/块切分与优化前**逐位相同**，
+  kernel 执行的工作量完全一致。表中 #4-12（N≥131072）block_dim 均维持 40（未变）。
+- **重复实测**（3×，launch-count=10）：fp32 N=1048576 before mean=21.24us（min21.20/max21.32）vs after mean=21.25us
+  （min21.20/max21.34）——**统计上等价**；fp32 N=131072 before 8.00 vs after 7.61（after 反而略快）。差异均在运行噪声内，**无回退**。
+
+### 正确性回归结论（真实 NPU，全过）
+
+| 回归项 | 结果 | 说明 |
+|-------|------|------|
+| op_host UT | ✅ 45/45 | Tiling 31（含更新的 T023 + 新增 T031 自适应下限专项）+ InferShape 14；CPU registry |
+| op_kernel UT | ✅ 19/19 | CPU 孪生 tikicpulib，直驱主线 kernel（全 dtype × 分支 + 极端 + 确定性） |
+| ST 主矩阵 | ✅ 24/24 | NPU kernel 直调，全 dtype × TilingKey 分支 |
+| ST 极端输入 | ✅ 9/9 | NaN/Inf 位置语义 |
+| ST TilingKey 补全 | ✅ 3/3 | padTail=0 & HAS_L1=0 |
+| ST 确定性 | ✅ 6/6 | bit-wise 可复现 |
+| 生产 tiling NPU 复核 | ✅ 13/13 | **新增**：以含 `MIN_ELEM_PER_CORE` 下限的生产 tiling（小 1024/中 128K/大 1M + 尾块 + l1==0）真实 NPU 跑三输出与 golden 比对，全过 |
+
+- **不涉及数值变更**：kernel 源码未改，仅多核切分决策变化。三输出（var/accum/linear）与 golden 一致，无精度/功能回退。
+- 证据日志：`tests/reports/logs/perfopt-*`（ST 运行日志、生产 tiling NPU 复核、before/after 与 baseline 原始 CSV、block-dim 扫描、性能机制摘要）。
+
+### 方法 / 可复现
+
+- 自定义算子：kernel 直调（同正式 `op_kernel/apply_ftrl.h`）；before = 朴素均分 tiling，after = +`MIN_ELEM_PER_CORE=512` 下限（与 op_host 一致）。
+- 采集：`msprof op --warm-up=10 --launch-count=10`（small shape 取 launch-count=20 × 5 次均值）；取 `OpBasicInfo.csv` Task Duration；机制取 `PipeUtilization.csv`；满频 1800MHz；`ASCEND_RT_VISIBLE_DEVICES=1`。
+- 12 TilingKey（3 dtype × PAD_TAIL{0,1} × HAS_L1{0,1}）+ 3 dtype binary 经 `bash build.sh --pkg --experimental --soc=ascend910b --ops=apply_ftrl` 全量编译通过（kernelList 后缀 0/256/65536/65792 × fp16/fp32/bf16）。

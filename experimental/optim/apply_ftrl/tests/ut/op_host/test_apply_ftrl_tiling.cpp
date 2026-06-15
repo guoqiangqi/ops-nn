@@ -48,6 +48,7 @@ constexpr int64_t kCmpAlignElem = 64;           // 256B / sizeof(fp32) = 64
 constexpr int64_t kTileTarget = 2048;           // TILE_ELEM_NUM_TARGET
 constexpr int64_t kSelectTmpBytes = 8192;       // Select 模式1/2 框架 tmp（MED-1）
 constexpr int64_t kUbFp32Slots = 24;            // UB_FP32_SLOTS
+constexpr int64_t kMinElemPerCore = 512;        // MIN_ELEM_PER_CORE（PERF: 自适应 block-dim 下限）
 
 // -------------------------------------------------------------------
 // TilingKey 字段布局（迭代二 - 全分支覆盖）
@@ -565,8 +566,13 @@ static int64_t ExpectUbFactor(int64_t blockFactor, uint64_t ubSize = 262144)
 }
 static int64_t ExpectBlockFactor(int64_t total, int64_t coreNum)
 {
-    int64_t per = (total + coreNum - 1) / coreNum;                 // CeilDiv
-    return ((per + kUbBlockSize - 1) / kUbBlockSize) * kUbBlockSize;  // CeilAlign 32
+    int64_t per = (total + coreNum - 1) / coreNum;                       // CeilDiv
+    int64_t bf = ((per + kUbBlockSize - 1) / kUbBlockSize) * kUbBlockSize;  // CeilAlign 32
+    // PERF: 自适应 block-dim 下限——blockFactor 抬到 MIN_ELEM_PER_CORE(DMA 对齐)，
+    // 仅对小/中 shape 生效（降低用核数）；大 shape 朴素 blockFactor 已超过下限，不变。
+    int64_t minBf = ((kMinElemPerCore + kUbBlockSize - 1) / kUbBlockSize) * kUbBlockSize;
+    if (bf < minBf) bf = minBf;
+    return bf;
 }
 
 // -------------------------------------------------------------------
@@ -613,10 +619,12 @@ TEST_F(ApplyFtrlTilingTest, T022_UbFactor_BlockFactorFlooredTo64)
 }
 
 // -------------------------------------------------------------------
-// T023: 小 shape，blockFactor 在 (64, 2048) 之间但非 64 对齐 → ubFactor 下取整到 192。
-//   total=200, coreNum=1 → blockFactor=CeilAlign(200,32)=224；ubFactor=FloorAlign(224,64)=192。
+// T023: 小 shape，blockFactor 被自适应下限 MIN_ELEM_PER_CORE(512) 抬高（PERF 优化）。
+//   total=200, coreNum=1 → 朴素 blockFactor=CeilAlign(200,32)=224 < 512 → 抬到 512；
+//   ubFactor=FloorAlign(min(cap,512),64)=512；blockNum=ceil(200/512)=1。
+//   （原"ubFactor floored 到 192"的小 shape 路径已被下限覆盖；非 64 对齐裁剪由 T022 覆盖。）
 // -------------------------------------------------------------------
-TEST_F(ApplyFtrlTilingTest, T023_UbFactor_SmallShape_FlooredTo192)
+TEST_F(ApplyFtrlTilingTest, T023_SmallShape_BlockFactorFlooredToMinElemPerCore)
 {
     ApplyFtrlCompileInfoStub ci;
     auto para = MakeUniformTilingPara({200}, ge::DT_BF16, &ci, /*coreNum=*/1);
@@ -624,11 +632,44 @@ TEST_F(ApplyFtrlTilingTest, T023_UbFactor_SmallShape_FlooredTo192)
     ASSERT_TRUE(ExecuteTiling(para, info));
     const auto* td = AsTd(info);
     EXPECT_EQ(td->totalElements, 200);
-    EXPECT_EQ(td->blockFactor, 224);
-    EXPECT_EQ(td->ubFactor, 192);
-    EXPECT_EQ(td->ubFactor, ExpectUbFactor(td->blockFactor));
+    EXPECT_EQ(td->blockFactor, ExpectBlockFactor(200, 1));  // 512 (floored)
+    EXPECT_EQ(td->blockFactor, kMinElemPerCore);            // 512
+    EXPECT_EQ(td->ubFactor, ExpectUbFactor(td->blockFactor));  // 512
+    EXPECT_EQ(td->ubFactor, 512);
     EXPECT_EQ(td->ubFactor % kCmpAlignElem, 0);
     EXPECT_EQ(info.blockNum, 1u);
+}
+
+// -------------------------------------------------------------------
+// T031: 自适应 block-dim 下限（PERF 优化核心）——小/中 shape 抬高 blockFactor 至
+//   MIN_ELEM_PER_CORE(512) 以降低用核数、摊薄固定头开销（kernel 启动 + 4 标量 GM 读 +
+//   buffer init + 多核调度）；纯多核切分决策，不改 FTRL 数值/dtype/三输出。大 shape 不受影响。
+//   (a) total=1024, coreNum=48：朴素均分 blockFactor=CeilAlign(22,32)=32 → 32 核；下限抬到 512 → 仅 2 核。
+//   (b) total=131072, coreNum=48：朴素 blockFactor=2752 ≥512 → 下限不触发，仍 48 核（无回退证据）。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T031_AdaptiveBlockDimFloor_SmallShapeFewerCores_LargeUnaffected)
+{
+    ApplyFtrlCompileInfoStub ci;
+
+    // (a) 小 shape：下限生效 → 用核数从 32 降到 2。
+    auto paraSmall = MakeUniformTilingPara({1024}, ge::DT_FLOAT16, &ci, /*coreNum=*/48);
+    TilingInfo infoS;
+    ASSERT_TRUE(ExecuteTiling(paraSmall, infoS));
+    const auto* tdS = AsTd(infoS);
+    EXPECT_EQ(tdS->blockFactor, kMinElemPerCore) << "小 shape blockFactor 抬到 MIN_ELEM_PER_CORE";
+    EXPECT_EQ(tdS->blockFactor, ExpectBlockFactor(1024, 48));
+    EXPECT_EQ(infoS.blockNum, 2u) << "1024 / 512 = 2 核（朴素均分会用 32 核）";
+    CheckCoreInvariants(infoS, 1024);
+
+    // (b) 中/大 shape：下限不触发 → 仍用满核（证明无回退）。
+    auto paraMed = MakeUniformTilingPara({131072}, ge::DT_FLOAT, &ci, /*coreNum=*/48);
+    TilingInfo infoM;
+    ASSERT_TRUE(ExecuteTiling(paraMed, infoM));
+    const auto* tdM = AsTd(infoM);
+    EXPECT_GT(tdM->blockFactor, kMinElemPerCore) << "中 shape 朴素 blockFactor 已超过下限";
+    EXPECT_EQ(tdM->blockFactor, ExpectBlockFactor(131072, 48));
+    EXPECT_EQ(infoM.blockNum, 48u) << "中/大 shape 仍用满核（无回退）";
+    CheckCoreInvariants(infoM, 131072);
 }
 
 // -------------------------------------------------------------------

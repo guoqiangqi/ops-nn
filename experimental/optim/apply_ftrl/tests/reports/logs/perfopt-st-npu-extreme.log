@@ -1,0 +1,180 @@
+=== [1/2] 设置 CANN 环境 ===
+    ASCEND_RT_VISIBLE_DEVICES=1
+=== [2/2] 逐用例: 真实 NPU 运行极端输入 + 三输出位置级 NaN/Inf 比对 ===
+
+########## [EX01_fp32_nan_grad] dtype=fp32 N=300 pattern=nan_grad padTail=1 hasL1=1 ##########
+[gen_extreme] dtype=fp32 N=300 pattern=nan_grad seed=2026 l1=0.009999999776482582 lr=0.10000000149011612 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[3, 299] count=2
+[gen_extreme] golden non-finite: var=0 accum=2 linear=2 (of 300)
+[INFO] dtype=fp32 totalElements=300 coreNum=40 blockFactor=8 usedCores=38 ubFactor=512 padTail=1 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME fp32/nan_grad (mode=nan_propagate; finite MERE<1.221e-04 MARE<1.221e-03, near0 atol=1.221e-04) ===
+  [var    ] n=300 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=6.729e-07 MARE=1.668e-05 max_abs=1.192e-07 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+  [accum  ] n=300 g_nonfin=2 a_nonfin=2 (g_nan=2 g_inf=0 | a_nan=2 a_inf=0)
+           finite: MERE=2.854e-09 MARE=9.149e-08 max_abs=1.192e-07 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+  [linear ] n=300 g_nonfin=2 a_nonfin=2 (g_nan=2 g_inf=0 | a_nan=2 a_inf=0)
+           finite: MERE=9.227e-07 MARE=5.537e-05 max_abs=7.749e-07 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX01_fp32_nan_grad] PASS
+
+########## [EX02_fp32_accum_zero_pow] dtype=fp32 N=256 pattern=accum_zero_pow padTail=0 hasL1=1 ##########
+[gen_extreme] dtype=fp32 N=256 pattern=accum_zero_pow seed=2026 l1=0.009999999776482582 lr=0.10000000149011612 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[0, 1]... count=256
+[gen_extreme] golden non-finite: var=0 accum=0 linear=256 (of 256)
+[INFO] dtype=fp32 totalElements=256 coreNum=40 blockFactor=8 usedCores=32 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME fp32/accum_zero_pow (mode=produces_nonfinite; finite MERE<1.221e-04 MARE<1.221e-03, near0 atol=1.221e-04) ===
+  [var    ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [accum  ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [linear ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=256 g_inf=0 | a_nan=256 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX02_fp32_accum_zero_pow] PASS
+
+########## [EX03_fp32_lr_zero] dtype=fp32 N=256 pattern=lr_zero padTail=0 hasL1=1 ##########
+[gen_extreme] dtype=fp32 N=256 pattern=lr_zero seed=2026 l1=0.009999999776482582 lr=0.0 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[0, 1]... count=256
+[gen_extreme] golden non-finite: var=256 accum=0 linear=256 (of 256)
+[INFO] dtype=fp32 totalElements=256 coreNum=40 blockFactor=8 usedCores=32 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME fp32/lr_zero (mode=produces_nonfinite; finite MERE<1.221e-04 MARE<1.221e-03, near0 atol=1.221e-04) ===
+  [var    ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=256 g_inf=0 | a_nan=256 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [accum  ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=2.076e-09 MARE=9.562e-08 max_abs=1.192e-07 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [linear ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=0 g_inf=256 | a_nan=0 a_inf=256)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX03_fp32_lr_zero] PASS
+
+########## [EX04_fp16_nan_grad] dtype=fp16 N=300 pattern=nan_grad padTail=1 hasL1=1 ##########
+[gen_extreme] dtype=fp16 N=300 pattern=nan_grad seed=2026 l1=0.01000213623046875 lr=0.0999755859375 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[3, 299] count=2
+[gen_extreme] golden non-finite: var=0 accum=2 linear=2 (of 300)
+[INFO] dtype=fp16 totalElements=300 coreNum=40 blockFactor=16 usedCores=19 ubFactor=512 padTail=1 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME fp16/nan_grad (mode=nan_propagate; finite MERE<9.766e-04 MARE<9.766e-03, near0 atol=2.000e-03) ===
+  [var    ] n=300 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=1.643e-04 MARE=4.537e-04 max_abs=6.092e-05 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+  [accum  ] n=300 g_nonfin=2 a_nonfin=2 (g_nan=2 g_inf=0 | a_nan=2 a_inf=0)
+           finite: MERE=1.690e-04 MARE=4.475e-04 max_abs=9.539e-04 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+  [linear ] n=300 g_nonfin=2 a_nonfin=2 (g_nan=2 g_inf=0 | a_nan=2 a_inf=0)
+           finite: MERE=1.718e-04 MARE=4.450e-04 max_abs=7.319e-04 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX04_fp16_nan_grad] PASS
+
+########## [EX05_fp16_accum_zero_pow] dtype=fp16 N=256 pattern=accum_zero_pow padTail=0 hasL1=1 ##########
+[gen_extreme] dtype=fp16 N=256 pattern=accum_zero_pow seed=2026 l1=0.01000213623046875 lr=0.0999755859375 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[0, 1]... count=256
+[gen_extreme] golden non-finite: var=0 accum=0 linear=256 (of 256)
+[INFO] dtype=fp16 totalElements=256 coreNum=40 blockFactor=16 usedCores=16 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME fp16/accum_zero_pow (mode=produces_nonfinite; finite MERE<9.766e-04 MARE<9.766e-03, near0 atol=2.000e-03) ===
+  [var    ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [accum  ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [linear ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=256 g_inf=0 | a_nan=256 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX05_fp16_accum_zero_pow] PASS
+
+########## [EX06_fp16_lr_zero] dtype=fp16 N=256 pattern=lr_zero padTail=0 hasL1=1 ##########
+[gen_extreme] dtype=fp16 N=256 pattern=lr_zero seed=2026 l1=0.01000213623046875 lr=0.0 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[0, 1]... count=256
+[gen_extreme] golden non-finite: var=256 accum=0 linear=256 (of 256)
+[INFO] dtype=fp16 totalElements=256 coreNum=40 blockFactor=16 usedCores=16 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME fp16/lr_zero (mode=produces_nonfinite; finite MERE<9.766e-04 MARE<9.766e-03, near0 atol=2.000e-03) ===
+  [var    ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=256 g_inf=0 | a_nan=256 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [accum  ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=1.603e-04 MARE=4.334e-04 max_abs=8.106e-04 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [linear ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=0 g_inf=256 | a_nan=0 a_inf=256)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX06_fp16_lr_zero] PASS
+
+########## [EX07_bf16_nan_grad] dtype=bf16 N=300 pattern=nan_grad padTail=1 hasL1=1 ##########
+[gen_extreme] dtype=bf16 N=300 pattern=nan_grad seed=2026 l1=0.010009765625 lr=0.10009765625 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[3, 299] count=2
+[gen_extreme] golden non-finite: var=0 accum=2 linear=2 (of 300)
+[INFO] dtype=bf16 totalElements=300 coreNum=40 blockFactor=16 usedCores=19 ubFactor=512 padTail=1 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME bf16/nan_grad (mode=nan_propagate; finite MERE<7.812e-03 MARE<7.812e-02, near0 atol=2.000e-02) ===
+  [var    ] n=300 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=1.119e-03 MARE=3.701e-03 max_abs=4.517e-04 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+  [accum  ] n=300 g_nonfin=2 a_nonfin=2 (g_nan=2 g_inf=0 | a_nan=2 a_inf=0)
+           finite: MERE=1.365e-03 MARE=3.788e-03 max_abs=7.568e-03 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+  [linear ] n=300 g_nonfin=2 a_nonfin=2 (g_nan=2 g_inf=0 | a_nan=2 a_inf=0)
+           finite: MERE=1.409e-03 MARE=3.800e-03 max_abs=5.224e-03 nz_fail=0 g_fin_but_a_nonfin=0
+           exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX07_bf16_nan_grad] PASS
+
+########## [EX08_bf16_accum_zero_pow] dtype=bf16 N=256 pattern=accum_zero_pow padTail=0 hasL1=1 ##########
+[gen_extreme] dtype=bf16 N=256 pattern=accum_zero_pow seed=2026 l1=0.010009765625 lr=0.10009765625 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[0, 1]... count=256
+[gen_extreme] golden non-finite: var=0 accum=0 linear=256 (of 256)
+[INFO] dtype=bf16 totalElements=256 coreNum=40 blockFactor=16 usedCores=16 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME bf16/accum_zero_pow (mode=produces_nonfinite; finite MERE<7.812e-03 MARE<7.812e-02, near0 atol=2.000e-02) ===
+  [var    ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [accum  ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [linear ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=256 g_inf=0 | a_nan=256 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX08_bf16_accum_zero_pow] PASS
+
+########## [EX09_bf16_lr_zero] dtype=bf16 N=256 pattern=lr_zero padTail=0 hasL1=1 ##########
+[gen_extreme] dtype=bf16 N=256 pattern=lr_zero seed=2026 l1=0.010009765625 lr=0.0 lr_power=0.5
+[gen_extreme] inject_idx(first/last)=[0, 1]... count=256
+[gen_extreme] golden non-finite: var=256 accum=0 linear=256 (of 256)
+[INFO] dtype=bf16 totalElements=256 coreNum=40 blockFactor=16 usedCores=16 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== EXTREME bf16/lr_zero (mode=produces_nonfinite; finite MERE<7.812e-03 MARE<7.812e-02, near0 atol=2.000e-02) ===
+  [var    ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=256 g_inf=0 | a_nan=256 a_inf=0)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [accum  ] n=256 g_nonfin=0 a_nonfin=0 (g_nan=0 g_inf=0 | a_nan=0 a_inf=0)
+           finite: MERE=1.326e-03 MARE=3.559e-03 max_abs=6.699e-03 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+  [linear ] n=256 g_nonfin=256 a_nonfin=256 (g_nan=0 g_inf=256 | a_nan=0 a_inf=256)
+           finite: MERE=0.000e+00 MARE=0.000e+00 max_abs=0.000e+00 nz_fail=0 g_fin_but_a_nonfin=0
+           nf_covered=True exact_class=True  -> PASS
+=== RESULT: PASS ===
+>>> [EX09_bf16_lr_zero] PASS
+
+========================================
+ApplyFtrl ST 极端输入 NPU 结果
+  总计: 9   通过: 9   失败: 0
+  RESULT: PASS (100%)
+========================================

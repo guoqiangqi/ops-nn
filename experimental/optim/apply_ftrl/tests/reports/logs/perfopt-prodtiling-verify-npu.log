@@ -1,0 +1,159 @@
+########## prodtiling-floor fp32 N=1024 pad=0 l1=0.01 ##########
+[gen_data] total=1024 (256B-aligned=True), dtype=fp32, seed=2026, l1=0.009999999776482582
+[gen_data] gate |linear_t|>l1 pass=1017/1024 (99.32%)  near-zero |var|<2e-3 count=29
+[gen_data] linear_t range=[-2.6267, 2.4921], accum_new range=[0.5120, 2.2245], var range=[-0.2418, 0.2481]
+[INFO] dtype=fp32 totalElements=1024 coreNum=40 blockFactor=512 usedCores=2 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp32 precision (MERE<1.221e-04, MARE<1.221e-03; near-zero |g|<1e-03 use atol=1.221e-04) ===
+  [var    ] MERE=7.107e-07  MARE=2.897e-05  max_abs=1.043e-07  near0=15/1024 nz_fail=0  -> PASS
+  [accum  ] MERE=2.621e-09  MARE=1.133e-07  max_abs=2.384e-07  near0=0/1024 nz_fail=0  -> PASS
+  [linear ] MERE=8.165e-07  MARE=5.964e-05  max_abs=1.132e-06  near0=0/1024 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp32/1024
+########## prodtiling-floor fp32 N=131072 pad=0 l1=0.01 ##########
+[gen_data] total=131072 (256B-aligned=True), dtype=fp32, seed=2026, l1=0.009999999776482582
+[gen_data] gate |linear_t|>l1 pass=129826/131072 (99.05%)  near-zero |var|<2e-3 count=3492
+[gen_data] linear_t range=[-3.2761, 3.4415], accum_new range=[0.5002, 2.2471], var range=[-0.3042, 0.2947]
+[INFO] dtype=fp32 totalElements=131072 coreNum=40 blockFactor=3280 usedCores=40 ubFactor=1920 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp32 precision (MERE<1.221e-04, MARE<1.221e-03; near-zero |g|<1e-03 use atol=1.221e-04) ===
+  [var    ] MERE=6.327e-07  MARE=9.919e-05  max_abs=1.490e-07  near0=2345/131072 nz_fail=0  -> PASS
+  [accum  ] MERE=2.763e-09  MARE=1.192e-07  max_abs=2.384e-07  near0=0/131072 nz_fail=0  -> PASS
+  [linear ] MERE=9.208e-07  MARE=5.460e-04  max_abs=1.788e-06  near0=120/131072 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp32/131072
+########## prodtiling-floor fp32 N=1048576 pad=0 l1=0.01 ##########
+[gen_data] total=1048576 (256B-aligned=True), dtype=fp32, seed=2026, l1=0.009999999776482582
+[gen_data] gate |linear_t|>l1 pass=1038244/1048576 (99.01%)  near-zero |var|<2e-3 count=28563
+[gen_data] linear_t range=[-3.7305, 3.6941], accum_new range=[0.5002, 2.2498], var range=[-0.3177, 0.3238]
+[INFO] dtype=fp32 totalElements=1048576 coreNum=40 blockFactor=26216 usedCores=40 ubFactor=1920 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp32 precision (MERE<1.221e-04, MARE<1.221e-03; near-zero |g|<1e-03 use atol=1.221e-04) ===
+  [var    ] MERE=6.394e-07  MARE=1.046e-04  max_abs=1.639e-07  near0=19480/1048576 nz_fail=0  -> PASS
+  [accum  ] MERE=2.722e-09  MARE=1.192e-07  max_abs=2.384e-07  near0=0/1048576 nz_fail=0  -> PASS
+  [linear ] MERE=9.462e-07  MARE=8.879e-04  max_abs=1.617e-06  near0=1059/1048576 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp32/1048576
+########## prodtiling-floor fp32 N=1048573 pad=1 l1=0.01 ##########
+[gen_data] total=1048573 (256B-aligned=False), dtype=fp32, seed=2026, l1=0.009999999776482582
+[gen_data] gate |linear_t|>l1 pass=1038447/1048573 (99.03%)  near-zero |var|<2e-3 count=28249
+[gen_data] linear_t range=[-3.8009, 3.6921], accum_new range=[0.5001, 2.2499], var range=[-0.3210, 0.3317]
+[INFO] dtype=fp32 totalElements=1048573 coreNum=40 blockFactor=26216 usedCores=40 ubFactor=1920 padTail=1 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp32 precision (MERE<1.221e-04, MARE<1.221e-03; near-zero |g|<1e-03 use atol=1.221e-04) ===
+  [var    ] MERE=6.416e-07  MARE=9.548e-05  max_abs=1.788e-07  near0=19129/1048573 nz_fail=0  -> PASS
+  [accum  ] MERE=2.727e-09  MARE=1.192e-07  max_abs=2.384e-07  near0=0/1048573 nz_fail=0  -> PASS
+  [linear ] MERE=9.273e-07  MARE=9.566e-04  max_abs=1.818e-06  near0=1023/1048573 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp32/1048573
+########## prodtiling-floor fp32 N=4096 pad=0 l1=0.0 ##########
+[gen_data] total=4096 (256B-aligned=True), dtype=fp32, seed=2026, l1=0.0
+[gen_data] gate |linear_t|>l1 pass=4096/4096 (100.00%)  near-zero |var|<2e-3 count=77
+[gen_data] linear_t range=[-2.9241, 3.2499], accum_new range=[0.5103, 2.2203], var range=[-0.3038, 0.2725]
+[INFO] dtype=fp32 totalElements=4096 coreNum=40 blockFactor=512 usedCores=8 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp32 precision (MERE<1.221e-04, MARE<1.221e-03; near-zero |g|<1e-03 use atol=1.221e-04) ===
+  [var    ] MERE=6.396e-07  MARE=4.715e-05  max_abs=1.490e-07  near0=42/4096 nz_fail=0  -> PASS
+  [accum  ] MERE=2.706e-09  MARE=1.171e-07  max_abs=2.384e-07  near0=0/4096 nz_fail=0  -> PASS
+  [linear ] MERE=1.022e-06  MARE=3.027e-04  max_abs=1.192e-06  near0=6/4096 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp32/4096
+########## prodtiling-floor fp16 N=1024 pad=0 l1=0.01 ##########
+[gen_data] total=1024 (256B-aligned=True), dtype=fp16, seed=2026, l1=0.01000213623046875
+[gen_data] gate |linear_t|>l1 pass=1017/1024 (99.32%)  near-zero |var|<2e-3 count=29
+[gen_data] linear_t range=[-2.6266, 2.4927], accum_new range=[0.5121, 2.2247], var range=[-0.2418, 0.2480]
+[INFO] dtype=fp16 totalElements=1024 coreNum=40 blockFactor=512 usedCores=2 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp16 precision (MERE<9.766e-04, MARE<9.766e-03; near-zero |g|<2e-03 use atol=2.000e-03) ===
+  [var    ] MERE=1.763e-04  MARE=4.732e-04  max_abs=6.038e-05  near0=29/1024 nz_fail=0  -> PASS
+  [accum  ] MERE=1.639e-04  MARE=4.833e-04  max_abs=9.623e-04  near0=0/1024 nz_fail=0  -> PASS
+  [linear ] MERE=1.725e-04  MARE=4.719e-04  max_abs=8.478e-04  near0=0/1024 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp16/1024
+########## prodtiling-floor fp16 N=131072 pad=0 l1=0.005 ##########
+[gen_data] total=131072 (256B-aligned=True), dtype=fp16, seed=2026, l1=0.005001068115234375
+[gen_data] gate |linear_t|>l1 pass=130446/131072 (99.52%)  near-zero |var|<2e-3 count=2840
+[gen_data] linear_t range=[-3.2766, 3.4413], accum_new range=[0.5001, 2.2468], var range=[-0.3046, 0.2952]
+[INFO] dtype=fp16 totalElements=131072 coreNum=40 blockFactor=3280 usedCores=40 ubFactor=1920 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp16 precision (MERE<9.766e-04, MARE<9.766e-03; near-zero |g|<2e-03 use atol=2.000e-03) ===
+  [var    ] MERE=1.724e-04  MARE=4.869e-04  max_abs=1.215e-04  near0=2840/131072 nz_fail=0  -> PASS
+  [accum  ] MERE=1.682e-04  MARE=4.880e-04  max_abs=9.766e-04  near0=0/131072 nz_fail=0  -> PASS
+  [linear ] MERE=1.751e-04  MARE=5.144e-04  max_abs=9.727e-04  near0=255/131072 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp16/131072
+########## prodtiling-floor fp16 N=1048576 pad=0 l1=0.01 ##########
+[gen_data] total=1048576 (256B-aligned=True), dtype=fp16, seed=2026, l1=0.01000213623046875
+[gen_data] gate |linear_t|>l1 pass=1038240/1048576 (99.01%)  near-zero |var|<2e-3 count=28592
+[gen_data] linear_t range=[-3.7314, 3.6973], accum_new range=[0.5001, 2.2500], var range=[-0.3176, 0.3238]
+[INFO] dtype=fp16 totalElements=1048576 coreNum=40 blockFactor=26224 usedCores=40 ubFactor=1920 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp16 precision (MERE<9.766e-04, MARE<9.766e-03; near-zero |g|<2e-03 use atol=2.000e-03) ===
+  [var    ] MERE=1.715e-04  MARE=4.929e-04  max_abs=1.217e-04  near0=28592/1048576 nz_fail=0  -> PASS
+  [accum  ] MERE=1.684e-04  MARE=4.880e-04  max_abs=9.766e-04  near0=0/1048576 nz_fail=0  -> PASS
+  [linear ] MERE=1.754e-04  MARE=6.503e-04  max_abs=9.768e-04  near0=2123/1048576 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp16/1048576
+########## prodtiling-floor fp16 N=1000001 pad=1 l1=0.01 ##########
+[gen_data] total=1000001 (256B-aligned=False), dtype=fp16, seed=2026, l1=0.01000213623046875
+[gen_data] gate |linear_t|>l1 pass=990219/1000001 (99.02%)  near-zero |var|<2e-3 count=27373
+[gen_data] linear_t range=[-3.7872, 3.8346], accum_new range=[0.5000, 2.2498], var range=[-0.3345, 0.3235]
+[INFO] dtype=fp16 totalElements=1000001 coreNum=40 blockFactor=25008 usedCores=40 ubFactor=1920 padTail=1 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== fp16 precision (MERE<9.766e-04, MARE<9.766e-03; near-zero |g|<2e-03 use atol=2.000e-03) ===
+  [var    ] MERE=1.715e-04  MARE=4.888e-04  max_abs=1.220e-04  near0=27373/1000001 nz_fail=0  -> PASS
+  [accum  ] MERE=1.684e-04  MARE=4.880e-04  max_abs=9.766e-04  near0=0/1000001 nz_fail=0  -> PASS
+  [linear ] MERE=1.754e-04  MARE=7.108e-04  max_abs=9.768e-04  near0=1923/1000001 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS fp16/1000001
+########## prodtiling-floor bf16 N=1024 pad=0 l1=0.01 ##########
+[gen_data] total=1024 (256B-aligned=True), dtype=bf16, seed=2026, l1=0.010009765625
+[gen_data] gate |linear_t|>l1 pass=1017/1024 (99.32%)  near-zero |var|<2e-3 count=30
+[gen_data] linear_t range=[-2.6143, 2.4977], accum_new range=[0.5126, 2.2247], var range=[-0.2421, 0.2483]
+[INFO] dtype=bf16 totalElements=1024 coreNum=40 blockFactor=512 usedCores=2 ubFactor=512 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== bf16 precision (MERE<7.812e-03, MARE<7.812e-02; near-zero |g|<2e-02 use atol=2.000e-02) ===
+  [var    ] MERE=1.138e-03  MARE=3.769e-03  max_abs=4.875e-04  near0=199/1024 nz_fail=0  -> PASS
+  [accum  ] MERE=1.311e-03  MARE=3.717e-03  max_abs=7.812e-03  near0=0/1024 nz_fail=0  -> PASS
+  [linear ] MERE=1.394e-03  MARE=3.755e-03  max_abs=7.807e-03  near0=14/1024 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS bf16/1024
+########## prodtiling-floor bf16 N=131072 pad=0 l1=0.01 ##########
+[gen_data] total=131072 (256B-aligned=True), dtype=bf16, seed=2026, l1=0.010009765625
+[gen_data] gate |linear_t|>l1 pass=129821/131072 (99.05%)  near-zero |var|<2e-3 count=3474
+[gen_data] linear_t range=[-3.2774, 3.4503], accum_new range=[0.5000, 2.2481], var range=[-0.3040, 0.2953]
+[INFO] dtype=bf16 totalElements=131072 coreNum=40 blockFactor=3280 usedCores=40 ubFactor=1920 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== bf16 precision (MERE<7.812e-03, MARE<7.812e-02; near-zero |g|<2e-02 use atol=2.000e-02) ===
+  [var    ] MERE=1.139e-03  MARE=3.887e-03  max_abs=9.713e-04  near0=24105/131072 nz_fail=0  -> PASS
+  [accum  ] MERE=1.314e-03  MARE=3.891e-03  max_abs=7.812e-03  near0=0/131072 nz_fail=0  -> PASS
+  [linear ] MERE=1.377e-03  MARE=3.890e-03  max_abs=7.805e-03  near0=2490/131072 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS bf16/131072
+########## prodtiling-floor bf16 N=1048576 pad=0 l1=0.01 ##########
+[gen_data] total=1048576 (256B-aligned=True), dtype=bf16, seed=2026, l1=0.010009765625
+[gen_data] gate |linear_t|>l1 pass=1038250/1048576 (99.02%)  near-zero |var|<2e-3 count=28562
+[gen_data] linear_t range=[-3.7182, 3.6836], accum_new range=[0.5000, 2.2500], var range=[-0.3173, 0.3234]
+[INFO] dtype=bf16 totalElements=1048576 coreNum=40 blockFactor=26224 usedCores=40 ubFactor=1920 padTail=0 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== bf16 precision (MERE<7.812e-03, MARE<7.812e-02; near-zero |g|<2e-02 use atol=2.000e-02) ===
+  [var    ] MERE=1.145e-03  MARE=3.890e-03  max_abs=9.758e-04  near0=192869/1048576 nz_fail=0  -> PASS
+  [accum  ] MERE=1.314e-03  MARE=3.891e-03  max_abs=7.812e-03  near0=0/1048576 nz_fail=0  -> PASS
+  [linear ] MERE=1.377e-03  MARE=3.909e-03  max_abs=7.812e-03  near0=20424/1048576 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS bf16/1048576
+########## prodtiling-floor bf16 N=1000001 pad=1 l1=0.0 ##########
+[gen_data] total=1000001 (256B-aligned=False), dtype=bf16, seed=2026, l1=0.0
+[gen_data] gate |linear_t|>l1 pass=1000001/1000001 (100.00%)  near-zero |var|<2e-3 count=17596
+[gen_data] linear_t range=[-3.7813, 3.8296], accum_new range=[0.5000, 2.2500], var range=[-0.3353, 0.3239]
+[INFO] dtype=bf16 totalElements=1000001 coreNum=40 blockFactor=25008 usedCores=40 ubFactor=1920 padTail=1 hasL1=1
+[INFO] kernel run finished, outputs written.
+=== bf16 precision (MERE<7.812e-03, MARE<7.812e-02; near-zero |g|<2e-02 use atol=2.000e-02) ===
+  [var    ] MERE=1.159e-03  MARE=3.891e-03  max_abs=9.758e-04  near0=174168/1000001 nz_fail=0  -> PASS
+  [accum  ] MERE=1.313e-03  MARE=3.891e-03  max_abs=7.812e-03  near0=0/1000001 nz_fail=0  -> PASS
+  [linear ] MERE=1.376e-03  MARE=3.891e-03  max_abs=7.811e-03  near0=19366/1000001 nz_fail=0  -> PASS
+=== RESULT: PASS ===
+>>> PASS bf16/1000001
+==================================================
+PRODUCTION-TILING (MF=512 floor) NPU verify: total=13 pass=13 fail=0
+RESULT: PASS (100%)

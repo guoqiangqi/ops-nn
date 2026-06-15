@@ -1,5 +1,10 @@
 {
   "status": "passed",
+  "summary": {
+    "total": 64,
+    "passed": 64,
+    "failed": 0
+  },
   "results": [
     {
       "case_id": "ApplyFtrlInfershapeTest.S001_BasicShape2D",
@@ -146,7 +151,11 @@
       "status": "passed"
     },
     {
-      "case_id": "ApplyFtrlTilingTest.T023_UbFactor_SmallShape_FlooredTo192",
+      "case_id": "ApplyFtrlTilingTest.T023_SmallShape_BlockFactorFlooredToMinElemPerCore",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T031_AdaptiveBlockDimFloor_SmallShapeFewerCores_LargeUnaffected",
       "status": "passed"
     },
     {
@@ -253,10 +262,5 @@
       "case_id": "ApplyFtrlKernelTest.T019_MultiTile_TailMidLoop_Fp32",
       "status": "passed"
     }
-  ],
-  "summary": {
-    "total": 63,
-    "passed": 63,
-    "failed": 0
-  }
+  ]
 }
