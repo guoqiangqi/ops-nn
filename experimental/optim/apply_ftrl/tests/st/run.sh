@@ -7,12 +7,12 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
-# ApplyFtrl 算子 C++ ST 测试执行脚本（迭代二：多 shape L0+L1，CSV 驱动）
+# ApplyFtrl 算子 C++ ST 测试执行脚本（迭代三：全量 L0+L1+L2 + 边界 + 广播 + 确定性，CSV 驱动）
 #   bash run.sh           # Real 模式（默认，需要 NPU + 已安装的 ApplyFtrl 自定义算子包）
-#   bash run.sh --mock    # Mock 模式（CPU golden 自测 + L0+L1 用例框架直通，无需 NPU）
+#   bash run.sh --mock    # Mock 模式（CPU golden/比对器/校验契约自测 + L0+L1 数值 + L2 校验 + 确定性，无需 NPU）
 #   bash run.sh --help
 #
-# 用例来源 : tests/st/testcases/aclnnApplyFtrl_l{0,1}_test_cases.csv（运行时解析，黑盒清单唯一真值）
+# 用例来源 : tests/st/testcases/aclnnApplyFtrl_l{0,1,2}_test_cases.csv（运行时解析，黑盒清单唯一真值）
 # 产物     : <build_dir>/../case_run_manifest_{mock,real}.csv（黑盒执行清单）
 #            <build_dir>/../dev_run_{mock,real}.log（执行结果日志）
 # ============================================================================

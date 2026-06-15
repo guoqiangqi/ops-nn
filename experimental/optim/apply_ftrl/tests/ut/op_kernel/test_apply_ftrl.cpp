@@ -352,4 +352,333 @@ TEST_F(ApplyFtrlKernelTest, T006_Tail_Fp32_HasL1_TwoLevelAlign)
                                kAtolFp32);
 }
 
+// ===================================================================
+// 迭代三：op_kernel 全覆盖补齐
+//   (A) 12 TilingKey 组合（dtype × PAD_TAIL × HAS_L1）补齐剩余 7 格（复用 RunFtrlCase）；
+//   (B) 极端值（NaN 传播 / accum_new=0&lr_power>0 / lr=0）Inf/NaN 位置比对；
+//   (C) 确定性（重复执行字节一致）；
+//   (D) 三输出原地写回 ABI（var→var_out；accum/linear 原地；var 输入端口不被改写）；
+//   (E) 多 tile 主循环（blockLen > ubFactor，含非对齐尾 tile）。
+// 三输出比对用 spec 组合 rtol+atol（近零绝对容差，PROBE_SUMMARY #5）。
+// ===================================================================
+
+// ---- (A) 12 组合补齐 ----
+//   已覆盖（迭代二，作为模板实例化）：(half,0,1)T001 (float,0,1)T002 (bf16,0,1)T003
+//                                   (float,0,0)T004 (float,1,1)T006。
+//   PAD_TAIL=1 组合用 N=100（非 32B 对齐）真实驱动两级尾块对齐；PAD_TAIL=0 用 N=256。
+//   HAS_L1=0 组合：GM 写 l1=0.5 但 golden 以 l1=0 计算 → 证明静态丢弃 sign+gate+忽略 l1。
+
+TEST_F(ApplyFtrlKernelTest, T007_Combo_Fp16_Pad0_L0)
+{
+    RunFtrlCase<half, 0U, 0U>(256, 0.1f, /*l1Gm=*/0.5f, 0.05f, 0.5f, /*l1Golden=*/0.0f, kRtolFp16,
+                              kAtolFp16);
+}
+TEST_F(ApplyFtrlKernelTest, T008_Combo_Fp16_Pad1_L1)
+{
+    RunFtrlCase<half, 1U, 1U>(100, 0.1f, 0.01f, 0.05f, 0.5f, /*l1Golden=*/0.01f, kRtolFp16,
+                              kAtolFp16);
+}
+TEST_F(ApplyFtrlKernelTest, T009_Combo_Fp16_Pad1_L0)
+{
+    RunFtrlCase<half, 1U, 0U>(100, 0.1f, /*l1Gm=*/0.5f, 0.05f, 0.5f, /*l1Golden=*/0.0f, kRtolFp16,
+                              kAtolFp16);
+}
+TEST_F(ApplyFtrlKernelTest, T010_Combo_Fp32_Pad1_L0)
+{
+    RunFtrlCase<float, 1U, 0U>(100, 0.1f, /*l1Gm=*/0.5f, 0.05f, 0.5f, /*l1Golden=*/0.0f, kRtolFp32,
+                               kAtolFp32);
+}
+TEST_F(ApplyFtrlKernelTest, T011_Combo_Bf16_Pad0_L0)
+{
+    RunFtrlCase<bfloat16_t, 0U, 0U>(256, 0.1f, /*l1Gm=*/0.5f, 0.05f, 0.5f, /*l1Golden=*/0.0f,
+                                    kRtolBf16, kAtolBf16);
+}
+TEST_F(ApplyFtrlKernelTest, T012_Combo_Bf16_Pad1_L1)
+{
+    RunFtrlCase<bfloat16_t, 1U, 1U>(100, 0.1f, 0.01f, 0.05f, 0.5f, /*l1Golden=*/0.01f, kRtolBf16,
+                                    kAtolBf16);
+}
+TEST_F(ApplyFtrlKernelTest, T013_Combo_Bf16_Pad1_L0)
+{
+    RunFtrlCase<bfloat16_t, 1U, 0U>(100, 0.1f, /*l1Gm=*/0.5f, 0.05f, 0.5f, /*l1Golden=*/0.0f,
+                                    kRtolBf16, kAtolBf16);
+}
+
+// ---- 低层启动器：任意输入数组 + 标量，运行主线 kernel，回收三输出 + var 输入端口现值 ----
+//   varInputAfter 用于验证 var 输入 GM 未被改写（var 经 var_out 输出，非原地写回输入）。
+//   ubFactorOverride>0 时覆盖默认单 tile ubFactor，用于多 tile 主循环测试。
+template <typename T, uint32_t PAD_TAIL, uint32_t HAS_L1>
+static void LaunchFtrl(int64_t N, const std::vector<float>& varIn, const std::vector<float>& accumIn,
+                       const std::vector<float>& linearIn, const std::vector<float>& gradIn,
+                       float lrF, float l1F, float l2F, float lrPowerF, std::vector<T>& varOut,
+                       std::vector<T>& accumOut, std::vector<T>& linearOut,
+                       std::vector<T>& varInputAfter, int64_t ubFactorOverride = -1)
+{
+    const size_t tElems = static_cast<size_t>(N);
+    const size_t tBytes = tElems * sizeof(T);
+    const size_t sBytes = sizeof(T);
+
+    uint8_t* var = (uint8_t*)AscendC::GmAlloc(tBytes);
+    uint8_t* accum = (uint8_t*)AscendC::GmAlloc(tBytes);
+    uint8_t* linear = (uint8_t*)AscendC::GmAlloc(tBytes);
+    uint8_t* grad = (uint8_t*)AscendC::GmAlloc(tBytes);
+    uint8_t* lr = (uint8_t*)AscendC::GmAlloc(sBytes);
+    uint8_t* l1 = (uint8_t*)AscendC::GmAlloc(sBytes);
+    uint8_t* l2 = (uint8_t*)AscendC::GmAlloc(sBytes);
+    uint8_t* lr_power = (uint8_t*)AscendC::GmAlloc(sBytes);
+    uint8_t* var_out = (uint8_t*)AscendC::GmAlloc(tBytes);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(1 * 1024 * 1024);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(ApplyFtrlTilingData));
+
+    *reinterpret_cast<T*>(lr) = FromF<T>(lrF);
+    *reinterpret_cast<T*>(l1) = FromF<T>(l1F);
+    *reinterpret_cast<T*>(l2) = FromF<T>(l2F);
+    *reinterpret_cast<T*>(lr_power) = FromF<T>(lrPowerF);
+
+    auto* varT = reinterpret_cast<T*>(var);
+    auto* accumT = reinterpret_cast<T*>(accum);
+    auto* linearT = reinterpret_cast<T*>(linear);
+    auto* gradT = reinterpret_cast<T*>(grad);
+    for (size_t i = 0; i < tElems; ++i) {
+        varT[i] = FromF<T>(varIn[i]);
+        accumT[i] = FromF<T>(accumIn[i]);
+        linearT[i] = FromF<T>(linearIn[i]);
+        gradT[i] = FromF<T>(gradIn[i]);
+    }
+
+    auto* td = reinterpret_cast<ApplyFtrlTilingData*>(tiling);
+    td->totalElements = N;
+    td->blockFactor = N;  // single core
+    td->ubFactor = (ubFactorOverride > 0) ? ubFactorOverride : (((N + 63) / 64) * 64);
+
+    auto kernel = [](GM_ADDR var, GM_ADDR accum, GM_ADDR linear, GM_ADDR grad, GM_ADDR lr,
+                     GM_ADDR l1, GM_ADDR l2, GM_ADDR lr_power, GM_ADDR var_out, GM_ADDR ws,
+                     GM_ADDR tl) {
+        ::apply_ftrl<T, PAD_TAIL, HAS_L1>(var, accum, linear, grad, lr, l1, l2, lr_power, var_out,
+                                          ws, tl);
+    };
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(kernel, 1, var, accum, linear, grad, lr, l1, l2, lr_power, var_out, workspace,
+                tiling);
+
+    varOut.resize(tElems);
+    accumOut.resize(tElems);
+    linearOut.resize(tElems);
+    varInputAfter.resize(tElems);
+    auto* varOutT = reinterpret_cast<T*>(var_out);
+    auto* accumInplaceT = reinterpret_cast<T*>(accum);    // 原地写回端口
+    auto* linearInplaceT = reinterpret_cast<T*>(linear);  // 原地写回端口
+    auto* varInputT = reinterpret_cast<T*>(var);          // var 输入端口（应保持不变）
+    for (size_t i = 0; i < tElems; ++i) {
+        varOut[i] = varOutT[i];
+        accumOut[i] = accumInplaceT[i];
+        linearOut[i] = linearInplaceT[i];
+        varInputAfter[i] = varInputT[i];
+    }
+
+    AscendC::GmFree(var);
+    AscendC::GmFree(accum);
+    AscendC::GmFree(linear);
+    AscendC::GmFree(grad);
+    AscendC::GmFree(lr);
+    AscendC::GmFree(l1);
+    AscendC::GmFree(l2);
+    AscendC::GmFree(lr_power);
+    AscendC::GmFree(var_out);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+// 良态值域输入填充（与 RunFtrlCase 同款；accum>0、|linear_t|>l1、gate 全过）。
+static void FillGoodDomain(int64_t N, std::vector<float>& v, std::vector<float>& a,
+                           std::vector<float>& l, std::vector<float>& g)
+{
+    v.resize(N);
+    a.resize(N);
+    l.resize(N);
+    g.resize(N);
+    for (int64_t i = 0; i < N; ++i) {
+        v[i] = -0.8f + 1.6f * static_cast<float>(i % 11) / 10.0f;  // [-0.8, 0.8]
+        a[i] = 0.5f + 1.0f * static_cast<float>(i % 7) / 6.0f;     // [0.5, 1.5] > 0
+        l[i] = 0.4f + 0.5f * static_cast<float>(i % 5) / 4.0f;     // [0.4, 0.9] > 0
+        g[i] = -0.2f + 0.4f * static_cast<float>(i % 3) / 2.0f;    // [-0.2, 0.2]
+    }
+}
+
+// 按 IEEE 类别（finite / Inf+符号 / NaN）逐元素比对（极端值场景，PROBE_SUMMARY #4）。
+static void ExpectClass(double got, double golden, double rtol, double atol, const char* tag,
+                        size_t i)
+{
+    if (std::isnan(golden)) {
+        EXPECT_TRUE(std::isnan(got)) << tag << " expected NaN at i=" << i << " got=" << got;
+    } else if (std::isinf(golden)) {
+        EXPECT_TRUE(std::isinf(got)) << tag << " expected Inf at i=" << i << " got=" << got;
+        if (std::isinf(got)) {
+            EXPECT_EQ(std::signbit(got), std::signbit(golden))
+                << tag << " Inf sign mismatch at i=" << i;
+        }
+    } else {
+        EXPECT_TRUE(std::isfinite(got)) << tag << " expected finite at i=" << i << " got=" << got;
+        if (std::isfinite(got)) {
+            EXPECT_LE(std::fabs(got - golden), atol + rtol * std::fabs(golden))
+                << tag << " mismatch at i=" << i << " got=" << got << " golden=" << golden;
+        }
+    }
+}
+
+// ---- (B) 极端值 ----
+
+// T014: grad 含 NaN → accum_new/linear 沿元素污染为 NaN；var 经 gate(|NaN|>l1=false) 归 0（finite）。
+//   逐元素与 fp64 golden 类别一致（spec extreme_inputs「NaN grad 传播」）。fp32, N=64。
+TEST_F(ApplyFtrlKernelTest, T014_Extreme_NanGrad_Propagates_Fp32)
+{
+    const int64_t N = 64;
+    std::vector<float> varIn, accumIn, linearIn, gradIn;
+    FillGoodDomain(N, varIn, accumIn, linearIn, gradIn);
+    const std::vector<size_t> nanIdx = {3, 17, 50};
+    for (size_t k : nanIdx) gradIn[k] = std::nanf("");
+
+    const float lr = 0.1f, l1 = 0.01f, l2 = 0.05f, lrPower = 0.5f;
+    std::vector<float> vO, aO, lO, vAfter;
+    LaunchFtrl<float, 0U, 1U>(N, varIn, accumIn, linearIn, gradIn, lr, l1, l2, lrPower, vO, aO, lO,
+                              vAfter);
+
+    int nanCount = 0;
+    for (size_t i = 0; i < static_cast<size_t>(N); ++i) {
+        GoldenOut g =
+            ComputeGolden(varIn[i], accumIn[i], linearIn[i], gradIn[i], lr, l1, l2, lrPower);
+        ExpectClass(aO[i], g.accum, kRtolFp32, kAtolFp32, "accum", i);
+        ExpectClass(lO[i], g.linear, kRtolFp32, kAtolFp32, "linear", i);
+        ExpectClass(vO[i], g.var, kRtolFp32, kAtolFp32, "var", i);
+        if (std::isnan(g.accum)) {
+            ++nanCount;
+            EXPECT_TRUE(std::isnan(aO[i])) << "accum NaN must propagate at i=" << i;
+            EXPECT_TRUE(std::isnan(lO[i])) << "linear NaN must propagate at i=" << i;
+        } else {
+            EXPECT_GE(aO[i], 0.0) << "accum_out non-negative invariant at i=" << i;
+        }
+    }
+    EXPECT_EQ(nanCount, static_cast<int>(nanIdx.size())) << "NaN must land exactly at injected idx";
+}
+
+// T015: accum=0 & grad=0 & lr_power=0.5 → accum_new=0, pow=0^(-0.5)=Inf, Inf-Inf=NaN → linear=NaN；
+//   accum_out=0(finite), var 经 gate 归 0(finite)（spec extreme_inputs「accum_new=0 & lr_power>0」）。fp32, N=64。
+TEST_F(ApplyFtrlKernelTest, T015_Extreme_AccumZero_LrPowerPos_Fp32)
+{
+    const int64_t N = 64;
+    std::vector<float> varIn, accumIn, linearIn, gradIn;
+    FillGoodDomain(N, varIn, accumIn, linearIn, gradIn);
+    for (int64_t i = 0; i < N; ++i) {
+        accumIn[i] = 0.0f;
+        gradIn[i] = 0.0f;
+    }
+    const float lr = 0.1f, l1 = 0.01f, l2 = 0.05f, lrPower = 0.5f;  // lr_power > 0
+    std::vector<float> vO, aO, lO, vAfter;
+    LaunchFtrl<float, 0U, 1U>(N, varIn, accumIn, linearIn, gradIn, lr, l1, l2, lrPower, vO, aO, lO,
+                              vAfter);
+    for (size_t i = 0; i < static_cast<size_t>(N); ++i) {
+        EXPECT_TRUE(std::isfinite(aO[i])) << "accum_new=0 stays finite at i=" << i;
+        EXPECT_NEAR(aO[i], 0.0, 1e-6) << "accum_new must be 0 at i=" << i;
+        EXPECT_TRUE(std::isnan(lO[i])) << "0^(-lr_power) singularity must yield NaN linear at i=" << i;
+        EXPECT_TRUE(std::isfinite(vO[i])) << "var gated to finite 0 at i=" << i;
+    }
+}
+
+// T016: lr=0（除零）→ invLr=1/0=Inf 污染 linear/var（非 finite）；accum_new=accum+g² 不受 lr 影响仍 finite。
+//   （spec extreme_inputs「lr=0」produces_nan）。fp32, N=64。
+TEST_F(ApplyFtrlKernelTest, T016_Extreme_LrZero_Fp32)
+{
+    const int64_t N = 64;
+    std::vector<float> varIn, accumIn, linearIn, gradIn;
+    FillGoodDomain(N, varIn, accumIn, linearIn, gradIn);
+    const float lr = 0.0f, l1 = 0.01f, l2 = 0.05f, lrPower = 0.5f;
+    std::vector<float> vO, aO, lO, vAfter;
+    LaunchFtrl<float, 0U, 1U>(N, varIn, accumIn, linearIn, gradIn, lr, l1, l2, lrPower, vO, aO, lO,
+                              vAfter);
+    for (size_t i = 0; i < static_cast<size_t>(N); ++i) {
+        double accumNew = static_cast<double>(accumIn[i]) + static_cast<double>(gradIn[i]) * gradIn[i];
+        EXPECT_TRUE(std::isfinite(aO[i])) << "accum_new is lr-independent, must stay finite at i=" << i;
+        EXPECT_LE(std::fabs(aO[i] - accumNew), kAtolFp32 + kRtolFp32 * std::fabs(accumNew))
+            << "accum_new at i=" << i;
+        EXPECT_GE(aO[i], 0.0) << "accum_out non-negative invariant at i=" << i;
+        EXPECT_FALSE(std::isfinite(lO[i])) << "lr=0 must make linear non-finite (Inf/NaN) at i=" << i;
+    }
+}
+
+// ---- (C) 确定性：重复执行字节一致（spec determinism.bitwise_reproducible）----
+TEST_F(ApplyFtrlKernelTest, T017_Determinism_ByteIdentical_Fp16)
+{
+    const int64_t N = 256;
+    std::vector<float> varIn, accumIn, linearIn, gradIn;
+    FillGoodDomain(N, varIn, accumIn, linearIn, gradIn);
+    const float lr = 0.1f, l1 = 0.01f, l2 = 0.05f, lrPower = 0.5f;
+
+    std::vector<half> vO1, aO1, lO1, vA1, vO2, aO2, lO2, vA2;
+    LaunchFtrl<half, 0U, 1U>(N, varIn, accumIn, linearIn, gradIn, lr, l1, l2, lrPower, vO1, aO1, lO1,
+                             vA1);
+    LaunchFtrl<half, 0U, 1U>(N, varIn, accumIn, linearIn, gradIn, lr, l1, l2, lrPower, vO2, aO2, lO2,
+                             vA2);
+    const size_t nbytes = static_cast<size_t>(N) * sizeof(half);
+    EXPECT_EQ(std::memcmp(vO1.data(), vO2.data(), nbytes), 0) << "var_out must be bitwise reproducible";
+    EXPECT_EQ(std::memcmp(aO1.data(), aO2.data(), nbytes), 0) << "accum_out must be bitwise reproducible";
+    EXPECT_EQ(std::memcmp(lO1.data(), lO2.data(), nbytes), 0) << "linear_out must be bitwise reproducible";
+}
+
+// ---- (D) 三输出原地写回 ABI（DESIGN s3.4）----
+//   var → var_out（独立端口）；accum/linear → 各自输入 GM 原地；var 输入端口不被改写。
+TEST_F(ApplyFtrlKernelTest, T018_InPlaceWriteBack_ThreeOutputs_Fp32)
+{
+    const int64_t N = 64;
+    std::vector<float> varIn, accumIn, linearIn, gradIn;
+    FillGoodDomain(N, varIn, accumIn, linearIn, gradIn);
+    const float lr = 0.1f, l1 = 0.01f, l2 = 0.05f, lrPower = 0.5f;
+
+    std::vector<float> vO, aO, lO, vAfter;
+    LaunchFtrl<float, 0U, 1U>(N, varIn, accumIn, linearIn, gradIn, lr, l1, l2, lrPower, vO, aO, lO,
+                              vAfter);
+    int accumChanged = 0;
+    for (size_t i = 0; i < static_cast<size_t>(N); ++i) {
+        GoldenOut g =
+            ComputeGolden(varIn[i], accumIn[i], linearIn[i], gradIn[i], lr, l1, l2, lrPower);
+        // var 输入端口字节级未变（var 经 var_out 输出，不回写 var 输入）。
+        EXPECT_EQ(vAfter[i], varIn[i]) << "var input GM must NOT be overwritten at i=" << i;
+        // accum/linear 输入端口被原地改写为新值。
+        EXPECT_LE(std::fabs(aO[i] - g.accum), kAtolFp32 + kRtolFp32 * std::fabs(g.accum))
+            << "accum in-place = accum_new at i=" << i;
+        EXPECT_LE(std::fabs(lO[i] - g.linear), kAtolFp32 + kRtolFp32 * std::fabs(g.linear))
+            << "linear in-place = linear_t at i=" << i;
+        EXPECT_LE(std::fabs(vO[i] - g.var), kAtolFp32 + kRtolFp32 * std::fabs(g.var))
+            << "var_out = var result at i=" << i;
+        if (gradIn[i] != 0.0f && std::fabs(aO[i] - varIn[i]) > 0.0f) {
+            // accum_new = accum + g^2 (> accum when g != 0) -> in-place write actually changed accum.
+            if (std::fabs(aO[i] - accumIn[i]) > 1e-6) ++accumChanged;
+        }
+    }
+    EXPECT_GT(accumChanged, 0) << "accum input GM must be updated in place (accum_new != accum)";
+}
+
+// ---- (E) 多 tile 主循环：blockLen(200) > ubFactor(64) → 4 tiles（末 tile=8，非对齐尾）----
+TEST_F(ApplyFtrlKernelTest, T019_MultiTile_TailMidLoop_Fp32)
+{
+    const int64_t N = 200;
+    std::vector<float> varIn, accumIn, linearIn, gradIn;
+    FillGoodDomain(N, varIn, accumIn, linearIn, gradIn);
+    const float lr = 0.1f, l1 = 0.01f, l2 = 0.05f, lrPower = 0.5f;
+
+    std::vector<float> vO, aO, lO, vAfter;
+    LaunchFtrl<float, 1U, 1U>(N, varIn, accumIn, linearIn, gradIn, lr, l1, l2, lrPower, vO, aO, lO,
+                              vAfter, /*ubFactorOverride=*/64);
+    for (size_t i = 0; i < static_cast<size_t>(N); ++i) {
+        GoldenOut g =
+            ComputeGolden(varIn[i], accumIn[i], linearIn[i], gradIn[i], lr, l1, l2, lrPower);
+        EXPECT_LE(std::fabs(vO[i] - g.var), kAtolFp32 + kRtolFp32 * std::fabs(g.var))
+            << "var mismatch (multi-tile) at i=" << i;
+        EXPECT_LE(std::fabs(aO[i] - g.accum), kAtolFp32 + kRtolFp32 * std::fabs(g.accum))
+            << "accum mismatch (multi-tile) at i=" << i;
+        EXPECT_LE(std::fabs(lO[i] - g.linear), kAtolFp32 + kRtolFp32 * std::fabs(g.linear))
+            << "linear mismatch (multi-tile) at i=" << i;
+        EXPECT_GE(aO[i], 0.0) << "accum_out non-negative invariant at i=" << i;
+    }
+}
+
 }  // namespace

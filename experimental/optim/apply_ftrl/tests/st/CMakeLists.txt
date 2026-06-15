@@ -18,9 +18,9 @@ option(USE_MOCK "Use mock aclnn (CPU golden only) for testing without real opera
 
 if(USE_MOCK)
     add_definitions(-DUSE_MOCK_ACLNN)
-    message(STATUS "[ApplyFtrl ST] Building with MOCK (CPU golden self-test + L0 framework dry-run, no NPU)")
+    message(STATUS "[ApplyFtrl ST] Building with MOCK (CPU golden/comparator/validator self-test + L0+L1 numeric + L2 reject-contract + determinism, no NPU)")
 else()
-    message(STATUS "[ApplyFtrl ST] Building with REAL aclnn (aclnnApplyFtrl NPU output vs CPU golden, 3 in-place outputs)")
+    message(STATUS "[ApplyFtrl ST] Building with REAL aclnn (aclnnApplyFtrl NPU output vs CPU golden, 3 in-place outputs; L2 reject + determinism on NPU)")
 endif()
 
 # ----------------------------------------------------------------------------------------------------------

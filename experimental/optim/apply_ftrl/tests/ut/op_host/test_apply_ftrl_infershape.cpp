@@ -157,4 +157,62 @@ TEST_F(ApplyFtrlInfershapeTest, S008_Err_GradShapeMismatch)
     ExecuteTestCase(para, ge::GRAPH_FAILED);
 }
 
+// ===================================================================
+// 迭代三：InferShape 全覆盖补齐
+//   rank 差异 mismatch / rank=8 合法 / rank>8 不强校验 / 空 Tensor / 非标量端口 / rank-0。
+// 真值源：op_host/apply_ftrl_infershape.cpp + spec outputs/boundary + DESIGN s8。
+// ===================================================================
+
+// S009: shape 不一致 — rank（DimNum）差异（元素数相同但 DimNum 不同）→ GRAPH_FAILED。
+TEST_F(ApplyFtrlInfershapeTest, S009_Err_ShapeMismatch_RankDiff)
+{
+    auto para = MakePara({2, 3}, {6}, {2, 3}, {2, 3});  // accum rank1 vs var rank2
+    ExecuteTestCase(para, ge::GRAPH_FAILED);
+
+    auto para2 = MakePara({4, 4}, {4, 4}, {4, 4}, {16});  // grad rank1
+    ExecuteTestCase(para2, ge::GRAPH_FAILED);
+}
+
+// S010: rank=8（spec rank_range 上界）合法 → 输出 = var.shape。
+TEST_F(ApplyFtrlInfershapeTest, S010_Rank8_MaxValid)
+{
+    auto para = MakeUniformPara({2, 3, 1, 1, 1, 1, 1, 4});
+    std::vector<std::vector<int64_t>> expect = {{2, 3, 1, 1, 1, 1, 1, 4}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// S011: rank>8（rank-9）— infershape 不做 rank<=8 强校验（DESIGN s8：rank 上界由 aclnn/GE 兜底）；
+//   四张量 shape 一致 → 输出 = var.shape（rank-9）。文档化 op_host 行为，非缺陷。
+TEST_F(ApplyFtrlInfershapeTest, S011_RankOver8_NotEnforcedByOpHost)
+{
+    auto para = MakeUniformPara({2, 3, 1, 1, 1, 1, 1, 1, 1});  // rank-9
+    std::vector<std::vector<int64_t>> expect = {{2, 3, 1, 1, 1, 1, 1, 1, 1}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// S012: 空 Tensor（{0,3}）→ 输出 = var.shape（infershape 直通，spec boundary「空 Tensor 直通」）。
+TEST_F(ApplyFtrlInfershapeTest, S012_EmptyTensor)
+{
+    auto para = MakeUniformPara({0, 3});
+    std::vector<std::vector<int64_t>> expect = {{0, 3}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// S013: 标量端口非标量形态 — infershape 只读 input0..3，不读 lr/l1/l2/lr_power → 仍成功，输出=var。
+//   （scalar 形态校验由 aclnn CheckParams 兜底，DESIGN s8）。
+TEST_F(ApplyFtrlInfershapeTest, S013_NonScalarScalarInputs_NotEnforced)
+{
+    auto para = MakePara({16, 16}, {16, 16}, {16, 16}, {16, 16}, /*scalarShape=*/{2, 3});
+    std::vector<std::vector<int64_t>> expect = {{16, 16}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
+// S014: rank-0（标量张量，spec rank_range 下界）→ 四张量 rank0 一致 → 输出 rank0。
+TEST_F(ApplyFtrlInfershapeTest, S014_Rank0_Tensors)
+{
+    auto para = MakePara({}, {}, {}, {});
+    std::vector<std::vector<int64_t>> expect = {{}};
+    ExecuteTestCase(para, ge::GRAPH_SUCCESS, expect);
+}
+
 }  // namespace ApplyFtrlUT

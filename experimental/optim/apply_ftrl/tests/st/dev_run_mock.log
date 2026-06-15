@@ -1,7 +1,7 @@
 ========================================
-ApplyFtrl 算子 C++ ST 测试 (迭代二 / 多 shape L0+L1, CSV 驱动)
+ApplyFtrl 算子 C++ ST 测试 (迭代三 / 全量 L0+L1+L2 + 边界 + 广播 + 确定性, CSV 驱动)
 ========================================
-模式: Mock (CPU golden, 无需 NPU)
+模式: Mock (CPU golden + 校验契约 + 确定性, 无需 NPU)
 用例目录: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/st/testcases
 
 ========================================
@@ -33,12 +33,29 @@ CPU Golden 自测: 全部 PASS
 ========================================
 
 ========================================
-装配黑盒用例（L0 + L1）
+L2 入参校验契约(ValidateParams) 辨别力自测
+========================================
+  valid-config           expect=OK                   got=OK                   -> OK
+  dtype-not-supported    expect=DTYPE_NOT_SUPPORTED  got=DTYPE_NOT_SUPPORTED  -> OK
+  dtype-mismatch         expect=DTYPE_MISMATCH       got=DTYPE_MISMATCH       -> OK
+  rank-exceeded          expect=RANK_EXCEEDED        got=RANK_EXCEEDED        -> OK
+  shape-mismatch         expect=SHAPE_MISMATCH       got=SHAPE_MISMATCH       -> OK
+  scalar-not-scalar      expect=SCALAR_NOT_SCALAR    got=SCALAR_NOT_SCALAR    -> OK
+  null-input             expect=NULL_PTR             got=NULL_PTR             -> OK
+  use-locking            expect=USE_LOCKING          got=USE_LOCKING          -> OK
+  scalar-0d-valid        expect=OK                   got=OK                   -> OK
+----------------------------------------
+L2 校验契约辨别力自测: 全部 PASS
+========================================
+
+========================================
+装配黑盒用例（L0 + L1 数值 / L2 异常 / 确定性）
 ========================================
   [L0] CSV 装配: 11 条已加载, 0 条跳过 (/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/st/testcases/aclnnApplyFtrl_l0_test_cases.csv)
   [L1] CSV 装配: 506 条已加载, 0 条跳过 (/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/st/testcases/aclnnApplyFtrl_l1_test_cases.csv)
+  [L2] CSV 装配: 6 条已加载, 0 条跳过 (/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/st/testcases/aclnnApplyFtrl_l2_test_cases.csv)
 
-执行黑盒用例（共 517 条）...
+执行 NUMERIC 黑盒用例（L0+L1，共 517 条）...
 
 [用例 0001] aclnnApplyFtrl_L0_001  level=L0  dtype=bfloat16  shape=(512)  numel=512  scalar_form=lr[],l1[],l2[],lrp[]
     scalars: lr=1.35156 l1=0.000934601 l2=0.00352478 lr_power=-0.503906
@@ -4175,14 +4192,60 @@ CPU Golden 自测: 全部 PASS
     [accum] [PASS] MERE=0.000e+00 MARE=0.000e+00 (th=1.221e-04, 10x=1.221e-03, rel_n=8, nz=0, n=8)
     [linear] [PASS] MERE=0.000e+00 MARE=0.000e+00 (th=1.221e-04, 10x=1.221e-03, rel_n=0, nz=0, n=8)
     [用例 0517] aclnnApplyFtrl_L1_506_extreme_lr_zero  =>  PASS
-黑盒执行清单已写出: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/st/case_run_manifest_mock.csv（517 条）
 
 ========================================
-L0+L1 测试报告
+执行 L2 异常用例（共 8 条；host 校验层拒绝验证）...
 ========================================
-L0: 11/11 通过
-L1: 506/506 通过
-总计: 517   通过: 517   失败: 0
+
+[L2 01] aclnnApplyFtrl_float64_random_var_dtype_exception  null=0 use_locking=0  var_dtype=float64 var_shape=(97,95,63)  期望拒绝=DTYPE_NOT_SUPPORTED(161002)
+    [Mock 校验契约] 实际拒绝=DTYPE_NOT_SUPPORTED(161002) -> PASS(正确拒绝且类别一致)
+
+[L2 02] aclnnApplyFtrl_int64_float16_random_dtype_combo_exception  null=0 use_locking=0  var_dtype=int64 var_shape=(44,51,70)  期望拒绝=DTYPE_NOT_SUPPORTED(161002)
+    [Mock 校验契约] 实际拒绝=DTYPE_NOT_SUPPORTED(161002) -> PASS(正确拒绝且类别一致)
+
+[L2 03] aclnnApplyFtrl_bfloat16_random_var_dim_exception  null=0 use_locking=0  var_dtype=bfloat16 var_shape=(4,7,7,4,6,1,3,9,1)  期望拒绝=RANK_EXCEEDED(161002)
+    [Mock 校验契约] 实际拒绝=RANK_EXCEEDED(161002) -> PASS(正确拒绝且类别一致)
+
+[L2 04] aclnnApplyFtrl_bfloat16_ND_ND_ND_exception_shape_dim_error  null=0 use_locking=0  var_dtype=bfloat16 var_shape=(2,3)  期望拒绝=SHAPE_MISMATCH(161002)
+    [Mock 校验契约] 实际拒绝=SHAPE_MISMATCH(161002) -> PASS(正确拒绝且类别一致)
+
+[L2 05] aclnnApplyFtrl_float32_lr_not_scalar_exception  null=0 use_locking=0  var_dtype=float32 var_shape=(2,3)  期望拒绝=SCALAR_NOT_SCALAR(161002)
+    [Mock 校验契约] 实际拒绝=SCALAR_NOT_SCALAR(161002) -> PASS(正确拒绝且类别一致)
+
+[L2 06] aclnnApplyFtrl_float32_float16_supported_dtype_mismatch_exception  null=0 use_locking=0  var_dtype=float32 var_shape=(2,3)  期望拒绝=DTYPE_MISMATCH(161002)
+    [Mock 校验契约] 实际拒绝=DTYPE_MISMATCH(161002) -> PASS(正确拒绝且类别一致)
+
+[L2 07] aclnnApplyFtrl_null_input_varRef_assert  null=1 use_locking=0  var_dtype=float32 var_shape=(2,3)  期望拒绝=NULL_PTR(161001)
+    [Mock 校验契约] 实际拒绝=NULL_PTR(161001) -> PASS(正确拒绝且类别一致)
+
+[L2 08] aclnnApplyFtrl_use_locking_true_assert  null=0 use_locking=1  var_dtype=float32 var_shape=(2,3)  期望拒绝=USE_LOCKING(161002)
+    [Mock 校验契约] 实际拒绝=USE_LOCKING(161002) -> PASS(正确拒绝且类别一致)
+
+========================================
+执行确定性用例（共 3 条；重复执行 bitwise 一致）...
+========================================
+
+[DET] DET_fp32  dtype=float32  shape=(64,3)  runs=3
+    [Mock] 生成+golden 全流程 3 次三输出字节级一致: 是 -> PASS
+
+[DET] DET_fp16  dtype=float16  shape=(128)  runs=3
+    [Mock] 生成+golden 全流程 3 次三输出字节级一致: 是 -> PASS
+
+[DET] DET_bf16  dtype=bfloat16  shape=(32,4)  runs=3
+    [Mock] 生成+golden 全流程 3 次三输出字节级一致: 是 -> PASS
+黑盒执行清单已写出: /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_ftrl/experimental/optim/apply_ftrl/tests/st/case_run_manifest_mock.csv（NUMERIC 517 + L2 8 + DET 3 = 528 条）
+
+========================================
+迭代三 全量测试报告 (L0+L1+L2 + 确定性)
+========================================
+NUMERIC L0: 11/11 通过
+NUMERIC L1: 506/506 通过
+NUMERIC 合计: 517/517 通过
+L2 异常: 8/8 通过（host 校验层正确拒绝且类别一致）
+确定性: 3/3 通过（重复执行 bitwise 一致）
+----------------------------------------
 CPU Golden 自测: PASS
 比对器辨别力自测: PASS
+L2 校验契约辨别力自测: PASS
 ========================================
+迭代三 总判定: PASS

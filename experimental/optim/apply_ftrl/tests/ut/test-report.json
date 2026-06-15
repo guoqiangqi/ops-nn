@@ -1,0 +1,262 @@
+{
+  "status": "passed",
+  "results": [
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S001_BasicShape2D",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S002_1D_Shape",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S003_DynamicShape",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S004_Scalar0D_IsValid",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S005_Scalar1D_IsValid",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S006_Err_AccumShapeMismatch",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S007_Err_LinearShapeMismatch",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S008_Err_GradShapeMismatch",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S009_Err_ShapeMismatch_RankDiff",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S010_Rank8_MaxValid",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S011_RankOver8_NotEnforcedByOpHost",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S012_EmptyTensor",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S013_NonScalarScalarInputs_NotEnforced",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlInfershapeTest.S014_Rank0_Tensors",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T001_CorePath_Fp16_MultiCore_Succeeds",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T002_UbSplit_8KBSelectTmpDeducted",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T003_SmallShape_UbFactor64Floor",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T004_EmptyTensor_ShortCircuit",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T005_CorePath_Fp32_Succeeds",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T006_CorePath_Bf16_Succeeds",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T007_PadTail_TilingKeyDiffers",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T008_Err_AccumShapeMismatch_Fails",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T009_Err_LinearShapeMismatch_Fails",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T010_Err_GradShapeMismatch_Fails",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T011_Err_UnsupportedDtypeInt32_Fails",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T012_Key_Fp16_Aligned",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T013_Key_Fp16_Tail",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T014_Key_Fp32_Aligned",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T015_Key_Fp32_Tail",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T016_Key_Bf16_Aligned",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T017_Key_Bf16_Tail",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T018_Key_AllSixCombosDistinct",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T019_HasL1_AlwaysOneFromHost",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T020_EmptyTensor_TilingKey_PerDtype",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T021_UbFactor_CappedByBlockFactor_64Aligned",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T022_UbFactor_BlockFactorFlooredTo64",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T023_UbFactor_SmallShape_FlooredTo192",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T024_Err_UnsupportedDtypes_Multiple",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T025_Err_ShapeMismatch_RankDiff",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T026_Rank8_MaxValid_Succeeds",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T027_RankOver8_NotEnforcedByOpHost",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T028_NonScalarScalarInputs_NotEnforcedByOpHost",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T029_PadTail_Boundary32Exact",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlTilingTest.T030_EmptyTensor_MultiAxis",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T001_CorePath_Fp16_HasL1_Aligned",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T002_CorePath_Fp32_HasL1_Aligned",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T003_CorePath_Bf16_HasL1_Aligned",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T004_FastPath_Fp32_HasL1_0_IgnoresL1",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T005_FastPath_Fp16_RuntimeL1Zero",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T006_Tail_Fp32_HasL1_TwoLevelAlign",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T007_Combo_Fp16_Pad0_L0",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T008_Combo_Fp16_Pad1_L1",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T009_Combo_Fp16_Pad1_L0",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T010_Combo_Fp32_Pad1_L0",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T011_Combo_Bf16_Pad0_L0",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T012_Combo_Bf16_Pad1_L1",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T013_Combo_Bf16_Pad1_L0",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T014_Extreme_NanGrad_Propagates_Fp32",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T015_Extreme_AccumZero_LrPowerPos_Fp32",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T016_Extreme_LrZero_Fp32",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T017_Determinism_ByteIdentical_Fp16",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T018_InPlaceWriteBack_ThreeOutputs_Fp32",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyFtrlKernelTest.T019_MultiTile_TailMidLoop_Fp32",
+      "status": "passed"
+    }
+  ],
+  "summary": {
+    "total": 63,
+    "passed": 63,
+    "failed": 0
+  }
+}

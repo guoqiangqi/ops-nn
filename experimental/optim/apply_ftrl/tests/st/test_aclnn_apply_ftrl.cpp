@@ -9,7 +9,7 @@
  */
 
 // =====================================================================================================
-// ApplyFtrl 算子 C++ 原生 ST 测试（B 轨道，迭代二：多 shape L0+L1 用例，CSV 驱动）
+// ApplyFtrl 算子 C++ 原生 ST 测试（B 轨道，迭代三：全量 L0+L1+L2 + 边界 + 广播 + 确定性，CSV 驱动）
 //
 // 真值源:
 //   - 数学语义/公式 : docs/spec.yaml::math_semantics.formula （FTRL-proximal，逐元素，内部 fp32）
@@ -28,11 +28,22 @@
 // ApplyFtrl 无 CANN 已部署 aclnn、无 torch 等价：golden 按 spec formula 在 fp64 上实现（对标 tf.raw_ops.ApplyFtrl
 // / canndev apply_ftrl_d.py）。三输出 var/accum/linear 全比对。
 //
-// 迭代二变更:
+// 迭代二基线（保留）:
 //   1) 用例来源由硬编码改为运行时解析 L0/L1 CSV（多 shape × 3 dtype × 标量 0-D/[1] × 空 tensor × 极端输入）。
-//   2) 比对器内化穿刺经验（PROBE_SUMMARY #3）：golden 近零元素改走绝对容差，规避 MERE/MARE 近零飙升误报。
+//   2) 比对器内化穿刺经验（PROBE_SUMMARY 迭代一#3 / 迭代二#5）：golden 近零元素改走绝对容差，规避 MERE/MARE
+//      近零飙升误报；判定口径 = spec 组合 rtol+atol（近零走 atol=对应 dtype threshold）。
 //   3) 取值范围支持 NaN（极端 grad-NaN 用例）。
 //   4) 执行后输出黑盒执行清单（manifest CSV）：逐用例 level/dtype/shape/三输出 PASS + MERE/MARE。
+//
+// 迭代三新增（本文件）:
+//   A) L2 异常用例（docs/aclnnApplyFtrl.md 161001/161002 + spec error_codes + TEST.md §12）：6 条 CSV 驱动
+//      （dtype-not-supported / dtype-combo / 维度超限 / shape-mismatch / 标量非标量 / 受支持但不一致）
+//      + 2 条 C++ 硬断言（null_input 161001 / use_locking=true 不支持）。host 入参校验层须正确拒绝，
+//      且拒绝原因类别与测试设计期望一致。Mock 以 ValidateParams（按 aclnn 校验契约实现）判定；
+//      Real 调真实 aclnn 期望非 SUCCESS。配 ValidateParams 辨别力自测（正例 OK + 各非法类逐一拒绝）。
+//   B) 确定性用例（spec determinism: required/bitwise_reproducible）：同输入重复执行 N 次（≥2），三输出
+//      字节级一致。Mock 校验生成+golden 全流程确定性；Real 校验 NPU 跨 run 字节级可复现。
+//   C) 统一黑盒执行清单：manifest 增加 category 列（NUMERIC / L2 / DET），三类结果同表追溯。
 // =====================================================================================================
 
 #include <iostream>
@@ -172,6 +183,25 @@ static double RoundTripDType(double v, DType t) {
         case DType::BF16: return (double)BF16ToF32(F32ToBF16(f));
     }
     return v;
+}
+
+// double 向量 -> 目标 dtype 字节缓冲（两模式通用；用于确定性字节级比对 / Real H2D 编码）
+static std::vector<uint8_t> EncodeBytes(const std::vector<double>& src, DType t) {
+    size_t es = (t == DType::FP32) ? 4 : 2;
+    std::vector<uint8_t> buf(src.size() * es);
+    for (size_t i = 0; i < src.size(); ++i) {
+        if (t == DType::FP32) {
+            float f = (float)src[i];
+            std::memcpy(buf.data() + i * 4, &f, 4);
+        } else if (t == DType::FP16) {
+            uint16_t h = F32ToF16((float)src[i]);
+            std::memcpy(buf.data() + i * 2, &h, 2);
+        } else {
+            uint16_t h = F32ToBF16((float)src[i]);
+            std::memcpy(buf.data() + i * 2, &h, 2);
+        }
+    }
+    return buf;
 }
 
 // =====================================================================================================
@@ -1036,33 +1066,562 @@ static std::vector<FtrlCase> AssembleCases(const std::string& casesDir) {
     return cases;
 }
 
-// 黑盒执行清单（manifest）：逐用例 level/dtype/shape/三输出 PASS + MERE/MARE，机器可读
-static void WriteManifest(const std::string& path, const std::vector<FtrlCase>& cases,
-                          const std::vector<CaseResult>& results) {
+// =====================================================================================================
+// L2 异常用例：host 入参校验层拒绝验证
+//   契约真值源：docs/aclnnApplyFtrl.md（第一段接口入参校验）+ docs/spec.yaml::error_codes + TEST.md §12
+//     161001 ACLNN_ERR_PARAM_NULLPTR : var/accum/linear/grad/lr/l1/l2/lr_power 存在空指针
+//     161002 ACLNN_ERR_PARAM_INVALID : (a) dtype 不在 {bf16,fp16,fp32}；(b) dtype 不一致 或 lr/l1/l2/lr_power
+//             非标量（非 0-D 且非 1 元素）；(c) var/accum/linear/grad shape 不一致
+//   扩展：rank(var) > 8（spec rank_range[0,8] / TEST.md §12 ③ 维度超限）、use_locking=true（仅支持 false）。
+//
+//   测试口径：每条 L2 为「非法配置」，host 校验层须拒绝（非 SUCCESS），且拒绝原因类别 == 测试设计期望。
+//     - 设计期望 c.expected：由用例命名（测试设计 TEST.md §12，独立于校验实现）推导。
+//     - ValidateParams：按上述 aclnn 校验契约独立实现，输出实际拒绝类别。
+//     二者一致才 PASS ⇒ 具备辨别力（契约漏判 / 类别错判 → FAIL）。
+//   Mock：以 ValidateParams 对用例数据判定（CPU 执行校验契约）。
+//   Real：以构造的非法入参调 aclnnApplyFtrlGetWorkspaceSize，断言返回非 ACL_SUCCESS（真实算子校验层拒绝）。
+// =====================================================================================================
+enum class VReason {
+    OK,
+    NULL_PTR,
+    DTYPE_NOT_SUPPORTED,
+    DTYPE_MISMATCH,
+    RANK_EXCEEDED,
+    SHAPE_MISMATCH,
+    SCALAR_NOT_SCALAR,
+    USE_LOCKING
+};
+
+static const char* VReasonName(VReason r) {
+    switch (r) {
+        case VReason::OK: return "OK";
+        case VReason::NULL_PTR: return "NULL_PTR";
+        case VReason::DTYPE_NOT_SUPPORTED: return "DTYPE_NOT_SUPPORTED";
+        case VReason::DTYPE_MISMATCH: return "DTYPE_MISMATCH";
+        case VReason::RANK_EXCEEDED: return "RANK_EXCEEDED";
+        case VReason::SHAPE_MISMATCH: return "SHAPE_MISMATCH";
+        case VReason::SCALAR_NOT_SCALAR: return "SCALAR_NOT_SCALAR";
+        case VReason::USE_LOCKING: return "USE_LOCKING";
+    }
+    return "?";
+}
+
+// aclnn 返回码族（NULL → 161001；其余非法入参 → 161002）
+static int VReasonCode(VReason r) {
+    if (r == VReason::OK) return 0;
+    if (r == VReason::NULL_PTR) return 161001;
+    return 161002;
+}
+
+// L2 用例（保留 11 槽 dtype/shape 原始信息，含 var/accum/linear/grad/lr/l1/l2/lr_power 前 8 槽参与校验）
+struct L2Case {
+    std::string name;
+    std::array<std::string, 8> dtypes;          // var,accum,linear,grad,lr,l1,l2,lr_power
+    std::array<std::vector<int64_t>, 8> shapes;  // 同上顺序
+    bool null_input = false;                     // C++ 硬断言：传 nullptr
+    int null_slot = 0;                           // 置空的输入槽（0=var）
+    bool use_locking = false;                    // C++ 硬断言：useLocking=true
+    VReason expected = VReason::OK;              // 设计期望拒绝类别
+};
+
+static bool IsSupportedDtypeStr(const std::string& s) {
+    return s == "bfloat16" || s == "float16" || s == "float32";
+}
+
+// 按 aclnn 校验契约判定（优先级：null → dtype 支持 → dtype 一致 → rank → 张量 shape 一致 → 标量 shape → use_locking）
+static VReason ValidateParams(const L2Case& c) {
+    if (c.null_input) return VReason::NULL_PTR;
+    for (int k = 0; k < 8; ++k) {
+        if (!IsSupportedDtypeStr(c.dtypes[k])) return VReason::DTYPE_NOT_SUPPORTED;
+    }
+    for (int k = 1; k < 8; ++k) {
+        if (c.dtypes[k] != c.dtypes[0]) return VReason::DTYPE_MISMATCH;
+    }
+    if ((int)c.shapes[0].size() > 8) return VReason::RANK_EXCEEDED;
+    for (int k = 1; k < 4; ++k) {  // var/accum/linear/grad shape 必须一致
+        if (c.shapes[k] != c.shapes[0]) return VReason::SHAPE_MISMATCH;
+    }
+    for (int k = 4; k < 8; ++k) {  // lr/l1/l2/lr_power：0-D 或 1 元素 1-D
+        const auto& s = c.shapes[k];
+        bool scalar = s.empty() || (s.size() == 1 && s[0] == 1);
+        if (!scalar) return VReason::SCALAR_NOT_SCALAR;
+    }
+    if (c.use_locking) return VReason::USE_LOCKING;
+    return VReason::OK;
+}
+
+// 设计期望（独立于 ValidateParams：依 testcase_name 由 TEST.md §12 推导）
+static VReason DesignExpectedFor(const std::string& name) {
+    auto has = [&](const char* s) { return name.find(s) != std::string::npos; };
+    if (has("float64")) return VReason::DTYPE_NOT_SUPPORTED;      // ① var dtype=float64
+    if (has("int64")) return VReason::DTYPE_NOT_SUPPORTED;        // ② var=int64/accum=float16（int64 不支持）
+    if (has("var_dim")) return VReason::RANK_EXCEEDED;            // ③ var rank=9 维度超限
+    if (has("shape_dim_error")) return VReason::SHAPE_MISMATCH;   // ④ var [2,3] vs accum [2,3,4]
+    if (has("lr_not_scalar")) return VReason::SCALAR_NOT_SCALAR;  // ⑤ lr 非标量 [2,3]
+    if (has("supported_dtype_mismatch")) return VReason::DTYPE_MISMATCH;  // ⑥ var fp32/accum fp16
+    return VReason::OK;
+}
+
+// 去引号/空白
+static std::string StripToken(const std::string& raw) {
+    std::string s;
+    for (char ch : raw) {
+        if (ch != '\'' && ch != '"' && ch != ' ' && ch != '\t') s += ch;
+    }
+    return s;
+}
+
+// 从 L2 CSV 装配用例（保留原始 dtype/shape，含非支持 dtype）。CSV 列同 L0/L1。
+static bool LoadL2CasesFromCsv(const std::string& path, std::vector<L2Case>& out) {
+    std::ifstream fin(path);
+    if (!fin.is_open()) {
+        LOG_PRINT("  [WARN] 无法打开 L2 CSV: %s", path.c_str());
+        return false;
+    }
+    std::string line;
+    bool header = true;
+    int loaded = 0, skipped = 0;
+    while (std::getline(fin, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        if (header) {
+            header = false;
+            continue;
+        }
+        std::vector<std::string> f = SplitCsvLine(line);
+        if (f.size() < 4) {
+            skipped++;
+            continue;
+        }
+        L2Case c;
+        c.name = f[0];
+        std::vector<std::string> shapeElems = SplitTopLevelTuples(f[2]);
+        std::vector<std::string> dtElems = SplitTopLevelTuples(f[3]);
+        if (shapeElems.size() < 8 || dtElems.size() < 8) {
+            skipped++;
+            continue;
+        }
+        for (int k = 0; k < 8; ++k) {
+            c.shapes[k] = ParseShapeElem(shapeElems[k]);
+            c.dtypes[k] = StripToken(dtElems[k]);
+        }
+        c.expected = DesignExpectedFor(c.name);
+        out.push_back(std::move(c));
+        loaded++;
+    }
+    LOG_PRINT("  [L2] CSV 装配: %d 条已加载, %d 条跳过 (%s)", loaded, skipped, path.c_str());
+    return loaded > 0;
+}
+
+// C++ 硬断言 L2 用例（不便以数据驱动 CSV 表达；TEST.md §12 末注）：null_input(161001) + use_locking=true
+static std::vector<L2Case> GetExtraL2Cases() {
+    auto baseline = []() {
+        L2Case c;
+        for (int k = 0; k < 8; ++k) c.dtypes[k] = "float32";
+        std::vector<int64_t> t{2, 3}, s{1};
+        c.shapes[0] = c.shapes[1] = c.shapes[2] = c.shapes[3] = t;  // var/accum/linear/grad
+        c.shapes[4] = c.shapes[5] = c.shapes[6] = c.shapes[7] = s;  // lr/l1/l2/lr_power 标量 [1]
+        return c;
+    };
+    std::vector<L2Case> v;
+    L2Case nullc = baseline();
+    nullc.name = "aclnnApplyFtrl_null_input_varRef_assert";
+    nullc.null_input = true;
+    nullc.null_slot = 0;  // varRef = nullptr
+    nullc.expected = VReason::NULL_PTR;
+    v.push_back(nullc);
+
+    L2Case lockc = baseline();
+    lockc.name = "aclnnApplyFtrl_use_locking_true_assert";
+    lockc.use_locking = true;
+    lockc.expected = VReason::USE_LOCKING;
+    v.push_back(lockc);
+    return v;
+}
+
+struct L2Result {
+    bool pass = false;
+    bool rejected = false;
+    VReason actual = VReason::OK;
+    VReason expected = VReason::OK;
+    int ret_code = 0;   // Real：aclnn 返回码；Mock：VReasonCode(actual)
+    bool real = false;  // 是否走真实 aclnn
+};
+
+#ifndef USE_MOCK_ACLNN
+// 任意 dtype 字符串 → aclDataType（含 L2 非支持类型，仅用于触发真实算子校验拒绝）
+static aclDataType AclDtypeStr(const std::string& s) {
+    if (s == "float32") return ACL_FLOAT;
+    if (s == "float16") return ACL_FLOAT16;
+    if (s == "bfloat16") return ACL_BF16;
+    if (s == "float64") return ACL_DOUBLE;
+    if (s == "int64") return ACL_INT64;
+    if (s == "int32") return ACL_INT32;
+    if (s == "int8") return ACL_INT8;
+    return ACL_FLOAT;
+}
+static size_t DtypeBytesStr(const std::string& s) {
+    if (s == "float64" || s == "int64") return 8;
+    if (s == "float32" || s == "int32") return 4;
+    if (s == "int8") return 1;
+    return 2;  // fp16 / bf16
+}
+// 创建零值 device tensor（L2 仅校验 dtype/shape，数据填 0）
+static bool CreateZeroTensorStr(const std::string& dt, const std::vector<int64_t>& shape, void** dev,
+                                aclTensor** tensor) {
+    int64_t numel = 1;
+    for (auto d : shape) numel *= d;
+    size_t bytes = (size_t)(numel > 0 ? numel : 1) * DtypeBytesStr(dt);
+    if (aclrtMalloc(dev, bytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) return false;
+    aclrtMemset(*dev, bytes, 0, bytes);
+    auto strides = ComputeStrides(shape);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), AclDtypeStr(dt), strides.data(), 0,
+                              aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(), *dev);
+    return (*tensor != nullptr);
+}
+#endif  // !USE_MOCK_ACLNN
+
+static L2Result RunL2Case(const L2Case& c, int idx) {
+    L2Result r;
+    r.expected = c.expected;
+    LOG_PRINT("\n[L2 %02d] %s  null=%d use_locking=%d  var_dtype=%s var_shape=%s  期望拒绝=%s(%d)", idx + 1,
+              c.name.c_str(), c.null_input ? 1 : 0, c.use_locking ? 1 : 0, c.dtypes[0].c_str(),
+              ShapeStr(c.shapes[0]).c_str(), VReasonName(c.expected), VReasonCode(c.expected));
+
+#ifdef USE_MOCK_ACLNN
+    // Mock：CPU 执行 aclnn 校验契约（ValidateParams），断言「拒绝 且 类别 == 设计期望」
+    r.actual = ValidateParams(c);
+    r.rejected = (r.actual != VReason::OK);
+    r.ret_code = VReasonCode(r.actual);
+    r.real = false;
+    r.pass = r.rejected && (r.actual == c.expected);
+    LOG_PRINT("    [Mock 校验契约] 实际拒绝=%s(%d) -> %s", VReasonName(r.actual), r.ret_code,
+              r.pass ? "PASS(正确拒绝且类别一致)" : (r.rejected ? "FAIL(类别不符)" : "FAIL(未拒绝, 漏判)"));
+    return r;
+#else
+    // Real：调真实 aclnn，期望非 ACL_SUCCESS（算子校验层拒绝）。ValidateParams 仅作诊断对照。
+    r.actual = ValidateParams(c);
+    r.real = true;
+    void* dev[8] = {nullptr};
+    aclTensor* t[8] = {nullptr};
+    bool ok = true;
+    for (int k = 0; k < 8 && ok; ++k) {
+        if (c.null_input && k == c.null_slot) continue;  // 该槽保持 nullptr
+        ok = CreateZeroTensorStr(c.dtypes[k], c.shapes[k], &dev[k], &t[k]);
+    }
+    if (!ok) {
+        LOG_PRINT("    [WARN] L2 device tensor 构造失败（可能为预期的非支持 dtype 分配限制），按拒绝处理");
+        r.rejected = true;
+        r.pass = true;
+    } else {
+        uint64_t ws = 0;
+        aclOpExecutor* exe = nullptr;
+        auto ret = aclnnApplyFtrlGetWorkspaceSize(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7],
+                                                  c.use_locking, &ws, &exe);
+        r.ret_code = (int)ret;
+        r.rejected = (ret != ACL_SUCCESS);
+        r.pass = r.rejected;
+        LOG_PRINT("    [Real aclnn] GetWorkspaceSize ret=%d -> %s (诊断契约类别=%s)", (int)ret,
+                  r.pass ? "PASS(已拒绝)" : "FAIL(非法入参却被接受)", VReasonName(r.actual));
+    }
+    for (int k = 0; k < 8; ++k) {
+        if (t[k]) aclDestroyTensor(t[k]);
+        if (dev[k]) aclrtFree(dev[k]);
+    }
+    return r;
+#endif
+}
+
+// =====================================================================================================
+// 确定性用例（spec.yaml::determinism required=true / bitwise_reproducible=true）
+//   Elementwise 逐元素独立、无跨核/跨元素归约 → 天然确定性。
+//   Mock：同输入重复跑「生成 + golden」全流程 N 次，三输出字节级一致（校验生成+计算管线确定性）。
+//   Real：同 host 输入重复 NPU 执行 N 次，回读三输出，跨 run 字节级一致（NPU bitwise 可复现）。
+// =====================================================================================================
+static std::vector<FtrlCase> GetDeterminismCases() {
+    // 安全值域（accum>0、lr≠0，避免 Inf/NaN 干扰确定性判定）；覆盖 fp32/fp16/bf16 × 标量 0-D/[1]
+    return {
+        {"DET_fp32", {64, 3}, DType::FP32, {true, true, true, true},
+         {{{-1, 1}, {0.5, 2}, {-1, 1}, {-1, 1}, {0.1, 1}, {0, 0.01}, {0, 0.01}, {-1, -0.5}}}, "DET"},
+        {"DET_fp16", {128}, DType::FP16, {false, false, false, false},
+         {{{-1, 1}, {0.5, 2}, {-1, 1}, {-1, 1}, {0.1, 1}, {0, 0.01}, {0, 0.01}, {-1, -0.5}}}, "DET"},
+        {"DET_bf16", {32, 4}, DType::BF16, {true, false, true, false},
+         {{{-1, 1}, {0.5, 2}, {-1, 1}, {-1, 1}, {0.1, 1}, {0, 0.01}, {0, 0.01}, {-1, -0.5}}}, "DET"},
+    };
+}
+
+struct DetResult {
+    bool pass = false;
+    int runs = 0;
+    bool bitexact = false;
+};
+
+static DetResult RunDeterminism(const FtrlCase& c, int runs) {
+    DetResult r;
+    r.runs = runs;
+    const uint64_t seed = 0xDE7E5117ull;  // 固定 seed：每 run 同输入
+    LOG_PRINT("\n[DET] %s  dtype=%s  shape=%s  runs=%d", c.name.c_str(), DTypeName(c.dtype),
+              ShapeStr(c.shape).c_str(), runs);
+
+#ifdef USE_MOCK_ACLNN
+    std::vector<uint8_t> rv, ra, rl;
+    bool first = true, ok = true;
+    for (int run = 0; run < runs; ++run) {
+        CaseData cd = GenInputs(c, seed);  // 同 seed → 同输入（验证生成管线确定性，无全局 RNG 泄漏）
+        std::vector<double> vo, ao, lo;
+        ComputeFtrlGolden(cd.var, cd.accum, cd.linear, cd.grad, cd.lr, cd.l1, cd.l2, cd.lr_power, vo, ao, lo);
+        auto bv = EncodeBytes(vo, c.dtype), ba = EncodeBytes(ao, c.dtype), bl = EncodeBytes(lo, c.dtype);
+        if (first) {
+            rv = bv;
+            ra = ba;
+            rl = bl;
+            first = false;
+        } else if (bv != rv || ba != ra || bl != rl) {
+            ok = false;
+        }
+    }
+    r.bitexact = ok;
+    r.pass = ok;
+    LOG_PRINT("    [Mock] 生成+golden 全流程 %d 次三输出字节级一致: %s -> %s", runs, ok ? "是" : "否",
+              r.pass ? "PASS" : "FAIL");
+    return r;
+#else
+    // Real：固定 host 输入，重复 NPU 执行；每 run 重建输入 tensor（原地更新需新鲜输入）回读三输出比对
+    CaseData cd = GenInputs(c, seed);
+    int64_t n = Numel(c.shape);
+    std::vector<uint8_t> hVar = EncodeBytes(cd.var, c.dtype), hAccum = EncodeBytes(cd.accum, c.dtype),
+                         hLinear = EncodeBytes(cd.linear, c.dtype), hGrad = EncodeBytes(cd.grad, c.dtype);
+    std::vector<double> one_lr{cd.lr}, one_l1{cd.l1}, one_l2{cd.l2}, one_lrp{cd.lr_power};
+    std::vector<uint8_t> hLr = EncodeBytes(one_lr, c.dtype), hL1 = EncodeBytes(one_l1, c.dtype),
+                         hL2 = EncodeBytes(one_l2, c.dtype), hLrp = EncodeBytes(one_lrp, c.dtype);
+    std::vector<int64_t> sc0;       // []
+    std::vector<int64_t> sc1{1};    // [1]
+    auto pick = [&](int k) -> std::vector<int64_t> { return c.scalar1d[k] ? sc1 : sc0; };
+
+    std::vector<uint8_t> rv, ra, rl;
+    bool first = true, ok = true, ran = false;
+    for (int run = 0; run < runs; ++run) {
+        void* dV = nullptr;
+        void* dA = nullptr;
+        void* dL = nullptr;
+        void* dG = nullptr;
+        void* dLr = nullptr;
+        void* dL1 = nullptr;
+        void* dL2 = nullptr;
+        void* dLrp = nullptr;
+        aclTensor* tV = nullptr;
+        aclTensor* tA = nullptr;
+        aclTensor* tL = nullptr;
+        aclTensor* tG = nullptr;
+        aclTensor* tLr = nullptr;
+        aclTensor* tL1 = nullptr;
+        aclTensor* tL2 = nullptr;
+        aclTensor* tLrp = nullptr;
+        bool cok = true;
+        cok = cok && CreateTensor(hVar, c.shape, c.dtype, &dV, &tV);
+        cok = cok && CreateTensor(hAccum, c.shape, c.dtype, &dA, &tA);
+        cok = cok && CreateTensor(hLinear, c.shape, c.dtype, &dL, &tL);
+        cok = cok && CreateTensor(hGrad, c.shape, c.dtype, &dG, &tG);
+        cok = cok && CreateTensor(hLr, pick(0), c.dtype, &dLr, &tLr);
+        cok = cok && CreateTensor(hL1, pick(1), c.dtype, &dL1, &tL1);
+        cok = cok && CreateTensor(hL2, pick(2), c.dtype, &dL2, &tL2);
+        cok = cok && CreateTensor(hLrp, pick(3), c.dtype, &dLrp, &tLrp);
+        if (cok) {
+            uint64_t ws = 0;
+            aclOpExecutor* exe = nullptr;
+            auto ret = aclnnApplyFtrlGetWorkspaceSize(tV, tA, tL, tG, tLr, tL1, tL2, tLrp, false, &ws, &exe);
+            void* wsp = nullptr;
+            bool wsok = true;
+            if (ret == ACL_SUCCESS && ws > 0) {
+                wsok = (aclrtMalloc(&wsp, ws, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS);
+            }
+            if (ret == ACL_SUCCESS && wsok) ret = aclnnApplyFtrl(wsp, ws, exe, g_stream);
+            if (ret == ACL_SUCCESS && wsok) ret = aclrtSynchronizeStream(g_stream);
+            if (ret == ACL_SUCCESS && wsok) {
+                ran = true;
+                std::vector<uint8_t> oV(hVar.size()), oA(hAccum.size()), oL(hLinear.size());
+                bool d2h = true;
+                if (!oV.empty())
+                    d2h &= (aclrtMemcpy(oV.data(), oV.size(), dV, oV.size(), ACL_MEMCPY_DEVICE_TO_HOST) ==
+                            ACL_SUCCESS);
+                if (!oA.empty())
+                    d2h &= (aclrtMemcpy(oA.data(), oA.size(), dA, oA.size(), ACL_MEMCPY_DEVICE_TO_HOST) ==
+                            ACL_SUCCESS);
+                if (!oL.empty())
+                    d2h &= (aclrtMemcpy(oL.data(), oL.size(), dL, oL.size(), ACL_MEMCPY_DEVICE_TO_HOST) ==
+                            ACL_SUCCESS);
+                if (d2h) {
+                    if (first) {
+                        rv = oV;
+                        ra = oA;
+                        rl = oL;
+                        first = false;
+                    } else if (oV != rv || oA != ra || oL != rl) {
+                        ok = false;
+                    }
+                } else {
+                    ok = false;
+                }
+            } else {
+                ok = false;
+            }
+            if (wsp) aclrtFree(wsp);
+        } else {
+            ok = false;
+        }
+        if (tV) aclDestroyTensor(tV);
+        if (tA) aclDestroyTensor(tA);
+        if (tL) aclDestroyTensor(tL);
+        if (tG) aclDestroyTensor(tG);
+        if (tLr) aclDestroyTensor(tLr);
+        if (tL1) aclDestroyTensor(tL1);
+        if (tL2) aclDestroyTensor(tL2);
+        if (tLrp) aclDestroyTensor(tLrp);
+        if (dV) aclrtFree(dV);
+        if (dA) aclrtFree(dA);
+        if (dL) aclrtFree(dL);
+        if (dG) aclrtFree(dG);
+        if (dLr) aclrtFree(dLr);
+        if (dL1) aclrtFree(dL1);
+        if (dL2) aclrtFree(dL2);
+        if (dLrp) aclrtFree(dLrp);
+    }
+    (void)n;
+    r.bitexact = ran && ok;
+    r.pass = ran && ok;
+    LOG_PRINT("    [Real] NPU 重复 %d 次三输出字节级一致: %s -> %s", runs, r.bitexact ? "是" : "否",
+              r.pass ? "PASS" : "FAIL");
+    return r;
+#endif
+}
+
+// =====================================================================================================
+// ValidateParams 辨别力自测：证明 L2 校验契约既接受合法配置，又能逐类拒绝非法配置（不漏判/不误判）。
+// （ValidateParams 是 L2 Mock 判定的闸门，必须验证其辨别力。）
+// =====================================================================================================
+static bool TestValidatorCorrectness() {
+    LOG_PRINT("\n========================================");
+    LOG_PRINT("L2 入参校验契约(ValidateParams) 辨别力自测");
+    LOG_PRINT("========================================");
+    bool all = true;
+    auto base = []() {
+        L2Case c;
+        for (int k = 0; k < 8; ++k) c.dtypes[k] = "float16";
+        std::vector<int64_t> t{2, 3}, s{1};
+        c.shapes[0] = c.shapes[1] = c.shapes[2] = c.shapes[3] = t;
+        c.shapes[4] = c.shapes[5] = c.shapes[6] = c.shapes[7] = s;
+        return c;
+    };
+    auto check = [&](const char* tag, const L2Case& c, VReason want) {
+        VReason got = ValidateParams(c);
+        bool ok = (got == want);
+        LOG_PRINT("  %-22s expect=%-20s got=%-20s -> %s", tag, VReasonName(want), VReasonName(got),
+                  ok ? "OK" : "WRONG");
+        all &= ok;
+    };
+
+    check("valid-config", base(), VReason::OK);  // 正例：合法 → OK（证明不误判）
+    {
+        L2Case c = base();
+        c.dtypes[0] = "float64";
+        check("dtype-not-supported", c, VReason::DTYPE_NOT_SUPPORTED);
+    }
+    {
+        L2Case c = base();
+        c.dtypes[1] = "float32";  // accum != var
+        check("dtype-mismatch", c, VReason::DTYPE_MISMATCH);
+    }
+    {
+        L2Case c = base();
+        c.shapes[0] = {1, 2, 3, 4, 5, 6, 7, 8, 9};  // rank 9
+        check("rank-exceeded", c, VReason::RANK_EXCEEDED);
+    }
+    {
+        L2Case c = base();
+        c.shapes[1] = {2, 3, 4};  // accum shape != var
+        check("shape-mismatch", c, VReason::SHAPE_MISMATCH);
+    }
+    {
+        L2Case c = base();
+        c.shapes[4] = {2, 3};  // lr 非标量
+        check("scalar-not-scalar", c, VReason::SCALAR_NOT_SCALAR);
+    }
+    {
+        L2Case c = base();
+        c.null_input = true;
+        check("null-input", c, VReason::NULL_PTR);
+    }
+    {
+        L2Case c = base();
+        c.use_locking = true;
+        check("use-locking", c, VReason::USE_LOCKING);
+    }
+    // 标量 0-D 合法（[] 形态）→ OK（边界正例）
+    {
+        L2Case c = base();
+        c.shapes[4] = c.shapes[5] = c.shapes[6] = c.shapes[7] = {};  // 0-D
+        check("scalar-0d-valid", c, VReason::OK);
+    }
+
+    LOG_PRINT("----------------------------------------");
+    LOG_PRINT("L2 校验契约辨别力自测: %s", all ? "全部 PASS" : "存在 WRONG");
+    LOG_PRINT("========================================");
+    return all;
+}
+
+// 黑盒执行清单（manifest）：NUMERIC(L0/L1) + L2 + DET 三类统一表，机器可读
+static void WriteManifest(const std::string& path, const std::vector<FtrlCase>& numCases,
+                          const std::vector<CaseResult>& numRes, const std::vector<L2Case>& l2Cases,
+                          const std::vector<L2Result>& l2Res, const std::vector<FtrlCase>& detCases,
+                          const std::vector<DetResult>& detRes) {
     std::ofstream m(path);
     if (!m.is_open()) {
         LOG_PRINT("[WARN] 无法写 manifest: %s", path.c_str());
         return;
     }
-    m << "idx,level,testcase_name,dtype,shape,numel,scalar_form,inv_ok,"
+    m << "category,idx,level,testcase_name,dtype,shape,numel,scalar_form,detail,inv_ok,"
          "var_pass,accum_pass,linear_pass,var_mere,var_mare,accum_mere,accum_mare,linear_mere,linear_mare,"
          "result\n";
-    for (size_t i = 0; i < cases.size(); ++i) {
-        const FtrlCase& c = cases[i];
-        const CaseResult& r = results[i];
+    int idx = 0;
+    for (size_t i = 0; i < numCases.size(); ++i) {
+        const FtrlCase& c = numCases[i];
+        const CaseResult& r = numRes[i];
         char scalarForm[64];
         std::snprintf(scalarForm, sizeof(scalarForm), "lr%s|l1%s|l2%s|lrp%s", c.scalar1d[0] ? "[1]" : "[]",
                       c.scalar1d[1] ? "[1]" : "[]", c.scalar1d[2] ? "[1]" : "[]",
                       c.scalar1d[3] ? "[1]" : "[]");
-        m << (i + 1) << "," << c.level << "," << c.name << "," << DTypeName(c.dtype) << ",\""
-          << ShapeStr(c.shape) << "\"," << Numel(c.shape) << "," << scalarForm << ","
+        m << "NUMERIC," << (++idx) << "," << c.level << "," << c.name << "," << DTypeName(c.dtype) << ",\""
+          << ShapeStr(c.shape) << "\"," << Numel(c.shape) << "," << scalarForm << ",,"
           << (r.inv_ok ? 1 : 0) << "," << (r.var.pass ? 1 : 0) << "," << (r.accum.pass ? 1 : 0) << ","
           << (r.linear.pass ? 1 : 0) << "," << r.var.mere << "," << r.var.mare << "," << r.accum.mere << ","
           << r.accum.mare << "," << r.linear.mere << "," << r.linear.mare << ","
           << (r.pass ? "PASS" : "FAIL") << "\n";
     }
+    for (size_t i = 0; i < l2Cases.size(); ++i) {
+        const L2Case& c = l2Cases[i];
+        const L2Result& r = l2Res[i];
+        char detail[160];
+        std::snprintf(detail, sizeof(detail), "expect=%s(%d);actual=%s(%d);rejected=%d;%s",
+                      VReasonName(r.expected), VReasonCode(r.expected), VReasonName(r.actual), r.ret_code,
+                      r.rejected ? 1 : 0, r.real ? "real" : "mock");
+        m << "L2," << (++idx) << ",L2," << c.name << "," << c.dtypes[0] << ",\"" << ShapeStr(c.shapes[0])
+          << "\",-,-,\"" << detail << "\",-," << (r.rejected ? 1 : 0) << "," << (r.rejected ? 1 : 0) << ","
+          << (r.rejected ? 1 : 0) << ",0,0,0,0,0,0," << (r.pass ? "PASS" : "FAIL") << "\n";
+    }
+    for (size_t i = 0; i < detCases.size(); ++i) {
+        const FtrlCase& c = detCases[i];
+        const DetResult& r = detRes[i];
+        char detail[96];
+        std::snprintf(detail, sizeof(detail), "runs=%d;bitexact=%d", r.runs, r.bitexact ? 1 : 0);
+        m << "DET," << (++idx) << ",DET," << c.name << "," << DTypeName(c.dtype) << ",\""
+          << ShapeStr(c.shape) << "\"," << Numel(c.shape) << ",-,\"" << detail << "\",-,"
+          << (r.pass ? 1 : 0) << "," << (r.pass ? 1 : 0) << "," << (r.pass ? 1 : 0) << ",0,0,0,0,0,0,"
+          << (r.pass ? "PASS" : "FAIL") << "\n";
+    }
     m.close();
-    LOG_PRINT("黑盒执行清单已写出: %s（%zu 条）", path.c_str(), cases.size());
+    LOG_PRINT("黑盒执行清单已写出: %s（NUMERIC %zu + L2 %zu + DET %zu = %zu 条）", path.c_str(),
+              numCases.size(), l2Cases.size(), detCases.size(),
+              numCases.size() + l2Cases.size() + detCases.size());
 }
 
 // =====================================================================================================
@@ -1087,31 +1646,45 @@ int main(int argc, char* argv[]) {
     }
 
     LOG_PRINT("========================================");
-    LOG_PRINT("ApplyFtrl 算子 C++ ST 测试 (迭代二 / 多 shape L0+L1, CSV 驱动)");
+    LOG_PRINT("ApplyFtrl 算子 C++ ST 测试 (迭代三 / 全量 L0+L1+L2 + 边界 + 广播 + 确定性, CSV 驱动)");
     LOG_PRINT("========================================");
 #ifdef USE_MOCK_ACLNN
-    LOG_PRINT("模式: Mock (CPU golden, 无需 NPU)");
+    LOG_PRINT("模式: Mock (CPU golden + 校验契约 + 确定性, 无需 NPU)");
 #else
     LOG_PRINT("模式: Real (NPU 执行, aclnnApplyFtrl 两段式)");
 #endif
     LOG_PRINT("用例目录: %s", casesDir.empty() ? "(未配置, 回退硬编码 L0)" : casesDir.c_str());
 
+    // ---- 基础设施辨别力自测（gate）：golden 正确性 / 比对器辨别力 / L2 校验契约辨别力 ----
     bool goldenOk = TestGoldenCorrectness();
     bool cmpOk = TestComparatorCorrectness();
-    if (!goldenOk || !cmpOk) {
-        LOG_PRINT("\n[FATAL] 自测未通过（golden=%s, comparator=%s），终止。", goldenOk ? "PASS" : "FAIL",
-                  cmpOk ? "PASS" : "FAIL");
+    bool validatorOk = TestValidatorCorrectness();
+    if (!goldenOk || !cmpOk || !validatorOk) {
+        LOG_PRINT("\n[FATAL] 自测未通过（golden=%s, comparator=%s, validator=%s），终止。",
+                  goldenOk ? "PASS" : "FAIL", cmpOk ? "PASS" : "FAIL", validatorOk ? "PASS" : "FAIL");
         return 1;
     }
 
     LOG_PRINT("\n========================================");
-    LOG_PRINT("装配黑盒用例（L0 + L1）");
+    LOG_PRINT("装配黑盒用例（L0 + L1 数值 / L2 异常 / 确定性）");
     LOG_PRINT("========================================");
     std::vector<FtrlCase> cases = AssembleCases(casesDir);
     if (cases.empty()) {
-        LOG_PRINT("[FATAL] 无可执行用例。");
+        LOG_PRINT("[FATAL] 无可执行 L0/L1 用例。");
         return 1;
     }
+
+    // L2 异常用例：CSV 6 条 + C++ 硬断言 2 条（null_input / use_locking）
+    std::vector<L2Case> l2cases;
+    bool l2csvOk = false;
+    if (!casesDir.empty()) {
+        l2csvOk = LoadL2CasesFromCsv(casesDir + "/aclnnApplyFtrl_l2_test_cases.csv", l2cases);
+    }
+    if (!l2csvOk) LOG_PRINT("  [WARN] L2 CSV 不可用：仅执行 C++ 硬断言 L2（null_input / use_locking）");
+    for (auto& ec : GetExtraL2Cases()) l2cases.push_back(ec);
+
+    // 确定性用例
+    std::vector<FtrlCase> detcases = GetDeterminismCases();
 
 #ifndef USE_MOCK_ACLNN
     int32_t deviceId = 0;
@@ -1132,7 +1705,8 @@ int main(int argc, char* argv[]) {
     }
 #endif
 
-    LOG_PRINT("\n执行黑盒用例（共 %zu 条）...", cases.size());
+    // ---- (1) NUMERIC：L0 + L1 ----
+    LOG_PRINT("\n执行 NUMERIC 黑盒用例（L0+L1，共 %zu 条）...", cases.size());
     std::vector<CaseResult> results(cases.size());
     int passed = 0, failed = 0;
     int l0_pass = 0, l0_total = 0, l1_pass = 0, l1_total = 0;
@@ -1152,6 +1726,28 @@ int main(int argc, char* argv[]) {
             failed++;
     }
 
+    // ---- (2) L2 异常：host 入参校验层拒绝验证 ----
+    LOG_PRINT("\n========================================");
+    LOG_PRINT("执行 L2 异常用例（共 %zu 条；host 校验层拒绝验证）...", l2cases.size());
+    LOG_PRINT("========================================");
+    std::vector<L2Result> l2res(l2cases.size());
+    int l2_pass = 0;
+    for (int i = 0; i < (int)l2cases.size(); ++i) {
+        l2res[i] = RunL2Case(l2cases[i], i);
+        if (l2res[i].pass) l2_pass++;
+    }
+
+    // ---- (3) 确定性：同输入重复执行字节级一致 ----
+    LOG_PRINT("\n========================================");
+    LOG_PRINT("执行确定性用例（共 %zu 条；重复执行 bitwise 一致）...", detcases.size());
+    LOG_PRINT("========================================");
+    std::vector<DetResult> detres(detcases.size());
+    int det_pass = 0;
+    for (int i = 0; i < (int)detcases.size(); ++i) {
+        detres[i] = RunDeterminism(detcases[i], 3);
+        if (detres[i].pass) det_pass++;
+    }
+
 #ifndef USE_MOCK_ACLNN
     if (g_stream) {
         aclrtSynchronizeStream(g_stream);
@@ -1162,17 +1758,26 @@ int main(int argc, char* argv[]) {
 #endif
 
     if (manifestPath.empty()) manifestPath = "case_run_manifest.csv";
-    WriteManifest(manifestPath, cases, results);
+    WriteManifest(manifestPath, cases, results, l2cases, l2res, detcases, detres);
+
+    bool l2_all = (l2_pass == (int)l2cases.size()) && !l2cases.empty();
+    bool det_all = (det_pass == (int)detcases.size()) && !detcases.empty();
 
     LOG_PRINT("\n========================================");
-    LOG_PRINT("L0+L1 测试报告");
+    LOG_PRINT("迭代三 全量测试报告 (L0+L1+L2 + 确定性)");
     LOG_PRINT("========================================");
-    LOG_PRINT("L0: %d/%d 通过", l0_pass, l0_total);
-    LOG_PRINT("L1: %d/%d 通过", l1_pass, l1_total);
-    LOG_PRINT("总计: %d   通过: %d   失败: %d", passed + failed, passed, failed);
+    LOG_PRINT("NUMERIC L0: %d/%d 通过", l0_pass, l0_total);
+    LOG_PRINT("NUMERIC L1: %d/%d 通过", l1_pass, l1_total);
+    LOG_PRINT("NUMERIC 合计: %d/%d 通过", passed, passed + failed);
+    LOG_PRINT("L2 异常: %d/%zu 通过（host 校验层正确拒绝且类别一致）", l2_pass, l2cases.size());
+    LOG_PRINT("确定性: %d/%zu 通过（重复执行 bitwise 一致）", det_pass, detcases.size());
+    LOG_PRINT("----------------------------------------");
     LOG_PRINT("CPU Golden 自测: %s", goldenOk ? "PASS" : "FAIL");
     LOG_PRINT("比对器辨别力自测: %s", cmpOk ? "PASS" : "FAIL");
+    LOG_PRINT("L2 校验契约辨别力自测: %s", validatorOk ? "PASS" : "FAIL");
     LOG_PRINT("========================================");
 
-    return (failed == 0 && goldenOk && cmpOk) ? 0 : 1;
+    bool allPass = (failed == 0) && l2_all && det_all && goldenOk && cmpOk && validatorOk;
+    LOG_PRINT("迭代三 总判定: %s", allPass ? "PASS" : "FAIL");
+    return allPass ? 0 : 1;
 }

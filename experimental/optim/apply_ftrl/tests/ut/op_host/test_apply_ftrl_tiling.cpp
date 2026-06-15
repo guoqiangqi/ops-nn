@@ -518,4 +518,237 @@ TEST_F(ApplyFtrlTilingTest, T020_EmptyTensor_TilingKey_PerDtype)
     }
 }
 
+// ===================================================================
+// 迭代三：全覆盖补齐
+//   (1) ubFactor 精确计算边界（256B/64 元素对齐、blockFactor 上限裁剪、非对齐尾块）；
+//   (2) 错误路径加宽（多种非支持 dtype、shape 不一致 rank 差异）；
+//   (3) 维度边界（rank=8 合法 / rank>8 op_host 不强校验 / rank-0）；
+//   (4) 标量端口形态（op_host 不读 scalar shape）；
+//   (5) PAD_TAIL 精确边界（32 元素对齐 vs 非对齐）+ 多轴空 Tensor。
+// 真值源：op_host/apply_ftrl_tiling.cpp（ubFactor 公式）+ DESIGN s3.3/s8 + spec boundary。
+// ===================================================================
+
+// 允许自定义 scalar 端口 shape（验证 op_host 不读 lr/l1/l2/lr_power 形态）。
+static gert::TilingContextPara MakeTilingParaCustomScalar(
+    const std::vector<int64_t>& tensorShape, const std::vector<int64_t>& scalarShape,
+    ge::DataType dtype, void* compileInfo, uint64_t coreNum = 48, uint64_t ubSize = 262144)
+{
+    auto mk = [](const std::vector<int64_t>& s) { return MakeStorageShape(s); };
+    std::vector<TilingContextPara::TensorDescription> inputs({
+        {mk(tensorShape), dtype, ge::FORMAT_ND},  // var
+        {mk(tensorShape), dtype, ge::FORMAT_ND},  // accum
+        {mk(tensorShape), dtype, ge::FORMAT_ND},  // linear
+        {mk(tensorShape), dtype, ge::FORMAT_ND},  // grad
+        {mk(scalarShape), dtype, ge::FORMAT_ND},  // lr
+        {mk(scalarShape), dtype, ge::FORMAT_ND},  // l1
+        {mk(scalarShape), dtype, ge::FORMAT_ND},  // l2
+        {mk(scalarShape), dtype, ge::FORMAT_ND},  // lr_power
+    });
+    std::vector<TilingContextPara::TensorDescription> outputs({
+        {mk(tensorShape), dtype, ge::FORMAT_ND},  // var (declared output)
+    });
+    return gert::TilingContextPara(OP_NAME, inputs, outputs, compileInfo, coreNum, ubSize);
+}
+
+// 复刻 op_host/apply_ftrl_tiling.cpp 的 ubFactor 公式（仅用于 UT 期望值推导）。
+//   usableUb = ubSize - 8192; cap = min(2048, FloorAlign(FloorDiv(usableUb/4, 24), 64));
+//   ubFactor = FloorAlign(min(cap, blockFactor), 64); 不足 64 抬到 64。
+static int64_t ExpectUbFactor(int64_t blockFactor, uint64_t ubSize = 262144)
+{
+    int64_t usableUb = static_cast<int64_t>(ubSize) - kSelectTmpBytes;
+    int64_t cap = ((usableUb / 4) / kUbFp32Slots / kCmpAlignElem) * kCmpAlignElem;
+    if (cap > kTileTarget) cap = kTileTarget;
+    int64_t uf = (cap < blockFactor) ? cap : blockFactor;
+    uf = (uf / kCmpAlignElem) * kCmpAlignElem;  // FloorAlign 64
+    if (uf < kCmpAlignElem) uf = kCmpAlignElem;
+    return uf;
+}
+static int64_t ExpectBlockFactor(int64_t total, int64_t coreNum)
+{
+    int64_t per = (total + coreNum - 1) / coreNum;                 // CeilDiv
+    return ((per + kUbBlockSize - 1) / kUbBlockSize) * kUbBlockSize;  // CeilAlign 32
+}
+
+// -------------------------------------------------------------------
+// T021: ubFactor 被 blockFactor 上限裁剪，且 blockFactor 恰为 64 倍数 → ubFactor==blockFactor。
+//   total=640, coreNum=1 → blockFactor=640（32 对齐，且 640%64==0）；
+//   预算 cap=2048 > 640 → ubFactor=FloorAlign(640,64)=640。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T021_UbFactor_CappedByBlockFactor_64Aligned)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({640}, ge::DT_FLOAT, &ci, /*coreNum=*/1);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    const auto* td = AsTd(info);
+    EXPECT_EQ(td->totalElements, 640);
+    EXPECT_EQ(td->blockFactor, ExpectBlockFactor(640, 1));  // 640
+    EXPECT_EQ(td->blockFactor, 640);
+    EXPECT_EQ(td->ubFactor, ExpectUbFactor(td->blockFactor));  // 640
+    EXPECT_EQ(td->ubFactor, 640);
+    EXPECT_EQ(td->ubFactor % kCmpAlignElem, 0);
+    EXPECT_EQ(info.blockNum, 1u);
+}
+
+// -------------------------------------------------------------------
+// T022: blockFactor 为 32 对齐但非 64 对齐 → ubFactor 经 256B FloorAlign 降到其下方的 64 倍数。
+//   total=1500, coreNum=1 → blockFactor=CeilAlign(1500,32)=1504（1504%64==32，非 64 对齐）；
+//   cap=2048 > 1504 → ubFactor=FloorAlign(1504,64)=1472 < blockFactor（证明 256B 计算对齐裁剪，MED-2）。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T022_UbFactor_BlockFactorFlooredTo64)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({1500}, ge::DT_FLOAT16, &ci, /*coreNum=*/1);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    const auto* td = AsTd(info);
+    EXPECT_EQ(td->totalElements, 1500);
+    EXPECT_EQ(td->blockFactor, 1504);
+    EXPECT_EQ(td->blockFactor % kUbBlockSize, 0);
+    EXPECT_NE(td->blockFactor % kCmpAlignElem, 0) << "blockFactor must be 32- but not 64-aligned here";
+    EXPECT_EQ(td->ubFactor, ExpectUbFactor(td->blockFactor));  // 1472
+    EXPECT_EQ(td->ubFactor, 1472);
+    EXPECT_LT(td->ubFactor, td->blockFactor) << "256B (64-elem) floor must reduce ubFactor below 32-aligned blockFactor";
+    EXPECT_EQ(td->ubFactor % kCmpAlignElem, 0);
+}
+
+// -------------------------------------------------------------------
+// T023: 小 shape，blockFactor 在 (64, 2048) 之间但非 64 对齐 → ubFactor 下取整到 192。
+//   total=200, coreNum=1 → blockFactor=CeilAlign(200,32)=224；ubFactor=FloorAlign(224,64)=192。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T023_UbFactor_SmallShape_FlooredTo192)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({200}, ge::DT_BF16, &ci, /*coreNum=*/1);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    const auto* td = AsTd(info);
+    EXPECT_EQ(td->totalElements, 200);
+    EXPECT_EQ(td->blockFactor, 224);
+    EXPECT_EQ(td->ubFactor, 192);
+    EXPECT_EQ(td->ubFactor, ExpectUbFactor(td->blockFactor));
+    EXPECT_EQ(td->ubFactor % kCmpAlignElem, 0);
+    EXPECT_EQ(info.blockNum, 1u);
+}
+
+// -------------------------------------------------------------------
+// T024: 多种非支持 dtype 均 → GRAPH_FAILED（spec dtype_not_supported；tiling 仅放行 bf16/fp16/fp32）。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T024_Err_UnsupportedDtypes_Multiple)
+{
+    ApplyFtrlCompileInfoStub ci;
+    const std::vector<ge::DataType> badDtypes = {
+        ge::DT_INT8, ge::DT_INT32, ge::DT_INT64, ge::DT_DOUBLE, ge::DT_UINT8,
+    };
+    for (auto dt : badDtypes) {
+        auto para = MakeUniformTilingPara({32, 32}, dt, &ci);
+        TilingInfo info;
+        EXPECT_FALSE(ExecuteTiling(para, info))
+            << "unsupported dtype " << static_cast<int>(dt) << " must fail tiling";
+    }
+}
+
+// -------------------------------------------------------------------
+// T025: shape 不一致 — rank（DimNum）差异（非逐维差异）→ GRAPH_FAILED（MED-3 DimNum 校验分支）。
+//   var={2,3}(rank2) vs accum={6}(rank1，元素数相同但 DimNum 不同)。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T025_Err_ShapeMismatch_RankDiff)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeTilingPara({2, 3}, {6}, {2, 3}, {2, 3}, ge::DT_FLOAT, &ci);
+    TilingInfo info;
+    EXPECT_FALSE(ExecuteTiling(para, info)) << "rank-different accum (same numel) must still fail (DimNum check)";
+
+    auto para2 = MakeTilingPara({4, 4}, {4, 4}, {4, 4}, {16}, ge::DT_FLOAT16, &ci);
+    TilingInfo info2;
+    EXPECT_FALSE(ExecuteTiling(para2, info2)) << "rank-different grad must fail";
+}
+
+// -------------------------------------------------------------------
+// T026: rank=8（spec rank_range 上界）合法 → 正常 tiling，totalElements 正确。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T026_Rank8_MaxValid_Succeeds)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({2, 3, 1, 1, 1, 1, 1, 4}, ge::DT_FLOAT16, &ci);  // 24
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info)) << "rank-8 (max valid rank) must tile";
+    const auto* td = AsTd(info);
+    EXPECT_EQ(td->totalElements, 24);
+    EXPECT_GT(td->ubFactor, 0);
+    EXPECT_GT(td->blockFactor, 0);
+}
+
+// -------------------------------------------------------------------
+// T027: rank>8（rank-9）— op_host（tiling）不做 rank<=8 运行时强校验（按 DESIGN s8：rank 上界由
+//   aclnn CheckParams / GE 框架兜底，算子内不校验，与"调用方保证前置条件"契约一致）。
+//   四张量 shape 一致 → tiling 仍成功，totalElements 为各维乘积。文档化行为，非缺陷。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T027_RankOver8_NotEnforcedByOpHost)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({2, 3, 1, 1, 1, 1, 1, 1, 1}, ge::DT_FLOAT, &ci);  // rank9, numel6
+    TilingInfo info;
+    EXPECT_TRUE(ExecuteTiling(para, info))
+        << "op_host tiling does not enforce rank<=8 (aclnn/GE responsibility per DESIGN s8)";
+    if (info.tilingDataSize >= sizeof(ApplyFtrlTilingData)) {
+        EXPECT_EQ(AsTd(info)->totalElements, 6);
+    }
+}
+
+// -------------------------------------------------------------------
+// T028: 标量端口非标量形态 — op_host tiling 只读 input0..3（var/accum/linear/grad），不读
+//   lr/l1/l2/lr_power 的 shape；故 scalar 端口给非标量 shape 不影响 tiling（DESIGN s3.5，
+//   scalar 校验由 aclnn 兜底）。文档化 op_host 行为。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T028_NonScalarScalarInputs_NotEnforcedByOpHost)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeTilingParaCustomScalar({16, 16}, {2, 3}, ge::DT_FLOAT16, &ci);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info))
+        << "op_host tiling ignores scalar-port shape (aclnn-layer concern)";
+    CheckCoreInvariants(info, 256);
+}
+
+// -------------------------------------------------------------------
+// T029: PAD_TAIL 精确边界（ubBlockSize 恒 32 元素）。
+//   N=32 → 32%32==0 → PAD_TAIL=0；N=33 → 33%32==1 → PAD_TAIL=1（fp32，cdt=0）。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T029_PadTail_Boundary32Exact)
+{
+    ApplyFtrlCompileInfoStub ci;
+
+    auto paraA = MakeUniformTilingPara({32}, ge::DT_FLOAT, &ci);
+    TilingInfo infoA;
+    ASSERT_TRUE(ExecuteTiling(paraA, infoA));
+    EXPECT_EQ(KeyPadTail(infoA.tilingKey), 0) << "N=32 is 32-aligned -> PAD_TAIL=0";
+    EXPECT_EQ(infoA.tilingKey, ExpectKey(kCDtFloat, 0, 1));
+
+    auto paraB = MakeUniformTilingPara({33}, ge::DT_FLOAT, &ci);
+    TilingInfo infoB;
+    ASSERT_TRUE(ExecuteTiling(paraB, infoB));
+    EXPECT_EQ(KeyPadTail(infoB.tilingKey), 1) << "N=33 is non-32-aligned -> PAD_TAIL=1";
+    EXPECT_EQ(infoB.tilingKey, ExpectKey(kCDtFloat, 1, 1));
+
+    EXPECT_NE(infoA.tilingKey, infoB.tilingKey);
+}
+
+// -------------------------------------------------------------------
+// T030: 多轴空 Tensor（{2,0,3}，0 元素）→ 短路（blockFactor=ubFactor=0, blockDim=1）。
+// -------------------------------------------------------------------
+TEST_F(ApplyFtrlTilingTest, T030_EmptyTensor_MultiAxis)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({2, 0, 3}, ge::DT_BF16, &ci);
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    const auto* td = AsTd(info);
+    EXPECT_EQ(td->totalElements, 0);
+    EXPECT_EQ(td->blockFactor, 0);
+    EXPECT_EQ(td->ubFactor, 0);
+    EXPECT_EQ(info.blockNum, 1u);
+    EXPECT_EQ(info.tilingKey, ExpectKey(kCDtBf16, 0, 1)) << "empty tensor key = (dtype,PAD_TAIL=0,HAS_L1=1)";
+}
+
 }  // namespace ApplyFtrlUT

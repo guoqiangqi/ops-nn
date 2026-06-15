@@ -1,0 +1,3 @@
+stage: cp2
+blackbox: {"failed": 0, "missing": 0, "passed": 523, "required": 523}
+STATUS: PASSED
