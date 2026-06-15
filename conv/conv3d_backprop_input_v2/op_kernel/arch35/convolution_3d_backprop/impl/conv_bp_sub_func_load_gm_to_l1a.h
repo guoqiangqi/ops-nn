@@ -38,12 +38,12 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
         uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
         self->ctx.load3d_.padList[0] =
-            self->ctx.subPadLeftList_[splitIndex] < 0 ? 0 : self->ctx.subPadLeftList_[splitIndex];
+            self->ctx.splitKData_.subPadLeftList_[splitIndex] < 0 ? 0 : self->ctx.splitKData_.subPadLeftList_[splitIndex];
         self->ctx.load3d_.padList[1] =
-            self->ctx.subPadRightList_[splitIndex] < 0 ? 0 : self->ctx.subPadRightList_[splitIndex];
+            self->ctx.splitKData_.subPadRightList_[splitIndex] < 0 ? 0 : self->ctx.splitKData_.subPadRightList_[splitIndex];
         if (self->ctx.curHoIdx_ < 0) {
             self->ctx.load3d_.padList[2] =
-                self->ctx.subPadUpList_[splitIndex] < 0 ? 0 : self->ctx.subPadUpList_[splitIndex];
+                self->ctx.splitKData_.subPadUpList_[splitIndex] < 0 ? 0 : self->ctx.splitKData_.subPadUpList_[splitIndex];
         } else {
             self->ctx.load3d_.padList[2] = 0;
         }
@@ -115,14 +115,14 @@ static __aicore__ inline void CalcRealWo4KernelSplit(Intf *self, uint32_t &realW
     uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->hk == 4 || self->ctx.tiling_->hk == 2) { // 4: kernel size 4*4 2: kernel size 2*2
         if ((self->ctx.tiling_->wi & 0x1) == 1) {
-            if (self->ctx.subPadLeftList_[splitIndex] < 0) {
+            if (self->ctx.splitKData_.subPadLeftList_[splitIndex] < 0) {
                 --realWo;
             }
         } else {
             --realWo;
         }
     } else if (self->ctx.tiling_->hk == 3) { // 3: kernel size 3*3
-        if (self->ctx.subPadLeftList_[splitIndex] < 0) {
+        if (self->ctx.splitKData_.subPadLeftList_[splitIndex] < 0) {
             --realWo;
         }
     }
@@ -157,13 +157,13 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams4KernelSplit(Intf *self, ui
     // 反向pad为0时，子kernel的A矩阵需要跳过脏数据，目前只支持各方向pad相等
     uint32_t splitIndex = self->ctx.splitHIndex_ * self->ctx.tiling_->strideW + self->ctx.splitWIndex_;
     if (self->ctx.tiling_->backpropPadUp == 0) {
-        if (self->ctx.subPadUpList_[splitIndex] < 0) {
-            curOriHoIdx -= self->ctx.subPadUpList_[splitIndex];
+        if (self->ctx.splitKData_.subPadUpList_[splitIndex] < 0) {
+            curOriHoIdx -= self->ctx.splitKData_.subPadUpList_[splitIndex];
         }
     }
     if (self->ctx.tiling_->backpropPadLeft == 0) {
-        if (self->ctx.subPadLeftList_[splitIndex] < 0) {
-            woOffset -= self->ctx.subPadLeftList_[splitIndex];
+        if (self->ctx.splitKData_.subPadLeftList_[splitIndex] < 0) {
+            woOffset -= self->ctx.splitKData_.subPadLeftList_[splitIndex];
         }
         CalcRealWo4KernelSplit(self, realWo);
     }
