@@ -117,32 +117,33 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y, bias, x3",
             Ops::NN::FormatString(
-                "%s, %s, %s, %s, %s", std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(),
-                std::to_string(args.cType).c_str(), std::to_string(args.biasType).c_str(),
-                std::to_string(args.x3Type).c_str())
+                "%s, %s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str(),
+                Ops::Base::ToString(args.x3Type).c_str())
                 .c_str(),
             Ops::NN::FormatString(
-                "The dtypes of %s must be within the range %s", "x1/x2/y/bias/x3", "dtype support list")
+                "The dtypes of %s must be within the range %s", "x1, x2, y, bias, x3", "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else if (args.hasBias) {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y, bias",
             Ops::NN::FormatString(
-                "%s, %s, %s, %s", std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(),
-                std::to_string(args.cType).c_str(), std::to_string(args.biasType).c_str())
+                "%s, %s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str(), Ops::Base::ToString(args.biasType).c_str())
                 .c_str(),
-            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/y/bias", "dtype support list")
+            Ops::NN::FormatString(
+                "The dtypes of %s must be within the range %s", "x1, x2, y, bias", "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else {
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             args.opName, "x1, x2, y",
             Ops::NN::FormatString(
-                "%s, %s, %s", std::to_string(args.aType).c_str(), std::to_string(args.bType).c_str(),
-                std::to_string(args.cType).c_str())
+                "%s, %s, %s", Ops::Base::ToString(args.aType).c_str(), Ops::Base::ToString(args.bType).c_str(),
+                Ops::Base::ToString(args.cType).c_str())
                 .c_str(),
-            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1/x2/y", "dtype support list")
+            Ops::NN::FormatString("The dtypes of %s must be within the range %s", "x1, x2, y", "dtype support list")
                 .c_str());
         return ge::GRAPH_FAILED;
     }
@@ -165,7 +166,7 @@ ge::graphStatus CheckGeluShapeDim(const gert::TilingContext& context, const MatM
     }
 
     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-        args.opName, "x1, x2, y", Ops::NN::FormatString("%zuD, %zuD, %zuD", aDimNum, bDimNum, cDimNum).c_str(),
+        args.opName, "x1, x2, y", Ops::NN::FormatString("%zu, %zu, %zu", aDimNum, bDimNum, cDimNum).c_str(),
         Ops::NN::FormatString("The shape dims of %s must be %zu for gelu op type", "x1, x2, y", NUM_TWO).c_str());
     return ge::GRAPH_FAILED;
 }
@@ -333,7 +334,7 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
             args.opName, "x1, x2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
                 .c_str(),
-            Ops::NN::FormatString("Batch axes of %s must be positive numbers", "x1, x2").c_str());
+            Ops::NN::FormatString("Batch-axis of %s must be positive numbers", "x1, x2").c_str());
         return ge::GRAPH_FAILED;
     }
 
