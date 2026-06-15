@@ -314,8 +314,8 @@ bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_resul
     auto norm_shape = norm_shape_io.node;
     AscendString type;
     norm_shape.GetType(type);
-    if (type != "Const") {
-        OPS_LOG_D(kPassName, "Normlize shape is not const, can not judge");
+    if (type != "Const" && type != "Constant") {
+        OPS_LOG_D(kPassName, "Normlize shape is %s not const, can not judge", type.GetString()());
         return false;
     }
     Tensor const_tensor;
