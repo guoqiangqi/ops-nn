@@ -399,64 +399,64 @@ uint64_t CalcConv3dUsdL0CSize(TilingParam &tilingData, uint32_t outputOrder, int
 void CheckHWModeTilingDataValidForConv3dV2(TilingParam &tilingData, uint64_t k0)
 {
     // K direction check
-    EXPECT_GE(tilingData.kL0, k0);
-    EXPECT_LE(tilingData.kL0, std::min(tilingData.kAL1, tilingData.kBL1));
-    EXPECT_EQ(tilingData.kL0 % k0, 0);
+    ASSERT_GE(tilingData.kL0, k0);
+    ASSERT_LE(tilingData.kL0, std::min(tilingData.kAL1, tilingData.kBL1));
+    ASSERT_EQ(tilingData.kL0 % k0, 0);
 
     // N direction check
-    EXPECT_GE(tilingData.nL0, N0_SIZE);
-    EXPECT_GE(tilingData.nBL1, tilingData.nL0);
-    EXPECT_LE(tilingData.nBL1, CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE, tilingData.nL0) * tilingData.nL0);
-    EXPECT_EQ(tilingData.nL0 % N0_SIZE, 0);
+    ASSERT_GE(tilingData.nL0, N0_SIZE);
+    ASSERT_GE(tilingData.nBL1, tilingData.nL0);
+    ASSERT_LE(tilingData.nBL1, CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE, tilingData.nL0) * tilingData.nL0);
+    ASSERT_EQ(tilingData.nL0 % N0_SIZE, 0);
     uint32_t nBL1DivCheck = 0;
     if (tilingData.nBL1 % tilingData.nL0 == 0 ||
         tilingData.nBL1 == CeilDivForConv3dV2(tilingData.singleCoreCo, N0_SIZE) * N0_SIZE) {
         nBL1DivCheck = 1;
     }
-    EXPECT_EQ(nBL1DivCheck, 1);
+    ASSERT_EQ(nBL1DivCheck, 1);
 
     // W direction check
-    EXPECT_GE(tilingData.woL0, M0_SIZE);
-    EXPECT_GE(tilingData.woL1, tilingData.woL0);
-    EXPECT_LE(tilingData.woL1,
+    ASSERT_GE(tilingData.woL0, M0_SIZE);
+    ASSERT_GE(tilingData.woL1, tilingData.woL0);
+    ASSERT_LE(tilingData.woL1,
         CeilDivForConv3dV2(CeilDivForConv3dV2(tilingData.singleCoreWo, M0_SIZE) * M0_SIZE, tilingData.woL0) * tilingData.woL0);
-    EXPECT_EQ(tilingData.woL0 % M0_SIZE, 0);
+    ASSERT_EQ(tilingData.woL0 % M0_SIZE, 0);
     if (tilingData.woL0 < CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE) {
         // woL0 does not reach the upper limit, thus hoL0 must be 1.
-        EXPECT_EQ(tilingData.hoL0, 1);
+        ASSERT_EQ(tilingData.hoL0, 1);
     }
     if (tilingData.hoL0 > 1) {
-        EXPECT_EQ(tilingData.woL0, CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE);
-        EXPECT_EQ(tilingData.woL1, CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE);
+        ASSERT_EQ(tilingData.woL0, CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE);
+        ASSERT_EQ(tilingData.woL1, CeilDivForConv3dV2(tilingData.orgWo, M0_SIZE) * M0_SIZE);
     }
 
     // H direction check
     uint32_t hoL1DivCheck = 0;
-    EXPECT_GE(tilingData.hoL0, 1);
-    EXPECT_GE(tilingData.hoL1, tilingData.hoL0);
-    EXPECT_LE(tilingData.hoL1, tilingData.singleCoreHo);
+    ASSERT_GE(tilingData.hoL0, 1);
+    ASSERT_GE(tilingData.hoL1, tilingData.hoL0);
+    ASSERT_LE(tilingData.hoL1, tilingData.singleCoreHo);
     uint32_t hoL1Check = 0;
     if (tilingData.hoL1 % tilingData.hoL0 == 0 || tilingData.hoL1 == tilingData.singleCoreHo) {
         hoL1Check = 1;
     }
-    EXPECT_EQ(hoL1Check, 1);
+    ASSERT_EQ(hoL1Check, 1);
 
-    EXPECT_LE(tilingData.kAL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
-    EXPECT_LE(tilingData.kBL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
-    EXPECT_EQ(tilingData.kAL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
-    EXPECT_EQ(tilingData.kBL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
+    ASSERT_LE(tilingData.kAL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
+    ASSERT_LE(tilingData.kBL1, CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW * tilingData.kernelD);
+    ASSERT_EQ(tilingData.kAL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
+    ASSERT_EQ(tilingData.kBL1 % (k0 * tilingData.kernelH * tilingData.kernelW), 0);
     uint32_t kAL1DivCheck = 0;
     if (tilingData.kAL1 % tilingData.kL0 == 0 ||
         tilingData.kAL1 == CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
         kAL1DivCheck = 1;
     }
-    EXPECT_EQ(kAL1DivCheck, 1);
+    ASSERT_EQ(kAL1DivCheck, 1);
     bool kBL1DivCheck = false;
     if (tilingData.kBL1 % tilingData.kL0 == 0 ||
         tilingData.kBL1 == CeilDivForConv3dV2(tilingData.singleCoreCi, k0) * k0 * tilingData.kernelH * tilingData.kernelW) {
         kBL1DivCheck = true;
     }
-    EXPECT_EQ(kBL1DivCheck, true);
+    ASSERT_EQ(kBL1DivCheck, true);
 }
 
 void CheckValidTilingData(TilingParam &tilingData,
@@ -470,7 +470,7 @@ void CheckValidTilingData(TilingParam &tilingData,
     if (isConv3dDequant) {
       ASSERT_GT(tilingData.mUB, 0);
       ASSERT_GT(tilingData.nUB, 0);
-      EXPECT_EQ(tilingData.nUB % N0_SIZE, 0);
+      ASSERT_EQ(tilingData.nUB % N0_SIZE, 0);
     }
     // check size
     uint64_t pBuffer = tilingData.pBufferFlag;
@@ -492,32 +492,32 @@ void CheckValidTilingData(TilingParam &tilingData,
       ASSERT_GT(tilingData.nL0, 0);
       ASSERT_GT(tilingData.hoL0, 0);
       ASSERT_GT(tilingData.kL0, 0);
-      EXPECT_LE(tilingData.nBL1, multi_nBL1max * tilingData.nL0);
-      EXPECT_LE(tilingData.hoL1, multi_mAL1max * tilingData.hoL0);
-      EXPECT_LE(tilingData.kAL1, tilingData.kernelD * tilingData.kernelH * tilingData.kernelW * CeilDivForConv3dV2(tilingData.orgCi, k0) * k0);
-      EXPECT_LE(tilingData.kBL1, tilingData.kernelD * tilingData.kernelH * tilingData.kernelW * CeilDivForConv3dV2(tilingData.orgCi, k0) * k0);
-      EXPECT_LE(tilingData.hoL0, CeilDivForConv3dV2(mL0max, M0_SIZE) * M0_SIZE);
-      EXPECT_LE(tilingData.nL0, CeilDivForConv3dV2(nL0max, N0_SIZE) * N0_SIZE);
-      EXPECT_LE(tilingData.kL0, gcd(CeilDivForConv3dV2(tilingData.kAL1, k0), CeilDivForConv3dV2(tilingData.kBL1, k0)) * k0);
+      ASSERT_LE(tilingData.nBL1, multi_nBL1max * tilingData.nL0);
+      ASSERT_LE(tilingData.hoL1, multi_mAL1max * tilingData.hoL0);
+      ASSERT_LE(tilingData.kAL1, tilingData.kernelD * tilingData.kernelH * tilingData.kernelW * CeilDivForConv3dV2(tilingData.orgCi, k0) * k0);
+      ASSERT_LE(tilingData.kBL1, tilingData.kernelD * tilingData.kernelH * tilingData.kernelW * CeilDivForConv3dV2(tilingData.orgCi, k0) * k0);
+      ASSERT_LE(tilingData.hoL0, CeilDivForConv3dV2(mL0max, M0_SIZE) * M0_SIZE);
+      ASSERT_LE(tilingData.nL0, CeilDivForConv3dV2(nL0max, N0_SIZE) * N0_SIZE);
+      ASSERT_LE(tilingData.kL0, gcd(CeilDivForConv3dV2(tilingData.kAL1, k0), CeilDivForConv3dV2(tilingData.kBL1, k0)) * k0);
 
-      EXPECT_EQ(tilingData.kAL1 % k0, 0);
-      EXPECT_EQ(tilingData.kBL1 % k0, 0);
-      EXPECT_EQ(tilingData.nBL1 % N0_SIZE, 0);
-      EXPECT_EQ(tilingData.woL1 % M0_SIZE, 0);
-      EXPECT_EQ(tilingData.nL0 % N0_SIZE, 0);
-      EXPECT_EQ(tilingData.kL0 % k0, 0);
-      EXPECT_EQ(tilingData.woL0 % M0_SIZE, 0);
+      ASSERT_EQ(tilingData.kAL1 % k0, 0);
+      ASSERT_EQ(tilingData.kBL1 % k0, 0);
+      ASSERT_EQ(tilingData.nBL1 % N0_SIZE, 0);
+      ASSERT_EQ(tilingData.woL1 % M0_SIZE, 0);
+      ASSERT_EQ(tilingData.nL0 % N0_SIZE, 0);
+      ASSERT_EQ(tilingData.kL0 % k0, 0);
+      ASSERT_EQ(tilingData.woL0 % M0_SIZE, 0);
 
-      EXPECT_EQ(tilingData.kAL1 % tilingData.kL0, 0);
-      EXPECT_EQ(tilingData.kBL1 % tilingData.kL0, 0);
+      ASSERT_EQ(tilingData.kAL1 % tilingData.kL0, 0);
+      ASSERT_EQ(tilingData.kBL1 % tilingData.kL0, 0);
     } else if (outputOrder == 0) {
       CheckHWModeTilingDataValidForConv3dV2(tilingData, k0);
     }
 
-    EXPECT_LE(CalcConv3dUsdL1Size(tilingData, dtypeSize, hasBias, false), L1_SIZE);
-    EXPECT_LE(CalcConv3dUsdL0ASize(tilingData, outputOrder, dtypeSize.fMapDtypeSize, pbAL0), L0A_SIZE);
-    EXPECT_LE(CalcConv3dUsdL0BSize(tilingData, dtypeSize.weightDtypeSize, pbBL0), L0B_SIZE);
-    EXPECT_LE(CalcConv3dUsdL0CSize(tilingData, outputOrder, pbCL0), L0C_SIZE);
+    ASSERT_LE(CalcConv3dUsdL1Size(tilingData, dtypeSize, hasBias, false), L1_SIZE);
+    ASSERT_LE(CalcConv3dUsdL0ASize(tilingData, outputOrder, dtypeSize.fMapDtypeSize, pbAL0), L0A_SIZE);
+    ASSERT_LE(CalcConv3dUsdL0BSize(tilingData, dtypeSize.weightDtypeSize, pbBL0), L0B_SIZE);
+    ASSERT_LE(CalcConv3dUsdL0CSize(tilingData, outputOrder, pbCL0), L0C_SIZE);
 }
 
 void GetOriPadFromPadMode(PadModeParams padModeParams, PadRes& padRes)
@@ -767,18 +767,18 @@ void Conv3DV2TestCase(Conv3dTestParams conv3dTestParams) {
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     if (isErrorCaseFlag) {
-        EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
+        ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
         return;
     }
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
+    ASSERT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     auto buf = (TilingParam*)tiling_context->GetRawTilingData()->GetData();
     TilingParam tilingParam = *buf;
     uint64_t tilingKey = tiling_context->GetTilingKey();
-    EXPECT_LE(tilingParam.batchDim * tilingParam.doDim * tilingParam.hoDim * tilingParam.nDim, AICORE_NUM);
-    EXPECT_GE(tilingParam.batchDim, 1);
-    EXPECT_GE(tilingParam.doDim, 1);
-    EXPECT_GE(tilingParam.hoDim, 1);
-    EXPECT_GE(tilingParam.nDim, 1);
+    ASSERT_LE(tilingParam.batchDim * tilingParam.doDim * tilingParam.hoDim * tilingParam.nDim, AICORE_NUM);
+    ASSERT_GE(tilingParam.batchDim, 1);
+    ASSERT_GE(tilingParam.doDim, 1);
+    ASSERT_GE(tilingParam.hoDim, 1);
+    ASSERT_GE(tilingParam.nDim, 1);
     if((tilingParam.batchDim >= 1) && (tilingParam.doDim >= 1) && (tilingParam.hoDim >= 1) && (tilingParam.nDim >= 1)) {
         DtypeSize dtypeSize = {featuremapDtypeSize, weightDtypeSize, biasDtypeSize, scaleDtypeSize};
         CheckValidTilingData(tilingParam, k0, dtypeSize, tilingKey, isConv3dDequant);
