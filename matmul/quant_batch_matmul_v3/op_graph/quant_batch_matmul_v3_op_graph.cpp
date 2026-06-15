@@ -165,21 +165,21 @@ ge::graphStatus Qbmmv3OpCheckHelper::OpSelectFormat(ge::AscendString &result) co
     DtFmtSpecList dtfmtSpecList = GetDtFmtSpecList();
     auto getDytpeList = [&dtfmtSpecList](enum TensorIdx idx) -> std::vector<std::string> {
         std::vector<std::string> output;
-        for (auto &spec :dtfmtSpecList) {
+        for (auto &spec : dtfmtSpecList) {
             output.push_back(spec[idx].dtype);
         }
         return output;
     };
     auto getFormatList = [&dtfmtSpecList](enum TensorIdx idx) -> std::vector<std::string> {
         std::vector<std::string> output;
-        for (auto &spec :dtfmtSpecList) {
+        for (auto &spec : dtfmtSpecList) {
             output.push_back(spec[idx].format);
         }
         return output;
     };
     auto getUnknownShapeFormatList = [&dtfmtSpecList](enum TensorIdx idx) -> std::vector<std::string> {
         std::vector<std::string> output;
-        for (auto &spec :dtfmtSpecList) {
+        for (auto &spec : dtfmtSpecList) {
             output.push_back(spec[idx].unknownshapeFormat);
         }
         return output;
