@@ -44,6 +44,10 @@ endif()
 
 add_executable(test_aclnn_apply_ftrl test_aclnn_apply_ftrl.cpp)
 
+# 注入黑盒用例 CSV 目录（运行时解析 L0/L1 testcases；可被 --cases-dir / APPLY_FTRL_CASES_DIR 覆盖）
+target_compile_definitions(test_aclnn_apply_ftrl PRIVATE
+    ST_TESTCASES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/testcases")
+
 if(NOT USE_MOCK)
     # Locate the derived aclnn header/lib of the custom ApplyFtrl op. The vendor package name produced by
     # build.sh may vary (custom_nn / apply_ftrl_custom / customize); search the common candidates.

@@ -9,33 +9,50 @@
  */
 
 // =====================================================================================================
-// ApplyFtrl 算子 C++ 原生 ST 测试（B 轨道，迭代一：L0 标准用例）
+// ApplyFtrl 算子 C++ 原生 ST 测试（B 轨道，迭代二：多 shape L0+L1 用例，CSV 驱动）
 //
 // 真值源:
 //   - 数学语义/公式 : docs/spec.yaml::math_semantics.formula （FTRL-proximal，逐元素，内部 fp32）
 //   - 精度阈值       : docs/spec.yaml::numerical_tolerance.per_dtype （fp16 2^-10 / bf16 2^-7 / fp32 2^-13，MERE/MARE）
 //   - 边界/不变量    : docs/spec.yaml::boundary_conditions / math_semantics.invariants(accum_out_nonneg)
-//   - L0 用例        : tests/st/testcases/aclnnApplyFtrl_l0_test_cases.csv （11 条，本文件逐条转写硬编码）
+//   - 极端输入       : docs/spec.yaml::extreme_inputs （grad NaN / accum_new=0 0^负幂 / lr=0 除零 → Inf/NaN）
+//   - L0/L1 用例     : tests/st/testcases/aclnnApplyFtrl_l{0,1}_test_cases.csv
+//                      （L0=11 / L1=506；本文件在运行时解析 CSV 装配黑盒用例，CSV 即唯一黑盒清单）
 //   - 三输出原地写回 : docs/TEST.md §11（output_tensor_indexes (8,9,10) 重映射到输入槽位 0/1/2 = var/accum/linear）
 //
 // 路由（docs/TEST.md §2）:
 //   - 首选 C++ 原生 ST：调 aclnnApplyFtrlGetWorkspaceSize / aclnnApplyFtrl（registry-invoke 派生 aclnn 两段式）。
-//   - Mock 模式（-DUSE_MOCK=ON → USE_MOCK_ACLNN）：无 NPU，CPU golden 自测 + 全 L0 用例框架直通（迭代一最低验收线）。
+//   - Mock 模式（-DUSE_MOCK=ON → USE_MOCK_ACLNN）：无 NPU，CPU golden 自测 + L0+L1 全用例框架直通（迭代二验收线）。
 //   - Real 模式：var/accum/linear 作为 ref 原地更新，回读三块存储分别与 golden 对拍。
 //
 // ApplyFtrl 无 CANN 已部署 aclnn、无 torch 等价：golden 按 spec formula 在 fp64 上实现（对标 tf.raw_ops.ApplyFtrl
 // / canndev apply_ftrl_d.py）。三输出 var/accum/linear 全比对。
+//
+// 迭代二变更:
+//   1) 用例来源由硬编码改为运行时解析 L0/L1 CSV（多 shape × 3 dtype × 标量 0-D/[1] × 空 tensor × 极端输入）。
+//   2) 比对器内化穿刺经验（PROBE_SUMMARY #3）：golden 近零元素改走绝对容差，规避 MERE/MARE 近零飙升误报。
+//   3) 取值范围支持 NaN（极端 grad-NaN 用例）。
+//   4) 执行后输出黑盒执行清单（manifest CSV）：逐用例 level/dtype/shape/三输出 PASS + MERE/MARE。
 // =====================================================================================================
 
 #include <iostream>
+#include <fstream>
+#include <sstream>
 #include <vector>
 #include <string>
 #include <array>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <random>
 #include <limits>
+
+#ifndef ST_TESTCASES_DIR
+#define ST_TESTCASES_DIR ""  // CMake 注入 ${CMAKE_CURRENT_SOURCE_DIR}/testcases；缺省回退到硬编码 L0
+#endif
 
 #ifndef USE_MOCK_ACLNN
 #include "acl/acl.h"
@@ -213,15 +230,25 @@ static void ComputeFtrlGolden(const std::vector<double>& var, const std::vector<
 }
 
 // =====================================================================================================
-// 精度比对（MERE/MARE，NaN/Inf 感知；用于三输出逐张量比对）
-//   通过条件: MERE < threshold AND MARE < 10 * threshold
-//   MERE = avg(|a - g| / (|g| + 1e-7)),  MARE = max(同式)
-//   NaN/Inf 感知（为 L1 extreme 用例预留）: 同为 NaN 视为一致；同号 Inf 视为一致。
+// 精度比对（MERE/MARE，NaN/Inf 感知 + 近零绝对容差；用于三输出逐张量比对）
+//   通过条件: special_mismatch==0 AND near_zero_fail==0 AND MERE < threshold AND MARE < 10*threshold
+//   MERE = avg(|a - g| / (|g| + 1e-7)),  MARE = max(同式)，仅对「非近零」golden 元素聚合。
+//
+//   NaN/Inf 感知（spec extreme_inputs）: 同为 NaN 视为一致；同号 Inf 视为一致；否则计 special_mismatch。
+//
+//   近零绝对容差（PROBE_SUMMARY #3 / spec metric=max_relative，rtol=atol=threshold）:
+//     穿刺证实 MERE/MARE 对 golden 近零元素脆弱（分母 |g|+1e-7≈1e-7，微小绝对误差被放大到伪超标）。
+//     处置：|golden| <= near_zero(=threshold) 的元素改用绝对容差判定（|a-g| <= atol=threshold），
+//     不计入相对 MERE/MARE 聚合，仅在越界时记 near_zero_fail。var=0 短路分支（|linear_t|<=l1）即典型近零元素。
 // =====================================================================================================
 struct CompareStat {
     bool pass = true;
     double mere = 0.0;
     double mare = 0.0;
+    size_t rel_n = 0;          // 参与相对聚合的元素数（非近零、非特殊值）
+    size_t near_zero_n = 0;    // 近零元素数（走绝对容差）
+    int near_zero_fail = 0;    // 近零元素绝对容差越界数
+    int special_mismatch = 0;  // NaN/Inf 不一致数
 };
 
 static CompareStat CompareResults(const char* tag, const std::vector<double>& golden,
@@ -237,36 +264,44 @@ static CompareStat CompareResults(const char* tag, const std::vector<double>& go
         st.pass = false;
         return st;
     }
+    const double atol = threshold;       // spec: rtol=atol=threshold（per_dtype）
+    const double near_zero = threshold;  // |golden| 低于此阈值走绝对容差
     double sum = 0.0, mx = 0.0;
-    int special_mismatch = 0;
     for (size_t i = 0; i < n; ++i) {
         double g = golden[i], a = actual[i];
         bool gnan = std::isnan(g), anan = std::isnan(a);
         if (gnan || anan) {
             if (gnan && anan) continue;  // 同为 NaN，一致
-            special_mismatch++;
+            st.special_mismatch++;
             continue;
         }
         bool ginf = std::isinf(g), ainf = std::isinf(a);
         if (ginf || ainf) {
             if (ginf && ainf && ((g > 0) == (a > 0))) continue;  // 同号 Inf，一致
-            special_mismatch++;
+            st.special_mismatch++;
+            continue;
+        }
+        if (std::fabs(g) <= near_zero) {  // 近零 golden -> 绝对容差（穿刺经验）
+            st.near_zero_n++;
+            if (std::fabs(a - g) > atol) st.near_zero_fail++;
             continue;
         }
         double rel = std::fabs(a - g) / (std::fabs(g) + 1e-7);
         sum += rel;
         if (rel > mx) mx = rel;
+        st.rel_n++;
     }
-    st.mere = sum / (double)n;
+    st.mere = (st.rel_n > 0) ? (sum / (double)st.rel_n) : 0.0;
     st.mare = mx;
     double mare_th = 10.0 * threshold;
-    st.pass = (special_mismatch == 0) && (st.mere < threshold) && (st.mare < mare_th);
+    st.pass = (st.special_mismatch == 0) && (st.near_zero_fail == 0) && (st.mere < threshold) &&
+              (st.mare < mare_th);
     if (st.pass) {
-        LOG_PRINT("    [%s] [PASS] MERE=%.3e MARE=%.3e (th=%.3e, 10x=%.3e, n=%zu)", tag, st.mere, st.mare,
-                  threshold, mare_th, n);
+        LOG_PRINT("    [%s] [PASS] MERE=%.3e MARE=%.3e (th=%.3e, 10x=%.3e, rel_n=%zu, nz=%zu, n=%zu)", tag,
+                  st.mere, st.mare, threshold, mare_th, st.rel_n, st.near_zero_n, n);
     } else {
-        LOG_PRINT("    [%s] [FAIL] MERE=%.3e MARE=%.3e (th=%.3e, 10x=%.3e) special_mismatch=%d", tag, st.mere,
-                  st.mare, threshold, mare_th, special_mismatch);
+        LOG_PRINT("    [%s] [FAIL] MERE=%.3e MARE=%.3e (th=%.3e, 10x=%.3e) special=%d nz_fail=%d", tag, st.mere,
+                  st.mare, threshold, mare_th, st.special_mismatch, st.near_zero_fail);
     }
     return st;
 }
@@ -426,6 +461,7 @@ struct FtrlCase {
     DType dtype;
     std::array<bool, 4> scalar1d;  // lr,l1,l2,lr_power
     std::array<Range, 8> range;    // var,accum,linear,grad,lr,l1,l2,lr_power
+    std::string level = "L0";      // L0 / L1（用于分级报告与 manifest；置末尾以兼容硬编码 L0 聚合初始化）
 };
 
 static std::vector<FtrlCase> GetL0Cases() {
@@ -455,6 +491,222 @@ static std::vector<FtrlCase> GetL0Cases() {
     };
 }
 
+// =====================================================================================================
+// 黑盒用例 CSV 解析（运行时装配 L0/L1 用例；CSV = ascendc-st-design 产物，唯一黑盒清单）
+//
+// CSV 列（见 tests/st/testcases/*.csv 表头）:
+//   0 testcase_name | 1 api_name | 2 tensor_view_shapes | 3 tensor_dtypes | ... | 9 input_data_ranges | ...
+// tensor_view_shapes : 11 个 shape 元组，顺序 = var,accum,linear,grad,lr,l1,l2,lr_power,varOut,accumOut,linearOut
+//   - 张量 shape : "(d0,d1,...,)"；0-D 标量 : "((),)"；1 元素 1-D : "(1,)"
+// tensor_dtypes      : 11 个 dtype（L0/L1 全一致，取 var=索引0）
+// input_data_ranges  : 8 个 [lo,hi] 范围，顺序 = var,accum,linear,grad,lr,l1,l2,lr_power（支持 nan）
+// output_tensor_indexes (8,9,10) → 三原地输出，重映射到输入槽位 0/1/2（见 docs/TEST.md §11）。
+// =====================================================================================================
+
+// 按引号感知拆分 CSV 一行为字段（字段内逗号若被 "..." 包裹则不分割）
+static std::vector<std::string> SplitCsvLine(const std::string& line) {
+    std::vector<std::string> fields;
+    std::string cur;
+    bool inq = false;
+    for (char ch : line) {
+        if (ch == '"') {
+            inq = !inq;
+        } else if (ch == ',' && !inq) {
+            fields.push_back(cur);
+            cur.clear();
+        } else {
+            cur += ch;
+        }
+    }
+    fields.push_back(cur);
+    return fields;
+}
+
+// 将 "((..),(..),...,)" 这样的外层元组拆为顶层元素（深度 1 处的逗号为分隔符），保留各元素自身括号
+static std::vector<std::string> SplitTopLevelTuples(const std::string& field) {
+    std::vector<std::string> out;
+    int depth = 0;
+    std::string cur;
+    for (char ch : field) {
+        if (ch == '(') {
+            depth++;
+            if (depth == 1) continue;  // 跳过最外层左括号
+            cur += ch;
+        } else if (ch == ')') {
+            depth--;
+            if (depth == 0) continue;  // 跳过最外层右括号
+            cur += ch;
+        } else if (ch == ',' && depth == 1) {
+            if (!cur.empty()) {
+                out.push_back(cur);
+                cur.clear();
+            }
+        } else {
+            cur += ch;
+        }
+    }
+    if (!cur.empty()) out.push_back(cur);
+    return out;
+}
+
+// 从元素串中抽取所有整数 token 作为 shape 维度；"((),)" → 无整数 → 0-D 标量 []
+static std::vector<int64_t> ParseShapeElem(const std::string& elem) {
+    std::vector<int64_t> dims;
+    std::string num;
+    auto flush = [&]() {
+        if (!num.empty()) {
+            dims.push_back((int64_t)std::stoll(num));
+            num.clear();
+        }
+    };
+    for (char ch : elem) {
+        if (ch >= '0' && ch <= '9') {
+            num += ch;
+        } else {
+            flush();
+        }
+    }
+    flush();
+    return dims;
+}
+
+// 解析单个 dtype token（去引号/空白）
+static bool ParseDType(const std::string& raw, DType& out) {
+    std::string s;
+    for (char ch : raw) {
+        if (ch != '\'' && ch != '"' && ch != ' ' && ch != '\t') s += ch;
+    }
+    if (s == "float32") {
+        out = DType::FP32;
+        return true;
+    }
+    if (s == "float16") {
+        out = DType::FP16;
+        return true;
+    }
+    if (s == "bfloat16") {
+        out = DType::BF16;
+        return true;
+    }
+    return false;  // L2 异常 dtype（float64/int64 等）不在 L0/L1，跳过
+}
+
+// 解析单个范围元素 "(lo,hi,)" → Range（支持 nan）
+static bool ParseRangeElem(const std::string& elem, Range& out) {
+    std::vector<double> vals;
+    std::string tok;
+    auto flush = [&]() {
+        // 去空白
+        std::string t;
+        for (char ch : tok) {
+            if (ch != ' ' && ch != '\t') t += ch;
+        }
+        tok.clear();
+        if (t.empty()) return;
+        if (t == "nan" || t == "NaN" || t == "NAN") {
+            vals.push_back(std::nan(""));
+            return;
+        }
+        if (t == "inf" || t == "Inf") {
+            vals.push_back(std::numeric_limits<double>::infinity());
+            return;
+        }
+        if (t == "-inf" || t == "-Inf") {
+            vals.push_back(-std::numeric_limits<double>::infinity());
+            return;
+        }
+        try {
+            vals.push_back(std::stod(t));
+        } catch (...) {
+        }
+    };
+    for (char ch : elem) {
+        if (ch == '(' || ch == ')') continue;
+        if (ch == ',') {
+            flush();
+        } else {
+            tok += ch;
+        }
+    }
+    flush();
+    if (vals.size() < 2) return false;
+    out.lo = vals[0];
+    out.hi = vals[1];
+    return true;
+}
+
+// 从 CSV 文件装配用例。返回成功解析条数；解析失败/不适用（L2 异常 dtype）的行被跳过。
+static bool LoadCasesFromCsv(const std::string& path, const std::string& level,
+                            std::vector<FtrlCase>& out) {
+    std::ifstream fin(path);
+    if (!fin.is_open()) {
+        LOG_PRINT("  [WARN] 无法打开 CSV: %s", path.c_str());
+        return false;
+    }
+    std::string line;
+    bool header = true;
+    int loaded = 0, skipped = 0;
+    while (std::getline(fin, line)) {
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        if (line.empty()) continue;
+        if (header) {
+            header = false;
+            continue;
+        }
+        std::vector<std::string> f = SplitCsvLine(line);
+        if (f.size() < 10) {
+            skipped++;
+            continue;
+        }
+        FtrlCase c;
+        c.name = f[0];
+        c.level = level;
+
+        // shapes（11 元组）
+        std::vector<std::string> shapeElems = SplitTopLevelTuples(f[2]);
+        if (shapeElems.size() < 8) {
+            skipped++;
+            continue;
+        }
+        c.shape = ParseShapeElem(shapeElems[0]);  // var shape
+        for (int k = 0; k < 4; ++k) {
+            std::vector<int64_t> sc = ParseShapeElem(shapeElems[4 + k]);  // lr,l1,l2,lr_power
+            // 0-D []（无维度）→ scalar1d=false；[1] → scalar1d=true
+            c.scalar1d[k] = (!sc.empty());
+        }
+
+        // dtype（取 var=索引0；L0/L1 全一致）。f[3] 形如 ('float32','float32',...,) —— 单层元组。
+        std::vector<std::string> dtElems = SplitTopLevelTuples(f[3]);
+        if (dtElems.empty() || !ParseDType(dtElems[0], c.dtype)) {
+            skipped++;  // 不适用（L0/L1 之外的异常 dtype，如 float64/int64）跳过
+            continue;
+        }
+
+        // ranges（8 个）
+        std::vector<std::string> rngElems = SplitTopLevelTuples(f[9]);
+        if (rngElems.size() < 8) {
+            skipped++;
+            continue;
+        }
+        bool rok = true;
+        for (int k = 0; k < 8; ++k) {
+            if (!ParseRangeElem(rngElems[k], c.range[k])) {
+                rok = false;
+                break;
+            }
+        }
+        if (!rok) {
+            skipped++;
+            continue;
+        }
+
+        out.push_back(std::move(c));
+        loaded++;
+    }
+    LOG_PRINT("  [%s] CSV 装配: %d 条已加载, %d 条跳过 (%s)", level.c_str(), loaded, skipped, path.c_str());
+    return loaded > 0;
+}
+
 // 生成确定性输入（在 range 内均匀采样，并经目标 dtype 存储舍入；scalar 取单值）
 struct CaseData {
     std::vector<double> var, accum, linear, grad;  // 已 dtype 舍入，升回 double（device 视角的输入）
@@ -462,6 +714,7 @@ struct CaseData {
 };
 
 static double SampleScalar(std::mt19937_64& rng, const Range& r, DType t) {
+    if (std::isnan(r.lo) || std::isnan(r.hi)) return std::nan("");  // 极端 NaN 范围
     if (r.lo == r.hi) return RoundTripDType(r.lo, t);
     std::uniform_real_distribution<double> d(r.lo, r.hi);
     return RoundTripDType(d(rng), t);
@@ -469,6 +722,10 @@ static double SampleScalar(std::mt19937_64& rng, const Range& r, DType t) {
 
 static void FillTensor(std::mt19937_64& rng, const Range& r, DType t, int64_t n, std::vector<double>& out) {
     out.resize((size_t)n);
+    if (std::isnan(r.lo) || std::isnan(r.hi)) {  // 极端 NaN 范围（grad-NaN 用例）
+        for (auto& x : out) x = std::nan("");
+        return;
+    }
     if (r.lo == r.hi) {
         double v = RoundTripDType(r.lo, t);
         for (auto& x : out) x = v;
@@ -584,10 +841,17 @@ static bool CreateTensor(const std::vector<uint8_t>& host, const std::vector<int
 // =====================================================================================================
 // 单用例执行
 // =====================================================================================================
-static bool RunCase(const FtrlCase& c, int idx) {
+struct CaseResult {
+    bool pass = false;
+    bool inv_ok = true;
+    CompareStat var, accum, linear;
+};
+
+static CaseResult RunCase(const FtrlCase& c, int idx) {
+    CaseResult res;
     int64_t n = Numel(c.shape);
-    LOG_PRINT("\n[用例 %02d] %s  dtype=%s  shape=%s  numel=%ld  scalar_form=lr%s,l1%s,l2%s,lrp%s", idx + 1,
-              c.name.c_str(), DTypeName(c.dtype), ShapeStr(c.shape).c_str(), (long)n,
+    LOG_PRINT("\n[用例 %04d] %s  level=%s  dtype=%s  shape=%s  numel=%ld  scalar_form=lr%s,l1%s,l2%s,lrp%s",
+              idx + 1, c.name.c_str(), c.level.c_str(), DTypeName(c.dtype), ShapeStr(c.shape).c_str(), (long)n,
               c.scalar1d[0] ? "[1]" : "[]", c.scalar1d[1] ? "[1]" : "[]", c.scalar1d[2] ? "[1]" : "[]",
               c.scalar1d[3] ? "[1]" : "[]");
 
@@ -601,6 +865,7 @@ static bool RunCase(const FtrlCase& c, int idx) {
 
     // 不变量：accum_out 恒非负
     bool inv_ok = CheckAccumNonNeg(g_accum);
+    res.inv_ok = inv_ok;
     LOG_PRINT("    invariant accum_out>=0: %s", inv_ok ? "OK" : "VIOLATED");
 
     double th = ThresholdOf(c.dtype);
@@ -616,12 +881,12 @@ static bool RunCase(const FtrlCase& c, int idx) {
     const std::vector<double>& a_linear = g_linear;
 
     // output_tensor_indexes (8,9,10) -> 输入槽位 0/1/2（var/accum/linear ref 写回）
-    CompareStat sv = CompareResults("var  ", g_var, a_var, th);
-    CompareStat sa = CompareResults("accum", g_accum, a_accum, th);
-    CompareStat sl = CompareResults("linear", g_linear, a_linear, th);
-    bool pass = inv_ok && sv.pass && sa.pass && sl.pass;
-    LOG_PRINT("    [用例 %02d] %s  =>  %s", idx + 1, c.name.c_str(), pass ? "PASS" : "FAIL");
-    return pass;
+    res.var = CompareResults("var  ", g_var, a_var, th);
+    res.accum = CompareResults("accum", g_accum, a_accum, th);
+    res.linear = CompareResults("linear", g_linear, a_linear, th);
+    res.pass = inv_ok && res.var.pass && res.accum.pass && res.linear.pass;
+    LOG_PRINT("    [用例 %04d] %s  =>  %s", idx + 1, c.name.c_str(), res.pass ? "PASS" : "FAIL");
+    return res;
 
 #else
     // Real：调 aclnnApplyFtrl 两段式；var/accum/linear 原地 ref 写回，回读三块存储分别对拍。
@@ -674,7 +939,6 @@ static bool RunCase(const FtrlCase& c, int idx) {
     ok = ok && CreateTensor(hL2, pickScalarShape(2), c.dtype, &dL2, &tL2);
     ok = ok && CreateTensor(hLrp, pickScalarShape(3), c.dtype, &dLrp, &tLrp);
 
-    bool pass = false;
     if (ok) {
         uint64_t workspaceSize = 0;
         aclOpExecutor* executor = nullptr;
@@ -715,10 +979,10 @@ static bool RunCase(const FtrlCase& c, int idx) {
                         DecodeBuf(oVar, c.dtype, aVar);
                         DecodeBuf(oAccum, c.dtype, aAccum);
                         DecodeBuf(oLinear, c.dtype, aLinear);
-                        CompareStat sv = CompareResults("var  ", g_var, aVar, th);
-                        CompareStat sa = CompareResults("accum", g_accum, aAccum, th);
-                        CompareStat sl = CompareResults("linear", g_linear, aLinear, th);
-                        pass = inv_ok && sv.pass && sa.pass && sl.pass;
+                        res.var = CompareResults("var  ", g_var, aVar, th);
+                        res.accum = CompareResults("accum", g_accum, aAccum, th);
+                        res.linear = CompareResults("linear", g_linear, aLinear, th);
+                        res.pass = inv_ok && res.var.pass && res.accum.pass && res.linear.pass;
                     } else {
                         LOG_PRINT("    [FAIL] D2H copyback failed");
                     }
@@ -747,29 +1011,105 @@ static bool RunCase(const FtrlCase& c, int idx) {
     if (dL2) aclrtFree(dL2);
     if (dLrp) aclrtFree(dLrp);
 
-    LOG_PRINT("    [用例 %02d] %s  =>  %s", idx + 1, c.name.c_str(), pass ? "PASS" : "FAIL");
-    return pass;
+    LOG_PRINT("    [用例 %04d] %s  =>  %s", idx + 1, c.name.c_str(), res.pass ? "PASS" : "FAIL");
+    return res;
 #endif
+}
+
+// =====================================================================================================
+// 用例装配：优先从 testcases CSV 读取 L0+L1；CSV 缺失则回退到硬编码 L0（保证 mock 始终可自测）
+// =====================================================================================================
+static std::vector<FtrlCase> AssembleCases(const std::string& casesDir) {
+    std::vector<FtrlCase> cases;
+    bool l0ok = false, l1ok = false;
+    if (!casesDir.empty()) {
+        l0ok = LoadCasesFromCsv(casesDir + "/aclnnApplyFtrl_l0_test_cases.csv", "L0", cases);
+        l1ok = LoadCasesFromCsv(casesDir + "/aclnnApplyFtrl_l1_test_cases.csv", "L1", cases);
+    }
+    if (!l0ok) {
+        LOG_PRINT("  [INFO] L0 CSV 不可用，回退硬编码 L0（%s）", casesDir.empty() ? "未配置目录" : "解析失败");
+        for (auto& c : GetL0Cases()) cases.push_back(c);  // 硬编码默认 level=L0
+    }
+    if (!l1ok) {
+        LOG_PRINT("  [WARN] L1 CSV 不可用：本次仅执行 L0（迭代二要求 L1，请检查 testcases 目录）");
+    }
+    return cases;
+}
+
+// 黑盒执行清单（manifest）：逐用例 level/dtype/shape/三输出 PASS + MERE/MARE，机器可读
+static void WriteManifest(const std::string& path, const std::vector<FtrlCase>& cases,
+                          const std::vector<CaseResult>& results) {
+    std::ofstream m(path);
+    if (!m.is_open()) {
+        LOG_PRINT("[WARN] 无法写 manifest: %s", path.c_str());
+        return;
+    }
+    m << "idx,level,testcase_name,dtype,shape,numel,scalar_form,inv_ok,"
+         "var_pass,accum_pass,linear_pass,var_mere,var_mare,accum_mere,accum_mare,linear_mere,linear_mare,"
+         "result\n";
+    for (size_t i = 0; i < cases.size(); ++i) {
+        const FtrlCase& c = cases[i];
+        const CaseResult& r = results[i];
+        char scalarForm[64];
+        std::snprintf(scalarForm, sizeof(scalarForm), "lr%s|l1%s|l2%s|lrp%s", c.scalar1d[0] ? "[1]" : "[]",
+                      c.scalar1d[1] ? "[1]" : "[]", c.scalar1d[2] ? "[1]" : "[]",
+                      c.scalar1d[3] ? "[1]" : "[]");
+        m << (i + 1) << "," << c.level << "," << c.name << "," << DTypeName(c.dtype) << ",\""
+          << ShapeStr(c.shape) << "\"," << Numel(c.shape) << "," << scalarForm << ","
+          << (r.inv_ok ? 1 : 0) << "," << (r.var.pass ? 1 : 0) << "," << (r.accum.pass ? 1 : 0) << ","
+          << (r.linear.pass ? 1 : 0) << "," << r.var.mere << "," << r.var.mare << "," << r.accum.mere << ","
+          << r.accum.mare << "," << r.linear.mere << "," << r.linear.mare << ","
+          << (r.pass ? "PASS" : "FAIL") << "\n";
+    }
+    m.close();
+    LOG_PRINT("黑盒执行清单已写出: %s（%zu 条）", path.c_str(), cases.size());
 }
 
 // =====================================================================================================
 // main
 // =====================================================================================================
-int main(int /*argc*/, char* /*argv*/[]) {
+int main(int argc, char* argv[]) {
+    std::string casesDir = ST_TESTCASES_DIR;
+    std::string manifestPath;
+    if (const char* e = std::getenv("APPLY_FTRL_CASES_DIR")) casesDir = e;
+    if (const char* e = std::getenv("APPLY_FTRL_MANIFEST")) manifestPath = e;
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        if (a == "--cases-dir" && i + 1 < argc) {
+            casesDir = argv[++i];
+        } else if (a == "--manifest" && i + 1 < argc) {
+            manifestPath = argv[++i];
+        } else if (a.rfind("--cases-dir=", 0) == 0) {
+            casesDir = a.substr(12);
+        } else if (a.rfind("--manifest=", 0) == 0) {
+            manifestPath = a.substr(11);
+        }
+    }
+
     LOG_PRINT("========================================");
-    LOG_PRINT("ApplyFtrl 算子 C++ ST 测试 (迭代一 / L0 标准用例)");
+    LOG_PRINT("ApplyFtrl 算子 C++ ST 测试 (迭代二 / 多 shape L0+L1, CSV 驱动)");
     LOG_PRINT("========================================");
 #ifdef USE_MOCK_ACLNN
     LOG_PRINT("模式: Mock (CPU golden, 无需 NPU)");
 #else
     LOG_PRINT("模式: Real (NPU 执行, aclnnApplyFtrl 两段式)");
 #endif
+    LOG_PRINT("用例目录: %s", casesDir.empty() ? "(未配置, 回退硬编码 L0)" : casesDir.c_str());
 
     bool goldenOk = TestGoldenCorrectness();
     bool cmpOk = TestComparatorCorrectness();
     if (!goldenOk || !cmpOk) {
         LOG_PRINT("\n[FATAL] 自测未通过（golden=%s, comparator=%s），终止。", goldenOk ? "PASS" : "FAIL",
                   cmpOk ? "PASS" : "FAIL");
+        return 1;
+    }
+
+    LOG_PRINT("\n========================================");
+    LOG_PRINT("装配黑盒用例（L0 + L1）");
+    LOG_PRINT("========================================");
+    std::vector<FtrlCase> cases = AssembleCases(casesDir);
+    if (cases.empty()) {
+        LOG_PRINT("[FATAL] 无可执行用例。");
         return 1;
     }
 
@@ -792,12 +1132,21 @@ int main(int /*argc*/, char* /*argv*/[]) {
     }
 #endif
 
-    auto cases = GetL0Cases();
-    LOG_PRINT("\n执行 L0 标准用例（共 %zu 条）...", cases.size());
-
+    LOG_PRINT("\n执行黑盒用例（共 %zu 条）...", cases.size());
+    std::vector<CaseResult> results(cases.size());
     int passed = 0, failed = 0;
+    int l0_pass = 0, l0_total = 0, l1_pass = 0, l1_total = 0;
     for (int i = 0; i < (int)cases.size(); ++i) {
-        if (RunCase(cases[i], i))
+        results[i] = RunCase(cases[i], i);
+        bool ok = results[i].pass;
+        if (cases[i].level == "L0") {
+            l0_total++;
+            if (ok) l0_pass++;
+        } else {
+            l1_total++;
+            if (ok) l1_pass++;
+        }
+        if (ok)
             passed++;
         else
             failed++;
@@ -812,12 +1161,15 @@ int main(int /*argc*/, char* /*argv*/[]) {
     aclFinalize();
 #endif
 
+    if (manifestPath.empty()) manifestPath = "case_run_manifest.csv";
+    WriteManifest(manifestPath, cases, results);
+
     LOG_PRINT("\n========================================");
-    LOG_PRINT("L0 测试报告");
+    LOG_PRINT("L0+L1 测试报告");
     LOG_PRINT("========================================");
-    LOG_PRINT("总计: %d", passed + failed);
-    LOG_PRINT("通过: %d", passed);
-    LOG_PRINT("失败: %d", failed);
+    LOG_PRINT("L0: %d/%d 通过", l0_pass, l0_total);
+    LOG_PRINT("L1: %d/%d 通过", l1_pass, l1_total);
+    LOG_PRINT("总计: %d   通过: %d   失败: %d", passed + failed, passed, failed);
     LOG_PRINT("CPU Golden 自测: %s", goldenOk ? "PASS" : "FAIL");
     LOG_PRINT("比对器辨别力自测: %s", cmpOk ? "PASS" : "FAIL");
     LOG_PRINT("========================================");

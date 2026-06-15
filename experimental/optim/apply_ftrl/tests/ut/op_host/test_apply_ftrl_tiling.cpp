@@ -49,6 +49,31 @@ constexpr int64_t kTileTarget = 2048;           // TILE_ELEM_NUM_TARGET
 constexpr int64_t kSelectTmpBytes = 8192;       // Select 模式1/2 框架 tmp（MED-1）
 constexpr int64_t kUbFp32Slots = 24;            // UB_FP32_SLOTS
 
+// -------------------------------------------------------------------
+// TilingKey 字段布局（迭代二 - 全分支覆盖）
+//   ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1) 按 DECL 顺序（D_T_VAR,
+//   PAD_TAIL, HAS_L1）自**低位**向高位每个 param 占 8 bit 打包（低→高 = DECL 序）：
+//       key = (HAS_L1 << 16) | (PAD_TAIL << 8) | C_DataType(input0.dtype)
+//   实测：fp16(cdt=1) 因 dtype 码==HAS_L1==1 而对称（0x010001/0x010101），fp32/bf16 才显出真实布局：
+//         fp32 空(cdt=0,pad=0,l1=1)=0x010000=65536；bf16 空(cdt=27)=0x01001B=65563。
+//   - D_T_VAR 低字节 = C_DataType 编码（graph/c_types.h：C_DT_FLOAT=0 / C_DT_FLOAT16=1 / C_DT_BF16=27）。
+//   - PAD_TAIL 中字节 = (totalElements % 32 != 0)。
+//   - HAS_L1 高字节：host **恒置 1**（tiling 期读不到 Device GM 标量 l1；kernel 在 l1==0 时
+//     走运行期快路，HAS_L1=0 二进制仍产出供 op_kernel UT 直驱）。HAS_L1=0 分支由
+//     op_kernel UT 经模板实例化覆盖（见 tests/ut/op_kernel/test_apply_ftrl.cpp）。
+// -------------------------------------------------------------------
+constexpr int64_t kCDtFloat = 0;     // C_DT_FLOAT   (fp32)
+constexpr int64_t kCDtFloat16 = 1;   // C_DT_FLOAT16
+constexpr int64_t kCDtBf16 = 27;     // C_DT_BF16
+
+static inline int64_t KeyDtype(int64_t k) { return k & 0xFF; }
+static inline int64_t KeyPadTail(int64_t k) { return (k >> 8) & 0xFF; }
+static inline int64_t KeyHasL1(int64_t k) { return (k >> 16) & 0xFF; }
+static inline int64_t ExpectKey(int64_t cdt, int64_t pad, int64_t hasL1)
+{
+    return (hasL1 << 16) | (pad << 8) | cdt;
+}
+
 struct ApplyFtrlCompileInfoStub {};
 
 class ApplyFtrlTilingTest : public testing::Test {
@@ -136,6 +161,27 @@ static void CheckCoreInvariants(const TilingInfo& info, int64_t expectTotal)
 
     // TilingKey 已设置（ASCENDC_TPL_SEL_PARAM）。
     EXPECT_GE(info.tilingKey, 0);
+}
+
+// 迭代二：大 shape（多核 + ubFactor 命中 TILE 上限 2048）combo 校验：
+//   核心不变式 + 精确 TilingKey + 逐字段解码（dtype/PAD_TAIL/HAS_L1）。
+static void CheckLargeCombo(const TilingInfo& info, int64_t expectTotal, int64_t expectCdt,
+                           int64_t expectPad)
+{
+    CheckCoreInvariants(info, expectTotal);
+    EXPECT_EQ(AsTd(info)->ubFactor, kTileTarget) << "large shape should hit TILE_ELEM_NUM_TARGET=2048";
+    EXPECT_GT(info.blockNum, 1u) << "large shape should span multiple cores";
+
+    // 精确 TilingKey：host 恒置 HAS_L1=1。
+    EXPECT_EQ(info.tilingKey, ExpectKey(expectCdt, expectPad, 1))
+        << "TilingKey must encode (dtype,PAD_TAIL,HAS_L1=1)";
+    EXPECT_EQ(KeyDtype(info.tilingKey), expectCdt) << "D_T_VAR byte must encode input0 dtype";
+    EXPECT_EQ(KeyPadTail(info.tilingKey), expectPad) << "PAD_TAIL byte must match (total%32!=0)";
+    EXPECT_EQ(KeyHasL1(info.tilingKey), 1) << "host must always emit HAS_L1=1";
+    std::cout << "[combo] cdt=" << expectCdt << " pad=" << expectPad
+              << " key=" << info.tilingKey << " ubFactor=" << AsTd(info)->ubFactor
+              << " blockFactor=" << AsTd(info)->blockFactor << " blockNum=" << info.blockNum
+              << std::endl;
 }
 
 // -------------------------------------------------------------------
@@ -326,6 +372,150 @@ TEST_F(ApplyFtrlTilingTest, T011_Err_UnsupportedDtypeInt32_Fails)
     auto para = MakeUniformTilingPara({32, 32}, ge::DT_INT32, &ci);
     TilingInfo info;
     EXPECT_FALSE(ExecuteTiling(para, info)) << "unsupported dtype DT_INT32 must fail tiling";
+}
+
+// ===================================================================
+// 迭代二：TilingKey 全分支组合覆盖（dtype × PAD_TAIL，HAS_L1 由 host 恒置 1）
+//   目标：tiling 对每个 (dtype, 对齐/非对齐) 组合选出正确的 blockDim / ubFactor / TilingKey。
+//   覆盖矩阵：D_T_VAR ∈ {FLOAT16, FLOAT, BF16} × PAD_TAIL ∈ {0,1}（6 组可达组合）。
+//   tail shape 取 N%32!=0 的大 1-D（同样多核 + ubFactor 命中 2048），对齐 shape 取 N%32==0。
+//   注：HAS_L1=0 不可由 tiling 产出（host 恒置 1），由 op_kernel UT 直驱覆盖。
+// ===================================================================
+
+// ---- FLOAT16 ----
+TEST_F(ApplyFtrlTilingTest, T012_Key_Fp16_Aligned)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({2048, 256}, ge::DT_FLOAT16, &ci);  // 524288, %32==0
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    CheckLargeCombo(info, 524288, kCDtFloat16, /*pad=*/0);
+    EXPECT_EQ(info.tilingKey, 65537);  // 0x010001 实测锚点
+}
+
+TEST_F(ApplyFtrlTilingTest, T013_Key_Fp16_Tail)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({524287}, ge::DT_FLOAT16, &ci);  // 524287%32==31
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    CheckLargeCombo(info, 524287, kCDtFloat16, /*pad=*/1);
+    EXPECT_EQ(info.tilingKey, 65793);  // 0x010101 实测锚点
+}
+
+// ---- FLOAT (fp32) ----
+TEST_F(ApplyFtrlTilingTest, T014_Key_Fp32_Aligned)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({4096, 256}, ge::DT_FLOAT, &ci);  // 1048576, %32==0
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    CheckLargeCombo(info, 1048576, kCDtFloat, /*pad=*/0);
+    EXPECT_EQ(info.tilingKey, 65536);  // 0x010000 (HAS_L1=1, PAD_TAIL=0, C_DT_FLOAT=0)
+}
+
+TEST_F(ApplyFtrlTilingTest, T015_Key_Fp32_Tail)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({1048575}, ge::DT_FLOAT, &ci);  // 1048575%32==31
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    CheckLargeCombo(info, 1048575, kCDtFloat, /*pad=*/1);
+    EXPECT_EQ(info.tilingKey, 65792);  // 0x010100 (HAS_L1=1, PAD_TAIL=1, C_DT_FLOAT=0)
+}
+
+// ---- BF16 ----
+TEST_F(ApplyFtrlTilingTest, T016_Key_Bf16_Aligned)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({2048, 256}, ge::DT_BF16, &ci);  // 524288, %32==0
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    CheckLargeCombo(info, 524288, kCDtBf16, /*pad=*/0);
+    EXPECT_EQ(info.tilingKey, 65563);  // 0x01001B (HAS_L1=1, PAD_TAIL=0, C_DT_BF16=27)
+}
+
+TEST_F(ApplyFtrlTilingTest, T017_Key_Bf16_Tail)
+{
+    ApplyFtrlCompileInfoStub ci;
+    auto para = MakeUniformTilingPara({524287}, ge::DT_BF16, &ci);  // 524287%32==31
+    TilingInfo info;
+    ASSERT_TRUE(ExecuteTiling(para, info));
+    CheckLargeCombo(info, 524287, kCDtBf16, /*pad=*/1);
+    EXPECT_EQ(info.tilingKey, 65819);  // 0x01011B (HAS_L1=1, PAD_TAIL=1, C_DT_BF16=27)
+}
+
+// T018: 6 组 (dtype × PAD_TAIL) TilingKey 两两互异（证明 key 正确编码 dtype + 对齐位）。
+TEST_F(ApplyFtrlTilingTest, T018_Key_AllSixCombosDistinct)
+{
+    ApplyFtrlCompileInfoStub ci;
+    struct Combo { std::vector<int64_t> shape; ge::DataType dt; const char* name; };
+    const std::vector<Combo> combos = {
+        {{2048, 256}, ge::DT_FLOAT16, "fp16_aligned"},
+        {{524287},    ge::DT_FLOAT16, "fp16_tail"},
+        {{4096, 256}, ge::DT_FLOAT,   "fp32_aligned"},
+        {{1048575},   ge::DT_FLOAT,   "fp32_tail"},
+        {{2048, 256}, ge::DT_BF16,    "bf16_aligned"},
+        {{524287},    ge::DT_BF16,    "bf16_tail"},
+    };
+    std::vector<int64_t> keys;
+    for (const auto& c : combos) {
+        auto para = MakeUniformTilingPara(c.shape, c.dt, &ci);
+        TilingInfo info;
+        ASSERT_TRUE(ExecuteTiling(para, info)) << "combo " << c.name << " must tile";
+        keys.push_back(info.tilingKey);
+    }
+    for (size_t i = 0; i < keys.size(); ++i) {
+        for (size_t j = i + 1; j < keys.size(); ++j) {
+            EXPECT_NE(keys[i], keys[j])
+                << "combos " << combos[i].name << " and " << combos[j].name
+                << " must map to distinct TilingKeys (" << keys[i] << " vs " << keys[j] << ")";
+        }
+    }
+}
+
+// T019: host 恒置 HAS_L1=1（覆盖大/小/对齐/非对齐/空 各 dtype）。
+//   验证 tiling 永远不会产出 HAS_L1=0 的 key（HAS_L1=0 仅由 op_kernel UT 直驱）。
+TEST_F(ApplyFtrlTilingTest, T019_HasL1_AlwaysOneFromHost)
+{
+    ApplyFtrlCompileInfoStub ci;
+    struct Case { std::vector<int64_t> shape; ge::DataType dt; };
+    const std::vector<Case> cases = {
+        {{2048, 256}, ge::DT_FLOAT16}, {{255}, ge::DT_FLOAT16},
+        {{4096, 256}, ge::DT_FLOAT},   {{1048575}, ge::DT_FLOAT},
+        {{2048, 256}, ge::DT_BF16},    {{524287}, ge::DT_BF16},
+        {{0, 3}, ge::DT_FLOAT16},      {{0, 3}, ge::DT_FLOAT},  {{0, 3}, ge::DT_BF16},
+    };
+    for (const auto& c : cases) {
+        auto para = MakeUniformTilingPara(c.shape, c.dt, &ci);
+        TilingInfo info;
+        ASSERT_TRUE(ExecuteTiling(para, info));
+        EXPECT_EQ(KeyHasL1(info.tilingKey), 1)
+            << "host tiling must always force HAS_L1=1 (dtype=" << static_cast<int>(c.dt) << ")";
+    }
+}
+
+// T020: 空 Tensor 的 TilingKey 逐 dtype 正确（PAD_TAIL=0, HAS_L1=1, 对应 dtype 码）。
+//   空路径单独 SetBlockDim(1)，blockFactor=ubFactor=0；key 仍按 dtype 编码（DESIGN s3.3 空短路）。
+TEST_F(ApplyFtrlTilingTest, T020_EmptyTensor_TilingKey_PerDtype)
+{
+    ApplyFtrlCompileInfoStub ci;
+    struct Case { ge::DataType dt; int64_t cdt; };
+    const std::vector<Case> cases = {
+        {ge::DT_FLOAT16, kCDtFloat16}, {ge::DT_FLOAT, kCDtFloat}, {ge::DT_BF16, kCDtBf16},
+    };
+    for (const auto& c : cases) {
+        auto para = MakeUniformTilingPara({0, 3}, c.dt, &ci);
+        TilingInfo info;
+        ASSERT_TRUE(ExecuteTiling(para, info)) << "empty tensor tiling should succeed";
+        const auto* td = AsTd(info);
+        EXPECT_EQ(td->totalElements, 0);
+        EXPECT_EQ(td->blockFactor, 0);
+        EXPECT_EQ(td->ubFactor, 0);
+        EXPECT_EQ(info.blockNum, 1u);
+        EXPECT_EQ(info.tilingKey, ExpectKey(c.cdt, /*pad=*/0, /*hasL1=*/1))
+            << "empty tensor key must be (dtype,PAD_TAIL=0,HAS_L1=1)";
+    }
 }
 
 }  // namespace ApplyFtrlUT
