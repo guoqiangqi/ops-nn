@@ -34,6 +34,8 @@ constexpr uint64_t BASEK_LIMIT = 4095UL;
 constexpr uint32_t DB_SIZE = 2U;
 constexpr uint32_t NUM_HALF = 2U;
 constexpr uint32_t DOUBLE_CORE_NUM = 2U;
+constexpr double LOAD_BALANCE_KEEP_RATIO = 0.8;
+constexpr double SCORE_COMPARE_EPS = 1e-12;
 
 uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
@@ -42,6 +44,38 @@ uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
     }
     uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
     return dtypeSize == 0UL ? 0UL : size / dtypeSize;
+}
+
+uint64_t GetNextLoadBalanceBase(uint64_t curBase, uint64_t baseAlign)
+{
+    if (curBase <= baseAlign) {
+        return 0UL;
+    }
+    return curBase - baseAlign;
+}
+
+bool IsScoreEqual(double lhs, double rhs)
+{
+    return lhs + SCORE_COMPARE_EPS >= rhs && rhs + SCORE_COMPARE_EPS >= lhs;
+}
+
+bool IsBetterLoadBalanceCandidate(
+    double curMnShapeScore, double mnShapeScore, double curBalanceRate, double balanceRate,
+    double curShapeRatioScore, double shapeRatioScore)
+{
+    if (curMnShapeScore + SCORE_COMPARE_EPS < mnShapeScore) {
+        return true;
+    }
+    if (!IsScoreEqual(curMnShapeScore, mnShapeScore)) {
+        return false;
+    }
+    if (curBalanceRate > balanceRate + SCORE_COMPARE_EPS) {
+        return true;
+    }
+    if (!IsScoreEqual(curBalanceRate, balanceRate)) {
+        return false;
+    }
+    return curShapeRatioScore + SCORE_COMPARE_EPS < shapeRatioScore;
 }
 } // namespace
 
@@ -72,10 +106,11 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
             ComputeBaseBlockDefault();
             break;
     }
-    if (!AdjustBaseBlock(mode)) {
+    if (!OptimizeBaseBlockForCoreUtilization(mode)) {
         OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
         return false;
     }
+    OptimizeBaseBlockForLoadBalance();
     return ValidateBaseBlock();
 }
 
@@ -179,11 +214,15 @@ uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
     return inputParams_.isMxPerGroup ? MXFP_DIVISOR_SIZE : GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype);
 }
 
-bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
+bool BaseBlockCalculator::OptimizeBaseBlockForCoreUtilization(BaseBlockMode mode)
 {
     uint64_t oriBlock = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM) *
                         ops::CeilDiv(inputParams_.nSize, baseBlockRes_.baseN);
     if (oriBlock >= compileInfo_.aicNum) {
+        return true;
+    }
+    if (mode == BaseBlockMode::DEFAULT && inputParams_.isMxPerGroup &&
+        compileInfo_.npuArch == NpuArch::DAV_3510) {
         return true;
     }
     switch (compileInfo_.npuArch) {
@@ -195,6 +234,127 @@ bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
             OP_LOGE(inputParams_.opName, "Failed to find the AdjustBaseBlock function for the current NPU architecture.");
             return false;
     }
+}
+
+void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
+{
+    if (!inputParams_.isMxPerGroup || compileInfo_.npuArch != NpuArch::DAV_3510) {
+        return;
+    }
+    uint64_t roundLimit = GetSingleCoreMaxRound(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    double balanceRate = GetBalanceRate(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    double mnShapeScore = (static_cast<double>(baseBlockRes_.baseM) + baseBlockRes_.baseN) /
+                          (static_cast<double>(baseBlockRes_.baseM) * baseBlockRes_.baseN);
+    double shapeRatioScore = GetShapeRatioScore(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    uint64_t baseMAlignNum = !inputParams_.transA ? CUBE_BLOCK : L2_ALIGN_SIZE;
+    uint64_t baseNAlignNum = inputParams_.transB ? CUBE_BLOCK : L2_ALIGN_SIZE;
+    uint64_t bestBaseM = baseBlockRes_.baseM;
+    uint64_t bestBaseN = baseBlockRes_.baseN;
+    uint64_t searchBaseM = ops::CeilAlign(baseBlockRes_.baseM, baseMAlignNum);
+    uint64_t searchBaseN = ops::CeilAlign(baseBlockRes_.baseN, baseNAlignNum);
+
+    // Keep load balance close to the best candidate, then prefer better compute-to-memory ratio.
+    double maxBalanceRate = balanceRate;
+    for (uint64_t curBaseM = searchBaseM; curBaseM != 0UL;
+         curBaseM = GetNextLoadBalanceBase(curBaseM, baseMAlignNum)) {
+        for (uint64_t curBaseN = searchBaseN; curBaseN != 0UL;
+             curBaseN = GetNextLoadBalanceBase(curBaseN, baseNAlignNum)) {
+            uint64_t curRound = GetSingleCoreMaxRound(curBaseM, curBaseN);
+            if (curRound > roundLimit) {
+                break;
+            }
+            maxBalanceRate = std::max(maxBalanceRate, GetBalanceRate(curBaseM, curBaseN));
+        }
+    }
+
+    const double minBalanceRate = maxBalanceRate * LOAD_BALANCE_KEEP_RATIO;
+    bool hasCandidate = balanceRate + SCORE_COMPARE_EPS >= minBalanceRate;
+    for (uint64_t curBaseM = searchBaseM; curBaseM != 0UL;
+         curBaseM = GetNextLoadBalanceBase(curBaseM, baseMAlignNum)) {
+        for (uint64_t curBaseN = searchBaseN; curBaseN != 0UL;
+             curBaseN = GetNextLoadBalanceBase(curBaseN, baseNAlignNum)) {
+            uint64_t curRound = GetSingleCoreMaxRound(curBaseM, curBaseN);
+            if (curRound > roundLimit) {
+                break;
+            }
+            double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
+            if (curBalanceRate + SCORE_COMPARE_EPS < minBalanceRate) {
+                continue;
+            }
+            double curMnShapeScore =
+                (static_cast<double>(curBaseM) + curBaseN) / (static_cast<double>(curBaseM) * curBaseN);
+            double curShapeRatioScore = GetShapeRatioScore(curBaseM, curBaseN);
+            if (!hasCandidate ||
+                IsBetterLoadBalanceCandidate(
+                    curMnShapeScore, mnShapeScore, curBalanceRate, balanceRate, curShapeRatioScore,
+                    shapeRatioScore)) {
+                bestBaseM = curBaseM;
+                bestBaseN = curBaseN;
+                balanceRate = curBalanceRate;
+                mnShapeScore = curMnShapeScore;
+                shapeRatioScore = curShapeRatioScore;
+                hasCandidate = true;
+            }
+        }
+    }
+    baseBlockRes_.baseM = bestBaseM;
+    baseBlockRes_.baseN = bestBaseN;
+    if (baseBlockRes_.baseM > inputParams_.mSize) {
+        baseBlockRes_.baseM = ops::CeilAlign(inputParams_.mSize, GetBaseMAlignSize());
+    }
+    if (baseBlockRes_.baseN > inputParams_.nSize) {
+        baseBlockRes_.baseN = ops::CeilAlign(inputParams_.nSize, GetBaseNAlignSize());
+    }
+    // Single-round MX cases can still improve K reuse after the M/N load-balance search.
+    if (roundLimit == 1UL) {
+        UpdateBaseKForMxLoadBalance();
+    }
+}
+
+void BaseBlockCalculator::UpdateBaseKForMxLoadBalance()
+{
+    uint64_t baseKAlignNum = (inputParams_.transA && !inputParams_.transB) ?
+                                 GetShapeWithDataType(BASIC_BLOCK_SIZE_32, inputParams_.aDtype) :
+                                 GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype);
+    if (IsMxBackwardTrans()) {
+        baseKAlignNum = GetShapeWithDataType(MXFP_DIVISOR_SIZE, inputParams_.aDtype);
+    }
+    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignNum);
+    uint64_t kValueMax =
+        GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
+        std::max(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    if (kValueMax >= baseKAlignNum) {
+        kValueMax = ops::FloorAlign(kValueMax, baseKAlignNum);
+        baseBlockRes_.baseK = std::min(kValueAlign, kValueMax);
+        baseBlockRes_.baseK = baseBlockRes_.baseK > BASEK_LIMIT ?
+                                  ops::CeilAlign(baseBlockRes_.baseK / NUM_HALF, baseKAlignNum) :
+                                  baseBlockRes_.baseK;
+        if (!inputParams_.transA && inputParams_.transB) {
+            baseBlockRes_.useTailWinLogic = false;
+        }
+    }
+}
+
+uint64_t BaseBlockCalculator::GetSingleCoreMaxRound(uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t blockCnt = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseM) *
+                        ops::CeilDiv(inputParams_.nSize, baseN);
+    return ops::CeilDiv(blockCnt, static_cast<uint64_t>(compileInfo_.aicNum));
+}
+
+double BaseBlockCalculator::GetBalanceRate(uint64_t baseM, uint64_t baseN) const
+{
+    uint64_t round = GetSingleCoreMaxRound(baseM, baseN);
+    return static_cast<double>(batchCoreCnt_) * inputParams_.mSize * inputParams_.nSize / compileInfo_.aicNum /
+           (static_cast<double>(round) * baseM * baseN);
+}
+
+double BaseBlockCalculator::GetShapeRatioScore(uint64_t baseM, uint64_t baseN) const
+{
+    double baseRatioNumerator = static_cast<double>(baseM) * inputParams_.nSize;
+    double shapeRatioNumerator = static_cast<double>(inputParams_.mSize) * baseN;
+    return baseRatioNumerator > shapeRatioNumerator ? baseRatioNumerator / shapeRatioNumerator :
+                                                      shapeRatioNumerator / baseRatioNumerator;
 }
 
 bool BaseBlockCalculator::AdjustBaseBlockDefault()
