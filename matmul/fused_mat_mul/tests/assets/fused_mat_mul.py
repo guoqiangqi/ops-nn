@@ -109,7 +109,6 @@ class FusedMatMulAssets:
             mm_out = torch.matmul(x1, x2)
 
             if bias is not None:
-                bias = bias.to(comp_dtype)
                 mm_out = mm_out + bias
 
             if self.fused_op_type == "relu":

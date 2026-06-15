@@ -87,7 +87,6 @@ class MatMulV3Assets:
             out = torch.matmul(x1, x2)
 
             if bias is not None:
-                bias = bias.to(bias_comp_dtype)
                 out = out + bias
 
             return [out]
