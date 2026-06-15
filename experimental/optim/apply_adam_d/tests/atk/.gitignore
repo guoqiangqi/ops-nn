@@ -1,0 +1,9 @@
+# Transient ATK run artifacts (raw run dir, aclop compile cache, py cache)
+atk_output/
+kernel_meta/
+__pycache__/
+*.pyc
+*.core
+core.*
+# TF shadow __pycache__ only (keep _shadow/tensorflow/__init__.py source)
+_shadow/**/__pycache__/
