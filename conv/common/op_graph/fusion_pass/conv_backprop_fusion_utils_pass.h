@@ -153,12 +153,16 @@ public:
                                      UnsqueezeNodeInfo& outInfo,
                                      const ge::AscendString& opType);
     static bool BuildSqueezeNode(ge::es::EsGraphBuilder& builder,
-                                  ge::GNode& inputNode,
-                                  const ge::TensorDesc& output3DDesc,
-                                  const ge::TensorDesc& output2DDesc,
-                                  const std::string& nodeNamePrefix,
-                                  ge::GNode& outNode,
-                                  const ge::AscendString& opType);
+                                   ge::GNode& inputNode,
+                                   const ge::TensorDesc& output3DDesc,
+                                   const ge::TensorDesc& output2DDesc,
+                                   const std::string& nodeNamePrefix,
+                                   ge::GNode& outNode,
+                                   const ge::AscendString& opType);
+
+    static void ExpandAttrs(std::vector<int64_t>& strides, std::vector<int64_t>& pads,
+                             std::vector<int64_t>& dilations, std::string& dataFormat,
+                             std::vector<int64_t>* outputPadding = nullptr);
 };
 
 } // namespace ConvBackpropFusionUtils

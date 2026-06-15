@@ -32,23 +32,6 @@ constexpr size_t kConv2dBpFilterInputNum = 3;
 constexpr int64_t kFilterSizeDim2d = 4;
 constexpr int64_t kFilterSizeDim3d = 5;
 
-void ExpandAttrs(std::vector<int64_t>& strides, std::vector<int64_t>& pads,
-                 std::vector<int64_t>& dilations, std::string& dataFormat)
-{
-    if (dataFormat == "NCHW") {
-        strides.insert(strides.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-        dilations.insert(dilations.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-    } else if (dataFormat == "NHWC") {
-        strides.insert(strides.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-        dilations.insert(dilations.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-    } else if (dataFormat == "HWCN") {
-        strides.insert(strides.begin(), EXPAND_AXIS_DEFAULT_VALUE);
-        dilations.insert(dilations.begin(), EXPAND_AXIS_DEFAULT_VALUE);
-    }
-    pads.insert(pads.begin(), EXPAND_PAD_INSERT_COUNT, EXPAND_PAD_DEFAULT_VALUE);
-    dataFormat = ConvBackpropFusionUtilsPass::Get3DDataFormatStr(dataFormat);
-}
-
 TensorDesc ExpandFilterSizeDesc(const TensorDesc& filterSizeDesc)
 {
     TensorDesc filterSize3DDesc = filterSizeDesc;
@@ -72,7 +55,8 @@ bool Conv2DBackpropFilterToV3FusionPass::GetNodeAttrs(const ge::GNode& node)
 {
     OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
-    ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations, convBpAttr.dataFormat);
+    ConvBackpropFusionUtilsPass::ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
+                                              convBpAttr.dataFormat);
     return true;
 }
 

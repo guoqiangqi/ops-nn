@@ -218,5 +218,34 @@ bool ConvBackpropFusionUtilsPass::BuildSqueezeNode(
     return true;
 }
 
+void ConvBackpropFusionUtilsPass::ExpandAttrs(
+    std::vector<int64_t>& strides, std::vector<int64_t>& pads,
+    std::vector<int64_t>& dilations, std::string& dataFormat,
+    std::vector<int64_t>* outputPadding)
+{
+    if (dataFormat == "NCHW") {
+        strides.insert(strides.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        dilations.insert(dilations.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        if (outputPadding != nullptr) {
+            outputPadding->insert(outputPadding->begin() + D_DIM_NCDHW_INDEX, EXPAND_PAD_DEFAULT_VALUE);
+        }
+    } else if (dataFormat == "NHWC") {
+        strides.insert(strides.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        dilations.insert(dilations.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        if (outputPadding != nullptr) {
+            outputPadding->insert(outputPadding->begin() + D_DIM_NDHWC_INDEX, EXPAND_PAD_DEFAULT_VALUE);
+        }
+    } else if (dataFormat == "HWCN") {
+        strides.insert(strides.begin(), EXPAND_AXIS_DEFAULT_VALUE);
+        dilations.insert(dilations.begin(), EXPAND_AXIS_DEFAULT_VALUE);
+        if (outputPadding != nullptr) {
+            outputPadding->insert(outputPadding->begin(), EXPAND_PAD_DEFAULT_VALUE);
+        }
+    }
+
+    pads.insert(pads.begin(), EXPAND_PAD_INSERT_COUNT, EXPAND_PAD_DEFAULT_VALUE);
+    dataFormat = Get3DDataFormatStr(dataFormat);
+}
+
 } // namespace ops
 

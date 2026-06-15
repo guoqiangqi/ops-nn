@@ -36,27 +36,6 @@ constexpr size_t CONV2D_TRANSPOSE_INPUT_NUM = 3;
 
 constexpr int64_t DEFAULT_OFFSET_X = 0;
 
-void ExpandAttrs(std::vector<int64_t>& strides, std::vector<int64_t>& pads,
-                 std::vector<int64_t>& dilations, std::vector<int64_t>& outputPadding,
-                 std::string& dataFormat)
-{
-    if (dataFormat == "NCHW") {
-        strides.insert(strides.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-        dilations.insert(dilations.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-        outputPadding.insert(outputPadding.begin() + D_DIM_NCDHW_INDEX, EXPAND_PAD_DEFAULT_VALUE);
-    } else if (dataFormat == "NHWC") {
-        strides.insert(strides.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-        dilations.insert(dilations.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
-        outputPadding.insert(outputPadding.begin() + D_DIM_NDHWC_INDEX, EXPAND_PAD_DEFAULT_VALUE);
-    } else if (dataFormat == "HWCN") {
-        strides.insert(strides.begin(), EXPAND_AXIS_DEFAULT_VALUE);
-        dilations.insert(dilations.begin(), EXPAND_AXIS_DEFAULT_VALUE);
-        outputPadding.insert(outputPadding.begin(), EXPAND_PAD_DEFAULT_VALUE);
-    }
-
-    pads.insert(pads.begin(), EXPAND_PAD_INSERT_COUNT, EXPAND_PAD_DEFAULT_VALUE);
-    dataFormat = ConvBackpropFusionUtilsPass::Get3DDataFormatStr(dataFormat);
-}
 } // namespace
 
 AscendString Conv2DTransposeToV2FusionPass::GetNodeType() const
@@ -117,7 +96,8 @@ bool Conv2DTransposeToV2FusionPass::GetNodeAttrs(const GNode& node)
     offsetX = DEFAULT_OFFSET_X;
     node.GetAttr("offset_x", offsetX);
 
-    ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations, outputPadding, convBpAttr.dataFormat);
+    ConvBackpropFusionUtilsPass::ExpandAttrs(convBpAttr.strides, convBpAttr.pads, convBpAttr.dilations,
+                                              convBpAttr.dataFormat, &outputPadding);
 
     return true;
 }
