@@ -333,17 +333,8 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
 
     DoCommonTiling();
     // 注意：vector kernel被实现为特殊的VECTOR_FULL_LOAD模式，这是为了架构一致性
-    // 从vector是否可以被full load的角度：
-    // - 技术上：vector计算不使用L1全载，而是使用UB（Unified Buffer）进行数据处理
-    // - 理念上：它符合full load的核心优化目标：
-    //   * 数据复用：B矩阵最后一维为1，会被广播复用多次
-    //   * 减少全局内存访问：避免重复从GM加载相同数据
-    // 这种设计选择允许我们：
-    // 1. 复用算子架构中现有的load mode机制
-    // 2. 保持统一的tiling key生成和kernel选择框架
-    // 3. 确保与其他优化策略的代码结构一致
+    // vector计算不使用L1全载，而是使用UB全载进行数据处理
     if (CheckVectorComputationCondition()) {
-        OP_LOGI(args_.opName, "BatchMatmulV3BaseTiling: CheckVectorComputationCondition passed, calling DoVectorTiling, innerSizeA=%lu, innerSizeB=%lu", innerSizeA, innerSizeB);
         DoVectorTiling();
         DoTilingKeyCustom();
         return ret;
