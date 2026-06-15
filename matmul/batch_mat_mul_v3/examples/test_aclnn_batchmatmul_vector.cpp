@@ -440,6 +440,106 @@ int main()
         }
     }
 
+    // =========================================================================
+    // Test Case 7: A[150, 17, 11] x B[150, 11, 1] = C[150, 17, 1]
+    // 满足条件: dim=3, B最后维=1, K轴匹配(11==11), fp32, batch=150
+    // =========================================================================
+    {
+        LOG_PRINT("\n===== Test Case 7: [150,17,11] x [150,11,1] =====\n");
+
+        // 2. 构造输入与输出，需要根据API的接口自定义构造
+        std::vector<int64_t> selfShape = {150, 17, 11};
+        std::vector<int64_t> mat2Shape = {150, 11, 1};
+        std::vector<int64_t> outShape = {150, 17, 1};
+        void* selfDeviceAddr = nullptr;
+        void* mat2DeviceAddr = nullptr;
+        void* outDeviceAddr = nullptr;
+        aclTensor* self = nullptr;
+        aclTensor* mat2 = nullptr;
+        aclTensor* out = nullptr;
+        // A[150,17,11]: 全1.0
+        // B[150,11,1]: 全1.0
+        // 期望C[150,17,1]: 每元素 = 11*1.0 = 11.0
+        std::vector<float> selfHostData(150 * 17 * 11, 1.0f);
+        std::vector<float> mat2HostData(150 * 11 * 1, 1.0f);
+        std::vector<float> outHostData(150 * 17 * 1, 0);
+        int8_t cubeMathType = 1;
+        // 创建self aclTensor
+        ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> selfTensorPtr(self, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> selfDeviceAddrPtr(selfDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        // 创建mat2 aclTensor
+        ret = CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT, &mat2);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mat2TensorPtr(mat2, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> mat2DeviceAddrPtr(mat2DeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        // 创建out aclTensor
+        ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> outdeviceAddrPtr(outDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+        std::vector<float> resultData(150 * 17 * 1, 0);
+        ret = RunBatchMatMul(self, mat2, out, cubeMathType, stream, outDeviceAddr, resultData);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("RunBatchMatMul failed. ERROR: %d\n", ret); return ret);
+
+        float expectedVal = 11.0f;
+        for (int64_t i = 0; i < 150 * 17 * 1; i++) {
+            LOG_PRINT("result[%ld] is: %f (expected: %f)\n", i, resultData[i], expectedVal);
+        }
+    }
+
+    // =========================================================================
+    // Test Case 8: A[40001, 17, 11] x B[40001, 11, 1] = C[40001, 17, 1]
+    // 满足条件: dim=3, B最后维=1, K轴匹配(11==11), fp32, batch=40001
+    // =========================================================================
+    {
+        LOG_PRINT("\n===== Test Case 8: [40001,17,11] x [40001,11,1] =====\n");
+
+        // 2. 构造输入与输出，需要根据API的接口自定义构造
+        std::vector<int64_t> selfShape = {40001, 17, 11};
+        std::vector<int64_t> mat2Shape = {40001, 11, 1};
+        std::vector<int64_t> outShape = {40001, 17, 1};
+        void* selfDeviceAddr = nullptr;
+        void* mat2DeviceAddr = nullptr;
+        void* outDeviceAddr = nullptr;
+        aclTensor* self = nullptr;
+        aclTensor* mat2 = nullptr;
+        aclTensor* out = nullptr;
+        // A[40001,17,11]: 全1.0
+        // B[40001,11,1]: 全1.0
+        // 期望C[40001,17,1]: 每元素 = 11*1.0 = 11.0
+        std::vector<float> selfHostData(40001 * 17 * 11, 1.0f);
+        std::vector<float> mat2HostData(40001 * 11 * 1, 1.0f);
+        std::vector<float> outHostData(40001 * 17 * 1, 0);
+        int8_t cubeMathType = 1;
+        // 创建self aclTensor
+        ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> selfTensorPtr(self, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> selfDeviceAddrPtr(selfDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        // 创建mat2 aclTensor
+        ret = CreateAclTensor(mat2HostData, mat2Shape, &mat2DeviceAddr, aclDataType::ACL_FLOAT, &mat2);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> mat2TensorPtr(mat2, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> mat2DeviceAddrPtr(mat2DeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+        // 创建out aclTensor
+        ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+        std::unique_ptr<aclTensor, aclnnStatus (*)(const aclTensor*)> outTensorPtr(out, aclDestroyTensor);
+        std::unique_ptr<void, aclError (*)(void*)> outdeviceAddrPtr(outDeviceAddr, aclrtFree);
+        CHECK_RET(ret == ACL_SUCCESS, return ret);
+
+        std::vector<float> resultData(40001 * 17 * 1, 0);
+        ret = RunBatchMatMul(self, mat2, out, cubeMathType, stream, outDeviceAddr, resultData);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("RunBatchMatMul failed. ERROR: %d\n", ret); return ret);
+
+        float expectedVal = 11.0f;
+        for (int64_t i = 40001 * 17 * 1 - 200; i < 40001 * 17 * 1; i++) {
+            LOG_PRINT("result[%ld] is: %f (expected: %f)\n", i, resultData[i], expectedVal);
+        }
+    }
+
     LOG_PRINT("\n===== All vector kernel tests completed =====\n");
 
     // 6. 释放device资源，需要根据具体API的接口定义修改
