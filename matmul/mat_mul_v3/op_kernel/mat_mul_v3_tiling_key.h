@@ -69,6 +69,10 @@
     #define IS_A2_A3 0
 #endif
 
+#ifndef ORIG_DTYPE_BIAS
+    #define ORIG_DTYPE_BIAS ORIG_DTYPE_X1
+#endif
+
 // ND_NZ_FP32场景支持走入多个模板
 
 ASCENDC_TPL_ARGS_DECL(
