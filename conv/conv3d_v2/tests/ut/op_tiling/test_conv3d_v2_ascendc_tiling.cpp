@@ -784,7 +784,6 @@ void Conv3DV2TestCase(Conv3dTestParams conv3dTestParams) {
         CheckValidTilingData(tilingParam, k0, dtypeSize, tilingKey, isConv3dDequant);
     }
 }
-
 } // namespace
 
 class Conv3dv2Tiling : public testing::Test {
