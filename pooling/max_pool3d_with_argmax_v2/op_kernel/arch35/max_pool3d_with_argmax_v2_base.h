@@ -23,7 +23,7 @@
 using namespace AscendC;
 
 template <typename T>
-__aicore__ inline void CalGatterIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
+__simd_callee__ inline void CalGatterIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segScalarReg;
@@ -40,7 +40,7 @@ __aicore__ inline void CalGatterIndex2D(MicroAPI::RegTensor<T>& indexReg, T rate
 }
 
 template <typename T>
-__aicore__ inline void CalGatterIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+__simd_callee__ inline void CalGatterIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segScalarReg;
@@ -66,7 +66,7 @@ __aicore__ inline void CalGatterIndex3D(MicroAPI::RegTensor<T>& indexReg, T rate
 }
 
 template <typename T>
-__aicore__ inline void CalGatterIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
+__simd_callee__ inline void CalGatterIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate4D, T num3D, T rate3D, T num2D, T rate2D, T num1D, T rate1D = 1)
 {
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::RegTensor<T> segScalarReg;
@@ -100,7 +100,7 @@ __aicore__ inline void CalGatterIndex4D(MicroAPI::RegTensor<T>& indexReg, T rate
 }
 
 template <typename T>
-__aicore__ inline void SetNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
+__simd_callee__ inline void SetNegInfReg(MicroAPI::RegTensor<T>& negInfReg)
 {
      // -inf 
     constexpr uint32_t FLOAT32_NEG_INF = 0xFF800000;
