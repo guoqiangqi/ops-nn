@@ -57,6 +57,7 @@ public:
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config_without_bf16;
         config_without_bf16.DynamicCompileStaticFlag(true)
@@ -139,8 +140,8 @@ public:
         config950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "rms_norm_grad_apt");
-        this->AICore().AddConfig("ascend950", config950);
+            .ExtendCfgInfo("opFile.value", "rms_norm_grad");
+        // this->AICore().AddConfig("ascend950", config950);
     }
 };
 

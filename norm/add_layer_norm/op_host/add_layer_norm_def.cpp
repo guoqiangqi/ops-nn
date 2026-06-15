@@ -92,6 +92,7 @@ public:
         this->Attr("additional_output").AttrType(OPTIONAL).Bool(false);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config_310p;
         config_310p.Input("x1")
@@ -215,8 +216,8 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "add_layer_norm_apt");
-        this->AICore().AddConfig("ascend950", config_950);
+            .ExtendCfgInfo("opFile.value", "add_layer_norm");
+        // this->AICore().AddConfig("ascend950", config_950);
     }
 };
 

@@ -51,7 +51,7 @@ uint32_t LayerNormGradV3TransposeTiling::FindDichotomizeAddDiffSize()
 }
 bool LayerNormGradV3TransposeTiling::IsCapable()
 {
-    if (commonParams.isRegBase) {
+    if (false) {
         return false;
     }
     if ((commonParams.colSize > TRANSPOSE_COL_LIMIT) || (commonParams.colSize == commonParams.colAlign)) {

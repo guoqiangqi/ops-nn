@@ -18,7 +18,7 @@
 
 using namespace AscendC;
 
-#if __CCE_AICORE__ != 220
+#if (__CCE_AICORE__ != 220 && __CCE_AICORE__ != 310)
 #define bfloat16_t int16_t
 #endif
 constexpr int32_t BUFFER_NUM = 1;        // tensor num for each queue
@@ -98,7 +98,7 @@ __aicore__ inline void BlockReduceSumFP32(
 template <typename T, typename U, typename R>
 __aicore__ inline void DataCopyCustom(const U& dstTensor, const R& srcTensor, const uint32_t count)
 {
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     DataCopyParams customCopyParams;
     customCopyParams.blockLen = count * sizeof(T);
     customCopyParams.blockCount = 1;
