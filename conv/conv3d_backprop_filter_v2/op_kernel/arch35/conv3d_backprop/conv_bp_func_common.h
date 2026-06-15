@@ -135,7 +135,7 @@ static __aicore__ inline void CalcParamsMmad(Intf* self) {
 }
 
 template <class Intf>
-__aicore__ inline void ClearL0CLoad3dParams(Intf *self) {
+__aicore__ inline void ClearL0CLoad3dParams(Intf *self, LocalTensor<typename Intf::SrcT> &l0b) {
     constexpr uint32_t DEFAULT_MEXTENSION = 16;
     constexpr uint32_t DEFAULT_PAD_DOWN = 255;
 
@@ -173,7 +173,8 @@ __aicore__ inline void ClearL0CLoad3dParams(Intf *self) {
 }
 
 template <class Intf>
-__aicore__ inline void ClearL0CLoad2dParams(Intf *self) {
+__aicore__ inline void ClearL0CLoad2dParams(Intf *self, LocalTensor<typename Intf::SrcT> &l0a) {
+    LoadData2DParamsV2 load2d;
     load2d.mStartPosition = 0;
     load2d.kStartPosition = 0;
     load2d.mStep = Ceil(self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
@@ -214,8 +215,8 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
 
     WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
 
-    ClearL0CLoad3dParams<Intf>(self);
-    ClearL0CLoad2dParams<Intf>(self);
+    ClearL0CLoad3dParams<Intf>(self, l0b);
+    ClearL0CLoad2dParams<Intf>(self, l0a);
     
     FreeB1Tensor(self, 1);
     FreeA1Tensor(self, 1);

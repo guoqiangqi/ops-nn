@@ -82,18 +82,14 @@ __aicore__ inline void InitParamsPart2(Intf *self)
 {
     self->ctx.stepKaRound = 0;
     self->ctx.stepKbRound = 0;
-
     self->ctx.tailN_ = 0;
     self->ctx.tailK_ = 0;
     self->ctx.tailM_ = 0;
-
     self->ctx.baseUseM_ = 0;
     self->ctx.baseUseN_ = 0;
     self->ctx.baseUseK_ = 0;
-
     self->ctx.curMIdx_ = 0;
     self->ctx.curNIdx_ = 0;
-
     self->ctx.mIter_ = 0;
     self->ctx.nIter_ = 0;
     self->ctx.kIter_ = 0;
@@ -189,9 +185,7 @@ static __aicore__ inline void InitLoadToB2Params(Intf* self)
 template <class Intf>
 static __aicore__ inline void InitSetFmatrixParams(Intf* self)
 {
-    // W
     self->ctx.load3d_.l1W = self->ctx.tiling_->wi;
-    // H
     self->ctx.load3d_.l1H = 1;
     self->ctx.load3d_.padList[0] = self->ctx.tiling_->padLeft;
     self->ctx.load3d_.padList[1] = self->ctx.tiling_->padRight;

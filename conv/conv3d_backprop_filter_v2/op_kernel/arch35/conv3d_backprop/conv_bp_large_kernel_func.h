@@ -139,8 +139,8 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     CalOut2L1ScalarParams(self, out2L1Params);
     bool isFirstMmad = true;
     uint64_t dstL0cOffsetBase = self->ctx.dstL0cOffset_;
-    uint64_t usedN =
-        self->ctx.curNIdx_ * self->ctx.tiling_->baseN; // 基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
+    // 基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
+    uint64_t usedN = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
     uint64_t hwkLoopEnd = (usedN + self->ctx.baseUseN_) / self->ctx.tiling_->n0;
     uint64_t hkIdx = 0;
