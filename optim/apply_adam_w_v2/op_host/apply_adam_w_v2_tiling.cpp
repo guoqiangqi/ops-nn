@@ -372,11 +372,6 @@ ge::graphStatus Tiling4ApplyAdamWV2(gert::TilingContext* context)
     OP_LOGD(context, "Tiling4ApplyAdamWV2 running begin");
     auto compileInfo = context->GetCompileInfo<ApplyAdamWV2CompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    if (compileInfo->isRegbase) {
-        OP_LOGD(context, "Enter ApplyAdamWV2RegbaseTiling");
-        ApplyAdamWV2RegbaseTiling tiling(context);
-        return tiling.RunTiling();
-    }
 
     ApplyAdamWV2TilingParam tilingParam;
     tilingParam.totalCoreNum = compileInfo->totalCoreNum;
@@ -425,7 +420,6 @@ static ge::graphStatus TilingPrepareForApplyAdamWV2(gert::TilingParseContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfo->isRegbase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
     OP_CHECK_IF(
         (compileInfo->totalCoreNum <= 0),
         OP_LOGE(context, "TilingPrepareForApplyAdamWV2 fail to get core num."), return ge::GRAPH_FAILED);
