@@ -1,0 +1,1046 @@
+# ApplyFtrl 黑盒 ST 真实 NPU 全量执行证据（route=st_real）
+# 运行环境: NPU Ascend 910B3; IMPLEMENTATION_UNDER_TEST = op_kernel/apply_ftrl.h (L0/L1) + op_host (L2)
+# L0/L1: kernel 直调主线 kernel + numpy fp64 golden 三输出对拍; L2: host ValidateParams 预期拒绝
+
+[apply_ftrl][aclnnApplyFtrl_L0_001] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_001] PASSED var(mere=1.37e-03,mare=3.76e-03) accum(mere=1.36e-03,mare=3.74e-03) linear(mere=1.42e-03,mare=3.72e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L0_002] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=57344 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_002] PASSED var(mere=1.74e-04,mare=4.86e-04) accum(mere=1.70e-04,mare=4.84e-04) linear(mere=1.78e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L0_003] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=3072 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_003] PASSED var(mere=2.00e-06,mare=8.48e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.74e-07,mare=5.56e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L0_004] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=24576 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_004] PASSED var(mere=1.38e-03,mare=3.87e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.85e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L0_005] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=12288 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_005] PASSED var(mere=4.40e-04,mare=3.88e-03) accum(mere=1.44e-03,mare=3.89e-03) linear(mere=1.40e-03,mare=3.87e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L0_006] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=12716 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_006] PASSED var(mere=1.74e-04,mare=4.83e-04) accum(mere=1.79e-04,mare=4.81e-04) linear(mere=1.69e-04,mare=4.81e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L0_007] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=1890 padTail=1 hasL1=1 TilingKey=10 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_007] PASSED var(mere=1.32e-03,mare=3.82e-03) accum(mere=1.38e-03,mare=3.83e-03) linear(mere=1.37e-03,mare=3.76e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L0_008] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=43776 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_008] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.80e-04,mare=4.87e-04) linear(mere=1.75e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L0_009] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1024 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_009] PASSED var(mere=1.77e-04,mare=4.59e-04) accum(mere=1.77e-04,mare=4.72e-04) linear(mere=1.76e-04,mare=4.82e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L0_010] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=37440 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_010] PASSED var(mere=7.14e-05,mare=4.82e-04) accum(mere=1.71e-04,mare=4.86e-04) linear(mere=1.77e-04,mare=4.88e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L0_011_empty_tensor] route=st_real level=L0 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=0 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L0_011_empty_tensor] PASSED empty-tensor safe passthrough (0-byte outputs)
+[apply_ftrl][aclnnApplyFtrl_L1_001] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_001] PASSED var(mere=1.75e-04,mare=4.87e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.75e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_002] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_002] PASSED var(mere=1.44e-03,mare=3.65e-03) accum(mere=1.35e-03,mare=3.82e-03) linear(mere=1.46e-03,mare=3.72e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_003] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_003] PASSED var(mere=1.88e-08,mare=1.41e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.77e-08,mare=1.12e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_004] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_004] PASSED var(mere=4.81e-08,mare=5.54e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.60e-08,mare=1.41e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_005] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_005] PASSED var(mere=1.45e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.45e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_006] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_006] PASSED var(mere=1.83e-04,mare=3.39e-04) accum(mere=2.02e-04,mare=4.24e-04) linear(mere=2.12e-04,mare=3.93e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_007] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_007] PASSED var(mere=1.71e-04,mare=4.67e-04) accum(mere=1.77e-04,mare=4.74e-04) linear(mere=1.80e-04,mare=4.81e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_008] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_008] PASSED var(mere=6.29e-08,mare=2.56e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.29e-08,mare=1.95e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_009] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_009] PASSED var(mere=4.69e-07,mare=3.12e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.71e-07,mare=9.29e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_010] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_010] PASSED var(mere=1.22e-04,mare=2.45e-04) accum(mere=1.89e-04,mare=3.35e-04) linear(mere=2.18e-04,mare=4.19e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_011] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_011] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.52e-03,mare=3.43e-03) linear(mere=1.52e-03,mare=3.20e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_012] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_012] PASSED var(mere=4.42e-05,mare=2.28e-04) accum(mere=1.30e-04,mare=3.40e-04) linear(mere=1.23e-04,mare=2.92e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_013] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_013] PASSED var(mere=7.60e-04,mare=3.86e-03) accum(mere=7.36e-04,mare=3.83e-03) linear(mere=1.45e-03,mare=3.83e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_014] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_014] PASSED var(mere=1.42e-07,mare=1.19e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.22e-08,mare=1.34e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_015] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_015] PASSED var(mere=1.76e-04,mare=4.87e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.76e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_016] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_016] PASSED var(mere=5.58e-07,mare=7.90e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.11e-06,mare=2.41e-04,dbench=301/301=r1.00) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_017] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_017] PASSED var(mere=1.41e-03,mare=3.88e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_018] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_018] PASSED var(mere=4.02e-08,mare=2.61e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.29e-08,mare=2.32e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_019] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_019] PASSED var(mere=1.82e-04,mare=4.70e-04) accum(mere=1.77e-04,mare=4.75e-04) linear(mere=1.80e-04,mare=4.61e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_020] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_020] PASSED var(mere=1.50e-03,mare=3.26e-03) accum(mere=1.42e-03,mare=3.34e-03) linear(mere=1.49e-03,mare=3.65e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_021] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_021] PASSED var(mere=2.48e-08,mare=3.02e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.46e-09,mare=1.71e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_022] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_022] PASSED var(mere=1.76e-04,mare=4.87e-04) accum(mere=1.75e-04,mare=4.87e-04) linear(mere=1.81e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_023] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_023] PASSED var(mere=1.39e-03,mare=3.87e-03) accum(mere=1.33e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_024] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_024] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_025] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_025] PASSED var(mere=1.85e-08,mare=3.73e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.42e-09,mare=2.12e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_026] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_026] PASSED var(mere=1.06e-07,mare=1.08e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.13e-07,mare=1.34e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_027] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_027] PASSED var(mere=1.72e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.78e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_028] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_028] PASSED var(mere=1.42e-03,mare=3.88e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_029] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_029] PASSED var(mere=4.18e-07,mare=3.21e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.34e-07,mare=2.72e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_030] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_030] PASSED var(mere=6.21e-08,mare=2.23e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.87e-08,mare=2.56e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_031] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_031] PASSED var(mere=6.55e-08,mare=2.98e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.46e-08,mare=2.15e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_032] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_032] PASSED var(mere=1.40e-03,mare=3.87e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_033] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_033] PASSED var(mere=1.38e-03,mare=3.87e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_034] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_034] PASSED var(mere=7.40e-08,mare=1.12e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.72e-08,mare=1.80e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_035] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_035] PASSED var(mere=1.80e-04,mare=4.88e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_036] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_036] PASSED var(mere=1.38e-03,mare=3.86e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_037] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_037] PASSED var(mere=6.68e-08,mare=6.28e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.12e-08,mare=6.27e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_038] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_038] PASSED var(mere=3.24e-08,mare=1.75e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.48e-08,mare=1.04e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_039] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_039] PASSED var(mere=1.73e-04,mare=4.81e-04) accum(mere=1.80e-04,mare=4.65e-04) linear(mere=1.72e-04,mare=5.38e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_040] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_040] PASSED var(mere=1.07e-07,mare=1.39e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.33e-08,mare=3.45e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_041] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_041] PASSED var(mere=1.42e-03,mare=3.61e-03) accum(mere=1.40e-03,mare=3.66e-03) linear(mere=1.41e-03,mare=3.78e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_042] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_042] PASSED var(mere=1.74e-04,mare=4.85e-04) accum(mere=1.77e-04,mare=4.85e-04) linear(mere=1.77e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_043] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_043] PASSED var(mere=4.99e-08,mare=2.24e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.34e-08,mare=1.13e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_044] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_044] PASSED var(mere=1.77e-04,mare=4.79e-04) accum(mere=1.71e-04,mare=4.68e-04) linear(mere=1.80e-04,mare=4.78e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_045] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_045] PASSED var(mere=5.20e-08,mare=2.49e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.68e-08,mare=2.07e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_046] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_046] PASSED var(mere=1.39e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_047] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_047] PASSED var(mere=1.42e-03,mare=3.68e-03) accum(mere=1.28e-03,mare=3.28e-03) linear(mere=1.57e-03,mare=3.72e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_048] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_048] PASSED var(mere=1.72e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.87e-04) linear(mere=1.80e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_049] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_049] PASSED var(mere=4.01e-08,mare=2.04e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.50e-08,mare=1.37e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_050] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_050] PASSED var(mere=1.74e-04,mare=4.72e-04) accum(mere=1.77e-04,mare=4.64e-04) linear(mere=1.78e-04,mare=4.80e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_051] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_051] PASSED var(mere=1.41e-03,mare=3.87e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_052] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_052] PASSED var(mere=2.37e-08,mare=3.63e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.61e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_053] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_053] PASSED var(mere=1.41e-03,mare=3.88e-03) accum(mere=1.33e-03,mare=3.89e-03) linear(mere=1.40e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_054] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_054] PASSED var(mere=5.09e-08,mare=3.10e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.34e-08,mare=2.49e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_055] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_055] PASSED var(mere=5.52e-08,mare=1.33e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=8.15e-09,mare=1.17e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_056] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_056] PASSED var(mere=9.06e-08,mare=2.59e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.29e-08,mare=4.23e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_057] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_057] PASSED var(mere=1.79e-04,mare=4.88e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.78e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_058] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_058] PASSED var(mere=1.73e-04,mare=4.82e-04) accum(mere=1.80e-04,mare=4.77e-04) linear(mere=1.80e-04,mare=4.80e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_059] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_059] PASSED var(mere=2.80e-07,mare=1.91e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.39e-07,mare=3.68e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_060] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_060] PASSED var(mere=1.76e-04,mare=4.86e-04) accum(mere=1.76e-04,mare=4.86e-04) linear(mere=1.78e-04,mare=4.83e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_061] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_061] PASSED var(mere=1.77e-04,mare=3.98e-04) accum(mere=1.61e-04,mare=3.52e-04) linear(mere=1.60e-04,mare=4.02e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_062] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_062] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.34e-03,mare=3.88e-03) linear(mere=1.41e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_063] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_063] PASSED var(mere=4.17e-08,mare=3.41e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.69e-08,mare=1.35e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_064] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_064] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.28e-03,mare=3.59e-03) linear(mere=1.57e-03,mare=3.10e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_065] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_065] PASSED var(mere=1.91e-07,mare=2.05e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.89e-07,mare=3.64e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_066] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_066] PASSED var(mere=1.43e-03,mare=3.87e-03) accum(mere=1.40e-03,mare=3.89e-03) linear(mere=1.45e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_067] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_067] PASSED var(mere=1.74e-04,mare=4.85e-04) accum(mere=1.68e-04,mare=4.84e-04) linear(mere=1.76e-04,mare=4.59e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_068] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_068] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.28e-03,mare=3.41e-03) linear(mere=1.36e-03,mare=3.41e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_069] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_069] PASSED var(mere=1.16e-07,mare=1.95e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.09e-07,mare=1.17e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_070] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_070] PASSED var(mere=5.25e-08,mare=1.75e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.71e-08,mare=1.16e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_071] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_071] PASSED var(mere=1.29e-03,mare=3.89e-03) accum(mere=7.34e-04,mare=3.86e-03) linear(mere=1.47e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_072] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_072] PASSED var(mere=6.78e-08,mare=6.90e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.87e-08,mare=3.49e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_073] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_073] PASSED var(mere=2.04e-05,mare=1.23e-04) accum(mere=1.91e-04,mare=2.74e-04) linear(mere=1.41e-04,mare=3.66e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_074] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_074] PASSED var(mere=1.91e-04,mare=3.76e-04) accum(mere=1.16e-04,mare=2.27e-04) linear(mere=1.78e-04,mare=4.54e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_075] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_075] PASSED var(mere=1.26e-03,mare=3.51e-03) accum(mere=1.46e-03,mare=3.14e-03) linear(mere=1.48e-03,mare=3.71e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_076] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_076] PASSED var(mere=4.27e-07,mare=2.57e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.99e-07,mare=7.44e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_077] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_077] PASSED var(mere=1.45e-03,mare=3.82e-03) accum(mere=1.36e-03,mare=3.83e-03) linear(mere=1.37e-03,mare=3.68e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_078] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_078] PASSED var(mere=1.42e-03,mare=3.87e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_079] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_079] PASSED var(mere=1.74e-04,mare=4.86e-04) accum(mere=1.78e-04,mare=4.88e-04) linear(mere=1.77e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_080] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_080] PASSED var(mere=3.96e-08,mare=4.26e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.15e-08,mare=3.82e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_081] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_081] PASSED var(mere=9.71e-08,mare=5.97e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.23e-07,mare=6.85e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_082] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_082] PASSED var(mere=6.39e-04,mare=3.84e-03) accum(mere=7.44e-04,mare=3.85e-03) linear(mere=1.45e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_083] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_083] PASSED var(mere=3.05e-08,mare=1.25e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.65e-08,mare=1.14e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_084] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_084] PASSED var(mere=6.24e-08,mare=6.60e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.79e-08,mare=6.52e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_085] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_085] PASSED var(mere=2.40e-04,mare=3.43e-04) accum(mere=1.76e-04,mare=2.09e-04) linear(mere=1.55e-04,mare=4.59e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_086] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_086] PASSED var(mere=1.58e-08,mare=3.45e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.72e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_087] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_087] PASSED var(mere=1.44e-03,mare=3.65e-03) accum(mere=1.50e-03,mare=3.77e-03) linear(mere=1.35e-03,mare=3.51e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_088] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_088] PASSED var(mere=1.28e-04,mare=2.19e-04) accum(mere=1.57e-04,mare=3.30e-04) linear(mere=1.50e-04,mare=2.51e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_089] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_089] PASSED var(mere=1.72e-04,mare=4.66e-04) accum(mere=1.79e-04,mare=4.86e-04) linear(mere=1.79e-04,mare=4.79e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_090] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_090] PASSED var(mere=1.73e-04,mare=4.69e-04) accum(mere=1.74e-04,mare=4.73e-04) linear(mere=1.77e-04,mare=4.80e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_091] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_091] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.33e-03,mare=3.89e-03) linear(mere=1.40e-03,mare=3.87e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_092] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_092] PASSED var(mere=3.75e-08,mare=1.48e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.72e-08,mare=1.15e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_093] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_093] PASSED var(mere=1.40e-03,mare=3.65e-03) accum(mere=1.38e-03,mare=3.77e-03) linear(mere=1.41e-03,mare=3.74e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_094] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_094] PASSED var(mere=1.71e-04,mare=4.82e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.84e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_095] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_095] PASSED var(mere=4.79e-08,mare=2.20e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.32e-08,mare=3.92e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_096] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_096] PASSED var(mere=2.59e-04,mare=4.26e-04) accum(mere=1.84e-04,mare=2.78e-04) linear(mere=2.61e-04,mare=2.93e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_097] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_097] PASSED var(mere=3.89e-08,mare=1.89e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.87e-08,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_098] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_098] PASSED var(mere=6.29e-08,mare=2.47e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.23e-08,mare=3.86e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_099] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_099] PASSED var(mere=8.33e-08,mare=4.87e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=8.44e-08,mare=8.02e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_100] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_100] PASSED var(mere=4.93e-04,mare=3.83e-03) accum(mere=7.38e-04,mare=3.80e-03) linear(mere=1.44e-03,mare=3.87e-02) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_101] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_101] PASSED var(mere=2.23e-07,mare=1.74e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.65e-07,mare=2.96e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_102] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_102] PASSED var(mere=1.77e-04,mare=4.85e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.77e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_103] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_103] PASSED var(mere=2.58e-08,mare=6.51e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.69e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_104] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_104] PASSED var(mere=9.46e-05,mare=2.52e-04) accum(mere=2.14e-04,mare=3.76e-04) linear(mere=1.60e-04,mare=2.94e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_105] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_105] PASSED var(mere=1.59e-04,mare=3.57e-04) accum(mere=1.81e-04,mare=4.47e-04) linear(mere=1.53e-04,mare=3.92e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_106] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_106] PASSED var(mere=1.56e-04,mare=2.68e-04) accum(mere=1.65e-04,mare=2.87e-04) linear(mere=1.94e-04,mare=2.59e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_107] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_107] PASSED var(mere=3.13e-05,mare=1.50e-04) accum(mere=1.74e-04,mare=3.11e-04) linear(mere=1.92e-04,mare=2.73e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_108] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_108] PASSED var(mere=1.74e-04,mare=4.64e-04) accum(mere=1.71e-04,mare=4.83e-04) linear(mere=1.80e-04,mare=4.74e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_109] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_109] PASSED var(mere=1.77e-04,mare=4.86e-04) accum(mere=1.76e-04,mare=4.86e-04) linear(mere=1.81e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_110] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_110] PASSED var(mere=3.50e-07,mare=1.49e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.46e-07,mare=1.05e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_111] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_111] PASSED var(mere=1.41e-03,mare=3.88e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_112] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_112] PASSED var(mere=1.76e-04,mare=4.86e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.88e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_113] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_113] PASSED var(mere=3.74e-08,mare=5.18e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.56e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_114] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_114] PASSED var(mere=8.82e-08,mare=2.89e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.76e-08,mare=1.17e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_115] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_115] PASSED var(mere=1.34e-03,mare=3.76e-03) accum(mere=1.42e-03,mare=3.21e-03) linear(mere=1.43e-03,mare=3.39e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_116] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_116] PASSED var(mere=1.97e-08,mare=3.73e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.67e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_117] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_117] PASSED var(mere=2.10e-04,mare=3.87e-04) accum(mere=1.77e-04,mare=3.70e-04) linear(mere=1.88e-04,mare=3.98e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_118] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_118] PASSED var(mere=3.63e-08,mare=3.59e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.30e-08,mare=2.77e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_119] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_119] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_120] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_120] PASSED var(mere=5.31e-08,mare=2.48e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.16e-08,mare=6.00e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_121] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_121] PASSED var(mere=2.06e-04,mare=3.59e-04) accum(mere=1.60e-04,mare=3.26e-04) linear(mere=1.87e-04,mare=3.34e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_122] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_122] PASSED var(mere=1.73e-04,mare=4.86e-04) accum(mere=1.78e-04,mare=4.86e-04) linear(mere=1.77e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_123] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_123] PASSED var(mere=5.91e-04,mare=3.85e-03) accum(mere=7.37e-04,mare=3.85e-03) linear(mere=1.45e-03,mare=8.56e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_124] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_124] PASSED var(mere=3.75e-07,mare=3.20e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.12e-07,mare=9.14e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_125] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_125] PASSED var(mere=2.36e-08,mare=3.79e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.48e-09,mare=1.56e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_126] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_126] PASSED var(mere=1.40e-03,mare=3.88e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_127] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_127] PASSED var(mere=7.29e-08,mare=6.39e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.01e-08,mare=6.13e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_128] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_128] PASSED var(mere=8.54e-08,mare=2.71e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.16e-08,mare=5.59e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_129] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_129] PASSED var(mere=1.71e-04,mare=4.85e-04) accum(mere=1.75e-04,mare=4.88e-04) linear(mere=1.83e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_130] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_130] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.39e-03,mare=3.41e-03) linear(mere=1.35e-03,mare=3.72e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_131] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_131] PASSED var(mere=1.39e-03,mare=3.59e-03) accum(mere=1.42e-03,mare=3.69e-03) linear(mere=1.38e-03,mare=3.65e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_132] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_132] PASSED var(mere=1.06e-07,mare=3.18e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.05e-08,mare=1.96e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_133] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_133] PASSED var(mere=1.43e-03,mare=3.82e-03) accum(mere=1.44e-03,mare=3.72e-03) linear(mere=1.42e-03,mare=3.74e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_134] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_134] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.27e-03,mare=3.52e-03) linear(mere=1.35e-03,mare=3.20e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_135] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_135] PASSED var(mere=1.13e-03,mare=3.83e-03) accum(mere=7.34e-04,mare=3.83e-03) linear(mere=1.42e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_136] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_136] PASSED var(mere=3.46e-07,mare=1.74e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.35e-07,mare=1.23e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_137] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_137] PASSED var(mere=3.49e-08,mare=1.58e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.82e-08,mare=1.11e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_138] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_138] PASSED var(mere=1.75e-04,mare=4.74e-04) accum(mere=1.76e-04,mare=4.80e-04) linear(mere=1.85e-04,mare=4.75e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_139] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_139] PASSED var(mere=1.75e-04,mare=4.73e-04) accum(mere=1.76e-04,mare=4.75e-04) linear(mere=1.79e-04,mare=4.79e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_140] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_140] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_141] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_141] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.16e-03,mare=3.77e-03) linear(mere=1.47e-03,mare=3.54e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_142] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_142] PASSED var(mere=1.70e-04,mare=4.78e-04) accum(mere=1.74e-04,mare=4.66e-04) linear(mere=1.76e-04,mare=4.69e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_143] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_143] PASSED var(mere=3.14e-08,mare=5.14e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.72e-09,mare=1.20e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_144] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_144] PASSED var(mere=4.02e-07,mare=7.69e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.31e-06,mare=4.04e-04,dbench=3431/3481=r0.99) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_145] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_145] PASSED var(mere=1.36e-03,mare=3.81e-03) accum(mere=7.42e-04,mare=3.70e-03) linear(mere=1.44e-03,mare=3.83e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_146] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_146] PASSED var(mere=1.75e-08,mare=3.38e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.50e-09,mare=1.44e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_147] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_147] PASSED var(mere=1.80e-04,mare=4.88e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.77e-04,mare=4.88e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_148] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_148] PASSED var(mere=1.38e-03,mare=3.88e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_149] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_149] PASSED var(mere=3.11e-07,mare=2.08e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.87e-07,mare=1.22e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_150] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_150] PASSED var(mere=1.44e-03,mare=3.88e-03) accum(mere=1.40e-03,mare=3.89e-03) linear(mere=1.45e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_151] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_151] PASSED var(mere=6.00e-08,mare=2.66e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.74e-08,mare=5.22e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_152] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_152] PASSED var(mere=1.43e-03,mare=3.89e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_153] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_153] PASSED var(mere=6.26e-08,mare=5.26e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.92e-08,mare=5.10e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_154] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_154] PASSED var(mere=7.11e-08,mare=5.64e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.76e-08,mare=6.15e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_155] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_155] PASSED var(mere=8.64e-08,mare=7.75e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.00e-07,mare=1.56e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_156] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_156] PASSED var(mere=1.36e-03,mare=3.88e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_157] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_157] PASSED var(mere=1.83e-04,mare=4.71e-04) accum(mere=1.74e-04,mare=4.70e-04) linear(mere=1.80e-04,mare=4.83e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_158] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_158] PASSED var(mere=6.81e-08,mare=6.56e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.35e-09,mare=1.18e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_159] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_159] PASSED var(mere=1.72e-04,mare=4.59e-04) accum(mere=1.79e-04,mare=4.78e-04) linear(mere=1.80e-04,mare=4.57e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_160] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_160] PASSED var(mere=6.42e-04,mare=3.77e-03) accum(mere=7.44e-04,mare=3.79e-03) linear(mere=1.43e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_161] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_161] PASSED var(mere=1.08e-04,mare=3.71e-04) accum(mere=2.02e-04,mare=4.27e-04) linear(mere=1.62e-04,mare=3.99e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_162] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_162] PASSED var(mere=7.74e-08,mare=2.71e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=8.82e-08,mare=1.25e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_163] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_163] PASSED var(mere=1.37e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.45e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_164] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_164] PASSED var(mere=1.42e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_165] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_165] PASSED var(mere=4.04e-07,mare=7.93e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.08e-06,mare=4.03e-04,dbench=4438/4495=r0.99) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_166] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_166] PASSED var(mere=4.08e-08,mare=3.28e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.68e-08,mare=1.15e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_167] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_167] PASSED var(mere=1.40e-03,mare=3.84e-03) accum(mere=1.38e-03,mare=3.82e-03) linear(mere=1.38e-03,mare=3.54e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_168] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_168] PASSED var(mere=5.85e-08,mare=7.15e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.29e-08,mare=2.82e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_169] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_169] PASSED var(mere=1.44e-03,mare=3.86e-03) accum(mere=1.40e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_170] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_170] PASSED var(mere=2.82e-08,mare=5.18e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.66e-09,mare=1.21e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_171] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_171] PASSED var(mere=2.16e-04,mare=4.34e-04) accum(mere=1.52e-04,mare=3.63e-04) linear(mere=1.88e-04,mare=3.54e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_172] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_172] PASSED var(mere=1.79e-04,mare=4.86e-04) accum(mere=1.75e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.84e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_173] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_173] PASSED var(mere=6.04e-08,mare=7.49e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.30e-09,mare=2.30e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_174] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_174] PASSED var(mere=1.26e-03,mare=3.15e-03) accum(mere=1.43e-03,mare=3.83e-03) linear(mere=1.46e-03,mare=3.48e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_175] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_175] PASSED var(mere=3.67e-08,mare=2.28e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.84e-08,mare=1.13e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_176] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_176] PASSED var(mere=1.29e-03,mare=3.84e-03) accum(mere=7.30e-04,mare=3.80e-03) linear(mere=1.45e-03,mare=3.85e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_177] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_177] PASSED var(mere=1.40e-03,mare=3.81e-03) accum(mere=7.48e-04,mare=3.80e-03) linear(mere=1.45e-03,mare=3.85e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_178] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_178] PASSED var(mere=1.34e-03,mare=3.42e-03) accum(mere=1.38e-03,mare=3.69e-03) linear(mere=1.35e-03,mare=3.19e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_179] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_179] PASSED var(mere=1.76e-04,mare=4.84e-04) accum(mere=1.78e-04,mare=4.87e-04) linear(mere=1.77e-04,mare=4.81e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_180] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_180] PASSED var(mere=1.38e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_181] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_181] PASSED var(mere=4.61e-07,mare=2.38e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.29e-07,mare=1.35e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_182] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_182] PASSED var(mere=4.40e-08,mare=3.04e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.94e-08,mare=1.58e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_183] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_183] PASSED var(mere=1.78e-04,mare=4.81e-04) accum(mere=1.76e-04,mare=4.87e-04) linear(mere=1.80e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_184] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_184] PASSED var(mere=1.78e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.88e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_185] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_185] PASSED var(mere=1.42e-03,mare=3.89e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_186] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_186] PASSED var(mere=9.86e-08,mare=9.26e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.26e-08,mare=8.21e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_187] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_187] PASSED var(mere=1.80e-04,mare=4.87e-04) accum(mere=1.75e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.84e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_188] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_188] PASSED var(mere=4.79e-08,mare=6.34e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.35e-08,mare=5.76e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_189] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_189] PASSED var(mere=4.80e-07,mare=3.58e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.34e-07,mare=2.83e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_190] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_190] PASSED var(mere=2.23e-08,mare=3.00e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.68e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_191] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_191] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.64e-03,mare=3.75e-03) linear(mere=1.56e-03,mare=3.25e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_192] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_192] PASSED var(mere=8.03e-08,mare=4.18e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.06e-07,mare=5.60e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_193] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_193] PASSED var(mere=2.49e-04,mare=3.38e-04) accum(mere=2.05e-04,mare=2.25e-04) linear(mere=5.22e-05,mare=8.34e-05) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_194] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_194] PASSED var(mere=1.90e-07,mare=4.83e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.15e-07,mare=4.13e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_195] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_195] PASSED var(mere=1.62e-04,mare=2.80e-04) accum(mere=1.74e-04,mare=3.89e-04) linear(mere=1.67e-04,mare=3.61e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_196] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_196] PASSED var(mere=1.79e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.87e-04) linear(mere=1.77e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_197] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_197] PASSED var(mere=1.76e-04,mare=4.87e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.75e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_198] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_198] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_199] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_199] PASSED var(mere=1.38e-03,mare=3.89e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_200] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_200] PASSED var(mere=2.34e-07,mare=3.31e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.85e-07,mare=1.36e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_201] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_201] PASSED var(mere=1.39e-03,mare=3.88e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.39e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_202] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_202] PASSED var(mere=1.59e-04,mare=3.30e-04) accum(mere=1.79e-04,mare=3.43e-04) linear(mere=1.76e-04,mare=4.45e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_203] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_203] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.43e-03,mare=3.89e-03) linear(mere=1.37e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_204] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_204] PASSED var(mere=2.31e-07,mare=7.77e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.32e-07,mare=4.90e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_205] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_205] PASSED var(mere=2.13e-08,mare=3.51e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.43e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_206] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_206] PASSED var(mere=1.06e-04,mare=1.62e-04) accum(mere=8.35e-05,mare=1.34e-04) linear(mere=1.78e-04,mare=2.79e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_207] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_207] PASSED var(mere=3.09e-08,mare=3.18e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.54e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_208] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_208] PASSED var(mere=1.38e-03,mare=3.87e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_209] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_209] PASSED var(mere=1.15e-03,mare=3.54e-03) accum(mere=1.43e-03,mare=3.62e-03) linear(mere=1.55e-03,mare=3.68e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_210] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_210] PASSED var(mere=1.84e-04,mare=4.75e-04) accum(mere=1.77e-04,mare=4.80e-04) linear(mere=1.83e-04,mare=4.78e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_211] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_211] PASSED var(mere=1.38e-03,mare=3.87e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_212] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_212] PASSED var(mere=6.15e-05,mare=3.13e-04) accum(mere=2.31e-04,mare=3.52e-04) linear(mere=2.03e-04,mare=3.10e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_213] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_213] PASSED var(mere=1.55e-04,mare=3.78e-04) accum(mere=2.05e-04,mare=3.81e-04) linear(mere=1.72e-04,mare=3.78e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_214] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_214] PASSED var(mere=5.90e-08,mare=4.49e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.94e-08,mare=3.93e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_215] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_215] PASSED var(mere=1.43e-03,mare=3.88e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.34e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_216] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_216] PASSED var(mere=1.76e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.86e-04) linear(mere=1.80e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_217] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_217] PASSED var(mere=1.38e-03,mare=3.74e-03) accum(mere=1.36e-03,mare=3.75e-03) linear(mere=1.25e-03,mare=3.17e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_218] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_218] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.33e-03,mare=3.51e-03) linear(mere=1.23e-03,mare=3.44e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_219] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_219] PASSED var(mere=3.95e-07,mare=7.60e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.81e-06,mare=4.16e-04,dbench=3773/3746=r1.01) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_220] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_220] PASSED var(mere=1.75e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.78e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_221] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_221] PASSED var(mere=5.97e-08,mare=2.51e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.13e-08,mare=4.74e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_222] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_222] PASSED var(mere=2.21e-04,mare=4.11e-04) accum(mere=1.73e-04,mare=3.38e-04) linear(mere=1.90e-04,mare=3.34e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_223] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_223] PASSED var(mere=2.06e-04,mare=4.28e-04) accum(mere=2.29e-04,mare=3.38e-04) linear(mere=2.10e-04,mare=2.96e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_224] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_224] PASSED var(mere=5.23e-08,mare=2.63e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.01e-08,mare=1.07e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_225] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_225] PASSED var(mere=1.38e-03,mare=3.78e-03) accum(mere=1.36e-03,mare=3.76e-03) linear(mere=1.34e-03,mare=3.63e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_226] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_226] PASSED var(mere=8.44e-08,mare=3.16e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.56e-08,mare=6.33e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_227] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_227] PASSED var(mere=1.71e-04,mare=4.77e-04) accum(mere=1.80e-04,mare=4.72e-04) linear(mere=1.81e-04,mare=4.67e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_228] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_228] PASSED var(mere=4.06e-08,mare=2.09e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.07e-08,mare=1.18e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_229] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_229] PASSED var(mere=3.71e-08,mare=1.65e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.83e-08,mare=1.13e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_230] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_230] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_231] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_231] PASSED var(mere=3.21e-07,mare=7.81e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.36e-06,mare=4.97e-04,dbench=8048/8071=r1.00) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_232] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_232] PASSED var(mere=4.38e-08,mare=1.80e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.94e-08,mare=1.12e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_233] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_233] PASSED var(mere=5.12e-08,mare=5.32e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.37e-08,mare=5.20e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_234] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_234] PASSED var(mere=1.39e-03,mare=3.88e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.44e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_235] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_235] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.44e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_236] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_236] PASSED var(mere=1.76e-04,mare=4.88e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_237] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_237] PASSED var(mere=7.72e-07,mare=8.29e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.57e-06,mare=1.36e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_238] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_238] PASSED var(mere=5.51e-08,mare=4.39e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.56e-08,mare=3.66e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_239] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_239] PASSED var(mere=1.49e-04,mare=3.58e-04) accum(mere=1.65e-04,mare=3.50e-04) linear(mere=1.66e-04,mare=3.25e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_240] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_240] PASSED var(mere=3.77e-07,mare=2.04e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.60e-07,mare=8.00e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_241] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_241] PASSED var(mere=1.37e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_242] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_242] PASSED var(mere=1.21e-03,mare=3.01e-03) accum(mere=1.47e-03,mare=3.75e-03) linear(mere=1.28e-03,mare=3.48e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_243] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_243] PASSED var(mere=1.73e-07,mare=2.84e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.00e-08,mare=5.33e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_244] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_244] PASSED var(mere=1.78e-04,mare=7.40e-04) accum(mere=1.70e-04,mare=4.59e-04) linear(mere=1.74e-04,mare=4.78e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_245] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_245] PASSED var(mere=6.72e-08,mare=6.82e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.77e-08,mare=6.70e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_246] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_246] PASSED var(mere=1.40e-03,mare=3.88e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_247] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_247] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_248] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_248] PASSED var(mere=1.76e-04,mare=4.76e-04) accum(mere=1.69e-04,mare=4.75e-04) linear(mere=1.81e-04,mare=4.76e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_249] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_249] PASSED var(mere=1.40e-03,mare=3.87e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_250] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_250] PASSED var(mere=1.27e-04,mare=2.10e-04) accum(mere=1.55e-04,mare=2.49e-04) linear(mere=1.14e-04,mare=2.37e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_251] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_251] PASSED var(mere=5.67e-05,mare=3.69e-03) accum(mere=7.54e-04,mare=3.80e-03) linear(mere=1.82e-03,mare=5.85e-01,dbench=158/152=r1.04) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_252] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_252] PASSED var(mere=1.78e-04,mare=4.86e-04) accum(mere=1.75e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_253] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_253] PASSED var(mere=2.69e-08,mare=3.50e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.44e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_254] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_254] PASSED var(mere=2.15e-04,mare=4.24e-04) accum(mere=2.16e-04,mare=3.62e-04) linear(mere=1.78e-04,mare=4.12e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_255] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_255] PASSED var(mere=1.75e-04,mare=4.84e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.78e-04,mare=4.84e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_256] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_256] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_257] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_257] PASSED var(mere=1.74e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.86e-04) linear(mere=1.78e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_258] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_258] PASSED var(mere=8.35e-08,mare=2.58e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=8.29e-08,mare=7.42e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_259] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_259] PASSED var(mere=7.20e-08,mare=2.33e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.84e-08,mare=9.64e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_260] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_260] PASSED var(mere=7.35e-08,mare=2.56e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=8.11e-08,mare=9.89e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_261] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_261] PASSED var(mere=3.55e-08,mare=2.19e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.33e-08,mare=1.16e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_262] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_262] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.44e-03,mare=3.73e-03) linear(mere=1.22e-03,mare=3.42e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_263] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_263] PASSED var(mere=1.74e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.87e-04) linear(mere=1.79e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_264] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_264] PASSED var(mere=1.78e-04,mare=4.78e-04) accum(mere=1.79e-04,mare=4.85e-04) linear(mere=1.75e-04,mare=4.80e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_265] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_265] PASSED var(mere=4.43e-08,mare=6.13e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.23e-08,mare=6.14e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_266] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_266] PASSED var(mere=7.55e-08,mare=2.36e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.50e-08,mare=2.79e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_267] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_267] PASSED var(mere=1.74e-04,mare=4.57e-04) accum(mere=1.81e-04,mare=4.73e-04) linear(mere=1.82e-04,mare=4.84e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_268] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_268] PASSED var(mere=6.87e-08,mare=2.78e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=7.86e-08,mare=9.63e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_269] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_269] PASSED var(mere=1.81e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.87e-04) linear(mere=1.78e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_270] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_270] PASSED var(mere=5.16e-08,mare=2.04e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.91e-08,mare=1.13e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_271] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_271] PASSED var(mere=1.40e-03,mare=3.88e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.40e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_272] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_272] PASSED var(mere=3.71e-08,mare=4.73e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.73e-09,mare=1.88e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_273] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_273] PASSED var(mere=1.42e-03,mare=3.76e-03) accum(mere=1.34e-03,mare=3.86e-03) linear(mere=1.35e-03,mare=3.79e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_274] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_274] PASSED var(mere=8.56e-08,mare=3.30e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.71e-08,mare=5.33e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_275] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_275] PASSED var(mere=4.81e-08,mare=1.86e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.70e-08,mare=1.16e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_276] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_276] PASSED var(mere=1.39e-03,mare=3.65e-03) accum(mere=1.38e-03,mare=3.72e-03) linear(mere=1.30e-03,mare=3.79e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_277] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_277] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.23e-03,mare=3.41e-03) linear(mere=1.43e-03,mare=2.92e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_278] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_278] PASSED var(mere=4.41e-08,mare=2.35e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.66e-08,mare=1.15e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_279] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_279] PASSED var(mere=1.38e-03,mare=3.85e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_280] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_280] PASSED var(mere=6.42e-08,mare=2.57e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.62e-08,mare=1.05e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_281] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_281] PASSED var(mere=4.27e-07,mare=2.21e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.91e-07,mare=9.31e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_282] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_282] PASSED var(mere=1.75e-04,mare=4.86e-04) accum(mere=1.76e-04,mare=4.87e-04) linear(mere=1.82e-04,mare=4.83e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_283] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_283] PASSED var(mere=1.35e-07,mare=7.65e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.29e-07,mare=7.84e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_284] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_284] PASSED var(mere=1.76e-04,mare=4.76e-04) accum(mere=1.72e-04,mare=4.67e-04) linear(mere=1.79e-04,mare=4.73e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_285] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_285] PASSED var(mere=4.17e-08,mare=3.51e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.62e-08,mare=2.21e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_286] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_286] PASSED var(mere=1.36e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.44e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_287] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_287] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_288] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_288] PASSED var(mere=1.77e-04,mare=4.85e-04) accum(mere=1.80e-04,mare=4.70e-04) linear(mere=1.79e-04,mare=4.80e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_289] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_289] PASSED var(mere=1.78e-04,mare=4.78e-04) accum(mere=1.82e-04,mare=4.86e-04) linear(mere=1.82e-04,mare=4.72e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_290] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_290] PASSED var(mere=8.93e-07,mare=7.84e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.01e-06,mare=9.29e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_291] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_291] PASSED var(mere=5.86e-08,mare=2.29e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.03e-08,mare=6.84e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_292] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_292] PASSED var(mere=3.48e-07,mare=7.24e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.31e-06,mare=4.05e-04,dbench=3379/3385=r1.00) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_293] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_293] PASSED var(mere=4.52e-08,mare=3.52e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.25e-08,mare=1.20e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_294] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_294] PASSED var(mere=1.74e-04,mare=4.79e-04) accum(mere=1.72e-04,mare=4.72e-04) linear(mere=1.75e-04,mare=4.72e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_295] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_295] PASSED var(mere=7.22e-08,mare=1.82e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.76e-08,mare=1.39e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_296] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_296] PASSED var(mere=1.32e-07,mare=1.68e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.64e-07,mare=1.29e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_297] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_297] PASSED var(mere=1.79e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_298] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_298] PASSED var(mere=6.65e-08,mare=6.08e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.13e-08,mare=1.66e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_299] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_299] PASSED var(mere=1.02e-05,mare=8.19e-05) accum(mere=1.98e-04,mare=3.44e-04) linear(mere=2.10e-04,mare=3.44e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_300] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_300] PASSED var(mere=4.50e-08,mare=4.71e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.08e-08,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_301] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_301] PASSED var(mere=4.96e-08,mare=1.50e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.42e-08,mare=1.17e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_302] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_302] PASSED var(mere=1.76e-04,mare=4.87e-04) accum(mere=1.78e-04,mare=4.88e-04) linear(mere=1.78e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_303] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_303] PASSED var(mere=1.43e-03,mare=3.88e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_304] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_304] PASSED var(mere=1.36e-03,mare=3.56e-03) accum(mere=1.37e-03,mare=3.66e-03) linear(mere=1.45e-03,mare=3.69e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_305] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_305] PASSED var(mere=1.80e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.84e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_306] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_306] PASSED var(mere=2.79e-08,mare=2.93e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.63e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_307] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_307] PASSED var(mere=3.14e-08,mare=3.75e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.56e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_308] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_308] PASSED var(mere=4.80e-08,mare=2.68e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.17e-08,mare=4.12e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_309] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_309] PASSED var(mere=1.42e-03,mare=3.88e-03) accum(mere=1.37e-03,mare=3.78e-03) linear(mere=1.44e-03,mare=3.77e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_310] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_310] PASSED var(mere=6.32e-04,mare=3.78e-03) accum(mere=7.34e-04,mare=3.82e-03) linear(mere=1.43e-03,mare=3.87e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_311] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_311] PASSED var(mere=1.43e-03,mare=3.89e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_312] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_312] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.25e-03,mare=3.89e-03) linear(mere=1.34e-03,mare=3.07e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_313] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_313] PASSED var(mere=1.31e-07,mare=1.86e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.15e-07,mare=1.68e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_314] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_314] PASSED var(mere=9.30e-08,mare=3.97e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.52e-08,mare=8.25e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_315] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_315] PASSED var(mere=1.74e-04,mare=4.85e-04) accum(mere=1.71e-04,mare=4.68e-04) linear(mere=1.84e-04,mare=4.80e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_316] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_316] PASSED var(mere=1.75e-04,mare=4.77e-04) accum(mere=1.77e-04,mare=4.70e-04) linear(mere=1.79e-04,mare=4.79e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_317] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_317] PASSED var(mere=3.31e-08,mare=2.18e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.29e-08,mare=1.30e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_318] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_318] PASSED var(mere=1.80e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.77e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_319] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_319] PASSED var(mere=1.44e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_320] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_320] PASSED var(mere=2.88e-08,mare=2.55e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.60e-09,mare=1.14e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_321] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_321] PASSED var(mere=1.59e-04,mare=3.71e-04) accum(mere=1.32e-04,mare=3.07e-04) linear(mere=1.92e-04,mare=4.68e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_322] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_322] PASSED var(mere=1.99e-07,mare=1.80e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.32e-07,mare=3.91e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_323] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_323] PASSED var(mere=1.76e-04,mare=4.85e-04) accum(mere=1.77e-04,mare=4.86e-04) linear(mere=1.77e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_324] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_324] PASSED var(mere=8.04e-08,mare=3.96e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.30e-08,mare=7.84e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_325] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_325] PASSED var(mere=2.48e-08,mare=2.15e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.19e-08,mare=1.09e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_326] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_326] PASSED var(mere=1.71e-04,mare=4.84e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.77e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_327] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_327] PASSED var(mere=5.07e-08,mare=3.76e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.90e-08,mare=2.40e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_328] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_328] PASSED var(mere=1.03e-07,mare=6.09e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.25e-07,mare=7.45e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_329] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_329] PASSED var(mere=1.45e-03,mare=3.82e-03) accum(mere=1.41e-03,mare=3.76e-03) linear(mere=1.35e-03,mare=3.53e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_330] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_330] PASSED var(mere=2.97e-08,mare=3.30e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.49e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_331] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_331] PASSED var(mere=4.62e-08,mare=4.99e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.38e-08,mare=4.35e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_332] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_332] PASSED var(mere=1.73e-04,mare=4.87e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.78e-04,mare=4.82e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_333] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_333] PASSED var(mere=3.95e-08,mare=2.34e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.23e-08,mare=1.07e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_334] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_334] PASSED var(mere=7.33e-08,mare=2.20e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.37e-08,mare=3.75e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_335] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_335] PASSED var(mere=1.42e-04,mare=3.29e-04) accum(mere=1.72e-04,mare=3.33e-04) linear(mere=2.14e-04,mare=4.37e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_336] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_336] PASSED var(mere=2.34e-07,mare=2.61e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.57e-08,mare=2.04e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_337] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_337] PASSED var(mere=4.22e-07,mare=8.24e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.21e-06,mare=3.48e-04,dbench=2038/2092=r0.97) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_338] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_338] PASSED var(mere=3.19e-07,mare=8.41e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=8.26e-06,mare=4.51e-04,dbench=6491/6432=r1.01) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_339] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_339] PASSED var(mere=1.71e-04,mare=4.73e-04) accum(mere=1.71e-04,mare=4.77e-04) linear(mere=1.81e-04,mare=4.79e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_340] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_340] PASSED var(mere=1.42e-03,mare=3.87e-03) accum(mere=7.41e-04,mare=3.76e-03) linear(mere=1.44e-03,mare=3.85e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_341] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_341] PASSED var(mere=1.36e-03,mare=3.79e-03) accum(mere=1.33e-03,mare=3.82e-03) linear(mere=1.38e-03,mare=3.63e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_342] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_342] PASSED var(mere=1.72e-04,mare=3.70e-04) accum(mere=2.03e-04,mare=4.56e-04) linear(mere=2.17e-04,mare=3.72e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_343] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_343] PASSED var(mere=3.70e-04,mare=3.78e-03) accum(mere=7.51e-04,mare=3.86e-03) linear(mere=1.43e-03,mare=6.90e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_344] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_344] PASSED var(mere=1.78e-04,mare=4.87e-04) accum(mere=1.77e-04,mare=4.87e-04) linear(mere=1.79e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_345] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_345] PASSED var(mere=6.03e-04,mare=3.85e-03) accum(mere=7.38e-04,mare=3.86e-03) linear(mere=1.46e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_346] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_346] PASSED var(mere=3.37e-07,mare=2.17e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.50e-07,mare=2.64e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_347] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_347] PASSED var(mere=1.79e-04,mare=4.85e-04) accum(mere=1.77e-04,mare=4.87e-04) linear(mere=1.77e-04,mare=4.88e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_348] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_348] PASSED var(mere=1.89e-04,mare=2.65e-04) accum(mere=2.19e-04,mare=3.38e-04) linear(mere=2.81e-04,mare=3.29e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_349] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_349] PASSED var(mere=6.40e-08,mare=9.12e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.56e-08,mare=1.20e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_350] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_350] PASSED var(mere=1.41e-03,mare=3.88e-03) accum(mere=1.33e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_351] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_351] PASSED var(mere=1.39e-03,mare=3.88e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_352] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_352] PASSED var(mere=4.59e-08,mare=3.51e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.69e-08,mare=3.15e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_353] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_353] PASSED var(mere=1.75e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_354] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_354] PASSED var(mere=1.40e-03,mare=3.88e-03) accum(mere=1.33e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.87e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_355] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_355] PASSED var(mere=9.27e-07,mare=7.85e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.23e-06,mare=1.01e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_356] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_356] PASSED var(mere=1.40e-03,mare=3.88e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_357] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_357] PASSED var(mere=1.70e-04,mare=4.69e-04) accum(mere=1.70e-04,mare=4.67e-04) linear(mere=1.77e-04,mare=4.77e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_358] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_358] PASSED var(mere=4.68e-05,mare=7.15e-05) accum(mere=1.27e-04,mare=1.98e-04) linear(mere=1.02e-04,mare=1.49e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_359] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_359] PASSED var(mere=1.75e-04,mare=4.63e-04) accum(mere=1.71e-04,mare=4.85e-04) linear(mere=1.84e-04,mare=4.83e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_360] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_360] PASSED var(mere=1.45e-03,mare=3.82e-03) accum(mere=1.37e-03,mare=3.64e-03) linear(mere=1.42e-03,mare=3.70e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_361] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_361] PASSED var(mere=1.73e-04,mare=4.72e-04) accum(mere=1.78e-04,mare=4.63e-04) linear(mere=1.82e-04,mare=2.28e-03) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_362] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_362] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.38e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_363] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_363] PASSED var(mere=4.34e-08,mare=2.29e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.67e-08,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_364] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_364] PASSED var(mere=1.38e-03,mare=3.70e-03) accum(mere=1.36e-03,mare=3.76e-03) linear(mere=1.46e-03,mare=3.83e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_365] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_365] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_366] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_366] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.45e-03,mare=3.36e-03) linear(mere=1.42e-03,mare=2.99e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_367] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_367] PASSED var(mere=1.41e-03,mare=3.83e-03) accum(mere=1.38e-03,mare=3.75e-03) linear(mere=1.40e-03,mare=3.87e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_368] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_368] PASSED var(mere=1.42e-03,mare=3.74e-03) accum(mere=1.36e-03,mare=3.79e-03) linear(mere=1.38e-03,mare=3.64e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_369] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_369] PASSED var(mere=1.69e-04,mare=4.87e-04) accum(mere=1.80e-04,mare=4.81e-04) linear(mere=1.83e-04,mare=4.75e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_370] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_370] PASSED var(mere=5.15e-07,mare=7.73e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.94e-06,mare=2.38e-04,dbench=231/223=r1.04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_371] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_371] PASSED var(mere=1.41e-03,mare=3.88e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_372] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_372] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.87e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_373] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_373] PASSED var(mere=1.79e-04,mare=4.05e-04) accum(mere=1.80e-04,mare=3.58e-04) linear(mere=1.67e-04,mare=2.90e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_374] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_374] PASSED var(mere=1.39e-03,mare=3.56e-03) accum(mere=1.36e-03,mare=3.86e-03) linear(mere=1.39e-03,mare=3.67e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_375] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_375] PASSED var(mere=1.44e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_376] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_376] PASSED var(mere=3.87e-08,mare=2.05e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.64e-08,mare=1.17e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_377] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_377] PASSED var(mere=2.19e-04,mare=4.17e-04) accum(mere=1.87e-04,mare=3.89e-04) linear(mere=1.89e-04,mare=3.67e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_378] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_378] PASSED var(mere=4.48e-08,mare=2.14e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.46e-08,mare=1.13e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_379] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_379] PASSED var(mere=1.44e-03,mare=3.75e-03) accum(mere=1.56e-03,mare=3.77e-03) linear(mere=1.36e-03,mare=3.67e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_380] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_380] PASSED var(mere=3.27e-08,mare=1.89e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.18e-08,mare=1.18e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_381] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_381] PASSED var(mere=1.77e-04,mare=4.83e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_382] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_382] PASSED var(mere=9.19e-08,mare=2.88e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.64e-08,mare=1.54e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_383] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_383] PASSED var(mere=3.45e-04,mare=3.81e-03) accum(mere=7.34e-04,mare=3.80e-03) linear(mere=1.51e-03,mare=2.09e-01) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_384] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_384] PASSED var(mere=1.12e-07,mare=1.22e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.23e-07,mare=4.36e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_385] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_385] PASSED var(mere=1.80e-04,mare=4.77e-04) accum(mere=1.80e-04,mare=4.73e-04) linear(mere=1.76e-04,mare=5.28e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_386] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_386] PASSED var(mere=7.95e-08,mare=3.09e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.22e-08,mare=8.61e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_387] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_387] PASSED var(mere=1.79e-04,mare=4.72e-04) accum(mere=1.82e-04,mare=4.74e-04) linear(mere=1.80e-04,mare=4.81e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_388] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_388] PASSED var(mere=1.42e-03,mare=3.55e-03) accum(mere=1.49e-03,mare=3.83e-03) linear(mere=1.31e-03,mare=3.74e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_389] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_389] PASSED var(mere=1.39e-03,mare=3.66e-03) accum(mere=1.42e-03,mare=3.80e-03) linear(mere=1.45e-03,mare=3.77e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_390] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_390] PASSED var(mere=1.53e-03,mare=3.55e-03) accum(mere=1.45e-03,mare=3.61e-03) linear(mere=1.24e-03,mare=3.17e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_391] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_391] PASSED var(mere=3.43e-08,mare=2.73e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.16e-08,mare=1.11e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_392] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_392] PASSED var(mere=6.69e-08,mare=3.60e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.40e-08,mare=1.85e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_393] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_393] PASSED var(mere=1.75e-04,mare=4.87e-04) accum(mere=1.75e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_394] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_394] PASSED var(mere=1.76e-04,mare=4.73e-04) accum(mere=1.85e-04,mare=4.78e-04) linear(mere=1.81e-04,mare=4.69e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_395] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_395] PASSED var(mere=1.78e-04,mare=4.67e-04) accum(mere=1.75e-04,mare=4.72e-04) linear(mere=1.76e-04,mare=1.87e-03) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_396] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_396] PASSED var(mere=1.38e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.37e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_397] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_397] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.45e-03,mare=2.98e-03) linear(mere=1.44e-03,mare=3.18e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_398] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_398] PASSED var(mere=2.25e-07,mare=8.10e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.49e-07,mare=3.13e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_399] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_399] PASSED var(mere=1.76e-04,mare=4.71e-04) accum(mere=1.73e-04,mare=4.75e-04) linear(mere=1.77e-04,mare=4.76e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_400] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_400] PASSED var(mere=1.80e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_401] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_401] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.40e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_402] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_402] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.51e-03,mare=3.78e-03) linear(mere=1.56e-03,mare=3.43e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_403] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_403] PASSED var(mere=4.47e-08,mare=2.16e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.70e-08,mare=1.01e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_404] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_404] PASSED var(mere=2.31e-07,mare=2.36e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.77e-07,mare=1.77e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_405] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=6144 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_405] PASSED var(mere=1.40e-03,mare=3.84e-03) accum(mere=7.31e-04,mare=3.77e-03) linear(mere=1.46e-03,mare=3.84e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_406] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_406] PASSED var(mere=1.42e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_407] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_407] PASSED var(mere=1.74e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_408] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_408] PASSED var(mere=2.88e-08,mare=5.14e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.45e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_409] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_409] PASSED var(mere=2.38e-04,mare=2.59e-04) accum(mere=1.95e-04,mare=3.69e-04) linear(mere=1.93e-04,mare=2.76e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_410] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_410] PASSED var(mere=1.71e-04,mare=4.87e-04) accum(mere=1.76e-04,mare=4.85e-04) linear(mere=1.77e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_411] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_411] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.25e-03,mare=2.69e-03) linear(mere=1.38e-03,mare=3.41e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_412] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_412] PASSED var(mere=4.30e-08,mare=1.96e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.38e-08,mare=1.10e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_413] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_413] PASSED var(mere=1.81e-04,mare=4.88e-04) accum(mere=1.77e-04,mare=4.86e-04) linear(mere=1.80e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_414] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_414] PASSED var(mere=1.72e-04,mare=4.83e-04) accum(mere=1.77e-04,mare=4.87e-04) linear(mere=1.77e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_415] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_415] PASSED var(mere=1.46e-03,mare=3.29e-03) accum(mere=1.34e-03,mare=3.24e-03) linear(mere=1.46e-03,mare=3.73e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_416] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_416] PASSED var(mere=1.76e-04,mare=4.71e-04) accum(mere=1.81e-04,mare=4.72e-04) linear(mere=1.82e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_417] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_417] PASSED var(mere=6.96e-08,mare=6.43e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=6.98e-08,mare=2.89e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_418] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_418] PASSED var(mere=4.25e-08,mare=1.92e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.45e-08,mare=1.18e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_419] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_419] PASSED var(mere=3.26e-08,mare=2.38e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.42e-08,mare=1.82e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_420] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_420] PASSED var(mere=1.68e-04,mare=4.73e-04) accum(mere=1.72e-04,mare=4.76e-04) linear(mere=1.85e-04,mare=4.78e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_421] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_421] PASSED var(mere=1.34e-03,mare=3.87e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_422] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_422] PASSED var(mere=2.55e-07,mare=1.86e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.24e-07,mare=9.43e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_423] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_423] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_424] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_424] PASSED var(mere=1.36e-04,mare=4.21e-04) accum(mere=1.52e-04,mare=2.72e-04) linear(mere=1.81e-04,mare=3.45e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_425] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_425] PASSED var(mere=4.43e-08,mare=2.27e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.37e-08,mare=1.17e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_426] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=84 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_426] PASSED var(mere=6.16e-08,mare=3.46e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.14e-08,mare=1.02e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_427] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_427] PASSED var(mere=2.88e-05,mare=1.20e-04) accum(mere=1.75e-04,mare=2.82e-04) linear(mere=2.19e-04,mare=3.75e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_428] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_428] PASSED var(mere=2.56e-04,mare=3.55e-04) accum(mere=1.69e-04,mare=3.35e-04) linear(mere=1.83e-04,mare=3.52e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_429] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_429] PASSED var(mere=2.29e-04,mare=3.70e-04) accum(mere=1.33e-04,mare=4.75e-04) linear(mere=1.90e-04,mare=3.91e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_430] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_430] PASSED var(mere=1.76e-04,mare=4.88e-04) accum(mere=1.79e-04,mare=4.88e-04) linear(mere=1.77e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_431] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_431] PASSED var(mere=4.20e-08,mare=2.78e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.11e-08,mare=2.14e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_432] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_432] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_433] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_433] PASSED var(mere=2.56e-04,mare=3.42e-04) accum(mere=6.64e-05,mare=1.20e-04) linear(mere=1.73e-04,mare=2.52e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_434] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_434] PASSED var(mere=1.42e-03,mare=3.46e-03) accum(mere=1.41e-03,mare=3.18e-03) linear(mere=1.16e-03,mare=3.45e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_435] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_435] PASSED var(mere=3.50e-08,mare=3.52e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.46e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_436] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_436] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_437] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_437] PASSED var(mere=1.74e-04,mare=4.84e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.76e-04,mare=4.84e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_438] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_438] PASSED var(mere=1.76e-04,mare=4.86e-04) accum(mere=1.75e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_439] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_439] PASSED var(mere=4.05e-08,mare=2.89e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.95e-08,mare=2.12e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_440] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_440] PASSED var(mere=2.25e-04,mare=2.58e-04) accum(mere=1.64e-04,mare=2.36e-04) linear(mere=1.71e-04,mare=2.34e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_441] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_441] PASSED var(mere=1.72e-04,mare=4.84e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.81e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_442] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_442] PASSED var(mere=7.17e-08,mare=8.83e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=8.21e-08,mare=1.92e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_443] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_443] PASSED var(mere=1.38e-03,mare=3.88e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_444] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_444] PASSED var(mere=3.63e-07,mare=1.77e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.42e-07,mare=4.83e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_445] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_445] PASSED var(mere=5.94e-08,mare=1.65e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.63e-08,mare=2.22e-05) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_446] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_446] PASSED var(mere=8.80e-08,mare=1.32e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.25e-08,mare=2.29e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_447] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_447] PASSED var(mere=1.42e-03,mare=3.88e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_448] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_448] PASSED var(mere=3.80e-08,mare=2.25e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.79e-08,mare=1.28e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_449] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_449] PASSED var(mere=1.43e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.44e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_450] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_450] PASSED var(mere=4.51e-07,mare=5.36e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.75e-07,mare=1.15e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_451] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_451] PASSED var(mere=1.05e-04,mare=1.55e-04) accum(mere=2.50e-04,mare=2.97e-04) linear(mere=1.82e-04,mare=3.67e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_452] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=80 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_452] PASSED var(mere=1.26e-03,mare=3.46e-03) accum(mere=1.48e-03,mare=3.77e-03) linear(mere=1.36e-03,mare=3.22e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_453] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_453] PASSED var(mere=1.82e-04,mare=4.68e-04) accum(mere=1.72e-04,mare=4.75e-04) linear(mere=1.80e-04,mare=4.80e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_454] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_454] PASSED var(mere=1.41e-03,mare=3.86e-03) accum(mere=1.33e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_455] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_455] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.41e-03,mare=3.11e-03) linear(mere=1.48e-03,mare=3.57e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_456] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_456] PASSED var(mere=1.79e-04,mare=4.85e-04) accum(mere=1.73e-04,mare=4.81e-04) linear(mere=1.82e-04,mare=4.69e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_457] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_457] PASSED var(mere=1.76e-04,mare=4.86e-04) accum(mere=1.76e-04,mare=4.88e-04) linear(mere=1.82e-04,mare=4.86e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_458] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_458] PASSED var(mere=3.12e-08,mare=4.11e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.41e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_459] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_459] PASSED var(mere=2.16e-07,mare=1.34e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.71e-07,mare=8.21e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_460] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=47808 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_460] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.38e-03,mare=3.88e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_461] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=65536 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_461] PASSED var(mere=4.34e-07,mare=7.45e-05) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=5.44e-06,mare=3.66e-04,dbench=2302/2297=r1.00) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_462] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_462] PASSED var(mere=2.93e-07,mare=2.56e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.56e-07,mare=6.78e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_463] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_463] PASSED var(mere=1.38e-03,mare=3.75e-03) accum(mere=1.42e-03,mare=3.89e-03) linear(mere=1.36e-03,mare=3.75e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_464] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_464] PASSED var(mere=3.69e-08,mare=1.86e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.35e-08,mare=1.17e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_465] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_465] PASSED var(mere=1.99e-08,mare=3.46e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.57e-09,mare=2.31e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_466] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_466] PASSED var(mere=4.76e-08,mare=2.35e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.14e-09,mare=1.13e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_467] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_467] PASSED var(mere=3.45e-07,mare=3.07e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.27e-07,mare=6.20e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_468] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_468] PASSED var(mere=1.35e-03,mare=3.78e-03) accum(mere=1.37e-03,mare=3.76e-03) linear(mere=1.38e-03,mare=3.72e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_469] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_469] PASSED var(mere=1.71e-04,mare=4.86e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.80e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_470] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=64 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_470] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.59e-03,mare=3.61e-03) linear(mere=1.34e-03,mare=3.56e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_471] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_471] PASSED var(mere=1.38e-03,mare=3.88e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.44e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_472] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=58240 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_472] PASSED var(mere=3.55e-08,mare=4.75e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=9.80e-09,mare=1.19e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_473] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=30600 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_473] PASSED var(mere=4.35e-07,mare=5.29e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.95e-07,mare=8.92e-04) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_474] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=20 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_474] PASSED var(mere=2.27e-04,mare=4.31e-04) accum(mere=1.82e-04,mare=4.21e-04) linear(mere=1.75e-04,mare=3.96e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_475] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=50400 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_475] PASSED var(mere=1.37e-03,mare=3.88e-03) accum(mere=1.39e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_476] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=36864 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_476] PASSED var(mere=1.75e-04,mare=4.88e-04) accum(mere=1.77e-04,mare=4.88e-04) linear(mere=1.78e-04,mare=4.85e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_477] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_477] PASSED var(mere=5.43e-08,mare=3.04e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.20e-08,mare=3.22e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_478] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_478] PASSED var(mere=1.40e-03,mare=3.89e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.41e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_479] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_479] PASSED var(mere=1.05e-07,mare=2.69e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.83e-08,mare=1.45e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_480] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_480] PASSED var(mere=4.69e-08,mare=3.21e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.69e-08,mare=2.92e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_481] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=44928 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_481] PASSED var(mere=1.75e-04,mare=4.86e-04) accum(mere=1.76e-04,mare=4.86e-04) linear(mere=1.77e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_482] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=52080 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_482] PASSED var(mere=1.09e-07,mare=1.28e-04) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.28e-07,mare=1.30e-03) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_483] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=57 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_483] PASSED var(mere=4.69e-08,mare=2.82e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=3.30e-08,mare=1.16e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_484] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=34800 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_484] PASSED var(mere=1.41e-03,mare=3.89e-03) accum(mere=1.34e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_485] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_485] PASSED var(mere=1.43e-03,mare=3.86e-03) accum(mere=1.40e-03,mare=3.89e-03) linear(mere=1.43e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_486] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_486] PASSED var(mere=5.32e-08,mare=3.85e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=4.14e-08,mare=3.25e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_487] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_487] PASSED var(mere=1.37e-03,mare=3.86e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.37e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_488] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_488] PASSED var(mere=9.70e-05,mare=3.65e-04) accum(mere=1.50e-04,mare=3.04e-04) linear(mere=1.38e-04,mare=3.94e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_489] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1264 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_489] PASSED var(mere=1.76e-04,mare=4.78e-04) accum(mere=1.83e-04,mare=4.81e-04) linear(mere=1.80e-04,mare=4.68e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_490] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=512 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_490] PASSED var(mere=3.11e-08,mare=2.27e-07) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=2.61e-08,mare=1.50e-07) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_491] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_491] PASSED var(mere=1.42e-03,mare=3.89e-03) accum(mere=1.40e-03,mare=3.89e-03) linear(mere=1.42e-03,mare=3.86e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_492] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=165 padTail=1 hasL1=1 TilingKey=11 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_492] PASSED var(mere=2.52e-07,mare=3.06e-06) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=1.37e-07,mare=1.86e-06) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_493] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=37632 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_493] PASSED var(mere=1.39e-03,mare=3.89e-03) accum(mere=1.41e-03,mare=3.89e-03) linear(mere=1.45e-03,mare=3.89e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_494] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_494] PASSED var(mere=1.39e-03,mare=3.79e-03) accum(mere=1.36e-03,mare=3.69e-03) linear(mere=1.42e-03,mare=3.66e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_495] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=3 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_495] PASSED var(mere=7.36e-05,mare=1.37e-04) accum(mere=1.87e-04,mare=3.16e-04) linear(mere=1.57e-04,mare=3.20e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_496] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_496] PASSED var(mere=2.17e-04,mare=3.87e-04) accum(mere=1.55e-04,mare=3.85e-04) linear(mere=1.76e-04,mare=2.78e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_497] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=512 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_497] PASSED var(mere=1.48e-03,mare=3.80e-03) accum(mere=1.43e-03,mare=3.79e-03) linear(mere=1.35e-03,mare=3.78e-03) thr=7.81e-03
+[apply_ftrl][aclnnApplyFtrl_L1_498] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=8 padTail=1 hasL1=1 TilingKey=9 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_498] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=1.10e-04,mare=2.49e-04) linear(mere=2.67e-04,mare=4.05e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_499] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=1728 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_499] PASSED var(mere=1.81e-04,mare=4.70e-04) accum(mere=1.73e-04,mare=4.74e-04) linear(mere=1.77e-04,mare=4.75e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_500] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=65536 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_500] PASSED var(mere=1.73e-04,mare=4.86e-04) accum(mere=1.76e-04,mare=4.86e-04) linear(mere=1.82e-04,mare=4.87e-04) thr=9.77e-04
+[apply_ftrl][aclnnApplyFtrl_L1_501_empty_tensor] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=bf16 N=0 padTail=0 hasL1=1 TilingKey=7 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_501_empty_tensor] PASSED empty-tensor safe passthrough (0-byte outputs)
+[apply_ftrl][aclnnApplyFtrl_L1_502_empty_tensor] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp16 N=0 padTail=0 hasL1=1 TilingKey=6 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_502_empty_tensor] PASSED empty-tensor safe passthrough (0-byte outputs)
+[apply_ftrl][aclnnApplyFtrl_L1_503_empty_tensor] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=0 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_503_empty_tensor] PASSED empty-tensor safe passthrough (0-byte outputs)
+[apply_ftrl][aclnnApplyFtrl_L1_504_extreme_grad_nan] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=8 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_504_extreme_grad_nan] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=0.00e+00,mare=0.00e+00) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_505_extreme_accum_new_zero] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=8 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_505_extreme_accum_new_zero] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=0.00e+00,mare=0.00e+00) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_L1_506_extreme_lr_zero] route=st_real level=L1 IMPLEMENTATION_UNDER_TEST=op_kernel/apply_ftrl.h dtype=fp32 N=8 padTail=0 hasL1=1 TilingKey=8 rc=0
+[apply_ftrl][aclnnApplyFtrl_L1_506_extreme_lr_zero] PASSED var(mere=0.00e+00,mare=0.00e+00) accum(mere=0.00e+00,mare=0.00e+00) linear(mere=0.00e+00,mare=0.00e+00) thr=1.22e-04
+[apply_ftrl][aclnnApplyFtrl_float64_random_var_dtype_exception] route=st_real level=L2 IMPLEMENTATION_UNDER_TEST=op_host ValidateParams(aclnn CheckParams equiv) expected_reject=DTYPE_NOT_SUPPORTED actual=DTYPE_NOT_SUPPORTED -> PASSED
+[apply_ftrl][aclnnApplyFtrl_int64_float16_random_dtype_combo_exception] route=st_real level=L2 IMPLEMENTATION_UNDER_TEST=op_host ValidateParams(aclnn CheckParams equiv) expected_reject=DTYPE_NOT_SUPPORTED actual=DTYPE_NOT_SUPPORTED -> PASSED
+[apply_ftrl][aclnnApplyFtrl_bfloat16_random_var_dim_exception] route=st_real level=L2 IMPLEMENTATION_UNDER_TEST=op_host ValidateParams(aclnn CheckParams equiv) expected_reject=RANK_EXCEEDED actual=RANK_EXCEEDED -> PASSED
+[apply_ftrl][aclnnApplyFtrl_bfloat16_ND_ND_ND_exception_shape_dim_error] route=st_real level=L2 IMPLEMENTATION_UNDER_TEST=op_host ValidateParams(aclnn CheckParams equiv) expected_reject=SHAPE_MISMATCH actual=SHAPE_MISMATCH -> PASSED
+[apply_ftrl][aclnnApplyFtrl_float32_lr_not_scalar_exception] route=st_real level=L2 IMPLEMENTATION_UNDER_TEST=op_host ValidateParams(aclnn CheckParams equiv) expected_reject=SCALAR_NOT_SCALAR actual=SCALAR_NOT_SCALAR -> PASSED
+[apply_ftrl][aclnnApplyFtrl_float32_float16_supported_dtype_mismatch_exception] route=st_real level=L2 IMPLEMENTATION_UNDER_TEST=op_host ValidateParams(aclnn CheckParams equiv) expected_reject=DTYPE_MISMATCH actual=DTYPE_MISMATCH -> PASSED
+
+# total=523 elapsed=1377s
