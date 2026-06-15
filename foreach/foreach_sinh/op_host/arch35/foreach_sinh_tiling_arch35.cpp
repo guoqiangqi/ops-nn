@@ -60,9 +60,11 @@ static ge::graphStatus ForeachSinhTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xInstanceInfo);
     int32_t tensorNum = static_cast<int32_t>(xInstanceInfo->GetInstanceNum());
 
-    OP_CHECK_IF(tensorNum < 0 || tensorNum > MAX_TENSOR_COUNT,
-        OP_LOGE(context, "tensorNum %d must be in [0, 256]", tensorNum),
-        return ge::GRAPH_FAILED);
+    if (tensorNum < 0 || tensorNum > MAX_TENSOR_COUNT) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
+            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_COUNT).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     ge::DataType xDtype = ge::DT_FLOAT;
     if (tensorNum > 0) {
@@ -110,7 +112,8 @@ static ge::graphStatus ForeachSinhTilingFunc(gert::TilingContext* context)
     } else if (xDtype == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_SINH_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "Unsupported x dtype");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+            Ops::Base::ToString(xDtype).c_str(), "dtype not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

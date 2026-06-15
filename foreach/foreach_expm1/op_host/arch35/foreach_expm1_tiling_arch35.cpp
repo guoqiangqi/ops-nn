@@ -108,7 +108,8 @@ static ge::graphStatus ForeachExpm1TilingFunc(gert::TilingContext* context)
     } else if (dataType == ge::DT_BF16) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_EXPM1_TPL_SCH_MODE_BF16);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_expm1");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+            Ops::Base::ToString(dataType).c_str(), "dtype not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);

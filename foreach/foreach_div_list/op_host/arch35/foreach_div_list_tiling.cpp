@@ -52,7 +52,7 @@ static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
 static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context,
     int64_t& coreNum, int64_t& ubSize)
 {
-    auto compileInfo = reinterpret_cast<const ForeachDivListCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const ForeachDivListCompileInfo*>(context->GetCompileInfo());
     if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
         coreNum = compileInfo->coreNum;
         ubSize = compileInfo->ubSize;
@@ -105,10 +105,11 @@ static ge::graphStatus ForeachDivListTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_DIV_LIST),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM_FOREACH_DIV_LIST %d",
-                 tensorNum, MAX_TENSOR_NUM_FOREACH_DIV_LIST),
-        return ge::GRAPH_FAILED);
+    if (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_DIV_LIST) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
+            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM_FOREACH_DIV_LIST).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     // 3. Compute per-tensor element counts, totalElements, maxTensorElements
     int64_t totalElements = 0;

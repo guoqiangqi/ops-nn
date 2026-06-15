@@ -62,11 +62,11 @@ inline void OpForeachLog1pSimtKernel(
     GM_ADDR yList)
 {
     for (int64_t flatIdx = static_cast<int64_t>(
-             AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum()
-             + AscendC::Simt::GetThreadIdx());
+             blockIdx.x * blockDim.x
+             + threadIdx.x);
          flatIdx < totalElements;
          flatIdx += static_cast<int64_t>(
-             AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+             blockDim.x * gridDim.x)) {
         int32_t tensorId = tensorCount - 1;
         int64_t prevCumSum = 0;
         for (int32_t t = 0; t < tensorCount; t++) {
@@ -96,8 +96,8 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
     int32_t tensorCount = tilingGM->tensorCount;
     __gm__ const int64_t* cumOffsets = tilingGM->cumulativeOffsets;
 
-    AscendC::Simt::VF_CALL<OpForeachLog1pSimtKernel<T>>(
-        AscendC::Simt::Dim3(THREAD_NUM),
+    asc_vf_call<OpForeachLog1pSimtKernel<T>>(
+        dim3(THREAD_NUM),
         totalElements, tensorCount,
         cumOffsets, x, y);
 }

@@ -48,7 +48,7 @@ static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
 static ge::graphStatus GetPlatformInfoFallback(
     gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
-    auto compileInfo = reinterpret_cast<const ForeachAddcdivScalarListCompileInfo*>(
+    auto compileInfo = static_cast<const ForeachAddcdivScalarListCompileInfo*>(
         context->GetCompileInfo());
     if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
         coreNum = compileInfo->coreNum;
@@ -87,10 +87,11 @@ static ge::graphStatus ForeachAddcdivScalarListTilingFunc(gert::TilingContext* c
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADDCDIV),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d",
-            tensorNum, MAX_TENSOR_NUM_FOREACH_ADDCDIV),
-        return ge::GRAPH_FAILED);
+    if (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADDCDIV) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
+            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM_FOREACH_ADDCDIV).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     int64_t maxTensorElements = 0;
     ge::DataType dataType = ge::DT_FLOAT;

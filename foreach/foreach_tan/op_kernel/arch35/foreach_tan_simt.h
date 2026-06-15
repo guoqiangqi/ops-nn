@@ -24,6 +24,7 @@
 #include "simt_api/asc_bf16.h"
 #include "foreach_tan_tiling_data.h"
 #include "foreach_tan_tiling_key.h"
+#include "simt_api/asc_simt.h"
 
 namespace NsForeachTan {
 
@@ -38,9 +39,9 @@ inline void OpForeachTanSimt(
     __gm__ T* xPtr, __gm__ T* yPtr, int64_t elemCount)
 {
     for (uint64_t idx = static_cast<uint64_t>(
-             Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+             blockIdx.x * blockDim.x + threadIdx.x);
          idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+         idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         T val = xPtr[idx];
         yPtr[idx] = tanf(val);
     }
@@ -52,9 +53,9 @@ inline void OpForeachTanHalfSimt(
     __gm__ half* xPtr, __gm__ half* yPtr, int64_t elemCount)
 {
     for (uint64_t idx = static_cast<uint64_t>(
-             Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+             blockIdx.x * blockDim.x + threadIdx.x);
          idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+         idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         half val = xPtr[idx];
         float val_f32 = __half2float(val);
         float result_f32 = tanf(val_f32);
@@ -68,9 +69,9 @@ inline void OpForeachTanBf16Simt(
     __gm__ bfloat16_t* xPtr, __gm__ bfloat16_t* yPtr, int64_t elemCount)
 {
     for (uint64_t idx = static_cast<uint64_t>(
-             Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+             blockIdx.x * blockDim.x + threadIdx.x);
          idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+         idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         bfloat16_t val = xPtr[idx];
         float val_f32 = __bfloat162float(val);
         float result_f32 = tanf(val_f32);
@@ -100,14 +101,14 @@ __aicore__ inline void Process(
         // half: OpForeachTanHalfSimt
         // bfloat16_t: OpForeachTanBf16Simt
         if constexpr (std::is_same_v<T, float>) {
-            Simt::VF_CALL<OpForeachTanSimt<float>>(
-                Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+            asc_vf_call<OpForeachTanSimt<float>>(
+                dim3(THREAD_NUM), xPtr, yPtr, count);
         } else if constexpr (std::is_same_v<T, half>) {
-            Simt::VF_CALL<OpForeachTanHalfSimt>(
-                Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+            asc_vf_call<OpForeachTanHalfSimt>(
+                dim3(THREAD_NUM), xPtr, yPtr, count);
         } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-            Simt::VF_CALL<OpForeachTanBf16Simt>(
-                Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+            asc_vf_call<OpForeachTanBf16Simt>(
+                dim3(THREAD_NUM), xPtr, yPtr, count);
         }
     }
 }

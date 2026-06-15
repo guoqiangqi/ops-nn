@@ -22,6 +22,7 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "foreach_minimum_scalar_list_tiling_data.h"
 #include "foreach_minimum_scalar_list_tiling_key.h"
+#include "simt_api/asc_simt.h"
 
 namespace NsForeachMinimumScalarList {
 
@@ -79,10 +80,10 @@ inline void OpForeachMinimumScalarListSimt(
         S scalarVal = scalarsGm[t];
 
         uint64_t tid = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-            AscendC::Simt::GetThreadIdx());
+            blockIdx.x * blockDim.x +
+            threadIdx.x);
         uint64_t stride = static_cast<uint64_t>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+            blockDim.x * gridDim.x);
 
         for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
             yData[idx] = static_cast<T>(MinimumWithNaN(
@@ -104,8 +105,8 @@ __aicore__ inline void Process(
 
     int32_t tensorCount = tilingGm->tensorCount;
 
-    AscendC::Simt::VF_CALL<OpForeachMinimumScalarListSimt<T, S>>(
-        AscendC::Simt::Dim3(THREAD_NUM),
+    asc_vf_call<OpForeachMinimumScalarListSimt<T, S>>(
+        dim3(THREAD_NUM),
         tensorCount,
         elemCounts,
         x,

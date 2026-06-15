@@ -48,7 +48,7 @@ static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
 static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
     // Try compileInfo first (populated by TilingParse on real device)
-    auto compileInfo = reinterpret_cast<const ForeachRoundOffNumberCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const ForeachRoundOffNumberCompileInfo*>(context->GetCompileInfo());
     if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
         coreNum = compileInfo->coreNum;
         ubSize = compileInfo->ubSize;
@@ -74,11 +74,11 @@ static ge::graphStatus ForeachRoundOffNumberTilingFunc(gert::TilingContext* cont
     // 1. Get platform info (with fallback for simulation)
     int64_t coreNum = 0;
     int64_t ubSize = 0;
-    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Failed to get platform info"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE),
-        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
+    OP_CHECK_IF(
+        GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (ubSize <= DCACHE_SIZE), OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
         return ge::GRAPH_FAILED);
     ubSize = ubSize - DCACHE_SIZE;
 
@@ -89,10 +89,12 @@ static ge::graphStatus ForeachRoundOffNumberTilingFunc(gert::TilingContext* cont
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ROUND_HOST),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d",
-                tensorNum, MAX_TENSOR_NUM_FOREACH_ROUND_HOST),
-        return ge::GRAPH_FAILED);
+    if (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ROUND_HOST) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(
+            context->GetNodeName(), "x", static_cast<int64_t>(tensorNum),
+            std::to_string(MAX_TENSOR_NUM_FOREACH_ROUND_HOST).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     // 3. Compute element counts and total elements
     int64_t totalElements = 0;
@@ -117,8 +119,7 @@ static ge::graphStatus ForeachRoundOffNumberTilingFunc(gert::TilingContext* cont
     // 4. Compute core split
     int64_t needCoreNum = coreNum;
     if (totalElements > 0) {
-        needCoreNum = std::min(coreNum,
-            (totalElements + SINGLE_CORE_MIN_ELEMENTS - 1) / SINGLE_CORE_MIN_ELEMENTS);
+        needCoreNum = std::min(coreNum, (totalElements + SINGLE_CORE_MIN_ELEMENTS - 1) / SINGLE_CORE_MIN_ELEMENTS);
     }
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
 
@@ -133,8 +134,8 @@ static ge::graphStatus ForeachRoundOffNumberTilingFunc(gert::TilingContext* cont
 
     // 7. Set local memory size
     auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
+    OP_CHECK_IF(
+        (res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
         return ge::GRAPH_FAILED);
 
     // 8. Set workspace (not used)
@@ -153,15 +154,11 @@ static ge::graphStatus TilingParseForForeachRoundOffNumber(gert::TilingParseCont
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-        OP_LOGE(context, "Failed to get core num."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-        OP_LOGE(context, "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

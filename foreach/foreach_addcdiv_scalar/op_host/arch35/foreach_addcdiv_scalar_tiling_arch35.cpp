@@ -35,24 +35,27 @@ constexpr int64_t SINGLE_CORE_MIN_ELEMENTS = 1024;
 constexpr int64_t ALIGN_SIZE = 32;
 constexpr int64_t INPUT_X1_IDX = 0;
 
+constexpr uint64_t TILING_KEY_FP16 = 0;
+constexpr uint64_t TILING_KEY_FP32 = 1;
+constexpr uint64_t TILING_KEY_BF16 = 2;
+
 static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
 {
     switch (dtype) {
         case ge::DT_FLOAT16:
-            return 0;
+            return TILING_KEY_FP16;
         case ge::DT_FLOAT:
-            return 1;
+            return TILING_KEY_FP32;
         case ge::DT_BF16:
-            return 2;
+            return TILING_KEY_BF16;
         default:
-            return 0;
+            return TILING_KEY_FP16;
     }
 }
 
-static ge::graphStatus GetPlatformInfoFallback(
-    gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
+static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
-    auto compileInfo = reinterpret_cast<const ForeachAddcdivScalarCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const ForeachAddcdivScalarCompileInfo*>(context->GetCompileInfo());
     if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
         coreNum = compileInfo->coreNum;
         ubSize = compileInfo->ubSize;
@@ -73,13 +76,14 @@ static ge::graphStatus GetPlatformInfoFallback(
 }
 
 static void AssignDataToEachCore(
-    ForeachAddcdivScalarTilingDataHost& tilingDataHost,
-    int64_t needCoreNum, int64_t dataTypeSize)
+    ForeachAddcdivScalarTilingDataHost& tilingDataHost, int64_t needCoreNum, int64_t dataTypeSize)
 {
     int64_t elementsPerBlock = ALIGN_SIZE / dataTypeSize;
     int64_t totalDataCount = tilingDataHost.totalDataCount;
     int64_t blockCount = (totalDataCount + elementsPerBlock - 1) / elementsPerBlock;
-    if (blockCount == 0) { blockCount = 1; }
+    if (blockCount == 0) {
+        blockCount = 1;
+    }
 
     int64_t perCoreBlockCount = blockCount / needCoreNum;
     int64_t remainder = blockCount % needCoreNum;
@@ -122,7 +126,8 @@ static void AssignDataToEachCore(
 
     if (dataCount > 0) {
         tilingDataHost.tensorEndList[coreIndex] = static_cast<uint16_t>(tilingDataHost.tensorCount - 1);
-        tilingDataHost.tensorEndOffsetList[coreIndex] = tilingDataHost.tensorDataCountList[tilingDataHost.tensorCount - 1] - 1;
+        tilingDataHost.tensorEndOffsetList[coreIndex] =
+            tilingDataHost.tensorDataCountList[tilingDataHost.tensorCount - 1] - 1;
     }
 }
 
@@ -130,11 +135,11 @@ static ge::graphStatus ForeachAddcdivScalarTilingFunc(gert::TilingContext* conte
 {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
-    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Failed to get platform info"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE),
-        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
+    OP_CHECK_IF(
+        GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (ubSize <= DCACHE_SIZE), OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
         return ge::GRAPH_FAILED);
     ubSize = ubSize - DCACHE_SIZE;
 
@@ -144,9 +149,11 @@ static ge::graphStatus ForeachAddcdivScalarTilingFunc(gert::TilingContext* conte
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADDCDIV_SCALAR),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM_FOREACH_ADDCDIV_SCALAR %d",
-                 tensorNum, MAX_TENSOR_NUM_FOREACH_ADDCDIV_SCALAR),
+    OP_CHECK_IF(
+        (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADDCDIV_SCALAR),
+        OP_LOGE(
+            context, "tensorNum %lu exceeds MAX_TENSOR_NUM_FOREACH_ADDCDIV_SCALAR %d", tensorNum,
+            MAX_TENSOR_NUM_FOREACH_ADDCDIV_SCALAR),
         return ge::GRAPH_FAILED);
 
     int64_t totalDataCount = 0;
@@ -172,12 +179,23 @@ static ge::graphStatus ForeachAddcdivScalarTilingFunc(gert::TilingContext* conte
 
     tilingDataHost.totalDataCount = totalDataCount;
 
+    constexpr int64_t DTYPE_SIZE_FP16 = 2;
+    constexpr int64_t DTYPE_SIZE_FP32 = 4;
+    constexpr int64_t DTYPE_SIZE_BF16 = 2;
     int64_t dataTypeSize = 0;
     switch (dataType) {
-        case ge::DT_FLOAT16:   dataTypeSize = 2; break;
-        case ge::DT_FLOAT:     dataTypeSize = 4; break;
-        case ge::DT_BF16:      dataTypeSize = 2; break;
-        default:               dataTypeSize = 4; break;
+        case ge::DT_FLOAT16:
+            dataTypeSize = DTYPE_SIZE_FP16;
+            break;
+        case ge::DT_FLOAT:
+            dataTypeSize = DTYPE_SIZE_FP32;
+            break;
+        case ge::DT_BF16:
+            dataTypeSize = DTYPE_SIZE_BF16;
+            break;
+        default:
+            dataTypeSize = DTYPE_SIZE_FP32;
+            break;
     }
 
     int64_t needCoreNum = (totalDataCount + SINGLE_CORE_MIN_ELEMENTS - 1) / SINGLE_CORE_MIN_ELEMENTS;
@@ -201,8 +219,8 @@ static ge::graphStatus ForeachAddcdivScalarTilingFunc(gert::TilingContext* conte
     context->SetTilingKey(GetTilingKeyByDtype(dataType));
 
     auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
+    OP_CHECK_IF(
+        (res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
         return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -219,15 +237,11 @@ static ge::graphStatus TilingParseForForeachAddcdivScalar(gert::TilingParseConte
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-        OP_LOGE(context, "Failed to get core num."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-        OP_LOGE(context, "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
