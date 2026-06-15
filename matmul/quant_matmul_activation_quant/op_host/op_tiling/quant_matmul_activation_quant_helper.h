@@ -23,8 +23,8 @@
 #include "matmul/common/op_host/log_format_util.h"
 #include "../quant_matmul_activation_quant_host_utils.h"
 #include "../../op_kernel/arch35/quant_matmul_activation_quant_tiling_data.h"
-#include "../../../quant_batch_matmul_v3/op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
-#include "../../../quant_batch_matmul_v3/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "../../op_host/op_tiling/quant_batch_matmul_v3_tiling_base.h"
+#include "../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 
 namespace optiling {
 using namespace QuantMatmulActivationQuantTilingConstant;
@@ -55,6 +55,7 @@ protected:
     bool CheckShapeVaild(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
     bool ValidateQuantParams(const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape);
+    void SetBatchInfo() const;
     uint64_t GetBatchCoreCnt() const override;
     void ResetActivationQuantTilingData(QMMAQ::QuantMatmulActivationQuantTilingData& tilingData);
     void CopyV3BasicApiTilingData(
@@ -79,6 +80,8 @@ template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
     const gert::Shape& x1Shape, const gert::Shape& x2Shape)
 {
+    OP_LOGI("InitMatmulSize", "Enter InitMatmulSize!");
+
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
     // x1、x2维度数量大于等于2
@@ -89,16 +92,31 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
         return false;
     }
 
+    // x1是ND格式，x2是NZ格式
     // 维度提取
     auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
-    auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
+    auto x2_3 = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
+    auto x2_2 = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
+    auto x2_1 = x2Shape.GetDim(x2ShapeLen - LAST_THIRD_DIM_INDEX);
+    auto x2_0 = x2Shape.GetDim(x2ShapeLen - LAST_FOURTH_DIM_INDEX);
+    auto x2Outer = x2_2 * x2_1;
+    auto x2Inner = x2_0 * x2_3;
+
+    OP_LOGI(this->inputParams_.opName, 
+        "x1Inner: %ld, x1Outer: %ld, x2Inner: %ld, x2Outer: %ld, transA: %s, transB: %s",
+        x1Inner, x1Outer, x2Inner, x2Outer,
+        this->inputParams_.transA ? "true" : "false",
+        this->inputParams_.transB ? "true" : "false");
 
     // M/K/N赋值
     this->inputParams_.mSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Inner : x1Outer);
     this->inputParams_.kSize = static_cast<uint64_t>(this->inputParams_.transA ? x1Outer : x1Inner);
     this->inputParams_.nSize = static_cast<uint64_t>(this->inputParams_.transB ? x2Outer : x2Inner);
+
+    OP_LOGI(this->inputParams_.opName, "mSize: %lu, kSize: %lu, nSize: %lu",
+        this->inputParams_.mSize, this->inputParams_.kSize, this->inputParams_.nSize);
+
     return true;
 }
 
@@ -143,7 +161,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "transposeX2", "null", "transposeX2 can not be null"),
         return false);
-    // const int64_t* groupSizePtr = attrs->template GetAttrPointer<int64_t>(ATTR_INDEX_GROUP_SIZE);
+    
     // OP_CHECK_IF(
     //     groupSizePtr == nullptr,
     //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -152,11 +170,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
     // this->inputParams_.groupSize = *groupSizePtr;
     this->inputParams_.transA = *transposeXPtr;
     this->inputParams_.transB = *transposeWeightPtr;
-    // if (this->inputParams_.groupSize != 0ULL) {
-    //     this->inputParams_.groupSizeK = this->inputParams_.groupSize & GROUP_MKN_BIT_SIZE;
-    //     this->inputParams_.groupSizeN = (this->inputParams_.groupSize >> 16U) & GROUP_MKN_BIT_SIZE;
-    //     this->inputParams_.groupSizeM = (this->inputParams_.groupSize >> 32U) & GROUP_MKN_BIT_SIZE;
-    // }
+
+    // mx场景，[groupSizeM, groupSizeN, groupSizeK]的取值组合仅分别支持[1, 1, 32]
+    this->inputParams_.groupSizeK = 32UL;
+    this->inputParams_.groupSizeN = 1UL;
+    this->inputParams_.groupSizeM = 1UL;
     return true;
 }
 
@@ -366,6 +384,8 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForPerTensorQuant(
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
 {
+    OP_LOGI("AnalyzeInputs", "Enter AnalyzeInputs");
+
     // 获取输入张量形状
     const gert::StorageShape* x1StorageShape = this->context_->GetInputShape(X1_INDEX);
     OP_CHECK_IF(
@@ -379,6 +399,15 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         return false);
     auto x1Shape = x1StorageShape->GetOriginShape();
     auto x2Shape = x2StorageShape->GetOriginShape();
+
+    OP_LOGI(this->inputParams_.opName, "x1OriginShape dims: %zu", x1Shape.GetDimNum());
+    for (size_t i = 0; i < x1Shape.GetDimNum(); ++i) {
+        OP_LOGI(this->inputParams_.opName, "  x1 dim[%zu]: %ld", i, x1Shape.GetDim(i));
+    }
+    OP_LOGI(this->inputParams_.opName, "x2OriginShape dims: %zu", x2Shape.GetDimNum());
+    for (size_t i = 0; i < x2Shape.GetDimNum(); ++i) {
+        OP_LOGI(this->inputParams_.opName, "  x2 dim[%zu]: %ld", i, x2Shape.GetDim(i));
+    }
 
     // x1_scale对应pertoken_scale; x2_scale对应scale
     auto scaleShape = this->GetScaleShape(X2_SCALE_INDEX);
@@ -402,17 +431,14 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     // if (!this->AnalyzeGroupInfo(scaleShape, pertokenShape)) {
     //     return false;
     // }
+
     // 分析batch信息
-    this->inputParams_.batchA = this->GetBatchSize(x1Shape);
-    this->inputParams_.batchB = this->GetBatchSize(x2Shape);
-    this->AnalyzeBatchInfo(x1StorageShape->GetOriginShape(), x2StorageShape->GetOriginShape());
-    // 推断输出batch维度
-    OP_TILING_CHECK(!this->InferOutBatchDim(x1Shape, x2Shape),
-                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                        this->inputParams_.opName, "x1DimNum, x2DimNum",
-                        FormatString("%zu, %zu", x1Shape.GetDimNum(), x2Shape.GetDimNum()).c_str(),
-                        "the batch dimensions of x1 and x2 must be broadcastable"),
-                    return false);
+    this->inputParams_.batchA = 1UL;
+    this->inputParams_.batchB = 1UL;
+    this->inputParams_.batchC = 1UL;
+
+    this->SetBatchInfo();
+
     // 验证量化参数
     if (!this->SetQuantMode(scaleShape, pertokenShape) || !ValidateQuantParams(x1ScaleShape, scaleShape) ||
         !CheckShapeVaild(x1Shape, x2Shape)) {
@@ -423,6 +449,24 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         this->inputParams_.batchA, this->inputParams_.batchB, this->inputParams_.batchC,
         this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false");
     return true;
+}
+
+// 暂不支持batch
+template <typename BaseT>
+void QuantMatmulActivationQuantHelper<BaseT>::SetBatchInfo() const
+{
+    this->inputParams_.batchA4 = 1UL;
+    this->inputParams_.batchA3 = 1UL;
+    this->inputParams_.batchA2 = 1UL;
+    this->inputParams_.batchA1 = 1UL;
+    this->inputParams_.batchB4 = 1UL;
+    this->inputParams_.batchB3 = 1UL;
+    this->inputParams_.batchB2 = 1UL;
+    this->inputParams_.batchB1 = 1UL;
+    this->inputParams_.batchC4 = 1UL;
+    this->inputParams_.batchC3 = 1UL;
+    this->inputParams_.batchC2 = 1UL;
+    this->inputParams_.batchC1 = 1UL;
 }
 
 template <typename BaseT>
