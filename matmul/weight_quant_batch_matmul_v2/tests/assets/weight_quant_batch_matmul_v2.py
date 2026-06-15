@@ -10,7 +10,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 import numpy as np
-import os
 import en_dtypes
 import ml_dtypes
 np_fp4_e2m1 = en_dtypes.float4_e2m1
