@@ -496,8 +496,14 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(p1, mxScale16RegTensor, biasRegTensor, pregAll16);
         AscendC::MicroAPI::Sub(reversedShareExpRegTensor, biasRegTensor, mxScale16RegTensor, pregAll16);
         AscendC::MicroAPI::Select<uint16_t>(reversedShareExpRegTensor, reversedShareExpRegTensor, nanRegTensor, p0);
-        AscendC::MicroAPI::Select<uint16_t>(
-            reversedShareExpRegTensor, specialExpRegTensor, reversedShareExpRegTensor, p1);
+        if constexpr (calcMode == ModeThree && IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
+            // e1m2 ModeThree：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 0x0040）
+            AscendC::MicroAPI::Select<uint16_t>(
+                reversedShareExpRegTensor, zeroRegTensor, reversedShareExpRegTensor, p1);
+        } else {
+            AscendC::MicroAPI::Select<uint16_t>(
+                reversedShareExpRegTensor, specialExpRegTensor, reversedShareExpRegTensor, p1);
+        }
         DataCopy(tmpAddr, reversedShareExpRegTensor, pregAll16);
     }
 }
@@ -513,6 +519,7 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
         AscendC::MicroAPI::RegTensor<xDtype> xRegTensor0;
         AscendC::MicroAPI::RegTensor<xDtype> xRegTensor1;
         AscendC::MicroAPI::RegTensor<uint16_t> expMaxRegTensor;
+        AscendC::MicroAPI::RegTensor<uint16_t> infExpRegTensor; // 加 bias 进位后的指数位，用于 inf/溢出判定
         AscendC::MicroAPI::RegTensor<uint16_t> mxScaleRegTensor;
         AscendC::MicroAPI::RegTensor<uint16_t> reversedShareExpRegTensor;
         AscendC::MicroAPI::RegTensor<uint8_t> mxScale;
@@ -572,12 +579,17 @@ __aicore__ inline void DynamicMxQuantHP2000<xDtype, yDtype, roundMode, calcMode>
             AscendC::MicroAPI::Max(absRegTensor1, absRegTensor1, absRegTensor0, pregAll16);
             AscendC::MicroAPI::Max(maxRegTensor, maxRegTensor, absRegTensor1, pregAll16);
         }
+        // 进位前指数（0x7f00），仅用于 fp4 指数下界 invalidDataMask 判定
         AscendC::MicroAPI::And(expMaxRegTensor, maxRegTensor, maxEleRegTensor, pregAll16);
-
-        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, expMaxRegTensor, maxEleRegTensor, pregAll16);
         AscendC::MicroAPI::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, expMaxRegTensor, dtypeYMaxExp, pregAll16);
 
+        // 减 subNumForScale(=加 rounding bias 0x000F) 后可能进位，先算出加 bias 后的值
         AscendC::MicroAPI::Sub(expMaxRegTensor, maxRegTensor, subNumForScale, pregAll16);
+        // INF/NAN/溢出判定必须基于"加 bias 进位之后"的指数位：接近 ±bf16-max 的输入
+        // (abs 指数 0x7f00) 加 bias 后会进位到 0x7f80(Inf 指数段)，此时应与真 Inf 一样走饱和分支，
+        // 否则 recipScale 会被算成 ±Inf，导致同 block 内正负元素饱和到相反方向而非 golden 期望的 0。
+        AscendC::MicroAPI::And(infExpRegTensor, expMaxRegTensor, maxEleRegTensor, pregAll16);
+        AscendC::MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, infExpRegTensor, maxEleRegTensor, pregAll16);
 
         AscendC::MicroAPI::Select<uint16_t>(expMaxRegTensor, zeroRegTensor, expMaxRegTensor, invalidDataMask);
         AscendC::MicroAPI::ShiftRights(mxScaleRegTensor, expMaxRegTensor, SHR_NUM_FOR_BF16, pregAll16);
