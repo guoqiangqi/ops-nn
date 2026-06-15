@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -18,6 +18,7 @@
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
+#include "adv_api/reduce/reduce.h"
 
 using namespace AscendC;
 
@@ -200,8 +201,7 @@ private:
             static_cast<uint32_t>(alignedDimSizeLast)};
         
         // 2. 沿dimSizeLast维度进行归一化计算reduce sum
-        ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb,
-            sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, true, 1);
+        ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb, srcShape, true);
         PipeBarrier<PIPE_ALL>();
 
         DataCopyExtParams copyParamsC{1, (uint32_t)(tensorSize * sizeof(C_T)), 0, 0, 0};
