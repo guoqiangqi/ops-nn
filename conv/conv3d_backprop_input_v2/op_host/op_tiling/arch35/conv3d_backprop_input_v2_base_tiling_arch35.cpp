@@ -85,15 +85,14 @@ void Conv3DBackpropInputV2TilingArch35::Reset()
                                  1, context_->GetRawTilingData()->GetCapacity()) != EOK,
                         CUBE_INNER_ERR_REPORT(opName_, "Fail to clear tiling data"), return);
     tilingData_ = {};
-    auto& params = tilingData_;
     auto& dxt = tilingData_;
-    params.set_batchDim(1);
-    params.set_groupDim(1);
-    params.set_mDim(1);
-    params.set_kDim(1);
-    params.set_nDim(1);
-    params.set_dDim(1);
-    params.set_coreNum(1);
+    dxt.set_batchDim(1);
+    dxt.set_groupDim(1);
+    dxt.set_mDim(1);
+    dxt.set_kDim(1);
+    dxt.set_nDim(1);
+    dxt.set_dDim(1);
+    dxt.set_coreNum(1);
     dxt.set_al0Pbuffer(1);
     dxt.set_bl0Pbuffer(1);
     dxt.set_cl0Pbuffer(1);
@@ -1145,11 +1144,9 @@ void Conv3DBackpropInputV2TilingArch35::SetDxTilingFromTbeTiling()
 void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
 {
     optiling::Conv3DBackpropInputArch35TilingData& tiling = tilingData_;
-    optiling::Conv3DBackpropInputArch35TilingData& params = tilingData_;
-    optiling::Conv3DBackpropInputArch35TilingData& ksTiling = tilingData_;
     std::stringstream ss;
     // 删除shape stride dilation 相关打印 pads下移
-    ss << " coreNum: " << params.get_coreNum()
+    ss << " coreNum: " << tilingData_.get_coreNum()
        << " al0Pbuffer: " << static_cast<uint32_t>(tiling.get_al0Pbuffer())
        << " bl0Pbuffer: " << static_cast<uint32_t>(tiling.get_bl0Pbuffer())
        << " cl0Pbuffer: " << static_cast<uint32_t>(tiling.get_cl0Pbuffer())
@@ -1184,8 +1181,8 @@ void Conv3DBackpropInputV2TilingArch35::PrintTilingData()
        << " singleCoreBatch: " << tiling.get_singleCoreBatch()
        << " singleCoreM: " << tiling.get_singleCoreM()
        << " enableVecTrans: " << static_cast<uint32_t>(tiling.get_enableVecTrans())
-       << " kSCoutFullLoad: " << ksTiling.get_kSCoutFullLoad()
-       << " kSUseWorkSpace: " << ksTiling.get_kSUseWorkSpace()
+       << " kSCoutFullLoad: " << tiling.get_kSCoutFullLoad()
+       << " kSUseWorkSpace: " << tiling.get_kSUseWorkSpace()
        << " enableFullLoad: " << static_cast<uint32_t>(tiling.get_enableFullLoad())
        << " quantMode: " << static_cast<uint32_t>(tiling.get_quantMode()) << " enRelu: " << tiling.get_enRelu();
     OP_LOGD(opName_, "api tiling: %s", ss.str().c_str());

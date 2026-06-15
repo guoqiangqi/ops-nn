@@ -469,12 +469,12 @@ void Conv3DDXV2InnerProductTiling::SetCommonTilingData(
     dxt.set_singleCoreGroup(1);
     dxt.set_singleCoreDin(coreParams.singleCoreDin);
 
-    tilingData_.set_batchDim(1);
-    tilingData_.set_groupDim(1);
-    tilingData_.set_mDim(1);
-    tilingData_.set_kDim(1);
-    tilingData_.set_nDim(1);
-    tilingData_.set_dDim(1);
+    dxt.set_batchDim(1);
+    dxt.set_groupDim(1);
+    dxt.set_mDim(1);
+    dxt.set_kDim(1);
+    dxt.set_nDim(1);
+    dxt.set_dDim(1);
 
     dxt.set_singleCoreM(coreParams.singleCoreM);
     dxt.set_singleCoreCout(coreParams.singleCoreCout);
