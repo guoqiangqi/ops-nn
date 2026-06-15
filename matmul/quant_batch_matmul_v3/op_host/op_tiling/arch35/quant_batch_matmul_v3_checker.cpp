@@ -455,9 +455,12 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Fp8E4M3() const
     bool is64BitScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
     bool isStaticX2Scale = !hasPerTokenScale && is64BitScale;
     bool isMxScale = hasPerTokenScale && isE8M0ScalePair;
+    // FP8-Pretile WeightNz(仅 FLOAT8_E4M3FN): scale 与 pertokenScale 均为 FLOAT(per-group/per-block UB 反量化)
+    bool isPertileFloatScale = hasPerTokenScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
+                               inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
 
     OP_TILING_CHECK(
-        !(isMxScale || isStaticX2Scale),
+        !(isMxScale || isStaticX2Scale || isPertileFloatScale),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "pertokenScale, scale",
             FormatString(
@@ -466,7 +469,7 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Fp8E4M3() const
                     ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str() : "null",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()).c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, pertokenScale and scale must both "
-            "be FLOAT8_E8M0, or pertokenScale must be null and scale must be UINT64/INT64"),
+            "be FLOAT8_E8M0, or both be FLOAT, or pertokenScale must be null and scale must be UINT64/INT64"),
         return false);
     return true;
 }

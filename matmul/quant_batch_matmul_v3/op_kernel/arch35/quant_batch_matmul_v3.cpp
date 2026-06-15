@@ -35,6 +35,7 @@
 #include "qbmm_mix_online_dynamic.h"
 #include "qbmm_mix_online_dynamic_al1_full_load.h"
 #include "qbmm_mix_pertile_cmct.h"
+#include "qbmm_mix_pertile_weight_nz_cmct.h"
 #endif
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
@@ -559,10 +560,39 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
             x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);                                       \
     } while (0)
 
+#define QBMM_QUANT_GB_WEIGHT_NZ_IMPL_CLASS(xLayout, wLayout, yLayout)                                                  \
+    do {                                                                                                              \
+        GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);            \
+        QbmmCmctPertileWeightNzKernel<                                                                                \
+            DTYPE_X1, DTYPE_X2, DTYPE_BIAS, DTYPE_SCALE, float, DTYPE_Y, xLayout, wLayout, yLayout, DTYPE_LOC_LOCAL>( \
+            x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);                                       \
+    } while (0)
+
 #if SUPPORT_PERTILE
     if constexpr (
         TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE &&
         TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_CUSTOM_MM) { // Bias Mode = 0; Kernel Type = 4;
+#if defined(FORMAT_X2) && (FORMAT_X2 == FORMAT_FRACTAL_NZ)
+        // WeightNz: B 矩阵 Fractal NZ format。B layout 为 Nz(非transB)/Zn(transB)。
+        // 注意: 业务约束仅支持 transA=False(由 host tiling IsCapable 的 !transA 守卫拦截);
+        // 此处保留 4 组 trans 实例化以满足 TilingKey 编译期全枚举完整性(ATRANS=1 实例为占位,永不被调度)。
+        if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
+            QBMM_QUANT_GB_WEIGHT_NZ_IMPL_CLASS(
+                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::Nz, Cmct::Gemm::layout::RowMajorAlign);
+        }
+        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {
+            QBMM_QUANT_GB_WEIGHT_NZ_IMPL_CLASS(
+                Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::Nz, Cmct::Gemm::layout::RowMajorAlign);
+        }
+        if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
+            QBMM_QUANT_GB_WEIGHT_NZ_IMPL_CLASS(
+                Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::Zn, Cmct::Gemm::layout::RowMajorAlign);
+        }
+        if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {
+            QBMM_QUANT_GB_WEIGHT_NZ_IMPL_CLASS(
+                Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::Zn, Cmct::Gemm::layout::RowMajorAlign);
+        }
+#else
         if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
             QBMM_QUANT_GB_IMPL_CLASS(
                 Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajor, Cmct::Gemm::layout::RowMajorAlign);
@@ -579,6 +609,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
             QBMM_QUANT_GB_IMPL_CLASS(
                 Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::ColumnMajor, Cmct::Gemm::layout::RowMajorAlign);
         }
+#endif
     }
 #endif
 

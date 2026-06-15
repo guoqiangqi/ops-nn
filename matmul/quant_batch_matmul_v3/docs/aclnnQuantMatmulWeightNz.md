@@ -552,9 +552,11 @@ aclnnStatus aclnnQuantMatmulWeightNz(
       | -------------------- | -------------------- | ------- | --------------- | -------- | -------|   ------------------------- | --------------- |
       | INT8                 | INT8                 | FLOAT32 | FLOAT32/BFLOAT16| null     | null   | null/INT32/FLOAT32/BFLOAT16 | BFLOAT16        |
       | INT8                 | INT8                 | FLOAT32 | FLOAT32         | null     | null   | null/INT32/FLOAT32/FLOAT16  | FLOAT16         |
+      | FLOAT8_E4M3FN        | FLOAT8_E4M3FN        | FLOAT32 | FLOAT32         | null     | null   | null/FLOAT32                | FLOAT16/BFLOAT16/FLOAT32 |
 
     - K-C量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(n,)，其中m与x1的m一致，n与x2的n一致;
     - K-T量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(1,)，其中m与x1的m一致。
+    - 当x1、x2的数据类型为FLOAT8_E4M3FN时，仅支持x2为NZ格式，且transposeX1为false。
   
   - **mx量化场景约束：**
   <a id="mx量化"></a>

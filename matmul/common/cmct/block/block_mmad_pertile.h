@@ -70,6 +70,9 @@ public:
 
     static constexpr bool transA = TagToTrans<LayoutA>::value;
     static constexpr bool transB = TagToTrans<LayoutB>::value;
+    // WeightNz: B 矩阵以 Fractal NZ format 存放于 GM，直接搬入 L1（不做 ND2NZ）
+    static constexpr bool weightNz = (TagToFormat<LayoutB>::format == CubeFormat::NZ);
+    static constexpr int32_t B_C0_SIZE = AscendC::AuxGetC0Size<BType>(); // fp8 = 32
 
     using TupleShape = AscendC::Shape<int64_t, int64_t, int64_t>;              // m,n,k
     using TupleTileShape = AscendC::Shape<int64_t, int64_t, int64_t, int64_t>; // m,n,ka,kb
@@ -105,6 +108,7 @@ private:
         uint64_t kInner, uint64_t kAL1Offset, bool isTailAL1, uint64_t kBL1Offset, bool isTailBL1);
     __aicore__ inline void CopyInA1Nd2Nz(const AscendC::GlobalTensor<AType>& aGlobal, uint64_t kOffset, bool isTailAL1);
     __aicore__ inline void CopyInB1Nd2Nz(const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset, bool isTailBL1);
+    __aicore__ inline void CopyInB1WeightNz(const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset, bool isTailBL1);
     __aicore__ inline void CopyInA2(uint64_t mAL1Offset, uint64_t kAL1Offset, uint64_t kOffset, bool isTailAL1);
     __aicore__ inline void CopyInB2(uint64_t nBL1Offset, uint64_t kBL1Offset, uint64_t kOffset, bool isTailBL1);
     __aicore__ inline void MmadBase(uint64_t kOffset);
@@ -439,10 +443,59 @@ QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
 __aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::CopyInB1Nd2Nz(
     const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset, bool isTailBL1)
 {
+    if constexpr (weightNz) {
+        // WeightNz: B 已是 Fractal NZ format，直接 DataCopyPad 搬入 L1，不做 ND2NZ
+        CopyInB1WeightNz(bGlobal, kOffset, isTailBL1);
+        return;
+    }
     uint64_t offset = matmulParam_.CalcBGMOffsetInnerLoop(0, kOffset);
     AscendC::Nd2NzParams nd2nzParam;
     matmulParam_.CalNd2NzParamB(nd2nzParam, isTailBL1);
     AscendC::DataCopy(bL1Local_[l1BufferBOffset_[bL1BufferID_]], bGlobal[offset], nd2nzParam);
+}
+
+QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS
+__aicore__ inline void BlockMmadPertile<QBMM_BLOCK_MMAD_PERTILE_FUNC_LOCAL_PARAMS>::CopyInB1WeightNz(
+    const AscendC::GlobalTensor<BType>& bGlobal, uint64_t kOffset, bool isTailBL1)
+{
+    // 复用 MX WeightNz 搬入模式(block_mmad_mx.h:CopyInB1WeightNz)，映射到 pertile 维度。
+    // B_C0_SIZE = AuxGetC0Size<BType>()(fp8=32)；NZ K 方向以 BLOCK_CUBE(16) 为 fractal 粒度。
+    uint64_t kProblem = Get<MNK_K>(problemShape_);
+    uint64_t nProblem = Get<MNK_N>(problemShape_);
+    uint64_t curN = Get<MNK_N>(actualSingleShape_);
+    uint64_t kTail = (kProblem % kbL1_ == 0) ? static_cast<uint64_t>(kbL1_) : (kProblem % kbL1_);
+    uint64_t currentK = isTailBL1 ? kTail : static_cast<uint64_t>(kbL1_);
+
+    AscendC::GlobalTensor<uint8_t> bGlobalU8;
+    bGlobalU8.SetGlobalBuffer((__gm__ uint8_t*)bGlobal.GetPhyAddr());
+    auto bL1U8 = bL1Local_[l1BufferBOffset_[bL1BufferID_]].template ReinterpretCast<uint8_t>();
+
+    AscendC::DataCopyExtParams dataCopyParams;
+    AscendC::DataCopyPadExtParams<uint8_t> padParams;
+    uint64_t gmOffset = 0;
+    if constexpr (transB) {
+        // B[N,K] NZ layout: (k1, nAlign16, k0=c0)。沿 K 切到 kOffset
+        uint64_t curAlignN = Cmct::Gemm::CeilAlign(curN, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        dataCopyParams.blockCount = Cmct::Gemm::CeilDiv(currentK, static_cast<uint64_t>(B_C0_SIZE));
+        dataCopyParams.blockLen = curAlignN * B_C0_SIZE;
+        dataCopyParams.srcStride =
+            (Cmct::Gemm::CeilAlign(nProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) - curAlignN) * B_C0_SIZE;
+        dataCopyParams.dstStride = 0;
+        gmOffset = (kOffset / B_C0_SIZE) *
+                   Cmct::Gemm::CeilAlign(nProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) * B_C0_SIZE;
+    } else {
+        // B[K,N] NZ layout: (n1, kAlign16, n0=c0)。沿 K 切到 kOffset
+        uint64_t curAlignN = Cmct::Gemm::CeilAlign(curN, static_cast<uint64_t>(B_C0_SIZE));
+        uint64_t curKNZ = Cmct::Gemm::CeilAlign(currentK, static_cast<uint64_t>(AscendC::BLOCK_CUBE));
+        uint64_t l1KPad = Cmct::Gemm::Align(currentK, static_cast<uint64_t>(QBMM_DATA_BLOCK)); // 32, 与 CalNd2NzParamB 一致
+        dataCopyParams.blockCount = curAlignN / B_C0_SIZE;
+        dataCopyParams.blockLen = curKNZ * B_C0_SIZE;
+        dataCopyParams.srcStride =
+            (Cmct::Gemm::CeilAlign(kProblem, static_cast<uint64_t>(AscendC::BLOCK_CUBE)) - curKNZ) * B_C0_SIZE;
+        dataCopyParams.dstStride = l1KPad - curKNZ;
+        gmOffset = kOffset * B_C0_SIZE;
+    }
+    AscendC::DataCopyPad(bL1U8, bGlobalU8[gmOffset], dataCopyParams, padParams);
 }
 
 QBMM_BLOCK_MMAD_PERTILE_CLASS_LOCAL_PARAMS

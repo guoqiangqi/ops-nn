@@ -62,7 +62,11 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
 {
-    return inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_ND;
+    // WeightNz(FRACTAL_NZ) pertile/perblock: 复用低阶 BasicAPITilingData，参考 cube_basic_api IsCapable 放开模式。
+    // WeightNz 仅支持 transA=False(与 kernel NZ 路由一致)。
+    bool isWeightNzCapable = IsWeightNzCubeBasicApiCapable(inputParams_) && !inputParams_.transA;
+    return inputParams_.isPerBlock &&
+           (inputParams_.bFormat == ge::FORMAT_ND || isWeightNzCapable);
 }
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
