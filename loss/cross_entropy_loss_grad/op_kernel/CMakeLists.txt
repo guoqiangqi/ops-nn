@@ -12,7 +12,7 @@ add_kernel_sources(
     COMPUTE_UNITS ascend910b ascend910_93
 )
 add_kernel_sources(
-    KERNEL_SRC arch35/cross_entropy_loss_grad.cpp
+    KERNEL_SRC cross_entropy_loss_grad.cpp
     COMPUTE_UNITS ascend950
     OPTIONS "--cce-no-dcache-flush"
 )
