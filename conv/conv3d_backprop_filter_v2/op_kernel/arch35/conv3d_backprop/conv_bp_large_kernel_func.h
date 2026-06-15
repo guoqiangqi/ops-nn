@@ -106,7 +106,6 @@ __aicore__ inline void getHWkIdx(Intf* self, uint64_t hwkLoopIdx, uint64_t& hkId
     wkIdx = hwkLoopIdx % self->ctx.tiling_->wk;
 }
 
-<<<<<<< HEAD
 =======
 /*
  * 为规避load3d限制stride<=63的限制，H方向和W方向均跳着搬运有效数据
@@ -263,42 +262,6 @@ __aicore__ inline void LoadToB1SplitKernelHW(
 }
 
 >>>>>>> 42bd5bed8 (scalar opt: conv3d_backprop_filter_v2 arch35 kernel refactor)
-=======
->>>>>>> 5e8f8671d (scalar opt: conv3d_backprop_filter_v2 arch35 load refactor)
-template <class Intf>
-__aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2L1Params)
-{
-    if ASCEND_IS_AIV {
-        return;
-    }
-    LocalTensor<typename Intf::L0cT> l0c;
-    if (self->ctx.l0cPingPongFlag_) {
-        l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
-    } else {
-        l0c = self->ctx.l0cPong_.template AllocTensor<typename Intf::L0cT>();
-    }
-    ClearBaseMNL0C<Intf>(self, l0c);
-
-    CalcParamsL12L0a<Intf>(self);
-    //todo: baseUseM_=1会走到特殊的处理分支，使用Gemv实现mmad,当前按照m0进行对其，走通用分支使用GEMM，后续需要评估特殊分支是否有性能收益决定特殊分支是否有必要存在；
-    uint32_t baseUseMBak = self->ctx.baseUseM_;
-    if (self->ctx.baseUseM_ == 1) {
-        self->ctx.baseUseM_ = ShiftCeilM0(self->ctx.baseUseM_, self->ctx.tiling_->m0) * self->ctx.tiling_->m0;
-        self->ctx.mmad_.m = self->ctx.baseUseM_;
-        CalcParamsL12L0a<Intf>(self);
-    }
-    LocalTensor<typename Intf::SrcT> l0a;
-    LocalTensor<typename Intf::SrcT> l0b;
-
-    constexpr uint32_t l0aPingPongAddr = TOTAL_L0A_SIZE / 2 / sizeof(typename Intf::SrcT);
-    constexpr uint32_t l0bPingPongAddr = TOTAL_L0B_SIZE / 2 / sizeof(typename Intf::SrcT);
-
-    CalcParamsL12L0b<Intf>(self);
-    CalcParamsMmad<Intf>(self);
-    CalOut2L1ScalarParams(self, out2L1Params);
-    bool isFirstMmad = true;
-    uint64_t dstL0cOffsetBase = self->ctx.dstL0cOffset_;
-<<<<<<< HEAD
     // 基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
     uint64_t usedN = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
