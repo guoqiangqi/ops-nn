@@ -45,17 +45,45 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
         MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregInput;
         MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregNeg;
         MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregOutput;
-        MicroAPI::MaskReg mask, cmpMask;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregExp;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregPoly;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregAbsZ;
+        MicroAPI::RegTensor<T, MicroAPI::RegTraitNumOne> vregT1;
+        MicroAPI::MaskReg mask, cmpMask, cmpExpm1;
         if constexpr (std::is_same_v<T, float>) {
             __VEC_SCOPE__
             {
+                constexpr float coeff5 = 1.0f / 120.0f;
+                constexpr float coeff4 = 1.0f / 24.0f;
+                constexpr float coeff3 = 1.0f / 6.0f;
+                constexpr float coeff2 = 1.0f / 2.0f;
+                constexpr float coeff1 = 1.0f;
+                constexpr float expm1Threshold = 0.1f;
+
                 for (uint16_t loopIdx = 0; loopIdx < static_cast<uint16_t>(loopNum); loopIdx++) {
                     mask = MicroAPI::UpdateMask<T, MicroAPI::RegTraitNumOne>(count);
                     // OpCopyIn
                     MicroAPI::DataCopy(vregInput, (__ubuf__ T*)(srcAddr + loopIdx * vlSize));
                     MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
-                    MicroAPI::Exp(vregNeg, vregNeg, mask);
-                    MicroAPI::Adds(vregNeg, vregNeg, constNegOne, mask);
+
+                    // Polynomial expm1(z) = z + z^2/2 + z^3/6 + z^4/24 + z^5/120 for |z| < threshold
+                    // Horner: Axpy(dst, z, coeff) = dst + z * coeff
+                    MicroAPI::Duplicate(vregT1, coeff4, mask);
+                    MicroAPI::Axpy(vregT1, vregNeg, coeff5, mask);
+                    MicroAPI::Axpy(vregT1, vregNeg, coeff3, mask);
+                    MicroAPI::Axpy(vregT1, vregNeg, coeff2, mask);
+                    MicroAPI::Axpy(vregT1, vregNeg, coeff1, mask);
+                    MicroAPI::Mul(vregPoly, vregT1, vregNeg, mask);
+
+                    // exp(z) - 1 for |z| >= threshold
+                    MicroAPI::Exp(vregExp, vregNeg, mask);
+                    MicroAPI::Adds(vregExp, vregExp, constNegOne, mask);
+
+                    // Select expm1 result based on |z|
+                    MicroAPI::Abs(vregAbsZ, vregNeg, mask);
+                    MicroAPI::CompareScalar<T, CMPMODE::LT>(cmpExpm1, vregAbsZ, expm1Threshold, mask);
+                    MicroAPI::Select<T>(vregNeg, vregPoly, vregExp, cmpExpm1);
+
                     MicroAPI::Muls(vregNeg, vregNeg, alpha, mask);
 
                     MicroAPI::CompareScalar<T, CMPMODE::GT>(cmpMask, vregInput, (float)0.0, mask);
@@ -91,4 +119,3 @@ struct EluDag {
 
 } // namespace EluOp
 #endif // CANN_CUSTOM_OPS_ELU_DAG_H
-
