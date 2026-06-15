@@ -139,8 +139,8 @@ private:
     }
 
     /**
-     * @brief 复制并广播B向量: [numBatches, K, 1] -> [tensorSize, K, 1]
-     *
+     * @brief 复制并广播B向量: (1, dimSizeLast) -> (tensorSize, dimSizeLast)
+     * 
      * @param tensorSize 单核内矩阵行数
      * @param address 矩阵起始地址
      */
@@ -159,14 +159,28 @@ private:
         DataCopyPad(tempUb, bGm[firstBatchIdx * bRowsPerBatch], copyParamsB, padParamsB);
         PipeBarrier<PIPE_ALL>();
 
-        // Step 2: 使用Broadcast API完成 [numBatches, K] -> [tensorSize, K] 广播
-        // axis=0: 沿行方向广播，每个batch行重复对应次数后切换到下一行
-        uint32_t srcShape[2] = {static_cast<uint32_t>(numBatches),
-                                static_cast<uint32_t>(alignedDimSizeLast)};
-        uint32_t dstShape[2] = {static_cast<uint32_t>(tensorSize),
-                                static_cast<uint32_t>(alignedDimSizeLast)};
-        auto tmpBuf = sharedTmpUb.template ReinterpretCast<uint8_t>();
-        Broadcast<B_T, 2, 0>(bUb, tempUb, dstShape, srcShape, tmpBuf);
+        // Step 2: 从临时空间广播到bUb目标位置
+        // 负责广播每个batch的单行到bUb目标位置
+        constexpr uint32_t elementsPerBlock = 32 / sizeof(B_T);
+        for (int32_t i = 0; i < tensorSize; ) {
+            uint64_t curAddress = address + i;
+            uint64_t bBatchIdx = curAddress / dimSizeSecondLast;
+            uint64_t batchEndRow = (bBatchIdx + 1) * dimSizeSecondLast;
+            int32_t batchCount = (tensorSize - i < static_cast<int32_t>(batchEndRow - address - i))
+                                 ? (tensorSize - i) : static_cast<int32_t>(batchEndRow - address - i);
+            int32_t localBatchIdx = static_cast<int32_t>(bBatchIdx - firstBatchIdx);
+
+            // 广播: 从tempUb[localBatchIdx行] 到 bUb[i行..i+batchCount-1行]
+            uint64_t mask = alignedDimSizeLast;
+            CopyRepeatParams copyRepeatParams;
+            copyRepeatParams.srcStride = 0;
+            copyRepeatParams.dstStride = 0;
+            copyRepeatParams.srcRepeatSize = 0;  // 源不前进
+            copyRepeatParams.dstRepeatSize = alignedDimSizeLast / elementsPerBlock;
+            Copy(bUb[i * alignedDimSizeLast], tempUb[localBatchIdx * alignedDimSizeLast],
+                 mask, static_cast<uint8_t>(batchCount), copyRepeatParams);
+            i += batchCount;
+        }
         PipeBarrier<PIPE_ALL>();
     }
 
