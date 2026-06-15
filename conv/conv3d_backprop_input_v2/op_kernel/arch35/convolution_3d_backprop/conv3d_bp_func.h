@@ -773,13 +773,28 @@ static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const G
         UpdateSplitKTail<Intf>(self, kIdx);
         // fp32: 使用atomic累加到GM; 非fp32: 使用atomic累加到workspace
         enAtomic = (kIdx == 0) ? 0 : 1;
+        InitFirstIterState<Intf>(self);
+        uint64_t dinEnd = self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_;
         uint32_t iterCnt = 0;
-        while (self->template Iterate<sync>(false, hasBias)) {
-            self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
-            self->template GetTensorC<sync>(output, enAtomic);
-            if (unlikely(hasBias && computeBiasTimes > 0)) {
-                self->ctx.computeBiasOnce_ = false;
-                computeBiasTimes -= 1;
+        for (uint64_t dinIdx = self->ctx.curDinStartIdx_; dinIdx < dinEnd; dinIdx++) {
+            for (uint32_t nIdx = 0; nIdx < self->ctx.nIter_; nIdx++) {
+                for (uint64_t mIdx = 0; mIdx < self->ctx.mIter_; mIdx++) {
+                    self->ctx.curMIdx_ = mIdx;
+                    self->ctx.curNIdx_ = nIdx;
+                    self->ctx.curDinIdx_ = dinIdx;
+                    UpdateL1ComputeInfo<Intf>(self);
+                    if (unlikely(hasBias)) {
+                        Compute<Intf, true>(self);
+                    } else {
+                        Compute<Intf, false>(self);
+                    }
+                    self->ctx.realMSize_ = (iterCnt++ != 0) ? self->ctx.tiling_->singleCoreM : self->ctx.baseUseM_;
+                    self->template GetTensorC<sync>(output, enAtomic);
+                    if (unlikely(hasBias && computeBiasTimes > 0)) {
+                        self->ctx.computeBiasOnce_ = false;
+                        computeBiasTimes -= 1;
+                    }
+                }
             }
         }
         self->template VecPostProcess<sync>(output, enAtomic);
@@ -1065,10 +1080,28 @@ struct IterateAll {
             if (self->ctx.enableSplitK_) {
                 CalcSplitK_<Intf, sync>(self, enAtomic, output, hasBias);
             } else {
-                while (self->template Iterate<sync>(false, hasBias)) {
-                    self->template VecPreProcess<sync>(output, enAtomic);
-                    self->template GetTensorC<sync>(output, enAtomic);
-                    self->template VecPostProcess<sync>(output, enAtomic);
+                InitFirstIterState<Intf>(self);
+                uint64_t dinEnd = self->ctx.curDinStartIdx_ + self->ctx.singleShapeDin_;
+                for (uint64_t dinIdx = self->ctx.curDinStartIdx_; dinIdx < dinEnd; dinIdx++) {
+                    for (uint32_t nIdx = 0; nIdx < self->ctx.nIter_; nIdx++) {
+                        for (uint64_t mIdx = 0; mIdx < self->ctx.mIter_; mIdx++) {
+                            self->ctx.curMIdx_ = mIdx;
+                            self->ctx.curNIdx_ = nIdx;
+                            self->ctx.curDinIdx_ = dinIdx;
+                            if (unlikely(hasBias && !self->ctx.enableSplitK_)) {
+                                self->ctx.computeBiasOnce_ = false;
+                            }
+                            UpdateL1ComputeInfo<Intf>(self);
+                            if (unlikely(hasBias)) {
+                                Compute<Intf, true>(self);
+                            } else {
+                                Compute<Intf, false>(self);
+                            }
+                            self->template VecPreProcess<sync>(output, enAtomic);
+                            self->template GetTensorC<sync>(output, enAtomic);
+                            self->template VecPostProcess<sync>(output, enAtomic);
+                        }
+                    }
                 }
             }
         } else {
