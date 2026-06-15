@@ -26,15 +26,15 @@ using namespace fusion;
 
 namespace {
 
-constexpr int64_t kAiCoreCnt = 64;
-constexpr int64_t kInputSizeDim = 4;
-int64_t kDefaultImplMode = 0x1;
+constexpr int64_t AI_CORE_CNT = 64;
+constexpr int64_t INPUT_SIZE_DIM = 4;
+int64_t DEFAULT_IMPL_MODE = 0x1;
 
 void SetPlatform(const std::string& soc)
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
-    platformInfo.soc_info.ai_core_cnt = kAiCoreCnt;
+    platformInfo.soc_info.ai_core_cnt = AI_CORE_CNT;
     platformInfo.str_info.short_soc_version = soc;
     optionalInfo.soc_version = soc;
     PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
@@ -89,7 +89,7 @@ EsTensorHolder CreateConv2DTransposeNode(
     node.SetAttr("output_padding", defaultOutputPadding);
     int64_t defaultOffsetX = 0;
     node.SetAttr("offset_x", defaultOffsetX);
-    node.SetAttr("_op_impl_mode_enum", kDefaultImplMode);
+    node.SetAttr("_op_impl_mode_enum", DEFAULT_IMPL_MODE);
 
     return EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 }
@@ -117,7 +117,7 @@ protected:
 TEST_F(Conv2DTransposeToV2FusionPassTest, patternTest)
 {
     auto builder = EsGraphBuilder("patternTest");
-    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {kInputSizeDim});
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCHW, {32, 64, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
@@ -142,7 +142,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, unsupportedPlatformFail)
     // Ascend910_93 does not have Intrinsic_data_move_out2l1_dn2nz intrinsic
     SetPlatform("Ascend910_93");
     auto builder = EsGraphBuilder("unsupportedPlatformFail");
-    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {kInputSizeDim});
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCHW, {32, 64, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
@@ -163,7 +163,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, unsupportedPlatformFail)
 TEST_F(Conv2DTransposeToV2FusionPassTest, unsupportedDtypeFail)
 {
     auto builder = EsGraphBuilder("unsupportedDtypeFail");
-    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {kInputSizeDim});
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_INT8, FORMAT_NCHW, {2, 32, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_INT8, FORMAT_NCHW, {32, 64, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_INT32, FORMAT_ND, {64});
@@ -184,7 +184,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, unsupportedDtypeFail)
 TEST_F(Conv2DTransposeToV2FusionPassTest, nhwcFusionSuccess)
 {
     auto builder = EsGraphBuilder("nhwcFusionSuccess");
-    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {kInputSizeDim});
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NHWC, {2, 16, 16, 32});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NHWC, {32, 3, 3, 64});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});
@@ -205,7 +205,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, nhwcFusionSuccess)
 TEST_F(Conv2DTransposeToV2FusionPassTest, noBiasFusionSuccess)
 {
     auto builder = EsGraphBuilder("noBiasFusionSuccess");
-    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {kInputSizeDim});
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCHW, {32, 64, 3, 3});
 
@@ -250,7 +250,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, noBiasFusionSuccess)
     node.SetAttr("output_padding", outputPaddingAttr);
     int64_t offsetXAttr = 0;
     node.SetAttr("offset_x", offsetXAttr);
-    node.SetAttr("_op_impl_mode_enum", kDefaultImplMode);
+    node.SetAttr("_op_impl_mode_enum", DEFAULT_IMPL_MODE);
 
     auto y = EsTensorHolder(builder.GetCGraphBuilder()->GetTensorHolderFromNode(node, 0));
 
@@ -265,7 +265,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, noBiasFusionSuccess)
 TEST_F(Conv2DTransposeToV2FusionPassTest, bf16FusionSuccess)
 {
     auto builder = EsGraphBuilder("bf16FusionSuccess");
-    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {kInputSizeDim});
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_BF16, FORMAT_NCHW, {2, 32, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_BF16, FORMAT_NCHW, {32, 64, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_BF16, FORMAT_ND, {64});
@@ -287,7 +287,7 @@ TEST_F(Conv2DTransposeToV2FusionPassTest, mc62cm12APlatformSuccess)
 {
     SetPlatform("Ascend910");
     auto builder = EsGraphBuilder("mc62cm12APlatformSuccess");
-    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {kInputSizeDim});
+    auto inputSize = builder.CreateInput(0, "input_size", DT_INT32, FORMAT_ND, {INPUT_SIZE_DIM});
     auto x = builder.CreateInput(1, "x", DT_FLOAT16, FORMAT_NCHW, {2, 32, 16, 16});
     auto filter = builder.CreateInput(2, "filter", DT_FLOAT16, FORMAT_NCHW, {32, 64, 3, 3});
     auto bias = builder.CreateInput(3, "bias", DT_FLOAT16, FORMAT_ND, {64});

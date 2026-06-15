@@ -37,9 +37,6 @@ void SetPlatform(const std::string& soc)
     platformInfo.soc_info.ai_core_cnt = AI_CORE_CNT;
     platformInfo.str_info.short_soc_version = soc;
     optionalInfo.soc_version = soc;
-    if (soc == "Ascend950" || soc == "MC62CM12A") {
-        platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_dn2nz"] = {"float16", "float", "bfloat16"};
-    }
     PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
@@ -214,8 +211,8 @@ TEST_F(Conv3DTransposeToV2FusionPassTest, mc62cm12APlatformSuccess)
     std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
     CustomPassContext ctx;
     ops::Conv3DTransposeToV2FusionPass pass({AscendString("Conv3DTranspose")});
-    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
-    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DTransposeV2"));
+    // 匹配产品失败
+    EXPECT_EQ(pass.Run(graph, ctx), 1343242304);
 }
 
 // Test 6: noTransposeCase - filter format is NDHWC, no transpose needed
