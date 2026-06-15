@@ -63,17 +63,23 @@ int32_t GetCompilerRuntimeVersion()
     return version;
 }
 
-bool ResolveTrainMode(CustomPassContext* pass_context, int32_t runtime_version)
+    bool ResolveTrainMode(CustomPassContext* pass_context, int32_t runtime_version)
 {
     if (runtime_version < kCompilerVersion900 || pass_context == nullptr) {
-        OPS_LOG_D(kPassName.c_str(), "Can not get train mode, default open");
+        OPS_LOG_D(kPassName.c_str(), "Can not get train mode, default to train mode on");
         return true;
     }
     AscendString graph_run_mode;
-    pass_context->GetOptionValue("ge.graphRunMode", graph_run_mode);
+    auto ret = pass_context->GetOptionValue("ge.graphRunMode", graph_run_mode);
+    if (ret != SUCCESS || graph_run_mode.GetString() == nullptr ||
+        strlen(graph_run_mode.GetString()) == 0) {
+        OPS_LOG_D(kPassName.c_str(), "graphRunMode not set or empty, default to train mode on");
+        return true;
+        }
     OPS_LOG_D(kPassName.c_str(), "graphRunMode: %s", graph_run_mode.GetString());
     const int32_t base = 10;
-    return static_cast<ge::GraphRunMode>(std::strtol(graph_run_mode.GetString(), nullptr, base));
+    long val = std::strtol(graph_run_mode.GetString(), nullptr, base);
+    return val != 0;
 }
 
 bool CheckIsLayerNormV3(const AscendString& pattern_graph_name)
@@ -412,9 +418,10 @@ GraphUniqPtr BuildReplacementCommon(const std::unique_ptr<MatchResult>& match_re
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
     if (InferShapeForReplacement(replaceGraph, match_result, subgraph_inputs) != SUCCESS) {
-        GraphUniqPtr replace_graph = replace_graph_builder.BuildAndReset(replace_outputs);
-        return std::move(replace_graph);
+        OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
+        return nullptr;
     }
+    return std::move(replaceGraph);
 }
 
 #if GE_COMPILER_VERSION_NUM >= 90100000U
