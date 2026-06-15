@@ -34,6 +34,38 @@ namespace tgv2d {
 constexpr int64_t THRESHOLD_ATTR_IDX = 0;
 constexpr float DEFAULT_THRESHOLD = 1.0f;
 
+// 5.0 CheckBroadcastShape — 补 1 后逐维检查 broadcast 兼容性：同维非 1 大小必须一致
+static bool CheckBroadcastShape(
+    const std::vector<std::vector<int64_t>>& padded_in,
+    const std::vector<std::vector<int64_t>>& padded_out,
+    int64_t max_rank)
+{
+    for (int64_t d = 0; d < max_rank; d++) {
+        int64_t ref = -1;
+        for (size_t i = 0; i < padded_in.size(); i++) {
+            if (padded_in[i][d] != 1) {
+                if (ref == -1) ref = padded_in[i][d];
+                else if (padded_in[i][d] != ref) {
+                    OP_LOGE("PadAndSqueeze", "dim %d broadcast incompatible: input[%d] size %d != %d",
+                            (int)d, (int)i, (int)padded_in[i][d], (int)ref);
+                    return false;
+                }
+            }
+        }
+        for (size_t i = 0; i < padded_out.size(); i++) {
+            if (padded_out[i][d] != 1) {
+                if (ref == -1) ref = padded_out[i][d];
+                else if (padded_out[i][d] != ref) {
+                    OP_LOGE("PadAndSqueeze", "dim %d broadcast incompatible: output[%d] size %d != %d",
+                            (int)d, (int)i, (int)padded_out[i][d], (int)ref);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
 bool PadAndSqueeze(
     const std::vector<std::vector<int64_t>>& input_shapes,
     const std::vector<std::vector<int64_t>>& output_shapes,
@@ -55,6 +87,8 @@ bool PadAndSqueeze(
     std::vector<std::vector<int64_t>> padded_in(num_inputs), padded_out(num_outputs);
     for (int64_t i = 0; i < num_inputs; i++)  padded_in[i]  = pad(input_shapes[i]);
     for (int64_t i = 0; i < num_outputs; i++) padded_out[i] = pad(output_shapes[i]);
+    // 校验 — 补 1 后逐维 broadcast 兼容性，不兼容返回 false（调用方转 GRAPH_FAILED）
+    if (!CheckBroadcastShape(padded_in, padded_out, max_rank)) return false;
     maximum_bro_shape.clear();
     normal_input_shapes.assign(num_inputs, std::vector<int64_t>());
     normal_output_shapes.assign(num_outputs, std::vector<int64_t>());
@@ -182,7 +216,8 @@ private:
         const auto* attrs = ctx_->GetAttrs();
         if (attrs != nullptr) { const float* th = attrs->GetFloat(tgv2d::THRESHOLD_ATTR_IDX); if (th) threshold_ = *th; }
 
-        tgv2d::PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_);
+        OP_CHECK_IF(!tgv2d::PadAndSqueeze(raw_input_shapes_, raw_output_shapes_, max_bro_shape_, normal_input_shapes_, normal_output_shapes_),
+            OP_LOGE(ctx_->GetNodeName(), "broadcast shape incompatible"), return ge::GRAPH_FAILED);
         rank_ = (int64_t)max_bro_shape_.size();
         OP_CHECK_IF(rank_ > 8, OP_LOGE(ctx_->GetNodeName(), "rank>8 unsupported"), return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
