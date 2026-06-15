@@ -23,8 +23,10 @@
 #include "level0/add.h"
 #include "level0/axpy.h"
 #include "matmul/common/op_host/op_api/batch_matmul.h"
+#include "level0/broadcast_to.h"
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/contiguous.h"
+#include "level0/fill.h"
 #include "level0/muls.h"
 
 #include "matmul/common/op_host/op_api/cube_util.h"
@@ -218,6 +220,94 @@ static const aclTensor* bmmProcessEmptyTensor(const aclTensor* self, const aclTe
     return out;
 }
 
+static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScalar* beta, aclOpExecutor* executor)
+{
+    const aclTensor* selfContiguous = l0op::Contiguous(self, executor);
+    if (self != nullptr && self->GetDataType() == op::DataType::DT_BF16) {
+        OP_CHECK_NULL(selfContiguous, return nullptr);
+        selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
+    }
+    OP_CHECK_NULL(selfContiguous, return nullptr);
+    const aclTensor* mulOut = l0op::Muls(selfContiguous, beta->ToFloat(), executor);
+    OP_CHECK_NULL(mulOut, return nullptr);
+    return mulOut;
+}
+
+class BaddbmmAlpha0Beta0Graph : public Ops::NN::MatmulGraphImpl{
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess() override{
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() override{
+        op::Shape outShape = output->GetViewShape();
+        int64_t tensorSize = static_cast<int64_t>(outShape.GetDimNum());
+        std::vector<int64_t> tensorShape(tensorSize);
+        for (int64_t i = 0; i < tensorSize; i++) {
+            tensorShape[i] = outShape.GetDim(i);
+        }
+        const aclTensor* dims = executor->ConvertToTensor(tensorShape.data(), tensorSize, op::DataType::DT_INT64);
+        CHECK_RET(dims != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        aclIntArray* shapeArray = executor->AllocIntArray(tensorShape.data(), tensorSize);
+        CHECK_RET(shapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const aclScalar* valueScalar = executor->AllocScalar(0);
+        CHECK_RET(valueScalar != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const aclTensor* valueTensor = executor->ConvertToTensor(valueScalar, output->GetDataType());
+        CHECK_RET(valueTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        const aclTensor* fillTensor = l0op::Fill(dims, valueTensor, shapeArray, executor);
+        CHECK_RET(fillTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        convOut = fillTensor;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess() override{
+        auto viewCopyResult = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+    ~BaddbmmAlpha0Beta0Graph() override = default;
+};
+
+class BaddbmmAlpha0Graph : public Ops::NN::MatmulGraphImpl{
+public:
+    using MatmulGraphImpl::MatmulGraphImpl;
+
+    aclnnStatus PreProcess() override{
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus Impl() override{
+        const aclTensor* mulOut = SelfMulsBetaProcess(bias, beta, executor);
+        CHECK_RET(mulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        convOut = mulOut;
+        return ACLNN_SUCCESS;
+    };
+
+    aclnnStatus PostProcess() override{
+        if (convOut->GetViewShape() != output->GetViewShape()) {
+            int64_t tensorSize = static_cast<int64_t>(output->GetViewShape().GetDimNum());
+            std::vector<int64_t> tensorShape(tensorSize);
+            for (int64_t i = 0; i < tensorSize; i++) {
+                tensorShape[i] = (output->GetViewShape()).GetDim(i);
+            }
+            auto outShape = executor->AllocIntArray(tensorShape.data(), tensorSize);
+            CHECK_RET(outShape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = l0op::BroadcastTo(convOut, outShape, executor);
+            CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        convOut = l0op::Cast(convOut, output->GetDataType(), executor);
+        CHECK_RET(convOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto viewCopyResult = l0op::ViewCopy(convOut, output, executor);
+        CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        return ACLNN_SUCCESS;
+    };
+
+    ~BaddbmmAlpha0Graph() override = default;
+};
+
 class BaddbmmBeta0Graph : public Ops::NN::MatmulGraphImpl{
 public:
     using MatmulGraphImpl::MatmulGraphImpl;
@@ -355,7 +445,19 @@ std::shared_ptr<MatmulGraphImpl> CreateBaddbmmGraphImpl(
 {
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
 
-    // beta == 0
+    // alpha == 0    batch1和batch2不参与计算
+    if (std::abs(alpha->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+        // beta == 0    self不参与计算
+        if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+            matmulGraph = std::make_shared<BaddbmmAlpha0Beta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
+            return matmulGraph;
+        }
+        // beta != 0
+        matmulGraph = std::make_shared<BaddbmmAlpha0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
+        return matmulGraph;
+    }
+
+    // alpha != 0 && beta == 0    self不参与计算
     if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
         matmulGraph = std::make_shared<BaddbmmBeta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
