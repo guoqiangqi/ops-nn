@@ -31,7 +31,72 @@ namespace Conv {
 namespace {
 constexpr uint32_t L0A_SIZE = 65536;
 constexpr uint32_t L0B_SIZE = 65536;
+constexpr uint32_t SMALL_A_SPLIT_FLAG = 0x80000000U;
+constexpr uint32_t SMALL_A_SUB_M_MASK = 0x7FFFFFFFU;
 } // namespace
+
+uint64_t Conv3DDXV2SmallShapeTiling::CalcSmallA1ElemCount(uint64_t mSize, uint64_t coutAlign) const
+{
+    mSize = Ops::Base::CeilAlign(mSize, static_cast<uint64_t>(tilingRunInfo_.m0));
+    uint64_t hiCal = 0;
+    uint64_t wi = static_cast<uint64_t>(runInfo_.dedx_w);
+    if (mSize % wi == 0 || wi % mSize == 0) {
+        hiCal = Ops::Base::CeilDiv(mSize, wi);
+    } else if (mSize > wi) {
+        hiCal = mSize / wi + FMAP_H_NUM;
+    } else {
+        hiCal = FMAP_H_NUM;
+    }
+    uint64_t khDilation = (static_cast<uint64_t>(runInfo_.kernel_h) - 1) * runInfo_.dilation_h + 1;
+    uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
+    uint64_t hoCal = std::min(hiCal + khDilation - 1, hoExpand);
+    uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
+    return hoCal * woExpand * coutAlign;
+}
+
+uint64_t Conv3DDXV2SmallShapeTiling::CalcSmallExtraL1Bytes(uint64_t cinAlign) const
+{
+    uint64_t extraSize = 0;
+    if (hasBiasFlag_) {
+        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+        extraSize += Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
+    }
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        extraSize += Ops::Base::CeilAlign(cinAlign * ge::GetSizeByDataType(ge::DT_INT64),
+            static_cast<uint64_t>(BYTE_BLOCK));
+    }
+    return extraSize;
+}
+
+uint32_t Conv3DDXV2SmallShapeTiling::CalcSmallASubM(
+    uint64_t singleCoreM, uint64_t b1Size, uint64_t extraSize, uint64_t coutAlign) const
+{
+    if (b1Size + extraSize >= platformInfo_.l1_size) {
+        return 0;
+    }
+
+    uint64_t l1Budget = platformInfo_.l1_size - b1Size - extraSize;
+    uint64_t fullA1Size = CalcSmallA1ElemCount(singleCoreM, coutAlign) * dtypeByteL0a_;
+    fullA1Size = Ops::Base::CeilAlign(fullA1Size, static_cast<uint64_t>(BYTE_BLOCK));
+    if (fullA1Size <= l1Budget) {
+        return static_cast<uint32_t>(singleCoreM);
+    }
+
+    uint64_t bestSubM = 0;
+    uint64_t wi = static_cast<uint64_t>(runInfo_.dedx_w);
+    uint64_t minSubM = std::min<uint64_t>(BASIC_BLOCK_SIZE_64, singleCoreM);
+    for (uint64_t subM = minSubM; subM <= singleCoreM; subM += BASIC_BLOCK_SIZE_64) {
+        uint64_t rowAlignedSubM = std::max<uint64_t>((subM / wi) * wi, minSubM);
+        rowAlignedSubM = std::min(rowAlignedSubM, singleCoreM);
+        uint64_t a1Size = CalcSmallA1ElemCount(rowAlignedSubM, coutAlign) * dtypeByteL0a_;
+        a1Size = Ops::Base::CeilAlign(a1Size, static_cast<uint64_t>(BYTE_BLOCK));
+        if (a1Size <= l1Budget) {
+            bestSubM = rowAlignedSubM;
+        }
+    }
+    return static_cast<uint32_t>(bestSubM);
+}
 
 bool Conv3DDXV2SmallShapeTiling::IsSmallKernelL1Valid() const
 {
@@ -39,28 +104,18 @@ bool Conv3DDXV2SmallShapeTiling::IsSmallKernelL1Valid() const
         return false;
     }
 
-    uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
-    uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
     uint64_t coutAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinAlign = Ops::Base::CeilAlign(
-        static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
-    uint64_t a1Size = hoExpand * woExpand * coutAlign * dtypeByteL0a_;
+        std::min<uint64_t>(tilingRunInfo_.nValue, BASIC_BLOCK_SIZE_64), static_cast<uint64_t>(tilingRunInfo_.n0));
+    uint64_t a1Size = CalcSmallA1ElemCount(BASIC_BLOCK_SIZE_64, coutAlign) * dtypeByteL0a_;
+    a1Size = Ops::Base::CeilAlign(a1Size, static_cast<uint64_t>(BYTE_BLOCK));
     uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign * cinAlign *
                       dtypeByteL0b_;
-    uint64_t biasSize = 0;
-    if (hasBiasFlag_) {
-        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
-            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-        biasSize = Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
-    }
-    uint64_t scaleSize = 0;
-    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64);
-    }
-    uint64_t l1UsedSize = a1Size + b1Size + biasSize + scaleSize;
-    OP_LOGD(opName_, "small kernel L1 estimate: a1=%lu, b1=%lu, bias=%lu, scale=%lu, l1=%lu",
-        a1Size, b1Size, biasSize, scaleSize, platformInfo_.l1_size);
+    uint64_t extraSize = CalcSmallExtraL1Bytes(cinAlign);
+    uint64_t l1UsedSize = a1Size + b1Size + extraSize;
+    OP_LOGD(opName_, "small kernel min L1 estimate: a1=%lu, b1=%lu, extra=%lu, l1=%lu",
+        a1Size, b1Size, extraSize, platformInfo_.l1_size);
     return l1UsedSize <= platformInfo_.l1_size;
 }
 
@@ -120,7 +175,10 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     OP_LOGD(opName_, "Enable small shape tiling");
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(), "Conv3DBackpropInputV2 AscendC: SmallShape get tiling from knowledge_tiling success.");
-        SetSmallKernelScalarTiling();
+        if (!SetSmallKernelScalarTiling()) {
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "small kernel params exceed max L1 limit size.");
+            return ge::GRAPH_FAILED;
+        }
         PrintTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -152,12 +210,15 @@ ge::graphStatus Conv3DDXV2SmallShapeTiling::DoLibApiTiling()
     }
     Conv3DDXV2InnerProductTiling::SetTilingCondition(coreParams, l1Params, l0Params);
     Conv3DDXV2InnerProductTiling::SetTilingData(coreParams, l1Params, l0Params);
-    SetSmallKernelScalarTiling();
+    if (!SetSmallKernelScalarTiling()) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "small kernel params exceed max L1 limit size.");
+        return ge::GRAPH_FAILED;
+    }
     Conv3DDXV2InnerProductTiling::PrintTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
 
-void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
+bool Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
 {
     conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
     dxt.al0Pbuffer = 1;
@@ -181,14 +242,30 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.usedCoreNum = std::min(smallTotalCnt, static_cast<uint64_t>(coreNum_));
     dxt.calRound = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt / dxt.usedCoreNum;
     dxt.tailCnt = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt - dxt.calRound * dxt.usedCoreNum;
-    dxt.a1ElemCount = static_cast<uint32_t>(dxt.hoExpand * dxt.woExpand * dxt.coutAlign);
-    dxt.b1OffBytes = dxt.a1ElemCount * dtypeByteL0a_;
     dxt.b1ElemCount = static_cast<uint32_t>(dxt.hkWk * dxt.coutAlign * smallCinAlign);
+    uint64_t b1Size = static_cast<uint64_t>(dxt.b1ElemCount) * dtypeByteL0b_;
+    uint64_t extraSize = CalcSmallExtraL1Bytes(smallCinAlign);
+    uint32_t smallASubM = CalcSmallASubM(dxt.singleCoreM, b1Size, extraSize, dxt.coutAlign);
+    if (smallASubM == 0) {
+        OP_LOGD(opName_, "small kernel cannot find A sub block: singleCoreM=%lu, b1=%lu, extra=%lu, l1=%lu",
+            dxt.singleCoreM, b1Size, extraSize, platformInfo_.l1_size);
+        return false;
+    }
+    dxt.a1ElemCount = static_cast<uint32_t>(CalcSmallA1ElemCount(smallASubM, dxt.coutAlign));
+    dxt.b1OffBytes = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.a1ElemCount) * dtypeByteL0a_,
+            static_cast<uint64_t>(BYTE_BLOCK)));
     dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;
     dxt.bl0BufBytes = L0B_SIZE / dxt.bl0Pbuffer;
     dxt.l0Pbuffer = std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer);
     dxt.reserved = 0;
+    if (smallASubM < dxt.singleCoreM) {
+        dxt.reserved = (smallASubM & SMALL_A_SUB_M_MASK) | SMALL_A_SPLIT_FLAG;
+    }
+    OP_LOGD(opName_, "small kernel A mode: singleCoreM=%lu, smallASubM=%u, a1Elem=%u, b1Off=%u, b1Elem=%u",
+        dxt.singleCoreM, smallASubM, dxt.a1ElemCount, dxt.b1OffBytes, dxt.b1ElemCount);
     tilingData_.params.coreNum = dxt.usedCoreNum;
+    return true;
 }
 
 void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params)

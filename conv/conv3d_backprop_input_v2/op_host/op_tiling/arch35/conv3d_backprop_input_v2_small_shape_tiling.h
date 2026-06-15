@@ -41,7 +41,10 @@ protected:
 private:
     void AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params);
     bool IsSmallKernelL1Valid() const;
-    void SetSmallKernelScalarTiling();
+    bool SetSmallKernelScalarTiling();
+    uint64_t CalcSmallA1ElemCount(uint64_t mSize, uint64_t coutAlign) const;
+    uint64_t CalcSmallExtraL1Bytes(uint64_t cinAlign) const;
+    uint32_t CalcSmallASubM(uint64_t singleCoreM, uint64_t b1Size, uint64_t extraSize, uint64_t coutAlign) const;
 };
 
 } // namespace Conv

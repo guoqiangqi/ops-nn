@@ -14,6 +14,7 @@
 namespace AscendC {
 
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
+constexpr uint32_t CONV3D_DX_SMALL_A_SUB_M_MASK = 0x7FFFFFFFU;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -61,6 +62,15 @@ public:
     }
 
 private:
+    struct SmallAPatchInfo {
+        uint32_t mStartPt = 0;
+        uint32_t curHoSize = 0;
+        uint32_t woExpand = 1;
+        uint8_t padLeft = 0;
+        uint8_t padRight = 0;
+        uint8_t padUp = 0;
+    };
+
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_ = nullptr;
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
@@ -135,20 +145,7 @@ private:
         LocalTensor<dedyType> a1(TPosition::A1, 0, tiling_->a1ElemCount);
         LocalTensor<filterType> b1(TPosition::B1, tiling_->b1OffBytes, tiling_->b1ElemCount);
         LocalTensor<L0cT> c0(TPosition::CO1, 0, (256 * 1024) / sizeof(L0cT));
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
         uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
-        MmadParams biasMmadParams;
-        biasMmadParams.m = curMAlign;
-        biasMmadParams.n = curNAlign;
-        MmadParams mmadParams;
-        mmadParams.m = curMAlign;
-        mmadParams.n = curNAlign;
-
-        bool firstMmad = true;
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
-        LoadDedyL1(a1, batchIdx);
         LoadWeightL1(b1, nStart, curN, curNAlign);
         LoadBiasScaleL1(nStart, curN);
         SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
@@ -163,6 +160,47 @@ private:
             }
         }
 
+        uint32_t smallASubM = GetSmallASubM();
+        for (uint32_t mOffset = 0; mOffset < curM; mOffset += smallASubM) {
+            uint32_t curSubM = smallASubM;
+            if (mOffset + curSubM > curM) {
+                curSubM = curM - mOffset;
+            }
+            ComputeSmallMBlock(a1, b1, c0, batchIdx, mStart + mOffset, nStart, curSubM, curN, curNAlign);
+        }
+    }
+
+    __aicore__ inline uint32_t GetSmallASubM() const
+    {
+        uint32_t smallASubM = tiling_->reserved & CONV3D_DX_SMALL_A_SUB_M_MASK;
+        if (smallASubM == 0) {
+            return static_cast<uint32_t>(tiling_->singleCoreM);
+        }
+        return smallASubM;
+    }
+
+    __aicore__ inline void ComputeSmallMBlock(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
+        const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t mStart, uint32_t nStart, uint32_t curM,
+        uint32_t curN, uint32_t curNAlign)
+    {
+        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
+        SmallAPatchInfo patchInfo;
+        if (!LoadDedyL1Patch(a1, batchIdx, mStart, curMAlign, patchInfo)) {
+            return;
+        }
+
+        MmadParams biasMmadParams;
+        biasMmadParams.m = curMAlign;
+        biasMmadParams.n = curNAlign;
+        MmadParams mmadParams;
+        mmadParams.m = curMAlign;
+        mmadParams.n = curNAlign;
+
+        bool firstMmad = true;
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
+        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
+        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
+        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
         WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
 
         for (uint32_t kIter = 0; kIter < tiling_->kIter; ++kIter) {
@@ -178,7 +216,7 @@ private:
             LocalTensor<filterType> b0(TPosition::B2, buf * tiling_->bl0BufBytes,
                 tiling_->bl0BufBytes / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
-            LoadAL0(a0, a1, mStart, curMAlign, kOff, curK);
+            LoadAL0(a0, a1, patchInfo, curMAlign, kOff, curK);
             LoadBL0(b0, b1, kOff, curK, curNAlign);
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
@@ -203,12 +241,9 @@ private:
 
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-
         SetFlag<HardEvent::M_FIX>(static_cast<event_t>(5));
         WaitFlag<HardEvent::M_FIX>(static_cast<event_t>(5));
-
         CopyOut(c0, batchIdx, mStart, nStart, curM, curMAlign, curN);
-
         SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
     }
 
@@ -240,20 +275,90 @@ private:
         InitL1ZeroValue(tensor);
     }
 
-    __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx)
+    __aicore__ inline uint8_t GetSmallLoadPadLeft(uint32_t& srcWoStart, uint32_t& realWoSize, uint32_t& woExpand) const
+    {
+        srcWoStart = 0;
+        realWoSize = tiling_->wo;
+        woExpand = static_cast<uint32_t>(tiling_->woExpand);
+        if (tiling_->backpropPadLeft >= 0 && tiling_->backpropPadRight >= 0) {
+            return static_cast<uint8_t>(tiling_->backpropPadLeft);
+        }
+
+        uint32_t woStart = tiling_->backpropPadLeft < 0 ?
+            DivCeil(static_cast<uint32_t>(-tiling_->backpropPadLeft), tiling_->strideW) : 0;
+        uint32_t woEnd = tiling_->backpropPadRight < 0 ?
+            DivCeil(static_cast<uint32_t>(static_cast<int32_t>(woExpand) + tiling_->backpropPadRight),
+                tiling_->strideW) : DivCeil(woExpand, tiling_->strideW);
+        srcWoStart = woStart;
+        realWoSize = woEnd > woStart ? woEnd - woStart : 1;
+        woExpand = realWoSize > 1 ? (realWoSize - 1) * tiling_->strideW + 1 : 1;
+        return tiling_->backpropPadLeft < 0 ?
+            static_cast<uint8_t>(woStart * tiling_->strideW + tiling_->backpropPadLeft) :
+            static_cast<uint8_t>(tiling_->backpropPadLeft);
+    }
+
+    __aicore__ inline uint8_t GetSmallLoadPadRight() const
+    {
+        if (tiling_->backpropPadRight >= 0) {
+            return static_cast<uint8_t>(tiling_->backpropPadRight);
+        }
+        uint32_t woEnd = DivCeil(static_cast<uint32_t>(static_cast<int32_t>(tiling_->woExpand) +
+            tiling_->backpropPadRight), tiling_->strideW);
+        return static_cast<uint8_t>(static_cast<int32_t>(tiling_->woExpand) + tiling_->backpropPadRight -
+            static_cast<int32_t>((woEnd - 1) * tiling_->strideW + 1));
+    }
+
+    __aicore__ inline bool LoadDedyL1Patch(const LocalTensor<dedyType>& a1, uint32_t batchIdx,
+        uint32_t mStart, uint32_t curM, SmallAPatchInfo& patchInfo)
     {
         InitL1ZeroDedy(a1);
+        uint32_t curHiIdx = mStart / tiling_->wi;
+        uint32_t curWiIdx = mStart - curHiIdx * tiling_->wi;
+        uint32_t hiCal = DivCeil(curM + curWiIdx, tiling_->wi);
+        int32_t curHoIdx = static_cast<int32_t>(curHiIdx) - tiling_->backpropPadUp;
+        int32_t endHoIdx = curHoIdx + static_cast<int32_t>(
+            hiCal + (tiling_->hk - 1) * tiling_->dilationH);
+        if (curHoIdx >= static_cast<int32_t>(tiling_->hoExpand) || endHoIdx <= 0) {
+            return false;
+        }
+
+        uint32_t realStartHo = curHoIdx < 0 ? 0 : static_cast<uint32_t>(curHoIdx);
+        uint32_t realEndHo = endHoIdx > static_cast<int32_t>(tiling_->hoExpand) ?
+            static_cast<uint32_t>(tiling_->hoExpand) : static_cast<uint32_t>(endHoIdx);
+        uint32_t curHoSize = realEndHo - realStartHo;
+        uint32_t hDstDataSkipLine = 0;
+        if (tiling_->strideH > 1 && realStartHo % tiling_->strideH != 0) {
+            hDstDataSkipLine = DivCeil(realStartHo, tiling_->strideH) * tiling_->strideH - realStartHo;
+        }
+        if (curHoSize <= hDstDataSkipLine) {
+            return false;
+        }
+
+        uint32_t srcWoStart = 0;
+        uint32_t realWoSize = tiling_->wo;
+        uint32_t woExpand = static_cast<uint32_t>(tiling_->woExpand);
+        patchInfo.padLeft = GetSmallLoadPadLeft(srcWoStart, realWoSize, woExpand);
+        patchInfo.padRight = GetSmallLoadPadRight();
+        patchInfo.padUp = curHoIdx < 0 ? static_cast<uint8_t>(-curHoIdx) : 0;
+        patchInfo.mStartPt = curWiIdx;
+        patchInfo.curHoSize = curHoSize;
+        patchInfo.woExpand = woExpand;
+
+        uint32_t srcHoStart = (realStartHo + hDstDataSkipLine) / tiling_->strideH;
+        uint64_t dstOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << tiling_->c0BitsA;
         Dn2NzParams params;
-        params.dnNum = tiling_->ho;
-        params.nValue = tiling_->wo;
+        params.dnNum = DivCeil(curHoSize - hDstDataSkipLine, tiling_->strideH);
+        params.nValue = realWoSize;
         params.dValue = tiling_->cout;
         params.srcDnMatrixStride = tiling_->wo;
         params.srcDValue = static_cast<uint32_t>(tiling_->doHoWo);
-        params.dstNzC0Stride = static_cast<uint32_t>(tiling_->hoExpand * tiling_->woExpand);
+        params.dstNzC0Stride = curHoSize * woExpand;
         params.dstNzNStride = tiling_->strideW;
-        params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * tiling_->woExpand) << tiling_->c0BitsA;
-        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * tiling_->doHoWo;
-        DataCopy(a1, dedyGm_[srcOffset], params);
+        params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand) << tiling_->c0BitsA;
+        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * tiling_->doHoWo +
+                             static_cast<uint64_t>(srcHoStart) * tiling_->wo + srcWoStart;
+        DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
+        return true;
     }
 
     __aicore__ inline void LoadWeightL1(
@@ -311,7 +416,7 @@ private:
     }
 
     __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
-        uint32_t mStart, uint32_t curMAlign, uint32_t kOff, uint32_t curK)
+        const SmallAPatchInfo& patchInfo, uint32_t curMAlign, uint32_t kOff, uint32_t curK)
     {
         LoadData3DParamsV2<dedyType> params;
         params.filterW = tiling_->wk;
@@ -321,15 +426,15 @@ private:
         params.dilationFilterW = tiling_->dilationW;
         params.dilationFilterH = tiling_->dilationH;
         params.channelSize = tiling_->coutAlign;
-        params.l1H = static_cast<uint32_t>(tiling_->hoExpand);
-        params.l1W = static_cast<uint32_t>(tiling_->woExpand);
-        params.padList[0] = static_cast<uint8_t>(tiling_->backpropPadLeft);
-        params.padList[1] = static_cast<uint8_t>(tiling_->backpropPadRight);
-        params.padList[2] = static_cast<uint8_t>(tiling_->backpropPadUp);
+        params.l1H = patchInfo.curHoSize;
+        params.l1W = patchInfo.woExpand;
+        params.padList[0] = patchInfo.padLeft;
+        params.padList[1] = patchInfo.padRight;
+        params.padList[2] = patchInfo.padUp;
         params.padList[3] = 255;
         params.strideW = 1;
         params.strideH = 1;
-        params.mStartPt = mStart;
+        params.mStartPt = patchInfo.mStartPt;
         params.mExtension = curMAlign;
         params.kStartPt = kOff;
         params.kExtension = curK;
