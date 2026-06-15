@@ -16,7 +16,11 @@
 #ifndef OP_KERNEL_BATCH_MAT_MUL_V3_TILING_KEY_H
 #define OP_KERNEL_BATCH_MAT_MUL_V3_TILING_KEY_H
 
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
 #include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #endif
 

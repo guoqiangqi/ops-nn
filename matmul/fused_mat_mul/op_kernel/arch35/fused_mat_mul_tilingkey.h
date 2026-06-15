@@ -15,7 +15,11 @@
 
 #pragma once
 
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
 #include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #include "ascendc/host_api/tiling/template_argument.h"
 #include "fused_mat_mul_tiling_key_public.h"

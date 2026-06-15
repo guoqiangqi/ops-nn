@@ -13,7 +13,11 @@
  * \brief
  */
 
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
 #include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #define IS_BLAZE false
