@@ -139,8 +139,26 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
         return CONV_NOT_SMALL_KERNEL;
     }
 
-    if ((flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1) &&
-        tilingKeyPara_.fmpTiling == FULLLOAD_AL1 && tilingKeyPara_.weightTiling == FULLLOAD_BL1) {
+    uint64_t ci1 = ConvCeilDiv(shapeInfo_.ci, convOpsConstParams_.k0);
+    uint64_t fmpKSize = flagInfo_.enableC04Flag ? ConvAlignB(C04_CIN_SIZE *
+                        shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
+                        ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
+    uint64_t weightKSize = flagInfo_.enableC04Flag ? ConvAlignB(C04_CIN_SIZE *
+                           shapeInfo_.kh * shapeInfo_.kw, convOpsConstParams_.k0) :
+                           ci1 * shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
+    uint64_t singleCoreNSize = ConvAlignB(ConvCeilDiv(shapeInfo_.co, numBlocksRes.nDim), convOpsConstParams_.n0);
+
+    bool kAL1FullloadFlag = tilingData_.get_kAL1() == fmpKSize;
+    bool kBL1FullloadFlag = tilingData_.get_kBL1() == weightKSize;
+    bool mL1FullloadFlag = tilingData_.get_innerBatch() == 1 ?
+                           tilingData_.get_singleCoreHo() <= tilingData_.get_hoL1() :
+                           tilingData_.get_innerBatch() == tilingData_.get_singleCoreBatch();
+    bool nL1FullloadFlag = tilingData_.get_nBL1() == singleCoreNSize;
+
+    bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
+    bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
+    if (flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload &&
+        (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1)) {
         return CONV_SMALL_KERNEL;
     }
 

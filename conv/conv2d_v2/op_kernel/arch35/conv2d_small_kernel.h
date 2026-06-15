@@ -16,15 +16,6 @@
 
 using namespace AscendC;
 
-constexpr uint32_t GN0 = 16;
-constexpr uint32_t GM0 = 16;
-constexpr uint32_t AL0_BUF_BYTES = L0A_SIZE / 2;
-constexpr uint32_t BL0_BUF_BYTES = L0B_SIZE / 2;
-constexpr uint32_t AL0_BUF_ELEMS = AL0_BUF_BYTES / sizeof(int8_t);
-constexpr uint32_t BL0_BUF_ELEMS = BL0_BUF_BYTES / sizeof(int8_t);
-
-static constexpr event_t EVT_MTE2_DONE = static_cast<event_t>(2);
-
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type = half>
 class Conv2dSmallKernel {
 public:
@@ -38,8 +29,9 @@ public:
     __aicore__ inline void Init(const Conv2DTilingData& tiling);
     __aicore__ inline void Process(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR y, const ExtendParams* extendParams);
 
-private:
+protected:
     static constexpr uint32_t L0C_ELEMS = (256 * 1024) / sizeof(int32_t); // The space size of L0C is 256*1024B.
+    __aicore__ inline void InitCommon(const Conv2DTilingData& tiling);
     __aicore__ inline void LoadFmapL1(GM_ADDR x);
     __aicore__ inline void LoadWeightL1(GM_ADDR filter);
     __aicore__ inline void LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams);
@@ -104,7 +96,7 @@ private:
 };
 
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::Init(
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::InitCommon(
     const Conv2DTilingData& tiling)
 {
     tiling_ = &tiling;
@@ -150,6 +142,14 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     kTotal_ = cinAligned_ * tiling_->kh * tiling_->kw;
     n1PerCore_ = CeilDiv(actualCo_, GN0);
     k1Total_ = CeilDiv(kTotal_, GK0);
+}
+
+template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type>
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::Init(
+    const Conv2DTilingData& tiling)
+{
+    InitCommon(tiling);
+    if (!coreActive_) return;
 
     // Compute fmap H range for this core's M range
     uint32_t orgWo = static_cast<uint32_t>(tiling_->wout);
@@ -241,22 +241,9 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     }
 }
 
-template<typename ChannelWiseT>
-__aicore__ inline void LoadChannelWiseL1FullLoad(const LocalTensor<ChannelWiseT> &tensorL1,
-    const GlobalTensor<ChannelWiseT> &tensorGm, uint64_t loadNum)
-{
-    uint64_t byteNum = sizeof(ChannelWiseT);
-    InitConstValueParams<ChannelWiseT> initParams(
-        1, static_cast<uint16_t>(AlignB(loadNum, BLOCK_L0_N) * 4 / C0_SIZE), 0, 0);
-    InitConstValue<ChannelWiseT>(tensorL1, initParams);
-    DataCopyParams dataCopyParams(1, loadNum * byteNum, 0, 0);
-    uint8_t rightPadding = (uint8_t)(AlignB(loadNum * byteNum, PADDING_ALIGN_SIZE) / byteNum - loadNum);
-    DataCopyPadParams padParams(true, 0, rightPadding, 0);
-    DataCopyPad<ChannelWiseT>(tensorL1, tensorGm, dataCopyParams, padParams);
-}
-
 template <typename FmapType, typename weightType, typename biasType, typename out0Type, typename out1Type>
-__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::LoadBiasScaleL1(GM_ADDR bias, const ExtendParams* extendParams)
+__aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Type, out1Type>::LoadBiasScaleL1(
+    GM_ADDR bias, const ExtendParams* extendParams)
 {
     uint32_t bsOff = nIdx_ * tiling_->singleCoreCo;
     GlobalTensor<BiasT> biasGm;
@@ -487,7 +474,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     GlobalTensor<Output1T> output1Gm;
     output1Gm.SetGlobalBuffer(reinterpret_cast<__gm__ Output1T*>(y1) + batchOutOff + nOutOff,
                                actualCo_ * hwOut);
-  
+
     FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fp;
     fp.nSize = actualCo;
     fp.mSize = curM;
@@ -499,7 +486,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
     fp.params.srcNzMatrixStride = curMAlign * CeilDiv(actualCo, GM0);
     fp.params.dstDnMatrixStride = hwOut;
     fp.params.srcNzC0Stride = 1;
- 
+
     fp.reluEn = tiling_->reluMode1 != 0;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     fp.preReluMode = static_cast<ReluMode>(tiling_->reluMode1);
@@ -618,7 +605,7 @@ __aicore__ inline void Conv2dSmallKernel<FmapType, weightType, biasType, out0Typ
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
-    	DoCopyOut0(y, cl0, mOff, curM, curMAlign, actualCo_);
+        DoCopyOut0(y, cl0, mOff, curM, curMAlign, actualCo_);
         if (tiling_->dualOutput) {
             DoCopyOut1(extendParams->y1, cl0, mOff, curM, curMAlign, actualCo_);
         }
