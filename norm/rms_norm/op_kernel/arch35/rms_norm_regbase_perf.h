@@ -174,6 +174,7 @@ namespace RmsNorm {
             {
                 RegTensor<float> RstdReg;
                 RegTensor<float> gammaReg;
+                RegTensor<float> gammaAddReg;
                 RegTensor<float> xReg;
                 RegTensor<float> mul1Reg;
                 RegTensor<float> mul2Reg;
@@ -186,7 +187,8 @@ namespace RmsNorm {
                         LoadRegForDtype(xLocalAddr, xReg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
                         Mul(mul1Reg, xReg, RstdReg, pregCurLoop);
                         LoadRegForDtype(gammaLocalUbAddr, gammaReg, pregCurLoop, (j * VectorLenB32));
-                        Mul(mul2Reg, mul1Reg, gammaReg, pregCurLoop);
+                        Adds(gammaAddReg, gammaReg, 1.0f, pregCurLoop);
+                        Mul(mul2Reg, mul1Reg, gammaAddReg, pregCurLoop);
                         StoreRegForDtype(yLocalUbAddr, mul2Reg, pregCurLoop, (i * colNumAlign + j * VectorLenB32));
                     }
                 }

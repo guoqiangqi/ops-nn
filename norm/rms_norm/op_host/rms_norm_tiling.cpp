@@ -562,7 +562,7 @@ void setPlateCoreInfo(gert::TilingContext* context, uint32_t& numCore, uint64_t&
         numCore = ascendc_platform.GetCoreNumAiv();
         ascendc_platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     } else {
-        curSocVersion = ptrCompileInfo->GetSocVersion;
+        curSocVersion = ptrCompileInfo->curSocVersion;
         numCore = ptrCompileInfo->totalCoreNum;
         ubSize = ptrCompileInfo->totalUbSize;
     }
@@ -683,13 +683,13 @@ static ge::graphStatus Tiling4GemmaRmsNorm(gert::TilingContext* context)
     uint64_t numCol = 0;
     OP_TILING_CHECK(
         !getUbFactor(dataPerBlock, xDtypeKey, numCore, numCol, numRow, context),
-        OPS_REPORT_VECTOR_INNER_ERR(context, "Tiling split last dim failed, please check."),
+        OPS_REPORT_VECTOR_INNER_ERR(context, "Tiling getUbFactor failed, please check."),
         return ge::GRAPH_FAILED);
     float epsilon = tilingData.get_epsilon();
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
         RMSNormArch35TilingData arch35TilingData;
         return TilingArch354RmsNorm(
-            context, numRow, numCol, numCore, ubSize, xDataType, gammaDataType, *epsilon, GEMMA_MODE, tiling, arch35TilingData);
+            context, numRow, numCol, numCore, ubSize, xDataType, gammaDataType, epsilon, GEMMA_MODE, tilingData, arch35TilingData);
     } 
     SetDefaultTiling();
     setWorkSize(context);
