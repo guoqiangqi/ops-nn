@@ -38,6 +38,11 @@ constexpr uint32_t ATTR_INDEX_DST_TYPE_MAX = 6;
 
 constexpr uint32_t ATTR_INDEX_NUMBERS = 7;
 
+constexpr size_t LAST_FIRST_DIM_INDEX = 1;
+constexpr size_t LAST_SECOND_DIM_INDEX = 2;
+constexpr size_t LAST_THIRD_DIM_INDEX = 3;
+constexpr size_t LAST_FOURTH_DIM_INDEX = 4;
+
 // 下面的参数是否使用待定
 constexpr uint64_t DEFAULT_VALUE_OF_BATCHC = 1;
 constexpr uint64_t USE_BASIC_API = 1UL;
@@ -45,8 +50,6 @@ constexpr uint32_t MX_X1_SCALE_DIM = 3;
 constexpr uint32_t MX_X2_SCALE_DIM = 3;
 constexpr uint32_t X1_MINIMUM_DIMENSION_LENGTH = 2;
 constexpr uint32_t X2_MINIMUM_DIMENSION_LENGTH = 2;
-constexpr size_t LAST_FIRST_DIM_INDEX = 1;
-constexpr size_t LAST_SECOND_DIM_INDEX = 2;
 constexpr uint64_t GROUP_MKN_BIT_SIZE = 0xFFFF;
 constexpr uint64_t MXFP_BASEK_FACTOR = 64UL;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE =2UL;
