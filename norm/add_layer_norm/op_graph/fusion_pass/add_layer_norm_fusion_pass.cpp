@@ -484,7 +484,7 @@ REG_FUSION_PASS(AddLayerNormFusionPassLegacy).Stage(CustomPassStage::kAfterInfer
 bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
-    return CheckMeetRequirementsCommon(match_result, true);
+    return CheckMeetRequirementsCommon(match_result, false);
 }
 
 GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
