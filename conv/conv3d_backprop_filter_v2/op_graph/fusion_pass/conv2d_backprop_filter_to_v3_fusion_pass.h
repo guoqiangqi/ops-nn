@@ -39,7 +39,6 @@ private:
         ge::GNode& outNode, ge::TensorDesc& output3DDesc);
     void SetConv3DBackpropFilterAttrsAndDescs(
         ge::GNode& outNode,
-        const ge::TensorDesc& filterSize3DDesc,
         const ge::TensorDesc& unsqueezeXOutDesc,
         const ge::TensorDesc& unsqueezeGradOutputOutDesc,
         const ge::TensorDesc& output3DDesc);

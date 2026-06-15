@@ -126,17 +126,13 @@ bool Conv2DBackpropFilterToV3FusionPass::BuildConv3DBackpropFilterNode(
         0, outNode, static_cast<int32_t>(kOutBackpropIndex)) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze grad_output failed"), return false);
 
-    TensorDesc filterSize3DDesc = ExpandFilterSizeDesc(input1Desc);
-    SetConv3DBackpropFilterAttrsAndDescs(outNode, filterSize3DDesc,
-                                          unsqueezeXInfo.outDesc,
-                                          unsqueezeGradOutputInfo.outDesc, output3DDesc);
+    SetConv3DBackpropFilterAttrsAndDescs(outNode, unsqueezeXInfo.outDesc, unsqueezeGradOutputInfo.outDesc, output3DDesc);
 
     return true;
 }
 
 void Conv2DBackpropFilterToV3FusionPass::SetConv3DBackpropFilterAttrsAndDescs(
     GNode& outNode,
-    const TensorDesc& filterSize3DDesc,
     const TensorDesc& unsqueezeXOutDesc,
     const TensorDesc& unsqueezeGradOutputOutDesc,
     const TensorDesc& output3DDesc)
@@ -151,7 +147,7 @@ void Conv2DBackpropFilterToV3FusionPass::SetConv3DBackpropFilterAttrsAndDescs(
     outNode.SetAttr("enable_hf32", convBpAttr.hf32);
 
     outNode.UpdateInputDesc(kXIndex, unsqueezeXOutDesc);
-    outNode.UpdateInputDesc(kFilterSizeIndex, filterSize3DDesc);
+    outNode.UpdateInputDesc(kFilterSizeIndex, input1Desc);
     outNode.UpdateInputDesc(kOutBackpropIndex, unsqueezeGradOutputOutDesc);
     outNode.UpdateOutputDesc(OUTPUT_INDEX, output3DDesc);
 }
