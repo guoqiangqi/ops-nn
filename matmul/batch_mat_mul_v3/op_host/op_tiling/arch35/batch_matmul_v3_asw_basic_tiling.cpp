@@ -43,7 +43,7 @@ bool BatchMatMulV3AswBasicTiling::IsCapable()
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMAT(
-            args_.opName, "b", Ops::Base::ToString(args_.bFormat).c_str(),
+            args_.opName, "mat2", Ops::Base::ToString(args_.bFormat).c_str(),
             Ops::NN::FormatString("%s when the dtype of %s is %s", "ND", "input", "FP32").c_str());
         return false;
     }
