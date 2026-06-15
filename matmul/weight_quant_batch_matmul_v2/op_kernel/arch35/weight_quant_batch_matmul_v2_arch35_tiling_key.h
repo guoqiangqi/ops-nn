@@ -15,7 +15,7 @@
 
 #pragma once
 
-#include "../../../../common/inc/op_kernel/marco.h"
+#include "inc/op_kernel/marco.h"
 
 #include "ascendc/host_api/tiling/template_argument.h"
 #include "weight_quant_batch_matmul_v2_arch35_tiling_data.h"

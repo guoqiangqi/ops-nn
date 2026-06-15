@@ -188,6 +188,7 @@ set(OP_TILING_INCLUDE
   ${TILINGAPI_INC_DIRS}
   ${NPURUNTIME_INCLUDE_DIRS}
   ${OPS_NN_DIR}
+  ${OPS_NN_DIR}/common
   ${OPS_NN_DIR}/common/inc
   ${OPS_NN_DIR}/common/inc/op_host
   ${ASCEND_DIR}/include

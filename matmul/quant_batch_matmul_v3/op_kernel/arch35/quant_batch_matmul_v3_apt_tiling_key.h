@@ -14,7 +14,7 @@
  */
 #pragma once
 
-#include "../../../../common/inc/op_kernel/marco.h"
+#include "inc/op_kernel/marco.h"
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
