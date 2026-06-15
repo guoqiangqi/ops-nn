@@ -282,6 +282,7 @@ bool MaxPoolGradWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<M
 {
     int32_t version = 0;
     aclsysGetVersionNum("ge_compiler", &version);
+    OPS_LOG_D(kPassName.c_str(), "GE compiler version num: %d", version);
     if (version < 90000000) {
         return false;
     }

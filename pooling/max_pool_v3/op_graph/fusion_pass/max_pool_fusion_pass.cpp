@@ -120,6 +120,7 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
 {
     int32_t version = 0;
     aclsysGetVersionNum("ge_compiler", &version);
+    OPS_LOG_D(kPassName.c_str(), "GE compiler version num: %d", version);
     if (version < 90000000) {
         return false;
     }
