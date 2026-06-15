@@ -55,7 +55,9 @@ int32_t GetCompilerRuntimeVersion()
 {
     int32_t version = 0;
     auto acl_error = aclsysGetVersionNum("ge-compiler", &version);
-    OPS_LOG_W(kPassName.c_str(), "Can not get version from acl_rt, acl_error:%d", acl_error);
+    if (acl_error) {
+        OPS_LOG_W(kPassName.c_str(), "Can not get version from acl_rt, acl_error:%d", acl_error);
+    }
     if (version == 0) {
         // 如果获取失败，默认返回编译时版本
         return static_cast<int32_t>(GE_COMPILER_VERSION_NUM);
@@ -66,8 +68,8 @@ int32_t GetCompilerRuntimeVersion()
 bool ResolveTrainMode(CustomPassContext* pass_context, int32_t runtime_version)
 {
     if (runtime_version < kCompilerVersion900 || pass_context == nullptr) {
-        OPS_LOG_D(kPassName.c_str(), "Can not get train mode, default to train mode off");
-        return false;
+        OPS_LOG_D(kPassName.c_str(), "Can not get train mode, default to train mode on");
+        return true;
     }
     AscendString graph_run_mode;
     auto ret = pass_context->GetOptionValue("ge.graphRunMode", graph_run_mode);
@@ -484,7 +486,7 @@ REG_FUSION_PASS(AddLayerNormFusionPassLegacy).Stage(CustomPassStage::kAfterInfer
 bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
-    return CheckMeetRequirementsCommon(match_result, true);
+    return CheckMeetRequirementsCommon(match_result, false);
 }
 
 GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
