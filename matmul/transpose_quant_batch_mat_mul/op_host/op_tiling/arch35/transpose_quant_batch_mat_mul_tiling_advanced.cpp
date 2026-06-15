@@ -253,7 +253,7 @@ ge::graphStatus IsValidDtype(const gert::TilingContext& context, const MatMulV3A
             Ops::Base::ToString(scaleX1Dtype).c_str(), Ops::Base::ToString(scaleX2Dtype).c_str(),
             Ops::Base::ToString(args.cType).c_str())
             .c_str(),
-        Ops::NN::FormatString(            "The dtypes of %s must be in the supported combinations", "x1, x2, x1Scale, x2Scale, y")
+        Ops::NN::FormatString("The dtypes of %s must be in the supported combinations", "x1, x2, x1Scale, x2Scale, y")
             .c_str());
     return ge::GRAPH_FAILED;
 }
