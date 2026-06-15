@@ -1522,6 +1522,20 @@ INSTANTIATE_TEST_CASE_P(NewConv2dCases, Conv2dParameterizedTest, ::testing::Valu
     Conv2DParams{{1,6,142,132}, {6,3,3}, {0,0,0,0}, {56,56}, {1,1}, ge::DT_HIFLOAT8, 0, 0, false, 6, "SPECIFIC", false, "NCHW"},
     Conv2DParams{{1,40,29,595}, {80,11,11}, {4,4,5,5}, {43,15}, {1,44}, ge::DT_BF16, 0, 0, false, 2, "SPECIFIC", false, "NCHW"},
     Conv2DParams{{64,1024,1,1376}, {256,1,255}, {0,0,134,0}, {1,11}, {1,2}, ge::DT_FLOAT16, 0, 0, false, 1, "SPECIFIC", false, "NCHW"},
-    Conv2DParams{{256,128,267,9}, {256,105,6}, {47,49,2,4}, {41,7}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", false, "NCHW"}
-)
+    Conv2DParams{{256,128,267,9}, {256,105,6}, {47,49,2,4}, {41,7}, {1,1}, ge::DT_HIFLOAT8, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,3,512,512}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,128,512,512}, {128,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,256,257,257}, {256,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,256,128,128}, {512,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,512,129,129}, {512,3,3}, {0,0,0,0}, {2,2}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,512,64,64}, {512,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,320,64,64}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,640,32,32}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,1280,16,16}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,640,16,16}, {1280,1,1}, {0,0,0,0}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,2560,16,16}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,1280,32,32}, {1280,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,640,64,64}, {640,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,960,64,64}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"},
+    Conv2DParams{{1,640,64,64}, {320,3,3}, {1,1,1,1}, {1,1}, {1,1}, ge::DT_BF16, 1, 0, false, 1, "SPECIFIC", false, "NCHW"})
 );

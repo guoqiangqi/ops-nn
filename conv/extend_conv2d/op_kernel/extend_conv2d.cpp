@@ -18,6 +18,7 @@
 #include "../conv2d_v2/arch35/conv2d_v2.h"
 #include "../conv2d_v2/arch35/conv2d_v2_group.h"
 #include "../conv2d_v2/arch35/conv2d_v2_tilingkey.h"
+#include "../conv2d_v2/arch35/conv2d_v2_scalar_opt_kernel.h"
 
 using namespace AscendC;
 
@@ -84,11 +85,12 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 template<int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
          int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
-         int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight>
+         int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight,
+         int8_t ScalarOptimize>
 #else
 template<int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
          int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
-         int8_t InnerBatch, int8_t DisContinuous>
+         int8_t InnerBatch, int8_t DisContinuous, int8_t ScalarOptimize>
 #endif
 __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
     GM_ADDR scale0, GM_ADDR relu_weight0, GM_ADDR clip_value0, GM_ADDR scale1, GM_ADDR relu_weight1,
@@ -121,6 +123,12 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
 #endif
 
     ExtendParams extendParams(scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1, y1);
+    if (ScalarOptimize == 1 && OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
+        fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW) {
+        Conv2dScalarOptKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y0, output1Type> op;
+        op.Init(tilingData);
+        op.Process(x, filter, bias, y0, &extendParams);
+    } else {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     if constexpr (GroupType == CONV_GROUP_TYPE_NORMAL_CONV) {
         Conv2dBase<fmapType, weightType, outputType, biasType, scaleType,
@@ -150,6 +158,7 @@ __global__ __aicore__ void extend_conv2d(GM_ADDR x, GM_ADDR filter, GM_ADDR bias
         groupConv2d.RunConv2dKernel(x, filter, bias, y0, tilingData, &extendParams);
     }
 #endif
+    }
 
 #endif
 }

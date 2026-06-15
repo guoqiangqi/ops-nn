@@ -31,9 +31,12 @@ ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST,                             
     CONV_MULTI_BATCH, CONV_ONE_BATCH),                                                                               \
 ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST,                                                                     \
     CONV_HAS_PAD, CONV_NO_PAD),                                                                                      \
-ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, __VA_ARGS__)
+ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, __VA_ARGS__),                                                 \
+ASCENDC_TPL_UINT_SEL(ScalarOptimize, ASCENDC_TPL_UI_LIST, CONV_NOT_SCALAR_OPT, CONV_SCALAR_OPT)
 #else
-#define CONV2D_SCALAR_OPT_SEL(...)
+#define CONV2D_SCALAR_OPT_SEL(...)                                                                                   \
+,                                                                                                                    \
+ASCENDC_TPL_UINT_SEL(ScalarOptimize, ASCENDC_TPL_UI_LIST, CONV_NOT_SCALAR_OPT)
 #endif
 
 ASCENDC_TPL_ARGS_DECL(Conv2DV2,
@@ -60,7 +63,9 @@ ASCENDC_TPL_UINT_DECL(FmapCopyMode, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST,
 ASCENDC_TPL_UINT_DECL(InnerBatch, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST,
     CONV_INNER_BATCH_SINGLE, CONV_INNER_BATCH_KERNEL_1X1_MULTI, CONV_INNER_BATCH_MULTI),
 ASCENDC_TPL_UINT_DECL(DisContinuous, ASCENDC_TPL_2_BW, ASCENDC_TPL_UI_LIST,
-    CONV_DIS_CONTINUOUS_CLOSE, CONV_DIS_CONTINUOUS_INPUT_HWNC)
+    CONV_DIS_CONTINUOUS_CLOSE, CONV_DIS_CONTINUOUS_INPUT_HWNC),
+ASCENDC_TPL_UINT_DECL(ScalarOptimize, ASCENDC_TPL_1_BW, ASCENDC_TPL_UI_LIST,
+    CONV_NOT_SCALAR_OPT, CONV_SCALAR_OPT)
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
 ,
 ASCENDC_TPL_UINT_DECL(BatchOne, ASCENDC_TPL_1_BW, ASCENDC_TPL_UI_LIST,
