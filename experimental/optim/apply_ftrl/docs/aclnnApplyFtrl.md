@@ -101,9 +101,9 @@ REG_OP(ApplyFtrl)
 
 - 图模式构图调用样例：[test_geir_apply_ftrl.cpp](../../../../optim/apply_ftrl/examples/test_geir_apply_ftrl.cpp)（按 `var → accum → linear → grad → lr → l1 → l2 → lr_power` 串接 8 个 `Data` 输入，scalar 输入 shape `{1}`，`set_attr_use_locking(false)`）。
 
-## 派生 aclnn 两段式接口（本任务新增，非 CANN 已部署）
+## 派生 aclnn 两段式接口（本任务新增，标准 CANN 未部署）
 
-> 仅当本扩展按 registry-invoke 自带 kernel 提供 aclnn 封装时落地；签名据本算子定义推导，最终以 1.3 设计 + L0 实现为准。算子分为两段式接口：先调用 `aclnnApplyFtrlGetWorkspaceSize` 获取 workspace 大小及执行器，再调用 `aclnnApplyFtrl` 执行计算。
+> 该派生封装**已在本实验扩展落地**：手写 op_api（`op_api/aclnn_apply_ftrl.{h,cpp}` + L0 `op_api/apply_ftrl.{h,cpp}`，`ACLNNTYPE=aclnn_exclude`），随 `cann-ops-nn-custom_*.run` 自定义算子包部署后，`aclnnApplyFtrlGetWorkspaceSize` / `aclnnApplyFtrl` 符号在 `${ASCEND_CUSTOM_OPP_PATH}/op_api/lib/libcust_opapi.so` 中以 `extern "C"` 默认可见性导出，可被 ATK pyaclnn / 链接调用（标准 CANN OPP 仍不含该接口）。下列签名即最终实现签名（与 L0 实现一致）。算子分为两段式接口：先调用 `aclnnApplyFtrlGetWorkspaceSize` 获取 workspace 大小及执行器，再调用 `aclnnApplyFtrl` 执行计算。
 
 ```cpp
 aclnnStatus aclnnApplyFtrlGetWorkspaceSize(
@@ -297,7 +297,7 @@ aclnnStatus aclnnApplyFtrl(
 
 ## 调用示例
 
-> **ApplyFtrl 无 CANN 已部署的 aclnn 接口**（ACLNNTYPE=`aclnn_exclude`），也无 PyTorch 等价。本节给出本实验算子目录 `examples/` 下**真实可运行**的两种调用样例，以及上文「派生 aclnn 两段式接口」的**签名级**调用骨架（仅文档示意——CANN 当前无可链接的 `aclnnApplyFtrl` 库符号，**不可直接运行**，请用下表样例实际下发）。
+> **标准 CANN OPP 未部署 ApplyFtrl 的 aclnn 接口**（ACLNNTYPE=`aclnn_exclude`），也无 PyTorch 等价；但本实验扩展通过手写 op_api 提供了派生 aclnn 封装，安装本算子的自定义算子包（`cann-ops-nn-custom_*.run`）后，`aclnnApplyFtrl` / `aclnnApplyFtrlGetWorkspaceSize` 符号即在 `libcust_opapi.so` 中可链接调用（ATK pyaclnn 测试经此使能）。本节给出本实验算子目录 `examples/` 下**真实可运行**的两种调用样例，以及上文「派生 aclnn 两段式接口」的调用骨架。
 
 ### 可运行样例（指向 examples/）
 
@@ -306,9 +306,9 @@ aclnnStatus aclnnApplyFtrl(
 | GE 图模式（静态/动态 shape） | [../examples/test_geir_apply_ftrl.cpp](../examples/test_geir_apply_ftrl.cpp) | 通过[算子 IR](../../../../optim/apply_ftrl/op_graph/apply_ftrl_proto.h) 构图下发 `ApplyFtrl`：按 `var → accum → linear → grad → lr → l1 → l2 → lr_power` 串接 8 个 `Data` 输入（scalar 输入 shape `{1}`），`set_attr_use_locking(false)`。运行需先把算子编译安装进 OPP 包：`bash build.sh --pkg --experimental --soc=ascend910b --ops=apply_ftrl` → `bash build.sh --run_example apply_ftrl graph`。 |
 | Kernel 直调（`<<<>>>`，**已在 ascend910b 真实 NPU 验证 PASS**） | [../examples/test_kernel_direct_apply_ftrl.asc](../examples/test_kernel_direct_apply_ftrl.asc) | 直接复用本算子 `op_kernel/apply_ftrl.h` 的 `NsApplyFtrl::ApplyFtrl<T, PAD_TAIL, HAS_L1>` 计算类（与正式构建同一份 kernel 源码），经 CUDA 风格 `<<<>>>` 在真实 NPU 上运行并与 fp64 CPU golden 比对三输出 var/accum/linear。一键编译 + 运行见 [../examples/run.sh](../examples/run.sh)。更完整的多 dtype / 多 shape 真实 NPU 验证见 [../tests/st/npu_kernel_direct/](../tests/st/npu_kernel_direct/)。 |
 
-### 派生 aclnn 两段式调用骨架（本任务新增派生，**非 CANN 已部署**）
+### 派生 aclnn 两段式调用骨架（本任务新增派生，标准 CANN 未部署）
 
-> 仅为「派生 aclnn 两段式接口」章节签名的**调用顺序示意**（参照同族 `experimental/optim/apply_proximal_adagrad/examples/arch35/test_aclnn_apply_proximal_adagrad.cpp` 模式）。**当前 CANN 未部署 `aclnnApplyFtrl` 符号，下列代码不可直接链接运行**，仅说明若提供 aclnn 封装时的两段式流程；实际运行请用上表 GE 图模式 / Kernel 直调样例。
+> 「派生 aclnn 两段式接口」章节签名的**调用顺序示意**（参照同族 `experimental/optim/apply_proximal_adagrad/examples/arch35/test_aclnn_apply_proximal_adagrad.cpp` 模式）。安装本扩展自定义算子包后符号可链接（`libcust_opapi.so`，需 `export LD_LIBRARY_PATH=${ASCEND_CUSTOM_OPP_PATH}/op_api/lib:$LD_LIBRARY_PATH`）；未安装时不可链接，请用上表 GE 图模式 / Kernel 直调样例。
 
 ```cpp
 // 注意：aclnnApplyFtrl / aclnnApplyFtrlGetWorkspaceSize 为派生原型，非 CANN 已部署接口，不保证可链接。
