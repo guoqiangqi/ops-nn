@@ -62,7 +62,20 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
 {
-    return IsPerblockBasicApiCapable(inputParams_);
+    if (!inputParams_.isPerBlock) {
+        return false;
+    }
+
+    if (inputParams_.bFormat == ge::FORMAT_ND) {
+        return true;
+    }
+    bool isLowFloatInput = inputParams_.aDtype == ge::DT_HIFLOAT8 ||
+                           inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                           inputParams_.aDtype == ge::DT_FLOAT8_E5M2;
+    // WeightNz only supports transA=False (kernel only dispatches the ATRANS=0 instantiation).
+    bool isPerblockWeightNzCapable = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+                                     isLowFloatInput && !inputParams_.transA && IsTensorapiCapable();
+    return isPerblockWeightNzCapable;
 }
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
