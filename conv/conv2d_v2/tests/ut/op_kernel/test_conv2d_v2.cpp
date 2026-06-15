@@ -10,19 +10,25 @@
 
 
 #include <iostream>
+#include <vector>
+#include <numeric>
+#include <functional>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
+#include "version/asc_devkit_version.h"
 #include "conv2d_v2_tiling_def.h"
 
+
+#ifndef CONV_KERNEL
+#include "conv2d_v2/conv2d_v2.cpp"
+#define CONV_KERNEL
+#endif
+
 constexpr uint8_t FP16_SIZE = 2;
-constexpr uint8_t N0 = 16;
 constexpr uint32_t DIM2 = 2;
 constexpr uint32_t DIM3 = 3;
 constexpr uint32_t SIZE_1K = 1024;
 constexpr uint32_t NUM_16 = 16;
-
-extern "C" __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
-                                               GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
 class Conv2DV2KernelTest : public testing::Test {
 protected:
@@ -72,32 +78,32 @@ void SetConv2dRunInfo(Conv2DTilingData* tiling, const TilingInput& tilingInput)
     std::vector<uint64_t> pads = tilingInput.pads;
     std::vector<uint64_t> strides = tilingInput.strides;
     std::vector<uint64_t> dilations = tilingInput.dilations;
-    tiling->convRunInfo.hin = inputShape[DIM2];
-    tiling->convRunInfo.win = inputShape[DIM3];
-    tiling->convRunInfo.hout = outputShape[DIM2];
-    tiling->convRunInfo.wout = outputShape[DIM3];
-    tiling->convRunInfo.batch = inputShape[0];
-    tiling->convRunInfo.cin = inputShape[1];
-    tiling->convRunInfo.cout = weightShape[0];
-    tiling->convRunInfo.kh = weightShape[DIM2];
-    tiling->convRunInfo.kw = weightShape[DIM3];
-    tiling->convRunInfo.batchDim = 1;
-    tiling->convRunInfo.groupDim = 1;
-    tiling->convRunInfo.nDim = 1;
-    tiling->convRunInfo.hoDim = 1;
-    tiling->convRunInfo.woDim = 1;
-    tiling->convRunInfo.strideH = strides[0];
-    tiling->convRunInfo.strideW = strides[1];
-    tiling->convRunInfo.dilationH = dilations[0];
-    tiling->convRunInfo.dilationW = dilations[1];
-    tiling->convRunInfo.padTop = pads[0];
-    tiling->convRunInfo.padLeft = pads[DIM2];
-    tiling->convRunInfo.groups = 1;
-    tiling->convRunInfo.enlarge = 0;
-    tiling->convRunInfo.cinOpt = 0;
-    tiling->convRunInfo.coutOpt = 0;
-    tiling->convRunInfo.groupOpt = 0;
-    tiling->convRunInfo.hasBias = 0;
+    tiling->hin = inputShape[DIM2];
+    tiling->win = inputShape[DIM3];
+    tiling->hout = outputShape[DIM2];
+    tiling->wout = outputShape[DIM3];
+    tiling->batch = inputShape[0];
+    tiling->cin = inputShape[1];
+    tiling->cout = weightShape[0];
+    tiling->kh = weightShape[DIM2];
+    tiling->kw = weightShape[DIM3];
+    tiling->batchDim = 1;
+    tiling->groupDim = 1;
+    tiling->nDim = 1;
+    tiling->hoDim = 1;
+    tiling->woDim = 1;
+    tiling->strideH = strides[0];
+    tiling->strideW = strides[1];
+    tiling->dilationH = dilations[0];
+    tiling->dilationW = dilations[1];
+    tiling->padTop = pads[0];
+    tiling->padLeft = pads[DIM2];
+    tiling->groups = 1;
+    tiling->enlarge = 0;
+    tiling->cinOpt = 0;
+    tiling->coutOpt = 0;
+    tiling->groupOpt = 0;
+    tiling->hasBias = 0;
 }
 
 void SetConv2dApiPartOne(Conv2DTilingData* tiling, const TilingInput& tilingInput)
@@ -105,42 +111,44 @@ void SetConv2dApiPartOne(Conv2DTilingData* tiling, const TilingInput& tilingInpu
     std::vector<uint64_t> inputShape = tilingInput.inputShape;
     std::vector<uint64_t> weightShape = tilingInput.weightShape;
     std::vector<uint64_t> outputShape = tilingInput.outputShape;
-    tiling->convApiTiling.orgHi = inputShape[DIM2];
-    tiling->convApiTiling.orgWi = inputShape[DIM3];
-    tiling->convApiTiling.orgHo = outputShape[DIM2];
-    tiling->convApiTiling.orgWo = outputShape[DIM3];
-    tiling->convApiTiling.singleCoreBatch = inputShape[0];
-    tiling->convApiTiling.singleCoreHo = outputShape[DIM2];
-    tiling->convApiTiling.singleCoreWo = outputShape[DIM3];
-    tiling->convApiTiling.orgCi = inputShape[1];
-    tiling->convApiTiling.orgCo = weightShape[0];
-    tiling->convApiTiling.singleCoreCi = inputShape[1];
-    tiling->convApiTiling.singleCoreCo = weightShape[0];
-    tiling->convApiTiling.hoL1 = NUM_16;
-    tiling->convApiTiling.woL1 = 0;
-    tiling->convApiTiling.kAL1 = NUM_16;
-    tiling->convApiTiling.kBL1 = NUM_16;
-    tiling->convApiTiling.nBL1 = NUM_16;
-    tiling->convApiTiling.hoL0 = NUM_16;
-    tiling->convApiTiling.woL0 = 0;
-    tiling->convApiTiling.kL0 = NUM_16;
-    tiling->convApiTiling.nL0 = NUM_16;
-    tiling->convApiTiling.pBufferFlag = 0;
-    tiling->convApiTiling.groups = 1;
-    tiling->convApiTiling.enlarge = 0;
-    tiling->convApiTiling.singleCoreGroups = 0;
-    tiling->convApiTiling.singleCoreGroupOpt = 0;
-    tiling->convApiTiling.bUbNStep = 0;
-    tiling->convApiTiling.bUbKStep = 0;
-    tiling->convApiTiling.orgHixWi = inputShape[DIM2] * inputShape[DIM3];
-    tiling->convApiTiling.kernelHxkernelW = weightShape[DIM2] * weightShape[DIM3];
-    tiling->convApiTiling.kernelHxkernelWxkernelD = weightShape[DIM2] * weightShape[DIM3];
-    tiling->convApiTiling.aL1SpaceSize = SIZE_1K;
-    tiling->convApiTiling.multiNBL1 = 1;
-    tiling->convApiTiling.cinAInCore = tiling->convApiTiling.kAL1 / tiling->convApiTiling.kernelHxkernelW;
-    tiling->convApiTiling.cinATailInCore = tiling->convApiTiling.cinAInCore;
-    tiling->convApiTiling.cinBInCore = tiling->convApiTiling.kBL1 / tiling->convApiTiling.kernelHxkernelW;
-    tiling->convApiTiling.cinBTailInCore = tiling->convApiTiling.cinBInCore;
+    tiling->orgHi = inputShape[DIM2];
+    tiling->orgWi = inputShape[DIM3];
+    tiling->orgHo = outputShape[DIM2];
+    tiling->orgWo = outputShape[DIM3];
+    tiling->singleCoreBatch = inputShape[0];
+    // M_MODE: singleCoreHo stores flattened M (Ho * Wo) per core
+    tiling->singleCoreHo = outputShape[DIM2] * outputShape[DIM3];
+    tiling->singleCoreWo = outputShape[DIM3];
+    tiling->orgCi = inputShape[1];
+    tiling->orgCo = weightShape[0];
+    tiling->singleCoreCi = inputShape[1];
+    tiling->singleCoreCo = weightShape[0];
+    tiling->hoL1 = NUM_16;
+    tiling->woL1 = 0;
+    tiling->orgHixWi = inputShape[DIM2] * inputShape[DIM3];
+    tiling->kernelHxkernelW = weightShape[DIM2] * weightShape[DIM3];
+    tiling->kernelHxkernelWxkernelD = weightShape[DIM2] * weightShape[DIM3];
+    uint64_t kL1 = tiling->singleCoreCi * tiling->kernelHxkernelW;
+    tiling->kAL1 = kL1;
+    tiling->kBL1 = kL1;
+    tiling->nBL1 = NUM_16;
+    tiling->hoL0 = NUM_16;
+    tiling->woL0 = 0;
+    tiling->kL0 = NUM_16;
+    tiling->nL0 = NUM_16;
+    tiling->pBufferFlag = 0;
+    tiling->groups = 1;
+    tiling->enlarge = 0;
+    tiling->singleCoreGroups = 0;
+    tiling->singleCoreGroupOpt = 0;
+    tiling->bUbNStep = 0;
+    tiling->bUbKStep = 0;
+    tiling->multiNBL1 = 1;
+    tiling->cinAInCore = tiling->kAL1 / tiling->kernelHxkernelW;
+    tiling->cinATailInCore = tiling->cinAInCore;
+    tiling->cinBInCore = tiling->kBL1 / tiling->kernelHxkernelW;
+    tiling->cinBTailInCore = tiling->cinBInCore;
+    tiling->aL1SpaceSize = tiling->cinAInCore * tiling->orgHixWi * FP16_SIZE;
 }
 
 void SetConv2dApiPartTwo(Conv2DTilingData* tiling, const TilingInput& tilingInput)
@@ -149,42 +157,56 @@ void SetConv2dApiPartTwo(Conv2DTilingData* tiling, const TilingInput& tilingInpu
     std::vector<uint64_t> pads = tilingInput.pads;
     std::vector<uint64_t> strides = tilingInput.strides;
     std::vector<uint64_t> dilations = tilingInput.dilations;
-    tiling->convApiTiling.mStep = NUM_16;
-    tiling->convApiTiling.kStep = 1;
-    tiling->convApiTiling.nStep = 1;
-    tiling->convApiTiling.fmapKStride = 1;
-    tiling->convApiTiling.weightKStride = 1;
-    tiling->convApiTiling.cinOffsetBlockInGM = tiling->convApiTiling.kAL1 /
-        tiling->convApiTiling.kernelHxkernelW * tiling->convApiTiling.orgHixWi;
-    tiling->convApiTiling.coutOffsetBlock = (tiling->convApiTiling.orgCi /
-        tiling->convApiTiling.groups) * tiling->convApiTiling.kernelHxkernelW;
-    tiling->convApiTiling.nL1DivBlockSize = tiling->convApiTiling.nBL1 / N0;
-    tiling->convApiTiling.kernelH = weightShape[DIM2];
-    tiling->convApiTiling.kernelW = weightShape[DIM3];
-    tiling->convApiTiling.strideH = strides[0];
-    tiling->convApiTiling.strideW = strides[1];
-    tiling->convApiTiling.dilationH = dilations[0];
-    tiling->convApiTiling.dilationW = dilations[1];
-    tiling->convApiTiling.padTop = pads[0];
-    tiling->convApiTiling.padBottom = pads[1];
-    tiling->convApiTiling.padLeft = pads[DIM2];
-    tiling->convApiTiling.padRight = pads[DIM3];
-    tiling->convApiTiling.iterateMNOrder = 0;
-    tiling->convApiTiling.biasFullLoadFlag = 1;
-    tiling->convApiTiling.fixpParamsFullLoadFlag = 1;
-    tiling->convApiTiling.hf32Enable = 0;
-    tiling->convApiTiling.hf32TransMode = 0;
-    tiling->convApiTiling.hasBias = 0;
-    tiling->convApiTiling.hasScale = 0;
-    tiling->convApiTiling.dualOutput = 0;
-    tiling->convApiTiling.quantMode0 = 0;
-    tiling->convApiTiling.reluMode0 = 0;
-    tiling->convApiTiling.clipMode0 = 0;
-    tiling->convApiTiling.quantMode1 = 0;
-    tiling->convApiTiling.reluMode1 = 0;
-    tiling->convApiTiling.clipMode1 = 0;
-    tiling->convApiTiling.offsetx = 0;
-    tiling->convApiTiling.roundMode = 0;
+    tiling->mStep = NUM_16;
+    tiling->kStep = 1;
+    tiling->nStep = 1;
+    tiling->fmapKStride = 1;
+    tiling->weightKStride = 1;
+    tiling->cinOffsetBlockInGM = tiling->kAL1 /
+        tiling->kernelHxkernelW * tiling->orgHixWi;
+    tiling->coutOffsetBlock = (tiling->orgCi /
+        tiling->groups) * tiling->kernelHxkernelW;
+    tiling->nL1DivBlockSize = tiling->nBL1 / N0;
+    tiling->kernelH = weightShape[DIM2];
+    tiling->kernelW = weightShape[DIM3];
+    tiling->strideH = strides[0];
+    tiling->strideW = strides[1];
+    tiling->dilationH = dilations[0];
+    tiling->dilationW = dilations[1];
+    tiling->padTop = pads[0];
+    tiling->padBottom = pads[1];
+    tiling->padLeft = pads[DIM2];
+    tiling->padRight = pads[DIM3];
+    tiling->iterateMNOrder = 0;
+    tiling->biasFullLoadFlag = 1;
+    tiling->fixpParamsFullLoadFlag = 1;
+    tiling->hf32Enable = 0;
+    tiling->hf32TransMode = 0;
+    tiling->hasBias = 0;
+    tiling->hasScale = 0;
+    tiling->dualOutput = 0;
+    tiling->quantMode0 = 0;
+    tiling->reluMode0 = 0;
+    tiling->clipMode0 = 0;
+    tiling->quantMode1 = 0;
+    tiling->reluMode1 = 0;
+    tiling->clipMode1 = 0;
+    tiling->offsetx = 0;
+    tiling->roundMode = 0;
+}
+
+void SetUnionDataXt(Conv2DTilingData* tiling)
+{
+    uint64_t xt = 0;
+    xt |= static_cast<uint64_t>(tiling->strideW & 0x3f);
+    xt |= (static_cast<uint64_t>(tiling->strideH & 0x3f) << 6);
+    xt |= (static_cast<uint64_t>(tiling->kw & 0xff) << 12);
+    xt |= (static_cast<uint64_t>(tiling->kh & 0xff) << 20);
+    xt |= (static_cast<uint64_t>(tiling->dilationW & 0xff) << 28);
+    xt |= (static_cast<uint64_t>(tiling->dilationH & 0xff) << 36);
+    xt |= ((static_cast<uint64_t>(tiling->kw) & 0x100) >> 8) << 44;
+    xt |= ((static_cast<uint64_t>(tiling->kh) & 0x100) >> 8) << 45;
+    tiling->unionDataXt = xt;
 }
 
 void SetTilingData(Conv2DTilingData* tiling, const TilingInput& tilingInput)
@@ -192,13 +214,13 @@ void SetTilingData(Conv2DTilingData* tiling, const TilingInput& tilingInput)
     SetConv2dRunInfo(tiling, tilingInput);
     SetConv2dApiPartOne(tiling, tilingInput);
     SetConv2dApiPartTwo(tiling, tilingInput);
+    SetUnionDataXt(tiling);
 }
 
 void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector<uint64_t>& weightShape)
 {
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     const uint64_t numBlocks = 1;
-    const uint64_t groups = 1;
     std::vector<uint64_t> pads = {0, 0, 0, 0};
     std::vector<uint64_t> strides = {1, 1};
     std::vector<uint64_t> dilations = {1, 1};
@@ -214,12 +236,10 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
     size_t weightBytes = VectorReduceMul(weightShape) * FP16_SIZE;
     size_t outputBytes = VectorReduceMul(outputShape) * FP16_SIZE;
     size_t workspaceSize = SIZE_1K * SIZE_1K * NUM_16;
-    size_t tilingDataSize = sizeof(Conv2DTilingData);
-
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputBtyes);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightBytes);
     uint8_t* output = (uint8_t*)AscendC::GmAlloc(outputBytes);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(SIZE_1K * SIZE_1K * 16);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(Conv2DTilingData));
 
     memset(workspace, 0, workspaceSize);
@@ -228,11 +248,13 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
     TilingInput tilingInput = {inputShape, weightShape, outputShape, pads, strides, dilations};
     SetTilingData(tilingData, tilingInput);
 
-    // auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
-    //     GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-    //         conv2dv2<0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(x, filter, bias, offset_w, y, workspace, tiling);
-    // };
-    // ICPU_RUN_KF(conv2dv2_func, numBlocks, input, weight, nullptr, nullptr, output, workspace, tiling);
+    auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
+        GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        // OutputOrder=1 (M_MODE): tiling uses hoL1>0 && woL1==0
+        ::conv2dv2<0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(
+            x, filter, bias, offset_w, y, workspace, tiling);
+    };
+    ICPU_RUN_KF(conv2dv2_func, numBlocks, input, weight, nullptr, nullptr, output, workspace, tiling);
 
     AscendC::GmFree(input);
     AscendC::GmFree(weight);
@@ -243,8 +265,8 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
 } // namespace
 TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_base)
 {
-    std::vector<uint64_t> inputShape = {1, 1, 1, 1};
-    std::vector<uint64_t> weightShape = {1, 1, 1, 1};
+    std::vector<uint64_t> inputShape = {1, 16, 16, 16};
+    std::vector<uint64_t> weightShape = {16, 16, 1, 1};
 
-    //TestSimpleKernel(inputShape, weightShape);
+    TestSimpleKernel(inputShape, weightShape);
 }

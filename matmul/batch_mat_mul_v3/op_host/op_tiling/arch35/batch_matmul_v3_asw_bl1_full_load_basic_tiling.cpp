@@ -18,6 +18,7 @@
 #include "batch_matmul_v3_common_advanced.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
@@ -33,7 +34,9 @@ bool BatchMatMulV3AswBL1FullLoadBasicTiling::IsCapable()
                          (args_.bType == ge::DT_FLOAT16 || args_.bType == ge::DT_BF16) &&
                          (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16 || args_.cType == ge::DT_FLOAT);
     if ((!isSupportType) && args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(args_.opName, "NZ format is not supported when the input data type is FP32");
+        OP_LOGE_FOR_INVALID_FORMAT(
+            args_.opName, "mat2", Ops::Base::ToString(args_.bFormat).c_str(),
+            Ops::NN::FormatString("%s when the dtype of %s is %s", "ND", "input", "FP32").c_str());
         return false;
     }
     if (batchInfo_->batchB > 1UL) { // matrix B should not have batch when BL1FullLoad
@@ -68,7 +71,7 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
     MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     // 复用基础API B全载
-    MatMulV3BasicAswtTiling::DoBL1FullLoad(args_.batchInfo->batchA, args_.batchInfo->batchBias);
+    MatMulV3BasicAswtTiling::DoBL1FullLoad();
 
     // l1开2db后依然只使用了一半的空间，则开启4 db。该字段仅在基础api场景生效
     uint64_t alignKbValue = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
@@ -78,7 +81,7 @@ ge::graphStatus BatchMatMulV3AswBL1FullLoadBasicTiling::DoOpTiling()
     uint64_t aL1TensorSize = runInfo_.baseM * runInfo_.baseK * runInfo_.stepKa * args_.aDtypeSize;
     uint64_t dtypeSize = GetSizeByDataType(ge::DT_FLOAT);
     runInfo_.dbL0C = runInfo_.baseM * runInfo_.baseN * dtypeSize * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
-    runInfo_.stepN = ops::CeilAlign(args_.nValue, runInfo_.baseN);
+    runInfo_.stepN = ops::CeilDiv(args_.nValue, runInfo_.baseN);
     if (aL1TensorSize * NUM_FOUR + bL1TensorSize <= compileInfo_.l1Size) {
         runInfo_.l1BufferNum = NUM_FOUR;
     } else {

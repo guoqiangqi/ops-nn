@@ -18,19 +18,21 @@
 - 接口功能：RmsNorm算子是大模型常用的标准化操作，相比LayerNorm算子，其去掉了减去均值的部分。RmsNormQuantV3算子将RmsNorm算子以及RmsNorm后的Quantize算子融合起来，减少搬入搬出操作。同时在RmsNormQuantV2算子的基础上新增了Rstd的输出。
 - 计算公式：
 
-$$
-quant\_in_i=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} gamma_i + beta_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
-$$
+  $$
+  quant\_in_i=\frac{x_i}{\operatorname{Rms}(\mathbf{x})} gamma_i + beta_i, \quad \text { where } \operatorname{Rms}(\mathbf{x})=\sqrt{\frac{1}{n} \sum_{i=1}^n x_i^2+epsilon}
+  $$
 
-- divMode为True时：
-$$
-y=round((quant\_in/scale)+offset)
-$$
-
-- divMode为False时：
-$$
-y=round((quant\_in*scale)+offset)
-$$
+  - divMode为True时：
+  
+    $$
+    y=round((quant\_in/scale)+offset)
+    $$
+  
+  - divMode为False时：
+  
+    $$
+    y=round((quant\_in*scale)+offset)
+    $$
 
 ## 函数原型
 
@@ -179,7 +181,7 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>rstd（aclTensor*）</td>
       <td>输出</td>
       <td>表示归一化后的标准差的倒数。对应公式中Rms(x)的倒数。</td>
-      <td><ul><li>不支持空Tensor。</li><li>当outputRstd为True时，shape与入参x的shape前几维保持一致，前几维指x的维度减去gamma的维度，表示不需要norm的维度，rstdOut的-1轴是1。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
+      <td><ul><li>不支持空Tensor。</li><li>当outputRstd为True时，shape与入参x的shape前几维保持一致，前几维指x的维度减去1，表示不需要norm的维度，rstdOut的-1轴是1。</li><li>当outputRstd为False时，该参数的最终输出无效。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -207,7 +209,6 @@ aclnnStatus aclnnRmsNormQuantV3(
     </tr>
   </tbody>
   </table>
-  
 
 - **返回值**
 
@@ -242,10 +243,8 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>当输出yDtype为int32时，y的尾轴大小不等于x的尾轴大小的1/8，并且x的尾轴不能被8整除。</td>
     </tr>  
         <tr>
-      <td>gamma不满足维度数为1-2维，scale不满足维度数为1维。</td>
+      <td>gamma不满足维度数为1-2维，beta(若存在)不满足维度数为1-2维，scale不满足维度数为1维。</td>
     </tr>
-
-
     <tr>
       <td rowspan="7">ACLNN_ERR_INNER_TILING_ERROR</td>
       <td rowspan="7">561002</td>
@@ -261,13 +260,13 @@ aclnnStatus aclnnRmsNormQuantV3(
       <td>当输出yDtype为int4时，x的尾轴大小不是偶数。</td>
     </tr>
     <tr>
-      <td>gamma、beta(若存在)的shape不是完全相同的shape，或轴长不等于x的尾轴大小，或者类型不相同。</td>
+      <td>gamma、beta(若存在)的尾轴不相同的，或尾轴长不等于x的尾轴大小，或者类型不相同。</td>
     </tr>
     <tr>
-      <td>gamma的维度和x的需要做norm的维度不相同，或rstdOut的维度和x的不需要norm的维度不相同，或rstdOut对应x归一化维度的轴长不为1。</td>
+      <td>rstdOut的维度和x的维度不相同，或rstdOut对应shape与入参x的shape前几维不一致，前几维指x的维度减去1，或rstdOut的尾轴不为1。</td>
     </tr>
     <tr>
-      <td>scale、offsetOptional(若存在)的shape不是完全相同的shape，或轴长不等于1或x的尾轴大小，或者类型不相同。</td>
+      <td>scale、offsetOptional(若存在)的shape不是完全相同的shape，或轴长不等于1或x的尾轴大小，或者类型不满足下列约束说明。</td>
     </tr>
 
   </tbody></table>
