@@ -187,7 +187,7 @@ struct ApplyAdamDTilingData {
 **步骤**：
 1. **GetPlatformInfo**：`platform_ascendc::PlatformAscendC` → `GetCoreNumAiv()` 取 coreNum（**禁止写死核数**）、`GetCoreMemSize(UB, ubSize)`。
 2. **GetShapeAttrsInfo**：取 `var` dtype + `GetShapeSize()`（经 `EnsureNotScalar`：0-dim→[1]）。校验 dtype ∈ {DT_FLOAT, DT_FLOAT16, DT_BF16}，否则 `GRAPH_FAILED`（对应 spec error_code `dtype_not_supported`）。
-3. **多核切分**：`alignElem = 32B / sizeof(T)`（fp32:8，fp16/bf16:16）；`blockFactor = CeilAlign(CeilDiv(totalNum, coreNum), alignElem)`；`usedCoreNum = CeilDiv(totalNum, blockFactor)`；`SetBlockDim(usedCoreNum)`。空 tensor（totalNum=0）：usedCoreNum=1、blockFactor=0（kernel 早退）。
+3. **多核切分（含 min-work-per-core 限核，性能优化 v3.2）**：`alignElem = 32B / sizeof(T)`（fp32:8，fp16/bf16:16）。先按每核最小元素下限求期望核数 `wantCore = clamp(CeilDiv(totalNum, MIN_ELEM_PER_CORE=2048), 1, coreNum)`，再 `blockFactor = CeilAlign(CeilDiv(totalNum, wantCore), alignElem)`、`usedCoreNum = CeilDiv(totalNum, blockFactor)`、`SetBlockDim(usedCoreNum)`。空 tensor（totalNum=0）：usedCoreNum=1、blockFactor=0（kernel 早退）；`totalNum < alignElem`：单核。**限核动因**：小 shape 摊到全部 AIV 核时，每核 launch/标量加载/同步固定开销主导（builtin n=4096 仅用 2–4 核），故按每核≥2048 元素 cap 核数；大/中 shape（≥ coreNum×2048）仍占满 coreNum，不影响其带宽并行度。不改变 6 TilingKey 语义与精度，仅调 blockDim/blockFactor 派发。
 4. **UB 切分**：`availableUb = ubSize - RESERVED_UB`；`ubFactor = FloorAlign(availableUb / bytePerElem, 256)`，下限 `alignElem`。`bytePerElem` = 64（fp32）/ 52（fp16/bf16）（推导见 §3.7 UB 预算表）。`RESERVED_UB = 48KB`（系统预留 + 标量 buffer + 同步开销，对标 adamax）。
 5. **SelectTilingKey**：`D_T` = dtype→{C_DT_FLOAT16/C_DT_BF16/C_DT_FLOAT}；`USE_NESTEROV` = `GetAttrs()->GetAttrPointer<bool>(use_nesterov idx)`（attr 顺序：use_locking=0、use_nesterov=1）；`ASCENDC_TPL_SEL_PARAM(context, dtypeKey, useNesterov)`。
 6. **Workspace**：`GetWorkspaceSizes(1)[0] = 0`（仅系统预留，无额外算子 workspace；对应 spec/REQUIREMENTS §8.2）。
@@ -384,6 +384,7 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 
 ### 4.1 并行策略
 - 按元素总数多核切分，`GetCoreNumAiv()` 动态取核数，负载均衡（`blockFactor` 对齐 32B，尾核处理余量）。
+- **min-work-per-core 限核（v3.2 性能优化）**：每核最小元素下限 `MIN_ELEM_PER_CORE=2048`，`wantCore = clamp(CeilDiv(totalNum,2048),1,coreNum)`。小 shape 不再摊到全部 AIV 核，削减启动/同步固定开销（对标 builtin n=4096 用 2–4 核）；大/中 shape 仍占满 coreNum。详见 §3.3 步骤 3。
 - 纯逐元素，无跨核依赖、无 Reduce、无原子累加。
 
 ### 4.2 流水线设计

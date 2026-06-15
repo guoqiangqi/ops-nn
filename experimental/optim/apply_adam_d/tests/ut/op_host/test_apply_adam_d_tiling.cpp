@@ -32,8 +32,13 @@
  *   T008        空 tensor [0]              -> totalNum=0, blockFactor=0, 单核（kernel 早退）
  *   T009        rank0 标量 []              -> EnsureNotScalar->[1], totalNum=1
  *   T010        大 shape [4096,64] fp32    -> 多核(64) + 每核多 loop(blockFactor>ubFactor)
- *   T011        高 rank4 [2,3,4,5] fp32    -> 多核切分 + CeilAlign（blockFactor=8, 15 核）
- *   T012        大 shape [256,256] bf16/1  -> bf16 多核 + key=283
+ *   T011        高 rank4 [2,3,4,5] fp32    -> min-work-per-core 限核（n=120<2048 -> 单核, blockFactor=120）
+ *   T012        大 shape [256,256] bf16/1  -> bf16 多核 + min-work-per-core(=2048) 限核（32 核）+ key=283
+ *
+ * 多核切分策略（op_host/apply_adam_d_tiling.cpp ComputeMultiCoreSplit）：
+ *   wantCore = clamp(CeilDiv(totalNum, MIN_ELEM_PER_CORE=2048), 1, coreNum)
+ *   blockFactor = CeilAlign(CeilDiv(totalNum, wantCore), alignElem); usedCoreNum = CeilDiv(totalNum, blockFactor)
+ *   小 shape 限核以削减启动/同步开销；大 shape(>= coreNum*2048) 仍占满 coreNum。
  *   T013        unsupported dtype DT_INT32 -> GRAPH_FAILED
  *   T014        unsupported dtype DT_INT64 -> GRAPH_FAILED
  */
@@ -226,24 +231,25 @@ TEST_F(ApplyAdamDTilingTest, T010_LargeShape_MultiCore_MultiLoop_Fp32)
     CheckTilingSuccess(para, 0, /*total*/ 262144, /*block*/ 4096, UB_FACTOR_FP32, 64);
 }
 
-// ---- T011: 高 rank，多核 + CeilAlign 对齐（blockFactor=8）----
-TEST_F(ApplyAdamDTilingTest, T011_HighRank4_MultiCore_Align_Fp32)
+// ---- T011: 高 rank 小 shape，min-work-per-core 限核（n=120 < 2048 -> 单核）----
+TEST_F(ApplyAdamDTilingTest, T011_HighRank4_MinWorkPerCore_SingleCore_Fp32)
 {
     AddExampleTilingCompileInfo ci;
     auto para = MakeTilingPara({2, 3, 4, 5}, ge::DT_FLOAT, false, false, &ci);
-    // totalNum=120; perCoreRaw=CeilDiv(120,64)=2; blockFactor=CeilAlign(2,8)=8;
-    // usedCoreNum=CeilDiv(120,8)=15
-    CheckTilingSuccess(para, 0, /*total*/ 120, /*block*/ 8, UB_FACTOR_FP32, 15);
+    // totalNum=120 >= alignElem(8); wantCore=clamp(CeilDiv(120,2048)=1,1,64)=1;
+    // perCoreRaw=CeilDiv(120,1)=120; blockFactor=CeilAlign(120,8)=120; usedCoreNum=CeilDiv(120,120)=1
+    CheckTilingSuccess(para, 0, /*total*/ 120, /*block*/ 120, UB_FACTOR_FP32, 1);
 }
 
-// ---- T012: bf16 大 shape 多核 + nesterov（key=283）----
+// ---- T012: bf16 大 shape 多核 + min-work-per-core 限核（32 核）+ nesterov（key=283）----
 TEST_F(ApplyAdamDTilingTest, T012_LargeShape_MultiCore_Bf16_Nesterov)
 {
     AddExampleTilingCompileInfo ci;
     auto para = MakeTilingPara({256, 256}, ge::DT_BF16, false, true, &ci);
-    // totalNum=65536; alignElem=16; perCoreRaw=CeilDiv(65536,64)=1024;
-    // blockFactor=CeilAlign(1024,16)=1024; usedCoreNum=CeilDiv(65536,1024)=64; ubFactor=4096
-    CheckTilingSuccess(para, /*key*/ 283, /*total*/ 65536, /*block*/ 1024, UB_FACTOR_16BIT, 64);
+    // totalNum=65536; alignElem=16; wantCore=clamp(CeilDiv(65536,2048)=32,1,64)=32;
+    // perCoreRaw=CeilDiv(65536,32)=2048; blockFactor=CeilAlign(2048,16)=2048;
+    // usedCoreNum=CeilDiv(65536,2048)=32; ubFactor=4096
+    CheckTilingSuccess(para, /*key*/ 283, /*total*/ 65536, /*block*/ 2048, UB_FACTOR_16BIT, 32);
 }
 
 // ---- T013/T014: 不支持 dtype -> Tiling 失败 ----

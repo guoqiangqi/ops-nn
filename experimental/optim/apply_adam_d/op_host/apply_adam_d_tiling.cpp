@@ -39,6 +39,16 @@ using Ops::Base::GetUbBlockSize;
 // System-reserved workspace (this op uses no extra workspace, set 0).
 constexpr uint32_t WS_SYS_SIZE = 0U;
 
+// Min-work-per-core lower bound (elements). Small shapes must NOT be split across all AIV
+// cores: per-core launch/scalar-load/sync overhead then dominates over the trivial compute,
+// making the op slower than a few-core dispatch. The deployed builtin ApplyAdamD uses ~2-4
+// cores for n=4096 (block_dim observed 2/4); we cap usedCoreNum so each core processes at
+// least this many elements. Large/medium shapes are unaffected (they clamp to full coreNum).
+// Value 2048 -> n=4096 dispatches to 2 cores (matches builtin's low end); on a 40-AIV part
+// only shapes < 40*2048 ≈ 82K elements are re-tiled, so measured medium(262144)/large
+// (4194304) keep full-core parallelism. Does NOT change the 6 TilingKey semantics/precision.
+constexpr int64_t MIN_ELEM_PER_CORE = 2048;
+
 // Input index (consistent with op_def)
 static constexpr size_t IDX_VAR = 0;
 
@@ -128,7 +138,18 @@ static ge::graphStatus ComputeMultiCoreSplit(gert::TilingContext* context, ge::D
         tiling->blockFactor = totalNum;
         usedCoreNum = 1;
     } else {
-        int64_t perCoreRaw = Ops::Base::CeilDiv(totalNum, coreNum);
+        // Cap core count by the min-work-per-core lower bound (avoids small-shape over-split),
+        // then clamp to the physical AIV core count. blockFactor is 32B/dtype aligned and the
+        // final usedCoreNum is recomputed from it so the split fully covers totalNum with no
+        // empty trailing core.
+        int64_t wantCore = Ops::Base::CeilDiv(totalNum, MIN_ELEM_PER_CORE);
+        if (wantCore < 1) {
+            wantCore = 1;
+        }
+        if (wantCore > coreNum) {
+            wantCore = coreNum;
+        }
+        int64_t perCoreRaw = Ops::Base::CeilDiv(totalNum, wantCore);
         tiling->blockFactor = Ops::Base::CeilAlign(perCoreRaw, alignElem);
         usedCoreNum = Ops::Base::CeilDiv(totalNum, tiling->blockFactor);
     }

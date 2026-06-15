@@ -1,13 +1,13 @@
 ======== ApplyAdamD 真实 NPU ST (route=st_real) ========
-时间: Mon Jun 15 01:59:25 CST 2026
+时间: Mon Jun 15 09:15:15 CST 2026
 +------------------------------------------------------------------------------------------------+
 | npu-smi 25.5.2                   Version: 25.5.2                                               |
 +---------------------------+---------------+----------------------------------------------------+
 | NPU   Name                | Health        | Power(W)    Temp(C)           Hugepages-Usage(page)|
 | Chip                      | Bus-Id        | AICore(%)   Memory-Usage(MB)  HBM-Usage(MB)        |
 +===========================+===============+====================================================+
-| 0     910B3               | OK            | 100.9       51                0    / 0             |
-| 0                         | 0000:C1:00.0  | 0           0    / 0          3438 / 65536         |
+| 0     910B3               | OK            | 108.8       50                0    / 0             |
+| 0                         | 0000:C1:00.0  | 0           0    / 0          12921/ 65536         |
 ---- [1/4] 生成输入 + golden ----
 [gen] functional cases written: 509 (non-empty=507, empty=2) -> /home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/st/real/cases_func.txt
 ---- [2/4] ASC 编译 runner (--npu-arch=dav-2201) ----
@@ -41,4 +41,4 @@ WARNING: kernel type of __global__ func: void st_real_apply_adam_d<float, 0>(uns
 ---- [4/4] 比对 + 汇总 st_real_result.json ----
 [verify] total=515 passed=515 failed=0 (st_real=509, st_cpp_neg=6) -> results/st_real_result.json
 verify exit=0
-======== 结束: Mon Jun 15 01:59:51 CST 2026 ========
+======== 结束: Mon Jun 15 09:15:48 CST 2026 ========

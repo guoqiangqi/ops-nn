@@ -136,20 +136,44 @@ int main(int argc, char** argv) {
     CK(aclrtSynchronizeStream(stream));
 
     if (mode == "probe") {
-        std::vector<uint8_t> oVar(tBytes);
+        // Full-tensor multi-core correctness check: verify EVERY element of all 3 outputs
+        // (var/m/v) vs fp32-internal CPU golden. This exercises the deployed host tiling's
+        // multi-core split end-to-end (every core's slice, incl. inter-core boundaries).
+        std::vector<uint8_t> oVar(tBytes), oM(tBytes), oV(tBytes);
         CK(aclrtMemcpy(oVar.data(), tBytes, dVar, tBytes, ACL_MEMCPY_DEVICE_TO_HOST));
-        // CPU golden (fp32 internal) for element 0
-        float var0 = decode(dtc, hVar.data(), 0), m0 = decode(dtc, hM.data(), 0);
-        float v0 = decode(dtc, hV.data(), 0), g0 = decode(dtc, hGrad.data(), 0);
-        float lr_t = LR * std::sqrt(1.0f - B2P) / (1.0f - B1P);
-        float mnew = B1 * m0 + (1 - B1) * g0;
-        float vnew = B2 * v0 + (1 - B2) * (g0 * g0);
-        float num = nes ? (mnew * B1 + (1 - B1) * g0) : mnew;
-        float gold = var0 - lr_t * num / (EPS + std::sqrt(vnew));
-        float got = decode(dtc, oVar.data(), 0);
-        printf("[PROBE] dt=%d nes=%d n=%ld  var[0] got=%.6f golden=%.6f  abs=%.3e\n",
-               dtc, nes, (long)n, got, gold, std::fabs(got - gold));
-        printf("[PROBE] OK: aclop dispatched ApplyAdamD on NPU.\n");
+        CK(aclrtMemcpy(oM.data(), tBytes, dM, tBytes, ACL_MEMCPY_DEVICE_TO_HOST));
+        CK(aclrtMemcpy(oV.data(), tBytes, dV, tBytes, ACL_MEMCPY_DEVICE_TO_HOST));
+        const float lr_t = LR * std::sqrt(1.0f - B2P) / (1.0f - B1P);
+        // per-dtype spec tolerance (max_relative): fp32=1.22e-4 fp16=9.77e-4 bf16=7.81e-3
+        const float rtol = (dtc == 2) ? 1.220703125e-04f : (dtc == 0 ? 9.765625e-04f : 7.8125e-03f);
+        const float atol = rtol;
+        double maxRelVar = 0.0, maxRelM = 0.0, maxRelV = 0.0;
+        int64_t nbad = 0;
+        for (int64_t i = 0; i < n; ++i) {
+            float var_i = decode(dtc, hVar.data(), i), m_i = decode(dtc, hM.data(), i);
+            float v_i = decode(dtc, hV.data(), i), g_i = decode(dtc, hGrad.data(), i);
+            float mnew = B1 * m_i + (1 - B1) * g_i;
+            float vnew = B2 * v_i + (1 - B2) * (g_i * g_i);
+            float num = nes ? (mnew * B1 + (1 - B1) * g_i) : mnew;
+            float gVar = var_i - lr_t * num / (EPS + std::sqrt(vnew));
+            float gotVar = decode(dtc, oVar.data(), i);
+            float gotM = decode(dtc, oM.data(), i);
+            float gotV = decode(dtc, oV.data(), i);
+            auto chk = [&](float got, float gold, double& mx) -> bool {
+                double ad = std::fabs((double)got - (double)gold);
+                double rel = ad / (std::fabs((double)gold) + 1e-7);
+                if (rel > mx) mx = rel;
+                return ad <= (double)atol + (double)rtol * std::fabs((double)gold);
+            };
+            bool okv = chk(gotVar, gVar, maxRelVar);
+            bool okm = chk(gotM, mnew, maxRelM);
+            bool okvv = chk(gotV, vnew, maxRelV);
+            if (!(okv && okm && okvv)) { if (nbad < 5) printf("[PROBE] bad i=%ld var %.6g/%.6g m %.6g/%.6g v %.6g/%.6g\n", (long)i, gotVar, gVar, gotM, mnew, gotV, vnew); nbad++; }
+        }
+        printf("[PROBE] dt=%d nes=%d n=%ld  maxRel var=%.3e m=%.3e v=%.3e  rtol=%.3e  bad=%ld\n",
+               dtc, nes, (long)n, maxRelVar, maxRelM, maxRelV, rtol, (long)nbad);
+        if (nbad == 0) printf("[PROBE] OK: ApplyAdamD all %ld elems within spec tol on NPU (multi-core).\n", (long)n);
+        else { printf("[PROBE] FAIL: %ld elems out of tol.\n", (long)nbad); return 3; }
     } else {
         for (int i = 0; i < warmup; ++i) { runOnce(); }
         CK(aclrtSynchronizeStream(stream));

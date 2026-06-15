@@ -103,3 +103,38 @@ bash build.sh --pkg --experimental --soc=ascend910b --ops=apply_adam_d -j16
 - 核函数入口 `apply_adam_d`（snake_case），`ExtendCfgInfo("opFile.value","apply_adam_d")` = kernel 文件名。✓
 - TilingData `ApplyAdamDTilingData` host↔kernel 同名（`REGISTER_TILING_DEFAULT` / `GET_TILING_DATA_WITH_STRUCT`）。✓
 - 10 输入 / 3 输出 / 2 属性（use_locking=0, use_nesterov=1）与现有 IR/proto 一致。✓
+
+## 8. 性能优化（v3.2 tiling 限核 · min-work-per-core）
+
+> 阶段 3.2 性能验收后追加的 tiling 优化。**只改 host tiling 的多核派发，不改 kernel 计算逻辑（`.o` 二进制未变）、不改 6 TilingKey 语义、不改精度**。
+
+### 8.1 改了什么
+
+- **文件**：`op_host/apply_adam_d_tiling.cpp` `ComputeMultiCoreSplit`。
+- **改动**：新增常量 `MIN_ELEM_PER_CORE = 2048`，多核切分由「恒按 `coreNum` 切」改为「按每核最小元素下限限核」：
+  ```
+  wantCore   = clamp(CeilDiv(totalNum, MIN_ELEM_PER_CORE), 1, coreNum)
+  blockFactor = CeilAlign(CeilDiv(totalNum, wantCore), alignElem)
+  usedCoreNum = CeilDiv(totalNum, blockFactor)   // 据对齐后的 blockFactor 回算，无空尾核
+  ```
+- `totalNum < alignElem` 仍单核；空 tensor 仍 `usedCoreNum=1, blockFactor=0`（kernel 早退）。设计同步更新于 `docs/DESIGN.md §3.3 步骤 3 / §4.1`。
+- **UT 同步**：`tests/ut/op_host/test_apply_adam_d_tiling.cpp` 中受影响的多核断言（T011 n=120→单核 blockFactor=120；T012 n=65536 bf16→32 核 blockFactor=2048）更新为新策略期望值；T010（n=262144）仍 64 核不变。UT 22/22 通过。
+
+### 8.2 为何（动因）
+
+优化前小 shape（n=4096）恒摊到 `GetCoreNumAiv()≈40` 核（Block Dim 37–40），每核仅 ~104 元素，**多核 launch/标量加载/同步固定开销主导**，device ratio≈2.0（builtin 小 shape 仅用 2–4 核）。限核后 4096 派发到 **Block Dim=2**，device ratio 降到 0.99–1.05（与 builtin 持平）。大/中 shape（≥ coreNum×2048≈82K 元素）`wantCore` 仍 clamp 到满 `coreNum`，性能不变。
+
+### 8.3 风险与防回归
+
+| 风险 | 处置 |
+|------|------|
+| 新切核（fewer cores / 更大 blockFactor）破坏多核逐元素正确性 | `aad_aclop probe` 对 **全 12 组 (shape×dtype×nes) 全张量逐元素** vs CPU/FP32 golden 校验 **bad=0**（fp32 maxRel~1e-7、fp16≤9.77e-4、bf16≤7.81e-3，均达 spec 阈值）。kernel 逐 block 切分逻辑（`offset=blockFactor*blockIdx`，尾核 `blockLength` clamp）本就通用，限核是其已验证逻辑的子集。 |
+| 大/中 shape 性能回归 | 限核仅作用于 < coreNum×2048 的小 shape；中(262144)/大(4194304) Block Dim 仍 40，重测 ratio 与优化前同档（抖动内）。 |
+| 全量回归 | UT 22/22、Mock ST 515/515、真机 ST 515/515、白盒 73/73 全部真实重跑通过；CP2/CP3 validator STATUS: PASSED；案集计数（515/73/22）不变。 |
+
+### 8.4 效果（真机重测，详见 docs/performance-report.md）
+
+- 小 shape device ratio：fp32 1.973→1.019、fp16 1.977→1.048、bf16 1.989→0.994（追平 builtin）。
+- 全 12 组 geomean(dev) 1.092→0.958、更快(ratio<1) 组数 5→6；大 shape 6 组 geomean dev 0.852 / e2e 0.862（仍快 18–35%）。
+- 0.6× 软目标仍未在任一单组严格达成（最接近 e2e 0.631 fp32-large-nes / dev 0.652 bf16-large），属结构性原因（小 shape overhead-bound、fp16 builtin 专用快路、大 shape HBM 带宽上限）。
+- **fp16 评估结论**：保持 FP32 内部计算（不引入 fp16 原生 Div/Sqrt），因精度回归风险（fp16 阈值 9.77e-4）大于收益，正确性优先。

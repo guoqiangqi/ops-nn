@@ -79,7 +79,7 @@
       "status": "passed"
     },
     {
-      "case_id": "ApplyAdamDTilingTest.T011_HighRank4_MultiCore_Align_Fp32",
+      "case_id": "ApplyAdamDTilingTest.T011_HighRank4_MinWorkPerCore_SingleCore_Fp32",
       "status": "passed"
     },
     {
