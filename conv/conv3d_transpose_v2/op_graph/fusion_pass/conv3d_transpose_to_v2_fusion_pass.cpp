@@ -18,7 +18,7 @@ namespace ops {
 using namespace ge;
 using namespace ge::es;
 using namespace fusion;
-using namespace Conv3DBackpropFusionUtils;
+using namespace ConvBackpropFusionUtils;
 
 namespace {
 const AscendString PASS_NAME = "Conv3DTransposeToV2FusionPass";
@@ -50,7 +50,7 @@ AscendString Conv3DTransposeToV2FusionPass::GetNodeType() const
 
 bool Conv3DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
 {
-    OP_CHECK_IF(!Conv3DBackpropFusionBasePass::GetNodeDesc(node),
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeDesc(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeDesc failed"), return false);
 
     hasBias = false;
@@ -70,7 +70,7 @@ bool Conv3DTransposeToV2FusionPass::GetNodeDesc(const GNode& node)
 
 bool Conv3DTransposeToV2FusionPass::GetNodeAttrs(const GNode& node)
 {
-    OP_CHECK_IF(!Conv3DBackpropFusionBasePass::GetNodeAttrs(node),
+    OP_CHECK_IF(!ConvBackpropFusionBasePass::GetNodeAttrs(node),
                 OP_LOGE(GetNodeType().GetString(), "Base GetNodeAttrs failed"), return false);
 
     outputPadding = DEFAULT_OUTPUT_PADDING;
@@ -113,9 +113,9 @@ bool Conv3DTransposeToV2FusionPass::CheckTransposeNeeded()
                 OP_LOGD(GetNodeType().GetString(), "filter format is not NCDHW, no transpose needed"),
                 return false);
 
-    OP_CHECK_IF(conv3dBpAttr.groups != GROUPS_SINGLE,
+    OP_CHECK_IF(convBpAttr.groups != GROUPS_SINGLE,
                 OP_LOGD(GetNodeType().GetString(), "groups=%lld, should be %d",
-                        conv3dBpAttr.groups, GROUPS_SINGLE), return false);
+                        convBpAttr.groups, GROUPS_SINGLE), return false);
 
     auto fltDtype = input1Desc.GetDataType();
     OP_CHECK_IF(fltDtype != DT_FLOAT && fltDtype != DT_FLOAT16,
@@ -159,7 +159,7 @@ bool Conv3DTransposeToV2FusionPass::CreateFilterTranspose(
     auto config = TransposeNodeConfig::Create(
         filter, FILTER_TRANSPOSE_PERM_NCDHW_TO_NDHWC, "filter_transpose", Format::FORMAT_NDHWC);
 
-    OP_CHECK_IF(!Conv3DBackpropFusionUtilsPass::CreateTransposeNode(
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateTransposeNode(
                     builder, config, transFilter, transFltDesc, GetNodeType()),
                 OP_LOGE(GetNodeType().GetString(), "Create filter transpose node failed"), return false);
 
@@ -182,7 +182,7 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     auto builder = EsGraphBuilder("replacement");
 
     auto [inputSize, x, filter] = builder.CreateInputs<CONV3D_TRANSPOSE_INPUT_NUM>();
-    Conv3DBackpropFusionUtilsPass::SetPlaceholderDesc(filter, 0, input2Desc);
+    ConvBackpropFusionUtilsPass::SetPlaceholderDesc(filter, 0, input2Desc);
 
     bool needTranspose = CheckTransposeNeeded();
     EsTensorHolder finalFilter = filter;
@@ -202,16 +202,16 @@ GraphUniqPtr Conv3DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     }
     auto conv3dTransposeV2 = Conv3DTransposeV2(
         inputSize, x, finalFilter, bias, defaultOffsetW,
-        conv3dBpAttr.strides, conv3dBpAttr.pads,
-        conv3dBpAttr.dilations, conv3dBpAttr.groups,
-        conv3dBpAttr.dataFormat.c_str(), outputPadding, offsetX, conv3dBpAttr.hf32);
+        convBpAttr.strides, convBpAttr.pads,
+        convBpAttr.dilations, convBpAttr.groups,
+        convBpAttr.dataFormat.c_str(), outputPadding, offsetX, convBpAttr.hf32);
 
     auto* v2Node = conv3dTransposeV2.GetProducer();
     OP_CHECK_IF(v2Node == nullptr,
                 OP_LOGE(GetNodeType().GetString(), "Create Conv3DTransposeV2 node failed"), return nullptr);
 
-    v2Node->SetAttr("_op_impl_mode_enum", conv3dBpAttr.opImplModeEnum);
-    v2Node->SetAttr("enable_hf32", conv3dBpAttr.hf32);
+    v2Node->SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
+    v2Node->SetAttr("enable_hf32", convBpAttr.hf32);
 
     v2Node->UpdateInputDesc(INPUT_SIZE_INDEX, input0Desc);
     v2Node->UpdateInputDesc(X_INDEX, input1Desc);
