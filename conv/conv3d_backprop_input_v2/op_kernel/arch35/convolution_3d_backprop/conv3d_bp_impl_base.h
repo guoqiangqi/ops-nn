@@ -116,6 +116,12 @@ public:
         DEFINE_STUCT_FIELD(int32_t, curCinStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, curCoutStartIdx_);
         DEFINE_STUCT_FIELD(int32_t, hoExpand_);
+        
+        UnionDataXtBP unionDataXtBP_;
+        uint32_t khDilation_ = 1;
+        uint32_t kwDilation_ = 1;
+        uint32_t kdDilation_ = 1;
+        uint32_t woExpand_ = 1;
 
         DEFINE_STUCT_FIELD(bool, enableSplitK_);
         DEFINE_STUCT_FIELD(bool, useUbAccumForSplitK_);

@@ -58,7 +58,7 @@ __aicore__ inline uint32_t CalFmapH(Intf *self, uint32_t mL1Size)
     } else {
         hiCal = self->ctx.tiling_->wi % mL1Size == 0 ? 1 : 2; // 不能整除要跨行搬运
     }
-    uint32_t curHk = self->ctx.tiling_->hk;
+    uint32_t curHk = GetKernelH(self->ctx.unionDataXtBP_);
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         curHk = self->ctx.splitHkList_[0];
     }
@@ -67,7 +67,7 @@ __aicore__ inline uint32_t CalFmapH(Intf *self, uint32_t mL1Size)
         curHk = 1;
     }
 
-    uint32_t khDilation = (curHk - 1) * self->ctx.tiling_->dilationH + 1;
+    uint32_t khDilation = (curHk - 1) * GetDilationH(self->ctx.unionDataXtBP_) + 1;
     return (hiCal - 1) + khDilation;
 }
 
@@ -315,17 +315,18 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
 template <class Intf>
 static __aicore__ inline bool CalcCurDoutIdx(Intf *self, uint64_t curInnerKdIdx, int64_t &curDoutIdx)
 {
-    // 由于膨胀卷积使dk的位置发生改变，求解dout_idx时，dk_idx需乘上膨胀系数再参与计算，才能求取正确的索引
-    int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curInnerKdIdx * self->ctx.tiling_->dilationD;
-    if (dTmp < 0 || (self->ctx.tiling_->strideD > 1 && (dTmp % self->ctx.tiling_->strideD > 0)) ||
-        dTmp >= self->ctx.tiling_->dout * self->ctx.tiling_->strideD) {
+    const uint32_t dilationD = GetDilationD(self->ctx.unionDataXtBP_);
+    const uint32_t strideD = GetStrideD(self->ctx.unionDataXtBP_);
+    
+    int64_t dTmp = self->ctx.curDinIdx_ + self->ctx.tiling_->padFront - curInnerKdIdx * dilationD;
+    if (dTmp < 0 || (strideD > 1 && (dTmp % strideD > 0)) ||
+        dTmp >= self->ctx.tiling_->dout * strideD) {
         return false;
     }
 
-    // 当代码走到这，说明continue未生效，需要加载L1 L0参与mmad计算
     curDoutIdx = dTmp;
-    if (self->ctx.tiling_->strideD > 1) {
-        curDoutIdx = dTmp / self->ctx.tiling_->strideD;
+    if (strideD > 1) {
+        curDoutIdx = dTmp / strideD;
     }
 
     return true;

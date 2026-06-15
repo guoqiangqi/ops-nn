@@ -28,20 +28,23 @@ static __aicore__ inline bool ComputeForWkLoop(Intf *self, uint32_t kwDilation,
         return true;
     }
 
-    self->ctx.load3d_.mStartPt = 0; // 切hwk时，会精确到加载wo的第一个点，load3d无需跳过
+    const uint32_t dilationW = GetDilationW(self->ctx.unionDataXtBP_);
+    const uint32_t strideW = GetStrideW(self->ctx.unionDataXtBP_);
+
+    self->ctx.load3d_.mStartPt = 0;
     self->ctx.curWkIdx_ = curWkIdx;
-    self->ctx.curWoLeftIdx_ = kwDilation - curWkIdx * self->ctx.tiling_->dilationW -
-        1 - self->ctx.tiling_->backpropPadLeft + woStartIdx; // 计算当前wk 对应wo开始位置
+    self->ctx.curWoLeftIdx_ = kwDilation - curWkIdx * dilationW -
+        1 - self->ctx.tiling_->backpropPadLeft + woStartIdx;
     uint32_t skipLeftWoSize = self->ctx.curWoLeftIdx_ > 0 ? self->ctx.curWoLeftIdx_ : 0;
-    int32_t woRightIdx = self->ctx.curWoLeftIdx_ + self->ctx.baseUseM_;  // 计算当前wk 对应wo结束位置
+    int32_t woRightIdx = self->ctx.curWoLeftIdx_ + self->ctx.baseUseM_;
     if (self->ctx.curWoLeftIdx_ >= static_cast<int32_t>(woExpand) || woRightIdx <= 0) {
         return false;
     }
     self->ctx.curWoRightIdx_ = woRightIdx < woExpand ? woRightIdx - woExpand :
-        self->ctx.baseUseM_ - woExpand + skipLeftWoSize; // 计算准确的反向padright大小
+        self->ctx.baseUseM_ - woExpand + skipLeftWoSize;
     uint32_t skipRightWoSize = self->ctx.curWoRightIdx_ < 0 ? abs(self->ctx.curWoRightIdx_) : 0;
-    self->ctx.realWoSize_ = self->ctx.tiling_->wo -  DivCeil(skipLeftWoSize, self->ctx.tiling_->strideW) -
-        DivCeil(skipRightWoSize, self->ctx.tiling_->strideW);
+    self->ctx.realWoSize_ = self->ctx.tiling_->wo - DivCeil(skipLeftWoSize, strideW) -
+        DivCeil(skipRightWoSize, strideW);
     if (self->ctx.realWoSize_ <= 0){
         return false;
     }
@@ -54,11 +57,19 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
 {
     bool isFirstDHWk = true;
     int32_t curHoIdx = self->ctx.curHoIdx_;
-    uint32_t khDilation = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
-    uint32_t kwDilation = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
-    uint32_t woExpand = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1;
-    int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) % self->ctx.tiling_->wi; // M循环的起始Wi位置
+    
+    uint32_t khDilation = self->ctx.khDilation_;
+    uint32_t kwDilation = self->ctx.kwDilation_;
+    uint32_t woExpand = self->ctx.woExpand_;
+    
+    const uint64_t hk = GetKernelH(self->ctx.unionDataXtBP_);
+    const uint64_t wk = GetKernelW(self->ctx.unionDataXtBP_);
+    const uint32_t strideH = GetStrideH(self->ctx.unionDataXtBP_);
+    const uint32_t dilationH = GetDilationH(self->ctx.unionDataXtBP_);
+    
+    int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) % self->ctx.tiling_->wi;
     uint32_t curMStartPt = self->ctx.load3d_.mStartPt;
+    
     for (uint64_t curInnerKdIdx = self->ctx.curDkIdx_; curInnerKdIdx < self->ctx.curDkIdx_ + self->ctx.tiling_->singleIterateDk; curInnerKdIdx++) {
         if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE) {
             self->ctx.groupIterIdx_ = 0;
@@ -66,24 +77,24 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
         int64_t curDoutIdx = 0;
         if (!CalcCurDoutIdx<Intf>(self, curInnerKdIdx, curDoutIdx)) {continue;}
 
-        self->ctx.curHoIdx_ += khDilation - 1; //计算，每一行hk对应的curHoIdx
-        for (uint64_t curHkIdx = 0; curHkIdx < self->ctx.tiling_->hk; curHkIdx++) { // dilation时跳过空洞部分
+        self->ctx.curHoIdx_ += khDilation - 1;
+        for (uint64_t curHkIdx = 0; curHkIdx < hk; curHkIdx++) {
             self->ctx.curHkIdx_ = curHkIdx;
             int32_t endHoIdx = self->ctx.curHoIdx_ + DivCeil(self->ctx.baseUseM_ + curMStartPt, self->ctx.tiling_->wi);
             if (self->ctx.curHoIdx_ < static_cast<int32_t>(self->ctx.hoExpand_) && endHoIdx > 0) {
                 uint32_t realStartHo = self->ctx.curHoIdx_ < 0 ? 0 : self->ctx.curHoIdx_;
                 uint32_t realEndHoIdx = endHoIdx > self->ctx.hoExpand_ ? self->ctx.hoExpand_ : endHoIdx;
                 self->ctx.curHoSize_ = realEndHoIdx - realStartHo;
-                if (realStartHo % self->ctx.tiling_->strideH != 0 && (realStartHo % self->ctx.tiling_->strideH + self->ctx.curHoSize_ - 1 < self->ctx.tiling_->strideH)) {
-                    self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 前放大补零部分不计算，需更新curHoIdx，且需要跳过空洞部分
+                if (realStartHo % strideH != 0 && (realStartHo % strideH + self->ctx.curHoSize_ - 1 < strideH)) {
+                    self->ctx.curHoIdx_ -= dilationH;
                     continue;
                 }
             } else {
-                self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+                self->ctx.curHoIdx_ -= dilationH;
                 continue;
             }
 
-            int64_t wkIter = self->ctx.tiling_->wk;
+            int64_t wkIter = wk;
             if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
                 wkIter = 1;
             }
@@ -95,7 +106,7 @@ static __aicore__ inline void ComputeForTilingHkWk(Intf *self, LocalTensor<typen
                 ComputeForKIter<Intf, hasBias, false>(self, l0a, l0b, l0c, curInnerKdIdx, curDoutIdx, isFirstDHWk, l0PingPongFlag);
                 isFirstDHWk = false;
             }
-            self->ctx.curHoIdx_ -= self->ctx.tiling_->dilationH; //计算一行Hk后需更新curHoIdx，且需要跳过空洞部分
+            self->ctx.curHoIdx_ -= dilationH;
         }
         self->ctx.curHoIdx_ = curHoIdx;
     }
@@ -108,24 +119,27 @@ template <class Intf>
 static __aicore__ inline void UpdateWkComputeStatus(Intf *self)
 {
     if (!self->ctx.needComputeFlag_) {
-        // 其他方向要跳过计算，K可以不判断了
         return;
     }
 
-uint32_t kwDilation = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
-    uint32_t woExpand = self->ctx.tiling_->woExpand;
-    int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) %
-        self->ctx.tiling_->wi; // M循环的起始Wi位置
+    uint32_t kwDilation = self->ctx.kwDilation_;
+    uint32_t woExpand = self->ctx.woExpand_;
+    
+    const uint64_t wk = GetKernelW(self->ctx.unionDataXtBP_);
+    const uint32_t dilationW = GetDilationW(self->ctx.unionDataXtBP_);
+    const uint32_t strideW = GetStrideW(self->ctx.unionDataXtBP_);
+    
+    int32_t woStartIdx = (self->ctx.curMStartIdx_ + self->ctx.curMIdx_ * self->ctx.tiling_->baseM) % self->ctx.tiling_->wi;
     bool isKNeedCompute = false;
-    for (int64_t curWkIdx = 0; curWkIdx < self->ctx.tiling_->wk; curWkIdx++) {      
-        int32_t curWoLeftIdx = kwDilation - curWkIdx * self->ctx.tiling_->dilationW -
-            1 - self->ctx.tiling_->backpropPadLeft + woStartIdx; // 计算当前wk 对应wo开始位置
-        int32_t woRightIdx = curWoLeftIdx + self->ctx.baseUseM_;  // 计算当前wk 对应wo结束位置
+    for (int64_t curWkIdx = 0; curWkIdx < wk; curWkIdx++) {
+        int32_t curWoLeftIdx = kwDilation - curWkIdx * dilationW -
+            1 - self->ctx.tiling_->backpropPadLeft + woStartIdx;
+        int32_t woRightIdx = curWoLeftIdx + self->ctx.baseUseM_;
         if (curWoLeftIdx >= static_cast<int32_t>(woExpand) || woRightIdx <= 0) {
             continue;
         }
-        if (curWoLeftIdx > 0 && curWoLeftIdx % self->ctx.tiling_->strideW != 0 &&
-            DivCeil(curWoLeftIdx, self->ctx.tiling_->strideW) == DivCeil(woRightIdx, self->ctx.tiling_->strideW)) {
+        if (curWoLeftIdx > 0 && curWoLeftIdx % strideW != 0 &&
+            DivCeil(curWoLeftIdx, strideW) == DivCeil(woRightIdx, strideW)) {
             continue;
         }
         isKNeedCompute = true;
@@ -139,28 +153,32 @@ template <class Intf>
 static __aicore__ inline void UpdateHkComputeStatus(Intf *self)
 {
     if (!self->ctx.needComputeFlag_) {
-        // 其他方向要跳过计算，K可以不判断了
         return;
     }
 
     bool isKNeedCompute = false;
-    uint32_t khDilation = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
+    uint32_t khDilation = self->ctx.khDilation_;
+    
+    const uint64_t hk = GetKernelH(self->ctx.unionDataXtBP_);
+    const uint32_t strideH = GetStrideH(self->ctx.unionDataXtBP_);
+    const uint32_t dilationH = GetDilationH(self->ctx.unionDataXtBP_);
+    
     int32_t curHoIdx = self->ctx.curHoIdx_ + khDilation - 1;
-    for (uint64_t curHkIdx = 0; curHkIdx < self->ctx.tiling_->hk; curHkIdx++) { // dilation时跳过空洞部分
+    for (uint64_t curHkIdx = 0; curHkIdx < hk; curHkIdx++) {
         int32_t endHoIdx = curHoIdx + DivCeil(self->ctx.baseUseM_ + self->ctx.load3d_.mStartPt, self->ctx.tiling_->wi);
         if (curHoIdx >= static_cast<int32_t>(self->ctx.hoExpand_) || endHoIdx <= 0) {
-            curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+            curHoIdx -= dilationH;
             continue;
         }
         if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK_WK) {
-            if (curHoIdx > 0 && curHoIdx % self->ctx.tiling_->strideH != 0) {
-                curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+            if (curHoIdx > 0 && curHoIdx % strideH != 0) {
+                curHoIdx -= dilationH;
                 continue;
             }
         } else {
-            if (curHoIdx > 0 && curHoIdx % self->ctx.tiling_->strideH != 0 &&
-                DivCeil(curHoIdx, self->ctx.tiling_->strideH) == DivCeil(endHoIdx, self->ctx.tiling_->strideH)) {
-                curHoIdx -= self->ctx.tiling_->dilationH; // 不计算时仍需更新curHoIdx，且需要跳过空洞部分
+            if (curHoIdx > 0 && curHoIdx % strideH != 0 &&
+                DivCeil(curHoIdx, strideH) == DivCeil(endHoIdx, strideH)) {
+                curHoIdx -= dilationH;
                 continue;
             }
         }

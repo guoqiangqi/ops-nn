@@ -19,6 +19,61 @@
 #include "kernel_common.h"
 #include "basic_api/kernel_basic_intf.h"
 
+#pragma pack(push, 1)
+typedef struct {
+    uint64_t strideW        : 6;
+    uint64_t strideH        : 6;
+    uint64_t strideD        : 8;
+    uint64_t kernelW        : 8;
+    uint64_t kernelH        : 8;
+    uint64_t kernelD        : 8;
+    uint64_t dilationW      : 8;
+    uint64_t dilationH      : 8;
+    uint64_t dilationD      : 4;
+} BitFieldBPInputData;
+#pragma pack(pop)
+
+union UnionDataXtBP {
+    uint64_t n;
+    BitFieldBPInputData bf;
+};
+
+static __aicore__ inline uint64_t GetStrideW(UnionDataXtBP& xt) {
+    return xt.bf.strideW;
+}
+
+static __aicore__ inline uint64_t GetStrideH(UnionDataXtBP& xt) {
+    return xt.bf.strideH;
+}
+
+static __aicore__ inline uint64_t GetStrideD(UnionDataXtBP& xt) {
+    return xt.bf.strideD;
+}
+
+static __aicore__ inline uint64_t GetDilationW(UnionDataXtBP& xt) {
+    return xt.bf.dilationW;
+}
+
+static __aicore__ inline uint64_t GetDilationH(UnionDataXtBP& xt) {
+    return xt.bf.dilationH;
+}
+
+static __aicore__ inline uint64_t GetDilationD(UnionDataXtBP& xt) {
+    return xt.bf.dilationD;
+}
+
+static __aicore__ inline uint64_t GetKernelW(UnionDataXtBP& xt) {
+    return xt.bf.kernelW;
+}
+
+static __aicore__ inline uint64_t GetKernelH(UnionDataXtBP& xt) {
+    return xt.bf.kernelH;
+}
+
+static __aicore__ inline uint64_t GetKernelD(UnionDataXtBP& xt) {
+    return xt.bf.kernelD;
+}
+
 #if (__NPU_ARCH__ == 5102)
 #define ASCEND_IS_AIC_SCALAR constexpr(true)
 #define ASCEND_IS_AIV_SCALAR constexpr(true)
