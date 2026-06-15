@@ -5,7 +5,7 @@
 |------|------|
 | **算子名称** | ApplyAdamD（snake_case 目录名：apply_adam_d） |
 | **开发开始时间** | 2026-06-14 21:38 |
-| **最后更新时间** | 2026-06-15 |
+| **最后更新时间** | 2026-06-15（4.3 开发总结 / 上库就绪） |
 | **算子目录** | ops-nn/experimental/optim/apply_adam_d |
 | **开发分支** | feat/apply_adam_d |
 | **目标芯片** | ascend910b |
@@ -55,81 +55,108 @@
 ## 当前开发状态
 | 项目 | 状态 |
 |------|------|
-| **当前阶段** | 第三阶段-验收 / 白盒生成 + 最终精度验收（进行中） |
-| **当前子阶段** | CP1/CP2 已通过；CP2 validator STATUS: PASSED；进入白盒测试生成（W 任务） |
+| **当前阶段** | ✅ 已完成（第一~第四阶段全部通过验收） |
+| **当前子阶段** | CP1/CP2/CP3 全部通过；cp2/cp3 validator STATUS: PASSED；4.1 文档 + 4.2 检视 + 4.3 总结完成 |
 | **当前迭代** | 阶段二按用户裁剪压缩为单迭代完成（全 6 TilingKey 一次实现 + UT/ST/汇合/验收） |
-| **当前任务** | ascendc-whitebox-design 白盒生成 → C PyTorch ST → 3.1 精度验收 → CP3 |
+| **当前任务** | 上库就绪（已生成 PR 前置交付件，待用户操作上库 PR） |
 
 ## 开发进度跟踪
 
 ### 四阶段进度
 | 阶段 | 状态 | 开始时间 | 完成时间 | 备注 |
 |------|------|----------|----------|------|
-| 第一阶段：设计 | 🔄 进行中 | 2026-06-14 21:38 | - | |
+| 第一阶段：设计 | ✅ 已完成 | 2026-06-14 21:38 | 2026-06-15 | 需求/spec/设计/测试设计全部通过评审 |
 | ├─ 1.1 开发准备 | ✅ 已完成 | 2026-06-14 21:33 | 2026-06-14 21:38 | 创建开发日志 + 环境检查 |
-| ├─ 1.2 需求分析 | ⬜ 未开始 | - | - | |
-| ├─ 1.2.5 spec 生成 | ⬜ 未开始 | - | - | L0 数学契约 + 9-stage 校验 |
-| ├─ 1.2.5R spec 自审 | ⬜ 未开始 | - | - | 13 条 SPEC-* 条款评审（自动） |
-| ├─ 1.3 方案设计 | ⬜ 未开始 | - | - | 含迭代规划 |
-| └─ 1.4 测试设计 | ⬜ 未开始 | - | - | |
-| 第二阶段：开发 | ⬜ 未开始 | - | - | 双轨道并行 |
-| └─ 迭代一/二/三（双轨道并行） | ⬜ 未开始 | - | - | 见下方迭代详情 |
-| 第三阶段：验收 | ⬜ 未开始 | - | - | |
-| ├─ 3.1 最终精度验收 | ⬜ 未开始 | - | - | |
-| └─ 3.2 性能达标验收 | ⬜ 未开始 | - | - | 软目标：<= builtin 基线 0.6 倍，未达标仅上报 |
-| 第四阶段：上库 | ⬜ 未开始 | - | - | |
-| ├─ 4.1 文档与示例 | ⬜ 未开始 | - | - | |
-| ├─ 4.2 代码检视 | ⬜ 未开始 | - | - | |
-| └─ 4.3 开发总结 | ⬜ 未开始 | - | - | |
+| ├─ 1.2 需求分析 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | REQUIREMENTS.md + aclnnApplyAdamD.md；CP1 dtype 三档定稿 |
+| ├─ 1.2.5 spec 生成 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | spec.yaml 9-stage 全 PASS（stage9 SKIP） |
+| ├─ 1.2.5R spec 自审 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | 13 条 SPEC-* 通过（8 ✓ / 5 暂缓 / 0 ❌） |
+| ├─ 1.3 方案设计 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | DESIGN + DESIGN_REVIEW 12/12；含压缩迭代 PLAN |
+| └─ 1.4 测试设计 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | TEST + TEST_REVIEW 7/7；515 黑盒用例 |
+| 第二阶段：开发 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | 按用户裁剪压缩为单迭代 |
+| └─ 迭代开发（压缩为单迭代） | ✅ 已完成 | 2026-06-15 | 2026-06-15 | 全 6 TilingKey 一次实现 + A2 UT + B ST + 汇合 + 验收 + CP2 validator PASSED |
+| 第三阶段：验收 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | |
+| ├─ 3.1 最终精度验收 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | 真机精度 588/588（黑 515 + 白 73）达 spec 阈值 |
+| └─ 3.2 性能达标验收 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | 12 组真机；限核优化后小 shape 追平/大 shape 快 18–35%/geomean(dev)0.958；0.6× 软目标未严格达成，§7 不阻断已上报 |
+| 第四阶段：上库 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | |
+| ├─ 4.1 文档与示例 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | aclnnApplyAdamD.md（图模式调用）+ README + GE IR 示例 |
+| ├─ 4.2 代码检视 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | 10 维度；HIGH0 / MED1(已修 M1) / LOW(已清)；cp2/cp3 PASSED |
+| └─ 4.3 开发总结 | ✅ 已完成 | 2026-06-15 | 2026-06-15 | 刷新 LOG.md + 完善 aclnnApplyAdamD.md |
 
 > 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⏸️ 暂停 | ❌ 失败需重做
 
-### 第二阶段迭代进度（双轨道并行）
-| 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main + A1-P | A2 | B | 汇合验证 |
-|------|------|----------|----------|----------------|-----|-----|---------|
-| 迭代一：骨架搭建 | ⬜ 未开始 | - | - | ⬜ | ⬜ | ⬜ | ⬜ |
-| 迭代二：策略完善 | ⬜ 未开始 | - | - | ⬜ | ⬜ | ⬜ | ⬜ |
-| 迭代三：规格完整 | ⬜ 未开始 | - | - | ⬜ (无A1-P) | ⬜ | ⬜ | ⬜ |
+### 第二阶段迭代进度（按用户裁剪压缩为单迭代）
+> 用户裁剪：原规划「迭代一/二/三 双轨道并行」按用户「建议阶段二压成单迭代」压缩为**单迭代一次性实现全 6 TilingKey**；质量门（A2 UT / B ST / 汇合 / 验收 / CP2 validator）各跑一次，全部通过。
+
+| 迭代 | 状态 | 开始时间 | 完成时间 | A1-Main（全 6 TilingKey） | A2（UT） | B（ST） | 汇合 + 验收 |
+|------|------|----------|----------|---------------------------|----------|---------|-------------|
+| 单迭代（压缩，全规格一次完成） | ✅ 已完成 | 2026-06-15 | 2026-06-15 | ✅（6/6 TilingKey 出 ascend910b 二进制） | ✅（30/30） | ✅（515/515） | ✅（汇合 UT 30 + 真机 ST 515；验收四方对齐缺口 0；CP2 validator PASSED） |
 
 ## 任务清单
 
 ### 当前任务
-- [ ] 进入 1.2 需求分析（基于 optim/apply_adam_d 现有 arch35 真值源 + CANN-Dev TBE/DSL 对标）
+- [ ] 上库 PR（用户操作）：在 GitCode `ops-nn` 提交 `experimental/optim/apply_adam_d`，链接需求 Issue，评论 `compile` 触发 CI 门禁（代码编译 / 静态检查 / UT / 冒烟）
 
 ### 待完成任务
-- [ ] 1.2 需求分析
-- [ ] 1.2.5 spec 生成（L0 数学契约）
-- [ ] 1.2.5R spec 自审
-- [ ] 1.3 方案设计（含迭代规划）
-- [ ] 1.4 测试设计
-- [ ] 第二阶段：ascend910b 原生 AscendC kernel + tiling 开发
-- [ ] 第三阶段：精度 / 性能验收
-- [ ] 第四阶段：文档、代码检视、开发总结、上库
+- （无）
 
 ### 已完成任务
-- [x] 1.1 开发准备：创建算子目录结构（docs/、issues/）、环境检查、创建开发日志（2026-06-14）
+- [x] 1.1 开发准备：目录结构（docs/、issues/）+ 环境检查 + 开发日志（2026-06-14）
+- [x] 1.2 需求分析：REQUIREMENTS.md + aclnnApplyAdamD.md（无 aclnn / 图模式 aclnn_exclude）+ CP1 用户确认（dtype 三档定稿）
+- [x] 1.2.5 spec 生成：spec.yaml 9-stage 全 PASS（stage9 SKIP）+ 1.2.5R 自审（13 条 SPEC-*）
+- [x] 1.3 方案设计：DESIGN.md + DESIGN_REVIEW.md（12/12 PASS）+ 压缩迭代 PLAN
+- [x] 1.4 测试设计：TEST.md + TEST_REVIEW.md（7/7 PASS）+ CP2 用户确认
+- [x] 第二阶段（压缩单迭代）：registry-invoke 全量实现（6 TilingKey 出 ascend910b 二进制）+ A2 UT 30/30 + B Mock ST 515/515 + 汇合真机 ST 515/515 + 验收（缺口 0）+ CP2 validator PASSED
+- [x] 3.1 最终精度验收：真机精度 588/588（黑 515 + 白 73）达 spec 阈值；UT 30/30；TilingKey 6/6；CP3 validator PASSED
+- [x] 3.2 性能达标验收：rung-2 builtin 基线，12 组真机；tiling 限核优化后小 shape 追平 builtin、大 shape 快 18–35%、geomean(dev)0.958；0.6× 软目标未严格达成（最接近 e2e 0.631），§7 软目标不阻断已上报
+- [x] 4.1 文档与示例：aclnnApplyAdamD.md（含图模式 GE IR 调用示例）、README、examples/test_geir_apply_adam_d.cpp
+- [x] 4.2 代码检视：10 维度，HIGH0 / MED1（已修 M1 输入契约校验）/ LOW（已清）；全量回归零回归，cp2/cp3 PASSED
+- [x] 4.3 开发总结：刷新 LOG.md（四阶段全 ✅、交付件齐全、阶段三四总结）+ 完善 aclnnApplyAdamD.md（图模式调用示例）
 
 ## 交付件记录
-> 使用绝对路径记录各阶段交付件，便于任务中断后快速定位文件
+> 相对路径以算子根目录 `experimental/optim/apply_adam_d/` 为基准。以下为最终（上库就绪）交付件，均已生成并通过验收。
 
-- 开发日志：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/docs/LOG.md`
-- 需求文档：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/docs/REQUIREMENTS.md`（待生成）
-- L0 数学契约：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/docs/spec.yaml`（待生成）
-- spec 自审报告：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/docs/SPEC_REVIEW.md`（待生成）
-- 详细设计：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/docs/DESIGN.md`（待生成）
-- 方案评审报告：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/docs/DESIGN_REVIEW.md`（待生成）
-- 测试设计：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/docs/TEST.md`（待生成）
-- ST测试代码：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/`（待生成）
-- UT测试代码：`/home/zhj-container/repo/OperatorLibrary/ops-nn/worktrees/feat+apply_adam_d/experimental/optim/apply_adam_d/tests/ut/`（待生成）
+### 文档（docs/）
+- 开发日志：`docs/LOG.md`
+- 需求文档：`docs/REQUIREMENTS.md`
+- L0 数学契约：`docs/spec.yaml`
+- spec 自审报告：`docs/SPEC_REVIEW.md`
+- 详细设计：`docs/DESIGN.md`
+- 方案评审报告：`docs/DESIGN_REVIEW.md`
+- 迭代计划：`docs/PLAN.md`
+- 测试设计：`docs/TEST.md`
+- 测试设计评审：`docs/TEST_REVIEW.md`
+- 整合报告：`docs/INTEGRATION_REPORT.md`
+- 精度验收报告：`docs/precision-report.md`
+- 性能验收报告：`docs/performance-report.md`（含 perf 原件：`docs/perf/*.csv`、`docs/perf/aad_aclop.cpp`、`docs/perf/sweep.sh`）
+- 代码检视报告：`docs/review-report.md`
+- 接口文档（图模式）：`docs/aclnnApplyAdamD.md`
+
+### 算子源码
+- op_host：`op_host/apply_adam_d_def.cpp`、`op_host/apply_adam_d_infershape.cpp`、`op_host/apply_adam_d_tiling.cpp`
+- op_kernel：`op_kernel/apply_adam_d.cpp`、`op_kernel/apply_adam_d.h`、`op_kernel/apply_adam_d_tiling_data.h`、`op_kernel/apply_adam_d_tiling_key.h`
+- op_graph：`op_graph/apply_adam_d_proto.h`
+- 构建：`CMakeLists.txt`、`op_kernel/CMakeLists.txt`、`op_graph/CMakeLists.txt`、`examples/CMakeLists.txt`、`tests/st/CMakeLists.txt`、`tests/ut/CMakeLists.txt`
+
+### 测试
+- UT（op_host tiling/infershape）：`tests/ut/op_host/test_apply_adam_d_tiling.cpp`、`tests/ut/op_host/test_apply_adam_d_infershape.cpp`（30/30，`tests/ut/test-report.json`）
+- ST（C++ Mock/CPU golden）：`tests/st/test_apply_adam_d.cpp`（515/515）
+- ST（真机 NPU kernel 直调）：`tests/st/real/`（`st_real_kernel.asc`、`st_real_runner.asc`、`st_real_driver.py`、`cases_func.txt`、`cases_exception.txt`、`data/`；结果 `tests/st/results/st_real_result.json`）
+- 白盒：`tests/whitebox/`（`S6_test_apply_adam_d.py` + S2~S6 制品；73/73 真机，6 TilingKey 全覆盖 `S6_tilingkey_coverage.json`）
+- 验收/汇合证据：`tests/reports/`（`iter3-integration-report.md`、`iter3-acceptance-report.md`、`test-branches-merge-exec-report.md`、`evidence_index.json`）
+
+### 示例与说明
+- 图模式 GE IR 调用示例：`examples/test_geir_apply_adam_d.cpp`
+- 真机 kernel 直调示例：`examples/test_kernel_direct_apply_adam_d.asc`（+ `examples/run.sh`）
+- 算子说明：`README.md`
 
 ## 场景恢复信息
 
 ### 恢复检查点
 | 项目 | 内容 | 用途 |
 |------|------|------|
-| **中断时的迭代** | 不适用（仍在第一阶段） | 快速定位当前迭代 |
+| **中断时的迭代** | 不适用（四阶段全部完成） | 快速定位当前迭代 |
 | **中断时的轨道** | 不适用 | 快速定位当前轨道 |
-| **中断时的任务** | 1.1 开发准备已完成，待进入 1.2 需求分析 | 快速定位当前任务 |
+| **中断时的任务** | 4.3 开发总结已完成，全部交付件就绪，仅余上库 PR（用户操作） | 快速定位当前任务 |
 | **待解决问题** | 无 | 中断时未解决的问题 |
 
 ### 自动恢复提示
@@ -197,5 +224,32 @@
 
     #### 下一步计划
     - W 白盒生成（ascendc-whitebox-design）→ C PyTorch ST → 3.1 精度验收 + evidence_index → CP3。
+
+### 2026-06-15（阶段三 验收 + 阶段四 上库准备 总结）
+
+    #### 阶段三：验收（全部通过）
+    - W 白盒生成（ascendc-whitebox-design）：73 用例（S5 high，6 TilingKey × nesterov × 9 极端数据形态全覆盖），`tests/whitebox/S6_test_apply_adam_d.py` 真机 kernel 直调执行。
+    - 3.1 最终精度验收：真机精度 **588/588**（黑盒 515 + 白盒 73）全部达 spec.yaml `numerical_tolerance.per_dtype` 阈值（fp32 1.22e-4 / fp16 9.77e-4 / bf16 7.81e-3）；dtype fp16/fp32/bf16 + useNesterov on/off 全覆盖；UT 30/30；TilingKey 6/6（0/1/27/256/257/283）。precision-report.md ✅通过。
+    - 3.2 性能达标验收：rung-2 基线 = ascend910b 已部署 builtin `ApplyAdamD`（ops_legacy），统一经 ACL 单算子动态执行对标，12 组真机（shape 小/中/大 × dtype × nesterov ≥ 8）。**host tiling 限核优化（MIN_ELEM_PER_CORE=2048）修复小 shape 过切分回归**：小 shape device ratio ~2.0 → ~1.0（Block Dim 40→2，追平 builtin）；大 shape 仍快 18–35%；全 12 组 geomean(dev) 1.092→**0.958**。**0.6× 软目标未在任何单组严格达成**（最接近 e2e 0.631 / dev 0.652），属结构性原因（小 shape overhead-bound、fp16 builtin 专用快路、大 shape HBM 带宽上限），§7 软目标不阻断已如实上报。performance-report.md ✅通过。
+    - ⛔ CP3 validator：STATUS: PASSED。
+
+    #### 阶段四：上库准备
+    - 4.1 文档与示例：完善 aclnnApplyAdamD.md（明确无 aclnn L2 接口、图模式 GE IR 调用形态，补充对齐 examples/test_geir_apply_adam_d.cpp 的图模式调用示例段）；README 调用说明引用 GE IR 示例；GE IR 示例（OpType=ApplyAdamD，10 输入/3 输出/2 属性）与 kernel 直调示例就绪。
+    - 4.2 代码检视：10 维度条款级检视。**HIGH 0 / MED 1（M1：文档承诺的同形/标量/跨输入同 dtype 校验在实现缺失）/ LOW 5**。CP5 采纳「更稳健」分支：op_host 已补轻量输入契约校验（M1 由"文档过度承诺"转为"实现与文档一致"），L1/L2/L3 文档陈旧项一并对齐，L4/L5 维持现状（已记录外部契约 / 软目标）。全量回归零回归：UT 30/30、Mock ST 515/515、真机 ST 515/515、白盒 73/73，cp2/cp3 validator PASSED。review-report.md ✅（⚠️有建议 → CP5 已处理）。
+    - 4.3 开发总结：刷新本 LOG.md（四阶段全 ✅、交付件齐全相对路径、阶段三四总结）+ 完善 aclnnApplyAdamD.md。
+
+    #### 关键决策
+    - ascendc_config.json **未改**：experimental 经 ENABLE_EXPERIMENTAL 隔离，由 op_kernel/CMakeLists 驱动构建，绕过共享 config；改之反而破坏主仓既有 ApplyAdamD（ascend950+atvoss）条目。
+    - OpType `ApplyAdamD` 与已部署 builtin 同名：二者经 vendor 独立下发（custom_nn vendor ↔ builtin OPP，由 ASCEND_CUSTOM_OPP_PATH 切换），无冲突。
+    - 0.6× 性能为软目标：未达标不阻断，按 REQUIREMENTS §7 逐例上报，验收状态判定不受 ratio 影响。
+
+    #### 问题解决（如有）
+    - M1（MED）：op_host 补输入契约校验（同形 / 标量 size==1 / 跨输入同 dtype），已落地并全量回归通过。
+
+    #### Git 记录
+    - tags: precision-passed / perf-reported / review-passed（由主 Agent 统一提交） | 不在本任务 commit
+
+    #### 下一步计划
+    - 上库 PR（用户操作）：GitCode `ops-nn` 提交 experimental/optim/apply_adam_d，链接需求 Issue，评论 `compile` 触发 CI 门禁。
 
 ---

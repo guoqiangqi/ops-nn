@@ -203,8 +203,65 @@
 
 ## 调用说明
 
+**本算子无 aclnn（L2）两段式接口，仅支持图模式（GE / IR 构图）调用。** 下文给出图模式调用形态与示例代码段。
+
 | 调用方式 | 调用样例 | 说明 |
 |--------------|----------|------|
-| 图模式调用 | [test_geir_apply_adam_d](../examples/test_geir_apply_adam_d.cpp)（本算子 ascend910b GE IR 调用示例） | 通过[算子 IR](../op_graph/apply_adam_d_proto.h)构图方式调用 ApplyAdamD 算子。 |
+| 图模式调用（GE / IR） | [test_geir_apply_adam_d](../examples/test_geir_apply_adam_d.cpp)（本算子 ascend910b GE IR 调用示例） | 通过[算子 IR](../op_graph/apply_adam_d_proto.h)（`REG_OP(ApplyAdamD)`）构图方式调用 ApplyAdamD 算子。 |
 
-> 调用示例：本算子无 aclnn 两段式接口，仅图模式（GE/IR）调用。ascend910b 专属 GE IR 调用示例已就绪，见 `experimental/optim/apply_adam_d/examples/test_geir_apply_adam_d.cpp`（README §调用说明亦已引用）。
+### 图模式调用示例（GE / IR 构图）
+
+调用流程：`GEInitialize` → 用 `op::ApplyAdamD` 构造算子节点 → 依次 `set_input_*` 绑定 **10 个输入**（顺序固定）+ `set_attr_*` 设置 **2 个属性** → `Session::AddGraph` + `RunGraph` 下发，输出为原地 / ref 更新的 **3 个输出**（`var`、`m`、`v`）。下列代码段对齐 [`examples/test_geir_apply_adam_d.cpp`](../examples/test_geir_apply_adam_d.cpp)（完整可编译运行示例，含数据生成 / 计时 / 结果落盘）：
+
+```cpp
+#include "graph.h"
+#include "ge_api.h"
+#include "ge_ir_build.h"
+#include "../op_graph/apply_adam_d_proto.h"  // REG_OP(ApplyAdamD)
+using namespace ge;
+
+// 构造 ApplyAdamD 单算子图：OpType = ApplyAdamD，10 输入 / 3 输出 / 2 属性。
+// inDtype ∈ {DT_BF16, DT_FLOAT16, DT_FLOAT}；var/m/v/grad 同形张量，其余 6 个输入为标量(shape=[1])。
+int BuildApplyAdamDGraph(DataType inDtype, Graph& graph,
+                         std::vector<Operator>& inputs, std::vector<Operator>& outputs) {
+    auto applyAdamD = op::ApplyAdamD("applyAdamD1");
+    std::vector<int64_t> xShape = {2, 30};        // var / m / v / grad 同形张量
+    std::vector<int64_t> sShape = {1};            // 标量形状
+
+    // 为 10 个输入各构造一个 Data 占位节点（此处省略 Data/TensorDesc 构造细节，见示例 ADD_INPUT 宏）。
+    auto var = op::Data("var").set_attr_index(0);  // 同理构造 m, v, beta1_power, beta2_power,
+                                                   // lr, beta1, beta2, epsilon, grad
+    // ... 为每个占位节点设置 TensorDesc(Shape, FORMAT_ND, inDtype) ...
+
+    // 顺序固定绑定 10 个输入（与参数说明表一致）：
+    applyAdamD.set_input_var(var)
+              .set_input_m(m)
+              .set_input_v(v)
+              .set_input_beta1_power(beta1_power)
+              .set_input_beta2_power(beta2_power)
+              .set_input_lr(lr)
+              .set_input_beta1(beta1)
+              .set_input_beta2(beta2)
+              .set_input_epsilon(epsilon)
+              .set_input_grad(grad);
+
+    // 设置 2 个属性（默认均为 false；use_nesterov=true 时切换 var 更新分支）：
+    applyAdamD.set_attr_use_locking(false);
+    applyAdamD.set_attr_use_nesterov(false);
+
+    inputs = {var, m, v, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad};
+    outputs.push_back(applyAdamD);  // 3 输出 var/m/v 由 applyAdamD 节点承载（原地 / ref 更新）
+    return 0;
+}
+
+// 主流程（节选）：
+// ge::GEInitialize(global_options);
+// BuildApplyAdamDGraph(DT_FLOAT, graph, inputs, outputs);
+// graph.SetInputs(inputs).SetOutputs(outputs);
+// ge::Session* session = new Session(build_options);
+// session->AddGraph(graph_id, graph, graph_options);
+// session->RunGraph(graph_id, input /*已填数据的 Tensor*/, output);  // output 为更新后的 var/m/v
+// ge::GEFinalize();
+```
+
+> 端到端 GE 建图运行需先将 ApplyAdamD 自定义算子包部署到 OPP（`ASCEND_CUSTOM_OPP_PATH`）。本环境亦提供 kernel 直调示例 `examples/test_kernel_direct_apply_adam_d.asc`（可在真实 NPU 跑通），详见 `examples/run.sh` 与 [README](../README.md) 「调用说明」。完整 GE IR 示例（含 10 输入 Data 节点构造、数据生成、属性设置、结果落盘）见 `experimental/optim/apply_adam_d/examples/test_geir_apply_adam_d.cpp`。
