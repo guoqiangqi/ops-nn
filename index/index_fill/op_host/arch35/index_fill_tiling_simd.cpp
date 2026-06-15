@@ -32,6 +32,7 @@ constexpr uint64_t SIMD_THRESHPLD = 128;
 
 bool IndexFillSimdTiling::IsCapable()
 {
+    OP_LOGD("indexfillsimd", "[indexfill] IsCapable start running");
     if (inputData.numel == 0 || inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD) {
         return false;
     }
@@ -40,6 +41,7 @@ bool IndexFillSimdTiling::IsCapable()
 
 void IndexFillSimdTiling::CalcUsedCoreNum()
 {
+    OP_LOGD("indexfillsimd", "[indexfill] CalcUsedCoreNum start running");
     // usedCoreNumPN表示PN两个维度使用的核数.
     usedCoreNumPN_ = coreNum_;
     uint64_t pn = inputData.P * inputData.N;
@@ -66,6 +68,7 @@ void IndexFillSimdTiling::CalcUsedCoreNum()
 
 void IndexFillSimdTiling::CalcUBBlock()
 {
+    OP_LOGD("indexfillsimd", "[indexfill] CalcUBBlock start running");
     ubSize_ = ubSize_ - SIMT_DCACHE_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
@@ -108,6 +111,7 @@ void IndexFillSimdTiling::CalcUBBlock()
 
 ge::graphStatus IndexFillSimdTiling::DoOpTiling()
 {
+    OP_LOGD("indexfillsimd", "[indexfill] DoOpTiling start running");
     CalcUsedCoreNum();
     CalcUBBlock();
     SetTilingData();
@@ -116,6 +120,7 @@ ge::graphStatus IndexFillSimdTiling::DoOpTiling()
 
 ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
 {
+    OP_LOGD("indexfillsimd", "[indexfill] GetWorkspaceSize start running");
     uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
@@ -128,6 +133,7 @@ ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
 
 uint64_t IndexFillSimdTiling::GetTilingKey() const
 {
+    OP_LOGD("indexfillsimd", "[indexfill] GetTilingKey start running");
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMD);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t indicesNum = inputData.indicesNum;
@@ -140,6 +146,7 @@ uint64_t IndexFillSimdTiling::GetTilingKey() const
 
 void IndexFillSimdTiling::SetTilingData()
 {
+    OP_LOGD("indexfillsimd", "[indexfill] SetTilingData start running");
     IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
@@ -165,6 +172,7 @@ void IndexFillSimdTiling::SetTilingData()
 
 void IndexFillSimdTiling::DumpTilingInfo()
 {
+    OP_LOGD("indexfillsimd", "[indexfill] DumpTilingInfo start running");
     IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
     std::ostringstream info;
     info << "\n p: " << tilingData->p;
