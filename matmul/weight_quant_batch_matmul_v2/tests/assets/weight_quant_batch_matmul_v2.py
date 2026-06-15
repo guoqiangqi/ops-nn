@@ -16,9 +16,9 @@ np_fp4_e2m1 = en_dtypes.float4_e2m1
 np_fp4_e1m2 = en_dtypes.float4_e1m2
 np_hif8 = en_dtypes.hifloat8
 np_mx_scale = en_dtypes.float8_e8m0
-np_bfloat16 = en_dtypes.bfloat16
-np_fp8_e4m3 = en_dtypes.float8_e4m3fn
-np_fp8_e5m2 = en_dtypes.float8_e5m2
+np_bfloat16 = ml_dtypes.bfloat16
+np_fp8_e4m3 = ml_dtypes.float8_e4m3fn
+np_fp8_e5m2 = ml_dtypes.float8_e5m2
 np_int4 = ml_dtypes.int4
 
 __golden__ = {
