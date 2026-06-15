@@ -62,7 +62,10 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
 {
-    return inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_ND;
+    // WeightNz only supports transA=False
+    bool isWeightNzCapable = IsWeightNzCubeBasicApiCapable(inputParams_) && !inputParams_.transA;
+    return inputParams_.isPerBlock &&
+           (inputParams_.bFormat == ge::FORMAT_ND || isWeightNzCapable);
 }
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
