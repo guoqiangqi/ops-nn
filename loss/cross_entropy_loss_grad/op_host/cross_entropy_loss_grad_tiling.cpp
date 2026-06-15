@@ -292,10 +292,7 @@ static ge::graphStatus Tiling4CrossEntropyLossGrad(gert::TilingContext* context)
   }
   auto nodeName = context;
   OP_LOGD(nodeName, "CrossEntropyLossGradTiling tiling start");
-  if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-    CrossEntropyLossGradRegbaseTiling regbaseTiling(context);
-    return regbaseTiling.RunTiling();
-  }
+  // 950 now uses 910b implementation, removed regbase detection
   uint64_t weightKey = 0;
   OP_CHECK_IF(GetTilingInput(context, weightKey) != ge::GRAPH_SUCCESS,
       OP_LOGE(nodeName, "GetTilingInput failed."),
