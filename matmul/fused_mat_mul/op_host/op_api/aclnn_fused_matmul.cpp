@@ -363,8 +363,9 @@ static const aclTensor* BuildFusedMatMulGraph(
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
     // 小 N / K=1 场景：拆分为小算子拼接（仅 DAV_3510）
-    // 规则1: K=1 或 (N<16 且输入为3D以上) → BMM V3 + Add/Mul
-    // 规则2: N<16 且输入为2D → MatMulV3Nd + Add/Mul
+    // K=1: l0op::Mul 广播外积 + (bias) + Add/Mul（2D/3D 统一）
+    // N<16 且 3D: BatchMatMulV3Nd + Add/Mul
+    // N<16 且 2D: MatMulV3Nd + Add/Mul
     static constexpr int64_t SMALL_N_THRESHOLD = 16;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch == NpuArch::DAV_3510 &&
@@ -380,11 +381,21 @@ static const aclTensor* BuildFusedMatMulGraph(
         bool isSmallN = (realN < SMALL_N_THRESHOLD);
         bool isK1 = (realK == 1);
         bool is2D = (selfDimNum == DIM_LEN_MIN && mat2DimNum == DIM_LEN_MIN);
-        bool needSplit = isK1 || (isSmallN && !is2D) || (isSmallN && is2D);
+        bool isBothBatch = (selfDimNum >= DIM_LEN_MAX && mat2DimNum >= DIM_LEN_MAX);
+        bool needSplit = isK1 || (isSmallN && (is2D || isBothBatch));
         if (needSplit) {
             const aclTensor* splitMmOut = nullptr;
-            if (is2D && isSmallN) {
-                // 2D: MatMulV3Nd + Add/Mul
+            if (isK1) {
+                // K=1: 广播外积 l0op::Mul(x1, x2)，2D/3D 统一
+                OP_LOGI("FusedMatMul K=1, split to Mul(broadcast) + %s", fusedOpType);
+                splitMmOut = l0op::Mul(selfCastOut, mat2CastOut, executor);
+                CHECK_RET(splitMmOut != nullptr, nullptr);
+                if (contiguousBias != nullptr) {
+                    splitMmOut = l0op::Add(splitMmOut, contiguousBias, executor);
+                    CHECK_RET(splitMmOut != nullptr, nullptr);
+                }
+            } else if (is2D) {
+                // 2D 小 N: MatMulV3Nd
                 OP_LOGI("FusedMatMul 2D N=%ld, split to MatMulV3Nd + %s", realN, fusedOpType);
                 int64_t opImplMode = mmOpInfo.enableHf32 ? 0x40 : 0x1;
                 splitMmOut = l0op::MatMulV3Nd(
@@ -392,8 +403,8 @@ static const aclTensor* BuildFusedMatMulGraph(
                     mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
                     false, opImplMode, executor);
             } else {
-                // 3D+: BatchMatMulV3Nd + Add/Mul
-                OP_LOGI("FusedMatMul batch K=%ld N=%ld, split to BatchMatMulV3Nd + %s", realK, realN, fusedOpType);
+                // 3D 小 N: BatchMatMulV3Nd
+                OP_LOGI("FusedMatMul batch N=%ld, split to BatchMatMulV3Nd + %s", realN, fusedOpType);
                 splitMmOut = l0op::BatchMatMulV3Nd(
                     selfCastOut, mat2CastOut, contiguousBias, nullptr,
                     mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
