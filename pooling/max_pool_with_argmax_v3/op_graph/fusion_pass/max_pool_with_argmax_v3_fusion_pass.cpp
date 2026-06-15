@@ -42,7 +42,9 @@
 #include <string>
 #include <vector>
 
+#include "acl/acl_rt.h"
 #include "common/inc/error_util.h"
+#include "version/ge-compiler_version.h"
 #include "es_nn_ops.h"
 #include "ge/compliant_node_builder.h"
 #include "ge/es_graph_builder.h"
@@ -266,6 +268,12 @@ std::vector<PatternUniqPtr> MaxPoolWithArgmaxV3FusionPass::Patterns()
 
 bool MaxPoolWithArgmaxV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    OPS_LOG_D(kPassName.c_str(), "GE compiler version num: %d", version);
+    if (version < 90000000) {
+        return false;
+    }
     if (!IsRegbaseArch()) {
         return false;
     }
@@ -366,5 +374,18 @@ GraphUniqPtr MaxPoolWithArgmaxV3FusionPass::Replacement(const std::unique_ptr<Ma
     return replaceGraph;
 }
 
-REG_FUSION_PASS(MaxPoolWithArgmaxV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#if GE_COMPILER_VERSION_NUM >= 90000000
+namespace {
+CustomPassStage GetMaxPoolWithArgmaxV3FusionPassStage()
+{
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version >= 90000000) {
+        return CustomPassStage::kCompatibleInherited;
+    }
+    return CustomPassStage::kBeforeInferShape;
+}
+}
+REG_FUSION_PASS(MaxPoolWithArgmaxV3FusionPass).Stage(GetMaxPoolWithArgmaxV3FusionPassStage());
+#endif
 } // namespace ops
