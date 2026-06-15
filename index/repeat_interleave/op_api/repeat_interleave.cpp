@@ -47,7 +47,7 @@ static bool IsRepeatInterleaveV2Support(const aclTensor* x, const aclTensor* rep
     }
 
     int64_t xDimNum = x->GetViewShape().GetDimNum();
-    for (int64_t i = axis; i < xDimNum; i++) {
+    for (int64_t i = 0; i < xDimNum; i++) {
         if ((x->GetViewShape())[i] > INT32_MAX_NUM && CheckType(x->GetDataType(), BIG_SHAPE_DTYPE_SUPPORT_LIST)) {
             return true;
         }
