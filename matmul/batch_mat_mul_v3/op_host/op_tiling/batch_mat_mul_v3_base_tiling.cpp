@@ -1068,8 +1068,9 @@ bool BatchMatmulV3BaseTiling::CalcVectorCoreParams(const VectorShapeInfo &shapeI
     coreParams.coreData = ops::CeilAlign(coreParams.coreData, VECTOR_ALIGN_NUM);
 
     uint64_t totalUbBytes;
+    uint64_t ALIGNMENT_32 = 32;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
-    coreParams.alignedDimSizeLast = ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, (uint64_t)32) / aDtypeSize_;
+    coreParams.alignedDimSizeLast = ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, ALIGNMENT_32 / aDtypeSize_;
     const uint64_t perRowUbCost = 4 * coreParams.alignedDimSizeLast * aDtypeSize_ + aDtypeSize_;
     coreParams.rowsPerCore = totalUbBytes / perRowUbCost;
     coreParams.rowsPerCore = ops::FloorAlign(coreParams.rowsPerCore, VECTOR_ALIGN_NUM);
@@ -1152,7 +1153,8 @@ bool BatchMatmulV3BaseTiling::CheckVectorShapeDims()
     }
 
     // 检查m和k是否至多为8
-    if (aShape.GetDim(aDims - 1) > 8 || aShape.GetDim(aDims - 2) > 8) {
+    size_t MAX_MK_DIM = 8;
+    if (aShape.GetDim(aDims - 1) > MAX_MK_DIM || aShape.GetDim(aDims - 2) > MAX_MK_DIM) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have at most 8 on M and K axis. "
              "Bmm vector opt version not supported.");
         return false;
