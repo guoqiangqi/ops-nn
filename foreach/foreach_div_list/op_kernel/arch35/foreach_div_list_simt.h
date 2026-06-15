@@ -33,80 +33,62 @@ namespace NsForeachDivList {
 
 using namespace AscendC;
 
-static constexpr uint32_t THREAD_NUM = 512;
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
+constexpr uint32_t PTR_OFFSET_SHIFT = 3;
+constexpr int32_t WS_TENSOR_COUNT_OFFSET = 0;
+constexpr int32_t WS_ELEMENT_COUNTS_OFFSET = 1;
+constexpr int32_t WS_ADDR_SECTIONS = 3;
 
-// ========== Helper: extract raw address from ListTensorDesc ==========
+template <typename IDX_T>
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
 
-__aicore__ inline uint64_t GetListTensorAddrValue(
-    GM_ADDR tensorListPtr, int64_t idx)
+__aicore__ inline uint64_t GetListTensorAddrValue(GM_ADDR tensorListPtr, int64_t idx)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return *(tensorPtr + idx);
 }
 
-// ========== Populate workspace with tensor metadata ==========
-
 __aicore__ inline void PopulateWorkspace(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR y,
-    GM_ADDR workspace, const ForeachDivListTilingData* tilingData)
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR y, GM_ADDR workspace, const ForeachDivListTilingData* tilingData)
 {
     __gm__ int64_t* ws = reinterpret_cast<__gm__ int64_t*>(workspace);
     int32_t tensorCount = tilingData->tensorCount;
 
-    // Workspace layout (int64_t aligned):
-    // ws[0]: tensorCount
-    // ws[1..tensorCount]: elementCounts
-    // ws[1+tensorCount..1+2*tensorCount]: x1Addrs
-    // ws[1+2*tensorCount..1+3*tensorCount]: x2Addrs
-    // ws[1+3*tensorCount..1+4*tensorCount]: yAddrs
-    ws[0] = static_cast<int64_t>(tensorCount);
+    ws[WS_TENSOR_COUNT_OFFSET] = static_cast<int64_t>(tensorCount);
 
-    __gm__ int64_t* elementCounts = ws + 1;
-    __gm__ int64_t* x1Addrs = ws + 1 + tensorCount;
-    __gm__ int64_t* x2Addrs = ws + 1 + 2 * tensorCount;
-    __gm__ int64_t* yAddrs  = ws + 1 + 3 * tensorCount;
+    __gm__ int64_t* elementCounts = ws + WS_ELEMENT_COUNTS_OFFSET;
+    __gm__ int64_t* x1Addrs = ws + WS_ELEMENT_COUNTS_OFFSET + tensorCount;
+    __gm__ int64_t* x2Addrs = ws + WS_ELEMENT_COUNTS_OFFSET + WS_ADDR_SECTIONS * tensorCount - tensorCount;
+    __gm__ int64_t* yAddrs = ws + WS_ELEMENT_COUNTS_OFFSET + WS_ADDR_SECTIONS * tensorCount;
 
     for (int32_t i = 0; i < tensorCount; i++) {
         elementCounts[i] = tilingData->elementCounts[i];
         x1Addrs[i] = static_cast<int64_t>(GetListTensorAddrValue(x1, i));
         x2Addrs[i] = static_cast<int64_t>(GetListTensorAddrValue(x2, i));
-        yAddrs[i]  = static_cast<int64_t>(GetListTensorAddrValue(y, i));
+        yAddrs[i] = static_cast<int64_t>(GetListTensorAddrValue(y, i));
     }
 }
 
-// ========== SIMT VF: generic div (float16 / float32) ==========
-
-template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void ForeachDivListComputeSimt(
-    int64_t elementCount,
-    __gm__ T* x1, __gm__ T* x2, __gm__ T* y)
+template <typename T, typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void ForeachDivListComputeSimt(
+    IDX_T elementCount, __gm__ T* x1, __gm__ T* x2, __gm__ T* y)
 {
-    for (uint64_t index = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * THREAD_NUM + AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(elementCount);
-         index += static_cast<uint64_t>(THREAD_NUM * AscendC::Simt::GetBlockNum())) {
-        // IEEE 754: 0/0=NaN, non-zero/0=Inf, NaN propagation
+    for (IDX_T index = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); index < elementCount;
+         index += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         y[index] = x1[index] / x2[index];
     }
 }
 
-// ========== SIMT VF: bfloat16 div (float32 intermediate) ==========
-
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void ForeachDivListBf16ComputeSimt(
-    int64_t elementCount,
-    __gm__ bfloat16_t* x1, __gm__ bfloat16_t* x2, __gm__ bfloat16_t* y)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<int64_t>) inline void ForeachDivListBf16ComputeSimt(
+    int64_t elementCount, __gm__ bfloat16_t* x1, __gm__ bfloat16_t* x2, __gm__ bfloat16_t* y)
 {
-    for (uint64_t index = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * THREAD_NUM + AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(elementCount);
-         index += static_cast<uint64_t>(THREAD_NUM * AscendC::Simt::GetBlockNum())) {
+    for (int64_t index = static_cast<int64_t>(blockIdx.x * blockDim.x + threadIdx.x); index < elementCount;
+         index += static_cast<int64_t>(blockDim.x * gridDim.x)) {
         bfloat16_t x1_val = x1[index];
         bfloat16_t x2_val = x2[index];
-        // bfloat16 -> float32, compute division, float32 -> bfloat16
         float fx1 = __bfloat162float(x1_val);
         float fx2 = __bfloat162float(x2_val);
         float fresult = fx1 / fx2;
@@ -114,59 +96,59 @@ inline void ForeachDivListBf16ComputeSimt(
     }
 }
 
-// ========== Process: float16 / float32 ==========
-
 template <typename T>
-__aicore__ inline void ProcessDiv(
-    GM_ADDR workspace,
-    const ForeachDivListTilingData* tilingData)
+__aicore__ inline void ProcessDiv(GM_ADDR workspace, const ForeachDivListTilingData* tilingData)
 {
     __gm__ int64_t* ws = reinterpret_cast<__gm__ int64_t*>(workspace);
     int32_t tensorCount = tilingData->tensorCount;
 
-    __gm__ int64_t* elementCounts = ws + 1;
-    __gm__ int64_t* x1Addrs = ws + 1 + tensorCount;
-    __gm__ int64_t* x2Addrs = ws + 1 + 2 * tensorCount;
-    __gm__ int64_t* yAddrs  = ws + 1 + 3 * tensorCount;
+    __gm__ int64_t* elementCounts = ws + WS_ELEMENT_COUNTS_OFFSET;
+    __gm__ int64_t* x1Addrs = ws + WS_ELEMENT_COUNTS_OFFSET + tensorCount;
+    __gm__ int64_t* x2Addrs = ws + WS_ELEMENT_COUNTS_OFFSET + WS_ADDR_SECTIONS * tensorCount - tensorCount;
+    __gm__ int64_t* yAddrs = ws + WS_ELEMENT_COUNTS_OFFSET + WS_ADDR_SECTIONS * tensorCount;
 
-    // Sequential traversal: iterate tensor pairs, call VF per pair
     for (int32_t i = 0; i < tensorCount; i++) {
         int64_t elemCount = elementCounts[i];
-        if (elemCount == 0) { continue; }  // skip empty tensor
+        if (elemCount == 0) {
+            continue;
+        }
 
         __gm__ T* x1_gm = reinterpret_cast<__gm__ T*>(x1Addrs[i]);
         __gm__ T* x2_gm = reinterpret_cast<__gm__ T*>(x2Addrs[i]);
-        __gm__ T* y_gm  = reinterpret_cast<__gm__ T*>(yAddrs[i]);
+        __gm__ T* y_gm = reinterpret_cast<__gm__ T*>(yAddrs[i]);
 
-        AscendC::Simt::VF_CALL<ForeachDivListComputeSimt<T>>(
-            AscendC::Simt::Dim3(THREAD_NUM), elemCount, x1_gm, x2_gm, y_gm);
+        if (elemCount <= static_cast<int64_t>(INT32_MAX)) {
+            using IDX_T = int32_t;
+            asc_vf_call<ForeachDivListComputeSimt<T, IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(elemCount), x1_gm, x2_gm, y_gm);
+        } else {
+            using IDX_T = int64_t;
+            asc_vf_call<ForeachDivListComputeSimt<T, IDX_T>>(dim3(THREAD_NUM_VF<IDX_T>), elemCount, x1_gm, x2_gm, y_gm);
+        }
     }
 }
 
-// ========== Process: bfloat16 ==========
-
-__aicore__ inline void ProcessDivBf16(
-    GM_ADDR workspace,
-    const ForeachDivListTilingData* tilingData)
+__aicore__ inline void ProcessDivBf16(GM_ADDR workspace, const ForeachDivListTilingData* tilingData)
 {
     __gm__ int64_t* ws = reinterpret_cast<__gm__ int64_t*>(workspace);
     int32_t tensorCount = tilingData->tensorCount;
 
-    __gm__ int64_t* elementCounts = ws + 1;
-    __gm__ int64_t* x1Addrs = ws + 1 + tensorCount;
-    __gm__ int64_t* x2Addrs = ws + 1 + 2 * tensorCount;
-    __gm__ int64_t* yAddrs  = ws + 1 + 3 * tensorCount;
+    __gm__ int64_t* elementCounts = ws + WS_ELEMENT_COUNTS_OFFSET;
+    __gm__ int64_t* x1Addrs = ws + WS_ELEMENT_COUNTS_OFFSET + tensorCount;
+    __gm__ int64_t* x2Addrs = ws + WS_ELEMENT_COUNTS_OFFSET + WS_ADDR_SECTIONS * tensorCount - tensorCount;
+    __gm__ int64_t* yAddrs = ws + WS_ELEMENT_COUNTS_OFFSET + WS_ADDR_SECTIONS * tensorCount;
 
     for (int32_t i = 0; i < tensorCount; i++) {
         int64_t elemCount = elementCounts[i];
-        if (elemCount == 0) { continue; }
+        if (elemCount == 0) {
+            continue;
+        }
 
         __gm__ bfloat16_t* x1_gm = reinterpret_cast<__gm__ bfloat16_t*>(x1Addrs[i]);
         __gm__ bfloat16_t* x2_gm = reinterpret_cast<__gm__ bfloat16_t*>(x2Addrs[i]);
-        __gm__ bfloat16_t* y_gm  = reinterpret_cast<__gm__ bfloat16_t*>(yAddrs[i]);
+        __gm__ bfloat16_t* y_gm = reinterpret_cast<__gm__ bfloat16_t*>(yAddrs[i]);
 
-        AscendC::Simt::VF_CALL<ForeachDivListBf16ComputeSimt>(
-            AscendC::Simt::Dim3(THREAD_NUM), elemCount, x1_gm, x2_gm, y_gm);
+        asc_vf_call<ForeachDivListBf16ComputeSimt>(dim3(THREAD_NUM_VF<int64_t>), elemCount, x1_gm, x2_gm, y_gm);
     }
 }
 

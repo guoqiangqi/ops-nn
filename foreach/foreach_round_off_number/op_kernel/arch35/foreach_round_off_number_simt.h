@@ -31,29 +31,25 @@ namespace NsForeachRoundOffNumber {
 
 using namespace AscendC;
 
-constexpr uint32_t THREAD_NUM = 1024;
-
-// ========== Helper: get tensor address from ListTensorDesc ==========
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
+constexpr uint32_t PTR_OFFSET_SHIFT = 3;
+template <typename IDX_T>
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
 
 template <typename T>
 __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_t idx)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
-// ========== SIMT VF kernel: grid-stride round on tensor list ==========
-
-template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachRoundOffNumberSimt(
-    int32_t tensorCount,
-    __gm__ int64_t* tensorElements,
-    GM_ADDR xList,
-    GM_ADDR yList,
-    __gm__ int8_t* roundMode)
+template <typename T, typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachRoundOffNumberSimt(
+    int32_t tensorCount, __gm__ const int64_t* tensorElements, GM_ADDR xList, GM_ADDR yList,
+    __gm__ const int8_t* roundMode)
 {
     for (int32_t t = 0; t < tensorCount; t++) {
         int64_t count = tensorElements[t];
@@ -64,44 +60,45 @@ inline void OpForeachRoundOffNumberSimt(
         __gm__ T* xData = SimtGetTensorAddr<T>(xList, t);
         __gm__ T* yData = SimtGetTensorAddr<T>(yList, t);
 
-        uint64_t tid = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-            AscendC::Simt::GetThreadIdx());
-        uint64_t stride = static_cast<uint64_t>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+        IDX_T tid = static_cast<IDX_T>(
+            blockIdx.x * blockDim.x + threadIdx.x);
+        IDX_T stride = static_cast<IDX_T>(blockDim.x * gridDim.x);
 
-        for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
+        for (IDX_T idx = tid; idx < static_cast<IDX_T>(count); idx += stride) {
             T xVal = xData[idx];
             if constexpr (std::is_same_v<T, float>) {
                 yData[idx] = rintf(xVal);
             } else if constexpr (std::is_same_v<T, half>) {
                 yData[idx] = hrint(xVal);
             } else {
-                yData[idx] = static_cast<bfloat16_t>(rintf(static_cast<float>(xVal)));
+                float fVal = __bfloat162float(xVal);
+                yData[idx] = __float2bfloat16_rn(rintf(fVal));
             }
         }
     }
 }
 
-// ========== Process entry function ==========
-
 template <typename T>
-__aicore__ inline void Process(
-    GM_ADDR x, GM_ADDR roundMode, GM_ADDR y, GM_ADDR tiling)
+__aicore__ inline void Process(GM_ADDR x, GM_ADDR roundMode, GM_ADDR y, GM_ADDR tiling)
 {
     __gm__ const ForeachRoundOffNumberTilingData* tilingGm =
         reinterpret_cast<__gm__ const ForeachRoundOffNumberTilingData*>(tiling);
 
-    __gm__ int64_t* elemCounts = const_cast<__gm__ int64_t*>(tilingGm->tensorElements);
+    __gm__ const int64_t* elemCounts = tilingGm->tensorElements;
     int32_t tensorCount = tilingGm->tensorCount;
 
-    AscendC::Simt::VF_CALL<OpForeachRoundOffNumberSimt<T>>(
-        AscendC::Simt::Dim3(THREAD_NUM),
-        tensorCount,
-        elemCounts,
-        x,
-        y,
-        reinterpret_cast<__gm__ int8_t*>(roundMode));
+    int64_t totalElements = tilingGm->totalElements;
+    if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
+        using IDX_T = int32_t;
+        asc_vf_call<OpForeachRoundOffNumberSimt<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), tensorCount, elemCounts, x, y,
+            reinterpret_cast<__gm__ const int8_t*>(roundMode));
+    } else {
+        using IDX_T = int64_t;
+        asc_vf_call<OpForeachRoundOffNumberSimt<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), tensorCount, elemCounts, x, y,
+            reinterpret_cast<__gm__ const int8_t*>(roundMode));
+    }
 }
 
 } // namespace NsForeachRoundOffNumber

@@ -15,6 +15,9 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "foreach_abs_tiling_data.h"
 #include "foreach_abs_tiling_key.h"
 
@@ -22,7 +25,12 @@ namespace NsForeachAbs {
 
 using namespace AscendC;
 
-constexpr uint32_t THREAD_NUM = 1024;
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
+constexpr uint32_t PTR_OFFSET_SHIFT = 3;
+
+template <typename IDX_T>
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
 
 template <typename T>
 struct AbsCompute {
@@ -36,9 +44,9 @@ template <>
 struct AbsCompute<bfloat16_t> {
     __simt_callee__ static inline bfloat16_t Compute(bfloat16_t val)
     {
-        float f32 = static_cast<float>(val);
+        float f32 = __bfloat162float(val);
         float absF32 = (f32 >= 0.0f) ? f32 : (0.0f - f32);
-        return static_cast<bfloat16_t>(absF32);
+        return __float2bfloat16_rn(absF32);
     }
 };
 
@@ -47,25 +55,16 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
 template <typename T, typename IDX_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachAbsSimtKernel(
-    IDX_T totalElements,
-    int32_t tensorCount,
-    __gm__ const int64_t* cumOffsets,
-    GM_ADDR xList,
-    GM_ADDR yList)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAbsSimtKernel(
+    IDX_T totalElements, int32_t tensorCount, __gm__ const int64_t* cumOffsets, GM_ADDR xList, GM_ADDR yList)
 {
-    for (IDX_T flatIdx = static_cast<IDX_T>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum()
-            + AscendC::Simt::GetThreadIdx());
-         flatIdx < totalElements;
-         flatIdx += static_cast<IDX_T>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    for (IDX_T flatIdx = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); flatIdx < totalElements;
+         flatIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         int32_t tensorId = tensorCount - 1;
         IDX_T prevCumSum = 0;
         for (int32_t t = 0; t < tensorCount; t++) {
@@ -88,8 +87,7 @@ inline void OpForeachAbsSimtKernel(
 template <typename T>
 __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    __gm__ const ForeachAbsTilingData* tilingGM =
-        reinterpret_cast<__gm__ const ForeachAbsTilingData*>(tiling);
+    __gm__ const ForeachAbsTilingData* tilingGM = reinterpret_cast<__gm__ const ForeachAbsTilingData*>(tiling);
 
     int64_t totalElements = tilingGM->totalElements;
     int32_t tensorCount = tilingGM->tensorCount;
@@ -97,16 +95,12 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
 
     if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
         using IDX_T = int32_t;
-        AscendC::Simt::VF_CALL<OpForeachAbsSimtKernel<T, IDX_T>>(
-            AscendC::Simt::Dim3(THREAD_NUM),
-            static_cast<IDX_T>(totalElements), tensorCount,
-            cumOffsets, x, y);
+        asc_vf_call<OpForeachAbsSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(totalElements), tensorCount, cumOffsets, x, y);
     } else {
         using IDX_T = int64_t;
-        AscendC::Simt::VF_CALL<OpForeachAbsSimtKernel<T, IDX_T>>(
-            AscendC::Simt::Dim3(THREAD_NUM),
-            totalElements, tensorCount,
-            cumOffsets, x, y);
+        asc_vf_call<OpForeachAbsSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), totalElements, tensorCount, cumOffsets, x, y);
     }
 }
 

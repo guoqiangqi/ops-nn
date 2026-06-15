@@ -23,6 +23,7 @@
 #include "kernel_operator_list_tensor_intf.h"
 #include "foreach_reciprocal_tiling_data.h"
 #include "foreach_reciprocal_tiling_key.h"
+#include "simt_api/asc_simt.h"
 
 namespace NsForeachReciprocal {
 
@@ -51,9 +52,9 @@ inline void OpForeachReciprocalSimt(
     __gm__ T* xPtr, __gm__ T* yPtr, int64_t elemCount)
 {
     for (uint64_t idx = static_cast<uint64_t>(
-             Simt::GetBlockIdx() * Simt::GetThreadNum() + Simt::GetThreadIdx());
+             blockIdx.x * blockDim.x + threadIdx.x);
          idx < static_cast<uint64_t>(elemCount);
-         idx += static_cast<uint64_t>(Simt::GetThreadNum() * Simt::GetBlockNum())) {
+         idx += static_cast<uint64_t>(blockDim.x * gridDim.x)) {
         T val = xPtr[idx];
         yPtr[idx] = ComputeReciprocal(val);
     }
@@ -78,8 +79,8 @@ __aicore__ inline void Process(
         __gm__ T* xPtr = xList.GetDataPtr<T>(i);
         __gm__ T* yPtr = yList.GetDataPtr<T>(i);
 
-        Simt::VF_CALL<OpForeachReciprocalSimt<T>>(
-            Simt::Dim3(THREAD_NUM), xPtr, yPtr, count);
+        asc_vf_call<OpForeachReciprocalSimt<T>>(
+            dim3(THREAD_NUM), xPtr, yPtr, count);
     }
 }
 

@@ -36,26 +36,30 @@ constexpr int64_t INPUT_IDX_X1 = 0;
 constexpr int64_t INPUT_IDX_X2 = 1;
 constexpr int64_t INPUT_IDX_ALPHA = 2;
 
+constexpr uint64_t TILING_KEY_FP16 = 0;
+constexpr uint64_t TILING_KEY_FP32 = 1;
+constexpr uint64_t TILING_KEY_INT32 = 2;
+constexpr uint64_t TILING_KEY_BF16 = 3;
+
 static uint64_t GetTilingKeyByDtype(ge::DataType dtype)
 {
     switch (dtype) {
         case ge::DT_FLOAT16:
-            return 0;
+            return TILING_KEY_FP16;
         case ge::DT_FLOAT:
-            return 1;
+            return TILING_KEY_FP32;
         case ge::DT_INT32:
-            return 2;
+            return TILING_KEY_INT32;
         case ge::DT_BF16:
-            return 3;
+            return TILING_KEY_BF16;
         default:
-            return 0;
+            return TILING_KEY_FP16;
     }
 }
 
-static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context,
-    int64_t& coreNum, int64_t& ubSize)
+static ge::graphStatus GetPlatformInfoFallback(gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
-    auto compileInfo = reinterpret_cast<const ForeachAddListCompileInfo*>(context->GetCompileInfo());
+    auto compileInfo = static_cast<const ForeachAddListCompileInfo*>(context->GetCompileInfo());
     if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
         coreNum = compileInfo->coreNum;
         ubSize = compileInfo->ubSize;
@@ -79,11 +83,11 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
 {
     int64_t coreNum = 0;
     int64_t ubSize = 0;
-    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Failed to get platform info"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE),
-        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
+    OP_CHECK_IF(
+        GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "Failed to get platform info"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        (ubSize <= DCACHE_SIZE), OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE %ld", ubSize, DCACHE_SIZE),
         return ge::GRAPH_FAILED);
     ubSize = ubSize - DCACHE_SIZE;
 
@@ -93,15 +97,15 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, x1InstanceInfoPtr);
     uint64_t tensorNum = x1InstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADD_LIST),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d",
-            tensorNum, MAX_TENSOR_NUM_FOREACH_ADD_LIST),
-        return ge::GRAPH_FAILED);
+    if (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADD_LIST) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
+            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM_FOREACH_ADD_LIST).c_str());
+        return ge::GRAPH_FAILED;
+    }
 
     int64_t totalElements = 0;
     ge::DataType dataType = ge::DT_FLOAT;
-    ForeachAddListTilingDataHost* tilingData =
-        context->GetTilingData<ForeachAddListTilingDataHost>();
+    ForeachAddListTilingDataHost* tilingData = context->GetTilingData<ForeachAddListTilingDataHost>();
 
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto idxTensorShapePtr = context->GetDynamicInputShape(INPUT_IDX_X1, i);
@@ -170,8 +174,8 @@ static ge::graphStatus ForeachAddListTilingFunc(gert::TilingContext* context)
     context->SetTilingKey(GetTilingKeyByDtype(dataType));
 
     auto res = context->SetLocalMemorySize(ubSize);
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
+    OP_CHECK_IF(
+        (res != ge::GRAPH_SUCCESS), OP_LOGE(context, "SetLocalMemorySize ubSize=%ld failed", ubSize),
         return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -188,15 +192,11 @@ static ge::graphStatus TilingParseForForeachAddList(gert::TilingParseContext* co
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-        OP_LOGE(context, "Failed to get core num."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->coreNum <= 0), OP_LOGE(context, "Failed to get core num."), return ge::GRAPH_FAILED);
     uint64_t ubSize;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-        OP_LOGE(context, "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((compileInfo->ubSize <= 0), OP_LOGE(context, "Failed to get ub size."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

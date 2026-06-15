@@ -15,15 +15,44 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "foreach_lerp_list_tiling_data.h"
 #include "foreach_lerp_list_tiling_key.h"
+#include "simt_api/asc_simt.h"
 
 namespace NsForeachLerpList {
 
 using namespace AscendC;
 
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
+constexpr uint32_t PTR_OFFSET_SHIFT = 3;
+constexpr float LERP_ONE = 1.0f;
+constexpr float LERP_THRESHOLD = 0.5f;
 template <typename IDX_T>
-static constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? 1024 : 512;
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
+
+template <typename T>
+__simt_callee__ inline T CastFromFloat(float val);
+
+template <>
+__simt_callee__ inline float CastFromFloat<float>(float val)
+{
+    return val;
+}
+
+template <>
+__simt_callee__ inline half CastFromFloat<half>(float val)
+{
+    return __float2half_rn(val);
+}
+
+template <>
+__simt_callee__ inline bfloat16_t CastFromFloat<bfloat16_t>(float val)
+{
+    return __float2bfloat16_rn(val);
+}
 
 template <typename T>
 struct ForeachLerpCalcType;
@@ -48,7 +77,7 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
@@ -61,33 +90,24 @@ __simt_callee__ inline CalcT FabsCalc(CalcT val)
 template <typename CalcT>
 __simt_callee__ inline CalcT LerpCompute(CalcT startVal, CalcT endVal, CalcT weightVal)
 {
-    CalcT oneCalc = static_cast<CalcT>(1.0);
+    CalcT oneCalc = static_cast<CalcT>(LERP_ONE);
     CalcT diffVal = endVal - startVal;
     CalcT path1 = startVal + weightVal * diffVal;
     CalcT path2 = endVal + (weightVal - oneCalc) * diffVal;
-    return (FabsCalc<CalcT>(weightVal) < oneCalc * static_cast<CalcT>(0.5)) ? path1 : path2;
+    return (FabsCalc<CalcT>(weightVal) < oneCalc * static_cast<CalcT>(LERP_THRESHOLD)) ? path1 : path2;
 }
 
 template <typename T, typename IDX_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>)
-inline void OpForeachLerpListSimtKernel(
-    IDX_T totalElements,
-    int32_t tensorCount,
-    __gm__ const int64_t* cumOffsets,
-    GM_ADDR x1List,
-    GM_ADDR x2List,
-    GM_ADDR weightList,
-    GM_ADDR yList)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachLerpListSimtKernel(
+    IDX_T totalElements, int32_t tensorCount, __gm__ const int64_t* cumOffsets, GM_ADDR x1List, GM_ADDR x2List,
+    GM_ADDR weightList, GM_ADDR yList)
 {
     using CalcT = typename ForeachLerpCalcType<T>::type;
 
     for (IDX_T flatIdx = static_cast<IDX_T>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum()
-            + AscendC::Simt::GetThreadIdx());
+             blockIdx.x * blockDim.x + threadIdx.x);
          flatIdx < totalElements;
-         flatIdx += static_cast<IDX_T>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
-
+         flatIdx += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         int32_t tensorId = tensorCount - 1;
         IDX_T prevCumSum = 0;
         for (int32_t t = 0; t < tensorCount; t++) {
@@ -110,14 +130,12 @@ inline void OpForeachLerpListSimtKernel(
 
         CalcT resultVal = LerpCompute<CalcT>(x1Val, x2Val, weightVal);
 
-        yPtr[localIdx] = static_cast<T>(resultVal);
+        yPtr[localIdx] = CastFromFloat<T>(static_cast<float>(resultVal));
     }
 }
 
 template <typename T>
-__aicore__ inline void Process(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling)
+__aicore__ inline void Process(GM_ADDR x1, GM_ADDR x2, GM_ADDR weight, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     __gm__ const ForeachLerpListTilingData* tilingGM =
         reinterpret_cast<__gm__ const ForeachLerpListTilingData*>(tiling);
@@ -132,16 +150,13 @@ __aicore__ inline void Process(
 
     if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
         using IDX_T = int32_t;
-        AscendC::Simt::VF_CALL<OpForeachLerpListSimtKernel<T, IDX_T>>(
-            AscendC::Simt::Dim3(THREAD_NUM_VF<IDX_T>),
-            static_cast<IDX_T>(totalElements), tensorCount,
-            cumOffsets, x1, x2, weight, y);
+        asc_vf_call<OpForeachLerpListSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(totalElements), tensorCount, cumOffsets, x1,
+            x2, weight, y);
     } else {
         using IDX_T = int64_t;
-        AscendC::Simt::VF_CALL<OpForeachLerpListSimtKernel<T, IDX_T>>(
-            AscendC::Simt::Dim3(THREAD_NUM_VF<IDX_T>),
-            totalElements, tensorCount,
-            cumOffsets, x1, x2, weight, y);
+        asc_vf_call<OpForeachLerpListSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), totalElements, tensorCount, cumOffsets, x1, x2, weight, y);
     }
 }
 
