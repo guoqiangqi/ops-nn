@@ -122,6 +122,10 @@ protected:
     bool GetBatchInfo();
     bool GetBiasWithBatchInfo();
     void MergeBatchAndMAxis();
+    void SetBatchDimInfo();
+    void CalcBatchDimAll();
+    bool CheckNd2NzOnTheFlyLimit();
+    void DoMultiBatchAndL1FullLoadTiling();
     bool CheckBMMTilingDataIsVaild() const;
     void DoTilingKeyCustom();
     void DoUnAlignCommonTiling();
