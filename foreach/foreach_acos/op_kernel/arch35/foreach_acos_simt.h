@@ -33,127 +33,95 @@ namespace NsForeachAcos {
 
 using namespace AscendC;
 
-// Fixed thread count per MDE Section 2.2: 512 for balanced register pressure and parallelism
-static constexpr uint32_t THREAD_NUM = 512;
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
 
-// ========== Type-specialized acos computation with type promotion ==========
+template <typename IDX_T>
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
 
-// float32 version: direct acosf call
 template <typename T>
 struct AcosCompute {
-    __simt_callee__ static inline T Compute(T val)
-    {
-        return acosf(val);
-    }
+    __simt_callee__ static inline T Compute(T val) { return acosf(val); }
 };
 
-// float16 version: half -> float -> acosf -> float -> half (MDE Section 5.5)
 template <>
 struct AcosCompute<half> {
     __simt_callee__ static inline half Compute(half val)
     {
         float fval = __half2float(val);
         float fresult = acosf(fval);
-        return __float2half(fresult);
+        return __float2half_rn(fresult);
     }
 };
 
-// bfloat16 version: bf16 -> float -> acosf -> float -> bf16 (MDE Section 5.5)
 template <>
 struct AcosCompute<bfloat16_t> {
     __simt_callee__ static inline bfloat16_t Compute(bfloat16_t val)
     {
         float fval = __bfloat162float(val);
         float fresult = acosf(fval);
-        return __float2bfloat16(fresult);
+        return __float2bfloat16_rn(fresult);
     }
 };
-
-// ========== Helper: get tensor address from ListTensorDesc ==========
 
 template <typename T>
 __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_t idx)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    constexpr uint32_t PTR_OFFSET_SHIFT = 3;
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
-// ========== Prefix-sum binary search O(log N) (MDE Section 5.4) ==========
-
-__simt_callee__ inline int32_t PrefixSumUpperBound(
-    __gm__ const int64_t* prefixSums, int32_t n, int64_t target)
+__simt_callee__ inline int32_t PrefixSumUpperBound(__gm__ const int64_t* prefixSums, int32_t n, int64_t target)
 {
     int32_t lo = 0;
     int32_t hi = n;
+    constexpr int32_t BINARY_SEARCH_DIVISOR = 2;
     while (lo < hi) {
-        int32_t mid = lo + (hi - lo) / 2;
+        int32_t mid = lo + (hi - lo) / BINARY_SEARCH_DIVISOR;
         if (prefixSums[mid] <= target) {
             lo = mid + 1;
         } else {
             hi = mid;
         }
     }
-    // prefixSums[lo - 1] <= target < prefixSums[lo]
     return lo - 1;
 }
 
-// ========== SIMT VF kernel: per-core continuous acos on tensor list (MDE Section 5.2) ==========
-
-template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void ForeachAcosSimtKernel(
-    int32_t needCoreNum,
-    int32_t tensorNum,
-    int64_t totalElements,
-    int64_t perCoreElements,
-    __gm__ const int64_t* prefixSums,
-    GM_ADDR xList,
-    GM_ADDR yList)
+template <typename T, typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void ForeachAcosSimtKernel(
+    int32_t needCoreNum, int32_t tensorNum, int64_t totalElements, int64_t perCoreElements,
+    __gm__ const int64_t* prefixSums, GM_ADDR xList, GM_ADDR yList)
 {
-    // Early return for empty list (MDE Section 5.2)
     if (totalElements == 0) {
         return;
     }
 
-    // Per-core continuous allocation (MDE Section 2.1, 6.1):
-    // flatIdx = coreIdx * perCoreElements + threadIdx + k * THREAD_NUM
     int32_t coreIdx = static_cast<int32_t>(blockIdx.x);
     int64_t coreStart = static_cast<int64_t>(coreIdx) * perCoreElements;
-    int64_t coreEnd = (coreStart + perCoreElements > totalElements)
-                          ? totalElements
-                          : (coreStart + perCoreElements);
+    int64_t coreEnd = (coreStart + perCoreElements > totalElements) ? totalElements : (coreStart + perCoreElements);
 
-    for (int64_t flatIdx = coreStart + static_cast<int64_t>(threadIdx.x);
-         flatIdx < coreEnd;
-         flatIdx += static_cast<int64_t>(blockDim.x))
-    {
-        // Step 1: flat index → tensor index + local offset via binary search (MDE Section 5.4)
-        int32_t tensorIdx = PrefixSumUpperBound(prefixSums, tensorNum, flatIdx);
-        int64_t localIdx = flatIdx - prefixSums[tensorIdx];
+    for (IDX_T flatIdx = static_cast<IDX_T>(coreStart + static_cast<int64_t>(threadIdx.x));
+         flatIdx < static_cast<IDX_T>(coreEnd); flatIdx += static_cast<IDX_T>(blockDim.x)) {
+        int32_t tensorIdx = PrefixSumUpperBound(prefixSums, tensorNum, static_cast<int64_t>(flatIdx));
+        int64_t localIdx = static_cast<int64_t>(flatIdx) - prefixSums[tensorIdx];
 
-        // Step 2: load element from GM via tensor list descriptor
         __gm__ T* inputPtr = SimtGetTensorAddr<T>(xList, tensorIdx);
         T val = inputPtr[localIdx];
 
-        // Step 3: compute acos with type promotion (MDE Section 5.3)
         T result = AcosCompute<T>::Compute(val);
 
-        // Step 4: write result back (in-place semantics)
         __gm__ T* outputPtr = SimtGetTensorAddr<T>(yList, tensorIdx);
         outputPtr[localIdx] = result;
     }
 }
 
-// ========== Process entry function (MDE Section 5.6) ==========
-
 template <typename T>
 __aicore__ inline void Process(GM_ADDR workspace, GM_ADDR tiling, GM_ADDR inputList, GM_ADDR outputList)
 {
-    // 1. Read tiling data from GM
-    __gm__ const ForeachAcosTilingData* tilingData =
-        reinterpret_cast<__gm__ const ForeachAcosTilingData*>(tiling);
+    __gm__ const ForeachAcosTilingData* tilingData = reinterpret_cast<__gm__ const ForeachAcosTilingData*>(tiling);
 
     int32_t needCoreNum = tilingData->needCoreNum;
     int32_t tensorNum = tilingData->tensorNum;
@@ -161,16 +129,21 @@ __aicore__ inline void Process(GM_ADDR workspace, GM_ADDR tiling, GM_ADDR inputL
     int64_t perCoreElements = tilingData->perCoreElements;
     __gm__ const int64_t* prefixSums = tilingData->prefixSums;
 
-    // 2. Early return for empty list
     if (totalElements == 0) {
         return;
     }
 
-    // 3. Launch SIMT kernel (MDE Section 5.2)
-    asc_vf_call<ForeachAcosSimtKernel<T>>(
-        dim3(THREAD_NUM),
-        needCoreNum, tensorNum, totalElements, perCoreElements,
-        prefixSums, inputList, outputList);
+    if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
+        using IDX_T = int32_t;
+        asc_vf_call<ForeachAcosSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), needCoreNum, tensorNum, totalElements, perCoreElements,
+            prefixSums, inputList, outputList);
+    } else {
+        using IDX_T = int64_t;
+        asc_vf_call<ForeachAcosSimtKernel<T, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), needCoreNum, tensorNum, totalElements, perCoreElements,
+            prefixSums, inputList, outputList);
+    }
 }
 
 } // namespace NsForeachAcos

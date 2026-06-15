@@ -18,6 +18,9 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "simt_api/asc_simt.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "foreach_sub_scalar_list_tiling_data.h"
 #include "foreach_sub_scalar_list_tiling_key.h"
 
@@ -25,31 +28,46 @@ namespace NsForeachSubScalarList {
 
 using namespace AscendC;
 
-constexpr uint32_t THREAD_NUM = 1024;
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
+
+template <typename IDX_T>
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
 
 template <typename T>
 __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_t idx)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    constexpr uint32_t PTR_OFFSET_SHIFT = 3;
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
 template <typename T>
-struct ComputeType { using type = T; };
-template <> struct ComputeType<half> { using type = float; };
-template <> struct ComputeType<bfloat16_t> { using type = float; };
-template <> struct ComputeType<int32_t> { using type = int64_t; };
+struct ComputeType {
+    using type = T;
+};
+template <>
+struct ComputeType<half> {
+    using type = float;
+};
+template <>
+struct ComputeType<bfloat16_t> {
+    using type = float;
+};
+template <>
+struct ComputeType<int32_t> {
+    using type = int64_t;
+};
 
-template <typename T, typename S>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachSubScalarListSimt(
-    int32_t tensorCount,
-    __gm__ int64_t* tensorElements,
-    GM_ADDR xList,
-    GM_ADDR scalars,
-    GM_ADDR yList)
+__simt_callee__ inline half CastFloatToHalf(float val) { return __float2half_rn(val); }
+
+__simt_callee__ inline bfloat16_t CastFloatToBf16(float val) { return __float2bfloat16_rn(val); }
+
+template <typename T, typename S, typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachSubScalarListSimt(
+    int32_t tensorCount, __gm__ const int64_t* tensorElements, GM_ADDR xList, GM_ADDR scalars, GM_ADDR yList)
 {
     using C = typename ComputeType<T>::type;
 
@@ -65,40 +83,43 @@ inline void OpForeachSubScalarListSimt(
         __gm__ S* scalarsGm = reinterpret_cast<__gm__ S*>(scalars);
         S scalarVal = scalarsGm[t];
 
-        uint64_t tid = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum() +
-            AscendC::Simt::GetThreadIdx());
-        uint64_t stride = static_cast<uint64_t>(
-            AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum());
+        IDX_T tid = static_cast<IDX_T>(
+            blockIdx.x * blockDim.x + threadIdx.x);
+        IDX_T stride = static_cast<IDX_T>(blockDim.x * gridDim.x);
 
-        for (uint64_t idx = tid; idx < static_cast<uint64_t>(count); idx += stride) {
+        for (IDX_T idx = tid; idx < static_cast<IDX_T>(count); idx += stride) {
             C xVal = static_cast<C>(xData[idx]);
             C sVal = static_cast<C>(scalarVal);
             C result = xVal - sVal;
-            yData[idx] = static_cast<T>(result);
+            if constexpr (std::is_same_v<T, half>) {
+                yData[idx] = CastFloatToHalf(static_cast<float>(result));
+            } else if constexpr (std::is_same_v<T, bfloat16_t>) {
+                yData[idx] = CastFloatToBf16(static_cast<float>(result));
+            } else {
+                yData[idx] = static_cast<T>(result);
+            }
         }
     }
 }
 
 template <typename T, typename S>
 __aicore__ inline void Process(
-    GM_ADDR x, GM_ADDR scalars, GM_ADDR y,
-    const __gm__ ForeachSubScalarListTilingData* tilingGm)
+    GM_ADDR x, GM_ADDR scalars, GM_ADDR y, const __gm__ ForeachSubScalarListTilingData* tilingGm)
 {
-    __gm__ int64_t* elemCounts = reinterpret_cast<__gm__ int64_t*>(
-        reinterpret_cast<__gm__ char*>(
-            const_cast<__gm__ ForeachSubScalarListTilingData*>(tilingGm)) +
-        offsetof(ForeachSubScalarListTilingData, tensorElements));
+    __gm__ const int64_t* elemCounts = tilingGm->tensorElements;
 
     int32_t tensorCount = tilingGm->tensorCount;
 
-    AscendC::Simt::VF_CALL<OpForeachSubScalarListSimt<T, S>>(
-        AscendC::Simt::Dim3(THREAD_NUM),
-        tensorCount,
-        elemCounts,
-        x,
-        scalars,
-        y);
+    int64_t totalElements = tilingGm->totalElements;
+    if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
+        using IDX_T = int32_t;
+        asc_vf_call<OpForeachSubScalarListSimt<T, S, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), tensorCount, elemCounts, x, scalars, y);
+    } else {
+        using IDX_T = int64_t;
+        asc_vf_call<OpForeachSubScalarListSimt<T, S, IDX_T>>(
+            dim3(THREAD_NUM_VF<IDX_T>), tensorCount, elemCounts, x, scalars, y);
+    }
 }
 
 } // namespace NsForeachSubScalarList

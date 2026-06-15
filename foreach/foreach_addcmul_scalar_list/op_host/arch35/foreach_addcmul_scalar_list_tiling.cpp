@@ -64,7 +64,7 @@ constexpr int64_t FALLBACK_UB_SIZE = 1024 * 1024;
 static ge::graphStatus GetPlatformInfoFallback(
     const gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
 {
-    auto compileInfo = reinterpret_cast<
+    auto compileInfo = static_cast<
         const ForeachAddcmulScalarListCompileInfo*>(context->GetCompileInfo());
     if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
         coreNum = compileInfo->coreNum;
@@ -96,10 +96,11 @@ static ge::graphStatus ValidateAndGetTensorCount(
     OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
     tensorNum = idxInstanceInfoPtr->GetInstanceNum();
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADDCMUL_SCALAR_LIST),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX_TENSOR_NUM %d",
-                tensorNum, MAX_TENSOR_NUM_FOREACH_ADDCMUL_SCALAR_LIST),
-        return ge::GRAPH_FAILED);
+    if (static_cast<int32_t>(tensorNum) > MAX_TENSOR_NUM_FOREACH_ADDCMUL_SCALAR_LIST) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
+            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM_FOREACH_ADDCMUL_SCALAR_LIST).c_str());
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
