@@ -27,6 +27,7 @@ namespace optiling
 void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputData)
 {
     // 非尾轴场景，统一合轴为shape: (P, N, Q); 尾轴场景，统一合轴为shape: (P, N),该shape可以看成是(P, N, 1)
+    OP_LOGD("indexfillcommon", "[indexfill] CalculatePNQ start running");
     inputData.N = xShape.GetDim(dim);
     inputData.P = 1;
     inputData.Q = 1;
@@ -40,6 +41,7 @@ void CalculatePNQ(gert::Shape& xShape, int64_t dim, IndexFillInputInfo& inputDat
 
 ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFillInputInfo& inputData)
 {
+    OP_LOGD("indexfillcommon", "[indexfill] GetIndexFillShapeAttrsInfo start running");
     // 校验x和y的shape是否一致；并且dtype是否相同
     auto inputDesc = context->GetInputDesc(INDEX_INPUT_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
@@ -100,11 +102,13 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
 
 ge::graphStatus IndexFillCommonTiling::GetShapeAttrsInfo()
 {
+    OP_LOGD("indexfillcommon", "[indexfill] GetShapeAttrsInfo start running");
     return optiling::GetIndexFillShapeAttrsInfo(context_, inputData);
 }
 
 ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
 {
+    OP_LOGD("indexfillcommon", "[indexfill] GetPlatformInfo start running");
     auto compileInfo = context_->GetCompileInfo<IndexFillCompileInfoArch35>();
     OP_CHECK_NULL_WITH_CONTEXT(context_, compileInfo);
 
@@ -132,11 +136,13 @@ ge::graphStatus IndexFillCommonTiling::GetPlatformInfo()
 
 ge::graphStatus IndexFillCommonTiling::DoLibApiTiling()
 {
+    OP_LOGD("indexfillcommon", "[indexfill] DoLibApiTiling start running");
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
 {
+    OP_LOGD("indexfillcommon", "[indexfill] GetWorkspaceSize start running");
     uint32_t sysWorkspace = WS_SYS_SIZE;
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
@@ -146,6 +152,7 @@ ge::graphStatus IndexFillCommonTiling::GetWorkspaceSize()
 
 ge::graphStatus IndexFillCommonTiling::PostTiling()
 {
+    OP_LOGD("indexfillcommon", "[indexfill] PostTiling start running");
     // 设置blockDim，即参与计算的Vector核数
     context_->SetBlockDim(usedCoreNum_);
     return ge::GRAPH_SUCCESS;
@@ -153,6 +160,7 @@ ge::graphStatus IndexFillCommonTiling::PostTiling()
 
 ge::graphStatus Tiling4IndexFillArch35(gert::TilingContext* context)
 {
+    OP_LOGD("indexfillcommon", "[indexfill] Tiling4IndexFillArch35 start running");
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
