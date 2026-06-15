@@ -200,7 +200,7 @@ private:
         
         // 2. 沿dimSizeLast维度进行归一化计算reduce sum
         ReduceSum<C_T, AscendC::Pattern::Reduce::AR, true>(cUb, mulUb,
-            sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, true);
+            sharedTmpUb.template ReinterpretCast<uint8_t>(), srcShape, true, 1);
         PipeBarrier<PIPE_ALL>();
 
         DataCopyExtParams copyParamsC{1, (uint32_t)(tensorSize * sizeof(C_T)), 0, 0, 0};
