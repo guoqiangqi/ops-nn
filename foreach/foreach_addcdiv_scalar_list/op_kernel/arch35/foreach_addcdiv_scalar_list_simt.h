@@ -21,6 +21,9 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "simt_api/asc_simt.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "foreach_addcdiv_scalar_list_tiling_data.h"
 #include "foreach_addcdiv_scalar_list_tiling_key.h"
 
@@ -28,123 +31,86 @@ namespace NsForeachAddcdivScalarList {
 
 using namespace AscendC;
 
-static constexpr uint32_t THREAD_NUM = 512;
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
+constexpr uint32_t PTR_OFFSET_SHIFT = 3;
 
-// ========== Helper: get tensor address from ListTensorDesc ==========
+template <typename IDX_T>
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
 
 template <typename T>
 __aicore__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_t idx)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
-// ========== float32 direct compute VF kernel ==========
-
-template <typename T, typename MidT = T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachAddcdivScalarListSimtKernel(
-    int64_t perTensorElementNum,
-    __gm__ MidT* x1_i_gm,
-    __gm__ MidT* x2_i_gm,
-    __gm__ MidT* x3_i_gm,
-    __gm__ MidT* scalars_gm,
-    __gm__ MidT* y_i_gm,
-    int32_t tensorIdx)
+template <typename T, typename MidT = T, typename IDX_T = int64_t>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddcdivScalarListSimtKernel(
+    IDX_T perTensorElementNum, __gm__ MidT* x1_i_gm, __gm__ MidT* x2_i_gm, __gm__ MidT* x3_i_gm,
+    __gm__ MidT* scalars_gm, __gm__ MidT* y_i_gm, int32_t tensorIdx)
 {
     MidT scalar_val = scalars_gm[tensorIdx];
 
-    for (uint64_t index = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum()
-            + AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(perTensorElementNum);
-         index += static_cast<uint32_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
+    for (IDX_T index = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); index < perTensorElementNum;
+         index += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
         MidT x1_val = x1_i_gm[index];
         MidT x2_val = x2_i_gm[index];
         MidT x3_val = x3_i_gm[index];
 
-        // Single expression: enables compiler FMA fusion for x1 + scalar*(x2/x3)
         MidT result = x1_val + scalar_val * (x2_val / x3_val);
 
         y_i_gm[index] = result;
     }
 }
 
-// ========== float16 VF kernel (float32 intermediate compute) ==========
-
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachAddcdivScalarListFp16SimtKernel(
-    int64_t perTensorElementNum,
-    __gm__ half* x1_i_gm,
-    __gm__ half* x2_i_gm,
-    __gm__ half* x3_i_gm,
-    __gm__ half* scalars_gm,
-    __gm__ half* y_i_gm,
-    int32_t tensorIdx)
+template <typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddcdivScalarListFp16SimtKernel(
+    IDX_T perTensorElementNum, __gm__ half* x1_i_gm, __gm__ half* x2_i_gm, __gm__ half* x3_i_gm,
+    __gm__ half* scalars_gm, __gm__ half* y_i_gm, int32_t tensorIdx)
 {
     half scalarFp16 = scalars_gm[tensorIdx];
-    float scalar_val = static_cast<float>(scalarFp16);
+    float scalar_val = __half2float(scalarFp16);
 
-    for (uint64_t index = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum()
-            + AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(perTensorElementNum);
-         index += static_cast<uint32_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
-        // Read half inputs, promote to float32 for intermediate computation
-        float x1_val = static_cast<float>(x1_i_gm[index]);
-        float x2_val = static_cast<float>(x2_i_gm[index]);
-        float x3_val = static_cast<float>(x3_i_gm[index]);
+    for (IDX_T index = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); index < perTensorElementNum;
+         index += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
+        float x1_val = __half2float(x1_i_gm[index]);
+        float x2_val = __half2float(x2_i_gm[index]);
+        float x3_val = __half2float(x3_i_gm[index]);
 
-        // Compute in float32: y = x1 + scalar*(x2/x3)
-        // Single expression enables FMA fusion
         float result = x1_val + scalar_val * (x2_val / x3_val);
 
-        // Cast back to half for output
-        y_i_gm[index] = static_cast<half>(result);
+        y_i_gm[index] = __float2half_rn(result);
     }
 }
 
-// ========== bfloat16 VF kernel (float32 intermediate compute) ==========
-
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM)
-inline void OpForeachAddcdivScalarListBf16SimtKernel(
-    int64_t perTensorElementNum,
-    __gm__ bfloat16_t* x1_i_gm,
-    __gm__ bfloat16_t* x2_i_gm,
-    __gm__ bfloat16_t* x3_i_gm,
-    __gm__ bfloat16_t* scalars_gm,
-    __gm__ bfloat16_t* y_i_gm,
-    int32_t tensorIdx)
+template <typename IDX_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachAddcdivScalarListBf16SimtKernel(
+    IDX_T perTensorElementNum, __gm__ bfloat16_t* x1_i_gm, __gm__ bfloat16_t* x2_i_gm, __gm__ bfloat16_t* x3_i_gm,
+    __gm__ bfloat16_t* scalars_gm, __gm__ bfloat16_t* y_i_gm, int32_t tensorIdx)
 {
     bfloat16_t scalarBf16 = scalars_gm[tensorIdx];
-    float scalar_val = static_cast<float>(scalarBf16);
+    float scalar_val = __bfloat162float(scalarBf16);
 
-    for (uint64_t index = static_cast<uint64_t>(
-            AscendC::Simt::GetBlockIdx() * AscendC::Simt::GetThreadNum()
-            + AscendC::Simt::GetThreadIdx());
-         index < static_cast<uint64_t>(perTensorElementNum);
-         index += static_cast<uint32_t>(AscendC::Simt::GetThreadNum() * AscendC::Simt::GetBlockNum())) {
-        float x1_val = static_cast<float>(x1_i_gm[index]);
-        float x2_val = static_cast<float>(x2_i_gm[index]);
-        float x3_val = static_cast<float>(x3_i_gm[index]);
+    for (IDX_T index = static_cast<IDX_T>(blockIdx.x * blockDim.x + threadIdx.x); index < perTensorElementNum;
+         index += static_cast<IDX_T>(blockDim.x * gridDim.x)) {
+        float x1_val = __bfloat162float(x1_i_gm[index]);
+        float x2_val = __bfloat162float(x2_i_gm[index]);
+        float x3_val = __bfloat162float(x3_i_gm[index]);
 
         float divResult = x2_val / x3_val;
         float scaledResult = scalar_val * divResult;
         float result = x1_val + scaledResult;
 
-        y_i_gm[index] = static_cast<bfloat16_t>(result);
+        y_i_gm[index] = __float2bfloat16_rn(result);
     }
 }
 
-// ========== float32 Process function ==========
-
 template <typename T, typename MidT = T>
 __aicore__ inline void Process(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR x3,
-    GM_ADDR scalars, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scalars, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     __gm__ const ForeachAddcdivScalarListTilingData* tilingData =
         reinterpret_cast<__gm__ const ForeachAddcdivScalarListTilingData*>(tiling);
@@ -159,20 +125,23 @@ __aicore__ inline void Process(
         __gm__ MidT* x1_i_gm = SimtGetTensorAddr<MidT>(x1, i);
         __gm__ MidT* x2_i_gm = SimtGetTensorAddr<MidT>(x2, i);
         __gm__ MidT* x3_i_gm = SimtGetTensorAddr<MidT>(x3, i);
-        __gm__ MidT* y_i_gm  = SimtGetTensorAddr<MidT>(y, i);
+        __gm__ MidT* y_i_gm = SimtGetTensorAddr<MidT>(y, i);
 
-        AscendC::Simt::VF_CALL<OpForeachAddcdivScalarListSimtKernel<T, MidT>>(
-            AscendC::Simt::Dim3(THREAD_NUM),
-            elementNum, x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm, y_i_gm, i);
+        if (elementNum <= static_cast<int64_t>(INT32_MAX)) {
+            using IDX_T = int32_t;
+            asc_vf_call<OpForeachAddcdivScalarListSimtKernel<T, MidT, IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(elementNum), x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm,
+                y_i_gm, i);
+        } else {
+            using IDX_T = int64_t;
+            asc_vf_call<OpForeachAddcdivScalarListSimtKernel<T, MidT, IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>), elementNum, x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm, y_i_gm, i);
+        }
     }
 }
 
-// ========== float16 Process function (float32 intermediate compute) ==========
-
 __aicore__ inline void ProcessFp16(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR x3,
-    GM_ADDR scalars, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scalars, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     __gm__ const ForeachAddcdivScalarListTilingData* tilingData =
         reinterpret_cast<__gm__ const ForeachAddcdivScalarListTilingData*>(tiling);
@@ -187,20 +156,23 @@ __aicore__ inline void ProcessFp16(
         __gm__ half* x1_i_gm = SimtGetTensorAddr<half>(x1, i);
         __gm__ half* x2_i_gm = SimtGetTensorAddr<half>(x2, i);
         __gm__ half* x3_i_gm = SimtGetTensorAddr<half>(x3, i);
-        __gm__ half* y_i_gm  = SimtGetTensorAddr<half>(y, i);
+        __gm__ half* y_i_gm = SimtGetTensorAddr<half>(y, i);
 
-        AscendC::Simt::VF_CALL<OpForeachAddcdivScalarListFp16SimtKernel>(
-            AscendC::Simt::Dim3(THREAD_NUM),
-            elementNum, x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm, y_i_gm, i);
+        if (elementNum <= static_cast<int64_t>(INT32_MAX)) {
+            using IDX_T = int32_t;
+            asc_vf_call<OpForeachAddcdivScalarListFp16SimtKernel<IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(elementNum), x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm,
+                y_i_gm, i);
+        } else {
+            using IDX_T = int64_t;
+            asc_vf_call<OpForeachAddcdivScalarListFp16SimtKernel<IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>), elementNum, x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm, y_i_gm, i);
+        }
     }
 }
 
-// ========== bfloat16 Process function ==========
-
 __aicore__ inline void ProcessBf16(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR x3,
-    GM_ADDR scalars, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling)
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR x3, GM_ADDR scalars, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     __gm__ const ForeachAddcdivScalarListTilingData* tilingData =
         reinterpret_cast<__gm__ const ForeachAddcdivScalarListTilingData*>(tiling);
@@ -215,11 +187,18 @@ __aicore__ inline void ProcessBf16(
         __gm__ bfloat16_t* x1_i_gm = SimtGetTensorAddr<bfloat16_t>(x1, i);
         __gm__ bfloat16_t* x2_i_gm = SimtGetTensorAddr<bfloat16_t>(x2, i);
         __gm__ bfloat16_t* x3_i_gm = SimtGetTensorAddr<bfloat16_t>(x3, i);
-        __gm__ bfloat16_t* y_i_gm  = SimtGetTensorAddr<bfloat16_t>(y, i);
+        __gm__ bfloat16_t* y_i_gm = SimtGetTensorAddr<bfloat16_t>(y, i);
 
-        AscendC::Simt::VF_CALL<OpForeachAddcdivScalarListBf16SimtKernel>(
-            AscendC::Simt::Dim3(THREAD_NUM),
-            elementNum, x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm, y_i_gm, i);
+        if (elementNum <= static_cast<int64_t>(INT32_MAX)) {
+            using IDX_T = int32_t;
+            asc_vf_call<OpForeachAddcdivScalarListBf16SimtKernel<IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(elementNum), x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm,
+                y_i_gm, i);
+        } else {
+            using IDX_T = int64_t;
+            asc_vf_call<OpForeachAddcdivScalarListBf16SimtKernel<IDX_T>>(
+                dim3(THREAD_NUM_VF<IDX_T>), elementNum, x1_i_gm, x2_i_gm, x3_i_gm, scalars_gm, y_i_gm, i);
+        }
     }
 }
 

@@ -31,25 +31,25 @@ namespace NsForeachErfc {
 
 using namespace AscendC;
 
+constexpr uint32_t THREAD_NUM_INT32 = 1024;
+constexpr uint32_t THREAD_NUM_INT64 = 512;
+constexpr uint32_t PTR_OFFSET_SHIFT = 3;
 template <typename IDX_T>
-static constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? 1024 : 512;
+constexpr uint32_t THREAD_NUM_VF = (sizeof(IDX_T) == 4) ? THREAD_NUM_INT32 : THREAD_NUM_INT64;
 
 struct ErfcCompute {
-    __simt_callee__ static inline float Calc(float val)
-    {
-        return erfcf(val);
-    }
+    __simt_callee__ static inline float Calc(float val) { return erfcf(val); }
 
     __simt_callee__ static inline half Calc(half val)
     {
         float f = __half2float(val);
-        return __float2half(erfcf(f));
+        return __float2half_rn(erfcf(f));
     }
 
     __simt_callee__ static inline bfloat16_t Calc(bfloat16_t val)
     {
         float f = __bfloat162float(val);
-        return __float2bfloat16(erfcf(f));
+        return __float2bfloat16_rn(erfcf(f));
     }
 };
 
@@ -58,34 +58,27 @@ __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> PTR_OFFSET_SHIFT);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
 template <typename T, typename IDX_T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>)
-inline void OpForeachErfcSimtKernel(
-    IDX_T totalElements,
-    int32_t tensorCount,
-    __gm__ const int64_t* cumOffsets,
-    GM_ADDR xList,
-    GM_ADDR yList)
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_VF<IDX_T>) inline void OpForeachErfcSimtKernel(
+    IDX_T totalElements, int32_t tensorCount, __gm__ const int64_t* cumOffsets, GM_ADDR xList, GM_ADDR yList)
 {
-    for (IDX_T flatIdx = static_cast<IDX_T>(
-            blockIdx.x * blockDim.x + threadIdx.x);
-         flatIdx < totalElements;
-         flatIdx += static_cast<IDX_T>(
-            blockDim.x * gridDim.x)) {
+    for (int64_t flatIdx = static_cast<int64_t>(blockIdx.x) * blockDim.x + threadIdx.x;
+         flatIdx < static_cast<int64_t>(totalElements);
+         flatIdx += static_cast<int64_t>(blockDim.x) * gridDim.x) {
         int32_t tensorId = tensorCount - 1;
-        IDX_T prevCumSum = 0;
+        int64_t prevCumSum = 0;
         for (int32_t t = 0; t < tensorCount; t++) {
-            if (flatIdx < static_cast<IDX_T>(cumOffsets[t])) {
+            if (flatIdx < cumOffsets[t]) {
                 tensorId = t;
-                prevCumSum = (t > 0) ? static_cast<IDX_T>(cumOffsets[t - 1]) : static_cast<IDX_T>(0);
+                prevCumSum = (t > 0) ? cumOffsets[t - 1] : 0;
                 break;
             }
         }
-        IDX_T localIdx = flatIdx - prevCumSum;
+        int64_t localIdx = flatIdx - prevCumSum;
 
         __gm__ T* inputPtr = SimtGetTensorAddr<T>(xList, tensorId);
         __gm__ T* outputPtr = SimtGetTensorAddr<T>(yList, tensorId);
@@ -98,8 +91,7 @@ inline void OpForeachErfcSimtKernel(
 template <typename T>
 __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-    __gm__ const ForeachErfcTilingData* tilingGM =
-        reinterpret_cast<__gm__ const ForeachErfcTilingData*>(tiling);
+    __gm__ const ForeachErfcTilingData* tilingGM = reinterpret_cast<__gm__ const ForeachErfcTilingData*>(tiling);
 
     int64_t totalElements = tilingGM->totalElements;
     int32_t tensorCount = tilingGM->tensorCount;
@@ -112,15 +104,12 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR 
     if (totalElements <= static_cast<int64_t>(INT32_MAX)) {
         using IDX_T = int32_t;
         asc_vf_call<OpForeachErfcSimtKernel<T, IDX_T>>(
-            dim3(THREAD_NUM_VF<IDX_T>),
-            static_cast<IDX_T>(totalElements), tensorCount,
-            cumOffsets, x, y);
+            dim3(THREAD_NUM_VF<IDX_T>), static_cast<IDX_T>(totalElements), tensorCount, cumOffsets, x,
+            y);
     } else {
         using IDX_T = int64_t;
         asc_vf_call<OpForeachErfcSimtKernel<T, IDX_T>>(
-            dim3(THREAD_NUM_VF<IDX_T>),
-            totalElements, tensorCount,
-            cumOffsets, x, y);
+            dim3(THREAD_NUM_VF<IDX_T>), totalElements, tensorCount, cumOffsets, x, y);
     }
 }
 

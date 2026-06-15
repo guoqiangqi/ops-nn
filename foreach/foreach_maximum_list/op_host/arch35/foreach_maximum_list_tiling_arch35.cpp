@@ -79,10 +79,11 @@ static ge::graphStatus ForeachMaximumListTilingFunc(gert::TilingContext* context
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(
-        tensorNum > MAX_TENSOR_NUM,
-        OP_LOGE(context, "tensorNum should be less than or equal to 256"),
-        return ge::GRAPH_FAILED);
+    if (tensorNum > MAX_TENSOR_NUM) {
+        OP_LOGE_FOR_INVALID_TENSORNUM(context->GetNodeName(), "x",
+            static_cast<int64_t>(tensorNum), std::to_string(MAX_TENSOR_NUM).c_str());
+        return ge::GRAPH_FAILED;
+    }
     for (uint64_t i = 0; i < tensorNum; i++) {
         auto shapePtr = context->GetDynamicInputShape(INPUT_IDX_0, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
@@ -124,7 +125,8 @@ static ge::graphStatus ForeachMaximumListTilingFunc(gert::TilingContext* context
     } else if (dataType == ge::DT_INT32) {
         tilingKey = GET_TPL_TILING_KEY(FOREACH_MAXIMUM_LIST_TPL_SCH_MODE_INT32);
     } else {
-        OP_LOGE(context, "unsupported dtype for foreach_maximum_list");
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context->GetNodeName(), "x",
+            Ops::Base::ToString(dataType).c_str(), "dtype not supported");
         return ge::GRAPH_FAILED;
     }
     context->SetTilingKey(tilingKey);
