@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file adaptive_avg_pool3d_apt.cpp
+ * \file adaptive_avg_pool3d.cpp
  * \brief
  */
 
