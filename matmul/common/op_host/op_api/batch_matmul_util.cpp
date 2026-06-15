@@ -245,7 +245,10 @@ static bool CheckAscendCScenario(
     // 当nDim = 1时，触发vector kernel场景
     size_t x2DimNum = x2->GetViewShape().GetDimNum();
     int64_t nDim = x2->GetViewShape().GetDim(x2DimNum - 2);
-    if (npuArch == NpuArch::DAV_2201 && adjX2 == 1 && nDim == 1) {
+    size_t x1DimNum = x1->GetViewShape().GetDimNum();
+    int64_t mDim = x1->GetViewShape().GetDim(x1DimNum - 2);
+    int64_t kDim = x1->GetViewShape().GetDim(x1DimNum - 1);
+    if (npuArch == NpuArch::DAV_2201 && adjX2 == 1 && nDim == 1 && mDim <= 8 && kDim <= 8) {
         OP_LOGI("Hit batch_mat_mul_v3 vector kernel scenario: effective N dimension is 1.");
         return true;
     }

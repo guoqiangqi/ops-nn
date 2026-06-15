@@ -1142,6 +1142,13 @@ bool BatchMatmulV3BaseTiling::CheckVectorShapeDims()
         return false;
     }
 
+    // 检查m和k是否至多为8
+    if (aShape.GetDim(aDims - 1) > 8 || aShape.GetDim(aDims - 2) > 8) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have at most 8 on M and K axis. "
+             "Bmm vector opt version not supported.");
+        return false;
+    }
+
     // 检查两个输入张量的维数是否相同
     if (aDims != bDims) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same number of dimensions. "
