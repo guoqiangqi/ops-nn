@@ -30,11 +30,13 @@ constexpr uint64_t DCACHE_SIZE_SIMT = 128 * 1024;
 
 bool IndexFillSimtTiling::IsCapable()
 {
+    OP_LOGD("indexfillsimt", "[indexfill] IsCapable start running");
     return true;
 }
 
 int64_t IndexFillSimtTiling::CalcSimtUsedCoreNum()
 {
+    OP_LOGD("indexfillsimt", "[indexfill] CalcSimtUsedCoreNum start running");
     int64_t threadNum = MAX_THREAD_NUM;
     int64_t simtUsedCoreNum = std::min(coreNum_, inputData.numel / threadNum);
     while ((simtUsedCoreNum < (coreNum_ / 2)) && (threadNum > MIN_THREAD_NUM)) {
@@ -47,6 +49,7 @@ int64_t IndexFillSimtTiling::CalcSimtUsedCoreNum()
 
 void IndexFillSimtTiling::DoUBTiling()
 {
+    OP_LOGD("indexfillsimt", "[indexfill] DoUBTiling start running");
     int64_t simdUsedCoreNum = coreNum_;
     int64_t numelPerCore = Ops::Base::CeilDiv(inputData.numel, simdUsedCoreNum); // 平均每个核要处理的元素数
     int64_t numelForTailCore = 0;
@@ -102,6 +105,7 @@ void IndexFillSimtTiling::DoUBTiling()
 
 ge::graphStatus IndexFillSimtTiling::DoOpTiling()
 {
+    OP_LOGD("indexfillsimt", "[indexfill] DoOpTiling start running");
     DoUBTiling();
     SetTilingData();
     return ge::GRAPH_SUCCESS;
@@ -109,6 +113,7 @@ ge::graphStatus IndexFillSimtTiling::DoOpTiling()
 
 ge::graphStatus IndexFillSimtTiling::GetWorkspaceSize()
 {
+    OP_LOGD("indexfillsimt", "[indexfill] GetWorkspaceSize start running");
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
     currentWorkspace[0] = sysWorkspaceSize_;
@@ -120,6 +125,7 @@ ge::graphStatus IndexFillSimtTiling::GetWorkspaceSize()
 
 uint64_t IndexFillSimtTiling::GetTilingKey() const
 {
+    OP_LOGD("indexfillsimt", "[indexfill] GetTilingKey start running");
     uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMT);
     uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
     uint64_t totalDataSize = inputData.numel;
@@ -137,7 +143,12 @@ uint64_t IndexFillSimtTiling::GetTilingKey() const
 
 void IndexFillSimtTiling::SetTilingData()
 {
+    OP_LOGD("indexfillsimt", "[indexfill] SetTilingData start running");
     IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
+    if (tilingData == nullptr) {
+        OP_LOGD("indexfillsimt", "[indexfill] SetTilingData error");
+        return;
+    }
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);
@@ -156,6 +167,7 @@ void IndexFillSimtTiling::SetTilingData()
 
 void IndexFillSimtTiling::DumpTilingInfo()
 {
+    OP_LOGD("indexfillsimt", "[indexfill] DumpTilingInfo start running");
     IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", tilingData->ToString().c_str());
 }
