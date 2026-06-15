@@ -15,7 +15,6 @@
 #include "fused_matmul_asw_basic_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
-#include "../../../op_kernel/arch35/fused_mat_mul_tiling_data.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/log_format_util.h"

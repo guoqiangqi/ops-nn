@@ -10,19 +10,25 @@
 
 
 #include <iostream>
+#include <vector>
+#include <numeric>
+#include <functional>
 #include "gtest/gtest.h"
 #include "tikicpulib.h"
+#include "version/asc_devkit_version.h"
 #include "conv2d_v2_tiling_def.h"
 
+
+#ifndef CONV_KERNEL
+#include "conv2d_v2/conv2d_v2.cpp"
+#define CONV_KERNEL
+#endif
+
 constexpr uint8_t FP16_SIZE = 2;
-constexpr uint8_t N0 = 16;
 constexpr uint32_t DIM2 = 2;
 constexpr uint32_t DIM3 = 3;
 constexpr uint32_t SIZE_1K = 1024;
 constexpr uint32_t NUM_16 = 16;
-
-extern "C" __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
-                                               GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
 
 class Conv2DV2KernelTest : public testing::Test {
 protected:
@@ -110,7 +116,8 @@ void SetConv2dApiPartOne(Conv2DTilingData* tiling, const TilingInput& tilingInpu
     tiling->orgHo = outputShape[DIM2];
     tiling->orgWo = outputShape[DIM3];
     tiling->singleCoreBatch = inputShape[0];
-    tiling->singleCoreHo = outputShape[DIM2];
+    // M_MODE: singleCoreHo stores flattened M (Ho * Wo) per core
+    tiling->singleCoreHo = outputShape[DIM2] * outputShape[DIM3];
     tiling->singleCoreWo = outputShape[DIM3];
     tiling->orgCi = inputShape[1];
     tiling->orgCo = weightShape[0];
@@ -118,8 +125,12 @@ void SetConv2dApiPartOne(Conv2DTilingData* tiling, const TilingInput& tilingInpu
     tiling->singleCoreCo = weightShape[0];
     tiling->hoL1 = NUM_16;
     tiling->woL1 = 0;
-    tiling->kAL1 = NUM_16;
-    tiling->kBL1 = NUM_16;
+    tiling->orgHixWi = inputShape[DIM2] * inputShape[DIM3];
+    tiling->kernelHxkernelW = weightShape[DIM2] * weightShape[DIM3];
+    tiling->kernelHxkernelWxkernelD = weightShape[DIM2] * weightShape[DIM3];
+    uint64_t kL1 = tiling->singleCoreCi * tiling->kernelHxkernelW;
+    tiling->kAL1 = kL1;
+    tiling->kBL1 = kL1;
     tiling->nBL1 = NUM_16;
     tiling->hoL0 = NUM_16;
     tiling->woL0 = 0;
@@ -132,15 +143,12 @@ void SetConv2dApiPartOne(Conv2DTilingData* tiling, const TilingInput& tilingInpu
     tiling->singleCoreGroupOpt = 0;
     tiling->bUbNStep = 0;
     tiling->bUbKStep = 0;
-    tiling->orgHixWi = inputShape[DIM2] * inputShape[DIM3];
-    tiling->kernelHxkernelW = weightShape[DIM2] * weightShape[DIM3];
-    tiling->kernelHxkernelWxkernelD = weightShape[DIM2] * weightShape[DIM3];
-    tiling->aL1SpaceSize = SIZE_1K;
     tiling->multiNBL1 = 1;
     tiling->cinAInCore = tiling->kAL1 / tiling->kernelHxkernelW;
     tiling->cinATailInCore = tiling->cinAInCore;
     tiling->cinBInCore = tiling->kBL1 / tiling->kernelHxkernelW;
     tiling->cinBTailInCore = tiling->cinBInCore;
+    tiling->aL1SpaceSize = tiling->cinAInCore * tiling->orgHixWi * FP16_SIZE;
 }
 
 void SetConv2dApiPartTwo(Conv2DTilingData* tiling, const TilingInput& tilingInput)
@@ -187,18 +195,32 @@ void SetConv2dApiPartTwo(Conv2DTilingData* tiling, const TilingInput& tilingInpu
     tiling->roundMode = 0;
 }
 
+void SetUnionDataXt(Conv2DTilingData* tiling)
+{
+    uint64_t xt = 0;
+    xt |= static_cast<uint64_t>(tiling->strideW & 0x3f);
+    xt |= (static_cast<uint64_t>(tiling->strideH & 0x3f) << 6);
+    xt |= (static_cast<uint64_t>(tiling->kw & 0xff) << 12);
+    xt |= (static_cast<uint64_t>(tiling->kh & 0xff) << 20);
+    xt |= (static_cast<uint64_t>(tiling->dilationW & 0xff) << 28);
+    xt |= (static_cast<uint64_t>(tiling->dilationH & 0xff) << 36);
+    xt |= ((static_cast<uint64_t>(tiling->kw) & 0x100) >> 8) << 44;
+    xt |= ((static_cast<uint64_t>(tiling->kh) & 0x100) >> 8) << 45;
+    tiling->unionDataXt = xt;
+}
+
 void SetTilingData(Conv2DTilingData* tiling, const TilingInput& tilingInput)
 {
     SetConv2dRunInfo(tiling, tilingInput);
     SetConv2dApiPartOne(tiling, tilingInput);
     SetConv2dApiPartTwo(tiling, tilingInput);
+    SetUnionDataXt(tiling);
 }
 
 void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector<uint64_t>& weightShape)
 {
     AscendC::SetKernelMode(KernelMode::MIX_MODE);
     const uint64_t numBlocks = 1;
-    const uint64_t groups = 1;
     std::vector<uint64_t> pads = {0, 0, 0, 0};
     std::vector<uint64_t> strides = {1, 1};
     std::vector<uint64_t> dilations = {1, 1};
@@ -214,12 +236,10 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
     size_t weightBytes = VectorReduceMul(weightShape) * FP16_SIZE;
     size_t outputBytes = VectorReduceMul(outputShape) * FP16_SIZE;
     size_t workspaceSize = SIZE_1K * SIZE_1K * NUM_16;
-    size_t tilingDataSize = sizeof(Conv2DTilingData);
-
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputBtyes);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightBytes);
     uint8_t* output = (uint8_t*)AscendC::GmAlloc(outputBytes);
-    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(SIZE_1K * SIZE_1K * 16);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(workspaceSize);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(sizeof(Conv2DTilingData));
 
     memset(workspace, 0, workspaceSize);
@@ -228,11 +248,13 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
     TilingInput tilingInput = {inputShape, weightShape, outputShape, pads, strides, dilations};
     SetTilingData(tilingData, tilingInput);
 
-    // auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
-    //     GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
-    //         conv2dv2<0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(x, filter, bias, offset_w, y, workspace, tiling);
-    // };
-    // ICPU_RUN_KF(conv2dv2_func, numBlocks, input, weight, nullptr, nullptr, output, workspace, tiling);
+    auto conv2dv2_func = [](GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w,
+        GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling) {
+        // OutputOrder=1 (M_MODE): tiling uses hoL1>0 && woL1==0
+        ::conv2dv2<0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0>(
+            x, filter, bias, offset_w, y, workspace, tiling);
+    };
+    ICPU_RUN_KF(conv2dv2_func, numBlocks, input, weight, nullptr, nullptr, output, workspace, tiling);
 
     AscendC::GmFree(input);
     AscendC::GmFree(weight);
@@ -243,8 +265,8 @@ void TestSimpleKernel(const std::vector<uint64_t>& inputShape, const std::vector
 } // namespace
 TEST_F(Conv2DV2KernelTest, conv2dv2_kernel_test_base)
 {
-    std::vector<uint64_t> inputShape = {1, 1, 1, 1};
-    std::vector<uint64_t> weightShape = {1, 1, 1, 1};
+    std::vector<uint64_t> inputShape = {1, 16, 16, 16};
+    std::vector<uint64_t> weightShape = {16, 16, 1, 1};
 
-    //TestSimpleKernel(inputShape, weightShape);
+    TestSimpleKernel(inputShape, weightShape);
 }

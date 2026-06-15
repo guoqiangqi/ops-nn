@@ -11,6 +11,9 @@
 #include "../../../../common/tests/ut/op_graph/test_conv_fusion_pass_framework.h"
 #include "../../../op_graph/fusion_pass/conv3d_dequant_to_quantconv3d_fusion_pass.h"
 
+#include "version/ge-compiler_version.h"
+#if GE_COMPILER_VERSION_NUM >= 90000000U
+
 using namespace ge;
 using namespace es;
 using namespace fe;
@@ -228,3 +231,5 @@ TEST_F(Conv3DDequantToQuantConv3DFusionPassTest, quantconv3d_fused_op_impl_mode_
     ASSERT_EQ(fused.GetAttr(AscendString("_op_impl_mode_enum"), implMode), GRAPH_SUCCESS);
     EXPECT_EQ(implMode, int64_t{0x1});
 }
+
+#endif
