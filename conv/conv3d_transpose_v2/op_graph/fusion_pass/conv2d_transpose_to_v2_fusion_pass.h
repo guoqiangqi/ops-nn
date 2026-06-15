@@ -30,27 +30,18 @@ protected:
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& matchedNode) override;
 
 private:
-    struct UnsqueezeNodeInfo {
-        ge::GNode node;
-        ge::TensorDesc outDesc;
-    };
-
     bool IsInputInt8(const ge::GNode& matchedNode);
-    bool CreateUnsqueezeNode(ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& inputHolder,
-                             const ge::TensorDesc& inputDesc,
-                             const std::string& nodeName, UnsqueezeNodeInfo& outInfo);
     bool BuildConv3DTransposeNode(ge::es::EsGraphBuilder& builder, const ge::GNode& convTransposeNode,
-                                  ge::es::EsTensorHolder& iInputSize, UnsqueezeNodeInfo& unsqueezeXInfo,
-                                  UnsqueezeNodeInfo& unsqueezeFilterInfo, const std::string& nodeNamePrefix,
-                                  ge::GNode& outNode, ge::TensorDesc& output3DDesc);
+                                   ge::es::EsTensorHolder& iInputSize,
+                                   ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeXInfo,
+                                   ConvBackpropFusionUtils::UnsqueezeNodeInfo& unsqueezeFilterInfo,
+                                   const std::string& nodeNamePrefix,
+                                   ge::GNode& outNode, ge::TensorDesc& output3DDesc);
     bool ConnectOptionalInput(ge::es::EsGraphBuilder& builder, size_t nodeInputsSize,
-                              size_t inputIndex, const ge::TensorDesc& inputDesc, ge::GNode& outNode);
+                               size_t inputIndex, const ge::TensorDesc& inputDesc, ge::GNode& outNode);
     void SetConv3DTransposeAttrsAndDescs(ge::GNode& outNode, const ge::TensorDesc& unsqueezeXOutDesc,
-                                          const ge::TensorDesc& unsqueezeFilterOutDesc,
-                                          const ge::TensorDesc& output3DDesc);
-    bool BuildSqueezeNode(ge::es::EsGraphBuilder& builder, ge::GNode& conv3dTransposeNode,
-                          const ge::TensorDesc& output3DDesc,
-                          const std::string& nodeNamePrefix, ge::GNode& outNode);
+                                           const ge::TensorDesc& unsqueezeFilterOutDesc,
+                                           const ge::TensorDesc& output3DDesc);
 
     ge::TensorDesc biasDesc;
     ge::TensorDesc offsetWDesc;

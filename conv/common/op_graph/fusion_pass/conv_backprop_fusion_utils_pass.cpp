@@ -107,5 +107,116 @@ bool ConvBackpropFusionUtilsPass::CreateTransposeNode(
     return true;
 }
 
+int32_t ConvBackpropFusionUtilsPass::GetExpandAxis(ge::Format format2D)
+{
+    if (format2D == ge::FORMAT_NCHW) {
+        return D_DIM_NCDHW_INDEX;
+    } else if (format2D == ge::FORMAT_NHWC) {
+        return D_DIM_NDHWC_INDEX;
+    }
+    return 0;
+}
+
+ge::Format ConvBackpropFusionUtilsPass::Get3DFormat(ge::Format format2D)
+{
+    if (format2D == ge::FORMAT_NHWC) {
+        return ge::FORMAT_NDHWC;
+    } else if (format2D == ge::FORMAT_NCHW) {
+        return ge::FORMAT_NCDHW;
+    } else if (format2D == ge::FORMAT_HWCN) {
+        return ge::FORMAT_DHWCN;
+    }
+    return ge::FORMAT_ND;
+}
+
+std::string ConvBackpropFusionUtilsPass::Get3DDataFormatStr(const std::string& format2D)
+{
+    if (format2D == "NCHW") {
+        return "NCDHW";
+    } else if (format2D == "NHWC") {
+        return "NDHWC";
+    } else if (format2D == "HWCN") {
+        return "DHWCN";
+    }
+    return format2D;
+}
+
+ge::Shape ConvBackpropFusionUtilsPass::Get3DShape(const ge::Shape& shape2D, ge::Format format2D)
+{
+    auto dims = shape2D.GetDims();
+    if (format2D == ge::FORMAT_NHWC) {
+        dims.insert(dims.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+    } else if (format2D == ge::FORMAT_HWCN) {
+        dims.insert(dims.begin(), EXPAND_AXIS_DEFAULT_VALUE);
+    } else if (format2D == ge::FORMAT_NCHW) {
+        dims.insert(dims.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+    }
+    return ge::Shape(dims);
+}
+
+bool ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(
+    ge::es::EsGraphBuilder& builder, ge::es::EsTensorHolder& inputHolder,
+    const ge::TensorDesc& inputDesc, const std::string& nodeName,
+    UnsqueezeNodeInfo& outInfo, const ge::AscendString& opType)
+{
+    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
+    int32_t expandAxis = GetExpandAxis(inputDesc.GetFormat());
+
+    outInfo.outDesc.SetFormat(Get3DFormat(inputDesc.GetFormat()));
+    outInfo.outDesc.SetOriginFormat(Get3DFormat(inputDesc.GetOriginFormat()));
+    outInfo.outDesc.SetDataType(inputDesc.GetDataType());
+    outInfo.outDesc.SetShape(Get3DShape(inputDesc.GetShape(), inputDesc.GetFormat()));
+    outInfo.outDesc.SetOriginShape(Get3DShape(inputDesc.GetOriginShape(), inputDesc.GetOriginFormat()));
+
+    outInfo.node = ge::es::CompliantNodeBuilder(cGraph)
+        .OpType("Unsqueeze")
+        .Name(nodeName.c_str())
+        .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+
+    auto* producer = inputHolder.GetProducer();
+    OP_CHECK_IF(producer == nullptr,
+        OP_LOGE(opType.GetString(), "Producer is nullptr"), return false);
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*cGraph, *producer,
+        inputHolder.GetProducerOutIndex(), outInfo.node, 0) != ge::GRAPH_SUCCESS,
+        OP_LOGE(opType.GetString(), "Add edge to Unsqueeze failed"), return false);
+    outInfo.node.UpdateInputDesc(0, inputDesc);
+    outInfo.node.UpdateOutputDesc(0, outInfo.outDesc);
+    std::vector<int64_t> axes = {expandAxis};
+    outInfo.node.SetAttr("axes", axes);
+
+    return true;
+}
+
+bool ConvBackpropFusionUtilsPass::BuildSqueezeNode(
+    ge::es::EsGraphBuilder& builder, ge::GNode& inputNode,
+    const ge::TensorDesc& output3DDesc, const ge::TensorDesc& output2DDesc,
+    const std::string& nodeNamePrefix, ge::GNode& outNode,
+    const ge::AscendString& opType)
+{
+    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
+    int32_t expandOutputAxis = GetExpandAxis(output2DDesc.GetFormat());
+
+    std::string squeezeName = nodeNamePrefix + "_Squeeze_0";
+    outNode = ge::es::CompliantNodeBuilder(cGraph)
+        .OpType("Squeeze")
+        .Name(squeezeName.c_str())
+        .IrDefInputs({{"x", ge::es::CompliantNodeBuilder::kEsIrInputRequired, ""}})
+        .IrDefOutputs({{"y", ge::es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
+        .Build();
+
+    OP_CHECK_IF(ge::es::AddEdgeAndUpdatePeerDesc(*cGraph, inputNode,
+        static_cast<int32_t>(OUTPUT_INDEX), outNode, 0) != ge::GRAPH_SUCCESS,
+        OP_LOGE(opType.GetString(), "Add edge for Squeeze failed"), return false);
+
+    outNode.UpdateInputDesc(0, output3DDesc);
+    outNode.UpdateOutputDesc(0, output2DDesc);
+    std::vector<int64_t> squeezeAxis = {expandOutputAxis};
+    outNode.SetAttr("axis", squeezeAxis);
+
+    return true;
+}
+
 } // namespace ops
 

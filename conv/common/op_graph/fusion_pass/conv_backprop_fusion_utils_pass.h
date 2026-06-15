@@ -68,6 +68,17 @@ constexpr int64_t W_DIM_DHWCN_INDEX = 2;
 constexpr int64_t C_DIM_DHWCN_INDEX = 3;
 constexpr int64_t N_DIM_DHWCN_INDEX = 4;
 
+// 2D -> 3D 扩展常量
+constexpr int64_t EXPAND_AXIS_DEFAULT_VALUE = 1;
+constexpr int64_t EXPAND_PAD_DEFAULT_VALUE = 0;
+constexpr int32_t EXPAND_PAD_INSERT_COUNT = 2;
+
+// Unsqueeze/Squeeze 节点信息结构体
+struct UnsqueezeNodeInfo {
+    ge::GNode node;
+    ge::TensorDesc outDesc;
+};
+
 // 支持的SOC列表
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510}
@@ -130,6 +141,24 @@ public:
         ge::es::EsTensorHolder& output,
         ge::TensorDesc& outDesc,
         const ge::AscendString& opType);
+
+    static int32_t GetExpandAxis(ge::Format format2D);
+    static ge::Format Get3DFormat(ge::Format format2D);
+    static std::string Get3DDataFormatStr(const std::string& format2D);
+    static ge::Shape Get3DShape(const ge::Shape& shape2D, ge::Format format2D);
+    static bool CreateUnsqueezeNode(ge::es::EsGraphBuilder& builder,
+                                     ge::es::EsTensorHolder& inputHolder,
+                                     const ge::TensorDesc& inputDesc,
+                                     const std::string& nodeName,
+                                     UnsqueezeNodeInfo& outInfo,
+                                     const ge::AscendString& opType);
+    static bool BuildSqueezeNode(ge::es::EsGraphBuilder& builder,
+                                  ge::GNode& inputNode,
+                                  const ge::TensorDesc& output3DDesc,
+                                  const ge::TensorDesc& output2DDesc,
+                                  const std::string& nodeNamePrefix,
+                                  ge::GNode& outNode,
+                                  const ge::AscendString& opType);
 };
 
 } // namespace ConvBackpropFusionUtils

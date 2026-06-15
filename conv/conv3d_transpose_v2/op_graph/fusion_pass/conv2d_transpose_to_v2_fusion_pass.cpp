@@ -35,79 +35,27 @@ constexpr size_t OFFSET_W_INDEX = 4;
 constexpr size_t CONV2D_TRANSPOSE_INPUT_NUM = 3;
 
 constexpr int64_t DEFAULT_OFFSET_X = 0;
-constexpr int32_t kPadTimes = 2;
-constexpr int64_t kDefaultValue = 1;
-constexpr int64_t kDefaultOutpadValue = 0;
-constexpr int32_t kNcdhwDIndex = 2;
-constexpr int32_t kNdhwcDIndex = 1;
-
-int32_t GetExpandAxis(Format format2D)
-{
-    if (format2D == FORMAT_NCHW) {
-        return kNcdhwDIndex;
-    } else if (format2D == FORMAT_NHWC) {
-        return kNdhwcDIndex;
-    }
-    return 0;
-}
-
-Format Get3DFormat(Format format2D)
-{
-    if (format2D == FORMAT_NHWC) {
-        return FORMAT_NDHWC;
-    } else if (format2D == FORMAT_NCHW) {
-        return FORMAT_NCDHW;
-    } else if (format2D == FORMAT_HWCN) {
-        return FORMAT_DHWCN;
-    }
-    return FORMAT_ND;
-}
-
-std::string Get3DDataFormatStr(const std::string& format2D)
-{
-    if (format2D == "NCHW") {
-        return "NCDHW";
-    } else if (format2D == "NHWC") {
-        return "NDHWC";
-    } else if (format2D == "HWCN") {
-        return "DHWCN";
-    }
-    return format2D;
-}
-
-Shape Get3DShape(const Shape& shape2D, Format format2D)
-{
-    auto dims = shape2D.GetDims();
-    if (format2D == FORMAT_NHWC) {
-        dims.insert(dims.begin() + kNdhwcDIndex, kDefaultValue);
-    } else if (format2D == FORMAT_HWCN) {
-        dims.insert(dims.begin(), kDefaultValue);
-    } else if (format2D == FORMAT_NCHW) {
-        dims.insert(dims.begin() + kNcdhwDIndex, kDefaultValue);
-    }
-    return Shape(dims);
-}
 
 void ExpandAttrs(std::vector<int64_t>& strides, std::vector<int64_t>& pads,
                  std::vector<int64_t>& dilations, std::vector<int64_t>& outputPadding,
                  std::string& dataFormat)
 {
     if (dataFormat == "NCHW") {
-        strides.insert(strides.begin() + kNcdhwDIndex, kDefaultValue);
-        dilations.insert(dilations.begin() + kNcdhwDIndex, kDefaultValue);
-        outputPadding.insert(outputPadding.begin() + kNcdhwDIndex, kDefaultOutpadValue);
+        strides.insert(strides.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        dilations.insert(dilations.begin() + D_DIM_NCDHW_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        outputPadding.insert(outputPadding.begin() + D_DIM_NCDHW_INDEX, EXPAND_PAD_DEFAULT_VALUE);
     } else if (dataFormat == "NHWC") {
-        strides.insert(strides.begin() + kNdhwcDIndex, kDefaultValue);
-        dilations.insert(dilations.begin() + kNdhwcDIndex, kDefaultValue);
-        outputPadding.insert(outputPadding.begin() + kNdhwcDIndex, kDefaultOutpadValue);
+        strides.insert(strides.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        dilations.insert(dilations.begin() + D_DIM_NDHWC_INDEX, EXPAND_AXIS_DEFAULT_VALUE);
+        outputPadding.insert(outputPadding.begin() + D_DIM_NDHWC_INDEX, EXPAND_PAD_DEFAULT_VALUE);
     } else if (dataFormat == "HWCN") {
-        strides.insert(strides.begin(), kDefaultValue);
-        dilations.insert(dilations.begin(), kDefaultValue);
-        outputPadding.insert(outputPadding.begin(), kDefaultOutpadValue);
+        strides.insert(strides.begin(), EXPAND_AXIS_DEFAULT_VALUE);
+        dilations.insert(dilations.begin(), EXPAND_AXIS_DEFAULT_VALUE);
+        outputPadding.insert(outputPadding.begin(), EXPAND_PAD_DEFAULT_VALUE);
     }
 
-    pads.insert(pads.begin(), kPadTimes, kDefaultOutpadValue);
-    dataFormat = Get3DDataFormatStr(dataFormat);
+    pads.insert(pads.begin(), EXPAND_PAD_INSERT_COUNT, EXPAND_PAD_DEFAULT_VALUE);
+    dataFormat = ConvBackpropFusionUtilsPass::Get3DDataFormatStr(dataFormat);
 }
 } // namespace
 
@@ -179,40 +127,6 @@ bool Conv2DTransposeToV2FusionPass::CheckTransposeNeeded()
     return true;
 }
 
-bool Conv2DTransposeToV2FusionPass::CreateUnsqueezeNode(
-    EsGraphBuilder& builder, EsTensorHolder& inputHolder, const TensorDesc& inputDesc,
-    const std::string& nodeName, UnsqueezeNodeInfo& outInfo)
-{
-    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
-    int32_t expandAxis = GetExpandAxis(inputDesc.GetFormat());
-
-    outInfo.outDesc.SetFormat(Get3DFormat(inputDesc.GetFormat()));
-    outInfo.outDesc.SetOriginFormat(Get3DFormat(inputDesc.GetOriginFormat()));
-    outInfo.outDesc.SetDataType(inputDesc.GetDataType());
-    outInfo.outDesc.SetShape(Get3DShape(inputDesc.GetShape(), inputDesc.GetFormat()));
-    outInfo.outDesc.SetOriginShape(Get3DShape(inputDesc.GetOriginShape(), inputDesc.GetOriginFormat()));
-
-    outInfo.node = CompliantNodeBuilder(cGraph)
-        .OpType("Unsqueeze")
-        .Name(nodeName.c_str())
-        .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-
-    auto* producer = inputHolder.GetProducer();
-    OP_CHECK_IF(producer == nullptr,
-        OP_LOGE(GetNodeType().GetString(), "Producer is nullptr"), return false);
-    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *producer,
-        inputHolder.GetProducerOutIndex(), outInfo.node, 0) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge to Unsqueeze failed"), return false);
-    outInfo.node.UpdateInputDesc(0, inputDesc);
-    outInfo.node.UpdateOutputDesc(0, outInfo.outDesc);
-    std::vector<int64_t> axes = {expandAxis};
-    outInfo.node.SetAttr("axes", axes);
-
-    return true;
-}
-
 bool Conv2DTransposeToV2FusionPass::ConnectOptionalInput(
     EsGraphBuilder& builder, size_t nodeInputsSize, size_t inputIndex,
     const TensorDesc& inputDesc, GNode& outNode)
@@ -263,11 +177,11 @@ bool Conv2DTransposeToV2FusionPass::BuildConv3DTransposeNode(
 {
     auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
 
-    output3DDesc.SetFormat(Get3DFormat(outputDesc.GetFormat()));
-    output3DDesc.SetOriginFormat(Get3DFormat(outputDesc.GetOriginFormat()));
+    output3DDesc.SetFormat(ConvBackpropFusionUtilsPass::Get3DFormat(outputDesc.GetFormat()));
+    output3DDesc.SetOriginFormat(ConvBackpropFusionUtilsPass::Get3DFormat(outputDesc.GetOriginFormat()));
     output3DDesc.SetDataType(outputDesc.GetDataType());
-    output3DDesc.SetShape(Get3DShape(outputDesc.GetShape(), outputDesc.GetFormat()));
-    output3DDesc.SetOriginShape(Get3DShape(outputDesc.GetOriginShape(), outputDesc.GetOriginFormat()));
+    output3DDesc.SetShape(ConvBackpropFusionUtilsPass::Get3DShape(outputDesc.GetShape(), outputDesc.GetFormat()));
+    output3DDesc.SetOriginShape(ConvBackpropFusionUtilsPass::Get3DShape(outputDesc.GetOriginShape(), outputDesc.GetOriginFormat()));
 
     size_t nodeInputsSize = convTransposeNode.GetInputsSize();
     std::string conv3dTransposeName = nodeNamePrefix + "_to_Conv3DTranspose";
@@ -311,33 +225,6 @@ bool Conv2DTransposeToV2FusionPass::BuildConv3DTransposeNode(
     return true;
 }
 
-bool Conv2DTransposeToV2FusionPass::BuildSqueezeNode(
-    EsGraphBuilder& builder, GNode& conv3dTransposeNode,
-    const TensorDesc& output3DDesc, const std::string& nodeNamePrefix, GNode& outNode)
-{
-    auto* cGraph = builder.GetCGraphBuilder()->GetGraph();
-    int32_t expandOutputAxis = GetExpandAxis(outputDesc.GetFormat());
-
-    std::string squeezeName = nodeNamePrefix + "_Squeeze_0";
-    outNode = CompliantNodeBuilder(cGraph)
-        .OpType("Squeeze")
-        .Name(squeezeName.c_str())
-        .IrDefInputs({{"x", CompliantNodeBuilder::kEsIrInputRequired, ""}})
-        .IrDefOutputs({{"y", CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-        .Build();
-
-    OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, conv3dTransposeNode,
-        static_cast<int32_t>(OUTPUT_INDEX), outNode, 0) != GRAPH_SUCCESS,
-        OP_LOGE(GetNodeType().GetString(), "Add edge for Conv3DTranspose to Squeeze failed"), return false);
-
-    outNode.UpdateInputDesc(0, output3DDesc);
-    outNode.UpdateOutputDesc(0, outputDesc);
-    std::vector<int64_t> squeezeAxis = {expandOutputAxis};
-    outNode.SetAttr("axis", squeezeAxis);
-
-    return true;
-}
-
 GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTransposeNode)
 {
     OP_LOGD(GetNodeType().GetString(), "Replacement start");
@@ -356,13 +243,13 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
     std::string nodeNamePrefix = matchedNodeName.GetString();
 
     UnsqueezeNodeInfo unsqueezeXInfo;
-    OP_CHECK_IF(!CreateUnsqueezeNode(builder, iX, input1Desc,
-                 nodeNamePrefix + "_Unsqueeze_0", unsqueezeXInfo),
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(builder, iX, input1Desc,
+                 nodeNamePrefix + "_Unsqueeze_0", unsqueezeXInfo, GetNodeType()),
                  OP_LOGE(GetNodeType().GetString(), "Create unsqueeze x node failed"), return nullptr);
 
     UnsqueezeNodeInfo unsqueezeFilterInfo;
-    OP_CHECK_IF(!CreateUnsqueezeNode(builder, iFilter, input2Desc,
-                 nodeNamePrefix + "_Unsqueeze_1", unsqueezeFilterInfo),
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::CreateUnsqueezeNode(builder, iFilter, input2Desc,
+                 nodeNamePrefix + "_Unsqueeze_1", unsqueezeFilterInfo, GetNodeType()),
                  OP_LOGE(GetNodeType().GetString(), "Create unsqueeze filter node failed"), return nullptr);
 
     GNode conv3dTransposeNode;
@@ -373,8 +260,8 @@ GraphUniqPtr Conv2DTransposeToV2FusionPass::Replacement(const GNode& convTranspo
                  OP_LOGE(GetNodeType().GetString(), "Build Conv3DTranspose node failed"), return nullptr);
 
     GNode squeezeNode;
-    OP_CHECK_IF(!BuildSqueezeNode(builder, conv3dTransposeNode, output3DDesc,
-                 nodeNamePrefix, squeezeNode),
+    OP_CHECK_IF(!ConvBackpropFusionUtilsPass::BuildSqueezeNode(builder, conv3dTransposeNode, output3DDesc,
+                 outputDesc, nodeNamePrefix, squeezeNode, GetNodeType()),
                  OP_LOGE(GetNodeType().GetString(), "Build Squeeze node failed"), return nullptr);
 
     auto rSqueezeOutput = EsTensorHolder(
