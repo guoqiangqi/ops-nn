@@ -1,8 +1,8 @@
 {
   "status": "passed",
   "summary": {
-    "total": 22,
-    "passed": 22,
+    "total": 30,
+    "passed": 30,
     "failed": 0
   },
   "results": [
@@ -92,6 +92,38 @@
     },
     {
       "case_id": "ApplyAdamDTilingTest.T014_Err_UnsupportedDtypeInt64",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T015_Err_ShapeMismatch_M",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T016_Err_ShapeMismatch_V_Rank",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T017_Err_ShapeMismatch_Grad",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T018_Err_ScalarSizeNotOne_Beta1Power",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T019_Err_ScalarSizeNotOne_Epsilon",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T020_Err_DtypeMismatch_GradVsVar",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T021_Err_DtypeMismatch_ScalarVsVar",
+      "status": "passed"
+    },
+    {
+      "case_id": "ApplyAdamDTilingTest.T022_Contract_LegalBaseline_Passes",
       "status": "passed"
     }
   ]

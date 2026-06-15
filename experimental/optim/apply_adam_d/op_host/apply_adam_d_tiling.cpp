@@ -49,12 +49,82 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 // (4194304) keep full-core parallelism. Does NOT change the 6 TilingKey semantics/precision.
 constexpr int64_t MIN_ELEM_PER_CORE = 2048;
 
-// Input index (consistent with op_def)
+// Input indices (consistent with op_def registration order):
+//   0:var 1:m 2:v | 3:beta1_power 4:beta2_power 5:lr 6:beta1 7:beta2 8:epsilon (scalars) | 9:grad
 static constexpr size_t IDX_VAR = 0;
+static constexpr size_t IDX_M = 1;
+static constexpr size_t IDX_V = 2;
+static constexpr size_t IDX_BETA1_POWER = 3;  // first scalar input
+static constexpr size_t IDX_EPSILON = 8;      // last scalar input
+static constexpr size_t IDX_GRAD = 9;
+static constexpr size_t INPUT_NUM = 10;
 
 // Attr indices (matching op_def Attr registration order)
 static constexpr size_t ATTR_USE_LOCKING = 0;
 static constexpr size_t ATTR_USE_NESTEROV = 1;
+
+// Exact same-shape comparison (rank + each dim). Used to enforce var/m/v/grad identical shape.
+static inline bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
+{
+    if (a.GetDimNum() != b.GetDimNum()) {
+        return false;
+    }
+    for (size_t i = 0; i < a.GetDimNum(); ++i) {
+        if (a.GetDim(i) != b.GetDim(i)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Lightweight input contract validation (spec.yaml error_codes / DESIGN §3.3 §8).
+// Enforces, before tiling computes GM offsets, the contract that kernel Init assumes
+// (m/v/grad use var's totalNum for SetGlobalBuffer); a violated contract would otherwise
+// cause an out-of-bounds GM read in the kernel. Read-only checks: legal inputs are
+// untouched (zero behavior change), only contract violations fail tiling.
+//   1) m/v/grad shape == var shape exactly                       -> shape_mismatch
+//   2) 6 scalars (beta1_power..epsilon) GetShapeSize() == 1      -> shape_mismatch
+//   3) all 10 inputs share var's dtype (var dtype set is checked
+//      separately in GetShapeAttrsInfo against {fp32,fp16,bf16}) -> dtype_not_supported
+static ge::graphStatus CheckInputContract(gert::TilingContext* context)
+{
+    auto varDesc = context->GetInputDesc(IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    const ge::DataType varDtype = varDesc->GetDataType();
+
+    auto varShapePtr = context->GetInputShape(IDX_VAR);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varShapePtr);
+    const gert::Shape& varShape = varShapePtr->GetStorageShape();
+
+    // (1) tensor inputs m/v/grad must be exactly the same shape as var.
+    const size_t tensorIdx[] = {IDX_M, IDX_V, IDX_GRAD};
+    for (size_t idx : tensorIdx) {
+        auto shapePtr = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(!ShapeEqual(shapePtr->GetStorageShape(), varShape),
+            OP_LOGE(context, "ApplyAdamD: input[%zu] shape must match var (shape_mismatch)", idx),
+            return ge::GRAPH_FAILED);
+    }
+
+    // (2) scalar inputs beta1_power..epsilon must have GetShapeSize()==1 (rank-0 [] or [1]).
+    for (size_t idx = IDX_BETA1_POWER; idx <= IDX_EPSILON; ++idx) {
+        auto shapePtr = context->GetInputShape(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        OP_CHECK_IF(shapePtr->GetStorageShape().GetShapeSize() != 1,
+            OP_LOGE(context, "ApplyAdamD: scalar input[%zu] must have shape size 1 (shape_mismatch)", idx),
+            return ge::GRAPH_FAILED);
+    }
+
+    // (3) all 10 inputs must share var's dtype.
+    for (size_t idx = 0; idx < INPUT_NUM; ++idx) {
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        OP_CHECK_IF(desc->GetDataType() != varDtype,
+            OP_LOGE(context, "ApplyAdamD: input[%zu] dtype must match var (dtype_not_supported)", idx),
+            return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 static const gert::Shape K_VEC_1_SHAPE = {1};
 
@@ -208,6 +278,12 @@ static ge::graphStatus ApplyAdamDTilingFunc(gert::TilingContext* context)
     ge::DataType dataType;
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalNum, dataType) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    // Lightweight input contract check (same-shape tensors / scalar size==1 / same dtype).
+    // Placed before any GM-offset computation so a violated contract fails tiling (no kernel
+    // launch -> no OOB GM read). No-op for legal inputs (preserves tiling output byte-for-byte).
+    OP_CHECK_IF(CheckInputContract(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "CheckInputContract error"), return ge::GRAPH_FAILED);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);

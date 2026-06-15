@@ -41,6 +41,12 @@
  *   小 shape 限核以削减启动/同步开销；大 shape(>= coreNum*2048) 仍占满 coreNum。
  *   T013        unsupported dtype DT_INT32 -> GRAPH_FAILED
  *   T014        unsupported dtype DT_INT64 -> GRAPH_FAILED
+ *
+ * 输入契约校验负向用例（M1 修复：op_host CheckInputContract，对齐 spec.error_codes）：
+ *   T015..T017  m / v / grad 与 var 非同形（含同 size 不同 rank）-> shape_mismatch -> GRAPH_FAILED
+ *   T018/T019   标量 beta1_power / epsilon GetShapeSize()!=1      -> shape_mismatch -> GRAPH_FAILED
+ *   T020/T021   grad / lr dtype 与 var 不一致                     -> dtype_not_supported -> GRAPH_FAILED
+ *   T022        合法基线（同形 + 标量[1] + 同 dtype）             -> 通过（负向辅助器对合法输入零误伤）
  */
 
 #include <cstdint>
@@ -114,6 +120,50 @@ static gert::TilingContextPara MakeTilingPara(const std::initializer_list<int64_
         {"use_nesterov", Ops::Math::AnyValue::CreateFrom<bool>(useNesterov)},
     });
     return gert::TilingContextPara(OP_NAME, inputs, outputs, attrs, compileInfo, CORE_NUM, UB_SIZE, 4096);
+}
+
+// 构造 10 输入张量描述（合法基线：var/m/v/grad=tensorShape，6 标量=scalarShape，全部同 dtype）。
+// 负向用例在返回后按 index 覆盖个别输入的 {shape, dtype} 以构造契约违反场景。
+static std::vector<TilingContextPara::TensorDescription> BuildLegalInputs(
+    const gert::StorageShape& tensorShape, const gert::StorageShape& scalarShape, ge::DataType dtype)
+{
+    return std::vector<TilingContextPara::TensorDescription>({
+        {tensorShape, dtype, ge::FORMAT_ND},  // 0 var
+        {tensorShape, dtype, ge::FORMAT_ND},  // 1 m
+        {tensorShape, dtype, ge::FORMAT_ND},  // 2 v
+        {scalarShape, dtype, ge::FORMAT_ND},  // 3 beta1_power
+        {scalarShape, dtype, ge::FORMAT_ND},  // 4 beta2_power
+        {scalarShape, dtype, ge::FORMAT_ND},  // 5 lr
+        {scalarShape, dtype, ge::FORMAT_ND},  // 6 beta1
+        {scalarShape, dtype, ge::FORMAT_ND},  // 7 beta2
+        {scalarShape, dtype, ge::FORMAT_ND},  // 8 epsilon
+        {tensorShape, dtype, ge::FORMAT_ND},  // 9 grad
+    });
+}
+
+// 由（可能已被覆盖的）输入向量构造 Tiling 上下文。输出固定取 var 的 shape/dtype（tiling 不校验输出）。
+static gert::TilingContextPara MakeParaFromInputs(
+    const std::vector<TilingContextPara::TensorDescription>& inputs,
+    const gert::StorageShape& outShape, ge::DataType outDtype, bool useNesterov, void* compileInfo)
+{
+    std::vector<TilingContextPara::TensorDescription> outputs({
+        {outShape, outDtype, ge::FORMAT_ND},  // var
+        {outShape, outDtype, ge::FORMAT_ND},  // m
+        {outShape, outDtype, ge::FORMAT_ND},  // v
+    });
+    std::vector<TilingContextPara::OpAttr> attrs({
+        {"use_locking",  Ops::Math::AnyValue::CreateFrom<bool>(false)},
+        {"use_nesterov", Ops::Math::AnyValue::CreateFrom<bool>(useNesterov)},
+    });
+    return gert::TilingContextPara(OP_NAME, inputs, outputs, attrs, compileInfo, CORE_NUM, UB_SIZE, 4096);
+}
+
+// 期望 tiling 拒绝（GRAPH_FAILED -> ExecuteTiling 返回 false）。
+static void ExpectTilingReject(const gert::TilingContextPara& para, const char* why)
+{
+    TilingInfo info;
+    bool ok = ExecuteTiling(para, info);
+    EXPECT_FALSE(ok) << "Tiling should fail: " << why;
 }
 
 // 校验成功路径的 TilingKey + TilingData + 多核/workspace
@@ -269,6 +319,97 @@ TEST_F(ApplyAdamDTilingTest, T014_Err_UnsupportedDtypeInt64)
     TilingInfo info;
     bool ok = ExecuteTiling(para, info);
     EXPECT_FALSE(ok) << "Tiling should fail for DT_INT64";
+}
+
+// ============================================================================
+// 输入契约校验负向用例（M1 修复：op_host CheckInputContract）
+// spec.yaml error_codes: shape_mismatch（同形 / 标量 size==1）、dtype_not_supported（跨输入同 dtype）。
+// 合法基线: var/m/v/grad=[2,3], 6 标量=[1], 全部 fp32 -> 应通过；下方各破坏一处契约 -> 应被 tiling 拒绝。
+// ============================================================================
+
+// ---- T015..T017: 张量同形违反（m / v / grad 与 var shape 不一致）-> shape_mismatch ----
+TEST_F(ApplyAdamDTilingTest, T015_Err_ShapeMismatch_M)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT);
+    inputs[1] = {{{2, 4}, {2, 4}}, ge::DT_FLOAT, ge::FORMAT_ND};  // m -> [2,4] != var [2,3]
+    ExpectTilingReject(MakeParaFromInputs(inputs, ts, ge::DT_FLOAT, false, &ci), "m shape != var");
+}
+
+TEST_F(ApplyAdamDTilingTest, T016_Err_ShapeMismatch_V_Rank)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT);
+    inputs[2] = {{{6}, {6}}, ge::DT_FLOAT, ge::FORMAT_ND};  // v -> [6] (same size, diff rank) != var [2,3]
+    ExpectTilingReject(MakeParaFromInputs(inputs, ts, ge::DT_FLOAT, false, &ci), "v rank != var");
+}
+
+TEST_F(ApplyAdamDTilingTest, T017_Err_ShapeMismatch_Grad)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT);
+    inputs[9] = {{{3, 2}, {3, 2}}, ge::DT_FLOAT, ge::FORMAT_ND};  // grad -> [3,2] != var [2,3]
+    ExpectTilingReject(MakeParaFromInputs(inputs, ts, ge::DT_FLOAT, false, &ci), "grad shape != var");
+}
+
+// ---- T018/T019: 标量 GetShapeSize()!=1 -> shape_mismatch ----
+TEST_F(ApplyAdamDTilingTest, T018_Err_ScalarSizeNotOne_Beta1Power)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT);
+    inputs[3] = {{{2}, {2}}, ge::DT_FLOAT, ge::FORMAT_ND};  // beta1_power -> [2] (size 2)
+    ExpectTilingReject(MakeParaFromInputs(inputs, ts, ge::DT_FLOAT, false, &ci), "beta1_power size != 1");
+}
+
+TEST_F(ApplyAdamDTilingTest, T019_Err_ScalarSizeNotOne_Epsilon)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT);
+    inputs[8] = {{{3}, {3}}, ge::DT_FLOAT, ge::FORMAT_ND};  // epsilon -> [3] (size 3)
+    ExpectTilingReject(MakeParaFromInputs(inputs, ts, ge::DT_FLOAT, false, &ci), "epsilon size != 1");
+}
+
+// ---- T020/T021: 跨输入 dtype 不一致（var 与某输入 dtype 不同）-> dtype_not_supported ----
+TEST_F(ApplyAdamDTilingTest, T020_Err_DtypeMismatch_GradVsVar)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT);
+    inputs[9] = {ts, ge::DT_FLOAT16, ge::FORMAT_ND};  // grad fp16 != var fp32
+    ExpectTilingReject(MakeParaFromInputs(inputs, ts, ge::DT_FLOAT, false, &ci), "grad dtype != var");
+}
+
+TEST_F(ApplyAdamDTilingTest, T021_Err_DtypeMismatch_ScalarVsVar)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT16);
+    inputs[5] = {ss, ge::DT_FLOAT, ge::FORMAT_ND};  // lr fp32 != var fp16
+    ExpectTilingReject(MakeParaFromInputs(inputs, ts, ge::DT_FLOAT16, false, &ci), "lr dtype != var");
+}
+
+// ---- T022: 同样输入向量但不破坏任何契约（全 fp32 同形）-> 应通过（确认负向辅助器对合法输入零误伤）----
+TEST_F(ApplyAdamDTilingTest, T022_Contract_LegalBaseline_Passes)
+{
+    AddExampleTilingCompileInfo ci;
+    gert::StorageShape ts = {{2, 3}, {2, 3}};
+    gert::StorageShape ss = {{1}, {1}};
+    auto inputs = BuildLegalInputs(ts, ss, ge::DT_FLOAT);
+    auto para = MakeParaFromInputs(inputs, ts, ge::DT_FLOAT, false, &ci);
+    // 与 T001 等价：fp32/no-nesterov, totalNum=6, blockFactor=6, 单核, key=0
+    CheckTilingSuccess(para, /*key*/ 0, /*total*/ 6, /*block*/ 6, UB_FACTOR_FP32, /*cores*/ 1);
 }
 
 }  // namespace ApplyAdamDUT

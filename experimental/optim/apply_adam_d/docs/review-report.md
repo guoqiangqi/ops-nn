@@ -5,9 +5,11 @@
 > 方法：条款级精确检视（假设检验驱动），仅检视不改代码。真值源：`docs/spec.yaml`（数学契约/阈值）、`docs/DESIGN.md`（实现蓝图）、`docs/INTEGRATION_REPORT.md`（实现/偏差实证）。
 > 代码侧别：Kernel 侧 + Tiling 侧（Host）混合 → 全条款适用。
 
-**状态**: ⚠️有建议
+**状态**: ⚠️有建议 → ✅ CP5 已处理（M1 补校验落地 + L1/L2/L3 文档对齐，见文末「M1 修复说明」）
 
 > 判定依据：无 HIGH 阻塞问题；存在 1 个 MED「需关注」（文档声称的同形/跨输入 dtype 校验在实现中缺失，依赖外部契约）+ 5 个 LOW 建议（多为文档与实现的陈旧不一致 / 已记录的残余数值约束）。功能/精度/性能/跨组件一致性均通过，可上库；建议按下文修订文档或补轻量校验。
+>
+> **CP5 决策结果（2026-06）**：采纳「更稳健」分支——op_host 已补轻量输入契约校验（同形 / 标量 size==1 / 跨输入同 dtype），M1 由「文档过度承诺」转为「实现与文档一致」；L1/L2（DESIGN 陈旧描述）、L3（aclnn 示例链接）文档项一并处理；L4/L5 维持现状（已记录外部契约 / 软目标）。全量回归 UT 30/30、Mock ST 515/515、真机 ST 515/515、白盒 73/73、cp2/cp3 PASSED。详见文末 **「M1 修复说明」**。
 
 ---
 
@@ -186,3 +188,41 @@ DESIGN §8 一致性映射表逐项承接 spec.yaml（category/平台/inputs/att
 | L3 | 文档一致性 | LOW | `docs/aclnnApplyAdamD.md:208/210` | 称 ascend910b 示例「待补充」、链接 arch35 旧示例，实际 examples/ 已就绪 | 更新链接指向本算子 examples/ |
 | L4 | 安全/精度 | LOW | `apply_adam_d.h:232/297-299/333-335` | 分母 (1-beta1_power)/(eps+sqrt(v_new)) 与 sqrt(1-beta2_power) 无零/负兜底 | 维持现状（已记录外部契约，与 golden/arch35/TBE 一致）；转正时再评估 epsilon floor |
 | L5 | 性能 | LOW（说明） | `performance-report.md` | 0.6× 软目标未在任一单组严格达成 | 无需处理（软目标，已逐例上报 + 结构性原因说明） |
+
+---
+
+## M1 修复说明（CP5 决策：补轻量校验，已落地 ✅）
+
+> CP5 决策选「更稳健」分支：在 op_host 补轻量输入契约校验，使实现与 spec.error_codes / DESIGN §8 声称一致，并消除契约被违反时 kernel OOB 读 m/v/grad GM 的潜在风险。**未改 op_kernel（kernel .o 不变）；对合法输入零行为变化。**
+
+### 1. 校验落地（M1）
+- **位置**：`op_host/apply_adam_d_tiling.cpp` 新增 `CheckInputContract(context)`，在 `ApplyAdamDTilingFunc` 中于 `GetShapeAttrsInfo` 之后、任何 GM 偏移/TilingData 计算之前调用（DESIGN §8 措辞为「tiling 校验」，故置于 tiling 前置）。
+- **校验三项（违反即 `OP_LOGE + GRAPH_FAILED`，对齐 spec.error_codes）**：
+  1. **张量同形**：m(1)/v(2)/grad(9) 的 storage shape 与 var 完全相同（同 rank 同各维，`ShapeEqual`）→ `shape_mismatch`。
+  2. **标量 size==1**：beta1_power(3)/beta2_power(4)/lr(5)/beta1(6)/beta2(7)/epsilon(8) 的 `GetShapeSize()==1`（兼容 rank-0 `[]` 与 `[1]`）→ `shape_mismatch`。
+  3. **同 dtype**：10 个输入 dtype 与 var 一致（var dtype 已在 `GetShapeAttrsInfo` 校验 ∈ {fp32,fp16,bf16}）→ `dtype_not_supported`。
+- **零行为变化保证**：纯只读比对（`GetInputShape`/`GetInputDesc` 比较），合法输入返回 `GRAPH_SUCCESS` 且不触碰 `tiling->*`；T001/T010/T012 等合法用例 TilingKey/blockDim/blockFactor/ubFactor 逐字节不变（UT 30/30 验证）。契约被违反时 tiling 失败 → 不下发 kernel → 杜绝 OOB。
+
+### 2. UT 负向覆盖（新增 8 例，UT 22→30 全通过）
+`tests/ut/op_host/test_apply_adam_d_tiling.cpp`：
+- T015/T016/T017：m / v（同 size 不同 rank）/ grad 与 var 非同形 → 拒绝（`shape_mismatch`）。
+- T018/T019：beta1_power [2] / epsilon [3] 标量 size≠1 → 拒绝（`shape_mismatch`）。
+- T020/T021：grad（fp16 vs var fp32）/ lr（fp32 vs var fp16）跨输入 dtype 不一致 → 拒绝（`dtype_not_supported`）。
+- T022：同辅助器构造的合法基线（同形 + 标量[1] + 同 dtype）→ 通过（确认负向辅助器对合法输入零误伤，等价 T001）。
+
+### 3. 文档对齐（M1 + LOW）
+- **M1 文档**：spec.yaml error_codes 注释（shape_mismatch / dtype_not_supported 由 tiling 校验）现已为真，无需改；DESIGN §3.3 新增「步 2.5 CheckInputContract」、§8 映射表三行（shape_constraints / dtype_policy / error_codes）改指步 2.5，与实现对齐。
+- **L1/L2**：DESIGN §3.4.2 类草图 + §3.4.3 LoadScalars + §5.2 加「实际实现见 INTEGRATION_REPORT §6 偏差表」指针（lr_t 标量 sqrt / 标量 Cast vs ToFloat / scalarBufT+scalarBufF）。
+- **L3**：`docs/aclnnApplyAdamD.md` 调用说明链接改指本算子 `../examples/test_geir_apply_adam_d.cpp`，并将「待开发阶段补充」更新为「已就绪」。
+
+### 4. 全量回归（真实执行，案集计数不变）
+| 验证项 | 结果 | 详情 |
+|-------|------|------|
+| op_host UT | ✅通过 | 30/30（22→30，+8 契约负向/基线；test-report.json status=passed） |
+| C++ ST Mock | ✅通过 | 515/515（route=st_cpp；合法 509 + 6 L2 负向被检出） |
+| C++ ST 真机 | ✅通过 | 515/515（NPU Atlas 910B3；st_real=509 + st_cpp_neg=6） |
+| 白盒真机 | ✅通过 | st_result.json 73/73 + pytest_result.json 73/73（NPU 910B3，kernel 直调） |
+| cp2 自检 | ✅PASSED | blackbox 515/515 |
+| cp3 自检 | ✅PASSED | blackbox 515/515 + whitebox 73/73（collected/enabled/st/pytest 全 73） |
+
+> 说明：本次仅改 op_host/tiling 的输入契约校验，op_kernel 与 kernel-direct（st/real、whitebox）路径绕过 host tiling，故功能/精度结果与修复前一致；合法用例与 L2 负向用例计数（黑 515 / 白 73）均不变，UT 因新增负向用例增长至 30。

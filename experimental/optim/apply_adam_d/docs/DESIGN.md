@@ -187,6 +187,11 @@ struct ApplyAdamDTilingData {
 **步骤**：
 1. **GetPlatformInfo**：`platform_ascendc::PlatformAscendC` → `GetCoreNumAiv()` 取 coreNum（**禁止写死核数**）、`GetCoreMemSize(UB, ubSize)`。
 2. **GetShapeAttrsInfo**：取 `var` dtype + `GetShapeSize()`（经 `EnsureNotScalar`：0-dim→[1]）。校验 dtype ∈ {DT_FLOAT, DT_FLOAT16, DT_BF16}，否则 `GRAPH_FAILED`（对应 spec error_code `dtype_not_supported`）。
+2.5. **CheckInputContract（轻量输入契约校验）**：在计算任何 GM 偏移前置校验 kernel `Init` 所依赖的契约（kernel 用 var 的 `totalNum` 给 m/v/grad 设 GM 长度，契约被违反将导致 kernel OOB 读 GM）——
+   - **张量同形**：m(1)/v(2)/grad(9) 的 storage shape 与 var 完全相同（同 rank 同各维），否则 `GRAPH_FAILED`（spec `shape_mismatch`）；
+   - **标量 size==1**：beta1_power(3)/beta2_power(4)/lr(5)/beta1(6)/beta2(7)/epsilon(8) 的 `GetShapeSize()==1`（兼容 rank-0 `[]` 与 `[1]`），否则 `GRAPH_FAILED`（spec `shape_mismatch`）；
+   - **同 dtype**：10 个输入 dtype 与 var 一致（var dtype 已在步 2 校验 ∈ {fp32,fp16,bf16}），否则 `GRAPH_FAILED`（spec `dtype_not_supported`）。
+   纯只读比对，对合法输入零行为变化（tiling 输出逐字节不变，不改变 6 TilingKey 选择与 blockDim/blockFactor 计算）；契约被违反时 tiling 失败 → 不下发 kernel → 杜绝 OOB。
 3. **多核切分（含 min-work-per-core 限核，性能优化 v3.2）**：`alignElem = 32B / sizeof(T)`（fp32:8，fp16/bf16:16）。先按每核最小元素下限求期望核数 `wantCore = clamp(CeilDiv(totalNum, MIN_ELEM_PER_CORE=2048), 1, coreNum)`，再 `blockFactor = CeilAlign(CeilDiv(totalNum, wantCore), alignElem)`、`usedCoreNum = CeilDiv(totalNum, blockFactor)`、`SetBlockDim(usedCoreNum)`。空 tensor（totalNum=0）：usedCoreNum=1、blockFactor=0（kernel 早退）；`totalNum < alignElem`：单核。**限核动因**：小 shape 摊到全部 AIV 核时，每核 launch/标量加载/同步固定开销主导（builtin n=4096 仅用 2–4 核），故按每核≥2048 元素 cap 核数；大/中 shape（≥ coreNum×2048）仍占满 coreNum，不影响其带宽并行度。不改变 6 TilingKey 语义与精度，仅调 blockDim/blockFactor 派发。
 4. **UB 切分**：`availableUb = ubSize - RESERVED_UB`；`ubFactor = FloorAlign(availableUb / bytePerElem, 256)`，下限 `alignElem`。`bytePerElem` = 64（fp32）/ 52（fp16/bf16）（推导见 §3.7 UB 预算表）。`RESERVED_UB = 48KB`（系统预留 + 标量 buffer + 同步开销，对标 adamax）。
 5. **SelectTilingKey**：`D_T` = dtype→{C_DT_FLOAT16/C_DT_BF16/C_DT_FLOAT}；`USE_NESTEROV` = `GetAttrs()->GetAttrPointer<bool>(use_nesterov idx)`（attr 顺序：use_locking=0、use_nesterov=1）；`ASCENDC_TPL_SEL_PARAM(context, dtypeKey, useNesterov)`。
@@ -239,7 +244,7 @@ private:
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueVar, outQueM, outQueV;          // 3 输出张量队列
     TBuf<TPosition::VECCALC> tmpABuf, tmpBBuf;                                  // 2 fp32 中间缓冲
     TBuf<TPosition::VECCALC> castVarBuf, castMBuf, castVBuf, castGradBuf;       // 仅 IS_FP16：4 fp32 Cast-up 缓冲
-    TBuf<TPosition::VECCALC> scalarBuf;                                         // 32B：标量 GM 读取暂存
+    TBuf<TPosition::VECCALC> scalarBuf;                                         // 32B：标量 GM 读取暂存（草图，实际见下注）
     GlobalTensor<T> varGm, mGm, vGm, gradGm, varOutGm, mOutGm, vOutGm;
     // 标量（FP32，Init 读入）：
     float lrT_=0, beta1_=0, beta2_=0, eps_=0, oneMinusBeta1_=0, oneMinusBeta2_=0;
@@ -247,14 +252,16 @@ private:
 };
 ```
 
+> **实现差异（草图 vs 落地）**：本节为蓝图草图；标量暂存 buffer 的实际落地为 `scalarBufT`（6×32B，承 6 个 dtype 原值）+ `scalarBufF`（fp32，承向量 Cast 升精度结果），lr_t 的 sqrt 与标量读取方式亦有微调。**实际实现以 `apply_adam_d.h` 为准，偏差原因逐项见 [INTEGRATION_REPORT.md §6 偏差表](INTEGRATION_REPORT.md)（#1 标量 sqrt / #2 标量 Cast vs ToFloat）。**
+
 #### 3.4.3 Init + LoadScalars（标量按标量读取处理）
 
 - 多核 offset：`blockLength_ = min(blockFactor, totalNum - blockFactor*GetBlockIdx())`（<0 归 0）；`offset = blockFactor*GetBlockIdx()`；7 个张量 GM `SetGlobalBuffer(ptr+offset, blockLength_)`。
 - `InitBuffer`：4 入队列 + 3 出队列各 `BUFFER_NUM * ubFactor * sizeof(T)`；`tmpA/tmpB` 各 `ubFactor*sizeof(float)`；IS_FP16 时再开 4 个 `ubFactor*sizeof(float)` Cast 缓冲；`scalarBuf` 32B。
 - **LoadScalars（每核 Init 一次，off 热路径）**：6 个标量是 GM 上的 [1] 张量。逐个 `gmScalar.SetGlobalBuffer((__gm__ T*)ptr, 1)` → `DataCopyPad` 到 `scalarBuf`（blockLen=`sizeof(T)`）→ MTE2→S 同步（`SetFlag/WaitFlag<HardEvent::MTE2_S>`）→ `LocalTensor<T>::GetValue(0)` → `ToFloat()`（bf16/fp16）或直接（fp32）转 float。
   - 预计算：`oneMinusBeta1_ = 1 - beta1`；`oneMinusBeta2_ = 1 - beta2`；`beta1_/beta2_/eps_` 存原值。
-  - `lr_t = lr * sqrt(1 - beta2_power) / (1 - beta1_power)`：标量 `*`、`/` 走标量单元；`sqrt(1-beta2_power)` 用 1 元素向量 Sqrt 求标量（`Duplicate(1-beta2_power)` 到 `scalarBuf` fp32 → `Sqrt` → MTE/V→S 同步 → `GetValue(0)`），对标 `apply_adam_w_v2_fp.h::ScalarPow`（1-block 向量算 + GetValue）。
-  - 与 arch35/TBE/golden 一致：不对 `(1-beta1_power)`、`v_new` 做零分母/负值兜底（依赖外部合法输入）；可选 epsilon 下限 floor（对标 adamax，避免 0/0，不改变正常数值结果）。
+  - `lr_t = lr * sqrt(1 - beta2_power) / (1 - beta1_power)`：标量 `*`、`/` 走标量单元；`sqrt(1-beta2_power)` 用 1 元素向量 Sqrt 求标量（`Duplicate(1-beta2_power)` 到 `scalarBuf` fp32 → `Sqrt` → MTE/V→S 同步 → `GetValue(0)`），对标 `apply_adam_w_v2_fp.h::ScalarPow`（1-block 向量算 + GetValue）。**落地差异（L1）**：实际改用 device 标量 `sqrt(float)`（主仓先例可用、更简洁、var max_rel=0），见 [INTEGRATION_REPORT.md §6 #1](INTEGRATION_REPORT.md)。`ToFloat()`（上一条）落地改向量 `Cast`，见 §6 #2。
+  - 与 arch35/TBE/golden 一致：不对 `(1-beta1_power)`、`v_new` 做零分母/负值兜底（依赖外部合法输入，已诚实声明于 README §约束 / spec extreme_inputs）；可选 epsilon 下限 floor（对标 adamax，避免 0/0，不改变正常数值结果）——实测 max_rel=0，未加（见 [INTEGRATION_REPORT.md §6](INTEGRATION_REPORT.md)）。
 
 > **API 黑名单规避**：不用 `GlobalTensor::GetValue()`（黑名单，效率极低，热路径禁用）；改用 `DataCopyPad` 搬入 UB + `LocalTensor::GetValue()` 读取（UB 读取允许；且仅 Init 一次性 6 标量，非热路径）。`apply_adam_w_v2_fp.h` 直接用 `GlobalTensor::GetValue(0)` 作为一次性标量读，可作备选，但本设计默认走 DataCopyPad 以符合最佳实践。
 
@@ -403,8 +410,8 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 
 ### 5.2 精度风险
 - **bf16 社区阈值较宽（2⁻⁷）**（MED）：依赖内部 FP32 计算保证；迭代一 bf16 穿刺 smoke 验证 Cast 全链路。
-- **lr_t 标量 sqrt 实现**（LOW）：用 1 元素向量 Sqrt + GetValue（对标 apply_adam_w_v2 ScalarPow），避免 device 标量 sqrt 不可用。
-- **零分母/负 v**（LOW）：与 TBE/arch35/golden 一致不兜底（依赖合法输入）；epsilon 可选 floor 防 0/0，不改变正常数值。
+- **lr_t 标量 sqrt 实现**（LOW）：蓝图用 1 元素向量 Sqrt + GetValue（对标 apply_adam_w_v2 ScalarPow）；**实际落地改用 device 标量 `sqrt(float)`**（主仓 910b 先例已证可用，更简洁，var max_rel=0），见 [INTEGRATION_REPORT.md §6 #1](INTEGRATION_REPORT.md)。
+- **零分母/负 v**（LOW）：与 TBE/arch35/golden 一致不兜底（依赖合法输入，已诚实声明于 README §约束 / spec extreme_inputs）；epsilon 可选 floor 防 0/0，不改变正常数值——实测 max_rel=0，未加（[INTEGRATION_REPORT.md §6](INTEGRATION_REPORT.md)）。
 
 ### 5.3 测试侧提示（移交 1.4，非本设计实现项）
 - 现有 `optim/apply_adam_d/tests/assets/golden.py` 第 69 行 nesterov 分支误用未定义 `v_hat`（应 `v_new`，会 NameError）。spec.formula 已正确用更新后 v；**1.4 测试设计须修正 golden 为 `np.sqrt(v_new)`**，勿照搬旧 golden。
@@ -441,8 +448,8 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 | `attributes` | use_locking(bool,false) / use_nesterov(bool,false) | §3.3 USE_NESTEROV 模板参数、§3.8 def 2 属性；use_locking 端侧不改数值（保留接口位） | ✓ |
 | `outputs` + `outputs[].shape_rule`（var/m/v.shape = grad.shape） | 3 输出原地 inplace_with | §3.4.5 原地写回、§3.8 infershape 拷贝 var/m/v shape | ✓ |
 | `outputs[].dtype_rule`（=grad.dtype） | 同输入 dtype | §3.5 dtype 方案、infershape InferDataType=输入 dtype | ✓ |
-| `shape_constraints`（同形 + 标量 [1] + rank≤8） | global_constraints notes | §2.4（rank 0..8 拍平、标量 EnsureNotScalar）、§3.3 tiling 校验 | ✓ |
-| `dtype_policy.supported_combinations`（3 组合，10 输入与 3 输出同 dtype） | fp32/fp16/bf16 | §3.1 模板表（D_T 三档）、§3.5 dtype 方案、§3.3 tiling dtype 校验 | ✓ |
+| `shape_constraints`（同形 + 标量 [1] + rank≤8） | global_constraints notes | §2.4（rank 0..8 拍平、标量 EnsureNotScalar）、§3.3 步 2.5 CheckInputContract（同形 + 标量 size==1，`shape_mismatch`） | ✓ |
+| `dtype_policy.supported_combinations`（3 组合，10 输入与 3 输出同 dtype） | fp32/fp16/bf16 | §3.1 模板表（D_T 三档）、§3.5 dtype 方案、§3.3 步 2 var dtype 校验 + 步 2.5 CheckInputContract 跨输入同 dtype（`dtype_not_supported`） | ✓ |
 | `broadcast.kind: numpy`（标量广播，张量间无广播） | — | §3.4 标量读为单值经 Muls/Adds 标量广播；张量同形无广播 | ✓ |
 | `math_semantics.formula` | lr_t/m_new/v_new/numerator/var_new 双分支 | §1.3 + §3.4.4 逐步 API 映射（步 1-5） | ✓ |
 | `math_semantics.reference_oracle.absent: true` | numpy 手写 oracle | 语义由 §3.4.4 公式 + 1.4 golden 覆盖（见 §5.3 golden 修正提示） | ✓ |
@@ -451,6 +458,6 @@ add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOU
 | `extreme_inputs`（grad全0 / eps极小 / beta1_power近 / grad含NaN传播） | 4 case | §3.4.4 FP32 自然计算（NaN 经 Muls/Add/Sqrt/Div 传播）、§5.2（eps floor 可选不改正常值） | ✓ |
 | `determinism`（required:true, accumulation_order:none, bitwise_reproducible:true） | 纯 Elementwise | §4.1 无 Reduce/原子累加，相同输入必同输出 | ✓ |
 | `numerical_stability`（required:false, techniques:[]） | — | 无需稳定化技术（无上溢/下溢敏感归约） | ✓ |
-| `op.error_codes`（null_input / shape_mismatch / dtype_not_supported） | — | §3.3 tiling dtype 校验失败→GRAPH_FAILED、shape 校验；空指针经 infershape OP_CHECK_NULL | ✓ |
+| `op.error_codes`（null_input / shape_mismatch / dtype_not_supported） | — | §3.3 步 2.5 CheckInputContract：同形/标量 size==1→`shape_mismatch`、跨输入同 dtype→`dtype_not_supported`（均 GRAPH_FAILED）；步 2 var dtype 校验；空指针经 OP_CHECK_NULL（tiling/infershape） | ✓ |
 
 **结论**：spec-owned 字段全部承接，无冲突、无覆盖。

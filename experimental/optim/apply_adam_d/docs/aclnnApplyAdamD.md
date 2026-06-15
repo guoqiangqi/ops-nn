@@ -205,6 +205,6 @@
 
 | 调用方式 | 调用样例 | 说明 |
 |--------------|----------|------|
-| 图模式调用 | [test_geir_apply_adam_d](../../../../optim/apply_adam_d/examples/test_geir_apply_adam_d.cpp)（现有 arch35 示例，可作 ascend910b 调用形态参考） | 通过[算子 IR](../op_graph/apply_adam_d_proto.h)构图方式调用 ApplyAdamD 算子。 |
+| 图模式调用 | [test_geir_apply_adam_d](../examples/test_geir_apply_adam_d.cpp)（本算子 ascend910b GE IR 调用示例） | 通过[算子 IR](../op_graph/apply_adam_d_proto.h)构图方式调用 ApplyAdamD 算子。 |
 
-> 调用示例：本算子无 aclnn 两段式接口，仅图模式（GE/IR）调用。ascend910b 专属 GE IR 调用示例待开发阶段补充到 `experimental/optim/apply_adam_d/examples/`。
+> 调用示例：本算子无 aclnn 两段式接口，仅图模式（GE/IR）调用。ascend910b 专属 GE IR 调用示例已就绪，见 `experimental/optim/apply_adam_d/examples/test_geir_apply_adam_d.cpp`（README §调用说明亦已引用）。
