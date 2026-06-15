@@ -42,11 +42,11 @@
 > - 镜像文件比较大，下载需要一定时间，请您耐心等待。关于docker命令的选项介绍可通过`docker --help`查询。
 > - 环境默认安装最新商发版CANN包，源码下载时注意与软件配套。
 
-1.**安装驱动与固件（运行态依赖）**
+1. **安装驱动与固件（运行态依赖）**
 
 宿主机上昇腾驱动与固件的下载和安装操作请参考《[CANN软件安装指南](https://www.hiascend.com/document/redirect/CannCommunityInstWizard)》中“准备软件包”和“安装NPU驱动和固件”章节。驱动与固件是运行态依赖，若仅编译算子，可以不安装。
 
-2.**下载镜像**
+2. **下载镜像**
 
 - 步骤1：以root用户登录宿主机。确保宿主机已安装Docker引擎（版本1.11.2及以上）。
 - 步骤2：从[昇腾镜像仓库](https://www.hiascend.com/developer/ascendhub/detail/17da20d1c2b6493cb38765adeba85884)拉取已预集成CANN软件包及`ops-nn`所需依赖的镜像。命令如下，根据实际架构选择：
@@ -58,7 +58,7 @@
     docker pull --platform=amd64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.10-ops
     ```
 
-3.**运行Docker**
+3. **运行Docker**
 
 拉取镜像后，需要以特定参数启动容器，以便容器内能访问宿主的昇腾设备。
 
