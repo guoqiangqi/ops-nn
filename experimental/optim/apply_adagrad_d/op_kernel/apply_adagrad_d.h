@@ -90,6 +90,9 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
 
     this->tileDataNum  = static_cast<uint32_t>(tilingData->tileDataNum);
     this->updateSlots  = tilingData->updateSlots;
+    if (this->tileDataNum == 0) {
+        this->tileDataNum = 1;
+    }
 
     uint64_t globalOffset = static_cast<uint64_t>(tilingData->bigCoreDataNum) * blockIdx;
     if (blockIdx < static_cast<uint32_t>(tilingData->tailBlockNum)) {
@@ -103,6 +106,21 @@ __aicore__ inline void ApplyAdagradD<T>::Init(
         globalOffset -= static_cast<uint64_t>(
             (tilingData->bigCoreDataNum - tilingData->smallCoreDataNum) *
             (blockIdx - tilingData->tailBlockNum));
+    }
+
+    uint64_t totalDataNum = static_cast<uint64_t>(tilingData->totalDataNum);
+    if (globalOffset >= totalDataNum) {
+        this->coreDataNum = 0;
+        this->tileNum = 0;
+        this->tailDataNum = 0;
+    } else {
+        uint64_t remaining = totalDataNum - globalOffset;
+        if (static_cast<uint64_t>(this->coreDataNum) > remaining) {
+            this->coreDataNum = static_cast<uint32_t>(remaining);
+            this->tileNum = (this->coreDataNum + this->tileDataNum - 1) / this->tileDataNum;
+            uint32_t fullTileNum = (this->tileNum == 0) ? 0 : (this->tileNum - 1);
+            this->tailDataNum = this->coreDataNum - fullTileNum * this->tileDataNum;
+        }
     }
 
     gmLrRaw.SetGlobalBuffer((__gm__ T*)lr, 1);

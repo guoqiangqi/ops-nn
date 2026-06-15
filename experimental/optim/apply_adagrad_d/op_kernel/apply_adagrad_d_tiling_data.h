@@ -27,6 +27,7 @@ struct ApplyAdagradDTilingData {
     int64_t finalSmallTileNum;
     int64_t finalBigTileNum;
     int64_t tailBlockNum;
+    int64_t totalDataNum;
     int32_t updateSlots;   // 1 = true, 0 = false
 };
 

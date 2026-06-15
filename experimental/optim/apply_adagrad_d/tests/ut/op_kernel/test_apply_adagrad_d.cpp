@@ -74,6 +74,7 @@ TEST_F(apply_adagrad_d_test, test_case_0)
     tilingDatafromBin->finalSmallTileNum = 1;
     tilingDatafromBin->finalBigTileNum   = 1;
     tilingDatafromBin->tailBlockNum      = 0;
+    tilingDatafromBin->totalDataNum      = 2048;
     tilingDatafromBin->updateSlots       = 1;  // true
 
     auto ApplyAdagradDKernel = [](GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR grad,
