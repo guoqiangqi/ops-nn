@@ -1667,10 +1667,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
                 preg = UpdateMask<float>(dataLen);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, sregvl);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, sregvl);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Axpy(vregDy, vregX, C2, preg);
-                Adds(vregDy, vregDy, C3, preg);
-                StoreUnAlignOneTensor<T>(curUbDst, vregDy, uValue, preg, sregvl);
+                Muls(vregX, vregX, C2, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
+                Adds(vregX, vregX, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, sregvl);
             }
             {
                 uint32_t tail = tailNum;
@@ -1679,10 +1679,10 @@ __aicore__ inline void GroupNormGradBase<T, U>::VFComputeMode1DxCommon(
                 DataCopyUnAlignPre(uSrcDy, curUbDy);
                 LoadUnAlignOneTensor<T>(curUbX, vregX, uSrcX, preg, tailNum);
                 LoadUnAlignOneTensor<T>(curUbDy, vregDy, uSrcDy, preg, tailNum);
-                Mul(vregDy, vregDy, vregGamma, preg);
-                Axpy(vregDy, vregX, C2, preg);
-                Adds(vregDy, vregDy, C3, preg);
-                StoreUnAlignOneTensor<T>(curUbDst, vregDy, uValue, preg, tailNum);
+                Muls(vregX, vregX, C2, preg);
+                MulAddDst(vregX, vregDy, vregGamma, preg);
+                Adds(vregX, vregX, C3, preg);
+                StoreUnAlignOneTensor<T>(curUbDst, vregX, uValue, preg, tailNum);
             }
             DataCopyUnAlignPost(curUbDst, uValue, 0);
         }

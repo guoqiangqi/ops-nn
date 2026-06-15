@@ -459,10 +459,10 @@ __aicore__ inline void GroupNormGradReCompute<T, U>::VFComputeMode2Dx(
             preg = UpdateMask<float>(sreg);
             LoadOneTensorForDtypeT<T>(ubX, vregX, preg, i * sregvl);
             LoadOneTensorForDtypeT<T>(ubDy, vregDy, preg, i * sregvl);
-            Muls(vregDy, vregDy, dyMulScalar, preg);
-            Axpy(vregDy, vregX, C2, preg);
-            Adds(vregDy, vregDy, C3, preg);
-            StoreOneTensorForDtypeT<T>(ubDst, vregDy, preg, i * sregvl);
+            Muls(vregX, vregX, C2, preg);
+            Axpy(vregX, vregDy, dyMulScalar, preg);
+            Adds(vregX, vregX, C3, preg);
+            StoreOneTensorForDtypeT<T>(ubDst, vregX, preg, i * sregvl);
         }
     }
 }
