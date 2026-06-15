@@ -496,12 +496,12 @@ __aicore__ inline void DequantSwigluQuantBaseStatic<TActScale, TQuantScale, TGro
 
       // dequant
       if (tl_->swiGluMode == 1) {
-        VF_CALL<DequantSwigluV2<TXtype, TBias, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_, hasActScale_, ifBiasIntIndex_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>>(x1Ptr, tmpXPtr, wScale1Ptr, aScalePtr, bias1Ptr,
+        DequantSwigluV2<TXtype, TBias, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_, hasActScale_, ifBiasIntIndex_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>(x1Ptr, tmpXPtr, wScale1Ptr, aScalePtr, bias1Ptr,
                                                                         xDimPerLoop, widthFullRow, repeatTimesFullRow, sizePerRepeat,
                                                                         xTypeUbAlignB32FullRow_, xTypeUbAlignB32_, xTypeUbAlignB32_, aScaleUbAlignB32_, 0,
                                                                         tl_->clampLimit, tl_->gluAlpha, tl_->gluBias);
       } else {
-        VF_CALL<DequantSwigluV1<TXtype, TBias, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_, hasActScale_, ifBiasIntIndex_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>>(x1Ptr, x2Ptr, tmpXPtr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr, bias2Ptr,
+        DequantSwigluV1<TXtype, TBias, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_, hasActScale_, ifBiasIntIndex_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>(x1Ptr, x2Ptr, tmpXPtr, wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr, bias2Ptr,
                                                                         xDimPerLoop, width, repeatTimes, sizePerRepeat,
                                                                         xTypeUbAlignB32_, xTypeUbAlignB32_, xTypeUbAlignB32_, aScaleUbAlignB32_, 0);
       }
@@ -522,23 +522,23 @@ __aicore__ inline void DequantSwigluQuantBaseStatic<TActScale, TQuantScale, TGro
       
       // static_quant
       if (tl_->quantIsOne == 1 && hasQuantOffset_) {
-        VF_CALL<StaticQuantWithQuantOffsetOne>(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
+        StaticQuantWithQuantOffsetOne(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
                            sizePerRepeat, xTypeUbAlignB32_, static_cast<uint16_t>(tl_->quantIsOne), hasQuantOffset_);
       } else if (tl_->quantIsOne == 1 && !hasQuantOffset_) {
-        VF_CALL<StaticQuantWithOne>(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
+        StaticQuantWithOne(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
                            sizePerRepeat, xTypeUbAlignB32_, static_cast<uint16_t>(tl_->quantIsOne), hasQuantOffset_);
       } else if (tl_->quantIsOne != 1 && hasQuantOffset_) {
-        VF_CALL<StaticQuantWithQuantOffset>(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
+        StaticQuantWithQuantOffset(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
                            sizePerRepeat, xTypeUbAlignB32_, static_cast<uint16_t>(tl_->quantIsOne), hasQuantOffset_);
       } else if (tl_->quantIsOne != 1 && !hasQuantOffset_) {
-        VF_CALL<StaticQuant>(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
+        StaticQuant(tmpXPtr, qScalePtr, qOffsetPtr, tmpXPtr, width, xDimPerLoop, repeatTimes,
                            sizePerRepeat, xTypeUbAlignB32_, static_cast<uint16_t>(tl_->quantIsOne), hasQuantOffset_);
       }
       
       xActQueue_.FreeTensor(xActLocal);
 
       // cast y
-      VF_CALL<CastY<TXtype, TYtype, ifYFloat8e4m3Index_, ifYFloat8e5m2Index_, ifYFloat4e2m1Index_, ifYFloat4e1m2Index_, ifYHiFloat8Index_>>(tmpXPtr, yPtr, yFp4Ptr, tl_->UbFactorDimy, xDimPerLoop, repeatTimes, sizePerRepeat, roundMode_, xTypeUbAlignB32_, yUbAlignB8_, yUbAlignB4_);
+      CastY<TXtype, TYtype, ifYFloat8e4m3Index_, ifYFloat8e5m2Index_, ifYFloat4e2m1Index_, ifYFloat4e1m2Index_, ifYHiFloat8Index_>(tmpXPtr, yPtr, yFp4Ptr, tl_->UbFactorDimy, xDimPerLoop, repeatTimes, sizePerRepeat, roundMode_, xTypeUbAlignB32_, yUbAlignB8_, yUbAlignB4_);
 
 
       inScaleQueue_.FreeTensor(inScaleLocal);

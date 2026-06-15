@@ -428,8 +428,8 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
         bias2Ptr = (__local_mem__ BiasType*)biasLocal.GetPhyAddr(biasAlignLength_);
     }
 
-    VF_CALL<DequantAndSwiGlu<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
-                            ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>>(x1Ptr, x2Ptr,
+    DequantAndSwiGlu<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                            ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>(x1Ptr, x2Ptr,
                             wScale1Ptr, wScale2Ptr, aScalePtr, bias1Ptr, bias2Ptr, xTempPtr_, tileData);
     
     xQueue_.FreeTensor(xLocal);
@@ -456,7 +456,7 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     event_t eventID_S_V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
     SetFlag<HardEvent::S_V>(eventID_S_V);
     WaitFlag<HardEvent::S_V>(eventID_S_V);
-    VF_CALL<CalculateReduceMax<hasQuantScale_>>(xTempPtr_, qScalePtr, scalePtr_, tileData, scalarMaxValue);
+    CalculateReduceMax<hasQuantScale_>(xTempPtr_, qScalePtr, scalePtr_, tileData, scalarMaxValue);
     if constexpr (hasQuantScale_) {
         quantScaleQueue_.FreeTensor(quantScaleLocal);
     }
@@ -473,7 +473,7 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
     __local_mem__ YType* yPtr = (__local_mem__ YType*)yLocal.GetPhyAddr();
     __local_mem__ uint8_t* yFp4Ptr = (__local_mem__ uint8_t*)yFp4Local.GetPhyAddr();
     __local_mem__ float* scalePtr = (__local_mem__ float*)scaleLocal_.GetPhyAddr();
-    VF_CALL<QuantAndCast<YType, ifYFloat8e4m3Index_, ifYFloat8e5m2Index_, ifYFloat4e2m1Index_, ifYFloat4e1m2Index_, ifYHiFloat8Index_>>(xTempPtr_, yPtr, yFp4Ptr, scalePtr, roundMode_, tileData);
+    QuantAndCast<YType, ifYFloat8e4m3Index_, ifYFloat8e5m2Index_, ifYFloat4e2m1Index_, ifYFloat4e1m2Index_, ifYHiFloat8Index_>(xTempPtr_, yPtr, yFp4Ptr, scalePtr, roundMode_, tileData);
     yQueue_.EnQue<YType>(yLocal);
 }
 
@@ -664,8 +664,8 @@ __aicore__ inline void DSQDynamicNotFull<ActiScaleType, QuantScaleType, GroupTyp
         biasPtr = (__local_mem__ BiasType*)biasLocal.GetPhyAddr(0);
     }
 
-    VF_CALL<DequantAndSwiGluV2<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
-                            ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>>(xPtr,
+    DequantAndSwiGluV2<XType, BiasType, ifXIntIndex_, ifXFloat16Index_, ifXBf16Index_, hasBiasIndex_,
+                            ifBiasIntIndex_, hasActScale_, ifBiasFloatIndex_, ifBiasFloat16Index_, ifBiasBfloat16Index_>(xPtr,
                             wScalePtr, aScalePtr, biasPtr, clampLimit_, gluAlpha_, gluBias_, xTempPtr_, tileData);
     
     xQueue_.FreeTensor(xLocal);
