@@ -62,7 +62,7 @@ protected:
 
     virtual ge::AscendString GetNodeType() const = 0;
 
-    virtual bool CheckTransposeNeeded() = 0;
+    virtual bool CheckTransposeNeeded() { return true; }
 
     virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpInputNode) = 0;
 

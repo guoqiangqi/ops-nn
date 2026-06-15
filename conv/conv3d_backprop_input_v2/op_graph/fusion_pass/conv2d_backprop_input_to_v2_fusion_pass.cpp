@@ -50,10 +50,6 @@ bool Conv2DBackpropInputToV2FusionPass::GetNodeAttrs(const ge::GNode& node)
     return true;
 }
 
-bool Conv2DBackpropInputToV2FusionPass::CheckTransposeNeeded()
-{
-    return true;
-}
 
 bool Conv2DBackpropInputToV2FusionPass::BuildConv3DBackpropInputNode(
     EsGraphBuilder& builder, const GNode& convBpInputNode, EsTensorHolder& iInputSize,

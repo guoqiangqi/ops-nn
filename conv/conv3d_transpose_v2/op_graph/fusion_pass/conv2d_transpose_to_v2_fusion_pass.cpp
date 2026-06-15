@@ -102,10 +102,6 @@ bool Conv2DTransposeToV2FusionPass::GetNodeAttrs(const GNode& node)
     return true;
 }
 
-bool Conv2DTransposeToV2FusionPass::CheckTransposeNeeded()
-{
-    return true;
-}
 
 bool Conv2DTransposeToV2FusionPass::ConnectOptionalInput(
     EsGraphBuilder& builder, size_t nodeInputsSize, size_t inputIndex,

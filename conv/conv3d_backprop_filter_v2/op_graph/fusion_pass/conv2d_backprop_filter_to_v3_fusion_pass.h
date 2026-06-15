@@ -26,7 +26,7 @@ public:
 protected:
     ge::AscendString GetNodeType() const override;
     bool GetNodeAttrs(const ge::GNode& node) override;
-    bool CheckTransposeNeeded() override;
+
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpFilterNode) override;
 
 private:

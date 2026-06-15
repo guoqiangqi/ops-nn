@@ -24,26 +24,9 @@ using namespace fusion;
 using namespace ConvBackpropFusionUtils;
 
 namespace {
-constexpr size_t kXIndex = 0;
-constexpr size_t kFilterSizeIndex = 1;
-constexpr size_t kOutBackpropIndex = 2;
-constexpr size_t kConv2dBpFilterInputNum = 3;
-
-constexpr int64_t kFilterSizeDim2d = 4;
-constexpr int64_t kFilterSizeDim3d = 5;
-
-TensorDesc ExpandFilterSizeDesc(const TensorDesc& filterSizeDesc)
-{
-    TensorDesc filterSize3DDesc = filterSizeDesc;
-    auto shapeDims = filterSizeDesc.GetShape().GetDims();
-    if (shapeDims.size() > 0 && shapeDims[0] == kFilterSizeDim2d) {
-        shapeDims[0] = kFilterSizeDim3d;
-        filterSize3DDesc.SetShape(Shape(shapeDims));
-        filterSize3DDesc.SetOriginShape(Shape(shapeDims));
-    }
-    return filterSize3DDesc;
-}
-
+constexpr size_t X_INDEX = 0;
+constexpr size_t FILTER_SIZE_INDEX = 1;
+constexpr size_t CONV2D_BP_FILTER_INPUT_NUM = 3;
 } // namespace
 
 AscendString Conv2DBackpropFilterToV3FusionPass::GetNodeType() const
@@ -60,10 +43,6 @@ bool Conv2DBackpropFilterToV3FusionPass::GetNodeAttrs(const ge::GNode& node)
     return true;
 }
 
-bool Conv2DBackpropFilterToV3FusionPass::CheckTransposeNeeded()
-{
-    return true;
-}
 
 bool Conv2DBackpropFilterToV3FusionPass::BuildConv3DBackpropFilterNode(
     EsGraphBuilder& builder,
@@ -95,7 +74,7 @@ bool Conv2DBackpropFilterToV3FusionPass::BuildConv3DBackpropFilterNode(
         .Build();
 
     OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, unsqueezeXInfo.node,
-        0, outNode, static_cast<int32_t>(kXIndex)) != GRAPH_SUCCESS,
+        0, outNode, static_cast<int32_t>(X_INDEX)) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze x failed"), return false);
 
     auto* filterSizeProducer = iFilterSize.GetProducer();
@@ -103,11 +82,11 @@ bool Conv2DBackpropFilterToV3FusionPass::BuildConv3DBackpropFilterNode(
         OP_LOGE(GetNodeType().GetString(), "Filter_size producer is nullptr"), return false);
     OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, *filterSizeProducer,
         iFilterSize.GetProducerOutIndex(), outNode,
-        static_cast<int32_t>(kFilterSizeIndex)) != GRAPH_SUCCESS,
+        static_cast<int32_t>(FILTER_SIZE_INDEX)) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Add edge for filter_size failed"), return false);
 
     OP_CHECK_IF(AddEdgeAndUpdatePeerDesc(*cGraph, unsqueezeGradOutputInfo.node,
-        0, outNode, static_cast<int32_t>(kOutBackpropIndex)) != GRAPH_SUCCESS,
+        0, outNode, static_cast<int32_t>(OUT_BACKPROP_INDEX)) != GRAPH_SUCCESS,
         OP_LOGE(GetNodeType().GetString(), "Add edge for unsqueeze grad_output failed"), return false);
 
     SetConv3DBackpropFilterAttrsAndDescs(outNode, unsqueezeXInfo.outDesc, unsqueezeGradOutputInfo.outDesc, output3DDesc);
@@ -130,9 +109,9 @@ void Conv2DBackpropFilterToV3FusionPass::SetConv3DBackpropFilterAttrsAndDescs(
     outNode.SetAttr("_op_impl_mode_enum", convBpAttr.opImplModeEnum);
     outNode.SetAttr("enable_hf32", convBpAttr.hf32);
 
-    outNode.UpdateInputDesc(kXIndex, unsqueezeXOutDesc);
-    outNode.UpdateInputDesc(kFilterSizeIndex, input1Desc);
-    outNode.UpdateInputDesc(kOutBackpropIndex, unsqueezeGradOutputOutDesc);
+    outNode.UpdateInputDesc(X_INDEX, unsqueezeXOutDesc);
+    outNode.UpdateInputDesc(FILTER_SIZE_INDEX, input1Desc);
+    outNode.UpdateInputDesc(OUT_BACKPROP_INDEX, unsqueezeGradOutputOutDesc);
     outNode.UpdateOutputDesc(OUTPUT_INDEX, output3DDesc);
 }
 
@@ -147,7 +126,7 @@ GraphUniqPtr Conv2DBackpropFilterToV3FusionPass::Replacement(const GNode& convBp
                 OP_LOGE(GetNodeType().GetString(), "GetNodeAttrs failed"), return nullptr);
 
     auto builder = EsGraphBuilder("replacement");
-    auto [iX, iFilterSize, iGradOutput] = builder.CreateInputs<kConv2dBpFilterInputNum>();
+    auto [iX, iFilterSize, iGradOutput] = builder.CreateInputs<CONV2D_BP_FILTER_INPUT_NUM>();
 
     AscendString matchedNodeName;
     convBpFilterNode.GetName(matchedNodeName);
