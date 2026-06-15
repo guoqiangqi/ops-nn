@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file adaptive_max_pool3d_apt.cpp
+ * \file adaptive_max_pool3d.cpp
  * \brief
  */
 
