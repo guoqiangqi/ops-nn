@@ -652,13 +652,20 @@ DynamicMxQuantNotTailAxisOptimizeHighPerf<xDtype, yDtype, roundMode, calcMode>::
             Regs.expMaxRegTensor, auxRegs.specialExpRegTensor, Regs.expMaxRegTensor, auxRegs.specialMask);
     } else {
         if constexpr (calcMode == ModeTwo) {
+            // 进位前指数（0x7f00），仅用于 fp4 指数下界 specialMask 判定
             AscendC::MicroAPI::And(Regs.expMaxRegTensor, Regs.absMaxRegTensor, auxRegs.maxEleRegTensor, auxRegs.p0);
-            AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(
-                auxRegs.infMask, Regs.expMaxRegTensor, auxRegs.maxEleRegTensor, auxRegs.p0);
             AscendC::MicroAPI::Compare<uint16_t, CMPMODE::LT>(
                 auxRegs.specialMask, Regs.expMaxRegTensor, auxRegs.tgtMaxExpRegTensor, auxRegs.p0);
 
+            // 减 subNumForScale(=加 rounding bias 0x000F) 后可能进位，先算出加 bias 后的值
             AscendC::MicroAPI::Sub(Regs.expMaxRegTensor, Regs.absMaxRegTensor, auxRegs.subNumForScale, auxRegs.p0);
+            // INF/NAN/溢出判定必须基于"加 bias 进位之后"的指数位：接近 ±bf16-max 的输入
+            // (abs 指数 0x7f00) 加 bias 后会进位到 0x7f80(Inf 指数段)，此时应与真 Inf 一样走饱和分支，
+            // 否则 recipScale 会被算成 ±Inf，导致同 block 内正负元素饱和到相反方向而非 golden 期望的 0。
+            AscendC::MicroAPI::And(Regs.expMaxRegTensor1, Regs.expMaxRegTensor, auxRegs.maxEleRegTensor, auxRegs.p0);
+            AscendC::MicroAPI::Compare<uint16_t, CMPMODE::EQ>(
+                auxRegs.infMask, Regs.expMaxRegTensor1, auxRegs.maxEleRegTensor, auxRegs.p0);
+
             AscendC::MicroAPI::Select<uint16_t>(
                 Regs.expMaxRegTensor, auxRegs.zeroRegTensor, Regs.expMaxRegTensor, auxRegs.specialMask);
             AscendC::MicroAPI::ShiftRights(Regs.mxScaleRegTensor, Regs.expMaxRegTensor, SHR_NUM_FOR_BF16, auxRegs.p0);
