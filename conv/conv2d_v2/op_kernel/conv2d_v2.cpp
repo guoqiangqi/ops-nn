@@ -19,6 +19,7 @@
 #include "arch35/conv2d_v2_group.h"
 #include "arch35/conv2d_v2_tilingkey.h"
 #include "arch35/conv2d_small_kernel.h"
+#include "arch35/conv2d_v2_scalar_opt_kernel.h"
 
 using namespace AscendC;
 using namespace Conv2DV2Key;
@@ -89,7 +90,7 @@ constexpr ConvFormat scaleFormat = ConvFormat::ND;
 
 template<int8_t FmapTiling, int8_t WeightTiling, int8_t L1PingPong, int8_t L0PingPong, int8_t OutputOrder,
          int8_t IterOrder, int8_t GroupType, int8_t EnableSmallChannel, int8_t WeightUbTrans, int8_t FmapCopyMode,
-         int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight, int8_t SmallKernel>
+         int8_t InnerBatch, int8_t DisContinuous, int8_t BatchOne, int8_t NoPad, int8_t SmallWeight, int8_t SmallKernel, int8_t ScalarOptimize>
 __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_ADDR offset_w, GM_ADDR y,
     GM_ADDR workspace, GM_ADDR tiling)
 {
@@ -117,6 +118,11 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
         fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW &&
         AscendC::IsSameType<DTYPE_X, half>::value) {
         Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y> op;
+        op.Init(tilingData);
+        op.Process(x, filter, bias, y, nullptr);
+    } else if (ScalarOptimize == 1 && OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
+        fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW) {
+        Conv2dScalarOptKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y> op;
         op.Init(tilingData);
         op.Process(x, filter, bias, y, nullptr);
     } else {

@@ -49,6 +49,29 @@ uint64_t Conv2dBaseTiling::GetSmallWeightVal()
     return CONV_NOT_SMALL_WEIGHT;
 }
 
+uint64_t Conv2dBaseTiling::GetScalarOptimizeVal()
+{
+    // Enable scalar optimization for ONLY_MN_FULLLOAD scenarios (tilingKey=501-like)
+    // where M and N are fully loaded to L1/L0 and K is split.
+    // This is exactly the scenario where ReduceKPreload scalar overhead dominates.
+    if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
+        return CONV_NOT_SCALAR_OPT;
+    }
+
+    // Only for M-mode output (501 requires outputOrder=M_MODE, value = 1)
+    if (tilingKeyPara_.outputOrder != 1) {
+        return CONV_NOT_SCALAR_OPT;
+    }
+
+    // Check for ONLY_MN_FULLLOAD: M and N fullload, K split
+    if (tilingKeyPara_.fmpTiling == ONLY_M_FULLLOAD_AL1_AL0 &&
+        tilingKeyPara_.weightTiling == ONLY_N_FULLLOAD_BL1_BL0) {
+        return CONV_SCALAR_OPT;
+    }
+
+    return CONV_NOT_SCALAR_OPT;
+}
+
 uint64_t Conv2dBaseTiling::GetFmpTilingVal()
 {
     if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
@@ -275,6 +298,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
         tilingKeyPara_.noPad = GetNoPad();
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
         tilingKeyPara_.smallKernel = GetSmallKernelVal();
+        tilingKeyPara_.scalarOptimize = GetScalarOptimizeVal();
     }
     ReSetTilingKeyPara();
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
@@ -293,7 +317,8 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
                                         tilingKeyPara_.batchOne,
                                         tilingKeyPara_.noPad,
                                         tilingKeyPara_.smallWeight,
-                                        tilingKeyPara_.smallKernel);
+                                        tilingKeyPara_.smallKernel,
+                                        tilingKeyPara_.scalarOptimize);
     } else {
         tilingKey_ = GET_TPL_TILING_KEY(tilingKeyPara_.fmpTiling,
                                         tilingKeyPara_.weightTiling,

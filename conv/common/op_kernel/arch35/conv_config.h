@@ -168,6 +168,7 @@ struct ConvParam {
     constexpr static int8_t noPad = 0;
     constexpr static int8_t smallWeight = 0;
     constexpr static int8_t smallKernel = 0;
+    constexpr static int8_t scalarOptimize = 0;
 };
 
 template <typename T>
