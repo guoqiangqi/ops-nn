@@ -214,8 +214,11 @@ aclnnStatus aclnnMaxUnpool3dGetWorkspaceSize(const aclTensor* self, const aclTen
   auto outRefReshape = l0op::Reshape(outRefContiguous, outNewShapeArray, uniqueExecutor.get());
   CHECK_RET(outRefReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  // [PERF] bf16 has no fast AICPU scatter path; reinterpret to fp16 (both 2-byte, none=pure byte-copy)
-  // to hit the optimized fp16 path. Bit-exact. View result back to bf16. (idiom: aclnn_index_copy)
+  // [PERF] 实测 AICPU ScatterElements 的快路 = stock kernel + fp16 数据 + int32 索引（none 模式=
+  // 纯 2 字节拷贝，位精确无损）。msprof 证据：同为 int32 索引时，fp16 数据 ~146us、bf16 数据 ~401us
+  // （慢约 2.8x）。故对所有 bf16 输入做 bf16->fp16 reinterpret（配合下方 int64->int32 Cast 与 def 的
+  // int32 不注册），让 MaxUnpool3d 大张量全部命中 stock 的 fp16+int32 快路、反超 int64 baseline。
+  // 结果再 view 回 bf16。(idiom: aclnn_index_copy)
   const aclTensor* selfForScatter = selfReshape;
   const aclTensor* zerosBase = outRefReshape;
   bool reinterpBf16 = (self->GetDataType() == op::DataType::DT_BF16);
@@ -230,12 +233,28 @@ aclnnStatus aclnnMaxUnpool3dGetWorkspaceSize(const aclTensor* self, const aclTen
     zerosBase = outView;
   }
 
+  // [PERF] int64 索引 Cast 成 int32（索引为空间偏移，< axis_dim << 2^31，位精确无损），让大
+  // int64 MaxUnpool3d 命中 stock 的快 int32 路径、反超 int64 baseline（stock int32 比 int64 快
+  // 1.2~2.2x，4 字节 vs 8 字节索引读是大张量 AICPU 回退的主导开销）。
+  // 仅在 scatter 回退 AICPU 时 Cast：复刻 ScatterElementsV2 的 IsScatterElementsV2Better 判据
+  // （910B/910_93：UB=192KB，fp16/bf16 每元素 6 字节含 FLOAT_CAST → 单核可容 dataNum=16384 个，
+  // inputLoop=ceil(outAxisDim/dataNum)>50 即走 AICPU）。小张量走 AICORE ScatterElementsV2，原生
+  // 支持 int64、无需 Cast——否则 ~13us Cast 纯开销会拖慢小 case（idx38 等到 1.08x）。
+  const aclTensor* indicesForScatter = indicesReshape;
+  constexpr int64_t kV2DataNum = 192 * 1024 / 2 / 6;                  // ScatterElementsV2 单核可容 fp16 元素数 = 16384
+  int64_t outAxisDim = outRefReshape->GetViewShape().GetDim(AXIS);
+  bool scatterIsAicpu = ((outAxisDim - 1) / kV2DataNum + 1) > 50;     // V2_MAX_LOOPS
+  if (scatterIsAicpu && indicesReshape->GetDataType() == op::DataType::DT_INT64) {
+    indicesForScatter = l0op::Cast(indicesReshape, op::DataType::DT_INT32, uniqueExecutor.get());
+    CHECK_RET(indicesForScatter != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  }
+
   auto zeroOut = l0op::ZerosLike(zerosBase, uniqueExecutor.get());
   CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   static const std::string reductionCurr = "none";
   auto scatterRes =
-      l0op::ScatterElements(zeroOut, indicesReshape, selfForScatter, AXIS, reductionCurr, uniqueExecutor.get());
+      l0op::ScatterElements(zeroOut, indicesForScatter, selfForScatter, AXIS, reductionCurr, uniqueExecutor.get());
   CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
   if (reinterpBf16) {
     const_cast<aclTensor*>(scatterRes)->SetDataType(op::DataType::DT_BF16);
