@@ -42,20 +42,21 @@ bool Conv3DDXV2SmallShapeTiling::IsSmallKernelL1Valid() const
     uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
     uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
     uint64_t coutAlign = Ops::Base::CeilAlign(
-        static_cast<uint64_t>(runInfo_.dedy_cout), static_cast<uint64_t>(tilingRunInfo_.k0));
-    uint64_t minCinAlign = static_cast<uint64_t>(tilingRunInfo_.n0);
+        static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
+    uint64_t cinAlign = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
     uint64_t a1Size = hoExpand * woExpand * coutAlign * dtypeByteL0a_;
-    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign * minCinAlign *
+    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign * cinAlign *
                       dtypeByteL0b_;
     uint64_t biasSize = 0;
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
             ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-        biasSize = Ops::Base::CeilAlign(minCinAlign * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
+        biasSize = Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
     }
     uint64_t scaleSize = 0;
     if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = minCinAlign * ge::GetSizeByDataType(ge::DT_INT64);
+        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64);
     }
     uint64_t l1UsedSize = a1Size + b1Size + biasSize + scaleSize;
     OP_LOGD(opName_, "small kernel L1 estimate: a1=%lu, b1=%lu, bias=%lu, scale=%lu, l1=%lu",
