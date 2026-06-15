@@ -13,14 +13,20 @@ import numpy as np
 import os
 import en_dtypes
 import ml_dtypes
-np_fp4_e2m1 = getattr(en_dtypes, 'float4_e2m1', None) or getattr(ml_dtypes, 'float4_e2m1', np.float32)
-np_fp4_e1m2 = getattr(en_dtypes, 'float4_e1m2', None) or getattr(ml_dtypes, 'float4_e1m2', np.float32)
-np_hif8 = getattr(en_dtypes, 'hifloat8', None) or getattr(ml_dtypes, 'hifloat8', np.float32)
-np_mx_scale = getattr(en_dtypes, 'float8_e8m0', None) or getattr(ml_dtypes, 'float8_e8m0', np.float32)
-np_bfloat16 = getattr(en_dtypes, 'bfloat16', None) or ml_dtypes.bfloat16
-np_fp8_e4m3 = getattr(en_dtypes, 'float8_e4m3fn', None) or ml_dtypes.float8_e4m3fn
-np_fp8_e5m2 = getattr(en_dtypes, 'float8_e5m2', None) or ml_dtypes.float8_e5m2
-np_int4 = getattr(en_dtypes, 'int4', None) or ml_dtypes.int4
+np_fp4_e2m1 = en_dtypes.float4_e2m1
+np_fp4_e1m2 = en_dtypes.float4_e1m2
+np_hif8 = en_dtypes.hifloat8
+np_mx_scale = en_dtypes.float8_e8m0
+np_bfloat16 = en_dtypes.bfloat16
+np_fp8_e4m3 = en_dtypes.float8_e4m3fn
+np_fp8_e5m2 = en_dtypes.float8_e5m2
+np_int4 = ml_dtypes.int4
+
+__golden__ = {
+    "kernel": {
+        "weight_quant_batch_matmul_v2": "weight_quant_batch_matmul_v2_golden"
+    }
+}
 
 _FRACTAL_DIMS = {
     "float16":   (16, 16),
@@ -32,174 +38,85 @@ _FRACTAL_DIMS = {
 }
 
 
-class WeightQuantBatchMatmulV2Assets:
-    """weight_quant_batch_matmul_v2 算子的全部资产（每个都是可选的）"""
+def weight_quant_batch_matmul_v2_golden(x, weight, antiquant_scale, antiquant_offset=None,
+                                        quant_scale=None, quant_offset=None, bias=None, *,
+                                        transpose_x: bool = False, transpose_weight: bool = False,
+                                        antiquant_group_size: int = 0, dtype: int = -1, **kwargs):
+    output_dtypes = kwargs.get('output_dtypes', ['float16'])
+    out_dtype_str = output_dtypes[0]
 
-    def golden(x, weight, antiquant_scale, antiquant_offset=None, quant_scale=None,
-               quant_offset=None, bias=None, *, transpose_x: bool = False,
-               transpose_weight: bool = False, antiquant_group_size: int = 0,
-               dtype: int = -1, **kwargs):
-        testcase_name = kwargs.get('testcase_name', '')
-        output_dtypes = kwargs.get('output_dtypes', ['float16'])
-        out_dtype_str = output_dtypes[0]
+    weight_dtype = kwargs.get('weight_dtype', weight.dtype.name)
+    antiquant_scale_dtype = kwargs.get('antiquant_scale_dtype', antiquant_scale.dtype.name)
 
-        x_dtype = kwargs.get('x_dtype', x.dtype.name)
-        weight_dtype = kwargs.get('weight_dtype', weight.dtype.name)
-        antiquant_scale_dtype = kwargs.get('antiquant_scale_dtype', antiquant_scale.dtype.name)
-        antiquant_offset_dtype = antiquant_offset.dtype.name if antiquant_offset is not None else None
-        bias_dtype = bias.dtype.name if bias is not None else None
+    antiquant_mode = _determine_antiquant_mode(
+        antiquant_scale_dtype, antiquant_scale, weight_dtype, antiquant_group_size)
 
-        antiquant_mode = _determine_antiquant_mode(
-            antiquant_scale_dtype, antiquant_scale, weight_dtype, antiquant_group_size)
+    x = x.astype(np.float32)
+    weight = weight.astype(np.float32)
 
-        trans_w = transpose_weight
+    antiquant_scale_f = antiquant_scale.astype(np.float32)
 
-        x = _upcast_x(x, x_dtype)
-        weight = _upcast_weight(weight, weight_dtype)
-        weight = weight.astype(np.float32)
+    if antiquant_mode == "MX":
+        antiquant_scale_br = np.repeat(antiquant_scale_f, 32, axis=-2)
+        k_dim = weight.shape[-2]
+        if _ceil_div(k_dim, 32) % 2 != 0:
+            antiquant_scale_br = antiquant_scale_br[..., :-1, :]
+        weight_dims = len(weight.shape)
+        weight_pad_len = antiquant_scale_br.shape[-2] - weight.shape[-2]
+        if weight_pad_len > 0:
+            weight = np.pad(weight,
+                            [(0, 0)] * (weight_dims - 2) + [(0, weight_pad_len)] + [(0, 0)],
+                            mode='constant', constant_values=0)
+        weight = weight * antiquant_scale_br
 
-        antiquant_scale_f = antiquant_scale.astype(np.float32)
+    elif antiquant_mode == "G":
+        if antiquant_group_size <= 0:
+            raise ValueError(f"antiquant_group_size must be > 0 in G mode, got {antiquant_group_size}")
+        weight = weight.copy()
+        antiquant_offset_f = None
+        if antiquant_offset is not None:
+            antiquant_offset_f = antiquant_offset.astype(np.float32)
+        k_size = weight.shape[-2]
+        num_groups = _ceil_div(k_size, antiquant_group_size)
+        for g_idx in range(num_groups):
+            k_start = g_idx * antiquant_group_size
+            k_end = min((g_idx + 1) * antiquant_group_size, k_size)
+            if antiquant_offset_f is not None:
+                weight[..., k_start:k_end, :] = \
+                    (weight[..., k_start:k_end, :] + antiquant_offset_f[g_idx:g_idx+1, :]) \
+                    * antiquant_scale_f[g_idx:g_idx+1, :]
+            else:
+                weight[..., k_start:k_end, :] = \
+                    weight[..., k_start:k_end, :] * antiquant_scale_f[g_idx:g_idx+1, :]
 
-        if antiquant_mode == "MX":
-            antiquant_scale_mx = antiquant_scale.astype(np.float32)
-            antiquant_scale_br = np.repeat(antiquant_scale_mx, 32, axis=-2)
-            k_dim = weight.shape[-2]
-            if _ceil_div(k_dim, 32) % 2 != 0:
-                antiquant_scale_br = antiquant_scale_br[:-1, :]
-            weight_dims = len(weight.shape)
-            weight_pad_len = antiquant_scale_br.shape[-2] - weight.shape[-2]
-            if weight_pad_len > 0:
-                weight = np.pad(weight,
-                                [(0, 0)] * (weight_dims - 2) + [(0, weight_pad_len)] + [(0, 0)],
-                                mode='constant', constant_values=0)
-            weight = weight * antiquant_scale_br
-
-        elif antiquant_mode == "G":
-            antiquant_offset_f = None
-            if antiquant_offset is not None:
-                antiquant_offset_f = antiquant_offset.astype(np.float32)
-            k_size = weight.shape[-2]
-            num_groups = _ceil_div(k_size, antiquant_group_size)
-            for g_idx in range(num_groups):
-                k_start = g_idx * antiquant_group_size
-                k_end = min((g_idx + 1) * antiquant_group_size, k_size)
-                if antiquant_offset_f is not None:
-                    weight[..., k_start:k_end, :] = \
-                        (weight[..., k_start:k_end, :] + antiquant_offset_f[g_idx:g_idx+1, :]) \
-                        * antiquant_scale_f[g_idx:g_idx+1, :]
-                else:
-                    weight[..., k_start:k_end, :] = \
-                        weight[..., k_start:k_end, :] * antiquant_scale_f[g_idx:g_idx+1, :]
-
+    else:
+        if antiquant_offset is not None:
+            antiquant_offset_f = antiquant_offset.astype(np.float32)
+            weight = (weight + antiquant_offset_f) * antiquant_scale_f
         else:
-            if antiquant_offset is not None:
-                antiquant_offset_f = antiquant_offset.astype(np.float32)
-                weight = (weight + antiquant_offset_f) * antiquant_scale_f
-            else:
-                weight = weight * antiquant_scale_f
+            weight = weight * antiquant_scale_f
 
-        if trans_w:
-            axes = _gen_axes_for_transpose(len(weight.shape) - 2, [1, 0])
-            weight = np.transpose(weight, axes)
+    if transpose_weight:
+        axes = _gen_axes_for_transpose(len(weight.shape) - 2, [1, 0])
+        weight = np.transpose(weight, axes)
 
-        out = np.matmul(x, weight)
+    if transpose_x:
+        axes = _gen_axes_for_transpose(len(x.shape) - 2, [1, 0])
+        x = np.transpose(x, axes)
 
-        if bias is not None:
-            out = out + bias.astype(np.float32)
+    out = np.matmul(x, weight)
 
-        out = _cast_output_dtype(out, out_dtype_str)
+    if bias is not None:
+        out = out + bias.astype(np.float32)
 
-        return [out]
+    out = _cast_output_dtype(out, out_dtype_str)
 
-    class ThirdPartyImpl:
-        def __init__(self, *, transpose_x: bool = False, transpose_weight: bool = False,
-                     antiquant_group_size: int = 0, dtype: int = -1, **kwargs):
-            self.transpose_x = transpose_x
-            self.transpose_weight = transpose_weight
-            self.antiquant_group_size = antiquant_group_size
-            self.dtype_attr = dtype
+    return [out]
 
-        def __call__(self, x, weight, antiquant_scale, antiquant_offset=None,
-                     quant_scale=None, quant_offset=None, bias=None, **kwargs):
-            import torch
 
-            output_dtypes = kwargs.get('output_dtypes', ['float16'])
-            out_dtype_str = output_dtypes[0]
+class WeightQuantBatchMatmulV2Assets:
 
-            x_dtype_str = kwargs.get('x_dtype', 'float16')
-            weight_dtype_str = kwargs.get('weight_dtype', 'int8')
-            antiquant_scale_dtype_str = kwargs.get('antiquant_scale_dtype', 'float16')
-
-            dtype_map = {
-                'float32': torch.float32, 'float16': torch.float16,
-                'bfloat16': torch.bfloat16,
-            }
-            out_torch_dtype = dtype_map.get(out_dtype_str, torch.float32)
-
-            antiquant_mode = _determine_antiquant_mode(
-                antiquant_scale_dtype_str, antiquant_scale, weight_dtype_str, self.antiquant_group_size)
-
-            x = x.to(torch.float32)
-
-            if weight_dtype_str in ('float8_e4m3fn', 'float8_e5m2', 'hifloat8',
-                                    'float4_e2m1', 'float4_e1m2'):
-                weight = weight.to(torch.float32)
-            elif weight_dtype_str == 'int4':
-                weight = weight.to(torch.int32)
-            else:
-                weight = weight.to(torch.int32)
-
-            antiquant_scale_f = antiquant_scale.to(torch.float32)
-
-            if antiquant_mode == "MX":
-                antiquant_scale_mx = antiquant_scale.to(torch.float32)
-                antiquant_scale_br = antiquant_scale_mx.repeat_interleave(32, dim=-2)
-                k_dim = weight.shape[-2]
-                if _ceil_div(k_dim, 32) % 2 != 0:
-                    antiquant_scale_br = antiquant_scale_br[:-1, :]
-                weight_pad_len = antiquant_scale_br.shape[-2] - weight.shape[-2]
-                if weight_pad_len > 0:
-                    weight = torch.nn.functional.pad(weight, (0, 0, 0, weight_pad_len),
-                                                      mode='constant', value=0)
-                weight = weight * antiquant_scale_br
-
-            elif antiquant_mode == "G":
-                antiquant_offset_f = None
-                if antiquant_offset is not None:
-                    antiquant_offset_f = antiquant_offset.to(torch.float32)
-                k_size = weight.shape[-2]
-                num_groups = _ceil_div(k_size, self.antiquant_group_size)
-                for g_idx in range(num_groups):
-                    k_start = g_idx * self.antiquant_group_size
-                    k_end = min((g_idx + 1) * self.antiquant_group_size, k_size)
-                    if antiquant_offset_f is not None:
-                        weight[..., k_start:k_end, :] = \
-                            (weight[..., k_start:k_end, :] + antiquant_offset_f[g_idx:g_idx+1, :]) \
-                            * antiquant_scale_f[g_idx:g_idx+1, :]
-                    else:
-                        weight[..., k_start:k_end, :] = \
-                            weight[..., k_start:k_end, :] * antiquant_scale_f[g_idx:g_idx+1, :]
-
-            else:
-                if antiquant_offset is not None:
-                    antiquant_offset_f = antiquant_offset.to(torch.float32)
-                    weight = (weight + antiquant_offset_f) * antiquant_scale_f
-                else:
-                    weight = weight * antiquant_scale_f
-
-            if self.transpose_weight:
-                weight = weight.permute(*_gen_axes_for_transpose(len(weight.shape) - 2, [1, 0]))
-
-            out = torch.matmul(x, weight)
-
-            if bias is not None:
-                out = out + bias.to(torch.float32)
-
-            out = out.to(out_torch_dtype)
-
-            return [out]
-
-    third_party = {"torch": ThirdPartyImpl}
+    golden = weight_quant_batch_matmul_v2_golden
 
     def customize_inputs(x, weight, antiquant_scale, antiquant_offset=None, quant_scale=None,
                          quant_offset=None, bias=None, *, transpose_x: bool = False,
@@ -212,6 +129,7 @@ class WeightQuantBatchMatmulV2Assets:
         if antiquant_offset is not None and weight.dtype.name in ("int8", "int4"):
             antiquant_offset = _adjust_antiquant_offset_range(antiquant_offset, weight.dtype.name)
         return x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias
+
 
     def pre_compare(*outputs, **kwargs):
         return list(outputs)
@@ -233,44 +151,6 @@ class WeightQuantBatchMatmulV2Assets:
             "small_value": 0.001, "small_value_atol": 1e-5,
         },
     }
-
-
-def _unpack_4bits(src, dst_dtype):
-    shift = np.array([0, 4], dtype=np.uint8)
-    return np.bitwise_and(src.reshape([-1, 1]) >> shift, 0b00001111).view(dst_dtype).reshape([-1])
-
-
-def _upcast_x(arr, dtype_name):
-    if dtype_name in ("float16", "bfloat16"):
-        return arr.astype(np.float32)
-    return arr.astype(np.float32)
-
-
-def _upcast_weight(arr, dtype_name):
-    if dtype_name == "float4_e2m1":
-        if arr.dtype == np.uint8:
-            logical_shape = list(arr.shape[:-1]) + [arr.shape[-1] * 2]
-            arr = _unpack_4bits(arr, np_fp4_e2m1).reshape(logical_shape)
-        return arr.astype(np.float32)
-    elif dtype_name == "float4_e1m2":
-        if arr.dtype == np.uint8:
-            logical_shape = list(arr.shape[:-1]) + [arr.shape[-1] * 2]
-            arr = _unpack_4bits(arr, np_fp4_e1m2).reshape(logical_shape)
-        return arr.astype(np.float32)
-    elif dtype_name in ("float8_e4m3fn", "float8_e5m2", "hifloat8", "float8_e8m0"):
-        return arr.astype(np.float32)
-    elif dtype_name == "int4":
-        if arr.dtype == np.uint8:
-            logical_shape = list(arr.shape[:-1]) + [arr.shape[-1] * 2]
-            arr = _unpack_4bits(arr, np_int4).reshape(logical_shape)
-        return arr.astype(np.int32)
-    elif dtype_name == "int8":
-        return arr.astype(np.int32)
-    elif dtype_name in ("bfloat16", "float16"):
-        return arr.astype(np.float32)
-    elif dtype_name in ("float32", "float"):
-        return arr.astype(np.float32)
-    return arr.astype(np.float32)
 
 
 def _determine_antiquant_mode(antiquant_scale_dtype, antiquant_scale, weight_dtype, antiquant_group_size):
@@ -307,6 +187,8 @@ def _adjust_antiquant_offset_range(offset, weight_dtype_name):
 
 
 def _ceil_div(a, b):
+    if b == 0:
+        return 0
     return (a + b - 1) // b
 
 
