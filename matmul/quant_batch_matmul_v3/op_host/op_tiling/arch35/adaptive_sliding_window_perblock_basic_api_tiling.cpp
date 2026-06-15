@@ -30,7 +30,10 @@ constexpr uint32_t CORE_RATIO = 2U;
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {
+    static_cast<int32_t>(NpuArch::DAV_3510),
+    static_cast<int32_t>(NpuArch::DAV_RESV)
+};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::PERBLOCK_BASIC_API_ASW;
 } // namespace
 
@@ -62,14 +65,29 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
 {
-    return IsPerblockBasicApiCapable(inputParams_);
+    if (!inputParams_.isPerBlock) {
+        return false;
+    }
+
+    if (inputParams_.bFormat == ge::FORMAT_ND) {
+        return true;
+    }
+    bool isLowFloatInput = inputParams_.aDtype == ge::DT_HIFLOAT8 ||
+                           inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                           inputParams_.aDtype == ge::DT_FLOAT8_E5M2;
+    // WeightNz only supports transA=False (kernel only dispatches the ATRANS=0 instantiation).
+    bool isPerblockWeightNzCapable = inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
+                                     isLowFloatInput && !inputParams_.transA && IsTensorapiCapable();
+    return isPerblockWeightNzCapable;
 }
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {
-    if (compileInfo_.aivNum != CORE_RATIO * compileInfo_.aicNum) {
+    if (compileInfo_.aivNum != compileInfo_.aicNum &&
+        compileInfo_.aivNum != CORE_RATIO * compileInfo_.aicNum) {
         OP_LOGE(
-            inputParams_.opName, "For perblock template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
+            inputParams_.opName, 
+            "For perblock template, aicNum:aivNum should be 1:1 or 1:2, actual aicNum: %u, aivNum: %u.",
             compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
     }
