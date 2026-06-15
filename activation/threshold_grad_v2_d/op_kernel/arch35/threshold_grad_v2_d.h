@@ -12,245 +12,339 @@
 
 /*!
  * \file threshold_grad_v2_d.h
- * \brief ThresholdGradV2D 算子 kernel 类定义（arch35 架构）
- *
- * 公式: out = (self > threshold) ? gradOutput : 0
- *   - self <= threshold（含 self==threshold）-> 0；self==NaN 比较恒 false -> 0
- *   - threshold==0 等价 ReluGrad
- *   - self 提升 fp32 与标量 threshold 比较；mask 直接 Select 原 dtype grad，保证整型 bit-exact
- *   - 三 tensor 同 dtype，支持 fp16/fp32/bf16/int32/int8/uint8
- *
- * 模板参数：
- *   - T: 数据类型（half/float/bfloat16_t/int32_t/int8_t/uint8_t）
- *   - BUFFER_MODE: 缓冲模式（0=单缓冲, 1=双缓冲）
+ * \brief ThresholdGradV2D Kernel — ThresholdGradV2DKernel<T, RANK>
+ *        RegBase Broadcast 范式, 基于 DESIGN.md §3.4
+ *        公式: out = (self > threshold) ? gradOutput : 0
+ *          - int32/int8/uint8/fp32: 原生零 cast, Compares<T> + Select<T> 直接在 T 寄存器
+ *          - fp16/bf16: 仅比较项升精度 — self 升 fp32 与 fp32 threshold 在 fp32 域比 self<=th 出 mask,
+ *            grad 仍原生 T (UNPACK_B16) 经 Select<T>(零,grad) 搬出, 不 cast grad, 不全量升精度。
+ *            比较域与 golden(fp32) 对齐, 避免 threshold 量化成 fp16 造成边界回归。NaN<=th false 透传。
+ *        目标架构: DAV_3510 (arch35)
  */
-#ifndef THRESHOLD_GRAD_V2_D_H
-#define THRESHOLD_GRAD_V2_D_H
-
+#pragma once
 #include "kernel_operator.h"
-#include "kernel_tiling/kernel_tiling.h"
-#include "threshold_grad_v2_d_tiling_data.h"
-#include "threshold_grad_v2_d_tiling_key.h"
+#include "threshold_grad_v2_d_tiling_struct.h"
+#include "threshold_grad_v2_d_struct.h"
 
-namespace NsThresholdGradV2D {
+// ============================================================
+// VF: dst = (self > th) ? grad : 0  (CompareScalar GT + Select, mask 入寄存器零 UB)
+//   int32/int8/uint8/fp32: T 原生比较 — 无量化, 比较域即 golden 域, 零 cast
+//   gateMode 1/2: 恒透传/恒置0, grad 原生搬, 零 cast
+// ============================================================
+template <typename T>
+__simd_vf__ inline void ThresholdGradVF(
+    __ubuf__ T* dstAddr, __ubuf__ T* selfAddr, __ubuf__ T* gradAddr,
+    T threshold, int gateMode, uint32_t count, uint32_t oneRepeatSize, uint16_t repeatTimes)
+{
+    AscendC::Reg::RegTensor<T> selfReg, gradReg, zeroReg, dstReg;
+    AscendC::Reg::MaskReg cmpMask, mask;
+    AscendC::Reg::AddrReg aReg;
+    AscendC::Reg::Duplicate(zeroReg, static_cast<T>(0));
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        aReg = AscendC::Reg::CreateAddrReg<T>(i, oneRepeatSize);
+        uint32_t rem = count - (uint32_t)i * oneRepeatSize;
+        mask = AscendC::Reg::UpdateMask<T>(rem);
+        AscendC::Reg::LoadAlign(gradReg, gradAddr, aReg);
+        if (gateMode == 1) {           // 恒透传 grad
+            dstReg = gradReg;
+        } else if (gateMode == 2) {    // 恒置 0
+            dstReg = zeroReg;
+        } else {                       // PyTorch: self<=th -> 0 ; 否则(含 NaN, NaN<=th 为 false) grad
+            AscendC::Reg::LoadAlign(selfReg, selfAddr, aReg);
+            AscendC::Reg::Compares<T, AscendC::CMPMODE::LE>(cmpMask, selfReg, threshold, mask);
+            AscendC::Reg::Select<T>(dstReg, zeroReg, gradReg, cmpMask);
+        }
+        AscendC::Reg::StoreAlign(dstAddr, dstReg, aReg, mask);
+    }
+}
 
-using namespace AscendC;
+// ============================================================
+// VF(fp16/bf16): 仅比较项升 fp32 与 golden 比较域对齐 (self 升 fp32, 与 fp32 threshold 在 fp32 域比 self<=th)。
+//   grad 仍原生 T, Select<T>(零,grad) 原生搬 —— 不 cast grad, 不全量升精度。NaN<=th 为 false 透传。
+//   按 fp32 VL 步进 (UNPACK_B16: 一拍 128 个 b16 -> 128 个 fp32, mask 与 b16 lane 1:1)。
+// ============================================================
+template <typename T>
+__simd_vf__ inline void ThresholdGradVFb16(
+    __ubuf__ T* dstAddr, __ubuf__ T* selfAddr, __ubuf__ T* gradAddr,
+    float threshold, uint32_t count, uint32_t vlF, uint16_t repeatTimes)
+{
+    static constexpr AscendC::Reg::CastTrait kToFp32{
+        AscendC::Reg::RegLayout::ZERO, AscendC::Reg::SatMode::UNKNOWN,
+        AscendC::Reg::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_NONE };
+    AscendC::Reg::RegTensor<T> selfReg, gradReg, zeroReg, dstReg;
+    AscendC::Reg::RegTensor<float> selfF;
+    AscendC::Reg::MaskReg cmpMask, mask;
+    AscendC::Reg::Duplicate(zeroReg, static_cast<T>(0));
+    for (uint16_t i = 0; i < repeatTimes; ++i) {
+        int32_t off = static_cast<int32_t>(i) * static_cast<int32_t>(vlF);
+        uint32_t rem = count - (uint32_t)i * vlF;
+        mask = AscendC::Reg::UpdateMask<float>(rem);
+        AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(selfReg, selfAddr + off);
+        AscendC::Reg::Cast<float, T, kToFp32>(selfF, selfReg, mask);
+        AscendC::Reg::Compares<float, AscendC::CMPMODE::LE>(cmpMask, selfF, threshold, mask);
+        AscendC::Reg::LoadAlign<T, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(gradReg, gradAddr + off);
+        AscendC::Reg::Select<T>(dstReg, zeroReg, gradReg, cmpMask);
+        AscendC::Reg::StoreAlign<T, AscendC::Reg::StoreDist::DIST_PACK_B32>(dstAddr + off, dstReg, mask);
+    }
+}
 
-template <typename T, int BUFFER_MODE>
-class ThresholdGradV2D {
-    static constexpr int32_t BUFFER_NUM = BUFFER_MODE ? 2 : 1;
-    static constexpr bool NEED_CAST = !std::is_same_v<T, float>;
+// ============================================================
+// Kernel 侧辅助函数 (int64_t* 版本)
+// ============================================================
+__aicore__ inline void GetCoreRange(int64_t core_id, int64_t tiles_main, int64_t cores_tail,
+    int64_t& start, int64_t& end)
+{
+    if (core_id < cores_tail) {
+        start = core_id * (tiles_main + 1);
+        end = start + tiles_main + 1;
+    } else {
+        start = cores_tail * (tiles_main + 1) + (core_id - cores_tail) * tiles_main;
+        end = start + tiles_main;
+    }
+}
+
+__aicore__ inline int64_t GetUBSplitRange(int64_t a_o_off, int64_t a_o, int64_t a_i, int64_t a_i_tail)
+{
+    return (a_o_off == a_o - 1) ? a_i_tail : a_i;
+}
+
+__aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro_shape,
+    int64_t rank, int64_t split_axis, int64_t a_i, int64_t a_o, int64_t* eff_coord)
+{
+    for (int64_t d = 0; d < rank; d++) eff_coord[d] = 0;
+    int64_t a_o_off = flat % a_o;
+    int64_t outer = flat / a_o;
+    for (int64_t d = split_axis - 1; d >= 0; d--) {
+        eff_coord[d] = outer % max_bro_shape[d];
+        outer /= max_bro_shape[d];
+    }
+    eff_coord[split_axis] = a_o_off * a_i;
+    return true;
+}
+
+__aicore__ inline int64_t CalcOffset(const int64_t* eff_coord, const int64_t* strides, int64_t rank)
+{
+    int64_t offset = 0;
+    for (int64_t d = 0; d < rank; d++) offset += eff_coord[d] * strides[d];
+    return offset;
+}
+
+// ============================================================
+// ThresholdGradV2DKernel<T, RANK>
+// ============================================================
+template <typename T, int64_t RANK>
+class ThresholdGradV2DKernel {
+    static constexpr int64_t ND = (RANK <= 5) ? RANK : 5;
+    static constexpr uint32_t VL_T   = AscendC::GetVecLen() / sizeof(T);
+
+    AscendC::TPipe pipe_;
+    const ThresholdGradV2DTilingData<RANK>* td_;
+    AscendC::GlobalTensor<T> gmIn_[kMaxInputSlots];
+    AscendC::GlobalTensor<T> gmOut_[kMaxOutputSlots];
+    AscendC::TBuf<AscendC::TPosition::VECCALC> buf_[kPhysNodes];
+    AscendC::MultiCopyParams<T, ND> nddmaParams_[kMaxInputSlots];
+    int64_t nddmaOuterIters_[kMaxInputSlots];
+    int64_t nddma_dims_;
+    float threshold_;
 
 public:
-    __aicore__ inline ThresholdGradV2D(){};
+    static constexpr int IN_GRAD = 0;
+    static constexpr int IN_SELF = 1;
+    static constexpr int OUT_Y = 0;
 
-    __aicore__ inline void Init(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out,
-                                const ThresholdGradV2DTilingData* tilingData);
-    __aicore__ inline void Process();
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
-    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
-    __aicore__ inline void Compute(int64_t currentNum);
-
-private:
-    TPipe pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueGrad;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueSelf;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueue;
-    TBuf<QuePosition::VECCALC> selfBuf;   // fp32 self
-    TBuf<QuePosition::VECCALC> maskBuf;   // uint8 mask
-    TBuf<QuePosition::VECCALC> gradfBuf;  // 1字节整型 self -> half 中转
-
-    GlobalTensor<T> gradGM;
-    GlobalTensor<T> selfGM;
-    GlobalTensor<T> outGM;
-
-    int64_t blockLength_ = 0;
-    int64_t ubLength_ = 0;
-    int64_t selfBroadcast_ = 0;   // self 标量广播标志（来自 tiling）
-    int64_t needBroadcast_ = 0;   // 通用广播标志：grad/self 走 stride gather
-    int64_t blockStart_ = 0;      // 本核在广播后输出上的起始 flat 元素号
-    int64_t rank_ = 0;
-    int64_t outShape_[THRESHOLD_GRAD_V2_D_MAX_RANK] = {0};
-    int64_t gradStride_[THRESHOLD_GRAD_V2_D_MAX_RANK] = {0};
-    int64_t selfStride_[THRESHOLD_GRAD_V2_D_MAX_RANK] = {0};
-    float threshold_ = 1.0f;
-};
-
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void ThresholdGradV2D<T, BUFFER_MODE>::Init(GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out,
-                                                             const ThresholdGradV2DTilingData* tilingData)
-{
-    blockStart_ = tilingData->blockFactor * AscendC::GetBlockIdx();
-    int64_t remainderLength = tilingData->totalNum - blockStart_;
-    blockLength_ = (remainderLength > tilingData->blockFactor) ? tilingData->blockFactor : remainderLength;
-    ubLength_ = tilingData->ubFactor;
-    selfBroadcast_ = tilingData->selfBroadcast;
-    needBroadcast_ = tilingData->needBroadcast;
-    threshold_ = tilingData->threshold;
-    rank_ = tilingData->rank;
-    for (int64_t i = 0; i < rank_; i++) {
-        outShape_[i] = tilingData->outShape[i];
-        gradStride_[i] = tilingData->gradStride[i];
-        selfStride_[i] = tilingData->selfStride[i];
+    __aicore__ inline float TypeMin() {
+        if constexpr (std::is_same_v<T, int8_t>)  return -128.0f;
+        if constexpr (std::is_same_v<T, uint8_t>) return 0.0f;
+        if constexpr (std::is_same_v<T, int32_t>) return -2147483648.0f;
+        return -3.4e38f;
+    }
+    __aicore__ inline float TypeMax() {
+        if constexpr (std::is_same_v<T, int8_t>)  return 127.0f;
+        if constexpr (std::is_same_v<T, uint8_t>) return 255.0f;
+        if constexpr (std::is_same_v<T, int32_t>) return 2147483647.0f;
+        return 3.4e38f;
     }
 
-    outGM.SetGlobalBuffer((__gm__ T*)out + blockStart_, blockLength_);
-    if (needBroadcast_) {
-        // 通用广播：grad/self 用 stride gather，GM 绑全量基址，偏移在 Compute 内按 flat 索引算
-        gradGM.SetGlobalBuffer((__gm__ T*)gradOutput);
-        selfGM.SetGlobalBuffer((__gm__ T*)self);
-    } else {
-        gradGM.SetGlobalBuffer((__gm__ T*)gradOutput + blockStart_, blockLength_);
-        // self 标量广播时只有 1 个元素，所有核共享 selfGM[0]，不带 block 偏移
-        if (selfBroadcast_) {
-            selfGM.SetGlobalBuffer((__gm__ T*)self, 1);
-        } else {
-            selfGM.SetGlobalBuffer((__gm__ T*)self + blockStart_, blockLength_);
-        }
-    }
+    __aicore__ inline void Init(GM_ADDR inputs[kMaxInputSlots], GM_ADDR outputs[kMaxOutputSlots],
+                                const ThresholdGradV2DTilingData<RANK>* td)
+    {
+        td_ = td;
+        threshold_ = td_->threshold;
+        for (int i = 0; i < kMaxInputSlots; i++) gmIn_[i].SetGlobalBuffer((__gm__ T*)inputs[i]);
+        for (int i = 0; i < kMaxOutputSlots; i++) gmOut_[i].SetGlobalBuffer((__gm__ T*)outputs[i]);
+        for (int i = 0; i < kPhysNodes; i++) pipe_.InitBuffer(buf_[i], td_->per_buf_bytes);
 
-    pipe.InitBuffer(inQueueGrad, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(inQueueSelf, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(outQueue, BUFFER_NUM, ubLength_ * sizeof(T));
-    pipe.InitBuffer(selfBuf, ubLength_ * sizeof(float));
-    pipe.InitBuffer(maskBuf, ubLength_ * sizeof(uint8_t) + 32);
-    if constexpr (sizeof(T) == 1) {
-        pipe.InitBuffer(gradfBuf, ubLength_ * sizeof(half));
-    }
-}
-
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void ThresholdGradV2D<T, BUFFER_MODE>::CopyIn(int64_t progress, int64_t currentNum)
-{
-    AscendC::LocalTensor<T> gradLocal = inQueueGrad.template AllocTensor<T>();
-    AscendC::LocalTensor<T> selfLocal = inQueueSelf.template AllocTensor<T>();
-    if (needBroadcast_) {
-        // 通用广播：逐元素按 stride 把 grad/self 源元素 gather 到本 tile（同 shape），尾部填 0/threshold-1
-        int64_t base = blockStart_ + progress * ubLength_;
-        for (int64_t k = 0; k < currentNum; k++) {
-            int64_t flat = base + k;
-            int64_t gOff = 0;
-            int64_t sOff = 0;
-            for (int64_t d = rank_ - 1; d >= 0; d--) {
-                int64_t coord = flat % outShape_[d];
-                flat /= outShape_[d];
-                gOff += coord * gradStride_[d];
-                sOff += coord * selfStride_[d];
+        const int64_t* dstShape = td_->max_bro_shape;
+        int64_t k = td_->split.axis;
+        nddma_dims_ = (RANK - k <= ND) ? (RANK - k) : ND;
+        for (int inp = 0; inp < kMaxInputSlots; inp++) {
+            int64_t inner = 1;
+            int64_t nd = 0;
+            for (int64_t d = RANK - 1; d >= k && nd < ND; d--) {
+                nddmaParams_[inp].loopInfo.loopSize[nd]      = (d == k) ? 0 : dstShape[d];
+                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = td_->input_strides[inp][d];
+                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
+                nddmaParams_[inp].loopInfo.loopLpSize[nd]    = 0;
+                nddmaParams_[inp].loopInfo.loopRpSize[nd]    = 0;
+                inner *= (d == k) ? td_->split.a_i : dstShape[d];
+                nd++;
             }
-            gradLocal.SetValue(k, gradGM.GetValue(gOff));
-            selfLocal.SetValue(k, selfGM.GetValue(sOff));
+            for (; nd < ND; nd++) {
+                nddmaParams_[inp].loopInfo.loopSize[nd]      = 1;
+                nddmaParams_[inp].loopInfo.loopSrcStride[nd] = 0;
+                nddmaParams_[inp].loopInfo.loopDstStride[nd] = inner;
+                nddmaParams_[inp].loopInfo.loopLpSize[nd]    = 0;
+                nddmaParams_[inp].loopInfo.loopRpSize[nd]    = 0;
+            }
+            nddmaOuterIters_[inp] = 1;
+            for (int64_t d = k; d < RANK - nddma_dims_; d++)
+                nddmaOuterIters_[inp] *= (d == k) ? td_->split.a_i : dstShape[d];
         }
-        inQueueGrad.EnQue(gradLocal);
-        inQueueSelf.EnQue(selfLocal);
-        return;
-    }
-    AscendC::DataCopyParams gradParams;
-    gradParams.blockCount = 1;
-    gradParams.blockLen = currentNum * sizeof(T);
-    gradParams.srcStride = 0;
-    gradParams.dstStride = 0;
-    AscendC::DataCopyPad(gradLocal, gradGM[progress * ubLength_], gradParams, {false, 0, 0, 0});
-    if (selfBroadcast_) {
-        // 标量广播：只搬入 1 个 self 元素，后续 Compute 用 Duplicate 铺开
-        AscendC::DataCopyParams selfParams;
-        selfParams.blockCount = 1;
-        selfParams.blockLen = sizeof(T);
-        selfParams.srcStride = 0;
-        selfParams.dstStride = 0;
-        AscendC::DataCopyPad(selfLocal, selfGM, selfParams, {false, 0, 0, 0});
-    } else {
-        AscendC::DataCopyPad(selfLocal, selfGM[progress * ubLength_], gradParams, {false, 0, 0, 0});
-    }
-    inQueueGrad.EnQue(gradLocal);
-    inQueueSelf.EnQue(selfLocal);
-}
-
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void ThresholdGradV2D<T, BUFFER_MODE>::CopyOut(int64_t progress, int64_t currentNum)
-{
-    AscendC::LocalTensor<T> outLocal = outQueue.template DeQue<T>();
-    AscendC::DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = currentNum * sizeof(T);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
-    AscendC::DataCopyPad(outGM[progress * ubLength_], outLocal, copyParams);
-    outQueue.FreeTensor(outLocal);
-}
-
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void ThresholdGradV2D<T, BUFFER_MODE>::Compute(int64_t currentNum)
-{
-    AscendC::LocalTensor<T> gradLocal = inQueueGrad.template DeQue<T>();
-    AscendC::LocalTensor<T> selfLocal = inQueueSelf.template DeQue<T>();
-    AscendC::LocalTensor<T> outLocal = outQueue.template AllocTensor<T>();
-
-    AscendC::LocalTensor<float> selff = selfBuf.Get<float>();
-    AscendC::LocalTensor<uint8_t> mask = maskBuf.Get<uint8_t>();
-
-    // 向量门控按 8(fp32 单 block) 对齐铺满，避免小尺寸/尾块非对齐导致 CompareScalar/Select 漏算
-    int64_t alignedNum = (currentNum + 7) / 8 * 8;
-    if (alignedNum > currentNum) {
-        // 先整块铺 threshold-1（比较 false）；后续 cast/Adds 仅覆盖前 currentNum 真实值，尾部保持 false。
-        // Select 仅输出 currentNum，grad 尾部无需处理；不覆盖前段真实 grad。
-        AscendC::Duplicate(selff, threshold_ - 1.0f, alignedNum);
     }
 
-    // self 升 fp32：fp16/bf16/int 走 Cast，fp32 直读
-    if (selfBroadcast_) {
-        // 标量广播：self[0] 升 fp32 后 Duplicate 铺满；bf16/int 不支持标量 cast，统一走 vector Cast
-        if constexpr (sizeof(T) == 1) {
-            AscendC::LocalTensor<half> selfh = gradfBuf.Get<half>();
-            AscendC::Cast(selfh, selfLocal, AscendC::RoundMode::CAST_NONE, 1);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Cast(selff, selfh, AscendC::RoundMode::CAST_NONE, 1);
-            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
-            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
-        } else if constexpr (NEED_CAST) {
-            AscendC::Cast(selff, selfLocal, AscendC::RoundMode::CAST_NONE, 1);
-            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
-            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+    __aicore__ inline void Process()
+    {
+        ProcessNative();
+    }
+
+private:
+    // ============================================================
+    // 全 dtype 原生域直算, 零 cast (fp32/fp16/bf16/int32/int8/uint8 同路)
+    // ============================================================
+    __aicore__ inline void ProcessNative()
+    {
+        int32_t evMTE2toV    = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
+        int32_t evVtoMTE3    = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+        int32_t evMTE3toMTE2 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_MTE2));
+
+        int64_t start, end;
+        GetCoreRange(AscendC::GetBlockIdx(), td_->multicore.tiles_main, td_->multicore.cores_tail, start, end);
+
+        constexpr int B0 = 0, B1 = 1, B2 = 2;
+        int64_t inner_count = 1;
+        for (int64_t d = td_->split.axis + 1; d < RANK; d++) inner_count *= td_->max_bro_shape[d];
+
+        int64_t coord[8] = {};
+        for (int64_t flat = start; flat < end; flat++) {
+            int64_t a_i_seg = GetUBSplitRange(flat % td_->split.a_o, td_->split.a_o,
+                                              td_->split.a_i, td_->split.a_i_tail);
+            int64_t count = a_i_seg * inner_count;
+            FlatToEffectiveCoord(flat, td_->max_bro_shape, RANK,
+                                 td_->split.axis, td_->split.a_i, td_->split.a_o, coord);
+
+            if (flat != start) AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+
+            CopyInBrc(coord, IN_SELF, B0, a_i_seg);  // self → B0
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            CopyInBrc(coord, IN_GRAD, B1, a_i_seg);  // grad → B1
+            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
+
+            uint16_t rep = AscendC::CeilDivision(count, VL_T);
+            // 整型阈值: threshold 为 float, 可能超出 T 范围。self>th, self/th 整数语义。
+            //   th < type_min -> 恒透传(grad); th >= type_max -> 恒置0; 范围内取 floor(th) 整型比较, 零 cast。
+            int gateMode = 0;  // 0=比较, 1=全透传, 2=全置0
+            T thT = static_cast<T>(0);
+            if constexpr (std::is_same_v<T, float> || std::is_same_v<T, half> ||
+                          std::is_same_v<T, bfloat16_t>) {
+                // 浮点: threshold(float) 直接转 T 原生比较 (含 NaN 透传: self<=th 置0)
+                thT = static_cast<T>(threshold_);
+            } else {
+                // 整型: float 阈值可能超出 T 范围; 范围内取 floor (self>floor(th) <=> self>th)
+                if (threshold_ < TypeMin()) { gateMode = 1; }
+                else if (threshold_ >= TypeMax()) { gateMode = 2; }
+                else {
+                    float f = threshold_;
+                    int64_t fl = (int64_t)f;
+                    if (f < (float)fl) fl -= 1;  // floor
+                    thT = static_cast<T>(fl);
+                }
+            }
+            if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
+                if (gateMode == 0) {
+                    // fp16/bf16 比较项升 fp32 与 golden 比较域对齐; grad 原生 Select。fp32 VL 步进。
+                    constexpr uint32_t VL_F = AscendC::GetVecLen() / sizeof(float);
+                    uint16_t repF = AscendC::CeilDivision(count, VL_F);
+                    asc_vf_call<ThresholdGradVFb16<T>>(
+                        (__ubuf__ T*)buf_[B2].Get<T>().GetPhyAddr(),
+                        (__ubuf__ T*)buf_[B0].Get<T>().GetPhyAddr(),
+                        (__ubuf__ T*)buf_[B1].Get<T>().GetPhyAddr(),
+                        threshold_, count, VL_F, repF);
+                } else {
+                    asc_vf_call<ThresholdGradVF<T>>(
+                        (__ubuf__ T*)buf_[B2].Get<T>().GetPhyAddr(),
+                        (__ubuf__ T*)buf_[B0].Get<T>().GetPhyAddr(),
+                        (__ubuf__ T*)buf_[B1].Get<T>().GetPhyAddr(),
+                        thT, gateMode, count, VL_T, rep);
+                }
+            } else {
+                asc_vf_call<ThresholdGradVF<T>>(
+                    (__ubuf__ T*)buf_[B2].Get<T>().GetPhyAddr(),
+                    (__ubuf__ T*)buf_[B0].Get<T>().GetPhyAddr(),
+                    (__ubuf__ T*)buf_[B1].Get<T>().GetPhyAddr(),
+                    thT, gateMode, count, VL_T, rep);
+            }
+
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
+            CopyOutOne(coord, OUT_Y, B2, a_i_seg);
+            if (flat != end - 1) AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
+        }
+    }
+
+    // ============================================================
+    // CopyInBrc — NDDMA 随路 broadcast (broadcast 轴 src stride=0)
+    // ============================================================
+    __aicore__ inline void CopyInBrc(const int64_t* coord, int inputIdx, int slot, int64_t a_i_seg)
+    {
+        int64_t k = td_->split.axis;
+        int64_t off = CalcOffset(coord, td_->input_strides[inputIdx], RANK);
+        const int64_t* dstShape = td_->max_bro_shape;
+
+        auto params = nddmaParams_[inputIdx];
+        int64_t k_nd = RANK - 1 - k;
+        int64_t inner = 1;
+        for (int64_t nd = 0; nd < ND; nd++) {
+            if (nd == k_nd) params.loopInfo.loopSize[nd] = a_i_seg;
+            params.loopInfo.loopDstStride[nd] = inner;
+            inner *= params.loopInfo.loopSize[nd];
+        }
+
+        static constexpr AscendC::NdDmaConfig cfg = { false, AscendC::NdDmaConfig::unsetPad,
+                                                       AscendC::NdDmaConfig::unsetPad, false };
+        if constexpr (RANK <= 5) {
+            AscendC::DataCopy<T, ND, cfg>(buf_[slot].Get<T>(), gmIn_[inputIdx][off], params);
         } else {
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+            AscendC::LocalTensor<T> buf = buf_[slot].Get<T>();
+            int64_t elem_base = off;
+            for (int64_t oi = 0; oi < nddmaOuterIters_[inputIdx]; oi++) {
+                int64_t elem_adj = 0, tmp = oi;
+                for (int64_t d = RANK - nddma_dims_ - 1; d >= k; d--) {
+                    int64_t sz = (d == k) ? a_i_seg : dstShape[d];
+                    elem_adj += (tmp % sz) * td_->input_strides[inputIdx][d];
+                    tmp /= sz;
+                }
+                AscendC::DataCopy<T, ND, cfg>(buf[oi * inner], gmIn_[inputIdx][elem_base + elem_adj], params);
+            }
         }
-        float sScalar = NEED_CAST ? selff.GetValue(0) : selfLocal.template ReinterpretCast<float>().GetValue(0);
-        AscendC::Duplicate(selff, sScalar, alignedNum);
-    } else if constexpr (sizeof(T) == 1) {
-        // int8/uint8 不支持直接 →fp32，需经 half 中转：int8/uint8 -> half -> fp32
-        AscendC::LocalTensor<half> selfh = gradfBuf.Get<half>();
-        AscendC::Cast(selfh, selfLocal, AscendC::RoundMode::CAST_NONE, currentNum);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast(selff, selfh, AscendC::RoundMode::CAST_NONE, currentNum);
-    } else if constexpr (NEED_CAST) {
-        AscendC::Cast(selff, selfLocal, AscendC::RoundMode::CAST_NONE, currentNum);
-    } else {
-        AscendC::Adds(selff, selfLocal.template ReinterpretCast<float>(), 0.0f, currentNum);
     }
 
-    // 门控: self > threshold -> 透传 grad；否则 0。直接在原 dtype grad 上 Select，整型 bit-exact。
-    AscendC::CompareScalar(mask, selff, threshold_, AscendC::CMPMODE::GT, alignedNum);
-    AscendC::Select(outLocal, mask, gradLocal, static_cast<T>(0),
-                    AscendC::SELMODE::VSEL_TENSOR_SCALAR_MODE, currentNum);
+    // ============================================================
+    // CopyOutOne — DataCopyPad 写回 (out.shape = max_bro, 无 broadcast)
+    // ============================================================
+    __aicore__ inline void CopyOutOne(const int64_t* coord, int outputIdx, int slot, int64_t a_i_seg)
+    {
+        int64_t off = CalcOffset(coord, td_->output_strides[outputIdx], RANK);
+        int64_t inner_elems = 1;
+        for (int64_t d = td_->split.axis + 1; d < RANK; d++) inner_elems *= td_->output_shapes[outputIdx][d];
+        int64_t cnt = a_i_seg * inner_elems;
 
-    outQueue.template EnQue<T>(outLocal);
-    inQueueGrad.FreeTensor(gradLocal);
-    inQueueSelf.FreeTensor(selfLocal);
-}
-
-template <typename T, int BUFFER_MODE>
-__aicore__ inline void ThresholdGradV2D<T, BUFFER_MODE>::Process()
-{
-    int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
-    for (int64_t i = 0; i < loopCount; i++) {
-        int64_t currentNum = (i == (loopCount - 1)) ? (blockLength_ - ubLength_ * i) : ubLength_;
-        CopyIn(i, currentNum);
-        Compute(currentNum);
-        CopyOut(i, currentNum);
+        AscendC::DataCopyExtParams extParams;
+        extParams.blockCount = 1;
+        extParams.blockLen   = cnt * sizeof(T);
+        extParams.srcStride  = 0;
+        extParams.dstStride  = 0;
+        AscendC::DataCopyPad(gmOut_[outputIdx][off], buf_[slot].Get<T>(), extParams);
     }
-}
-
-} // namespace NsThresholdGradV2D
-#endif // THRESHOLD_GRAD_V2_D_H
+};
