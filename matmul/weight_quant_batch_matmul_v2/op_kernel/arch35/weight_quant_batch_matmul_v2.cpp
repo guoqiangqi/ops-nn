@@ -13,7 +13,11 @@
  * \brief
  */
 
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
 #include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #define ENABLE_L2_CACHE
 #include "../weight_quant_batch_matmul_v2_constant.h"

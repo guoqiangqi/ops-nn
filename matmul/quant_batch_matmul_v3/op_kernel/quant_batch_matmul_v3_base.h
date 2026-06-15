@@ -15,7 +15,11 @@
 #ifndef QUANT_BATCH_MATMUL_V3_BASE_H
 #define QUANT_BATCH_MATMUL_V3_BASE_H
 
-#include "../../../common/inc/op_kernel/marco.h"
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
+#include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #include <cstdint>
 #if ASC_DEVKIT_MAJOR >= 9

@@ -16,7 +16,11 @@
 #ifndef __OP_KERNEL_MAT_MUL_TILING_KEY_H__
 #define __OP_KERNEL_MAT_MUL_TILING_KEY_H__
 
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
 #include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #endif
 

@@ -14,7 +14,11 @@
  */
 #pragma once
 
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
 #include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #include <type_traits>
 #include "../utils/common_utils.h"

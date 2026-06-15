@@ -15,7 +15,11 @@
 
 #pragma once
 
+#if defined(__NPU_ARCH__)
+#include "../../inc/marco.h"
+#else
 #include "../../../../common/inc/op_kernel/marco.h"
+#endif
 
 #include "./block_mmad.h"
 #include "../utils/common_utils.h"
