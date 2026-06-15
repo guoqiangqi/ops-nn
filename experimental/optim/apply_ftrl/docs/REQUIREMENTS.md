@@ -5,6 +5,7 @@
 | 版本 | 修订内容 | 修订时间 | 修订人(gitId) |
 |-----|---------|---------|-------|
 | v1.0 | 初始版本（1.2 需求分析） | 2026-06-14 | zhaohujie |
+| v1.1 | CP5 后 4.2 代码检视 MED-A 文档一致性修订（仅文档对齐，不改需求/数值）：§8.2 workspace 修订为「本 ascend910b registry-invoke UB-only kernel user workspace=0」；原「系统 16 MB SYS_WORKSPACE=16777216」系 mainline arch35/baseline 假设，不适用本实现。详见 DESIGN §3.8 / 修订记录 v1.2。 | 2026-06-15 | zhaohujie |
 
 ## 1. 需求背景
 
@@ -259,7 +260,7 @@ aclnnStatus aclnnApplyFtrl(
 
 ### 8.2 资源约束(可选)
 
-- **workspace**: 系统 workspace 16 MB（`SYS_WORKSPACE = 16777216`，承接 mainline tiling）。
+- **workspace**: 本 ascend910b registry-invoke UB-only kernel 无 user workspace（GM scratch）需求 → tiling `GetWorkspaceSizes(1)[0] = USER_WORKSPACE_SIZE = 0`（MED-A 修订）。原「系统 workspace 16 MB（`SYS_WORKSPACE = 16777216`）」系 mainline arch35/baseline tiling 假设，**不适用**本 UB-only 实现；系统保留 workspace（若有）由 runtime 自动追加，与 user workspace 请求是两个独立概念。
 - **AI Core 数量**: 不写死核数，运行时 `GetBlockDim()` / `PlatformAscendC` 动态获取（ascend910b 典型 Cube 核 24）。
 - **内存对齐**: GM↔UB 搬运 32 字节对齐；非对齐尾块用 `DataCopyPad`（参 `apply_proximal_adagrad` 的 `PAD_TAIL` 模板键）。
 - **UB 容量**: ascend910b UB 192KB（多输入 4 张量 + 4 标量 + fp32 中间量 + DoubleBuffer，需在 1.3 做 UB 预算并切 chunk）。

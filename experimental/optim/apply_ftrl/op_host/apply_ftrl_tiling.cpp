@@ -47,7 +47,14 @@ using Ops::Base::FloorAlign;
 using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
 
-constexpr uint32_t WS_SYS_SIZE = 0U;
+// User workspace (GM scratch) request, in bytes.  This is a UB-only Elementwise
+// kernel: all compute stays in UB and the kernel entry's `GM_ADDR workspace`
+// formal is never touched by Init/Process, so the op needs NO user workspace ->
+// 0.  (Any system-reserved workspace baseline is appended by the runtime/
+// framework independently of this user request; it is a separate concept.  The
+// 16MB SYS_WORKSPACE figure in mainline arch35/baseline tiling does not apply to
+// this ascend910b registry-invoke implementation -- see DESIGN s3.8 / MED-A.)
+constexpr uint32_t USER_WORKSPACE_SIZE = 0U;
 constexpr int64_t TYPE_SIZE_FP32 = 4;  // internal compute dtype is fp32.
 // CompareScalar / Select count must be 256B aligned -> 256B / sizeof(fp32) = 64.
 constexpr int64_t kCmpAlignElem = 256 / TYPE_SIZE_FP32;
@@ -159,7 +166,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
+    currentWorkspace[0] = USER_WORKSPACE_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

@@ -6,6 +6,7 @@
 |-----|---------|---------|-------|
 | v1.0 | 初始版本（1.3 方案设计）；ascend910b 经典 intrinsic kernel | 2026-06-14 | zhaohujie |
 | v1.1 | 3.3 性能优化：多核切分新增自适应 block-dim 下限 `MIN_ELEM_PER_CORE=512`（小/中 shape 降用核数摊薄固定头开销，**纯分核决策、不改数值语义**，大 shape 不触发）。见 §3.3 步骤 5 与 `docs/performance-report.md`「## 性能优化」 | 2026-06-15 | zhaohujie |
+| v1.2 | CP5 后 4.2 代码检视 2 项 MED 文档一致性修订（**仅文档/注释对齐，不改数值逻辑/算法/tiling 分核行为**）：**MED-A** workspace —— §3.3 步骤3 / §3.8 / REQUIREMENTS §8.2 明确本 ascend910b registry-invoke UB-only kernel user workspace=0（16MB SYS_WORKSPACE 系 mainline arch35/baseline 假设，不适用本实现），tiling 常量 `WS_SYS_SIZE`→`USER_WORKSPACE_SIZE`（值仍 0U）并加注释；**MED-B** §6/§8 措辞 —— experimental 二进制由 op 自身 CMakeLists `COMPUTE_UNIT ascend910b` 驱动 auto-gen，不修改共享 `ascendc_config.json`（保留 mainline `["ascend950"]` 不动）。 | 2026-06-15 | zhaohujie |
 
 > **真值源约定**：本设计的 dtype 矩阵 / shape 约束 / invariant / boundary / tolerance 全部以
 > `docs/spec.yaml`（L0 数学契约，9-stage 全 PASS，1.2.5R 自审 ✅）为准；§9「spec.yaml 一致性映射」
@@ -201,7 +202,7 @@ struct ApplyFtrlTilingData {
    - dtype 校验 ∈ {DT_BF16, DT_FLOAT16, DT_FLOAT}，否则 GRAPH_FAILED（对应 spec dtype_not_supported / aclnn 161002）
    - **shape 一致性校验（MED-3）**：accum/linear/grad 的 GetStorageShape() 必须与 var 完全一致（DimNum 与逐维 size 相等），
      否则 GRAPH_FAILED（对应 spec boundary「var/accum/linear/grad shape 不一致 → shape_mismatch」/ aclnn 161002）。校验点见 §8。
-3. workspace：SYS_WORKSPACE（承接 mainline；GetWorkspaceSizes(1)[0] = WS_SYS_SIZE）
+3. workspace（MED-A）：本 ascend910b registry-invoke UB-only kernel 无 user workspace（GM scratch）需求 → GetWorkspaceSizes(1)[0] = USER_WORKSPACE_SIZE = 0；系统保留 workspace（若有）由 runtime 自动追加（详见 §3.8）
 4. 空 Tensor（totalElements==0）：blockFactor=ubFactor=0；SetBlockDim(1)；选最简 binary(PAD_TAIL=0,HAS_L1=1)；
    kernel Process() 短路（对应 spec boundary「空 Tensor 直通」）
 5. 多核切分：blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize)   // 32B DMA 粒度，相邻核 GM 不重叠
@@ -392,7 +393,7 @@ S9  [HAS_L1=1] bTmpA = Abs(bLinearNew); mask = CompareScalar(bTmpA, l1Scalar_, G
 > 实际 `ubFactor` 由 `FloorAlign(min(2048, (ubSize − 8192)/(UB_FP32_SLOTS·4), blockFactor), 64)` 决定
 > （**先扣 8KB Select tmp（MED-1），再按 256B=64 元素对齐（MED-2）**），运行时 ubSize 经 `GetCoreMemSize` 取，不硬编码。
 
-**Workspace**：SYS_WORKSPACE（系统 16MB，`SYS_WORKSPACE=16777216`，承接 mainline）；本算子无额外 user workspace。
+**Workspace（MED-A 修订）**：本 ascend910b registry-invoke kernel 全程 UB 内计算，kernel 入口 `GM_ADDR workspace` 形参从未被 `Init`/`Process` 使用 ⇒ **user workspace（GM scratch）= 0**（tiling `GetWorkspaceSizes(1)[0] = USER_WORKSPACE_SIZE = 0U`，常量见 `op_host/apply_ftrl_tiling.cpp`）。原文「系统 16MB `SYS_WORKSPACE=16777216`」系 **mainline arch35/baseline 假设**，**不适用**本 UB-only 实现；系统保留 workspace（若有）由 runtime/框架自动追加，与 user workspace 请求是两个独立概念。
 
 ### 3.9 API 验证记录
 
@@ -477,9 +478,15 @@ S9  [HAS_L1=1] bTmpA = Abs(bLinearNew); mask = CompareScalar(bTmpA, l1Scalar_, G
 
 **可选（派生）**：`op_api/`（aclnn 两段式封装，非 CANN 已部署）、`examples/`（test_aclnn / test_geir）。
 
-**构建注册三处同步**（OpType `ApplyFtrl`，开发阶段落地）：`def.cpp` 的 `AddConfig("ascend910b")` +
-`ExtendCfgInfo("opFile.value","apply_ftrl")`；`CMakeLists.txt` 的 `COMPUTE_UNIT ascend910b` + 匹配 `TILING_DIR`；
-`ascendc_config.json` 的 `{"name":"ApplyFtrl","compute_units":[...ascend910b...]}`。
+**构建注册同步（MED-B 修订）**（OpType `ApplyFtrl`，开发阶段落地）：`def.cpp` 的 `AddConfig("ascend910b")` +
+`ExtendCfgInfo("opFile.value","apply_ftrl")`；`CMakeLists.txt` 的 `COMPUTE_UNIT ascend910b` + 匹配 `TILING_DIR`（1:1）。
+
+> 本 experimental 算子的 ascend910b kernel 二进制由 op **自身** `CMakeLists.txt` 的 `COMPUTE_UNIT ascend910b` 驱动 auto-gen
+> （`bash build.sh --experimental --opkernel --soc=ascend910b --ops=apply_ftrl`，缺省 `op_host/config/ascend910b/apply_ftrl_binary.json`
+> 自动生成），**不依赖也不修改**共享 `scripts/kernel/binary_config/ascendc_config.json`。该共享文件的 `ApplyFtrl` 条目为
+> mainline `["ascend950"]`（arch35），向其追加 ascend910b 可能在 `ENABLE_EXPERIMENTAL=OFF` 的 mainline 构建中误触发为只有
+> arch35 kernel 的 mainline 生成 ascend910b 二进制 → **可能破坏 mainline 构建**，故**保持不动**。
+> （原 v1.0/v1.1 措辞「三处同步含 `ascendc_config.json`」系误把 mainline 黄金路径要求套到 experimental registry-invoke 路径，已更正。）
 
 ---
 
@@ -498,7 +505,9 @@ S9  [HAS_L1=1] bTmpA = Abs(bLinearNew); mask = CompareScalar(bTmpA, l1Scalar_, G
 ## 8. OpType 注册说明（复用 ApplyFtrl）
 
 - **OpType 字节一致**：`ApplyFtrl`（PascalCase），与 mainline `optim/apply_ftrl` 完全一致 →
-  `OP_ADD(ApplyFtrl)` / `REGISTER_TILING_DATA_CLASS` / `IMPL_OP_OPTILING(ApplyFtrl)` / `ascendc_config.json` 的 `"name"` 全部用 `ApplyFtrl`。
+  `OP_ADD(ApplyFtrl)` / `REGISTER_TILING_DATA_CLASS` / `IMPL_OP_OPTILING(ApplyFtrl)` 全部用 `ApplyFtrl`。
+  （MED-B：本 experimental 实现**不向**共享 `scripts/kernel/binary_config/ascendc_config.json` 注册——其 `ApplyFtrl` 条目为 mainline `["ascend950"]`，
+  保持不动；ascend910b 二进制由 op 自身 `CMakeLists.txt` `COMPUTE_UNIT ascend910b` 驱动 auto-gen，详见 §6 修订。）
 - **端口结构对齐 mainline def/proto**：8 输入（var/accum/linear/grad/lr/l1/l2/lr_power，dtype `{DT_BF16, DT_FLOAT16, DT_FLOAT}`，ND）
   + **1 声明输出 `var`**（dtype 同输入）+ 属性 `use_locking`(Bool, false)。`accum`/`linear` 经 input ref 原地写回（§3.4）。
 - **互斥构建**：experimental 与 mainline 经 `ENABLE_EXPERIMENTAL` 互斥（`OP_CATEGORY_LIST` vs `experimental/`），
