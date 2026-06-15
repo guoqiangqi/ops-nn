@@ -52,9 +52,8 @@ namespace ops {
              .DynamicRankSupportFlag(true)
              .DynamicShapeSupportFlag(true)
              .NeedCheckSupportFlag(false)
-             .PrecisionReduceFlag(true)
-             .ExtendCfgInfo("opFile.value", "map_index_apt");
-         this->AICore().AddConfig("ascend950", aicoreConfig);
+             .PrecisionReduceFlag(true);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
      }
  };
  

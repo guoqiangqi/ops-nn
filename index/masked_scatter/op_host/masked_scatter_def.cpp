@@ -94,9 +94,8 @@ class MaskedScatter : public OpDef {
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
-        .PrecisionReduceFlag(true)
-        .ExtendCfgInfo("opFile.value", "masked_scatter_apt");
-    this->AICore().AddConfig("ascend950", aicore_config);
+        .PrecisionReduceFlag(true);
+        this->AICore().AddConfig("ascend950", aicore_config);
 
     OpAICoreConfig aicore_config_910B;
     aicore_config_910B.DynamicCompileStaticFlag(true)

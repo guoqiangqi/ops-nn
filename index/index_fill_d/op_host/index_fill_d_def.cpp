@@ -51,7 +51,6 @@ public:
        .DynamicRankSupportFlag(true)
        .DynamicShapeSupportFlag(true)
        .NeedCheckSupportFlag(false)
-       .ExtendCfgInfo("opFile.value", "index_fill_d_apt");
 
    this->AICore().AddConfig("ascend950", aicore_config);
     }
