@@ -116,7 +116,7 @@ class GroupNormSilu : public OpDef {
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
-        .ExtendCfgInfo("opFile.value", "group_norm_silu_apt");
+        .ExtendCfgInfo("opFile.value", "group_norm_silu");
 
     regbase_config.Input("x")
         .ParamType(REQUIRED)
@@ -150,7 +150,7 @@ class GroupNormSilu : public OpDef {
         .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
     this->AICore().AddConfig("ascend910b", aicore_config);
     this->AICore().AddConfig("ascend910_93", aicore_config);
-    this->AICore().AddConfig("ascend950", regbase_config);
+    this->AICore().AddConfig("ascend950", aicore_config);
   }
 };
 

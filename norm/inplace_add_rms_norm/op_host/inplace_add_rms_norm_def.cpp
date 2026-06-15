@@ -59,6 +59,7 @@ public:
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config310P;
         config310P.Input("x1")
@@ -142,8 +143,8 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "inplace_add_rms_norm_apt");
-        this->AICore().AddConfig("ascend950", config_950);
+            .ExtendCfgInfo("opFile.value", "inplace_add_rms_norm");
+        // this->AICore().AddConfig("ascend950", config_950);
     }
 };
 OP_ADD(InplaceAddRmsNorm);

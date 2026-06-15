@@ -43,6 +43,7 @@ public:
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend950");
 
         OpAICoreConfig config_91095;
         config_91095.DynamicCompileStaticFlag(true)
@@ -51,8 +52,8 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "repeat_interleave_grad_apt");
-        this->AICore().AddConfig("ascend950", config_91095);
+            .ExtendCfgInfo("opFile.value", "repeat_interleave_grad");
+        // this->AICore().AddConfig("ascend950", config_91095);
     }
 };
 OP_ADD(RepeatInterleaveGrad);

@@ -337,9 +337,6 @@ public:
 protected:
     bool IsCapable() override
     {
-        if (IsRegbaseSocVersion(context_)) {
-            return false;
-        }
         return true;
     }
 
