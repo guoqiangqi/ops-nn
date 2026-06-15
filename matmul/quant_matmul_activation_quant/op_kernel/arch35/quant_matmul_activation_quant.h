@@ -18,39 +18,41 @@
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
-
+#if ASC_DEVKIT_MAJOR >= 9
+#include "kernel_basic_intf.h"
+#else
 #include "kernel_operator.h"
-#include "kernel_operator_intf.h"
+#endif
 
-// using namespace Blaze::Gemm;
-// template <
-    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, Blaze::Gemm::MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FULL_LOAD_MODE = 0>
+using namespace Blaze::Gemm;
+template <
+    class A_TYPE, class B_TYPE, class C_TYPE, class aLayout, class bLayout, class cLayout, uint64_t FULL_LOAD_MODE = 0>
 __aicore__ inline void QuantMatmulActivationQuantKernel(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale, GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace, const void* tilingData)
 {
     // 定义矩阵的类型和布局
-    // using AType = A_TYPE;
-    // using BType = B_TYPE;
-    // using BiasType = float;
-    // using OutType = C_TYPE;
+    using AType = A_TYPE;
+    using BType = B_TYPE;
+    using BiasType = float;
+    using OutType = C_TYPE;
     AscendC::PRINTF("kernel!");
-    // // 定义BlockEpilogue类型
-    // using BlockEpilogue = Block::BlockEpilogueEmpty;
+    // 定义BlockEpilogue类型
+    using BlockEpilogue = Block::BlockEpilogueEmpty;
 
-    // // 定义shape的形状，tuple保存 m n k batch
-    // using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
+    // 定义shape的形状，tuple保存 m n k batch
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    // // 定义scheduler类型 来自block_scheduler_policy.h
-    // using BlockScheduler =
-    //     Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
+    // 定义scheduler类型 来自block_scheduler_policy.h
+    using BlockScheduler =
+        Block::BlockSchedulerQuantBatchMatmulV3<ProblemShape, FULL_LOAD_MODE, aLayout, bLayout, AType>;
 
-    // // 定义MMAD类型
-    // using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false>;
-    // using BlockMmad =
-    //     Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
+    // 定义MMAD类型
+    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false>;
+    using BlockMmad =
+        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
 
-    // // 定义Kernel类型
-    // using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    // 定义Kernel类型
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     // using Params = typename MatmulKernel::Params;
     // const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
     // quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
