@@ -71,7 +71,8 @@ constexpr int32_t kInferShapeUtilMinRuntimeVersion = 90100000;
 static bool IsInferShapeUtilAvailable()
 {
     int32_t version = 0;
-    auto _ = aclsysGetVersionNum("ge-compiler", &version);
+    auto acl_error = aclsysGetVersionNum("ge-compiler", &version);
+    OPS_LOG_W("AddLayerNormFusionPass", "Can not get version from acl_rt, acl_error:%d", acl_error);
     return version >= kInferShapeUtilMinRuntimeVersion;
 }
 #endif
