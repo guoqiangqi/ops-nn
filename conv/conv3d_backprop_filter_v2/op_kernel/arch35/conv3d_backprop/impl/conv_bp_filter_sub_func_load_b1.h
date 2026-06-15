@@ -277,11 +277,11 @@ static __aicore__ inline bool CalB1HiCopyParamsSplitKernelHW(
         hiParams.b1SrcHi = b1SrcHiGm;
     }
 
-    uint32_t kbl1 = self->ctx.kbl1_;
+    uint32_t kbl1Tmp = self->ctx.kbl1_;
     if (self->ctx.stepKbRound == (kbStepIdx + 1)) {
-        kbl1 = self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ - b1SrcKAlign;
+        kbl1Tmp = self->ctx.singleShapeHo_ * self->ctx.singleShapeWo_ - b1SrcKAlign;
     }
-    uint32_t ho = CalRows2Copy(kbl1, self->ctx.singleShapeWo_);
+    uint32_t ho = CalRows2Copy(kbl1Tmp, self->ctx.singleShapeWo_);
     // hk采用循环，每次只循环一个hk,filterH=1
     uint32_t hiCopyLen = (ho - 1) * self->ctx.tiling_->strideH + 1;
     int64_t b1SrcHiGmDown = b1SrcHiGm + hiCopyLen;
