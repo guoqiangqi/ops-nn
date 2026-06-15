@@ -129,10 +129,48 @@ __aicore__ inline void updateSingleShapeWoI(Intf *self, Out2L1ScalarParams& out2
 }
 
 template <class Intf>
-static __aicore__ inline void CalcParamsMmad(Intf* self)
-{
+static __aicore__ inline void CalcParamsMmad(Intf* self) {
     self->ctx.mmad_.m = self->ctx.baseUseM_;
     self->ctx.mmad_.n = self->ctx.baseUseN_;
+}
+
+template <class Intf>
+__aicore__ inline void ClearL0CLoad3dParams(Intf *self, LoadData3DParamsV2SrcT &load3d) {
+    constexpr uint32_t DEFAULT_MEXTENSION = 16;
+    constexpr uint32_t DEFAULT_PAD_DOWN = 255;
+
+    load3d.padList[0] = 0;
+    load3d.padList[1] = 0;
+    load3d.padList[2] = 0;
+    load3d.padList[3] = DEFAULT_PAD_DOWN;
+    load3d.l1W = 1;
+    load3d.l1H = 1;
+    load3d.channelSize = Ceil(self->ctx.tiling_->baseN, self->ctx.tiling_->n0) * self->ctx.tiling_->n0;
+    load3d.kStartPt = 0;
+    load3d.mStartPt = 0;
+    load3d.kExtension = self->ctx.tiling_->baseN;
+    load3d.mExtension = DEFAULT_MEXTENSION;
+    load3d.strideW = 1;
+    load3d.strideH = 1;
+    load3d.filterH = 1;
+    load3d.filterW = 1;
+    load3d.dilationFilterW = 1;
+    load3d.dilationFilterH = 1;
+}
+
+template <class Intf>
+__aicore__ inline void ClearL0CLoad2dParams(Intf *self, LoadData2DParamsV2 &load2d) {
+    load2d.mStartPosition = 0;
+    load2d.kStartPosition = 0;
+    load2d.mStep = Ceil(self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
+    if (IsSameType<typename Intf::SrcT, float>::value) {
+        load2d.kStep = 2;    //fp32类型，kstep一定是2的倍数
+    } else {
+        load2d.kStep = 1;
+    }
+    load2d.srcStride = load2d.mStep;
+    load2d.dstStride = load2d.mStep;
+    load2d.ifTranspose = 0;
 }
 
 template <class Intf>
@@ -147,7 +185,7 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
         l0a = l0a[l0aPingPongAddr];
         l0b = l0b[l0bPingPongAddr];
     }
-    
+
     LocalTensor<typename Intf::SrcT> useB1Buf = self->ctx.b1Ping_.template AllocTensor<typename Intf::SrcT>();
     InitZeroValue(self, useB1Buf);
     self->ctx.b1Ping_.EnQue(useB1Buf);
@@ -163,23 +201,7 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
 
     using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcT>;
     LoadData3DParamsV2SrcT load3d_;
-    load3d_.padList[0] = 0;
-    load3d_.padList[1] = 0;
-    load3d_.padList[2] = 0;
-    load3d_.padList[3] = 255;
-    load3d_.l1W = 1;
-    load3d_.l1H = 1;
-    load3d_.channelSize = Ceil(self->ctx.tiling_->baseN, self->ctx.tiling_->n0) * self->ctx.tiling_->n0;
-    load3d_.kStartPt = 0;
-    load3d_.mStartPt = 0;
-    load3d_.kExtension = self->ctx.tiling_->baseN;
-    load3d_.mExtension = 16;
-    load3d_.strideW = 1;
-    load3d_.strideH = 1;
-    load3d_.filterH = 1;
-    load3d_.filterW = 1;
-    load3d_.dilationFilterW = 1;
-    load3d_.dilationFilterH = 1;
+    ClearL0CLoad3dParams(load3d_);
 
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
     LoadDataRepeatParamWithStride repeatParam = {0, 1, 0,
@@ -194,17 +216,8 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
 #endif
 
     LoadData2DParamsV2 load2dv2_;
-    load2dv2_.mStartPosition = 0;
-    load2dv2_.kStartPosition = 0;
-    load2dv2_.mStep = Ceil(self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
-    if (IsSameType<typename Intf::SrcT, float>::value) {
-        load2dv2_.kStep = 2;    //fp32类型，kstep一定是2的倍数
-    } else {
-        load2dv2_.kStep = 1;
-    }
-    load2dv2_.srcStride = load2dv2_.mStep;
-    load2dv2_.dstStride = load2dv2_.mStep;
-    load2dv2_.ifTranspose = 0;
+    ClearL0CLoad2dParams(load2dv2_);
+
     LoadData(l0a[0], self->ctx.cacheA1BufPing_, load2dv2_);
     FreeB1Tensor(self, 1);
     FreeA1Tensor(self, 1);
