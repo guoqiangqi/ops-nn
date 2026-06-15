@@ -38,14 +38,14 @@ REGISTER_TILING_DEFAULT(AddRmsNormQuantV2RegbaseTilingData);
 #define DTYPE_ZERO_POINTS1 DTYPE_ZERO_POINTS2
 #endif
 
-// V1 kernel Init (no res_out)
-#define INIT_AND_PROCESS_V2                                                                            \
+// V1 kernel Init (no res_out, for non-arch35 path)
+#define INIT_AND_PROCESS_V1                                                                            \
     do {                                                                                             \
         op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, x, tilingData); \
         op.Process();                                                                                \
     } while (0)
 
-// V2 kernel Init (with res_out)
+// V2 kernel Init (with res_out, for arch35 path)
 #define INIT_AND_PROCESS_V2                                                                            \
     do {                                                                                             \
         op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, beta, y1, y2, x, res_out, tilingData); \
@@ -458,13 +458,13 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
     const AddRMSNormQuantTilingData* __restrict tilingData = &tilingDataIn;
     if (TILING_KEY_IS(0)) {
         KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
-        INIT_AND_PROCESS_V2;
+        INIT_AND_PROCESS_V1;
     } else if (TILING_KEY_IS(1)) {
         KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
-        INIT_AND_PROCESS_V2;
+        INIT_AND_PROCESS_V1;
     } else if (TILING_KEY_IS(3)) {
         KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1> op(&pipe);
-        INIT_AND_PROCESS_V2;
+        INIT_AND_PROCESS_V1;
     }
 #endif
 }
