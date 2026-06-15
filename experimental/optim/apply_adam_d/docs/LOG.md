@@ -252,4 +252,14 @@
     #### 下一步计划
     - 上库 PR（用户操作）：GitCode `ops-nn` 提交 experimental/optim/apply_adam_d，链接需求 Issue，评论 `compile` 触发 CI 门禁。
 
+### 2026-06-15（补充：ATK 黑盒测试）
+
+    #### 完成的工作
+    - 用 atk-operator-library-testing 技能对已部署 ApplyAdamD 做 ATK 精度测试。无 aclnn → pyaclnn 不可用、本 ATK 构建无 graph/aclop 后端；实证唯一可行后端为 `kernel`，自写 `KernelBaseApi`（ctypes → `aclopCompileAndExecuteV2("ApplyAdamD")` 真机 launch）vs `cpu` fp32 融合 golden。
+    - `--task accuracy` 真机 18/18 = 100% Pass（fp32/fp16/bf16 × useNesterov{0,1} + 边界/极值），误差远裕量（fp32 ma≤6e-8 / fp16 ≤2.4e-4 / bf16 ≤1.9e-3，对照 spec 阈值 1.22e-4 / 9.77e-4 / 7.81e-3）。性能因 ATK launch 路径含 subprocess+aclInit 开销不反映器件耗时 → N/A（真机性能见 docs/perf）。
+    - 交付：docs/atk-report.md（状态 ✅通过 + 可行性结论）、tests/atk/（executor/runner/json/脚本 + report/，xlsx/atk_output 已 gitignore）。
+
+    #### 关键决策
+    - 无 aclnn 图模式算子的 ATK 接入：经 `kernel` 后端 + aclopCompileAndExecuteV2 单算子动态执行落地；ATK 设计主要面向 aclnn，graph/aclop 后端在本构建缺失，已实证记录。
+
 ---
