@@ -214,13 +214,32 @@ aclnnStatus aclnnMaxUnpool3dGetWorkspaceSize(const aclTensor* self, const aclTen
   auto outRefReshape = l0op::Reshape(outRefContiguous, outNewShapeArray, uniqueExecutor.get());
   CHECK_RET(outRefReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  auto zeroOut = l0op::ZerosLike(outRefReshape, uniqueExecutor.get());
+  // [PERF] bf16 has no fast AICPU scatter path; reinterpret to fp16 (both 2-byte, none=pure byte-copy)
+  // to hit the optimized fp16 path. Bit-exact. View result back to bf16. (idiom: aclnn_index_copy)
+  const aclTensor* selfForScatter = selfReshape;
+  const aclTensor* zerosBase = outRefReshape;
+  bool reinterpBf16 = (self->GetDataType() == op::DataType::DT_BF16);
+  if (reinterpBf16) {
+    auto selfView = uniqueExecutor.get()->CreateView(selfReshape, selfReshape->GetViewShape(), selfReshape->GetViewOffset());
+    CHECK_RET(selfView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const_cast<aclTensor*>(selfView)->SetDataType(op::DataType::DT_FLOAT16);
+    auto outView = uniqueExecutor.get()->CreateView(outRefReshape, outRefReshape->GetViewShape(), outRefReshape->GetViewOffset());
+    CHECK_RET(outView != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const_cast<aclTensor*>(outView)->SetDataType(op::DataType::DT_FLOAT16);
+    selfForScatter = selfView;
+    zerosBase = outView;
+  }
+
+  auto zeroOut = l0op::ZerosLike(zerosBase, uniqueExecutor.get());
   CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   static const std::string reductionCurr = "none";
   auto scatterRes =
-      l0op::ScatterElements(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr, uniqueExecutor.get());
+      l0op::ScatterElements(zeroOut, indicesReshape, selfForScatter, AXIS, reductionCurr, uniqueExecutor.get());
   CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  if (reinterpBf16) {
+    const_cast<aclTensor*>(scatterRes)->SetDataType(op::DataType::DT_BF16);
+  }
 
   auto outRefReshape2 = l0op::Reshape(scatterRes, outRef->GetViewShape(), uniqueExecutor.get());
   CHECK_RET(outRefReshape2 != nullptr, ACLNN_ERR_INNER_NULLPTR);
