@@ -150,6 +150,7 @@ function(gen_opgraph_symbol)
             unified_dlog
             ascendalog
   )
+  target_link_options(${OPGRAPH_NAME} PRIVATE "-Wl,-z,lazy")
   target_link_directories(${OPGRAPH_NAME} PRIVATE 
     ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64
     ${CMAKE_BINARY_DIR}/es_packages/lib64

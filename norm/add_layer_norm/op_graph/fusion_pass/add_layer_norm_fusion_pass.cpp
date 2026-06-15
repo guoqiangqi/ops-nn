@@ -7,12 +7,18 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cstdlib>
+
+#include "acl/acl_rt.h"
 #include "common/inc/error_util.h"
 #include "add_layer_norm_fusion_pass.h"
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "add_layer_norm_utils.h"
+#include "ge_api_types.h"
+#include "ge_api.h"
+
 using namespace ge;
 using namespace fe;
 using namespace fusion;
@@ -34,6 +40,7 @@ using namespace fusion;
 namespace ops {
 namespace {
 const std::string kPassName = "AddLayerNormFusionPass";
+const std::string kLegacyPassName = "AddLayerNormFusionPassLegacy";
 const std::string kPatternOutputCast = "Cast1";
 const std::string kPatternOutputAdd = "Add2";
 const std::vector<std::string> kAddInputsName = {"x2", "bias"};
@@ -41,6 +48,42 @@ const int64_t kLayerNormCaptureIdx = 0l;
 const int64_t kAdd1CaptureIdx = 1l;
 const int64_t kAdd2CaptureIdx = 2l;
 const int64_t kCast1CaptureIdx = 3l;
+constexpr int32_t kCompilerVersion900 = 90000000;  // 9.0.0
+constexpr int32_t kCompilerVersion910 = 90100000;  // 9.1.0
+
+int32_t GetCompilerRuntimeVersion()
+{
+    int32_t version = 0;
+    (void)aclsysGetVersionNum("compiler", &version);
+    if (version == 0) {
+        // 如果获取失败，
+        return static_cast<int32_t>(GE_COMPILER_VERSION_NUM);
+    }
+    return version;
+}
+
+bool ResolveTrainMode(CustomPassContext* pass_context, int32_t runtime_version)
+{
+    if (runtime_version < kCompilerVersion900 || pass_context == nullptr) {
+        OPS_LOG_D(kPassName.c_str(), "Can not get train mode, default open");
+        return true;
+    }
+    AscendString graph_run_mode;
+    pass_context->GetOptionValue("ge.graphRunMode", graph_run_mode);
+    OPS_LOG_D(kPassName.c_str(), "graphRunMode: %s", graph_run_mode.GetString());
+    const int32_t base = 10;
+    return static_cast<ge::GraphRunMode>(std::strtol(graph_run_mode.GetString(), nullptr, base));
+}
+
+bool CheckIsLayerNormV3(const AscendString& pattern_graph_name)
+{
+    std::string pattern_name_str = pattern_graph_name.GetString();
+    if (pattern_name_str.find("V3") != std::string::npos) {
+        OPS_LOG_D(kPassName.c_str(), "pattern is layer norm v3");
+        return true;
+    }
+    return false;
+}
 
 PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool make_add2_as_output, bool add_first)
 {
@@ -48,15 +91,19 @@ PatternUniqPtr MakePatternForLayernorm(bool make_cast1_as_output, bool make_add2
     pattern_name = make_add2_as_output ? pattern_name + "Add2" : pattern_name;
     pattern_name = add_first ? pattern_name + "AddFirst" : pattern_name + "AddSecond";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
-    auto [x1,x2_or_bias,gamma,beta,bias_or_x2] = graph_builder.CreateInputs<5>();
+    auto [x1, x2_or_bias, gamma, beta, bias_or_x2] = graph_builder.CreateInputs<5>();
     auto add1 = x2_or_bias + bias_or_x2;
-    auto add2 = add_first? add1 + x1 : x1 + add1;
+    auto add2 = add_first ? add1 + x1 : x1 + add1;
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, variance] = es::LayerNorm(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
     std::vector outputs{y, mean, variance};
-    if (make_cast1_as_output) outputs.emplace_back(cast1);
-    if (make_add2_as_output) outputs.emplace_back(add2);
+    if (make_cast1_as_output) {
+        outputs.emplace_back(cast1);
+    }
+    if (make_add2_as_output) {
+        outputs.emplace_back(add2);
+    }
     auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*mean.GetProducer(), 0})
@@ -72,16 +119,20 @@ PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool make_ad
     pattern_name = make_add2_as_output ? pattern_name + "Add2" : pattern_name;
     pattern_name = add_first ? pattern_name + "AddFirst" : pattern_name + "AddSecond";
     auto graph_builder = es::EsGraphBuilder(pattern_name.c_str());
-    auto [x1,x2_or_bias,gamma,beta,bias_or_x2] = graph_builder.CreateInputs<5>();
+    auto [x1, x2_or_bias, gamma, beta, bias_or_x2] = graph_builder.CreateInputs<5>();
     auto add1 = x2_or_bias + bias_or_x2;
-    auto add2 = add_first? add1 + x1 : x1 + add1;
+    auto add2 = add_first ? add1 + x1 : x1 + add1;
     auto cast1 = es::Cast(add2, DT_FLOAT);
     auto [y, mean, rstd] = es::LayerNormV3(cast1, gamma, beta);
     y = es::Cast(y, DT_FLOAT16);
     std::vector outputs{y, mean, rstd};
 
-    if (make_cast1_as_output) outputs.emplace_back(cast1);
-    if (make_add2_as_output) outputs.emplace_back(add2);
+    if (make_cast1_as_output) {
+        outputs.emplace_back(cast1);
+    }
+    if (make_add2_as_output) {
+        outputs.emplace_back(add2);
+    }
     auto graph = graph_builder.BuildAndReset(outputs);
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
     pattern->CaptureTensor({*mean.GetProducer(), 0})
@@ -89,6 +140,29 @@ PatternUniqPtr MakePatternForLayernormV3(bool make_cast1_as_output, bool make_ad
         .CaptureTensor({*add2.GetProducer(), 0})
         .CaptureTensor({*cast1.GetProducer(), 0});
     return pattern;
+}
+
+std::vector<PatternUniqPtr> MakeAllPatterns()
+{
+    std::vector<PatternUniqPtr> pattern_graphs;
+    pattern_graphs.emplace_back(MakePatternForLayernorm(false, false, true));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(false, false, false));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(false, true, true));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(false, true, false));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(true, false, true));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(true, false, false));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(true, true, true));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(true, true, false));
+
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(false, false, true));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(false, false, false));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(false, true, true));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(false, true, false));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(true, false, true));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(true, false, false));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(true, true, true));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(true, true, false));
+    return pattern_graphs;
 }
 
 bool IsTargetPlatform()
@@ -200,9 +274,8 @@ bool IsLayerNormInputValid(
             layer_norm_node_name.GetString());
         return false;
     }
-    //check dtype
-    if (!(layer_norm_input1_desc.GetDataType() == layer_norm_input2_desc.GetDataType() && layer_norm_input1_desc.
-          GetDataType() == DT_FLOAT)) {
+    if (!(layer_norm_input1_desc.GetDataType() == layer_norm_input2_desc.GetDataType() &&
+          layer_norm_input1_desc.GetDataType() == DT_FLOAT)) {
         OPS_LOG_D(
             kPassName.c_str(), "%s only support gamma/beta fp32, but now gamma_dtype is %d, beta_dtype is %d",
             layer_norm_node_name.GetString(), layer_norm_input1_desc.GetDataType(),
@@ -217,7 +290,7 @@ bool IsAllInputShapeAndDtypeValid(const std::unique_ptr<MatchResult>& match_resu
     NodeIo add1_output_0;
     NodeIo add2_output_0;
     OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd1CaptureIdx, add1_output_0)!= SUCCESS, false, kPassName,
+        match_result->GetCapturedTensor(kAdd1CaptureIdx, add1_output_0) != SUCCESS, false, kPassName,
         "Failed to GetCaptrue tensor");
     OP_LOGE_IF(
         match_result->GetCapturedTensor(kAdd2CaptureIdx, add2_output_0) != SUCCESS, false, kPassName,
@@ -252,42 +325,14 @@ bool IsAllInputShapeAndDtypeValid(const std::unique_ptr<MatchResult>& match_resu
     return true;
 }
 
-} //namespace
-
-std::vector<PatternUniqPtr> AddLayerNormFusionPass::Patterns()
+bool CheckMeetRequirementsCommon(const std::unique_ptr<MatchResult>& match_result, bool is_train_mode)
 {
-    std::vector<PatternUniqPtr> pattern_graphs;
-    // 传入所有情况的bool值
-    pattern_graphs.emplace_back(MakePatternForLayernorm(false,false,true));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(false,false,false));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(false,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(false,true,false));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(true,false,true));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(true,false,false));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(true,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(true,true,false));
-
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,false,true));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,false,false));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,true,false));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,false,true));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,false,false));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,true,false));
-    return pattern_graphs;
-}
-
-bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
-{
-    OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
-
     if (!IsTargetPlatform()) {
         OPS_LOG_D(kPassName.c_str(), "Check platform fail");
         return false;
     }
     if (!IsBeginNormAxisRight(match_result)) {
-        OPS_LOG_D(kPassName.c_str(), "Chaeck all attr fail");
+        OPS_LOG_D(kPassName.c_str(), "Check all attr fail");
         return false;
     }
     if (!IsAllInputShapeAndDtypeValid(match_result)) {
@@ -305,10 +350,19 @@ bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>
     if (y_output_nodes.size() != 1) {
         return false;
     }
+    AscendString match_pattern_name;
+    auto pattern_graph = match_result->GetPatternGraph();
+    OP_LOGE_IF(
+        pattern_graph.GetName(match_pattern_name) != GRAPH_SUCCESS, false, kPassName,
+        "Failed to get name of pattern");
+    if (is_train_mode && !CheckIsLayerNormV3(match_pattern_name)) {
+        OPS_LOG_D(kPassName.c_str(), "Only Fusion AddLayerNorm when graphRunMode is true");
+        return false;
+    }
     return true;
 }
 
-GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
+GraphUniqPtr BuildReplacementCommon(const std::unique_ptr<MatchResult>& match_result)
 {
     OPS_LOG_D(kPassName.c_str(), "Enter Replacement for AddLayerNormFusionPass");
     std::vector<SubgraphInput> subgraph_inputs;
@@ -325,16 +379,17 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     bool x2first = input_shapes[1].GetDims().size() > input_shapes[4].GetDims().size();
 
     auto replace_graph_builder = es::EsGraphBuilder("replacement");
-    auto r_x1 = replace_graph_builder.CreateInput(
-        0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
+    auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtypes[0], input_formats[0], input_shapes[0].GetDims());
     auto r_x2_or_bias = replace_graph_builder.CreateInput(
-        1, x2first ? kAddInputsName[0].c_str():kAddInputsName[1].c_str(), input_dtypes[1], input_formats[1], input_shapes[1].GetDims());
+        1, x2first ? kAddInputsName[0].c_str() : kAddInputsName[1].c_str(), input_dtypes[1], input_formats[1],
+        input_shapes[1].GetDims());
     auto r_gamma = replace_graph_builder.CreateInput(
         2, "gamma", input_dtypes[2], input_formats[2], input_shapes[2].GetDims());
     auto r_beta = replace_graph_builder.CreateInput(
         3, "beta", input_dtypes[3], input_formats[3], input_shapes[3].GetDims());
     auto r_bias_or_x2 = replace_graph_builder.CreateInput(
-        4, x2first ? kAddInputsName[1].c_str():kAddInputsName[0].c_str(), input_dtypes[4], input_formats[4], input_shapes[4].GetDims());
+        4, x2first ? kAddInputsName[1].c_str() : kAddInputsName[0].c_str(), input_dtypes[4], input_formats[4],
+        input_shapes[4].GetDims());
 
     NodeIo layer_norm_node;
     if (match_result->GetCapturedTensor(kLayerNormCaptureIdx, layer_norm_node) != SUCCESS) {
@@ -343,8 +398,9 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     }
     float32_t attr_epsilion;
     layer_norm_node.node.GetAttr("epsilon", attr_epsilion);
-    auto addlayernorm = es::AddLayerNorm(r_x1, x2first ? r_x2_or_bias:r_bias_or_x2, r_gamma,
-        r_beta, x2first ? r_bias_or_x2:r_x2_or_bias, attr_epsilion, true);
+    auto addlayernorm = es::AddLayerNorm(
+        r_x1, x2first ? r_x2_or_bias : r_bias_or_x2, r_gamma, r_beta, x2first ? r_bias_or_x2 : r_x2_or_bias,
+        attr_epsilion, true);
 
     GNode addlayernorm_node = *addlayernorm.y.GetProducer();
     auto layernorm_node_format = input_formats[2];
@@ -364,11 +420,82 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
     if (InferShapeForReplacement(replaceGraph, match_result, subgraph_inputs) != SUCCESS) {
+    GraphUniqPtr replace_graph = replace_graph_builder.BuildAndReset(replace_outputs);
+    if (InferShape(replace_graph, subgraph_inputs) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }
-    return std::move(replaceGraph);
+    return std::move(replace_graph);
+}
+
+#if GE_COMPILER_VERSION_NUM >= 90100000
+CustomPassStage GetAddLayerNormFusionPassStage()
+{
+    int32_t version = GetCompilerRuntimeVersion();
+    if (version >= kCompilerVersion910) {
+        return CustomPassStage::kAfterInferShape;
+    }
+    return CustomPassStage::kCompatibleInherited;
+}
+#endif
+
+} // namespace
+
+std::vector<PatternUniqPtr> AddLayerNormFusionPass::Patterns()
+{
+    return MakeAllPatterns();
+}
+
+#if GE_COMPILER_VERSION_NUM > 90000000
+bool AddLayerNormFusionPass::MeetRequirements(
+    const std::unique_ptr<MatchResult>& match_result, CustomPassContext& pass_context)
+{
+    OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
+    if (GetCompilerRuntimeVersion() < kCompilerVersion910) {
+        return false;
+    }
+    bool is_train_mode = ResolveTrainMode(&pass_context, GetCompilerRuntimeVersion());
+    return CheckMeetRequirementsCommon(match_result, is_train_mode);
+}
+
+GraphUniqPtr AddLayerNormFusionPass::Replacement(
+    const std::unique_ptr<MatchResult>& match_result, CustomPassContext& pass_context)
+{
+    (void)pass_context;
+    return BuildReplacementCommon(match_result);
+}
+
+std::vector<PatternUniqPtr> AddLayerNormFusionPassLegacy::Patterns()
+{
+    return MakeAllPatterns();
+}
+
+bool AddLayerNormFusionPassLegacy::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
+{
+    OPS_LOG_D(kLegacyPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPassLegacy");
+    bool is_train_mode = ResolveTrainMode(nullptr, GetCompilerRuntimeVersion());
+    return CheckMeetRequirementsCommon(match_result, is_train_mode);
+}
+
+GraphUniqPtr AddLayerNormFusionPassLegacy::Replacement(const std::unique_ptr<MatchResult>& match_result)
+{
+    return BuildReplacementCommon(match_result);
+}
+
+REG_FUSION_PASS(AddLayerNormFusionPass).Stage(GetAddLayerNormFusionPassStage());
+REG_FUSION_PASS(AddLayerNormFusionPassLegacy).Stage(CustomPassStage::kAfterInferShape);
+#else
+bool AddLayerNormFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
+{
+    OPS_LOG_D(kPassName.c_str(), "Enter MeetRequirements for AddLayerNormFusionPass");
+    return CheckMeetRequirementsCommon(match_result, true);
+}
+
+GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
+{
+    return BuildReplacementCommon(match_result);
 }
 
 REG_FUSION_PASS(AddLayerNormFusionPass).Stage(CustomPassStage::kAfterInferShape);
-} //namespace ops
+#endif
+} // namespace ops
