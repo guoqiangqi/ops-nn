@@ -15,31 +15,25 @@
 #include "log/log.h"
 #include "util/shape_util.h"
 #include "register/op_impl_registry.h"
-#include <algorithm>
 
 static constexpr int X_IDX = 0;
 static constexpr int GAMMA_IDX = 1;
-static constexpr int SMOOTH1_IDX = 2;
-static constexpr int SMOOTH2_IDX = 3;
-static constexpr int BETA_IDX = 4;
+static constexpr int SMOOTH_IDX = 2;
+static constexpr int BETA_IDX = 3;
 
-static constexpr int Y1_IDX = 0;
-static constexpr int Y2_IDX = 1;
-static constexpr int OUT_SCALE1_IDX = 2;
-static constexpr int OUT_SCALE2_IDX = 3;
-static constexpr int ATTR_INDEX_OF_DST_TYPE = 2;
+static constexpr int Y_IDX = 0;
+static constexpr int OUT_SCALE_IDX = 1;
+static constexpr int ATTR_INDEX_OF_DST_TYPE = 1;
 
 using namespace ge;
 using namespace Ops::Base;
 
 namespace ops {
-static const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {DT_INT8};
-
 static bool InferReduceShape(const gert::Shape* xShape, const gert::Shape* gammaShape, gert::Shape* reduceShape)
 {
     size_t gammaDimNum = gammaShape->GetDimNum();
     size_t xDimNum = xShape->GetDimNum();
-    if (xDimNum < gammaDimNum ) {
+    if (xDimNum < gammaDimNum || gammaDimNum != 1) {
         return false;
     }
     reduceShape->SetDimNum(xDimNum - gammaDimNum);
@@ -49,12 +43,6 @@ static bool InferReduceShape(const gert::Shape* xShape, const gert::Shape* gamma
             "InferShape4RmsNormDynamicQuant InferReduceShape", "reduceShape[%zu] = [%zu]", i,
             reduceShape->GetDim(i));
     }
-    return true;
-}
-
-static bool CheckOptionalShapeExisting(const gert::Shape* smoothShape)
-{
-    OP_CHECK_IF(nullptr == smoothShape, OP_LOGD("CheckOptionalShapeExisting", "Get nullptr smoothShape"), return false);
     return true;
 }
 
@@ -68,40 +56,21 @@ static ge::graphStatus InferShape4RmsNormDynamicQuant(gert::InferShapeContext* c
     const gert::Shape* gammaShape = context->GetInputShape(GAMMA_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, gammaShape);
     // get output shapes
-    gert::Shape* y1Shape = context->GetOutputShape(Y1_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y1Shape);
-    gert::Shape* y2Shape = context->GetOutputShape(Y2_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, y2Shape);
-    gert::Shape* outScale1Shape = context->GetOutputShape(OUT_SCALE1_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outScale1Shape);
-    gert::Shape* outScale2Shape = context->GetOutputShape(OUT_SCALE2_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outScale2Shape);
+    gert::Shape* yShape = context->GetOutputShape(Y_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    gert::Shape* outScaleShape = context->GetOutputShape(OUT_SCALE_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outScaleShape);
 
-    *y1Shape = *xShape;
-
-    const gert::Shape* smooth1Shape = context->GetOptionalInputShape(SMOOTH1_IDX);
-    bool smooth1Exist = CheckOptionalShapeExisting(smooth1Shape);
-    const gert::Shape* smooth2Shape = context->GetOptionalInputShape(SMOOTH2_IDX);
-    bool smooth2Exist = CheckOptionalShapeExisting(smooth2Shape);
-    bool isOnlyExistSmooth2 = (!smooth1Exist) && smooth2Exist;
-    OP_CHECK_IF(isOnlyExistSmooth2, OP_LOGE(context, "Input smooth_scale1 is required if input smooth_scale2 is present"),
-                return GRAPH_FAILED);
+    *yShape = *xShape;
 
     // unknown rank
     if (IsUnknownRank(*xShape) || IsUnknownRank(*gammaShape)) {
-        SetUnknownRank(*outScale1Shape);
-        if (smooth2Exist) {
-            *outScale2Shape = *outScale1Shape;
-            *y2Shape = *xShape;
-        } else {
-            *y2Shape = gert::Shape({1});
-            *outScale2Shape = gert::Shape({1});
-        }
+        SetUnknownRank(*outScaleShape);
         OP_LOGI(context, "End to do InferShape4RmsNormDynamicQuant with unknown rank.");
         return GRAPH_SUCCESS;
     }
 
-    auto ret = InferReduceShape(xShape, gammaShape, outScale1Shape);
+    auto ret = InferReduceShape(xShape, gammaShape, outScaleShape);
     if (!ret) {
         std::string shapeDimMsg = std::to_string(gammaShape->GetDimNum()) +
             " and " + std::to_string(xShape->GetDimNum());
@@ -109,13 +78,6 @@ static ge::graphStatus InferShape4RmsNormDynamicQuant(gert::InferShapeContext* c
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(context->GetNodeName(), "gamma and x",
             shapeDimMsg.c_str(), reasonMsg.c_str());
         return GRAPH_FAILED;
-    }
-    if (smooth2Exist) {
-        *outScale2Shape = *outScale1Shape;
-        *y2Shape = *xShape;
-    } else {
-        *y2Shape = gert::Shape({1});
-        *outScale2Shape = gert::Shape({1});
     }
     OP_LOGI(context, "End to do InferShape4RmsNormDynamicQuant");
     return GRAPH_SUCCESS;
@@ -133,10 +95,8 @@ static graphStatus InferDtype4RmsNormDynamicQuant(gert::InferDataTypeContext* co
             yDtype = static_cast<ge::DataType>(dstDtype);
         }
     }
-    context->SetOutputDataType(Y1_IDX, yDtype);
-    context->SetOutputDataType(Y2_IDX, yDtype);
-    context->SetOutputDataType(OUT_SCALE1_IDX, DT_FLOAT);
-    context->SetOutputDataType(OUT_SCALE2_IDX, DT_FLOAT);
+    context->SetOutputDataType(Y_IDX, yDtype);
+    context->SetOutputDataType(OUT_SCALE_IDX, DT_FLOAT);
     OP_LOGD(context, "End to do InferDataType4RmsNormDynamicQuant");
     return GRAPH_SUCCESS;
 }

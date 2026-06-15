@@ -17,13 +17,11 @@
 #include "rms_norm_dynamic_quant_tiling_def.h"
 #include "data_utils.h"
 
-#include <cstdint>
-
 using namespace std;
 
 extern "C" __global__ __aicore__ void rms_norm_dynamic_quant(
-    GM_ADDR x, GM_ADDR gamma, GM_ADDR smooth1, GM_ADDR smooth2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-    GM_ADDR outScale1, GM_ADDR outScale2, GM_ADDR workspace, GM_ADDR tiling);
+    GM_ADDR x, GM_ADDR gamma, GM_ADDR smooth, GM_ADDR beta, GM_ADDR y, GM_ADDR outScale,
+    GM_ADDR workspace, GM_ADDR tiling);
 
 class RmsNormDynamicQuantKernelTest : public testing::Test
 {
@@ -38,7 +36,7 @@ protected:
     }
 };
 
-TEST_F(RmsNormDynamicQuantKernelTest, test_case_dual_smooth)
+TEST_F(RmsNormDynamicQuantKernelTest, test_case_basic)
 {
     int N = 3;
     int D = 256;
@@ -50,14 +48,11 @@ TEST_F(RmsNormDynamicQuantKernelTest, test_case_dual_smooth)
 
     uint8_t* x = (uint8_t*)AscendC::GmAlloc(rowsByteSize);
     uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
-    uint8_t* smooth1 = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
-    uint8_t* smooth2 = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
+    uint8_t* smooth = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
     uint8_t* beta = (uint8_t*)AscendC::GmAlloc(weightBetaByteSize);
 
-    uint8_t* y1 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
-    uint8_t* y2 = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
-    uint8_t* outScale1 = (uint8_t*)AscendC::GmAlloc(reducedByteSize);
-    uint8_t* outScale2 = (uint8_t*)AscendC::GmAlloc(reducedByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outQuantByteSize);
+    uint8_t* outScale = (uint8_t*)AscendC::GmAlloc(reducedByteSize);
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 4096 + 1);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingDataSize);
@@ -80,33 +75,28 @@ TEST_F(RmsNormDynamicQuantKernelTest, test_case_dual_smooth)
     tilingDatafromBin->lastDimSliceLen = 4096;
     tilingDatafromBin->lastDimSliceLenTail = D;
     tilingDatafromBin->smoothNum1 = 1;
-    tilingDatafromBin->smoothNum2 = 1;
     tilingDatafromBin->epsilon = 1e-5;
     tilingDatafromBin->outQuant1Flag = -1;
-    tilingDatafromBin->outQuant2Flag = -1;
     tilingDatafromBin->avgFactor = (1.0 / D);
     tilingDatafromBin->betaFlag = 1;
 
-    // normal tiling (bf16/fp16)
+    // normal tiling
     ICPU_SET_TILING_KEY(1);
     ICPU_RUN_KF(
-        rms_norm_dynamic_quant, blockDim, x, gamma, smooth1, smooth2, beta, y1, y2, outScale1, outScale2,
+        rms_norm_dynamic_quant, blockDim, x, gamma, smooth, beta, y, outScale,
         workspace, (uint8_t*)(tilingDatafromBin));
-    // single row tiling (bf16/fp16)
+    // single row tiling
     ICPU_SET_TILING_KEY(2);
     ICPU_RUN_KF(
-        rms_norm_dynamic_quant, blockDim, x, gamma, smooth1, smooth2, beta, y1, y2, outScale1, outScale2,
+        rms_norm_dynamic_quant, blockDim, x, gamma, smooth, beta, y, outScale,
         workspace, (uint8_t*)(tilingDatafromBin));
 
     AscendC::GmFree(x);
     AscendC::GmFree(gamma);
-    AscendC::GmFree(smooth1);
-    AscendC::GmFree(smooth2);
+    AscendC::GmFree(smooth);
     AscendC::GmFree(beta);
-    AscendC::GmFree(y1);
-    AscendC::GmFree(y2);
-    AscendC::GmFree(outScale1);
-    AscendC::GmFree(outScale2);
+    AscendC::GmFree(y);
+    AscendC::GmFree(outScale);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
     free(path_);

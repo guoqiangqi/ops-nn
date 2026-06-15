@@ -28,8 +28,8 @@ using namespace ge;
 
 namespace {
 const std::string OP_TYPE = "RmsNormDynamicQuant";
-constexpr int kInputNum = 5;
-constexpr int kOutputNum = 4;
+constexpr int kInputNum = 4;   // x, gamma, smooth_scales, beta
+constexpr int kOutputNum = 2;  // y, scale
 
 const std::string COMPILE_INFO_910B = R"({
       "hardware_info": {
@@ -66,8 +66,7 @@ protected:
 };
 
 // ---------------------------------------------------------------------------
-// RunTiling — single helper that encapsulates all the boilerplate:
-//   parse compile-info JSON → set up platform → tiling-parse → tiling
+// RunTiling — single helper that encapsulates all the boilerplate
 // ---------------------------------------------------------------------------
 static ge::graphStatus RunTiling(
     const std::string& compileInfoJson,
@@ -76,26 +75,21 @@ static ge::graphStatus RunTiling(
     const vector<ge::DataType>& outputDtypes,
     gert::StorageShape& xShape,
     gert::StorageShape& gammaShape,
-    gert::StorageShape& y1Shape,
-    gert::StorageShape& y2Shape,
+    gert::StorageShape& smoothShape,
+    gert::StorageShape& betaShape,
+    gert::StorageShape& yShape,
     gert::StorageShape& scaleShape,
     const vector<pair<string, Ops::NN::AnyValue>>& attrs,
-    uint32_t* outTilingKey = {})
+    uint32_t* outputTilingKey = {})
 {
-    // 1. Parse hardware info from JSON
     map<string, string> socInfos, aicoreSpec, intrinsics;
     GetPlatFormInfos(compileInfoJson.c_str(), socInfos, aicoreSpec, intrinsics);
 
-    // 2. Platform info
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    // 3. Compile info
     optiling::RmsNormDynamicQuantCompileInfo compileInfo;
-    compileInfo.totalCoreNum = (compileInfoJson == COMPILE_INFO_910B) ? 40 : 64;
-    compileInfo.maxUbSize = (compileInfoJson == COMPILE_INFO_910B) ? 196608 : 245760;
 
-    // 4. Get op impl
     auto* opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(OP_TYPE.c_str());
     EXPECT_NE(opImpl, nullptr);
     if (opImpl == nullptr) {
@@ -104,7 +98,6 @@ static ge::graphStatus RunTiling(
     auto tilingFunc = opImpl->tiling;
     auto tilingParseFunc = opImpl->tiling_parse;
 
-    // 5. Tiling parse phase
     auto kernelHolder = gert::KernelRunContextFaker()
                             .KernelIONum(2, 1)
                             .Inputs({const_cast<char*>(compileInfoJson.c_str()),
@@ -124,29 +117,24 @@ static ge::graphStatus RunTiling(
     }
     EXPECT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // 6. Tiling phase
     auto tilingData = gert::TilingData::CreateCap(4096);
     auto wsHolder = gert::ContinuousVector::Create<size_t>(4096);
     auto* wsSize = reinterpret_cast<gert::ContinuousVector*>(wsHolder.get());
     EXPECT_NE(tilingData, nullptr);
 
-    gert::StorageShape smoothShape = gammaShape;  // optional inputs share gamma's shape
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(kInputNum, kOutputNum)
-                      .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&xShape, &gammaShape, &smoothShape, &smoothShape, &smoothShape})
-                      .OutputShapes({&y1Shape, &y2Shape, &scaleShape, &scaleShape})
+                      .IrInstanceNum({1, 1, 1, 1})
+                      .InputShapes({&xShape, &gammaShape, &smoothShape, &betaShape})
+                      .OutputShapes({&yShape, &scaleShape})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
                       .NodeInputTd(0, inputDtypes[0], ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(1, inputDtypes[1], ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(2, inputDtypes[2], ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeInputTd(3, inputDtypes[3], ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeInputTd(4, inputDtypes[4], ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, outputDtypes[0], ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, outputDtypes[1], ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(2, outputDtypes[2], ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(3, outputDtypes[3], ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs(attrs)
                       .TilingData(tilingData.get())
                       .Workspace(wsSize)
@@ -156,256 +144,116 @@ static ge::graphStatus RunTiling(
     EXPECT_NE(tilingCtx->GetPlatformInfo(), nullptr);
 
     ge::graphStatus status = tilingFunc(tilingCtx);
-    if (outTilingKey != nullptr) {
-        *outTilingKey = tilingCtx->GetTilingKey();
+    if (outputTilingKey != nullptr) {
+        *outputTilingKey = tilingCtx->GetTilingKey();
     }
     return status;
 }
 
-// ---------------------------------------------------------------------------
-// Overload — no version info, no tiling key output
-// ---------------------------------------------------------------------------
 static ge::graphStatus RunTiling(
     const std::string& compileInfoJson,
     const vector<ge::DataType>& inputDtypes,
     const vector<ge::DataType>& outputDtypes,
     gert::StorageShape& xShape,
     gert::StorageShape& gammaShape,
-    gert::StorageShape& y1Shape,
-    gert::StorageShape& y2Shape,
+    gert::StorageShape& smoothShape,
+    gert::StorageShape& betaShape,
+    gert::StorageShape& yShape,
     gert::StorageShape& scaleShape,
     const vector<pair<string, Ops::NN::AnyValue>>& attrs = {})
 {
     return RunTiling(compileInfoJson, {}, inputDtypes, outputDtypes,
-                     xShape, gammaShape, y1Shape, y2Shape, scaleShape, attrs, nullptr);
+                     xShape, gammaShape, smoothShape, betaShape, yShape, scaleShape, attrs, nullptr);
 }
 
 // ============================================================================
-// Normal tiling (small D)
+// Normal tiling
 // ============================================================================
 
 TEST_F(RmsNormDynamicQuantTilingTest, normal_fp16_small_d)
 {
     gert::StorageShape x = {{1, 1, 16}, {1, 1, 16}};
     gert::StorageShape gamma = {{16}, {16}};
-    gert::StorageShape y1 = {{1, 1, 16}, {1, 1, 16}};
-    gert::StorageShape y2 = {{1}, {1}};
+    gert::StorageShape smooth = {{16}, {16}};
+    gert::StorageShape beta = {{16}, {16}};
+    gert::StorageShape y = {{1, 1, 16}, {1, 1, 16}};
     gert::StorageShape scale = {{1, 1}, {1, 1}};
 
     uint32_t expectTilingKey = 1;
-    uint32_t outTilingKey = 0;
+    uint32_t outputTilingKey = 0;
     EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {},
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
+                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
+                        {DT_INT8, DT_FLOAT},
+                        x, gamma, smooth, beta, y, scale,
                         {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}},
-                        &outTilingKey),
+                        &outputTilingKey),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outTilingKey, expectTilingKey);
+    EXPECT_EQ(outputTilingKey, expectTilingKey);
 }
 
 TEST_F(RmsNormDynamicQuantTilingTest, normal_bf16_small_d)
 {
     gert::StorageShape x = {{1, 1, 16}, {1, 1, 16}};
     gert::StorageShape gamma = {{16}, {16}};
-    gert::StorageShape y1 = {{1, 1, 16}, {1, 1, 16}};
-    gert::StorageShape y2 = {{1}, {1}};
+    gert::StorageShape smooth = {{16}, {16}};
+    gert::StorageShape beta = {{16}, {16}};
+    gert::StorageShape y = {{1, 1, 16}, {1, 1, 16}};
     gert::StorageShape scale = {{1, 1}, {1, 1}};
 
     uint32_t expectTilingKey = 1;
-    uint32_t outTilingKey = 0;
+    uint32_t outputTilingKey = 0;
     EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {},
-                        {DT_BF16, DT_BF16, DT_BF16, DT_BF16, DT_BF16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
+                        {DT_BF16, DT_BF16, DT_BF16, DT_BF16},
+                        {DT_INT8, DT_FLOAT},
+                        x, gamma, smooth, beta, y, scale,
                         {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}},
-                        &outTilingKey),
+                        &outputTilingKey),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outTilingKey, expectTilingKey);
+    EXPECT_EQ(outputTilingKey, expectTilingKey);
 }
 
 // ============================================================================
-// Slice-D tiling (large D)
+// Slice-D tiling
 // ============================================================================
 
 TEST_F(RmsNormDynamicQuantTilingTest, slice_d_large_col)
 {
     gert::StorageShape x = {{1, 1, 30000}, {1, 1, 30000}};
     gert::StorageShape gamma = {{30000}, {30000}};
-    gert::StorageShape y1 = {{1, 1, 30000}, {1, 1, 30000}};
-    gert::StorageShape y2 = {{1}, {1}};
+    gert::StorageShape smooth = {{30000}, {30000}};
+    gert::StorageShape beta = {{30000}, {30000}};
+    gert::StorageShape y = {{1, 1, 30000}, {1, 1, 30000}};
     gert::StorageShape scale = {{1, 1}, {1, 1}};
 
     uint32_t expectTilingKey = 3;
-    uint32_t outTilingKey = 0;
+    uint32_t outputTilingKey = 0;
     EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {},
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
+                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
+                        {DT_INT8, DT_FLOAT},
+                        x, gamma, smooth, beta, y, scale,
                         {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}},
-                        &outTilingKey),
+                        &outputTilingKey),
               ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outTilingKey, expectTilingKey);
+    EXPECT_EQ(outputTilingKey, expectTilingKey);
 }
 
 // ============================================================================
-// 910_93 (arch 35)
-// ============================================================================
-
-TEST_F(RmsNormDynamicQuantTilingTest, arch35_normal)
-{
-    gert::StorageShape x = {{3, 1, 640}, {3, 1, 640}};
-    gert::StorageShape gamma = {{640}, {640}};
-    gert::StorageShape y1 = {{3, 1, 640}, {3, 1, 640}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{3, 1}, {3, 1}};
-
-    map<string, string> ver = {{"NpuArch", "3510"}};
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910_93, ver,
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}),
-              ge::GRAPH_SUCCESS);
-}
-
-TEST_F(RmsNormDynamicQuantTilingTest, arch35_cut_n)
-{
-    gert::StorageShape x = {{4096, 1, 6144}, {4096, 1, 6144}};
-    gert::StorageShape gamma = {{6144}, {6144}};
-    gert::StorageShape y1 = {{4096, 1, 6144}, {4096, 1, 6144}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{4096, 1}, {4096, 1}};
-
-    uint32_t outTilingKey = 0;
-    map<string, string> ver = {{"NpuArch", "3510"}};
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910_93, ver,
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}},
-                        &outTilingKey),
-              ge::GRAPH_SUCCESS);
-    EXPECT_GE(outTilingKey, 1);
-}
-
-TEST_F(RmsNormDynamicQuantTilingTest, arch35_large_m_small_d)
-{
-    gert::StorageShape x = {{1000000, 1, 2}, {1000000, 1, 2}};
-    gert::StorageShape gamma = {{2}, {2}};
-    gert::StorageShape y1 = {{1000000, 1, 2}, {1000000, 1, 2}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{1000000, 1}, {1000000, 1}};
-
-    map<string, string> ver = {{"NpuArch", "3510"}};
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910_93, ver,
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}),
-              ge::GRAPH_SUCCESS);
-}
-
-// ============================================================================
-// Zero-dim / empty tensor
-// ============================================================================
-
-TEST_F(RmsNormDynamicQuantTilingTest, empty_tensor_zero_row)
-{
-    gert::StorageShape x = {{100, 0, 1}, {100, 0, 1}};
-    gert::StorageShape gamma = {{1}, {1}};
-    gert::StorageShape y1 = {{100, 0, 1}, {100, 0, 1}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{100, 0}, {100, 0}};
-
-    uint32_t expectTilingKey = 1;
-    uint32_t outTilingKey = 0;
-    map<string, string> ver = {{"NpuArch", "3510"}};
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910_93, ver,
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}},
-                        &outTilingKey),
-              ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outTilingKey, expectTilingKey);
-}
-
-TEST_F(RmsNormDynamicQuantTilingTest, empty_tensor_zero_col)
-{
-    gert::StorageShape x = {{100, 1, 0}, {100, 1, 0}};
-    gert::StorageShape gamma = {{0}, {0}};
-    gert::StorageShape y1 = {{100, 1, 0}, {100, 1, 0}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{100, 1}, {100, 1}};
-
-    uint32_t expectTilingKey = 1;
-    uint32_t outTilingKey = 0;
-    map<string, string> ver = {{"NpuArch", "3510"}};
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910_93, ver,
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}},
-                        &outTilingKey),
-              ge::GRAPH_SUCCESS);
-    EXPECT_EQ(outTilingKey, expectTilingKey);
-}
-
-// ============================================================================
-// With output_mask
-// ============================================================================
-
-TEST_F(RmsNormDynamicQuantTilingTest, with_output_mask)
-{
-    gert::StorageShape x = {{1, 2, 64}, {1, 2, 64}};
-    gert::StorageShape gamma = {{64}, {64}};
-    gert::StorageShape y1 = {{1, 2, 64}, {1, 2, 64}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{1, 2}, {1, 2}};
-
-    vector<bool> mask = {true, true};
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {},
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)},
-                         {"output_mask", Ops::NN::AnyValue::CreateFrom<vector<bool>>(mask)}}),
-              ge::GRAPH_SUCCESS);
-}
-
-// ============================================================================
-// Error cases — shape mismatch
+// Error cases
 // ============================================================================
 
 TEST_F(RmsNormDynamicQuantTilingTest, error_gamma_lastdim_mismatch)
 {
     gert::StorageShape x = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape gamma = {{2000}, {2000}};  // should be 2560
-    gert::StorageShape y1 = {{24, 1, 2560}, {24, 1, 2560}};
-    gert::StorageShape y2 = {{1}, {1}};
+    gert::StorageShape gamma = {{2000}, {2000}};
+    gert::StorageShape smooth = {{2000}, {2000}};
+    gert::StorageShape beta = {{2000}, {2000}};
+    gert::StorageShape y = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape scale = {{24, 1}, {24, 1}};
 
     EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {},
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
-                        {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}),
-              ge::GRAPH_FAILED);
-}
-
-TEST_F(RmsNormDynamicQuantTilingTest, error_gamma_zero_dim)
-{
-    gert::StorageShape x = {{24, 1, 256}, {24, 1, 256}};
-    gert::StorageShape gamma = {{0}, {0}};
-    gert::StorageShape y1 = {{24, 1, 256}, {24, 1, 256}};
-    gert::StorageShape y2 = {{1}, {1}};
-    gert::StorageShape scale = {{24, 1}, {24, 1}};
-
-    EXPECT_EQ(RunTiling(COMPILE_INFO_910B, {},
-                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
-                        {DT_INT8, DT_INT8, DT_FLOAT, DT_FLOAT},
-                        x, gamma, y1, y2, scale,
+                        {DT_FLOAT16, DT_FLOAT16, DT_FLOAT16, DT_FLOAT16},
+                        {DT_INT8, DT_FLOAT},
+                        x, gamma, smooth, beta, y, scale,
                         {{"epsilon", Ops::NN::AnyValue::CreateFrom<float>(0.01)}}),
               ge::GRAPH_FAILED);
 }

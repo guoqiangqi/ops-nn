@@ -125,6 +125,10 @@
     </tr>
   </tbody></table>
 
+  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
+
+    输出参数`y`的数据类型仅支持INT8。
+
 ## 约束说明
 
 - 输入`x`的最后一维必须小于等于8192。

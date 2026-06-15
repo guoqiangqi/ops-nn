@@ -35,10 +35,8 @@ TILING_DATA_FIELD_DEF(uint64_t, lastDimLoopNum);
 TILING_DATA_FIELD_DEF(uint64_t, lastDimSliceLen);
 TILING_DATA_FIELD_DEF(uint64_t, lastDimSliceLenTail);
 TILING_DATA_FIELD_DEF(uint32_t, smoothNum1);
-TILING_DATA_FIELD_DEF(uint32_t, smoothNum2);
 TILING_DATA_FIELD_DEF(float, epsilon);
 TILING_DATA_FIELD_DEF(int32_t, outQuant1Flag);
-TILING_DATA_FIELD_DEF(int32_t, outQuant2Flag);
 TILING_DATA_FIELD_DEF(float, avgFactor);
 TILING_DATA_FIELD_DEF(uint32_t, betaFlag);
 END_TILING_DATA_DEF;
@@ -82,16 +80,17 @@ private:
     bool GetShapeInfo();
     bool DoBlockTiling();
     bool DoUbTiling();
-    bool CheckInputOutputShape();
 
     bool CheckUbNormalTiling();
     bool CheckUbSingleRowTiling();
     bool CheckUbSliceDTiling();
     bool ValidateBaseParameters();
     bool InitializePlatformInfo();
-    bool ValidateInputOutput();
+    bool CheckInputShapes();
+    bool CheckOutputShapes();
+    bool ValidateShapes();
+    bool ValidateDtypes();
     bool CalculateShapeParameters();
-    bool SetFlagsAndCheckConsistency();
 
     gert::TilingContext* context_;
 
@@ -113,10 +112,8 @@ private:
     uint64_t lastDimSliceLenTail_{1};
     float eps_{1e-6};
     int32_t outQuant1Flag{0};
-    int32_t outQuant2Flag{0};
     float avgFactor_{0.0};
     uint32_t smoothNum1_{0};
-    uint32_t smoothNum2_{0};
     uint32_t betaFlag_{0};
     uint32_t dstType_{2};
 

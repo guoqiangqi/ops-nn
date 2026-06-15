@@ -18,7 +18,7 @@
 #define __CCE_UT_TEST__
 
 #define DTYPE_X bfloat16_t
-#define DTYPE_Y1 int8_t
+#define DTYPE_Y int8_t
 
 #pragma pack(1)
 
@@ -34,10 +34,8 @@ struct RmsNormDynamicQuantTilingData {
     uint64_t lastDimSliceLen = 0;
     uint64_t lastDimSliceLenTail = 0;
     uint32_t smoothNum1 = 0;
-    uint32_t smoothNum2 = 0;
     float epsilon = 0;
     int32_t outQuant1Flag = -1;
-    int32_t outQuant2Flag = -1;
     float avgFactor = 0;
     uint32_t betaFlag = 0;
 };
@@ -65,11 +63,9 @@ struct RmsNormDynamicQuantTilingData {
     (tilingData).lastDimSliceLen = tilingDataPointer->lastDimSliceLen;                    \
     (tilingData).lastDimSliceLenTail = tilingDataPointer->lastDimSliceLenTail;            \
     (tilingData).smoothNum1 = tilingDataPointer->smoothNum1;                              \
-    (tilingData).smoothNum2 = tilingDataPointer->smoothNum2;                              \
     (tilingData).epsilon = tilingDataPointer->epsilon;                                    \
     (tilingData).avgFactor = tilingDataPointer->avgFactor;                                \
     (tilingData).outQuant1Flag = tilingDataPointer->outQuant1Flag;                        \
-    (tilingData).outQuant2Flag = tilingDataPointer->outQuant2Flag;                        \
     (tilingData).betaFlag = tilingDataPointer->betaFlag;
 
 #endif  // RMS_NORM_DYNAMIC_QUANT_TILING_DEF_H_
