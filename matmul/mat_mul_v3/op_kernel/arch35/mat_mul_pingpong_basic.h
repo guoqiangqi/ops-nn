@@ -60,7 +60,17 @@ __aicore__ inline void MatMulBasicKernel(
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {aGM, bGM, cGM, biasGM},                           // gm addr
+        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
+        {aGM, bGM, cGM, biasGM,
+         tilingData.mL1,
+         tilingData.nL1,
+         tilingData.kL1,
+         tilingData.baseM,
+         tilingData.baseN,
+         tilingData.baseK,
+         tilingData.l1BufferNum,
+         tilingData.l0cDB
+        },                           // gm addr
         {},                                                // epilogue args
         {tilingData.mL1,
          tilingData.nL1,
@@ -75,9 +85,6 @@ __aicore__ inline void MatMulBasicKernel(
          tilingData.mTailMain,
          tilingData.nTailMain,
          tilingData.isHf32,
-         tilingData.l1BufferNum,
-         tilingData.l0cDB,
-         tilingData.ubDB,
          tilingData.l2CacheDisable,
          tilingData.sliceM,
          tilingData.srcNdStride,
