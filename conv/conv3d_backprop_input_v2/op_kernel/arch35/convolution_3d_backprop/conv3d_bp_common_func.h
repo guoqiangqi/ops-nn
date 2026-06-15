@@ -60,7 +60,7 @@ __aicore__ inline uint32_t CalFmapH(Intf *self, uint32_t mL1Size)
     }
     uint32_t curHk = self->ctx.tiling_->hk;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
-        curHk = self->ctx.splitHkList_[0];
+        curHk = self->ctx.splitKData_.splitHkList_[0];
     }
 
     if constexpr (Intf::conv3dConfig.loadB1Condition != TPL_GM_TO_L1) {
@@ -240,9 +240,13 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
 {
     uint32_t curStepKa = self->ctx.curStepKa_;
     uint32_t curStepKb = self->ctx.curStepKb_;
+    uint64_t kIter = self->ctx.kIter_;
+    uint8_t enableL0PingPong = self->ctx.enableL0PingPong_;
+    uint32_t l0aPingPongAddr = self->ctx.l0aPingPongAddr_;
+    uint32_t l0bPingPongAddr = self->ctx.l0bPingPongAddr_;
     uint32_t l0aKIdx = 0;
     uint32_t l0bKIdx = 0;
-    for (uint64_t kIdx = 0; kIdx < self->ctx.kIter_; kIdx++) {
+    for (uint64_t kIdx = 0; kIdx < kIter; kIdx++) {
         UpdateL1KParams<Intf>(self, kIdx, curStepKa, curStepKb);
         ComputeL1A<Intf, ksCoutFullLoad>(self, kIdx, curDoutIdx, l0aKIdx);
         ComputeL1B<Intf, ksCoutFullLoad>(self, kIdx, curInnerKdIdx, l0bKIdx);
@@ -257,8 +261,8 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
             l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
             if (l0PingPongFlag) {
-                l0a = l0a[self->ctx.l0aPingPongAddr_];
-                l0b = l0b[self->ctx.l0bPingPongAddr_];
+                l0a = l0a[l0aPingPongAddr];
+                l0b = l0b[l0bPingPongAddr];
             }
             UpdateLoadToA2ParamsK<Intf>(self, l0aKIdx);
             // kernel拆分后，A1全载处理
@@ -277,7 +281,7 @@ static __aicore__ inline void ComputeForKIter(Intf *self, LocalTensor<typename I
             MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
             SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
 
-            l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+            l0PingPongFlag ^= enableL0PingPong;
         }
         CalcL0KIdx(l0aKIdx, l0bKIdx, curStepKa, curStepKb);
     }
@@ -288,14 +292,18 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
     LocalTensor<typename Intf::SrcBT> &l0b, LocalTensor<typename Intf::L0cT> &l0c,
     bool isFirstDk, uint8_t &l0PingPongFlag)
 {
+    uint8_t enableL0PingPong = self->ctx.enableL0PingPong_;
+    uint32_t l0aPingPongAddr = self->ctx.l0aPingPongAddr_;
+    uint32_t l0bPingPongAddr = self->ctx.l0bPingPongAddr_;
+    uint32_t baseK = self->ctx.tiling_->baseK;
     ComputeBTBias<Intf>(self);
     if ASCEND_IS_AIC_SCALAR {
         WaitFlag<HardEvent::M_MTE1>(l0PingPongFlag & 1);
         l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
         l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
         if (l0PingPongFlag) {
-            l0a = l0a[self->ctx.l0aPingPongAddr_];
-            l0b = l0b[self->ctx.l0bPingPongAddr_];
+            l0a = l0a[l0aPingPongAddr];
+            l0b = l0b[l0bPingPongAddr];
         }
 
         LoadL0Zero<Intf>(self, l0a, self->ctx.tiling_->baseM, l0b, self->ctx.tiling_->baseN);
@@ -305,9 +313,9 @@ static __aicore__ inline void ComputeForBias(Intf *self, LocalTensor<typename In
         CalcParamsMmad<Intf>(self, 0, isFirstDk);
         self->ctx.mmad_.k = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
         MmadLocal<Intf, hasBias>(self, l0a, l0b, l0c);
-        self->ctx.mmad_.k = self->ctx.tiling_->baseK;
+        self->ctx.mmad_.k = baseK;
         SetFlag<HardEvent::M_MTE1>(l0PingPongFlag);
-        l0PingPongFlag ^= self->ctx.enableL0PingPong_;
+        l0PingPongFlag ^= enableL0PingPong;
     }
 
 }

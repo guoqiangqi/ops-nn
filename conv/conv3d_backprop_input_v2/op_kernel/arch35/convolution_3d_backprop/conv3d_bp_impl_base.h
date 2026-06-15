@@ -36,6 +36,16 @@ namespace Convolution3DBackprop {
 constexpr uint8_t GROUP_NDDMA_DIM_NUM = 4;
 constexpr uint8_t SUB_KERNEL_NUM = 4;
 
+struct SplitKernelData {
+    uint32_t splitHkList_[SUB_KERNEL_NUM];
+    uint32_t splitWkList_[SUB_KERNEL_NUM];
+    uint32_t splitHkWkList_[SUB_KERNEL_NUM];
+    uint32_t splitHkWkC0List_[SUB_KERNEL_NUM];
+    int32_t subPadLeftList_[SUB_KERNEL_NUM];
+    int32_t subPadRightList_[SUB_KERNEL_NUM];
+    int32_t subPadUpList_[SUB_KERNEL_NUM];
+};
+
 template <typename Intf, class Config_>
 struct ConvBpImpl {
 public:
@@ -122,10 +132,7 @@ public:
         DEFINE_STUCT_FIELD(bool, isLastKSegment_);
         DEFINE_STUCT_FIELD(uint32_t, realMSize_);
 
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitWkList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkWkList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(uint32_t, splitHkWkC0List_, SUB_KERNEL_NUM);
+        DEFINE_STUCT_FIELD(SplitKernelData, splitKData_);
         DEFINE_STUCT_FIELD(uint32_t, splitWi_);
         DEFINE_STUCT_FIELD(uint32_t, splitHIndex_);
         DEFINE_STUCT_FIELD(uint32_t, splitWIndex_);
@@ -134,9 +141,6 @@ public:
         DEFINE_STUCT_FIELD(uint32_t, rearrangeHIndex_);
         DEFINE_STUCT_FIELD(uint32_t, rearrangeWIndex_);
         DEFINE_STUCT_FIELD(uint32_t, splitIndex_);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadLeftList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadRightList_, SUB_KERNEL_NUM);
-        DEFINE_STUCT_ARRAY_FIELD(int32_t, subPadUpList_, SUB_KERNEL_NUM);
         DEFINE_STUCT_FIELD(uint64_t, curMStartIdx_);
         DEFINE_STUCT_FIELD(uint32_t, curBatchCoreIdx_);
         DEFINE_STUCT_FIELD(uint32_t, groupIterIdx_);
@@ -175,8 +179,8 @@ public:
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::L0cT>, biasBTBuf_);
         DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::ScaleT>, scaleGlobal_);
         DEFINE_STUCT_FIELD(LocalTensor<typename Intf::ScaleT>, scaleL1Buf_);
-        DEFINE_STUCT_FIELD(GlobalTensor<float>, l0cOutGm_); // tmp workspace to store result data with fp32
-        DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::DstT>, l0cOutWorkspace_); // tmp workspace for kernel split
+        DEFINE_STUCT_FIELD(GlobalTensor<float>, l0cOutGm_);
+        DEFINE_STUCT_FIELD(GlobalTensor<typename Intf::DstT>, l0cOutWorkspace_);
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPing_, TPosition::B1);
         DEFINE_STUCT_TEMPLATE_FIELD(TBuf, b1UbPong_, TPosition::B1);
