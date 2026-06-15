@@ -199,7 +199,9 @@ ge::graphStatus CheckX3Shape(const gert::TilingContext& context, MatMulV3Args& a
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 args.opName, "x3", Ops::Base::ToString(x3Shape).c_str(),
                 Ops::NN::FormatString(
-                    "%s of %s must satisfy broadcast rule (equal or one is 1)", "Batch-axis", "x3, y")
+                    "The batch-axis of %s must meet the broadcast principle: The batch-axis in the corresponding "
+                    "positions must be equal, or one of the batch-axis in the corresponding positions must be 1",
+                    "x3, y")
                     .c_str());
             return ge::GRAPH_FAILED;
         }
@@ -348,11 +350,11 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
             args.opName, "x1, x2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
                 .c_str(),
-            Ops::NN::FormatString(
-                "The batch_axis of %s must satisfy the broadcast rule: the batch_axis at corresponding "
-                "positions must be equal or one of them must be 1",
-                "x1, x2")
-                .c_str());
+                Ops::NN::FormatString(
+                    "The batch-axis of %s must meet the broadcast principle: The batch-axis in the corresponding "
+                    "positions must be equal, or one of the batch-axis in the corresponding positions must be 1",
+                    "x1, x2")
+                    .c_str());
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK(

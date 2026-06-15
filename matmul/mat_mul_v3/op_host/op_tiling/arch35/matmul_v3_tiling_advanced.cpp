@@ -98,7 +98,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes "
                 "of "
                 "%s must be %s",
-                "a, b, c, bias", "{FLOAT16, FLOAT, BF16}", "a/b", "FLOAT16 or BF16", "c, bias", "FLOAT")
+                "a, b, c, bias", "{FLOAT16, FLOAT, BF16}", "a, b", "FLOAT16 or BF16", "c, bias", "FLOAT")
                 .c_str());
         return ge::GRAPH_FAILED;
     } else {
@@ -111,7 +111,7 @@ ge::graphStatus IsValidDtype(const MatMulV3Args &args)
                 "The dtypes of %s must be the same and within the range %s or when the dtype of %s is %s, the dtypes "
                 "of "
                 "%s must be %s",
-                "a, b, c", "{FLOAT16, FLOAT, BF16}", "a/b", "FLOAT16 or BF16", "c", "FLOAT")
+                "a, b, c", "{FLOAT16, FLOAT, BF16}", "a, b", "FLOAT16 or BF16", "c", "FLOAT")
                 .c_str());
         return ge::GRAPH_FAILED;
     }

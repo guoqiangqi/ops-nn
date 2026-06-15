@@ -238,7 +238,7 @@ protected:
             }
         } catch (const std::out_of_range &e) {
             OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-                args_.opName, "mat1, mat2, out, self",
+                args_.opName, "a, b, c, bias",
                 Ops::NN::FormatString(
                     "%s, %s, %s, %s", Ops::Base::ToString(args_.aType).c_str(),
                     Ops::Base::ToString(args_.bType).c_str(), Ops::Base::ToString(args_.cType).c_str(),

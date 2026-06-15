@@ -158,7 +158,7 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
             args.opName, "self, mat2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
                 .c_str(),
-            Ops::NN::FormatString("%s of %s must be a positive number", "Batch axis", "self, mat2").c_str());
+            Ops::NN::FormatString("%s of %s must be a positive number", "Batch-axis", "self, mat2").c_str());
         return ge::GRAPH_FAILED;
     }
 
@@ -176,8 +176,8 @@ ge::graphStatus BatchMatMulV3Tiling::GetBatchInfo(const gert::TilingContext &con
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
                 .c_str(),
             Ops::NN::FormatString(
-                "The batch_axis of %s must satisfy the broadcast rule: the batch_axis at corresponding "
-                "positions must be equal or one of them must be 1",
+                "The batch-axis of %s must meet the broadcast principle: The batch-axis in the corresponding "
+                "positions must be equal, or one of the batch-axis in the corresponding positions must be 1",
                 "self, mat2")
                 .c_str());
         return ge::GRAPH_FAILED;
