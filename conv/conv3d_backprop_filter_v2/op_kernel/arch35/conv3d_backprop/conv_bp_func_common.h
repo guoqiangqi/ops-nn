@@ -135,10 +135,12 @@ static __aicore__ inline void CalcParamsMmad(Intf* self) {
 }
 
 template <class Intf>
-__aicore__ inline void ClearL0CLoad3dParams(Intf *self, LoadData3DParamsV2SrcT &load3d) {
+__aicore__ inline void ClearL0CLoad3dParams(Intf *self) {
     constexpr uint32_t DEFAULT_MEXTENSION = 16;
     constexpr uint32_t DEFAULT_PAD_DOWN = 255;
 
+    using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcT>;
+    LoadData3DParamsV2SrcT load3d;
     load3d.padList[0] = 0;
     load3d.padList[1] = 0;
     load3d.padList[2] = 0;
@@ -156,10 +158,22 @@ __aicore__ inline void ClearL0CLoad3dParams(Intf *self, LoadData3DParamsV2SrcT &
     load3d.filterW = 1;
     load3d.dilationFilterW = 1;
     load3d.dilationFilterH = 1;
+
+#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
+    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0,
+        static_cast<uint16_t>(ShiftCeilM0(self->ctx.tiling_->baseN, self->ctx.tiling_->n0))};
+    SetLoadDataRepeatWithStride(repeatParam);
+    LoadDataWithStride(l0b[0], self->ctx.cacheB1BufPing_, load3d);
+#else
+    LoadDataRepeatParam repeatParam = {0, 1, 0,
+        static_cast<uint16_t>(ShiftCeilM0(self->ctx.tiling_->baseN, self->ctx.tiling_->n0))};
+    SetLoadDataRepeat(repeatParam);
+    LoadData(l0b[0], self->ctx.cacheB1BufPing_, load3d);
+#endif
 }
 
 template <class Intf>
-__aicore__ inline void ClearL0CLoad2dParams(Intf *self, LoadData2DParamsV2 &load2d) {
+__aicore__ inline void ClearL0CLoad2dParams(Intf *self) {
     load2d.mStartPosition = 0;
     load2d.kStartPosition = 0;
     load2d.mStep = Ceil(self->ctx.tiling_->baseM, self->ctx.tiling_->m0);
@@ -171,6 +185,7 @@ __aicore__ inline void ClearL0CLoad2dParams(Intf *self, LoadData2DParamsV2 &load
     load2d.srcStride = load2d.mStep;
     load2d.dstStride = load2d.mStep;
     load2d.ifTranspose = 0;
+    LoadData(l0a[0], self->ctx.cacheA1BufPing_, load2d);
 }
 
 template <class Intf>
@@ -199,26 +214,9 @@ __aicore__ inline void ClearBaseMNL0C(Intf *self, LocalTensor<typename Intf::L0c
 
     WaitFlag<HardEvent::M_MTE1>(self->ctx.l0aPingPongFlag_);
 
-    using LoadData3DParamsV2SrcT = LoadData3DParamsV2<typename Intf::SrcT>;
-    LoadData3DParamsV2SrcT load3d_;
-    ClearL0CLoad3dParams(load3d_);
-
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-    LoadDataRepeatParamWithStride repeatParam = {0, 1, 0,
-        static_cast<uint16_t>(ShiftCeilM0(self->ctx.tiling_->baseN, self->ctx.tiling_->n0))};
-    SetLoadDataRepeatWithStride(repeatParam);
-    LoadDataWithStride(l0b[0], self->ctx.cacheB1BufPing_, load3d_);
-#else
-    LoadDataRepeatParam repeatParam = {0, 1, 0,
-        static_cast<uint16_t>(ShiftCeilM0(self->ctx.tiling_->baseN, self->ctx.tiling_->n0))};
-    SetLoadDataRepeat(repeatParam);
-    LoadData(l0b[0], self->ctx.cacheB1BufPing_, load3d_);
-#endif
-
-    LoadData2DParamsV2 load2dv2_;
-    ClearL0CLoad2dParams(load2dv2_);
-
-    LoadData(l0a[0], self->ctx.cacheA1BufPing_, load2dv2_);
+    ClearL0CLoad3dParams<Intf>(self);
+    ClearL0CLoad2dParams<Intf>(self);
+    
     FreeB1Tensor(self, 1);
     FreeA1Tensor(self, 1);
     MmadParams mmad_;
