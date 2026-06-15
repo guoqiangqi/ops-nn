@@ -50,8 +50,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "repeat_interleave_grad_apt");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", config_91095);
     }
 };

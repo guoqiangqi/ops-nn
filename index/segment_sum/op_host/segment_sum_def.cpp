@@ -47,8 +47,7 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "segment_sum_apt");
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

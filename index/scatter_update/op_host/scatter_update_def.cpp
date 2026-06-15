@@ -65,8 +65,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "scatter_update_apt");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", aicore_config);
     }
 };

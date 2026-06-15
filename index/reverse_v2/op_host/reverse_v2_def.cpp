@@ -72,9 +72,8 @@ class ReverseV2 : public OpDef {
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "reverse_v2_apt");
-            this->AICore().AddConfig("ascend950", aicoreConfig);
+            .PrecisionReduceFlag(true);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
         }
     };
     OP_ADD(ReverseV2);

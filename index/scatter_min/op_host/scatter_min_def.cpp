@@ -38,7 +38,7 @@ public:
         this->Attr("use_locking").AttrType(OPTIONAL).Bool(false);
 
         OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true).DynamicFormatFlag(false).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true).NeedCheckSupportFlag(false).ExtendCfgInfo("opFile.value", "scatter_min");
+        aicoreConfig.DynamicCompileStaticFlag(true).DynamicFormatFlag(false).DynamicRankSupportFlag(true).DynamicShapeSupportFlag(true).NeedCheckSupportFlag(false);;
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
