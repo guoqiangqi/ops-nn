@@ -1,0 +1,88 @@
+{
+  "operator": "apply_ftrl",
+  "platform": {
+    "npu_arch": "Ascend910B(DAV_2201)",
+    "soc_version": "Ascend910B3",
+    "chip_model": "910B3",
+    "core_count": 40,
+    "ub_size": 196608
+  },
+  "verification": {
+    "status": "pass",
+    "auto_fixes": [],
+    "gaps_found": 0,
+    "gaps_resolved": 0
+  },
+  "tiling": {
+    "entry_function": "ApplyFtrlTilingFunc",
+    "file_list": [
+      {
+        "path": "op_host/apply_ftrl_tiling.cpp",
+        "priority": "P0",
+        "symbols": [
+          "ApplyFtrlTilingFunc",
+          "TilingParseForApplyFtrl",
+          "ApplyFtrlCompileInfo",
+          "GetPlatformInfo",
+          "GetShapeInfo",
+          "GetWorkspaceSize",
+          "IMPL_OP_OPTILING(ApplyFtrl)",
+          "ASCENDC_TPL_SEL_PARAM"
+        ],
+        "read_strategy": "full"
+      },
+      {
+        "path": "op_kernel/apply_ftrl_tiling_key.h",
+        "priority": "P1",
+        "symbols": [
+          "ASCENDC_TPL_ARGS_DECL(ApplyFtrl)",
+          "ASCENDC_TPL_SEL",
+          "D_T_VAR",
+          "PAD_TAIL",
+          "HAS_L1"
+        ],
+        "read_strategy": "full"
+      }
+    ],
+    "excluded": []
+  },
+  "kernel": {
+    "total_key_count": 12,
+    "file_list": [
+      {
+        "path": "op_kernel/apply_ftrl.cpp",
+        "priority": "P0",
+        "pattern": "D",
+        "key_count": 12,
+        "arch_constraint": "",
+        "dtype_constraint": ""
+      },
+      {
+        "path": "op_kernel/apply_ftrl.h",
+        "priority": "P0",
+        "pattern": "D",
+        "key_count": 0,
+        "arch_constraint": "",
+        "dtype_constraint": ""
+      },
+      {
+        "path": "op_kernel/apply_ftrl_tiling_key.h",
+        "priority": "P0",
+        "pattern": "D",
+        "key_count": 0,
+        "arch_constraint": "",
+        "dtype_constraint": ""
+      }
+    ],
+    "excluded": []
+  },
+  "notes": [
+    "本算子刻意不使用 TILING_KEY_IS：grep 基准线真实计数=0，唯一命中为 op_kernel/apply_ftrl_tiling_key.h:36 注释('TILING_KEY_IS forbidden')。改用 ASCENDC_TPL_ARGS_DECL/ASCENDC_TPL_SEL 模板参数机制（框架按 host 拼装 key 自动实例化），Scout-K 经 Pattern F 探测正确提升为 Pattern D。12 个 key 来自 schema 3(D_T_VAR)×2(PAD_TAIL)×2(HAS_L1) 确定枚举，已 Read 验证（tiling_key.h:45-67）一致。",
+    "全量 schema 声明 12 个 TilingKey 组合（910b 全部可编译/可实例化，total_key_count 计 12 为平台可达口径），但 host tiling 正常流程仅发射 HAS_L1=1 的 6 个组合（3 dtype × 2 PAD_TAIL × HAS_L1=1，tiling.cpp:177-180 空张量分支与 :219-224 主分支均固定 hasL1=1U）；HAS_L1=0 的另 6 个仅能由 kernel UT 直驱命中（DESIGN s3.1）。白盒设计需区分 aclnn/tiling 可达的 6 个与 UT 直驱专用的 6 个。",
+    "PAD_TAIL 在 kernel 端无 if constexpr 计算分支：PAD_TAIL=0 与 =1 计算路径相同（始终走 DataCopyPad，对齐容忍），仅作 TilingKey 判别位 + 预留对齐快路提示；padTail 由 host 按 (totalElements % 32 != 0) 派生。",
+    "kernel 计算侧真实的编译期/运行期分支位于 op_kernel/apply_ftrl.h：if constexpr(IS_FLOAT=is_same<T,float>)、if constexpr(DIRECT_SCALAR=float||half)、if constexpr(HAS_L1) 以及运行期 if(l1Scalar_==0.0f) 快速路径。已将 apply_ftrl.h 纳入 kernel file_list（key_count 计 0，避免与 apply_ftrl.cpp 的 12 重复累加），白盒设计应据此覆盖 dtype/HAS_L1/l1==0 组合。",
+    "平台过滤：op_host/ 与 op_kernel/ 均无 IsRegbaseSocVersion / IsSocVersion / #if __NPU_ARCH__ / ASCEND_VERSION / __CCE_AICORE__ / archXX / _apt / regbase；无 arch35 目录、无 op_tiling/ 子目录。目标平台 910B3(DAV_2201) 走 flat/legacy 路径，0 个文件被平台排除，双侧 Scout 排除列表均为空，独立 grep 与 Read 均确认一致。",
+    "Scout-T 列出的两个 P1 框架叶子头（third_party/opbase .../platform_util.h::GetUbBlockSize 恒返回 32U；math_util.h::CeilDiv/CeilAlign/FloorAlign/FloorDiv 纯整型算术模板）位于算子树之外且属无平台/无分支框架叶子，按作用域约束未读入、不纳入 file_list；其行为已由 Scout-T 记录（GetUbBlockSize=32 参与 padTail=totalElements%32 判定）。",
+    "tiling 入口为单一 IMPL_OP_OPTILING(ApplyFtrl) 直注册（tiling.cpp:236-238），无 REGISTER_OPS_TILING_TEMPLATE / TilingRegistry 注册表模式、无委托链（grep 确认），无遗漏的间接引用文件。"
+  ]
+}

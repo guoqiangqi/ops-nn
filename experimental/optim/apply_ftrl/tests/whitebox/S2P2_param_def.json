@@ -1,0 +1,54 @@
+{
+  "platform": "Ascend910B3 (DAV_2201 / arch22)",
+  "platform_cores": 40,
+  "tiling_keys": [6, 7, 8, 9, 10, 11],
+  "groups": [
+    {
+      "id": "empty_noop",
+      "mode": "空张量直通分支 — var_totalElements 等于 0，单核空转、kernel 直接返回不计算",
+      "per_dtype": {
+        "float16": {
+          "path": "P1",
+          "key": 6,
+          "var_totalElements": [0, 0, 0, 0, 0]
+        },
+        "bfloat16": {
+          "path": "P1",
+          "key": 7,
+          "var_totalElements": [0, 0, 0, 0, 0]
+        },
+        "float32": {
+          "path": "P1",
+          "key": 8,
+          "var_totalElements": [0, 0, 0, 0, 0]
+        }
+      },
+      "constraint_note": "空张量分支：var_totalElements 恒为 0（var/accum/linear/grad 四个张量元素个数均为 0）。该分支与数据类型无关，behaviour 在三种数据类型下一致；host tiling 固定走单核空转并产出最简二进制（不补尾、含 L1）。l1_value 在本分支不影响行为（kernel 在使用 l1 之前即返回），故不作为路由取值，统一取默认值。"
+    },
+    {
+      "id": "elementwise_main",
+      "mode": "逐元素主计算分支 — var_totalElements 不等于 0，按 40 核切分元素并按 UB 容量切片做 FTRL 更新",
+      "per_dtype": {
+        "float16": {
+          "path": "P2",
+          "key": 6,
+          "var_totalElements": [1, 64, 2048, 4095, 65536],
+          "l1_value": [0.0, 0.0001, 0.001, 0.01, 0.1]
+        },
+        "bfloat16": {
+          "path": "P6",
+          "key": 7,
+          "var_totalElements": [1, 64, 2048, 4095, 65536],
+          "l1_value": [0.0, 0.0001, 0.001, 0.01, 0.1]
+        },
+        "float32": {
+          "path": "P10",
+          "key": 8,
+          "var_totalElements": [1, 64, 2048, 4095, 65536],
+          "l1_value": [0.0, 0.0001, 0.001, 0.01, 0.1]
+        }
+      },
+      "constraint_note": "逐元素主分支：var_totalElements 不等于 0，且 var/accum/linear/grad 四个张量 shape 完全一致（元素个数相同）。当 var_totalElements 为 32 的整数倍时走不补尾路径，否则走补尾路径；取值列表中 64、2048、65536 为 32 的整数倍（不补尾），1、4095 不是 32 的整数倍（补尾），两类均覆盖。l1_value 为 0.0 时走无 L1 快速路径（var = 负 linear_t 除以 quadratic），l1_value 不为 0 时走 sign 加软阈值加 L1 门控全路径；取值列表中 0.0 覆盖快速路径，0.0001/0.001/0.01/0.1 覆盖全路径。三种数据类型（float16/bfloat16/float32）共用同一套切分与路由判断，仅在 dispatch key 的数据类型位与标量加载方式上不同。补尾位与含 L1 位对应的 tiling key 完整集合见顶层 tiling_keys。"
+    }
+  ]
+}

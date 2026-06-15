@@ -1,0 +1,78 @@
+{
+  "status": "pass_with_warnings",
+  "checks": [
+    {
+      "id": "values_traceable",
+      "status": "pass",
+      "detail": "empty_noop.var_totalElements=0 traces to tiling.cpp:173 `if (totalElements==0)` (C4). elementwise_main.var_totalElements={1,64,2048,4095,65536} traces to the padTail derivation tiling.cpp:222 `(totalElements % ubBlockSize)!=0` (C10, ubBlockSize=32 per C5/Scout-T). l1_value 0.0 vs nonzero traces to kernel runtime branch apply_ftrl.h:421 `if (l1Scalar_==0.0f)` (C19), l1Scalar_ loaded apply_ftrl.h:269. Lower bound 1 = smallest non-empty totalElements (tiling:173 else). All values map to a source branch/constant."
+    },
+    {
+      "id": "groups_coverage",
+      "status": "pass",
+      "detail": "Only top-level routing branch in tiling is totalElements==0 (tiling.cpp:173) vs !=0; covered by empty_noop / elementwise_main respectively. Sub-routing (dtype dispatch D_T_VAR tiling.cpp:132, padTail tiling.cpp:222, runtime l1==0 fast path apply_ftrl.h:421, compile-time HAS_L1 apply_ftrl.h:420) all live inside elementwise_main via per_dtype path bindings + var_totalElements/l1_value lists. No uncovered risk branch."
+    },
+    {
+      "id": "dimension_values_complete",
+      "status": "pass",
+      "detail": "dtype keys {float16,bfloat16,float32} = full legal domain from C1 (tiling.cpp:132 rejects all others). var_totalElements covers both padTail sides (aligned {64,2048,65536}, unaligned {1,4095}). l1_value covers both runtime branches (0.0 fast path + {1e-4,1e-3,0.01,0.1} gate path). No source-legal value omitted."
+    },
+    {
+      "id": "constraint_note_correct",
+      "status": "pass",
+      "detail": "Both constraint_notes reference only param dims (var_totalElements, l1_value) and dtype names (float16/bfloat16/float32); no internal var names (padTail/hasL1/ubBlockSize/blockFactor/ubFactor/l1Scalar_) leaked. Numbers cited (32/64/2048/65536/1/4095, 0.0/0.0001/0.001/0.01/0.1) match per_dtype lists exactly. Logic matches source: %32 alignment = tiling.cpp:222+C5; l1==0 fast path = apply_ftrl.h:421; not stricter/looser than source. Confirmed against S2P2_traceability.md constraint_note checklist."
+    },
+    {
+      "id": "value_ranges_match",
+      "status": "pass",
+      "detail": "elementwise_main var_totalElements range [1,65536] all within legal !=0 domain. Alignment rule reproduced independently: 64/2048/65536 % 32 == 0 (padTail=0), 1%32==1 and 4095%32==31 (padTail=1) — matches tiling.cpp:222 with ubBlockSize=32 (C5). empty_noop fixed at 0 matches tiling.cpp:173. No dimension-conversion error (var_totalElements = var GetShapeSize, C3 tiling.cpp:127)."
+    },
+    {
+      "id": "platform_consistency",
+      "status": "pass",
+      "detail": "platform=\"Ascend910B3 (DAV_2201 / arch22)\" carries the same soc/arch as S2P0_file_manifest.json platform.soc_version=Ascend910B3 / npu_arch=Ascend910B(DAV_2201). platform_cores=40 == manifest core_count=40 (also tiling GetCoreNumAiv, C6). dtype combos {fp16,bf16,fp32} = D_T_VAR binary registration (tiling_key.h:46). All values from this platform's flat/legacy tiling (no arch branch)."
+    },
+    {
+      "id": "execution_mode_coverage",
+      "status": "pass",
+      "detail": "S2P3 section 6 has an explicit axis-mapping table (分核/UB切分/指令对齐). Core-split axis (var_totalElements): value list spans <coreNum (1), and >coreNum (64,2048,4095,65536) including a non-40-multiple (4097 in narrative; 4095 in param list also non-multiple) -> 满核有尾核. UB axis: max 65536 >> ubFactor cap (2048) -> multi-pass UB loop. Instruction-align axis: 32B granularity exercised by padTail=0 vs padTail=1 values. axis_role labels consistent with tiling.cpp:190 (分核) / 199-213 (UB) / kernel align."
+    },
+    {
+      "id": "path_dimension_coverage",
+      "status": "pass",
+      "detail": "Independently rechecked all 13 reachable paths. P1 input_variables {var_dtype,var_totalElements} -> empty_noop per_dtype keys (dtype) + var_totalElements dim: covered. P2-P13 input_variables {var_dtype,var_totalElements,l1_value} -> elementwise_main per_dtype keys (dtype) + var_totalElements + l1_value dims: covered. caller_options is [] on every path (no attr). No missing variable."
+    },
+    {
+      "id": "completeness_check",
+      "status": "pass",
+      "detail": "S2P1 completeness_checklist: api_variants/format_variants/mode_variants/quant_variants/optional_input_combos all status=na (single kernel entry, elementwise flat, no quant, all 8 inputs mandatory) — no S2P2 handling required. dispatch_coverage=covered: 12 schema keys = 6 LIVE (HAS_L1=1, keys 6-11) covered by P2-P13 + P1, 6 DEAD (HAS_L1=0) covered by P_dead_1..6; tiling_keys=[6..11] matches the 6 live keys. tiling_analysis=covered (single IMPL_OP_OPTILING, not delegated) and S2P3 section 1 marks 'tiling 代码 = 是' — consistent."
+    },
+    {
+      "id": "cross_file_consistency",
+      "status": "warn",
+      "detail": "Path count: S2P3 sec8 '可达路径 13' == S2P1 reachable P1-P13 (+6 dead P_dead_1..6) — match. Group count: S2P3 sec5 (empty_noop+elementwise_main) = 2 == S2P2 groups length 2. Group IDs match. Path IDs: S2P3 sec3 lists P1-P13 + P_dead_1..6 superset of S2P1 ids. dtype lists match across all three files (fp16/bf16/fp32). WARN: var_totalElements value lists differ between S2P3 sec5.2 narrative (256/1024/257/4097/12716) and S2P2 per_dtype ([1,64,2048,4095,65536]); both are non-empty and both cover aligned (padTail=0) and unaligned (padTail=1) representatives, so meaning is consistent and the authoritative S2P2 list is correct, but the two files do not list identical numbers. Recommend aligning S2P3 sec5.2 narrative values to the S2P2 per_dtype list to avoid reader confusion."
+    },
+    {
+      "id": "public_function_traced",
+      "status": "pass",
+      "detail": "GetUbBlockSize (called tiling.cpp:185) traced in C5 to opbase platform_util.h, resolved=32U by Scout-T; independently confirmed its effect: 4095 % 32 = 31 != 0 -> padTail=1, and 64/2048/65536 % 32 == 0 -> padTail=0, consistent with path conditions. CeilDiv/CeilAlign/FloorAlign/FloorDiv (math_util.h) are pure integer-arithmetic templates affecting only numeric blockFactor/ubFactor (C6-C9), not any TilingKey/dispatch branch. GetCoreNumAiv=40 (C6). No public function left referencing only a call site."
+    },
+    {
+      "id": "path_triggerability",
+      "status": "pass",
+      "detail": "All 13 reachable paths: input_variable/caller_option conditions satisfiable. P1 (var_totalElements==0) satisfied by empty_noop value 0. P2/P4/P6/P8/P10/P12 (l1_value==0) satisfied by l1_value 0.0; P3/P5/P7/P9/P11/P13 (l1_value!=0) satisfied by {0.0001..0.1}. padTail %32==0 conditions (P2,P3,P6,P7,P10,P11) satisfied by {64,2048,65536}; %32!=0 (P4,P5,P8,P9,P12,P13) satisfied by {1,4095}. dtype enum conditions (fp16/bf16/fp32) satisfied by per_dtype keys. 12b dtype-dispatch consistency: tiling_key.h:46 D_T_VAR allows all 3 dtypes for every PAD_TAIL/HAS_L1 combo, and tiling.cpp has no per-mode dtype hard-restriction (only the C1 reject-others guard at :132) — so no path claims a dtype the source forbids; all dtype conditions consistent with source dispatch."
+    },
+    {
+      "id": "coverage_gaps",
+      "status": "pass",
+      "detail": "Joint coverage of the two groups: dtype union = {fp16,bf16,fp32} = full C1 legal domain (no gap). var_totalElements: 0 (empty) + [1..65536] spanning both padTail sides (no degradation-boundary gap; padTail flip at multiples of 32 has reps on both sides: 1/4095 unaligned, 64/2048/65536 aligned). l1_value: both 0.0 and nonzero covered. S2P1 has no boundary_check field left uncovered. No legal parameter region unassigned."
+    },
+    {
+      "id": "schema_compliance",
+      "status": "pass",
+      "detail": "Top-level keys = {platform, platform_cores, tiling_keys, groups} — all 4 required present, correct types (platform string, platform_cores int 40, tiling_keys int[] [6,7,8,9,10,11], groups array len 2). Each group has id/mode/per_dtype/constraint_note. Each per_dtype value has path(string)+key(int) plus the var_totalElements (and l1_value for elementwise_main) dimension value lists, which are permitted {dim} fields. No forbidden field present (none of t/coverage/thresholds/anchor_dim/per_value/alignment/constraints-as-JSON/low_configs/desc_rules per task-d/04-step4-output.md)."
+    }
+  ],
+  "issues": [
+    "WARN (cross_file_consistency): S2P3_test_design.md section 5.2 narrative lists var_totalElements example values (256/1024/257/4097/12716) that differ numerically from the authoritative S2P2_param_def.json elementwise_main per_dtype list ([1,64,2048,4095,65536]). Both sets cover aligned (padTail=0) and unaligned (padTail=1) cases so routing meaning is consistent and S2P2 is correct; recommend updating the S2P3 narrative to cite the S2P2 list for reader consistency. Non-blocking."
+  ]
+}

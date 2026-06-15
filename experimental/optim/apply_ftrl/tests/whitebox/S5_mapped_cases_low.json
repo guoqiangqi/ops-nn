@@ -1,0 +1,4687 @@
+{
+ "cases": [
+  {
+   "id": "case00000",
+   "params": {
+    "_group": "empty_noop",
+    "dtype": "float16",
+    "var_totalElements": 0,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       0
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       1,
+       0
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       1,
+       0
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "empty_noop",
+   "path": "P1",
+   "tiling_key": 6,
+   "case_id": "case00000",
+   "enabled": true
+  },
+  {
+   "id": "case00001",
+   "params": {
+    "_group": "empty_noop",
+    "dtype": "bfloat16",
+    "var_totalElements": 0,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       0
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       0
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       0
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       0
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       0
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       0
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       0
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "empty_noop",
+   "path": "P1",
+   "tiling_key": 7,
+   "case_id": "case00001",
+   "enabled": true
+  },
+  {
+   "id": "case00002",
+   "params": {
+    "_group": "empty_noop",
+    "dtype": "float32",
+    "var_totalElements": 0,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       0
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       0
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       0
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       0
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       0
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       0
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       0
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "empty_noop",
+   "path": "P1",
+   "tiling_key": 8,
+   "case_id": "case00002",
+   "enabled": true
+  },
+  {
+   "id": "case00003",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "var_totalElements": 1,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00003",
+   "enabled": true
+  },
+  {
+   "id": "case00004",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "var_totalElements": 64,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       4,
+       4,
+       2,
+       2
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       4,
+       4,
+       2,
+       2
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       4,
+       4,
+       2,
+       2
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       4,
+       4,
+       2,
+       2
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       4,
+       4,
+       2,
+       2
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       4,
+       4,
+       2,
+       2
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       4,
+       4,
+       2,
+       2
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00004",
+   "enabled": true
+  },
+  {
+   "id": "case00005",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "var_totalElements": 2048,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00005",
+   "enabled": true
+  },
+  {
+   "id": "case00006",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "var_totalElements": 4095,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       39,
+       105
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       39,
+       105
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       39,
+       105
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       39,
+       105
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       39,
+       105
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       39,
+       105
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       39,
+       105
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00006",
+   "enabled": true
+  },
+  {
+   "id": "case00007",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "var_totalElements": 65536,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00007",
+   "enabled": true
+  },
+  {
+   "id": "case00008",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "l1_value": 0.0,
+    "var_totalElements": 1,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00008",
+   "enabled": true
+  },
+  {
+   "id": "case00009",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "l1_value": 0.0001,
+    "var_totalElements": 2048,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       2048
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       2048
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       2048
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       2048
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       2048
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       2048
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       2048
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00009",
+   "enabled": true
+  },
+  {
+   "id": "case00010",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "l1_value": 0.001,
+    "var_totalElements": 65536,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00010",
+   "enabled": true
+  },
+  {
+   "id": "case00011",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "l1_value": 0.01,
+    "var_totalElements": 65536,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00011",
+   "enabled": true
+  },
+  {
+   "id": "case00012",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float16",
+    "l1_value": 0.1,
+    "var_totalElements": 1,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "case00012",
+   "enabled": true
+  },
+  {
+   "id": "case00013",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "var_totalElements": 1,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00013",
+   "enabled": true
+  },
+  {
+   "id": "case00014",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "var_totalElements": 64,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       64
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       64
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       64
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       64
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       64
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       64
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       64
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00014",
+   "enabled": true
+  },
+  {
+   "id": "case00015",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "var_totalElements": 2048,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       8,
+       8,
+       8,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       8,
+       8,
+       8,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       8,
+       8,
+       8,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       8,
+       8,
+       8,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       8,
+       8,
+       8,
+       4
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       8,
+       8,
+       8,
+       4
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       8,
+       8,
+       8,
+       4
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00015",
+   "enabled": true
+  },
+  {
+   "id": "case00016",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "var_totalElements": 4095,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       13,
+       7,
+       5,
+       3,
+       3,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       13,
+       7,
+       5,
+       3,
+       3,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       13,
+       7,
+       5,
+       3,
+       3,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       13,
+       7,
+       5,
+       3,
+       3,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       13,
+       7,
+       5,
+       3,
+       3,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       13,
+       7,
+       5,
+       3,
+       3,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       13,
+       7,
+       5,
+       3,
+       3,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00016",
+   "enabled": true
+  },
+  {
+   "id": "case00017",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "var_totalElements": 65536,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00017",
+   "enabled": true
+  },
+  {
+   "id": "case00018",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "l1_value": 0.0,
+    "var_totalElements": 1,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00018",
+   "enabled": true
+  },
+  {
+   "id": "case00019",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "l1_value": 0.0001,
+    "var_totalElements": 2048,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       8,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       8,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       8,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       8,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       8,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       8,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       8,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00019",
+   "enabled": true
+  },
+  {
+   "id": "case00020",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "l1_value": 0.001,
+    "var_totalElements": 65536,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       65536
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       65536
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       65536
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       65536
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       65536
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       65536
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       65536
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00020",
+   "enabled": true
+  },
+  {
+   "id": "case00021",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "l1_value": 0.01,
+    "var_totalElements": 65536,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00021",
+   "enabled": true
+  },
+  {
+   "id": "case00022",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "bfloat16",
+    "l1_value": 0.1,
+    "var_totalElements": 1,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "case00022",
+   "enabled": true
+  },
+  {
+   "id": "case00023",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "var_totalElements": 1,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00023",
+   "enabled": true
+  },
+  {
+   "id": "case00024",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "var_totalElements": 64,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       4,
+       2,
+       2,
+       2,
+       2
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00024",
+   "enabled": false
+  },
+  {
+   "id": "case00025",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "var_totalElements": 2048,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       8
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00025",
+   "enabled": false
+  },
+  {
+   "id": "case00026",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "var_totalElements": 4095,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       13,
+       7,
+       5,
+       9
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       13,
+       7,
+       5,
+       9
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       13,
+       7,
+       5,
+       9
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       13,
+       7,
+       5,
+       9
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       13,
+       7,
+       5,
+       9
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       13,
+       7,
+       5,
+       9
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       13,
+       7,
+       5,
+       9
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00026",
+   "enabled": false
+  },
+  {
+   "id": "case00027",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "var_totalElements": 65536,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       8,
+       8,
+       8,
+       8,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       8,
+       8,
+       8,
+       8,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       8,
+       8,
+       8,
+       8,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       8,
+       8,
+       8,
+       8,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       8,
+       8,
+       8,
+       8,
+       4,
+       4
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       8,
+       8,
+       8,
+       8,
+       4,
+       4
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       8,
+       8,
+       8,
+       8,
+       4,
+       4
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00027",
+   "enabled": false
+  },
+  {
+   "id": "case00028",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "l1_value": 0.0,
+    "var_totalElements": 1,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00028",
+   "enabled": false
+  },
+  {
+   "id": "case00029",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "l1_value": 0.0001,
+    "var_totalElements": 2048,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       64,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       64,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       64,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       64,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       64,
+       32
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       64,
+       32
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       64,
+       32
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00029",
+   "enabled": false
+  },
+  {
+   "id": "case00030",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "l1_value": 0.001,
+    "var_totalElements": 65536,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       8,
+       8,
+       4,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       8,
+       8,
+       4,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       8,
+       8,
+       4,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       8,
+       8,
+       4,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       8,
+       8,
+       4,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       8,
+       8,
+       4,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       8,
+       8,
+       4,
+       4,
+       4,
+       4,
+       4
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00030",
+   "enabled": false
+  },
+  {
+   "id": "case00031",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "l1_value": 0.01,
+    "var_totalElements": 65536,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00031",
+   "enabled": false
+  },
+  {
+   "id": "case00032",
+   "params": {
+    "_group": "elementwise_main",
+    "dtype": "float32",
+    "l1_value": 0.1,
+    "var_totalElements": 1,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       1,
+       1,
+       1,
+       1,
+       1
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "elementwise_main",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "case00032",
+   "enabled": false
+  },
+  {
+   "id": "network00000",
+   "params": {
+    "_group": "network",
+    "dtype": "float32",
+    "var_totalElements": 1024,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       32,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       32,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       32,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       32,
+       32
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       32,
+       32
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       32,
+       32
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       32,
+       32
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "network",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "network00000",
+   "enabled": false
+  },
+  {
+   "id": "network00001",
+   "params": {
+    "_group": "network",
+    "dtype": "float16",
+    "var_totalElements": 65536,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       65536
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "network",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "network00001",
+   "enabled": false
+  },
+  {
+   "id": "network00002",
+   "params": {
+    "_group": "network",
+    "dtype": "float32",
+    "var_totalElements": 1048576,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       16,
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       16,
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       16,
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       16,
+       16,
+       16,
+       16,
+       16
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "network",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "network00002",
+   "enabled": false
+  },
+  {
+   "id": "network00003",
+   "params": {
+    "_group": "network",
+    "dtype": "bfloat16",
+    "var_totalElements": 4194304,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       64,
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       64,
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       64,
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       64,
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       64,
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       64,
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       64,
+       64,
+       32,
+       32
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "network",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "network00003",
+   "enabled": false
+  },
+  {
+   "id": "network00004",
+   "params": {
+    "_group": "network",
+    "dtype": "float16",
+    "var_totalElements": 6400000,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       50,
+       80,
+       40,
+       40
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       50,
+       80,
+       40,
+       40
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       50,
+       80,
+       40,
+       40
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       50,
+       80,
+       40,
+       40
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       50,
+       80,
+       40,
+       40
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       50,
+       80,
+       40,
+       40
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       50,
+       80,
+       40,
+       40
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "network",
+   "path": "P2",
+   "tiling_key": 6,
+   "case_id": "network00004",
+   "enabled": false
+  },
+  {
+   "id": "network00005",
+   "params": {
+    "_group": "network",
+    "dtype": "float32",
+    "var_totalElements": 8388608,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       256,
+       256,
+       128
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256,
+       128
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256,
+       128
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       256,
+       256,
+       128
+      ],
+      "dtype": "float32",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       256,
+       256,
+       128
+      ],
+      "dtype": "float32"
+     },
+     "accum": {
+      "shape": [
+       256,
+       256,
+       128
+      ],
+      "dtype": "float32"
+     },
+     "linear": {
+      "shape": [
+       256,
+       256,
+       128
+      ],
+      "dtype": "float32"
+     }
+    }
+   },
+   "group": "network",
+   "path": "P10",
+   "tiling_key": 8,
+   "case_id": "network00005",
+   "enabled": false
+  },
+  {
+   "id": "network00006",
+   "params": {
+    "_group": "network",
+    "dtype": "bfloat16",
+    "var_totalElements": 16777216,
+    "l1_value": 0.001,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       4096,
+       4096
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       4096,
+       4096
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       4096,
+       4096
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       4096,
+       4096
+      ],
+      "dtype": "bfloat16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       4096,
+       4096
+      ],
+      "dtype": "bfloat16"
+     },
+     "accum": {
+      "shape": [
+       4096,
+       4096
+      ],
+      "dtype": "bfloat16"
+     },
+     "linear": {
+      "shape": [
+       4096,
+       4096
+      ],
+      "dtype": "bfloat16"
+     }
+    }
+   },
+   "group": "network",
+   "path": "P6",
+   "tiling_key": 7,
+   "case_id": "network00006",
+   "enabled": false
+  },
+  {
+   "id": "empty00000",
+   "params": {
+    "_group": "var_accum_linear_grad_empty",
+    "dtype": "float16",
+    "var_totalElements": 0,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       0,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       0,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       0,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       0,
+       256
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       0,
+       256
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       0,
+       256
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       0,
+       256
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "var_accum_linear_grad_empty",
+   "path": "P1",
+   "tiling_key": 6,
+   "case_id": "empty00000",
+   "enabled": false
+  },
+  {
+   "id": "empty00001",
+   "params": {
+    "_group": "var_accum_linear_grad_empty",
+    "dtype": "float16",
+    "var_totalElements": 0,
+    "l1_value": 0.0,
+    "use_locking": 0
+   },
+   "tensors": {
+    "inputs": {
+     "var": {
+      "shape": [
+       0,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l1": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "l2": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "lr_power": {
+      "shape": [
+       1
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "accum": {
+      "shape": [
+       0,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "linear": {
+      "shape": [
+       0,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     },
+     "grad": {
+      "shape": [
+       0,
+       0
+      ],
+      "dtype": "float16",
+      "_data_range": "normal"
+     }
+    },
+    "outputs": {
+     "var": {
+      "shape": [
+       0,
+       0
+      ],
+      "dtype": "float16"
+     },
+     "accum": {
+      "shape": [
+       0,
+       0
+      ],
+      "dtype": "float16"
+     },
+     "linear": {
+      "shape": [
+       0,
+       0
+      ],
+      "dtype": "float16"
+     }
+    }
+   },
+   "group": "var_accum_linear_grad_empty",
+   "path": "P1",
+   "tiling_key": 6,
+   "case_id": "empty00001",
+   "enabled": false
+  }
+ ]
+}

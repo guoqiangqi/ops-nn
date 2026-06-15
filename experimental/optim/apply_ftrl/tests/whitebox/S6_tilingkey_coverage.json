@@ -1,0 +1,56 @@
+{
+  "total_keys": 6,
+  "expected_keys": [
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "covered_keys": [
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "uncovered_keys": [],
+  "coverage_rate": 1.0,
+  "details": [
+    {
+      "key": 6,
+      "hit": true,
+      "case_count": 13
+    },
+    {
+      "key": 7,
+      "hit": true,
+      "case_count": 5
+    },
+    {
+      "key": 8,
+      "hit": true,
+      "case_count": 10
+    },
+    {
+      "key": 9,
+      "hit": true,
+      "case_count": 2
+    },
+    {
+      "key": 10,
+      "hit": true,
+      "case_count": 2
+    },
+    {
+      "key": 11,
+      "hit": true,
+      "case_count": 2
+    }
+  ],
+  "operator": "apply_ftrl",
+  "total_cases_executed": 34,
+  "per_group": {}
+}
