@@ -50,6 +50,7 @@ public:
 
     static constexpr bool transA = BlockMmadBuilder::transA;
     static constexpr bool transB = BlockMmadBuilder::transB;
+    const static int16_t AIV_SYNC_AIC_FLAG = 5;
     const static int16_t AIC_SYNC_AIV_FLAG = 8;
     const static int16_t FLAG_ID_MAX = 16;
     const static int16_t COUNT_ID_MAX = 15;
@@ -87,6 +88,7 @@ public:
     uint64_t n_{0};
     uint64_t k_{0};
     uint64_t b_{0};
+    bool x3BatchBroadcast_{false};
 
     struct Arguments {
         ProblemShape problemShape;
@@ -101,6 +103,7 @@ public:
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
         GM_ADDR x3GmAddr{nullptr};
+        bool x3BatchBroadcast{false};
         Params() = default;
     };
 
@@ -124,6 +127,7 @@ public:
         if (params.x3GmAddr != nullptr) {
             x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(params.x3GmAddr));
         }
+        x3BatchBroadcast_ = params.x3BatchBroadcast;
     }
 
     __host_aicore__ static Status CheckShape(ProblemShape const& shape)
@@ -217,7 +221,18 @@ public:
                 dstStride,
                 0};
             AscendC::DataCopyPad(yLocal, cGlobal_[curOffset], copyParams, padParams);
-            AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
+            if (!x3BatchBroadcast_) {
+                AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
+            } else {
+                AscendC::DataCopyExtParams rowCopyParams{1, static_cast<uint32_t>(n_ * sizeof(CType)), 0, 0, 0};
+                int64_t colOffset = curOffset % n_;
+                int64_t localRowOffset = rowBegin + rowOffset;
+                for (int64_t row = 0; row < curRows; ++row) {
+                    int64_t rowInBatch = (localRowOffset + row) % m_;
+                    int64_t x3Offset = rowInBatch * n_ + colOffset;
+                    AscendC::DataCopyPad(x3Local[row * nAlign], x3Global_[x3Offset], rowCopyParams, padParams);
+                }
+            }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
             if constexpr (BlockMmadOp::DispatchPolicy::enableAdd) {
@@ -283,6 +298,7 @@ public:
         }
         int64_t count = 0;
         int64_t countId = 0;
+        bool enableCVSync = false;
         // Process tiles in ping-pong mode
         for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
             // b m n k的大小和坐标
@@ -296,8 +312,17 @@ public:
             int64_t offsetC = Get<2>(blockOffset); // index 2 of blockOffset
             // index 3 of blockShape is batchL0
             if ASCEND_IS_AIC {
+                if constexpr (enableFusion) {
+                    if (enableCVSync) {
+                        countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
+                            AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+                    }
+                }
                 blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], Get<3>(blockShape));
                 if constexpr (enableFusion) {
+                    enableCVSync = true;
                     count++;
                     countId = count / COUNT_ID_MAX % COUNT_FLAG;
                     AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId);
@@ -311,6 +336,17 @@ public:
                     countId = count / COUNT_ID_MAX % COUNT_FLAG;
                     AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + countId);
                     RunFusion(offsetC, Get<3>(blockShape));
+                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG + countId);
+                }
+            }
+        }
+        if ASCEND_IS_AIC {
+            if constexpr (enableFusion) {
+                if (enableCVSync) {
+                    countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                    AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
+                    AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
+                        AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
                 }
             }
         }

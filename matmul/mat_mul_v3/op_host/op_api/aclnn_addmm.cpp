@@ -73,7 +73,7 @@ static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static inline bool CheckWeightNzDtypeValid(
@@ -259,6 +259,7 @@ static const aclTensor* AddProcess(
 static const aclTensor* MulsProcess(const aclTensor* mat, const aclScalar* scalar, bool isMulsInplace, aclOpExecutor* executor){
     const aclTensor* mulsOut = nullptr;
     auto matContiguous = l0op::Contiguous(mat, executor);
+    CHECK_RET(matContiguous != nullptr, nullptr);
     if (fabs(scalar->ToFloat() - 1.0f) <= numeric_limits<float>::epsilon()) {
         mulsOut = matContiguous;
     } else {
@@ -304,6 +305,7 @@ static const aclTensor* AddMatmulProcess(
     AclnnAddmmTensor& addmmTensor, int8_t cubeMathType, aclOpExecutor* uniqueExecutor)
 {
     auto selfContiguous = l0op::Contiguous(addmmTensor.self, uniqueExecutor);
+    CHECK_RET(selfContiguous != nullptr, nullptr);
     if (addmmTensor.self != nullptr && addmmTensor.self->GetDataType() == op::DataType::DT_BF16) {
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor);
     }
@@ -426,7 +428,7 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510));
+    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series());
     if (!isSupportNpuArch) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",

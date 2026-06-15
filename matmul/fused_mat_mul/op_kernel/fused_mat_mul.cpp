@@ -562,7 +562,7 @@ __global__ __aicore__ void fused_mat_mul(
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MAT_MUL_NO_FULL_LOAD, OP_TYPE_ADD>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                            tilingData.batchDimAll, x3GM);
+                            tilingData.batchDimAll, x3GM, tilingData.batchX3);
                     } else {
                         static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                     }
@@ -658,7 +658,7 @@ __global__ __aicore__ void fused_mat_mul(
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MAT_MUL_NO_FULL_LOAD, OP_TYPE_MUL>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                            tilingData.batchDimAll, x3GM);
+                            tilingData.batchDimAll, x3GM, tilingData.batchX3);
                     } else {
                         static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                     }

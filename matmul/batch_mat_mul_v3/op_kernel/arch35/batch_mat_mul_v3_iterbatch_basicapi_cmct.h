@@ -94,7 +94,8 @@ __aicore__ inline void BatchMatMulActIterBatchKernel(
         {&tilingData}
     };
     if constexpr (FIXPIPE_OPT == MatMulL0C2Out::ND_FIXPIPE_1_2) {
-        if constexpr (FUSED_OPTYPE == OP_TYPE_ADD) {
+        if constexpr (FUSED_OPTYPE == OP_TYPE_ADD || FUSED_OPTYPE == OP_TYPE_MUL) {
+            // For fused Add/Mul IterBatch, this wrapper's fifth argument carries x3GM.
             params.epilogueParams = {cGM, {workspaceGM}};
         } else {
             params.epilogueParams = {cGM};

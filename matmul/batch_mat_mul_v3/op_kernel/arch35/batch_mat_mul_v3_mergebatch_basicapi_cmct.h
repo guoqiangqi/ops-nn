@@ -88,6 +88,7 @@ __aicore__ inline void BatchMatMulActMergeBatchKernel(GM_ADDR aGM, GM_ADDR bGM, 
             {&tilingDataGM}
         };
         params.x3GmAddr = x3GM;
+        params.x3BatchBroadcast = (x3GM != nullptr && tilingDataGM.b > 1 && tilingDataGM.batchX3 == 1);
         MatmulKernel mm;
         mm(params);
     } else {

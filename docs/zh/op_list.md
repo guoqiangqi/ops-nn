@@ -435,7 +435,7 @@
     <td>✗</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>对应PRelu的的反向传播梯度实现的vector计算部分。</td>
+    <td>对应PRelu的反向传播梯度实现的vector计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -445,7 +445,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>对应PRelu的的反向传播梯度实现的reduce计算部分。</td>
+    <td>对应PRelu的反向传播梯度实现的reduce计算部分。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -2737,6 +2737,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuant算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个或2个下游的量化算子融合起来，减少搬入搬出操作。</td>
+  </tr>
+  <tr>
+    <td>norm</td>
+    <td><a href="../../norm/add_layer_norm_quant_v2/README.md">add_layer_norm_quant_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>LayerNorm算子是大模型常用的归一化操作。AddLayerNormQuantV2算子将LayerNorm前的Add算子和LayerNorm归一化输出给1个下游的量化算子融合起来，减少搬入搬出操作。</td>
   </tr>
   <tr>
     <td>norm</td>
