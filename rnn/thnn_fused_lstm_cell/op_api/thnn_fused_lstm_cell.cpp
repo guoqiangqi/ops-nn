@@ -24,7 +24,7 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(ThnnFusedLstmCell);
 
-const aclnnStatus ThnnFusedLstmCell(
+aclnnStatus ThnnFusedLstmCell(
     const aclTensor *inputGates,
     const aclTensor *hiddenGates,
     const aclTensor *cx,
