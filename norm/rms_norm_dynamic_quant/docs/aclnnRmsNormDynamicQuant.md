@@ -61,8 +61,8 @@ aclnnStatus aclnnRmsNormDynamicQuantGetWorkspaceSize(
   const aclTensor *betaOptional,
   double           epsilon,
   int64_t          dstType,
-  aclTensor       *yOut,
-  aclTensor       *scaleOut,
+  const aclTensor *yOut,
+  const aclTensor *scaleOut,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
@@ -104,7 +104,7 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>x（aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量。对应公式中的`x`。</td>
+      <td>表示标准化过程中的源数据张量。对应公式中的x。</td>
       <td>不支持空Tensor。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
@@ -114,8 +114,8 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量。对应公式中的`gamma`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>数据类型需要与`x`保持一致。</li><li>shape需要与`x`最后一维一致。</li></ul></td>
+      <td>表示标准化过程中的权重张量。对应公式中的gamma。</td>
+      <td><ul><li>不支持空Tensor。</li><li>数据类型需要与x保持一致。</li><li>shape需要与x最后一维一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -124,8 +124,8 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>smoothScalesOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>表示量化过程中使用的smoothScale张量。对应公式中的`smoothScalesOptional`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
+      <td>表示量化过程中使用的smoothScale张量。对应公式中的smoothScalesOptional。</td>
+      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与gamma保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -134,8 +134,8 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>betaOptional（aclTensor*）</td>
       <td>输入</td>
-      <td>表示标准化过程中的偏置项。对应公式中的`beta`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与`gamma`保持一致。</li></ul></td>
+      <td>表示标准化过程中的偏置项。对应公式中的beta。</td>
+      <td><ul><li>不支持空Tensor。</li><li>可选参数，支持传入空指针。</li><li>shape和数据类型需要与gamma保持一致。</li></ul></td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1</td>
@@ -144,8 +144,8 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>epsilon（double）</td>
       <td>输入</td>
-      <td>表示用于防止除0错误，对应公式中的`epsilon`。</td>
-      <td>建议传入较小正数，默认1e-6。</td>
+      <td>表示用于防止除0错误，对应公式中的epsilon。</td>
+      <td>建议传入较小正数。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -154,8 +154,8 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>dstType（int64_t）</td>
       <td>输入</td>
-      <td>表示输出`yOut`的数据类型枚举值。</td>
-      <td>支持DT_INT8(2)。默认值为DT_INT8。</td>
+      <td>表示输出yOut的数据类型枚举值。</td>
+      <td>支持DT_INT8(2)。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -164,8 +164,8 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>yOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，对应公式中的`yOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入`x`一致。</li></ul></td>
+      <td>表示量化输出Tensor，对应公式中的yOut。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入x一致。</li></ul></td>
       <td>INT8</td>
       <td>ND</td>
       <td>2-8</td>
@@ -174,8 +174,8 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     <tr>
       <td>scaleOut（aclTensor*）</td>
       <td>输出</td>
-      <td>表示量化的scale输出，对应公式中的`scaleOut`。</td>
-      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入`x`除最后一维后的shape一致。</li></ul></td>
+      <td>表示量化的scale输出，对应公式中的scaleOut。</td>
+      <td><ul><li>不支持空Tensor。</li><li>shape需要与输入x除最后一维后的shape一致。</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -203,9 +203,6 @@ aclnnStatus aclnnRmsNormDynamicQuant(
     </tr>
   </tbody>
   </table>
-
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
-    - 出参`yOut`仅支持INT8。
 
 - **返回值**
 

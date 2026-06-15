@@ -70,35 +70,35 @@
     <tr>
       <td>x</td>
       <td>输入</td>
-      <td>表示标准化过程中的源数据张量。公式中的`x`。</td>
+      <td>表示标准化过程中的源数据张量。公式中的x。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>gamma</td>
       <td>输入</td>
-      <td>表示标准化过程中的权重张量，公式中的`gamma`。shape需要与x最后一维一致。</td>
+      <td>表示标准化过程中的权重张量，公式中的gamma。shape需要与x最后一维一致。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>smooth_scales</td>
       <td>可选输入</td>
-      <td>表示量化过程中使用的smoothScale张量，公式中的`smooth_scales`。</td>
+      <td>表示量化过程中使用的smoothScale张量，公式中的smooth_scales。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>beta</td>
       <td>可选输入</td>
-      <td>表示标准化过程中的偏置项，公式中的`beta`。shape和dtype需要与`gamma`一致。</td>
+      <td>表示标准化过程中的偏置项，公式中的beta。shape和dtype需要与gamma一致。</td>
       <td>FLOAT16、BFLOAT16</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>用于防止除0错误，公式中的`epsilon`。</li><li>默认值为1e-6。</li></ul></td>
+      <td><ul><li>用于防止除0错误，公式中的epsilon，必须大于零。</li><li>默认值为1e-6。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>
@@ -112,40 +112,24 @@
     <tr>
       <td>y</td>
       <td>输出</td>
-      <td>表示量化输出Tensor，公式中的`yOut`。shape与`x`一致。</td>
+      <td>表示量化输出Tensor，公式中的yOut。shape与x一致。</td>
       <td>INT8</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>scale</td>
       <td>输出</td>
-      <td>量化的scale输出，公式中的`scaleOut`。shape为x去掉最后一维。</td>
+      <td>量化的scale输出，公式中的scaleOut。shape为x去掉最后一维后的shape。</td>
       <td>FLOAT32</td>
       <td>ND</td>
     </tr>
   </tbody></table>
 
-  - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
-
-    输出参数`y`的数据类型仅支持INT8。
-
 ## 约束说明
 
 - 输入`x`的最后一维必须小于等于8192。
 
-- 输入`gamma`的维度必须为1维，且其shape必须与输入`x`的最后一维一致，dtype需与x一致。
-
-- 可选输入`smooth_scales`和`beta`如果存在，其shape需要与`gamma`的shape保持一致，dtype需与x一致。
-
-- 输出`y`的shape与x相同。
-
-- 输出`scale`的shape为x去掉最后一维后的shape。
-
-- 输出`y`的dtype由`dst_type`属性指定，仅支持INT8。
-
 - 输入`x`的每一行不能全为零（否则归一化后仍全为零，量化 scale 为 0 导致除法异常）。
-
-- 属性`epsilon`必须大于0。
 
 ## 调用说明
 
