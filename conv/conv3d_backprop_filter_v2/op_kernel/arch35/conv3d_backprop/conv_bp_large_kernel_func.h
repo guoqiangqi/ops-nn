@@ -106,6 +106,7 @@ __aicore__ inline void getHWkIdx(Intf* self, uint64_t hwkLoopIdx, uint64_t& hkId
     wkIdx = hwkLoopIdx % self->ctx.tiling_->wk;
 }
 
+<<<<<<< HEAD
 =======
 /*
  * 为规避load3d限制stride<=63的限制，H方向和W方向均跳着搬运有效数据
@@ -262,6 +263,8 @@ __aicore__ inline void LoadToB1SplitKernelHW(
 }
 
 >>>>>>> 42bd5bed8 (scalar opt: conv3d_backprop_filter_v2 arch35 kernel refactor)
+=======
+>>>>>>> 5e8f8671d (scalar opt: conv3d_backprop_filter_v2 arch35 load refactor)
 template <class Intf>
 __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2L1Params)
 {
