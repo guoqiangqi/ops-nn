@@ -30,7 +30,9 @@ constexpr uint32_t CORE_RATIO = 2U;
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
 
-const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
+const std::vector<int32_t> supportedNpuArch = {
+    static_cast<int32_t>(NpuArch::DAV_3510),
+    static_cast<int32_t>(NpuArch::DAV_RESV)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::PERBLOCK_BASIC_API_ASW;
 } // namespace
 
@@ -62,14 +64,19 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
 {
-    return inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_ND;
+    // WeightNz only supports transA=False
+    bool isWeightNzCapable = IsWeightNzCubeBasicApiCapable(inputParams_) && !inputParams_.transA;
+    return inputParams_.isPerBlock &&
+           (inputParams_.bFormat == ge::FORMAT_ND || isWeightNzCapable);
 }
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
 {
-    if (compileInfo_.aivNum != CORE_RATIO * compileInfo_.aicNum) {
+    if (compileInfo_.aivNum != compileInfo_.aicNum &&
+        compileInfo_.aivNum != CORE_RATIO * compileInfo_.aicNum) {
         OP_LOGE(
-            inputParams_.opName, "For perblock template, aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.",
+            inputParams_.opName,
+            "For perblock template, aicNum:aivNum should be 1:1 or 1:2, actual aicNum: %u, aivNum: %u.",
             compileInfo_.aicNum, compileInfo_.aivNum);
         return false;
     }

@@ -190,7 +190,7 @@ bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
         case NpuArch::DAV_3510:
             return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockDefault();
         case NpuArch::DAV_RESV:
-            return AdjustBaseBlockMmadS8S4(oriBlock);
+            return mode == BaseBlockMode::PERBLOCK ? AdjustBaseBlockPerblock() : AdjustBaseBlockMmadS8S4(oriBlock);
         default:
             OP_LOGE(inputParams_.opName, "Failed to find the AdjustBaseBlock function for the current NPU architecture.");
             return false;

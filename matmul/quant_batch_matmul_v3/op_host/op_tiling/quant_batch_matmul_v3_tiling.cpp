@@ -674,9 +674,11 @@ void QuantBatchMatmulV3Tiling::UpdateSmallMTbeTiling()
         return;
     }
 
-    // 仅处理M不大于256且N不小于7168且K不小于4096的场景。Cube和vector的计算比为k，k小于一定值的时候，如果baseN为非128对齐
-    // 影响MTE3的带宽，可能会导致vector成为瓶颈。后续充分测试后再放开。
-    if (inputParams_.kSize < 4096UL || inputParams_.nSize < 7168UL || inputParams_.mSize > 256UL) {
+    // NZ格式baseN对齐粒度为32，K=2048时不受MTE3带宽128对齐约束，可放宽门控
+    bool isNzFormat = (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ);
+    uint64_t kThreshold = isNzFormat ? 2048UL : 4096UL;
+    uint64_t nThreshold = isNzFormat ? 2048UL : 7168UL;
+    if (inputParams_.kSize < kThreshold || inputParams_.nSize < nThreshold || inputParams_.mSize > 256UL) {
         return;
     }
 

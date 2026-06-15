@@ -135,7 +135,7 @@ bool QuantBatchMatmulV3BasicTiling::IsNetBNZTrans() const
 bool QuantBatchMatmulV3BasicTiling::IsNetBNZDecode() const
 {
     // 增量场景:在允许不多的重复加载AL1全载矩阵下，走进基本块模板，适合网络shape，可调tiling
-    bool isNetDecode = inputParams_.mSize <= BASIC_BLOCK_SIZE_64;  // 64: 大部分增量m在64以下
+    bool isNetDecode = inputParams_.mSize <= BASIC_BLOCK_SIZE_128;  // 128: 扩展增量场景覆盖范围
     // trans属性
     return inputParams_.mSizePerNpu == 0UL && isNetDecode && IsNetBNZTrans() &&
            (inputParams_.kSize % BASIC_BLOCK_SIZE_128 == 0);
@@ -156,8 +156,8 @@ bool QuantBatchMatmulV3BasicTiling::CanProcessNetDecode() const
     if (preBase >= BASIC_BLOCK_SIZE_64 && preBase <= maxBaseN) {
         return true;
     }
-    // 多轮时考虑重复加载量，大m有性能下降风险，暂不考虑
-    if (inputParams_.mSize > BLOCK_CUBE) {
+    // 多轮时考虑重复加载量，大m有性能下降风险
+    if (inputParams_.mSize > BASIC_BLOCK_SIZE_64) {
         return false;
     }
     uint64_t aFullLoad = inputParams_.mSize * inputParams_.kSize;
@@ -755,9 +755,20 @@ bool QuantBatchMatmulV3BasicTiling::ProcessBNZDecode()
         ModifyNZBase(preBase, coreNum);
         basicTiling_.baseN = preBase;
     } else if (preBase > maxBaseN) {
-        // 多轮，A矩阵可以从L2中获取
-        maxBaseN = std::min(maxBaseN, BASIC_BLOCK_SIZE_256);
-        basicTiling_.baseN = maxBaseN;
+        // 多轮，根据核利用率动态选择baseN，而非固定256
+        uint64_t l0cCapacity = BASIC_BLOCK_SIZE;  // baseM * baseN 上限
+        const std::vector<uint64_t> candidates = {256, 192, 128, 96, 64};
+        basicTiling_.baseN = BASIC_BLOCK_SIZE_64;
+        for (size_t idx = 0; idx < candidates.size(); ++idx) {
+            if (basicTiling_.baseM * candidates[idx] > l0cCapacity) {
+                continue;
+            }
+            uint64_t nBlocks = ops::CeilDiv(inputParams_.nSize, candidates[idx]);
+            if (nBlocks >= static_cast<uint64_t>(0.8 * coreNum)) {
+                basicTiling_.baseN = candidates[idx];
+                break;
+            }
+        }
     } else {
         basicTiling_.baseN = BASIC_BLOCK_SIZE_64;  // baseN太小，scale随路劣化严重
     }

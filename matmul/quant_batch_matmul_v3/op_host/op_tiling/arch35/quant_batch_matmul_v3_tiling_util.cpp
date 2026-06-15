@@ -96,8 +96,15 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(
     switch (compileInfo.npuArch) {
         case NpuArch::DAV_3510:
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams);
-        case NpuArch::DAV_RESV:
+        case NpuArch::DAV_RESV: {
+            bool isFp8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                               inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+                               inputParams.aDtype == ge::DT_HIFLOAT8);
+            if (isFp8Input) {
+                return CheckDtypeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams);
+            }
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(context, inputParams);
+        }
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckDtype function for current NPU architecture.");
             return false;
@@ -114,9 +121,17 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(
         case NpuArch::DAV_3510:
             return CheckShapeWithChecker<QuantBatchMatmulV3Checker>(
                 context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
-        case NpuArch::DAV_RESV:
+        case NpuArch::DAV_RESV: {
+            bool isFp8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                               inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+                               inputParams.aDtype == ge::DT_HIFLOAT8);
+            if (isFp8Input) {
+                return CheckShapeWithChecker<QuantBatchMatmulV3Checker>(
+                    context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+            }
             return CheckShapeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(
                 context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
+        }
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckShape function for current NPU architecture.");
             return false;
