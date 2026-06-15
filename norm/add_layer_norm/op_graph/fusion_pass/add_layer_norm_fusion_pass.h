@@ -17,7 +17,7 @@ namespace ops {
 using namespace ge;
 using namespace fusion;
 
-#if GE_COMPILER_VERSION_NUM > 90000000
+#if GE_COMPILER_VERSION_NUM >= 90100000U
 class __attribute__((visibility("default"))) AddLayerNormFusionPass : public PatternFusionPassV2 {
 protected:
     std::vector<PatternUniqPtr> Patterns() override;
