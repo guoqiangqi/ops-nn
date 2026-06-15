@@ -297,10 +297,40 @@ aclnnStatus aclnnApplyFtrl(
 
 ## 调用示例
 
-> ApplyFtrl 当前以 GE 图模式 / TensorFlow 算子下发，无 CANN 已部署 aclnn 接口。图模式调用样例见 mainline：
+> **ApplyFtrl 无 CANN 已部署的 aclnn 接口**（ACLNNTYPE=`aclnn_exclude`），也无 PyTorch 等价。本节给出本实验算子目录 `examples/` 下**真实可运行**的两种调用样例，以及上文「派生 aclnn 两段式接口」的**签名级**调用骨架（仅文档示意——CANN 当前无可链接的 `aclnnApplyFtrl` 库符号，**不可直接运行**，请用下表样例实际下发）。
+
+### 可运行样例（指向 examples/）
 
 | 调用方式 | 调用样例 | 说明 |
 |---------|---------|------|
-| 图模式调用 | [test_geir_apply_ftrl.cpp](../../../../optim/apply_ftrl/examples/test_geir_apply_ftrl.cpp) | 通过[算子IR](../../../../optim/apply_ftrl/op_graph/apply_ftrl_proto.h)构图方式调用 ApplyFtrl 算子。 |
+| GE 图模式（静态/动态 shape） | [../examples/test_geir_apply_ftrl.cpp](../examples/test_geir_apply_ftrl.cpp) | 通过[算子 IR](../../../../optim/apply_ftrl/op_graph/apply_ftrl_proto.h) 构图下发 `ApplyFtrl`：按 `var → accum → linear → grad → lr → l1 → l2 → lr_power` 串接 8 个 `Data` 输入（scalar 输入 shape `{1}`），`set_attr_use_locking(false)`。运行需先把算子编译安装进 OPP 包：`bash build.sh --pkg --experimental --soc=ascend910b --ops=apply_ftrl` → `bash build.sh --run_example apply_ftrl graph`。 |
+| Kernel 直调（`<<<>>>`，**已在 ascend910b 真实 NPU 验证 PASS**） | [../examples/test_kernel_direct_apply_ftrl.asc](../examples/test_kernel_direct_apply_ftrl.asc) | 直接复用本算子 `op_kernel/apply_ftrl.h` 的 `NsApplyFtrl::ApplyFtrl<T, PAD_TAIL, HAS_L1>` 计算类（与正式构建同一份 kernel 源码），经 CUDA 风格 `<<<>>>` 在真实 NPU 上运行并与 fp64 CPU golden 比对三输出 var/accum/linear。一键编译 + 运行见 [../examples/run.sh](../examples/run.sh)。更完整的多 dtype / 多 shape 真实 NPU 验证见 [../tests/st/npu_kernel_direct/](../tests/st/npu_kernel_direct/)。 |
 
-> 派生 aclnn 两段式调用示例（若本扩展提供 aclnn 封装）将在开发阶段（代码完成后）补充，参照同族 `experimental/optim/apply_proximal_adagrad/examples/arch35/test_aclnn_apply_proximal_adagrad.cpp` 模式。
+### 派生 aclnn 两段式调用骨架（本任务新增派生，**非 CANN 已部署**）
+
+> 仅为「派生 aclnn 两段式接口」章节签名的**调用顺序示意**（参照同族 `experimental/optim/apply_proximal_adagrad/examples/arch35/test_aclnn_apply_proximal_adagrad.cpp` 模式）。**当前 CANN 未部署 `aclnnApplyFtrl` 符号，下列代码不可直接链接运行**，仅说明若提供 aclnn 封装时的两段式流程；实际运行请用上表 GE 图模式 / Kernel 直调样例。
+
+```cpp
+// 注意：aclnnApplyFtrl / aclnnApplyFtrlGetWorkspaceSize 为派生原型，非 CANN 已部署接口，不保证可链接。
+
+// 1. 第一段：计算 workspace 大小并构造执行器
+uint64_t workspaceSize = 0;
+aclOpExecutor* executor = nullptr;
+auto ret = aclnnApplyFtrlGetWorkspaceSize(
+    varRef, accumRef, linearRef,   // 3 个 Ref Tensor（原地更新）
+    grad, lr, l1, l2, lrPower,     // grad 张量 + 4 个标量（0-D 或 1 元素 1-D）
+    /*useLocking=*/false,          // 仅支持 false
+    &workspaceSize, &executor);
+// CHECK_RET(ret == ACL_SUCCESS, ...);
+
+// 2. 按需申请 device workspace
+void* workspace = nullptr;
+if (workspaceSize > 0) {
+    aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+}
+
+// 3. 第二段：执行计算（var/accum/linear 原地更新）
+ret = aclnnApplyFtrl(workspace, workspaceSize, executor, stream);
+// CHECK_RET(ret == ACL_SUCCESS, ...);
+aclrtSynchronizeStream(stream);
+```
