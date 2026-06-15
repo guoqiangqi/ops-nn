@@ -1069,7 +1069,7 @@ bool BatchMatmulV3BaseTiling::CalcVectorCoreParams(const VectorShapeInfo &shapeI
 
     uint64_t totalUbBytes;
     ascendplatformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, totalUbBytes);
-    coreParams.alignedDimSizeLast = ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, ALIGNMENT_32 / aDtypeSize_;
+    coreParams.alignedDimSizeLast = ops::CeilAlign(shapeInfo.dimSizeLast * aDtypeSize_, ALIGNMENT_32 / aDtypeSize_);
     const uint64_t perRowUbCost = 4 * coreParams.alignedDimSizeLast * aDtypeSize_ + aDtypeSize_;
     coreParams.rowsPerCore = totalUbBytes / perRowUbCost;
     coreParams.rowsPerCore = ops::FloorAlign(coreParams.rowsPerCore, VECTOR_ALIGN_NUM);
