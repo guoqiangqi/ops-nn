@@ -562,12 +562,15 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeScaleDyna
             preMaskScale = Reg::UpdateMask<uint16_t>(totalScaleInUB);
             Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
                 vdMaxExp, maxExpAddr, vfLen16);
-            Reg::And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);  // 提取指数位
-            Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExpOnly, expMask, preMaskScale); // INF/NAN
+            Reg::And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);  // 提取指数位（进位前，用于fp4下界判定）
             Reg::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, vdMaxExpOnly, maxExpValue, preMaskScale);
-            
-            Reg::Add(vdMaxExpAdd, vdMaxExp, addValue, preMaskScale);     // 进位后的结果
+
+            Reg::Add(vdMaxExpAdd, vdMaxExp, addValue, preMaskScale);     // 加 rounding bias，可能进位
             Reg::And(vdMaxExpAdd, vdMaxExpAdd, expMask, preMaskScale);      // 提取进位结果的指数位
+            // INF/NAN/溢出判定必须基于"加 bias 进位之后"的指数：接近 ±bf16-max 的输入
+            // (abs 指数 0x7f00) 加 bias 后会进位到 0x7f80(Inf 指数段)，此时应与真 Inf 一样走饱和分支，
+            // 否则 recipScale 会被算成 ±Inf，导致同 block 内正负元素饱和到相反方向而非 golden 期望的 0。
+            Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExpAdd, expMask, preMaskScale); // INF/NAN/溢出
             Reg::Select<uint16_t>(vdMaxExpAdd, maxExpValue, vdMaxExpAdd, invalidDataMask);
             Reg::Sub(sharedExp, vdMaxExpAdd, maxExpValue, preMaskScale);
 

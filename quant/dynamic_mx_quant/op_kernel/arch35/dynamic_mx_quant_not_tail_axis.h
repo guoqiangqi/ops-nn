@@ -591,6 +591,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
         AscendC::MicroAPI::RegTensor<calcTypeInt> scaleReprocal; // 1/scale
         AscendC::MicroAPI::RegTensor<uint32_t> zeroRegTensor32;
         AscendC::MicroAPI::RegTensor<uint16_t> zeroRegTensor16;
+        AscendC::MicroAPI::RegTensor<calcTypeInt> zeroRegTensorCalc; // e1m2 ModeThree 用：share_exp==127 时 recip=0
         AscendC::MicroAPI::RegTensor<float> invDstTypeMax;
 
         AscendC::MicroAPI::RegTensor<calcTypeInt> absForXReg;
@@ -626,6 +627,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
         AscendC::MicroAPI::Duplicate(specialExpRegTensor, this->specialExp_);
         AscendC::MicroAPI::Duplicate(zeroRegTensor32, 0);
         AscendC::MicroAPI::Duplicate(zeroRegTensor16, 0);
+        AscendC::MicroAPI::Duplicate(zeroRegTensorCalc, 0);
         AscendC::MicroAPI::Duplicate(xMaxReg, 0);
         AscendC::MicroAPI::Duplicate(x2MaxReg, 0);
         AscendC::MicroAPI::Duplicate(invDstTypeMax, invDstTypeMax_);
@@ -696,7 +698,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
                 AscendC::Reg::Sub(
                     scaleReprocal, biasReg, (AscendC::MicroAPI::RegTensor<uint16_t>&)expFP32Reg, pregAll16);
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nanRegTensor, infMask);
-                AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+                    // e1m2 cuBLAS(ModeThree)：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 specialExp）
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, zeroRegTensorCalc, scaleReprocal, specialDataMask);
+                } else {
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                }
                 for (uint16_t j = 0; j < static_cast<uint16_t>(blockCount); j++) {
                     this->template LoadData<calcType>(xAddr, j * dataLen + i * vfLen, xReg, p0);
                     CalcElement<roundMode, U, calcType, calcTypeInt>(
@@ -732,7 +739,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
                 AscendC::Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expFP32Reg, biasReg, preMaskScale);
                 AscendC::Reg::Sub(scaleReprocal, biasReg, expFP32Reg, preMaskScale);
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nanRegTensor, infMask);
-                AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+                    // e1m2 cuBLAS(ModeThree)：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 specialExp）
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, zeroRegTensorCalc, scaleReprocal, specialDataMask);
+                } else {
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                }
                 // 求data value
                 for (uint16_t j = 0; j < static_cast<uint16_t>(blockCount); j++) {
                     this->template LoadData<calcType>(xAddr, j * dataLen + i * vfLen, xReg, p0);
@@ -802,7 +814,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
                 AscendC::Reg::Sub(
                     scaleReprocal, biasReg, (AscendC::MicroAPI::RegTensor<uint16_t>&)expFP32Reg, pregAll16);
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nanRegTensor, infMask);
-                AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+                    // e1m2 cuBLAS(ModeThree)：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 specialExp）
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, zeroRegTensorCalc, scaleReprocal, specialDataMask);
+                } else {
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                }
                 if constexpr (ISTAIL) {
                     AscendC::MicroAPI::Duplicate(scaleReprocal, scaleReprocal, preMaskScale2);
                 }
@@ -842,7 +859,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeCuBLAS(
                 AscendC::Reg::Sub(scaleReprocal, biasReg, expFP32Reg, preMaskScale);
 
                 AscendC::Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nanRegTensor, infMask);
-                AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+                    // e1m2 cuBLAS(ModeThree)：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 specialExp）
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, zeroRegTensorCalc, scaleReprocal, specialDataMask);
+                } else {
+                    AscendC::Reg::Select<calcTypeInt>(scaleReprocal, specialExpRegTensor, scaleReprocal, specialDataMask);
+                }
                 if constexpr (ISTAIL) {
                     AscendC::MicroAPI::Duplicate(scaleReprocal, scaleReprocal, preMaskScale);
                 }
