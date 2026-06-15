@@ -15,7 +15,7 @@ include(cmake/fetch_cann_cmake.cmake)
 
 project(${PKG_NAME} VERSION 1.0.0)
 
-set(CMAKE_C_FLAGS_RELEASE "")
+set(CMAKE_C_FLAGS_RELEASE "") 
 set(CMAKE_CXX_FLAGS_RELEASE "")
 
 find_program(CCACHE_PROGRAM ccache)
