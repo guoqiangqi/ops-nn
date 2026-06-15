@@ -33,6 +33,7 @@ const uint32_t DATA_NUM_BIT8 = 4;
 const uint32_t TILE_SPLIT_NUM = 1024;
 const uint32_t SINGLE_BUFFER_NUM = 1;
 const uint32_t DOUBLE_BUFFER_NUM = 2;
+const uint32_t UB_RESERVED_BYTE = 1024;
 struct SigmoidCompileInfo {};
 
 static ge::graphStatus TilingParseForSigmoid([[maybe_unused]] gert::TilingParseContext* context)
@@ -170,7 +171,7 @@ static ge::graphStatus SigmoidTilingFunc(gert::TilingContext* context)
     
     uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin32;
     uint32_t bufferNum;
-    
+    ubSize -= UB_RESERVED_BYTE;
     ret = GetShapeAttrsInfo(context, ubSize, coreNum, inputNum, inputBytes, tileBlockNum,
                             tileDataNum, inputLengthAlgin32, bufferNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
