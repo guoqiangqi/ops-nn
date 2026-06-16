@@ -921,7 +921,8 @@ static bool CheckXYDtypeValidForFixpipe(
 }
 
 static bool CheckXDtypeValidForNormal(
-    const aclTensor* x, const aclTensor* antiquantScale, const aclTensor* antiquantOffsetOptional)
+    const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
+    const aclTensor* antiquantOffsetOptional)
 {
     if (antiquantScale->GetDataType() != DataType::DT_FLOAT8_E8M0 &&
         x->GetDataType() != antiquantScale->GetDataType()) {
@@ -930,16 +931,6 @@ static bool CheckXDtypeValidForNormal(
             "x's dtype must be same as antiquantScale's dtype, actual x's "
             "dtype is [%s], antiquantScale's dtype is [%s].",
             op::ToString(x->GetDataType()).GetString(), op::ToString(antiquantScale->GetDataType()).GetString());
-        return false;
-    }
-
-    if (antiquantOffsetOptional != nullptr && antiquantOffsetOptional->GetDataType() != antiquantScale->GetDataType()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "antiquantOffsetOptional's dtype must be same as antiquantScale's dtype, actual antiquantOffsetOptional's "
-            "dtype is [%s], antiquantScale's dtype is [%s].",
-            op::ToString(antiquantOffsetOptional->GetDataType()).GetString(),
-            op::ToString(antiquantScale->GetDataType()).GetString());
         return false;
     }
 
@@ -952,6 +943,16 @@ static bool CheckXDtypeValidForNormal(
                                                        "When the weight dtype is FP32/FP4_E2M1/FP8_E4M3/HIFLOAT8, the "
                                                        "value of antiquantOffsetOptional must be null"),
                  return false);
+    }
+
+    if (antiquantOffsetOptional != nullptr && antiquantOffsetOptional->GetDataType() != antiquantScale->GetDataType()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "antiquantOffsetOptional's dtype must be same as antiquantScale's dtype, actual antiquantOffsetOptional's "
+            "dtype is [%s], antiquantScale's dtype is [%s].",
+            op::ToString(antiquantOffsetOptional->GetDataType()).GetString(),
+            op::ToString(antiquantScale->GetDataType()).GetString());
+        return false;
     }
     return true;
 }
@@ -1025,7 +1026,7 @@ static bool CheckScaleDtypeValid(
         (antiquantScale->GetDataType() == DataType::DT_INT64)) {
         CHECK_RET(CheckXYDtypeValidForFixpipe(x, antiquantOffsetOptional, weight, y), false);
     } else {
-        CHECK_RET(CheckXDtypeValidForNormal(x, antiquantScale, antiquantOffsetOptional), false);
+        CHECK_RET(CheckXDtypeValidForNormal(x, weight, antiquantScale, antiquantOffsetOptional), false);
     }
 
     return true;
