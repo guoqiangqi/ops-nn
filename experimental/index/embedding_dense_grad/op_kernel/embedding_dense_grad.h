@@ -177,10 +177,19 @@ private:
                             ++i;
                             continue;
                         }
-                        uint64_t j = i + 1;
-                        while (j < n && static_cast<int64_t>(idxLocal.GetValue(lead + j)) == id) {
-                            ++j;
+                        // indices are sorted: equal ids are contiguous, so binary-search
+                        // the run end (first position > i whose id differs) in O(log L) reads.
+                        uint64_t lo = i + 1;
+                        uint64_t hi = n;
+                        while (lo < hi) {
+                            const uint64_t mid = (lo + hi) >> 1;
+                            if (static_cast<int64_t>(idxLocal.GetValue(lead + mid)) == id) {
+                                lo = mid + 1;
+                            } else {
+                                hi = mid;
+                            }
                         }
+                        const uint64_t j = lo;
                         const uint64_t runLen = j - i;
                         if (id != curIdx) {
                             FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
