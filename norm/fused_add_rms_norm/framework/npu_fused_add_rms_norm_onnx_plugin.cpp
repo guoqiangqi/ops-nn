@@ -1,0 +1,47 @@
+/**
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file npu_fused_add_rms_norm_plugin.cc
+ * \brief
+ */
+#include "onnx_common.h"
+
+namespace domi {
+using NodeProto = ge::onnx::NodeProto;
+
+static Status ParseParamsNpuFusedAddRmsNorm(const Message *op_src, ge::Operator &op_dest) {
+  const NodeProto *node = dynamic_cast<const NodeProto *>(op_src);
+  if (node == nullptr) {
+    OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+    return FAILED;
+  }
+  float epsilon = 1e-6;
+  float scale = 1.0;
+  op_dest.SetAttr("epsilon", epsilon);
+  op_dest.SetAttr("scale", scale);
+  return SUCCESS;
+}
+
+// register npu_rms_norm op info to GE
+REGISTER_CUSTOM_OP("FusedAddRmsNorm")
+  .FrameworkType(ONNX)
+  .OriginOpType({ge::AscendString("npu::1::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::11::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::12::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::13::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::14::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::15::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::16::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::17::NPUFusedAddRmsNorm"),
+                 ge::AscendString("ai.onnx::18::NPUFusedAddRmsNorm")})
+  .ParseParamsFn(ParseParamsNpuFusedAddRmsNorm)
+  .ImplyType(ImplyType::TVM);
+} // namespace domi
