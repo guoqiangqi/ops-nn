@@ -20,6 +20,8 @@
 #include "kernel_tiling/kernel_tiling.h"
 #include "simt_api/math_functions.h"
 #include "simt_api/asc_simt.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 #include "foreach_pow_scalar_list_tiling_data.h"
 #include "foreach_pow_scalar_list_tiling_key.h"
 
@@ -29,15 +31,13 @@ using namespace AscendC;
 
 constexpr uint32_t THREAD_NUM = 1024;
 constexpr uint32_t THREAD_NUM_64 = 512;
-constexpr uint32_t TWO = 2;
-constexpr uint32_t THREE = 3;
 
 template <typename T>
 __simt_callee__ inline __gm__ T* SimtGetTensorAddr(GM_ADDR tensorListPtr, int64_t idx)
 {
     __gm__ uint64_t* dataAddr = reinterpret_cast<__gm__ uint64_t*>(tensorListPtr);
     uint64_t tensorPtrOffset = *dataAddr;
-    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> THREE);
+    __gm__ uint64_t* tensorPtr = dataAddr + (tensorPtrOffset >> 3);
     return reinterpret_cast<__gm__ T*>(*(tensorPtr + idx));
 }
 
@@ -47,11 +47,97 @@ template <> struct ComputeType<half> { using type = float; };
 template <> struct ComputeType<bfloat16_t> { using type = float; };
 template <> struct ComputeType<int32_t> { using type = int64_t; };
 
+static __simt_callee__ inline bool SimtIsNaN(float v)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &v, sizeof(bits));
+    return (bits & 0x7F800000u) == 0x7F800000u && (bits & 0x007FFFFFu) != 0u;
+}
+
+static __simt_callee__ inline bool SimtIsPosInf(float v)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &v, sizeof(bits));
+    return bits == 0x7F800000u;
+}
+
+static __simt_callee__ inline bool SimtIsNegInf(float v)
+{
+    uint32_t bits;
+    __builtin_memcpy(&bits, &v, sizeof(bits));
+    return bits == 0xFF800000u;
+}
+
+static __simt_callee__ inline bool IsIntegerExp(float exp)
+{
+    float rounded = rintf(exp);
+    return (fabsf(exp - rounded) < 1e-6f) && (fabsf(exp) < 1e15f);
+}
+
+static __simt_callee__ inline float FloatToInf(bool positive)
+{
+    uint32_t bits = positive ? 0x7F800000u : 0xFF800000u;
+    float result;
+    __builtin_memcpy(&result, &bits, sizeof(result));
+    return result;
+}
+
+static __simt_callee__ inline float NegBaseIntExp(float base, float exp)
+{
+    int32_t n = static_cast<int32_t>(rintf(exp));
+    float absBase = fabsf(base);
+    bool isNegExp = (n < 0);
+    if (isNegExp) {
+        n = -n;
+    }
+    float result = 1.0f;
+    float cur = absBase;
+    int32_t m = n;
+    while (m > 0) {
+        if (m & 1) {
+            result *= cur;
+        }
+        cur *= cur;
+        m >>= 1;
+    }
+    if (isNegExp) {
+        result = 1.0f / result;
+    }
+    if ((n & 1) && base < 0.0f) {
+        result = -result;
+    }
+    return result;
+}
+
+template <typename T>
+__simt_callee__ inline float ConvertToFloat(T val);
+
+template <>
+__simt_callee__ inline float ConvertToFloat<float>(float val) { return val; }
+
+template <>
+__simt_callee__ inline float ConvertToFloat<half>(half val) { return __half2float(val); }
+
+template <>
+__simt_callee__ inline float ConvertToFloat<bfloat16_t>(bfloat16_t val) { return __bfloat162float(val); }
+
+template <typename T>
+__simt_callee__ inline T ConvertFromFloat(float val);
+
+template <>
+__simt_callee__ inline float ConvertFromFloat<float>(float val) { return val; }
+
+template <>
+__simt_callee__ inline half ConvertFromFloat<half>(float val) { return __float2half(val); }
+
+template <>
+__simt_callee__ inline bfloat16_t ConvertFromFloat<bfloat16_t>(float val) { return __float2bfloat16(val); }
+
 __simt_callee__ inline int64_t SimtPowInt(int64_t base, int64_t exp)
 {
     if (exp < 0) {
         if (base == 1) return 1;
-        if (base == -1) return (exp % TWO == 0) ? 1 : -1;
+        if (base == -1) return (exp % 2 == 0) ? 1 : -1;
         return 0;
     }
     int64_t result = 1;
@@ -67,9 +153,61 @@ __simt_callee__ inline int64_t SimtPowInt(int64_t base, int64_t exp)
     return result;
 }
 
-__simt_callee__ inline float SimtPowFloat(float base, float exp)
+static __simt_callee__ inline float SimtPowFloatSafe(float bF, float eF)
 {
-    return powf(base, exp);
+    if (SimtIsNaN(bF) || SimtIsNaN(eF)) {
+        uint32_t nanBits = 0x7FC00000u;
+        float result;
+        __builtin_memcpy(&result, &nanBits, sizeof(result));
+        return result;
+    }
+    if (eF == 0.0f) {
+        return 1.0f;
+    }
+    if (bF == 1.0f) {
+        return 1.0f;
+    }
+    if (SimtIsPosInf(bF)) {
+        return (eF > 0.0f) ? FloatToInf(true) : 0.0f;
+    }
+    if (SimtIsNegInf(bF)) {
+        if (SimtIsPosInf(eF)) {
+            return FloatToInf(true);
+        }
+        if (SimtIsNegInf(eF)) {
+            return 0.0f;
+        }
+        if (eF > 0.0f && IsIntegerExp(eF)) {
+            int32_t n = static_cast<int32_t>(rintf(eF));
+            return (n & 1) ? FloatToInf(false) : FloatToInf(true);
+        }
+        if (eF < 0.0f && IsIntegerExp(eF)) {
+            int32_t n = static_cast<int32_t>(rintf(-eF));
+            return (n & 1) ? -0.0f : 0.0f;
+        }
+        if (eF > 0.0f) {
+            return FloatToInf(true);
+        }
+        return 0.0f;
+    }
+    if (SimtIsPosInf(eF)) {
+        float absB = fabsf(bF);
+        if (absB > 1.0f) return FloatToInf(true);
+        if (absB < 1.0f) return 0.0f;
+        if (bF == -1.0f) return 1.0f;
+        return 0.0f;
+    }
+    if (SimtIsNegInf(eF)) {
+        float absB = fabsf(bF);
+        if (absB > 1.0f) return 0.0f;
+        if (absB < 1.0f) return FloatToInf(true);
+        if (bF == -1.0f) return 1.0f;
+        return FloatToInf(true);
+    }
+    if (bF < 0.0f && IsIntegerExp(eF)) {
+        return NegBaseIntExp(bF, eF);
+    }
+    return powf(bF, eF);
 }
 
 template <typename T, typename S>
@@ -77,15 +215,23 @@ __simt_callee__ inline void PowComputeBody(
     __gm__ T* xData, __gm__ T* yData, S scalarVal, uint64_t idx)
 {
     using C = typename ComputeType<T>::type;
-    C xVal = static_cast<C>(xData[idx]);
-    C sVal = static_cast<C>(scalarVal);
-    C result;
-    if constexpr (std::is_same_v<C, int64_t>) {
-        result = SimtPowInt(xVal, sVal);
-    } else {
-        result = SimtPowFloat(xVal, sVal);
+    if (static_cast<C>(xData[idx]) == static_cast<C>(1)) {
+        yData[idx] = static_cast<T>(1);
+        return;
     }
-    yData[idx] = static_cast<T>(result);
+    if (scalarVal == 0) {
+        yData[idx] = static_cast<T>(1);
+        return;
+    }
+    if constexpr (std::is_same_v<C, int64_t>) {
+        C xVal = static_cast<C>(xData[idx]);
+        C sVal = static_cast<C>(scalarVal);
+        yData[idx] = static_cast<T>(SimtPowInt(xVal, sVal));
+    } else {
+        float bF = ConvertToFloat<T>(xData[idx]);
+        float eF = static_cast<float>(scalarVal);
+        yData[idx] = ConvertFromFloat<T>(SimtPowFloatSafe(bF, eF));
+    }
 }
 
 template <typename T, typename S>
