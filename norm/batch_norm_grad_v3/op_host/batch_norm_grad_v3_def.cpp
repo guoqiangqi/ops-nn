@@ -149,7 +149,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "batch_norm_grad_v3_apt");
+            .ExtendCfgInfo("opFile.value", "batch_norm_grad_v3");
         this->AICore().AddConfig("ascend950", regbaseCfg);
 
         OpAICoreConfig config_a2a3;

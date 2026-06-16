@@ -255,11 +255,6 @@ static ge::graphStatus Tiling4AddRmsNormCast(gert::TilingContext* context)
         socVersion = ptrCompileInfo->socVersion;
     }
 
-    if (IsRegbaseSocVersion(context)) {
-        AddRmsNormCastRegbaseTiling regbaseTiling(context);
-        return regbaseTiling.DoTiling();
-    }
-    ubSize = ubSize - UB_USED;
     uint32_t ubFactor = UB_FACTOR_B16;
 
     const gert::Shape x1_shape = context->GetInputShape(0)->GetStorageShape();

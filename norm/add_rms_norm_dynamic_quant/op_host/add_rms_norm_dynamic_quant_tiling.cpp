@@ -451,17 +451,6 @@ ge::graphStatus Tiling4AddRmsNormDynamicQuant(gert::TilingContext* context)
     auto colShape = context->GetInputShape(GAMMA_IDX);
     OPS_CHECK_NULL_WITH_CONTEXT(context, colShape);
     auto colStorageShape = optiling::EnsureNotScalar(colShape->GetStorageShape());
-    uint32_t col_val = colStorageShape.GetDim(0);
-    bool isEmptyTensor = (col_val == 0);
-    if (IsRegbaseSocVersion(context)) {
-        if (isEmptyTensor) {
-            AddRmsNormDynamicQuantEmptyTiling emptyTiling(context);
-            return emptyTiling.DoTiling();
-        }
-        AddRmsNormDynamicQuantRegbaseTiling regbaseTiling(context);
-        return regbaseTiling.DoTiling();
-    }
-
     AddRmsNormDynamicQuantTilingData tiling;
     AddRmsNormDynamicQuantTilingHelper instanceNormV3TilingHelper(context);
     bool status = instanceNormV3TilingHelper.DoTiling();

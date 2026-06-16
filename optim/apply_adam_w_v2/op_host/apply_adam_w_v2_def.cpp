@@ -110,16 +110,7 @@ public:
             .ExtendCfgInfo("opInterface.value", "apply_adam_w_v2");
         this->AICore().AddConfig("ascend910b", aicore_config);
         this->AICore().AddConfig("ascend910_93", aicore_config);
-        OpAICoreConfig aicoreRegbaseConfig;
-        aicoreRegbaseConfig.DynamicCompileStaticFlag(true)
-            .DynamicFormatFlag(false)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "apply_adam_w_v2")
-            .ExtendCfgInfo("opInterface.value", "apply_adam_w_v2");
-        this->AICore().AddConfig("ascend950", aicoreRegbaseConfig);
+        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 

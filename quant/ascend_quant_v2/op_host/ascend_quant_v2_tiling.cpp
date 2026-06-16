@@ -14,7 +14,7 @@
  */
 
 #include "ascend_quant_v2_tiling.h"
-#include "ascend_quant_v2_regbase_tiling.h"
+
 #include "op_host/tiling_util.h"
 
 namespace optiling {
@@ -757,12 +757,6 @@ static ge::graphStatus Tiling4AscendQuantV2(gert::TilingContext* context)
 {
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    bool isRegBase = IsRegbaseSocVersion(context);
-    if (isRegBase) {
-        ascendquantv2regbase::AscendQuantV2Regbase tiling(context);
-        ge::graphStatus status = tiling.DoAscendQuantV2Tiling();
-        return status;
-    }
     auto xInputDesc = context->GetInputDesc(0);
     auto xFormat = xInputDesc->GetFormat().GetStorageFormat();
     ge::graphStatus status;
