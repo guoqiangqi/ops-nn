@@ -308,6 +308,7 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     commonParams.rowSize = rowSize;
     commonParams.coefficient = static_cast<float>(1.0) / static_cast<float>(commonParams.rowSize);
     uint64_t alignment = 16;
+    uint64_t gammaBetaAlignment = 16;
     if (LN_DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != LN_DTYPE_SIZE_MAP.end()) {
         alignment = BLOCK_SIZE / LN_DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
     } else {
@@ -315,7 +316,15 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
             ToString(commonParams.tensorDtype).c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
+    if (LN_DTYPE_SIZE_MAP.find(commonParams.paramDtype) != LN_DTYPE_SIZE_MAP.end()) {
+        gammaBetaAlignment = BLOCK_SIZE / LN_DTYPE_SIZE_MAP.at(commonParams.paramDtype);
+    } else {
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gamma and beta",
+            ToString(commonParams.paramDtype).c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     commonParams.rowAlign = (commonParams.rowSize + alignment - 1) / alignment * alignment;
+    commonParams.gammaBetaRAlign = (commonParams.rowSize + gammaBetaAlignment - 1) / gammaBetaAlignment * gammaBetaAlignment;
 
     return ge::GRAPH_SUCCESS;
 }
