@@ -181,7 +181,7 @@ private:
             SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
             WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
         }
-        if (hasBias_ && loadChannelWise) {
+        if (hasBias_) {
             LoadBiasToBT(curN);
         }
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
@@ -208,12 +208,16 @@ private:
             return;
         }
 
-        MmadParams biasMmadParams;
+        MmadParams biasMmadParams = {};
         biasMmadParams.m = curMAlign;
         biasMmadParams.n = curNAlign;
-        MmadParams mmadParams;
+        biasMmadParams.unitFlag = 0;
+        biasMmadParams.kDirectionAlign = 0;
+        MmadParams mmadParams = {};
         mmadParams.m = curMAlign;
         mmadParams.n = curNAlign;
+        mmadParams.unitFlag = 0;
+        mmadParams.kDirectionAlign = 0;
 
         bool firstMmad = true;
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
@@ -372,7 +376,7 @@ private:
         const LocalTensor<dedyType>& a1, uint32_t batchIdx, const SmallAPatchInfo& patchInfo)
     {
         InitL1ZeroDedy(a1);
-        Dn2NzParams params;
+        Dn2NzParams params = {};
         params.dnNum = patchInfo.loadHoSize;
         params.nValue = patchInfo.realWoSize;
         params.dValue = tiling_->cout;
@@ -391,7 +395,7 @@ private:
         const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN, uint32_t curNAlign)
     {
         InitL1ZeroFilter(b1);
-        Dn2NzParams params;
+        Dn2NzParams params = {};
         params.dnNum = static_cast<uint32_t>(tiling_->hkWk);
         params.dValue = tiling_->cout;
         params.nValue = curN;
@@ -439,12 +443,14 @@ private:
         uint32_t blockCnt = DivCeil(curN * sizeof(biasType), 64) << 1;
         DataCopyParams dataCopyParams(1, static_cast<uint16_t>(blockCnt), 0, 0);
         DataCopy(biasBT, biasL1, dataCopyParams);
+        SetFlag<HardEvent::MTE1_M>(static_cast<event_t>(6));
+        WaitFlag<HardEvent::MTE1_M>(static_cast<event_t>(6));
     }
 
     __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
         const SmallAPatchInfo& patchInfo, uint32_t curMAlign, uint32_t kOff, uint32_t curK)
     {
-        LoadData3DParamsV2<dedyType> params;
+        LoadData3DParamsV2<dedyType> params = {};
         params.filterW = tiling_->wk;
         params.filterH = tiling_->hk;
         params.filterSizeW = (tiling_->wk >> 8) & 255;
@@ -482,7 +488,7 @@ private:
     {
         uint32_t blockBaseN = DivCeil(curNAlign, 16);
         uint32_t blockSize = tiling_->c0 << 4;
-        LoadData2DParamsV2 params;
+        LoadData2DParamsV2 params = {};
         params.ifTranspose = 0;
         params.srcStride = -static_cast<int32_t>(blockBaseN);
         params.mStep = blockBaseN;
@@ -554,7 +560,7 @@ private:
     __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t mStart,
         uint32_t nStart, uint32_t curM, uint32_t curMAlign, uint32_t curN)
     {
-        FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params;
+        FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params = {};
         params.params.dnNum = 1;
         params.params.srcNzMatrixStride = 0;
         params.params.dstDnMatrixStride = 0;
