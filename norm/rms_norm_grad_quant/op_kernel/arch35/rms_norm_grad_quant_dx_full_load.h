@@ -124,7 +124,7 @@ public:
 
         LocalTensor<float> reduceLocal = reduceBuf_.Get<float>();
         uint16_t loopRow = calcRowNumSub;
-         uint32_t colsReal = static_cast<uint32_t>(cols_);
+
         constexpr uint32_t oneRepeat = V_LENGTH;
         int64_t cols = colsAlignBlock_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
@@ -138,10 +138,8 @@ public:
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
             for (uint16_t r = 0; r < loopRow; r++) {
                 MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
-                uint32_t sreg = colsReal;
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
                 for (uint16_t i = 0; i < repeatCount; i++) {
-                    maskReg = UpdateMask<float>(sreg);
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg2, dyReg, gammaReg, maskReg);
@@ -204,7 +202,9 @@ public:
                         LoadTensorForDtypeTIn(offsetXAddr, offsetXReg, maskReg);
                         Add(scalesXResultReg, scalesXResultReg, offsetXReg, maskReg);
                     }
-                    if constexpr(IsSameType<T_DX, hifloat8_t>::value){
+                    if constexpr (IsSameType<T_DX, float>::value) {
+                        DataCopy(dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxReg, maskReg);
+                    } else if constexpr(IsSameType<T_DX, hifloat8_t>::value){
                         RegTensor<T_DX> dxRegHif8;
                         Cast<T_DX, float, castTraitFp322Hifp8>(dxRegHif8, scalesXResultReg, maskReg);
                         DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegHif8, maskReg);
@@ -217,6 +217,11 @@ public:
                         Cast<half, float, castTraitFp322Fp16>(dxRegFp16, scalesXResultReg, maskReg);
                         Cast<T_DX, half, castTraitFp162Int8>(dxRegInt8, dxRegFp16, maskReg);
                         DataCopy<T_DX, StoreDist::DIST_PACK4_B32>(dxAddr + static_cast<uint32_t>(r * colsAlignHiFP8 + i * oneRepeat), dxRegInt8, maskReg);
+                    } else {
+                        RegTensor<T_DX> dxRegB16;
+                        Cast<T_DX, float, castTraitB322B16>(dxRegB16, dxReg, maskReg);
+                        DataCopy<T_DX, StoreDist::DIST_PACK_B32>(
+                            dxAddr + static_cast<uint32_t>(r * cols + i * oneRepeat), dxRegB16, maskReg);
                     }
                 }
             }
@@ -238,7 +243,7 @@ public:
             0,                                            // dstStride
             0                                             // rsv
         };
-        DataCopyPad(rstdLocal, rstdGm_[rowIdx], copyParams, {true, 0, 0, 0});
+        DataCopyPad(rstdLocal, rstdGm_[rowIdx], copyParams, {true, 0, 0, 0}); // dummy值为0，待确认
         inQueueRstd_.EnQue(rstdLocal);
     }
 
@@ -357,7 +362,7 @@ public:
             DataCopy<int32_t, LoadDist::DIST_BRC_B32>(xIn, src);
             Cast<float, T_IN, castTraitInt322Fp32>(dst, xIn, preg);
         } else {
-            RegTensor<T_IN> xIn;
+            RegTensor<T_IN> xIn; // 数据类型转化存疑
             DataCopy<T_IN, LoadDist::DIST_BRC_B16>(xIn, src);
             Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
         }
