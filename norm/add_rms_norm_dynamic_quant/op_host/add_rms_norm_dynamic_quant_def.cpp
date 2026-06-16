@@ -175,7 +175,7 @@ public:
         aicoreConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "add_rms_norm_dynamic_quant_apt");
+            .ExtendCfgInfo("opFile.value", "add_rms_norm_dynamic_quant");
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend950", aicoreConfig);

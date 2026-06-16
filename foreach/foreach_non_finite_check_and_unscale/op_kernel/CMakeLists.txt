@@ -9,12 +9,6 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend310p ascend910b ascend910_93 kirinx90 kirin9030
+    COMPUTE_UNITS ascend310p ascend910b ascend910_93 kirinx90 kirin9030 ascend950
     AUTO_SYNC false
-)
-add_kernel_sources(
-    KERNEL_SRC arch35/foreach_non_finite_check_and_unscale.cpp
-    COMPUTE_UNITS ascend950
-    AUTO_SYNC false
-    OPTIONS "--cce-no-dcache-flush"
 )

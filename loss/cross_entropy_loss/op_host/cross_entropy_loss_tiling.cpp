@@ -382,12 +382,7 @@ ge::graphStatus Tiling4CrossEntropyLoss(gert::TilingContext* context)
 {
     auto nodeName = context;
     OP_LOGD(nodeName, "Tiling4CrossEntropyLoss begin");
-    bool regBase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
-    OP_LOGD(nodeName, "regBase is %d", regBase);
-    if (regBase) {
-        OP_LOGD(nodeName, "enter Tiling4CrossEntropyLossRegbase");
-        return Tiling4CrossEntropyLossRegbase(context);
-    }
+    // 950 now uses 910b implementation, removed regbase detection
 
     OP_CHECK_IF(
         GetTilingAttr(context) != ge::GRAPH_SUCCESS, OP_LOGE(nodeName, "GetTilingAttr failed."),

@@ -407,7 +407,7 @@ ge::graphStatus TilingPrepare4GeGluGradV2(gert::TilingParseContext* context)
         return ge::GRAPH_FAILED);
 
     compileInfo->curSocVersion = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isRegbase = IsRegbaseSocVersion(context);
+    compileInfo->isRegbase = false;
 
     return ge::GRAPH_SUCCESS;
 }

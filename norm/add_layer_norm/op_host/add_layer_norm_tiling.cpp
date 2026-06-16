@@ -732,16 +732,6 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
 
 static ge::graphStatus TilingAddLayerNorm(gert::TilingContext* context)
 {
-    auto platformInfo = context->GetPlatformInfo();
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    auto curArch = ascendcPlatform.GetCurNpuArch();
-    bool isAscendRegbase = (IsRegbaseSocVersion(context) ||
-                         curArch == NpuArch::DAV_5102) ? true : false;
-    if (isAscendRegbase) {
-        OP_LOGD(context, "AddLayerNorm Regbase tiling start");
-        AddLayerNormRegbaseTiling addLayerNormTiling(context);
-        return addLayerNormTiling.DoTiling();
-    }
     return Tiling4AddLayerNorm(context);
 }
 
@@ -756,9 +746,7 @@ static ge::graphStatus TilingPrepare4AddLayerNorm(gert::TilingParseContext* cont
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    compileInfo->isAscend950_ =
-        (IsRegbaseSocVersion(context) ||
-         npuArch == NpuArch::DAV_5102) ? true : false;
+
     uint64_t ubSizePlatform;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     compileInfo->ubSize_ = ubSizePlatform;
@@ -768,7 +756,7 @@ static ge::graphStatus TilingPrepare4AddLayerNorm(gert::TilingParseContext* cont
         context,
         "aivCoreNum %ld, ubSize %lu, blockSize %ld, vecRegSize %ld, sysWorkspaceSize %ld, isAscend950 %d",
         compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
-        compileInfo->sysWorkspaceSize_, compileInfo->isAscend950_);
+        compileInfo->sysWorkspaceSize_, 0);
     return ge::GRAPH_SUCCESS;
 }
 
