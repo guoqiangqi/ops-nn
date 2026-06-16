@@ -15,6 +15,7 @@
  */
 #pragma once
 
+
 #include "matmul/common/op_host/math_util.h"
 #include "matmul_base_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -113,22 +114,24 @@ protected:
         bool flagB =
             args_.isBTrans ? (kbL1 * args_.bDtypeSize % ALIGN_128 == 0) : (nL1 * args_.bDtypeSize % ALIGN_128 == 0);
 
-        uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) + 
-                             args_.mValue * args_.kValue * args_.aDtypeSize +
-                             args_.kValue * args_.nValue * args_.bDtypeSize;
-        if (batchInfo_ != nullptr) {
-            totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC + 
-                        args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
-                        args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
-        }
-
-        OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
-        if (totalSize < compileInfo_.l2Size) {          
-            return cacheMode;
+        if (compileInfo_.npuArch != NpuArch::DAV_RESV) {
+            uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) +
+                                 args_.mValue * args_.kValue * args_.aDtypeSize +
+                                 args_.kValue * args_.nValue * args_.bDtypeSize;
+            if (batchInfo_ != nullptr) {
+                totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC +
+                            args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
+                            args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
+            }
+            OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
+            if (totalSize < compileInfo_.l2Size) {
+                return cacheMode;
+            }
         }
         // 左矩阵UNCACHE
         bool leftNotL2Cache = runInfo_.baseN >= args_.nValue && runInfo_.tailInfo.nCnt <= 1 &&
             innerA * args_.aDtypeSize % ALIGN_128 == 0 && flagA;
+
         // 右矩阵UNCACHE
         bool rightNotL2Cache = runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 &&
             innerB * args_.bDtypeSize % ALIGN_128 == 0 && flagB;
@@ -140,8 +143,8 @@ protected:
         } else if (rightNotL2Cache) {
             cacheMode = L2CacheMode::B_L2_CACHE_DISABLE;
         }
-        OP_LOGD("MatMulV3", "L2 cache params: flagA:%d, flagB:%d, leftNotL2Cache:%d, rightNotL2Cache:%d, cacheMode:%d.", 
-            static_cast<int32_t>(flagA), static_cast<int32_t>(flagB), static_cast<int32_t>(leftNotL2Cache), 
+        OP_LOGD("MatMulV3", "L2 cache params: flagA:%d, flagB:%d, leftNotL2Cache:%d, rightNotL2Cache:%d, cacheMode:%d.",
+            static_cast<int32_t>(flagA), static_cast<int32_t>(flagB), static_cast<int32_t>(leftNotL2Cache),
             static_cast<int32_t>(rightNotL2Cache), static_cast<int32_t>(cacheMode));
 
         return cacheMode;
@@ -174,7 +177,7 @@ protected:
         tiling.tilingKey = GetTilingKey();
         tiling.workspaceSize = GetWorkspaceSize();
         tiling.numBlocks = GetNumBlocks();
-        ge::graphStatus getTilingRet = ge::GRAPH_SUCCESS;  
+        ge::graphStatus getTilingRet = ge::GRAPH_SUCCESS;
  	    getTilingRet = GetTilingData(tiling);
         if (getTilingRet == ge::GRAPH_FAILED) {
             OP_LOGE(context_->GetNodeName(), "Get tiling data from api failed");
@@ -337,7 +340,7 @@ protected:
     };
 
     virtual ge::graphStatus GetTilingDataProcess(BatchMatMulV3BasicTilingData &tilingData) const
-    {   
+    {
         // A全载和B全载基础API当前只支持单边batch, 后续放开后不能再用batchC
         tilingData.batchDimAll = batchInfo_->batchC;
         return GetTilingDataProcess(tilingData.matMulTilingData);
@@ -424,7 +427,7 @@ protected:
         mergebatchTilingBasicData.isHf32 = args_.isHf32;
         mergebatchTilingBasicData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, mergebatchTilingBasicData.kL1, mergebatchTilingBasicData.kL1, args_.nValue);
-        return ge::GRAPH_SUCCESS; 
+        return ge::GRAPH_SUCCESS;
     };
 
     virtual ge::graphStatus GetTilingDataProcess(BatchMatMulToMulBasicTilingData &bmmToMulBasicData) const
