@@ -59,7 +59,6 @@ public:
             betaGm_.SetGlobalBuffer((__gm__ U*)beta);
         }
 
-        // gamma/beta buffer setup depends on scenario
         if (tl_->r1 != 1) {
             // r1 != 1: broadcast gamma[R2] to [R=R1*R2], single buffer
             pipe_->InitBuffer(gammaBetaQueue_, 1, tl_->rAlign * NUM_TWO * sizeof(U));
@@ -77,7 +76,6 @@ public:
         pipe_->InitBuffer(xQueue_, DOUBLE_BUFFER, elemNum_ * sizeof(T));
         pipe_->InitBuffer(yQueue_, DOUBLE_BUFFER, elemNum_ * sizeof(T));
         pipe_->InitBuffer(tmpBuf, elemNum_ * sizeof(float) + NUM_TWO * GetVecLen() * NUM_TWO);
-        pipe_->InitBuffer(rstdTmpBuf_, tl_->ubFactorAlignB32 * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -100,7 +98,6 @@ public:
     }
 
 private:
-    // ========== Process branches ==========
     __aicore__ inline void ProcessR1NotOne(int64_t ubLoopNum, int64_t tailA)
     {
         CopyInGammaBetaNddma();
@@ -111,9 +108,13 @@ private:
             int64_t aOffset = ubLoopIdx * tl_->ubFactor;
             int64_t offset = aOffset * tl_->r;
             CopyInX(offset, currentA);
-            Caculate(currentA);
+            Caculate(aOffset, currentA);
             CopyOutY(offset, currentA);
-            CopyOutMeanRstd(aOffset, currentA);
+            if constexpr (!IsOutRstd) {
+                CopyOutMean(aOffset, currentA);
+            } else {
+                CopyOutMeanRstd(aOffset, currentA);
+            }
         }
 
         gammaBetaQueue_.FreeTensor(gammaBetaInUb_);
@@ -131,7 +132,11 @@ private:
             CopyInX(offset, currentA);
             CaculateWithBOffset(currentA, aOffset);
             CopyOutY(offset, currentA);
-            CopyOutMeanRstd(aOffset, currentA);
+            if constexpr (!IsOutRstd) {
+                CopyOutMean(aOffset, currentA);
+            } else {
+                CopyOutMeanRstd(aOffset, currentA);
+            }
         }
 
         gammaBetaQueue_.FreeTensor(gammaBetaInUb_);
@@ -149,15 +154,18 @@ private:
             gammaBetaInUb_ = gammaBetaQueue_.template DeQue<U>();
 
             CopyInX(offset, currentA);
-            CaculateWithBOffsetPartial(currentA, globalRowStart);
+            CaculateWithBOffsetPartial(currentA, globalRowStart, aOffset);
             CopyOutY(offset, currentA);
-            CopyOutMeanRstd(aOffset, currentA);
+            if constexpr (!IsOutRstd) {
+                CopyOutMean(aOffset, currentA);
+            } else {
+                CopyOutMeanRstd(aOffset, currentA);
+            }
 
             gammaBetaQueue_.FreeTensor(gammaBetaInUb_);
         }
     }
 
-    // ========== Gamma/Beta Copy Functions ==========
     __aicore__ inline void CopyInGammaBetaNddma()
     {
         gammaBetaInUb_ = gammaBetaQueue_.template AllocTensor<U>();
@@ -168,21 +176,23 @@ private:
         constexpr int64_t MULTI_COPY_DIM = 2;
         MultiCopyLoopInfo<MULTI_COPY_DIM> multiCopyParams;
         multiCopyParams.loopSrcStride[0] = 1;
-        multiCopyParams.loopDstStride[0] = 1;
-        multiCopyParams.loopSize[0] = r2;
         multiCopyParams.loopSrcStride[1] = 0;
+
+        multiCopyParams.loopDstStride[0] = 1;
         multiCopyParams.loopDstStride[1] = r2;
+
+        multiCopyParams.loopSize[0] = r2;
         multiCopyParams.loopSize[1] = r1;
 
         U constValue = 0;
-        AscendC::MultiCopyParams<U, MULTI_COPY_DIM> paramsMain = {multiCopyParams, constValue};
+        AscendC::MultiCopyParams<U, MULTI_COPY_DIM> copyParams = {multiCopyParams, constValue};
 
         if (hasGamma_) {
-            AscendC::DataCopy<U, MULTI_COPY_DIM, copyConfig>(gammaBetaInUb_, gammaGm_, paramsMain);
+            AscendC::DataCopy<U, MULTI_COPY_DIM, copyConfig>(gammaBetaInUb_, gammaGm_, copyParams);
         }
         if (hasBeta_) {
             AscendC::DataCopy<U, MULTI_COPY_DIM, copyConfig>(
-                gammaBetaInUb_[tl_->rAlign], betaGm_, paramsMain);
+                gammaBetaInUb_[tl_->rAlign], betaGm_, copyParams);
         }
         gammaBetaQueue_.EnQue(gammaBetaInUb_);
     }
@@ -251,7 +261,6 @@ private:
         gammaBetaQueue_.EnQue(gammaBetaInUb_);
     }
 
-    // ========== CopyIn/CopyOut Functions ==========
     __aicore__ inline void CopyInX(int64_t offset, int64_t currentANum)
     {
         LocalTensor<T> xInUb = xQueue_.AllocTensor<T>();
@@ -279,6 +288,87 @@ private:
         copyInParams.dstStride = 0;
         DataCopyPad(yGm_[offset], yOutUb, copyInParams);
         yQueue_.FreeTensor(yOutUb);
+    }
+
+    __aicore__ inline void CopyOutMean(int64_t offset, int64_t currentANum)
+    {
+        if constexpr (!IsSameType<M, float>::value) {
+            CastMean(currentANum);
+            meanQueue_.EnQue(meanOutUb_);
+            LocalTensor<M> meanInUb = meanQueue_.template DeQue<M>();
+
+            uint32_t castDmaCount = static_cast<uint32_t>(currentANum);
+            uint32_t castDmaLoops = static_cast<uint32_t>(castDmaCount / VL_B32);
+            if (castDmaLoops > 0) {
+                DataCopyExtParams copyInParams;
+                copyInParams.blockCount = castDmaLoops;
+                copyInParams.blockLen = VL_B32 * sizeof(M);
+                copyInParams.srcStride = (VECTOR_REG_WIDTH - VL_B32 * sizeof(M)) / BLOCK_SIZE;
+                copyInParams.dstStride = 0;
+                DataCopyPad(meanGm_[offset], meanInUb, copyInParams);
+            }
+            uint32_t tailSize = static_cast<uint32_t>(castDmaCount % VL_B32);
+            if (tailSize > 0) {
+                DataCopyExtParams copyInParamsTail;
+                copyInParamsTail.blockCount = 1;
+                copyInParamsTail.blockLen = tailSize * sizeof(M);
+                copyInParamsTail.srcStride = 0;
+                copyInParamsTail.dstStride = 0;
+                DataCopyPad(meanGm_[offset + castDmaLoops * VL_B32], meanInUb[castDmaLoops * VL_B16], copyInParamsTail);
+            }
+            meanQueue_.FreeTensor(meanInUb);
+            rstdQueue_.FreeTensor(rstdOutUb_);
+        } else {
+            meanQueue_.EnQue(meanOutUb_);
+            LocalTensor<float> meanInUb = meanQueue_.template DeQue<float>();
+            DataCopyExtParams copyInParams;
+            copyInParams.blockCount = 1;
+            copyInParams.blockLen = currentANum * sizeof(float);
+            copyInParams.srcStride = 0;
+            copyInParams.dstStride = 0;
+            DataCopyPad(meanGm_[offset], meanInUb, copyInParams);
+            meanQueue_.FreeTensor(meanInUb);
+            rstdQueue_.FreeTensor(rstdOutUb_);
+        }
+    }
+
+    __aicore__ inline void CopyOutVar(int64_t offset, int64_t currentANum)
+    {
+        if constexpr (!IsSameType<M, float>::value) {
+            CastVar(currentANum);
+            rstdQueue_.EnQue(rstdOutUb_);
+            LocalTensor<M> rstdInUb = rstdQueue_.template DeQue<M>();
+
+            uint32_t castDmaCount = static_cast<uint32_t>(currentANum);
+            uint32_t castDmaLoops = static_cast<uint32_t>(castDmaCount / VL_B32);
+            if (castDmaLoops > 0) {
+                DataCopyExtParams copyInParams;
+                copyInParams.blockCount = castDmaLoops;
+                copyInParams.blockLen = VL_B32 * sizeof(M);
+                copyInParams.srcStride = (VECTOR_REG_WIDTH - VL_B32 * sizeof(M)) / BLOCK_SIZE;
+                copyInParams.dstStride = 0;
+                DataCopyPad(rstdGm_[offset], rstdInUb, copyInParams);
+            }
+            // tail
+            uint32_t tailSize = static_cast<uint32_t>(castDmaCount % VL_B32);
+            if (tailSize > 0) {
+                DataCopyExtParams copyInParamsTail;
+                copyInParamsTail.blockCount = 1;
+                copyInParamsTail.blockLen = tailSize * sizeof(M);
+                copyInParamsTail.srcStride = 0;
+                copyInParamsTail.dstStride = 0;
+                DataCopyPad(rstdGm_[offset + castDmaLoops * VL_B32], rstdInUb[castDmaLoops * VL_B16], copyInParamsTail);
+            }
+        } else {
+            rstdQueue_.EnQue(rstdOutUb_);
+            LocalTensor<float> rstdInUb = rstdQueue_.template DeQue<float>();
+            DataCopyExtParams copyInParams;
+            copyInParams.blockCount = 1;
+            copyInParams.blockLen = currentANum * sizeof(float);
+            copyInParams.srcStride = 0;
+            copyInParams.dstStride = 0;
+            DataCopyPad(rstdGm_[offset], rstdInUb, copyInParams);
+        }
     }
 
     __aicore__ inline void CopyOutMeanRstd(int64_t offset, int64_t currentANum)
@@ -330,9 +420,8 @@ private:
         }
     }
 
-    // ========== Calculate Functions ==========
-    // Caculate: for r1!=1 case, gamma is broadcast to full R, shared across all rows
-    __aicore__ inline void Caculate(int64_t currentANum)
+    // for r1 != 1, gamma is broadcast to full R, shared across all rows
+    __aicore__ inline void Caculate(int64_t offset, int64_t currentANum)
     {
         LocalTensor<T> xInUb = xQueue_.template DeQue<T>();
         meanOutUb_ = meanQueue_.AllocTensor<float>();
@@ -356,38 +445,33 @@ private:
                 xInUbAddr, meanOutUbAddr, rstdOutUbAddr, xSubMeanUbAddr, tmpUbAddr, currentANum);
         }
 
-        // IsOutRstd=true: rstdOutUb gets rstd; IsOutRstd=false: rstdOutUb keeps variance, rstd goes to rstdTmpBuf
-        LocalTensor<float> rstdTmpTensor = rstdTmpBuf_.Get<float>();
-        __local_mem__ float* rstdTmpUbAddr = (__local_mem__ float*)rstdTmpTensor.GetPhyAddr();
-        CalculateRstdVF(rstdOutUbAddr, rstdTmpUbAddr, currentANum);
-        __local_mem__ float* rstdForNorm;
-        if constexpr (IsOutRstd) {
-            rstdForNorm = rstdOutUbAddr;
-        } else {
-            rstdForNorm = rstdTmpUbAddr;
+        if constexpr (!IsOutRstd) {
+            CopyOutVar(offset, currentANum);
         }
 
+        CalculateRstdVF(rstdOutUbAddr, currentANum);
         LocalTensor<T> yOutUb = yQueue_.AllocTensor<T>();
         __local_mem__ U* gammaInUbAddr = (__local_mem__ U*)gammaBetaInUb_.GetPhyAddr();
         __local_mem__ U* betaInUbAddr = (__local_mem__ U*)gammaBetaInUb_.GetPhyAddr() + tl_->rAlign;
         __local_mem__ T* yOutUbAddr = (__local_mem__ T*)yOutUb.GetPhyAddr();
         if (hasGamma_ && hasBeta_) {
             CalculateNormalizeVF<true, true>(
-                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdForNorm, currentANum);
+                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdOutUbAddr, currentANum);
         } else if (!hasGamma_ && hasBeta_) {
             CalculateNormalizeVF<false, true>(
-                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdForNorm, currentANum);
+                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdOutUbAddr, currentANum);
         } else if (hasGamma_ && !hasBeta_) {
             CalculateNormalizeVF<true, false>(
-                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdForNorm, currentANum);
+                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdOutUbAddr, currentANum);
         } else {
             CalculateNormalizeVF<false, false>(
-                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdForNorm, currentANum);
+                xSubMeanUbAddr, betaInUbAddr, gammaInUbAddr, yOutUbAddr, rstdOutUbAddr, currentANum);
         }
         xQueue_.FreeTensor(xInUb);
         yQueue_.EnQue(yOutUb);
     }
-    // CaculateWithBOffset: for isFullB case, gamma[B, R] fully loaded
+
+    // for isFullB, gamma[B, R] fully loaded
     __aicore__ inline void CaculateWithBOffset(int64_t currentANum, int64_t aOffset)
     {
         LocalTensor<T> xInUb = xQueue_.template DeQue<T>();
@@ -412,16 +496,11 @@ private:
                 xInUbAddr, meanOutUbAddr, rstdOutUbAddr, xSubMeanUbAddr, tmpUbAddr, currentANum);
         }
 
-        LocalTensor<float> rstdTmpTensor = rstdTmpBuf_.Get<float>();
-        __local_mem__ float* rstdTmpUbAddr = (__local_mem__ float*)rstdTmpTensor.GetPhyAddr();
-        CalculateRstdVF(rstdOutUbAddr, rstdTmpUbAddr, currentANum);
-        __local_mem__ float* rstdForNorm;
-        if constexpr (IsOutRstd) {
-            rstdForNorm = rstdOutUbAddr;
-        } else {
-            rstdForNorm = rstdTmpUbAddr;
+        if constexpr (!IsOutRstd) {
+            CopyOutVar(aOffset, currentANum);
         }
 
+        CalculateRstdVF(rstdOutUbAddr, currentANum);
         LocalTensor<T> yOutUb = yQueue_.AllocTensor<T>();
         __local_mem__ T* yOutUbAddr = (__local_mem__ T*)yOutUb.GetPhyAddr();
         __local_mem__ U* gammaBaseAddr = (__local_mem__ U*)gammaBetaInUb_.GetPhyAddr();
@@ -436,26 +515,27 @@ private:
             if (hasGamma_ && hasBeta_) {
                 CalculateNormalizeVFSingleRow<true, true>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             } else if (!hasGamma_ && hasBeta_) {
                 CalculateNormalizeVFSingleRow<false, true>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             } else if (hasGamma_ && !hasBeta_) {
                 CalculateNormalizeVFSingleRow<true, false>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             } else {
                 CalculateNormalizeVFSingleRow<false, false>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             }
         }
         xQueue_.FreeTensor(xInUb);
         yQueue_.EnQue(yOutUb);
     }
-    // CaculateWithBOffsetPartial: for !isFullB case, gamma loaded per UB loop
-    __aicore__ inline void CaculateWithBOffsetPartial(int64_t currentANum, int64_t globalRowStart)
+
+    // for !isFullB, gamma loaded per UB loop
+    __aicore__ inline void CaculateWithBOffsetPartial(int64_t currentANum, int64_t globalRowStart, int64_t aOffset)
     {
         LocalTensor<T> xInUb = xQueue_.template DeQue<T>();
         meanOutUb_ = meanQueue_.AllocTensor<float>();
@@ -479,22 +559,17 @@ private:
                 xInUbAddr, meanOutUbAddr, rstdOutUbAddr, xSubMeanUbAddr, tmpUbAddr, currentANum);
         }
 
-        LocalTensor<float> rstdTmpTensor = rstdTmpBuf_.Get<float>();
-        __local_mem__ float* rstdTmpUbAddr = (__local_mem__ float*)rstdTmpTensor.GetPhyAddr();
-        CalculateRstdVF(rstdOutUbAddr, rstdTmpUbAddr, currentANum);
-        __local_mem__ float* rstdForNorm;
-        if constexpr (IsOutRstd) {
-            rstdForNorm = rstdOutUbAddr;
-        } else {
-            rstdForNorm = rstdTmpUbAddr;
+        if constexpr (!IsOutRstd) {
+            CopyOutVar(aOffset, currentANum);
         }
 
+        CalculateRstdVF(rstdOutUbAddr, currentANum);
         LocalTensor<T> yOutUb = yQueue_.AllocTensor<T>();
         __local_mem__ T* yOutUbAddr = (__local_mem__ T*)yOutUb.GetPhyAddr();
         __local_mem__ U* gammaBaseAddr = (__local_mem__ U*)gammaBetaInUb_.GetPhyAddr();
         __local_mem__ U* betaBaseAddr = (__local_mem__ U*)gammaBetaInUb_.GetPhyAddr() + tl_->rAxisCount * tl_->rAlign;
 
-        // Per-row normalize with gamma offset from partial buffer (with wrap-around)
+        // Per-row normalize with gamma offset from partial buffer
         int64_t startB = globalRowStart % tl_->b;
         for (int64_t a = 0; a < currentANum; a++) {
             int64_t bIdx = (startB + a) % tl_->b;
@@ -510,26 +585,25 @@ private:
             if (hasGamma_ && hasBeta_) {
                 CalculateNormalizeVFSingleRow<true, true>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             } else if (!hasGamma_ && hasBeta_) {
                 CalculateNormalizeVFSingleRow<false, true>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             } else if (hasGamma_ && !hasBeta_) {
                 CalculateNormalizeVFSingleRow<true, false>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             } else {
                 CalculateNormalizeVFSingleRow<false, false>(
                     xSubMeanUbAddr + a * tl_->rAlign, betaRow, gammaRow,
-                    yOutUbAddr + a * tl_->rAlign, rstdForNorm + a);
+                    yOutUbAddr + a * tl_->rAlign, rstdOutUbAddr + a);
             }
         }
         xQueue_.FreeTensor(xInUb);
         yQueue_.EnQue(yOutUb);
     }
 
-    // ========== MeanVar VF Functions ==========
     __aicore__ inline void CalculateMeanVarRLessThanVL(
         __local_mem__ T* xInUb, __local_mem__ float* meanInUb, __local_mem__ float* rstdInUb,
         __local_mem__ float* xSubMeanUb, uint16_t currentANum)
@@ -832,40 +906,13 @@ private:
         }
     }
 
-    // ========== Rstd and Normalize VF Functions ==========
-
-    // CalculateRstdVF: convert variance to rstd
-    // When IsOutRstd=true:  rstdOutUb gets rstd (for output), rstdForNorm points to rstdOutUb
-    // When IsOutRstd=false: rstdOutUb keeps variance (for output), rstd written to tmpUb (for normalize)
-    __aicore__ inline void CalculateRstdVF(
-        __local_mem__ float* rstdOutUb, __local_mem__ float* tmpUb, uint16_t currentANum)
+    __aicore__ inline void CalculateRstdVF(__local_mem__ float* rstdOutUb, uint16_t currentANum)
     {
         float epsilonLocal = tl_->epsilon;
-        uint16_t aLoop = static_cast<uint16_t>((currentANum + VL_B32 - 1) / VL_B32);
-        uint32_t sreg = static_cast<uint32_t>(currentANum);
-        __VEC_SCOPE__
-        {
-            RegTensor<float> varReg;
-            RegTensor<float> rstdReg;
-            MaskReg pregLoop = UpdateMask<float>(sreg);
-            for (uint16_t a = 0; a < aLoop; a++) {
-                DataCopy<float, LoadDist::DIST_NORM>(varReg, rstdOutUb + a * VL_B32);
-                if constexpr (!IsOutRstd) {
-                    // variance stays in rstdOutUb for output, compute rstd to tmpUb
-                    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-                    NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregAll, epsilonLocal);
-                    DataCopy<float, StoreDist::DIST_NORM>(tmpUb + a * VL_B32, rstdReg, pregLoop);
-                } else {
-                    // compute rstd in-place to rstdOutUb for output
-                    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-                    NormCommon::ComputeRstdNewtonRaphsonReg(varReg, rstdReg, pregAll, epsilonLocal);
-                    DataCopy<float, StoreDist::DIST_NORM>(rstdOutUb + a * VL_B32, rstdReg, pregLoop);
-                }
-            }
-        }
+        NormCommon::ComputeRstdNewtonRaphson<false>(
+            rstdOutUb, rstdOutUb, static_cast<uint32_t>(currentANum), epsilonLocal, 1.0f, VL_B32);
     }
 
-    // CalculateNormalizeVF: multi-row normalize with shared gamma (for r1!=1 case)
     template <bool hasGammaFlag, bool hasBetaFlag>
     __aicore__ inline void CalculateNormalizeVF(
         __local_mem__ float* xSubMeanUb, __local_mem__ U* betaInUb, __local_mem__ U* gammaInUb, __local_mem__ T* yOutUb,
@@ -957,7 +1004,7 @@ private:
             }
         }
     }
-    // CalculateNormalizeVFSingleRow: single-row normalize with per-row gamma/beta pointer
+
     template <bool hasGammaFlag, bool hasBetaFlag>
     __aicore__ inline void CalculateNormalizeVFSingleRow(
         __local_mem__ float* xSubMeanRow, __local_mem__ U* betaRow, __local_mem__ U* gammaRow,
@@ -1002,7 +1049,6 @@ private:
         }
     }
 
-    // ========== Cast and Helper Functions ==========
     __aicore__ inline void CastMeanRstd(int64_t currentANum)
     {
         __local_mem__ float* meanInAddr = (__local_mem__ float*)meanOutUb_.GetPhyAddr();
@@ -1033,6 +1079,50 @@ private:
         }
     }
 
+    __aicore__ inline void CastVar(int64_t currentANum)
+    {
+        __local_mem__ float* rstdInAddr = (__local_mem__ float*)rstdOutUb_.GetPhyAddr();
+        __local_mem__ M* rstdOutAddr = (__local_mem__ M*)rstdOutUb_.GetPhyAddr();
+
+        uint32_t castCount = static_cast<uint32_t>(currentANum);
+        uint16_t castLoops = static_cast<uint32_t>((castCount + VL_B32 - 1) / VL_B32);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> input_rstd;
+            RegTensor<M> output_rstd;
+            MicroAPI::MaskReg pregLoop;
+            for (uint16_t i = 0; i < castLoops; i++) {
+                pregLoop = MicroAPI::UpdateMask<float>(castCount);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_rstd, rstdInAddr + VL_B32 * i);
+                Cast<M, float, castTraitB322B16>(output_rstd, input_rstd, pregLoop);
+                DataCopy<M, StoreDist::DIST_PACK_B32>(
+                    ((__local_mem__ M*)rstdOutAddr + i * VL_B16), output_rstd, pregLoop);
+            }
+        }
+    }
+
+    __aicore__ inline void CastMean(int64_t currentANum)
+    {
+        __local_mem__ float* meanInAddr = (__local_mem__ float*)meanOutUb_.GetPhyAddr();
+        __local_mem__ M* meanOutAddr = (__local_mem__ M*)meanOutUb_.GetPhyAddr();
+
+        uint32_t castCount = static_cast<uint32_t>(currentANum);
+        uint16_t castLoops = static_cast<uint32_t>((castCount + VL_B32 - 1) / VL_B32);
+        __VEC_SCOPE__
+        {
+            RegTensor<float> input_mean;
+            RegTensor<M> output_mean;
+            MicroAPI::MaskReg pregLoop;
+            for (uint16_t i = 0; i < castLoops; i++) {
+                pregLoop = MicroAPI::UpdateMask<float>(castCount);
+                MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_NORM>(input_mean, meanInAddr + VL_B32 * i);
+                Cast<M, float, castTraitB322B16>(output_mean, input_mean, pregLoop);
+                DataCopy<M, StoreDist::DIST_PACK_B32>(
+                    ((__local_mem__ M*)meanOutAddr + i * VL_B16), output_mean, pregLoop);
+            }
+        }
+    }
+
     template <typename T_IN>
     __aicore__ inline void LoadTensorForDtypeTIn(
         __local_mem__ T_IN* src, RegTensor<float>& dst, MaskReg& preg, uint32_t offset)
@@ -1059,7 +1149,6 @@ private:
         }
     }
 
-    // ========== Member Variables ==========
     /* global memory address */
     GlobalTensor<T> xGm_;
     GlobalTensor<U> betaGm_;
@@ -1086,7 +1175,6 @@ private:
     TQue<QuePosition::VECOUT, 1> rstdQueue_;
 
     TBuf<TPosition::VECCALC> tmpBuf;
-    TBuf<TPosition::VECCALC> rstdTmpBuf_;
 
     LocalTensor<U> gammaBetaInUb_;
     LocalTensor<float> meanOutUb_;

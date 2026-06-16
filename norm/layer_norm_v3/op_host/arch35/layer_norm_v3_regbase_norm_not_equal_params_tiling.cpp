@@ -22,8 +22,6 @@ static constexpr uint32_t LNV3_MINIMAL_WORKSPACE = 32;
 static constexpr int64_t LNV3_NUM_TWO = 2;
 static constexpr int64_t LNV3_BLOCK_SIZE = 32;
 static constexpr int64_t LNV3_B32_ALIGN_NUM = LNV3_BLOCK_SIZE / sizeof(float);
-static constexpr int64_t LNV3_ROW_THRESHOLD = 4096;
-static constexpr int64_t LNV3_COL_THRESHOLD = 8192;
 
 int64_t LayerNormV3RegBaseNormNotEqualParamsTiling::GetUBCanUseSize()
 {
@@ -55,7 +53,7 @@ bool LayerNormV3RegBaseNormNotEqualParamsTiling::CanFitInBuffer(int64_t curAxisN
     int64_t rowWeight = GetRowWeight(isFullB);
 
     return curAxisNum * static_cast<int64_t>(commonParams.rowAlign) * rowWeight <=
-           ubCanUseSize - (LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER + 1) * curAxisNumAlign;
+           ubCanUseSize - LNV3_NUM_TWO * LNV3_DOUBLE_BUFFER * curAxisNumAlign;
 }
 
 bool LayerNormV3RegBaseNormNotEqualParamsTiling::IsCapable()
@@ -66,11 +64,6 @@ bool LayerNormV3RegBaseNormNotEqualParamsTiling::IsCapable()
 
     if (static_cast<int64_t>(commonParams.rowAlign) >
         LNV3_NUM_TWO * commonParams.vlFp32 * commonParams.vlFp32 * LNV3_NUM_TWO) {
-        return false;
-    }
-
-    // tile size is not large enough
-    if (commonParams.colSize >= LNV3_ROW_THRESHOLD && commonParams.rowAlign >= LNV3_COL_THRESHOLD) {
         return false;
     }
 
