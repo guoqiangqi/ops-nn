@@ -121,28 +121,34 @@ private:
     {
         for (int64_t idx = 0; idx < aLoopTimes_; idx++) {
             int64_t aLength = (idx == aLoopTimes_ - 1) ? aFactorTail_ : aFactor_;
-            dbetaWsTensor_ = dbetaWsOutQue_.AllocTensor<float>();
-            dgammaWsTensor_ = dgammaWsOutQue_.AllocTensor<float>();
-            dbetaCacheTensor_ = dbetaCacheBuffer_.Get<float>();
-            dgammaCacheTensor_ = dgammaCacheBuffer_.Get<float>();
+            LocalTensor<float> dbetaWsTensor = dbetaWsOutQue_.AllocTensor<float>();
+            LocalTensor<float> dgammaWsTensor = dgammaWsOutQue_.AllocTensor<float>();
+            LocalTensor<float> dbetaCacheTensor = dbetaCacheBuffer_.Get<float>();
+            LocalTensor<float> dgammaCacheTensor = dgammaCacheBuffer_.Get<float>();
             int64_t baseOffset = idx * aFactor_;
             LoadMeanRstdToUb(baseOffset, aLength);
-            meanTensor_ = meanInQue_.template DeQue<float>();
-            rstdTensor_ = rstdInQue_.template DeQue<float>();
-            ProcessOneAFactor(baseOffset, aLength);
-            meanInQue_.FreeTensor(meanTensor_);
-            rstdInQue_.FreeTensor(rstdTensor_);
+            LocalTensor<float> meanTensor = meanInQue_.template DeQue<float>();
+            LocalTensor<float> rstdTensor = rstdInQue_.template DeQue<float>();
+            ProcessOneAFactor(
+                baseOffset, aLength, meanTensor, rstdTensor, dbetaWsTensor, dgammaWsTensor, dbetaCacheTensor,
+                dgammaCacheTensor);
+            meanInQue_.FreeTensor(meanTensor);
+            rstdInQue_.FreeTensor(rstdTensor);
             int64_t cacheOffset = resultCacheId_ * aFactorAlign_;
-            DataCopy(dbetaWsTensor_, dbetaCacheTensor_[cacheOffset], aFactorAlign_);
-            DataCopy(dgammaWsTensor_, dgammaCacheTensor_[cacheOffset], aFactorAlign_);
-            dbetaWsOutQue_.EnQue(dbetaWsTensor_);
-            dgammaWsOutQue_.EnQue(dgammaWsTensor_);
+            DataCopy(dbetaWsTensor, dbetaCacheTensor[cacheOffset], aFactorAlign_);
+            DataCopy(dgammaWsTensor, dgammaCacheTensor[cacheOffset], aFactorAlign_);
+            dbetaWsOutQue_.EnQue(dbetaWsTensor);
+            dgammaWsOutQue_.EnQue(dgammaWsTensor);
             int64_t wsOffset = baseOffset + blockIdx_ * aDim_;
             StoreDbetaDgammaToWs(wsOffset, aLength);
         }
     }
 
-    __aicore__ inline void ProcessOneAFactor(int64_t baseOffset, int64_t aLength)
+    __aicore__ inline void ProcessOneAFactor(
+        int64_t baseOffset, int64_t aLength, const LocalTensor<float>& meanTensor,
+        const LocalTensor<float>& rstdTensor, const LocalTensor<float>& dbetaWsTensor,
+        const LocalTensor<float>& dgammaWsTensor, const LocalTensor<float>& dbetaCacheTensor,
+        const LocalTensor<float>& dgammaCacheTensor)
     {
         int64_t foldCnt = binaryBlockCnt_ - binaryFoldPoint_;
         for (int64_t loopIdx = 0; loopIdx < binaryFoldPoint_; ++loopIdx) {
@@ -151,28 +157,34 @@ private:
             LoadDyXToUb(mainOffset, currLoopFactor_, aLength, aFactorAlign_, aDim_);
             LocalTensor<DY_TYPE> dyTensor = dyInQue_.DeQue<DY_TYPE>();
             LocalTensor<DY_TYPE> xTensor = xInQue_.DeQue<DY_TYPE>();
-            dyMainTensor_ = dyTmpQue_.Get<float>();
-            xMainTensor_ = xTmpQue_.Get<float>();
-            ProcessMainBlock(currLoopFactor_, aLength, dyTensor, xTensor);
+            LocalTensor<float> dyMainTensor = dyTmpQue_.Get<float>();
+            LocalTensor<float> xMainTensor = xTmpQue_.Get<float>();
+            ProcessMainBlock(currLoopFactor_, aLength, dyTensor, xTensor, meanTensor, rstdTensor, dyMainTensor,
+                xMainTensor);
             dyInQue_.FreeTensor(dyTensor);
             xInQue_.FreeTensor(xTensor);
             if (loopIdx < foldCnt) {
                 int64_t foldOffset = baseOffset + (loopIdx + binaryFoldPoint_) * currLoopFactor_ * aDim_;
                 int64_t rLength = (loopIdx == foldCnt - 1) ? binaryBlockTail_ : currLoopFactor_;
                 LoadDyXToUb(foldOffset, rLength, aLength, aFactorAlign_, aDim_);
-                dyFoldTensor_ = dyInQue_.DeQue<DY_TYPE>();
-                xFoldTensor_ = xInQue_.DeQue<DY_TYPE>();
-                ProcessFoldBlock(rLength, aLength);
-                dyInQue_.FreeTensor(dyFoldTensor_);
-                xInQue_.FreeTensor(xFoldTensor_);
+                LocalTensor<DY_TYPE> dyFoldTensor = dyInQue_.DeQue<DY_TYPE>();
+                LocalTensor<DY_TYPE> xFoldTensor = xInQue_.DeQue<DY_TYPE>();
+                ProcessFoldBlock(rLength, aLength, meanTensor, rstdTensor, dyMainTensor, xMainTensor, dyFoldTensor,
+                    xFoldTensor);
+                dyInQue_.FreeTensor(dyFoldTensor);
+                xInQue_.FreeTensor(xFoldTensor);
             }
-            ProcessSummation(loopIdx, currLoopFactor_, aLength);
+            ProcessSummation(
+                loopIdx, currLoopFactor_, aLength, dyMainTensor, xMainTensor, dbetaWsTensor, dgammaWsTensor,
+                dbetaCacheTensor, dgammaCacheTensor);
         }
     }
 
     __aicore__ inline void ProcessMainBlock(
         const int64_t rLength, const int64_t aLength, const LocalTensor<DY_TYPE> dyTensor,
-        const LocalTensor<DY_TYPE> xTensor)
+        const LocalTensor<DY_TYPE> xTensor, const LocalTensor<float>& meanTensor,
+        const LocalTensor<float>& rstdTensor, const LocalTensor<float>& dyMainTensor,
+        const LocalTensor<float>& xMainTensor)
     {
         uint16_t outerLoopTimes = CeilDiv(aLength, VL_FP32);
         uint16_t innerLoopTimes = rLength;
@@ -183,10 +195,10 @@ private:
         {
             __local_mem__ DY_TYPE* xAddr = (__local_mem__ DY_TYPE*)xTensor.GetPhyAddr();
             __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dyTensor.GetPhyAddr();
-            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor_.GetPhyAddr();
-            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor_.GetPhyAddr();
-            __local_mem__ float* xMainAddr = (__local_mem__ float*)xMainTensor_.GetPhyAddr();
-            __local_mem__ float* dyMainAddr = (__local_mem__ float*)dyMainTensor_.GetPhyAddr();
+            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
+            __local_mem__ float* xMainAddr = (__local_mem__ float*)xMainTensor.GetPhyAddr();
+            __local_mem__ float* dyMainAddr = (__local_mem__ float*)dyMainTensor.GetPhyAddr();
             MicroAPI::MaskReg pMask;
             uint32_t count = aLength;
             MicroAPI::RegTensor<float> xMainReg, dyMainReg, meanReg, rstdReg;
@@ -208,7 +220,11 @@ private:
         }
     }
 
-    __aicore__ inline void ProcessFoldBlock(int64_t rLength, int64_t aLength)
+    __aicore__ inline void ProcessFoldBlock(
+        int64_t rLength, int64_t aLength, const LocalTensor<float>& meanTensor,
+        const LocalTensor<float>& rstdTensor, const LocalTensor<float>& dyMainTensor,
+        const LocalTensor<float>& xMainTensor, const LocalTensor<DY_TYPE> dyFoldTensor,
+        const LocalTensor<DY_TYPE> xFoldTensor)
     {
         uint16_t outerLoopTimes = CeilDiv(aLength, VL_FP32);
         uint16_t innerLoopTimes = rLength;
@@ -217,12 +233,12 @@ private:
 
         __VEC_SCOPE__
         {
-            __local_mem__ float* dyMainAddr = (__local_mem__ float*)dyMainTensor_.GetPhyAddr();
-            __local_mem__ float* xMainAddr = (__local_mem__ float*)xMainTensor_.GetPhyAddr();
-            __local_mem__ DY_TYPE* dyFoldAddr = (__local_mem__ DY_TYPE*)dyFoldTensor_.GetPhyAddr();
-            __local_mem__ DY_TYPE* xFoldAddr = (__local_mem__ DY_TYPE*)xFoldTensor_.GetPhyAddr();
-            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor_.GetPhyAddr();
-            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor_.GetPhyAddr();
+            __local_mem__ float* dyMainAddr = (__local_mem__ float*)dyMainTensor.GetPhyAddr();
+            __local_mem__ float* xMainAddr = (__local_mem__ float*)xMainTensor.GetPhyAddr();
+            __local_mem__ DY_TYPE* dyFoldAddr = (__local_mem__ DY_TYPE*)dyFoldTensor.GetPhyAddr();
+            __local_mem__ DY_TYPE* xFoldAddr = (__local_mem__ DY_TYPE*)xFoldTensor.GetPhyAddr();
+            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
             MicroAPI::MaskReg pMask;
             uint32_t count = aLength;
             MicroAPI::RegTensor<float> dyMainReg, dyFoldReg, xMainReg, xFoldReg, meanReg, rstdReg;
@@ -248,15 +264,19 @@ private:
         }
     }
 
-    __aicore__ inline void ProcessSummation(int64_t loopIdx, uint32_t rLength, uint32_t aLength)
+    __aicore__ inline void ProcessSummation(
+        int64_t loopIdx, uint32_t rLength, uint32_t aLength, const LocalTensor<float>& dyMainTensor,
+        const LocalTensor<float>& xMainTensor, const LocalTensor<float>& dbetaWsTensor,
+        const LocalTensor<float>& dgammaWsTensor, const LocalTensor<float>& dbetaCacheTensor,
+        const LocalTensor<float>& dgammaCacheTensor)
     {
         int64_t cacheId = GetCacheID(loopIdx);
         uint32_t srcShape[2] = {rLength, static_cast<uint32_t>(aFactorAlign_)};
-        ReduceSum<float, Pattern::Reduce::RA, true>(dbetaWsTensor_, dyMainTensor_, srcShape, false);
-        ReduceSum<float, Pattern::Reduce::RA, true>(dgammaWsTensor_, xMainTensor_, srcShape, false);
+        ReduceSum<float, Pattern::Reduce::RA, true>(dbetaWsTensor, dyMainTensor, srcShape, false);
+        ReduceSum<float, Pattern::Reduce::RA, true>(dgammaWsTensor, xMainTensor, srcShape, false);
         // 当前的dbeta, dgamma保存到中，读取Cache中的Tensor， 更新到cacheTensor中
-        UpdateCache(dbetaCacheTensor_, dbetaWsTensor_, cacheId, aLength);
-        UpdateCache(dgammaCacheTensor_, dgammaWsTensor_, cacheId, aLength);
+        UpdateCache(dbetaCacheTensor, dbetaWsTensor, cacheId, aLength);
+        UpdateCache(dgammaCacheTensor, dgammaWsTensor, cacheId, aLength);
     }
 
     __aicore__ inline int64_t GetCacheID(const int64_t idx)
@@ -448,8 +468,8 @@ private:
             int64_t baseOffset = i * aFactor_;
             int64_t aLength = (i == aLoopTimes_ - 1) ? aFactorTail_ : aFactor_;
             LoadMeanRstdToUb(baseOffset, aLength);
-            meanTensor_ = meanInQue_.template DeQue<float>();
-            rstdTensor_ = rstdInQue_.template DeQue<float>();
+            LocalTensor<float> meanTensor = meanInQue_.template DeQue<float>();
+            LocalTensor<float> rstdTensor = rstdInQue_.template DeQue<float>();
             LoadDbetaDgammaFromWs(baseOffset, 1, aLength, aFactorAlign_, aLength);
             LocalTensor<float> dbeta = dbetaWsInQue_.template DeQue<float>();
             LocalTensor<float> dgamma = dgammaWsInQue_.template DeQue<float>();
@@ -459,20 +479,22 @@ private:
             for (int64_t j = 0; j < dxLoopTimes_; j++) {
                 int64_t offset = baseOffset + j * dxLoopFactor_ * aDim_;
                 int64_t rLength = (j == dxLoopTimes_ - 1) ? dxLoopTail_ : dxLoopFactor_;
-                CalDxVF(offset, rLength, aLength, dbeta, dgamma, gamma);
+                CalDxVF(offset, rLength, aLength, meanTensor, rstdTensor, dbeta, dgamma, gamma);
                 StoreDxToGM(offset, rLength, aLength, aDim_, aFactorAlign_);
             }
             dbetaWsInQue_.FreeTensor(dbeta);
             dgammaWsInQue_.FreeTensor(dgamma);
-            meanInQue_.FreeTensor(meanTensor_);
-            rstdInQue_.FreeTensor(rstdTensor_);
+            meanInQue_.FreeTensor(meanTensor);
+            rstdInQue_.FreeTensor(rstdTensor);
             gammaInQue_.FreeTensor(gamma);
         }
     }
 
     __aicore__ inline void CalDxVF(
-        const int64_t gmOffset, const uint16_t rLength, const uint16_t aLength, const LocalTensor<float>& dbetaTensor,
-        const LocalTensor<float>& dgammaTensor, const LocalTensor<WEIGHT_TYPE>& gammaTensor)
+        const int64_t gmOffset, const uint16_t rLength, const uint16_t aLength,
+        const LocalTensor<float>& meanTensor, const LocalTensor<float>& rstdTensor,
+        const LocalTensor<float>& dbetaTensor, const LocalTensor<float>& dgammaTensor,
+        const LocalTensor<WEIGHT_TYPE>& gammaTensor)
     {
         LoadDyXToUb(gmOffset, rLength, aLength, aFactorAlign_, aDim_);
         LocalTensor<DY_TYPE> dyTensor = dyInQue_.DeQue<DY_TYPE>();
@@ -488,8 +510,8 @@ private:
         {
             __local_mem__ DY_TYPE* dyAddr = (__local_mem__ DY_TYPE*)dyTensor.GetPhyAddr();
             __local_mem__ DY_TYPE* xAddr = (__local_mem__ DY_TYPE*)xTensor.GetPhyAddr();
-            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor_.GetPhyAddr();
-            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor_.GetPhyAddr();
+            __local_mem__ float* meanAddr = (__local_mem__ float*)meanTensor.GetPhyAddr();
+            __local_mem__ float* rstdAddr = (__local_mem__ float*)rstdTensor.GetPhyAddr();
             __local_mem__ WEIGHT_TYPE* gammaAddr = (__local_mem__ WEIGHT_TYPE*)gammaTensor.GetPhyAddr();
             __local_mem__ DY_TYPE* dxAddr = (__local_mem__ DY_TYPE*)dxTensor.GetPhyAddr();
             __local_mem__ float* dbetaAddr = (__local_mem__ float*)dbetaTensor.GetPhyAddr();
@@ -575,13 +597,13 @@ private:
         copyParams.dstStride = 0;
         DataCopyPadExtParams<float> padParam{false, 0, 0, 0};
 
-        meanTensor_ = meanInQue_.template AllocTensor<float>();
-        DataCopyPad(meanTensor_, meanGm_[offset], copyParams, padParam);
-        meanInQue_.EnQue(meanTensor_);
+        LocalTensor<float> meanTensor = meanInQue_.template AllocTensor<float>();
+        DataCopyPad(meanTensor, meanGm_[offset], copyParams, padParam);
+        meanInQue_.EnQue(meanTensor);
 
-        rstdTensor_ = rstdInQue_.template AllocTensor<float>();
-        DataCopyPad(rstdTensor_, rstdGm_[offset], copyParams, padParam);
-        rstdInQue_.EnQue(rstdTensor_);
+        LocalTensor<float> rstdTensor = rstdInQue_.template AllocTensor<float>();
+        DataCopyPad(rstdTensor, rstdGm_[offset], copyParams, padParam);
+        rstdInQue_.EnQue(rstdTensor);
     }
 
     __aicore__ inline void LoadGamma(int64_t offset, uint32_t aLength)
@@ -605,11 +627,6 @@ private:
     GlobalTensor<float> dbetaWorkSpace_, dgammaWorkSpace_; // workspace
     GlobalTensor<WEIGHT_TYPE> gammaGm_, dgammaGm_, dbetaGm_;
     GlobalTensor<DY_TYPE> dxGm_;
-    LocalTensor<DY_TYPE> dyFoldTensor_, xFoldTensor_;
-    LocalTensor<float> xMainTensor_, dyMainTensor_;
-    LocalTensor<float> meanTensor_, rstdTensor_;
-    LocalTensor<float> dbetaWsTensor_, dgammaWsTensor_;
-    LocalTensor<float> dbetaCacheTensor_, dgammaCacheTensor_;
 
     TQue<QuePosition::VECIN, 1> dyInQue_, xInQue_, meanInQue_, rstdInQue_;
     TBuf<TPosition::VECCALC> dyTmpQue_, xTmpQue_;
