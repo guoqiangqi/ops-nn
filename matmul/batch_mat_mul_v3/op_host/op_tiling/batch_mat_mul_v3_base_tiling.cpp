@@ -1152,9 +1152,10 @@ bool BatchMatmulV3BaseTiling::CheckVectorShapeDims()
     }
 
     // 检查m和k是否至多为8
-    if (aShape.GetDim(aDims - 1) > 8 || aShape.GetDim(aDims - 2) > 8) {
-        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have at most 8 on M and K axis. "
-             "Bmm vector opt version not supported.");
+    const size_t MAX_M_K = 8;
+    if (aShape.GetDim(aDims - 1) > MAX_M_K || aShape.GetDim(aDims - 2) > MAX_M_K) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have at most %d on M and K axis. "
+             "Bmm vector opt version not supported.", MAX_M_K);
         return false;
     }
 

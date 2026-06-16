@@ -161,7 +161,8 @@ private:
 
         // Step 2: 从临时空间广播到bUb目标位置
         // 负责广播每个batch的单行到bUb目标位置
-        constexpr uint32_t elementsPerBlock = 32 / sizeof(B_T);
+        constexpr uint32_t BLOCK_SIZE = 32;
+        constexpr uint32_t elementsPerBlock = BLOCK_SIZE / sizeof(B_T);
         for (int32_t i = 0; i < tensorSize; ) {
             uint64_t curAddress = address + i;
             uint64_t bBatchIdx = curAddress / dimSizeSecondLast;
