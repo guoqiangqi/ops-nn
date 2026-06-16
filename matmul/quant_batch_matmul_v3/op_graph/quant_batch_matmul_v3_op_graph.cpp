@@ -13,6 +13,7 @@
 #include <sstream>
 
 #include "register/op_impl_registry.h"
+#include "tiling/platform/platform_ascendc.h"
 
 namespace OpCheckHelper{
 
@@ -25,8 +26,6 @@ const std::string FP16 = "float16";
 const std::string FP32 = "float32";
 const std::string ND = "ND";
 const std::string NZ = "FRACTAL_NZ";
-constexpr int32_t NPU_ARCH_VAL_MAX_LEN;
-constexpr float BASE = 2.0;
 
 struct TensorSpec {
     std::string classify;
@@ -221,6 +220,9 @@ ge::graphStatus QbmmV3OpCheckHelper::OpSelectFormat(ge::AscendString &result) co
 } // namespace OpCheckHelper
 
 namespace optiling {
+constexpr int32_t NPU_ARCH_VAL_MAX_LEN;
+constexpr float BASE = 2.0;
+
 ge::graphStatus QbmmV3OpSelectFormat(const gert::OpCheckContext *context, ge::AscendString &result)
 {
     OpCheckHelper::QbmmV3OpCheckHelper qbmmV3OpCheckHelper(context);
