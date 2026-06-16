@@ -29,6 +29,8 @@
 #include "acl/acl_rt.h"
 #include "index_put_v2_utils.h"
 
+#if GE_COMPILER_VERSION_NUM >= 90000000
+
 namespace ge::fusion {
 
 using namespace ge;
@@ -36,6 +38,16 @@ using namespace fe;
 
 namespace {
 const std::string kPassName = "IndexPutV2FusionPass";
+
+CustomPassStage GetIndexPutV2FusionPassStage()
+{
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version >= 90000000) {
+        return CustomPassStage::kAfterInferShape;
+    }
+    return CustomPassStage::kBeforeInferShape;
+}
 
 constexpr size_t kIdxX = 0;
 constexpr size_t kIdxValue = 1;
@@ -508,6 +520,8 @@ Status IndexPutV2FusionPass::Run(GraphPtr &graph, CustomPassContext &passContext
     return SUCCESS;
 }
 
-REG_FUSION_PASS(IndexPutV2FusionPass).Stage(CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(IndexPutV2FusionPass).Stage(GetIndexPutV2FusionPassStage());
 
 } // namespace ge::fusion
+
+#endif // GE_COMPILER_VERSION_NUM >= 90000000

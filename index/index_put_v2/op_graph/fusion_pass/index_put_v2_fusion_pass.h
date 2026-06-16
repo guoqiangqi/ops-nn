@@ -16,8 +16,11 @@
 #ifndef NN_INDEX_PUT_V2_FUSION_PASS_H
 #define NN_INDEX_PUT_V2_FUSION_PASS_H
 
+#include "version/ge-compiler_version.h"
 #include "ge/fusion/pass/fusion_base_pass.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
+
+#if GE_COMPILER_VERSION_NUM >= 90000000
 
 namespace ge::fusion {
 
@@ -64,4 +67,7 @@ private:
 };
 
 } // namespace ge::fusion
+
+#endif // GE_COMPILER_VERSION_NUM >= 90000000
+
 #endif // NN_INDEX_PUT_V2_FUSION_PASS_H
