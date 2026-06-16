@@ -130,26 +130,61 @@ private:
                 PipeBarrier<PIPE_ALL>();
                 bool rowDirty = false;
                 if constexpr (UNIQUE) {
-                    // sparse / near-unique: per-row scan with length-1 segment fast path.
-                    for (uint64_t i = 0; i < n; ++i) {
+                    // sparse / near-unique: batch contiguous-id runs into one atomic chunk copy;
+                    // isolated singletons direct-write; dups fall back to accumulate.
+                    uint64_t i = 0;
+                    while (i < n) {
                         const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
                         if (id == t_->paddingIdx) {
+                            FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+                            curIdx = EDG_INVALID_IDX;
+                            segCnt = 0;
+                            accRows = 0;
+                            ++i;
                             continue;
                         }
+                        if (contiguousChunk) {
+                            // maximal contiguous-increasing-by-1 run (all unique, out rows contiguous)
+                            int64_t prev = id;
+                            uint64_t j = i + 1;
+                            while (j < n) {
+                                const int64_t cur = static_cast<int64_t>(idxLocal.GetValue(lead + j));
+                                if (cur != prev + 1) {
+                                    break;
+                                }
+                                prev = cur;
+                                ++j;
+                            }
+                            const uint64_t runLen = j - i;
+                            if (runLen >= 2) {
+                                FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+                                curIdx = EDG_INVALID_IDX;
+                                segCnt = 0;
+                                accRows = 0;
+                                AtomicAddChunk(row, i * w, id, runLen * w);
+                                rowDirty = true;
+                                i = j;
+                                continue;
+                            }
+                            // runLen == 1: isolated singleton (next id differs from id) -> direct write;
+                            // a duplicate (next id == id) falls through to accumulate.
+                            if ((i + 1) >= n || static_cast<int64_t>(idxLocal.GetValue(lead + i + 1)) != id) {
+                                FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+                                AtomicAddRowDirect(row, i * w, id, w);
+                                rowDirty = true;
+                                curIdx = EDG_INVALID_IDX;
+                                segCnt = 0;
+                                accRows = 0;
+                                ++i;
+                                continue;
+                            }
+                        }
+                        // accumulate fallback (duplicates, or non-contiguous large-D chunk)
                         if (id != curIdx) {
                             FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
                             curIdx = id;
                             segCnt = 0;
                             accRows = 0;
-                        }
-                        if (contiguousChunk && segCnt == 0 && (i + 1) < n &&
-                            static_cast<int64_t>(idxLocal.GetValue(lead + i + 1)) != id) {
-                            AtomicAddRowDirect(row, i * w, id, w);
-                            rowDirty = true;
-                            curIdx = EDG_INVALID_IDX;
-                            segCnt = 0;
-                            accRows = 0;
-                            continue;
                         }
                         if (contiguousChunk) {
                             Add(acc, acc, row[i * w], w);
@@ -166,6 +201,7 @@ private:
                             PipeBarrier<PIPE_ALL>();
                             accRows = 0;
                         }
+                        ++i;
                     }
                 } else {
                     // default: group equal-id runs and tree-reduce each run's rows in UB,
@@ -285,6 +321,15 @@ private:
     {
         SetAtomicAdd<float>();
         DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_], row[rowOff], w);
+        SetAtomicNone();
+    }
+
+    // P1: atomic-add a contiguous block of grad rows to the contiguous out region
+    // out[startId .. startId+count/w). Used for runs of contiguous unique ids.
+    __aicore__ inline void AtomicAddChunk(LocalTensor<float>& row, uint64_t rowOff, int64_t startId, uint64_t count)
+    {
+        SetAtomicAdd<float>();
+        DataCopy(outGm_[static_cast<uint64_t>(startId) * dim_], row[rowOff], count);
         SetAtomicNone();
     }
 
