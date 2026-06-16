@@ -36,6 +36,7 @@
 #endif
 
 #include "batch_mat_mul_v3_iterbatch_basicapi_cmct.h"
+#include "batch_mat_mul_v3_iterbatch_broadcast_basicapi_cmct.h"
 #include "../../mat_mul_v3/arch35/mat_mul_pingpong_basic_cmct.h"
 #include "../../mat_mul_v3/arch35/mat_mul_streamk_basic_cmct.h"
 
@@ -221,6 +222,12 @@ __global__ __aicore__ void batch_mat_mul_v3(
         BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_SINGLE_BIAS) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
         BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
+            aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
+    } else if constexpr (
+        BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_BASIC && BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
+        BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY && BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST) {
+        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBroadcastBasicTilingData, tilingData, tilingGM);
+        BatchMatMulActIterBatchBroadcastKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
     } else if constexpr (
         BATCH_API_LEVEL == MAT_MUL_BASIC_LEVEL && BMODEL == MAT_MUL_STREAM_K &&
