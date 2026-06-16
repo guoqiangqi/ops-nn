@@ -48,7 +48,10 @@ public:
         pipe.InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, colBufferLength * sizeof(DX) * multiNNum);
         pipe.InitBuffer(inQueueGamma, DOUBLE_BUFFER_NUM, colBufferLength * sizeof(DG));
         pipe.InitBuffer(outQueueY, DOUBLE_BUFFER_NUM, colBufferLength * sizeof(DX) * multiNNum);
+        
 
+
+        
         pipe.InitBuffer(outQueueRstd, DOUBLE_BUFFER_NUM, rowFactor * sizeof(float));
         if constexpr (!is_same<DX, float>::value) {
             pipe.InitBuffer(xFp32Buf, numColAlign * sizeof(float) * multiNNum);
