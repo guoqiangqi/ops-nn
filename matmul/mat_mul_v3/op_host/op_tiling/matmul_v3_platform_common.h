@@ -16,13 +16,14 @@
 #define __OP_HOST_MATMUL_V3_PLATFORM_COMMON_H__
 
 #include <algorithm>
+#include <vector>
 #include "exe_graph/runtime/tiling_parse_context.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_base.h"
 #include "error_util.h"
 namespace optiling {
-const std::initializer_list<NpuArch> AdvancedNpuArch = {
+const std::vector<NpuArch> AdvancedNpuArch = {
     NpuArch::DAV_3510,
     NpuArch::DAV_RESV};  // supportMmadS8S4平台
 

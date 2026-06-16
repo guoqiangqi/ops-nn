@@ -33,9 +33,9 @@
 using namespace op;
 using namespace Ops::NN;
 namespace {
-const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+const std::vector<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
-const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
+const std::vector<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;

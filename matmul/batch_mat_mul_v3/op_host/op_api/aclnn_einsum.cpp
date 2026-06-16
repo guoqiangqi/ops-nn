@@ -11,6 +11,7 @@
 
 #include <cstring>
 #include <unordered_map>
+#include <vector>
 
 #include "level0/unsqueeze.h"
 #include "aclnn_kernels/cast.h"
@@ -41,19 +42,19 @@ int64_t DIM_THREE = 3;
 int64_t DIM_FOUR = 4;
 int8_t g_useFP16 = 2;
 
-static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {
+static const std::vector<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16,
     op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
     op::DataType::DT_UINT16, op::DataType::DT_UINT32, op::DataType::DT_UINT64
 };
 
-static const std::initializer_list<op::DataType> DAV_2201_DTYPE_SUPPORT_LIST = {
+static const std::vector<op::DataType> DAV_2201_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT,
     op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
     op::DataType::DT_UINT16, op::DataType::DT_UINT32, op::DataType::DT_UINT64
 };
 
-static const std::initializer_list<DataType>& GetDtypeSupportList() {
+static const std::vector<DataType>& GetDtypeSupportList() {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if ((npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series()) {
         return DAV_2201_DTYPE_SUPPORT_LIST;

@@ -100,9 +100,9 @@ struct TilingTestParam {
     bool trans_b;
     int32_t offset_x;
     bool enable_hf32;
-    std::initializer_list<int64_t> x1_shape;
-    std::initializer_list<int64_t> x2_shape;
-    std::initializer_list<int64_t> y_shape;
+    std::vector<int64_t> x1_shape;
+    std::vector<int64_t> x2_shape;
+    std::vector<int64_t> y_shape;
 
     bool private_attr;
     int32_t input_size;

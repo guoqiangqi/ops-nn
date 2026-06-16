@@ -64,11 +64,11 @@ static inline bool CheckNotNull(AclnnAddmmTensor& addmmTensor)
 }
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
+static const std::vector<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
+static const std::vector<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
+static const std::vector<op::DataType> dtypeSupportListMat1AndMat2 = {
  	op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 static inline bool CheckNpuArchIsSupportBf16(void)
 {

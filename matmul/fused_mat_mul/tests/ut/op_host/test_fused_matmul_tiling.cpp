@@ -67,12 +67,12 @@ struct TilingTestParam {
   int32_t offset_x;
   bool enable_hf32;
   bool has_bias;
-  std::initializer_list<int64_t> x1_shape;
-  std::initializer_list<int64_t> x2_shape;
-  std::initializer_list<int64_t> y_shape;
-  std::initializer_list<int64_t> x1_orishape;
-  std::initializer_list<int64_t> x2_orishape;
-  std::initializer_list<int64_t> y_orishape;
+  std::vector<int64_t> x1_shape;
+  std::vector<int64_t> x2_shape;
+  std::vector<int64_t> y_shape;
+  std::vector<int64_t> x1_orishape;
+  std::vector<int64_t> x2_orishape;
+  std::vector<int64_t> y_orishape;
   bool private_attr;
   int32_t input_size;
   int32_t hidden_size;
