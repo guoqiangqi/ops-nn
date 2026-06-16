@@ -486,8 +486,8 @@ __aicore__ inline void ComputeY(
 }
 
 template <typename DG>
-__aicore__ inline void ComputeWithOutFloat(
-    LocalTensor<DG> gammaReg1, LocalTensor<DG> gammaReg2, LocalTensor<float>& gammaFp32Reg1, LocalTensor<float>& gammaFp32Reg2, 
+__aicore__ inline void GemmaWithOutFloat(
+    RegTensor<DG> gammaReg1, RegTensor<DG> gammaReg2, RegTensor<float>& gammaFp32Reg1, RegTensor<float>& gammaFp32Reg2, 
     uint8_t isGemma, MaskReg pregMask)
 {
     if(isGemma) {
@@ -503,8 +503,8 @@ __aicore__ inline void ComputeWithOutFloat(
 }
 
 template <typename DG>
-__aicore__ inline void ComputeWithFloat(
-    __local_mem__ DG* gammaAddr1, __local_mem__ DG* gammaAddr2, LocalTensor<DG>& gammaReg1, LocalTensor<DG>& gammaReg2, 
+__aicore__ inline void GemmaWithFloat(
+    __local_mem__ DG* gammaAddr1, __local_mem__ DG* gammaAddr2, RegTensor<DG>& gammaReg1, RegTensor<DG>& gammaReg2, 
     uint8_t isGemma, MaskReg maskReg, uint16_t i)
 {
     if(isGemma) {
@@ -563,7 +563,7 @@ __aicore__ inline void ComputeYMultiN(
                     DataCopy(xReg2, xAddr2 + i * V_LENGTH);
                     DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg1, gammaAddr1 + i * V_LENGTH);
                     DataCopy<DG, LoadDist::DIST_UNPACK_B16>(gammaReg2, gammaAddr2 + i * V_LENGTH);
-                    ComputeWithOutFloat(gammaReg1, gammaReg2, gammaFp32Reg1, gammaFp32Reg2, isGemma, pregMask);
+                    GemmaWithOutFloat(gammaReg1, gammaReg2, gammaFp32Reg1, gammaFp32Reg2, isGemma, pregMask);
                     Mul(dst1Reg, xReg1, rstdReg, pregMask);
                     Mul(dst2Reg, xReg2, rstdReg, pregMask);
                     Mul(yReg1, dst1Reg, gammaFp32Reg1, pregMask);
@@ -596,7 +596,7 @@ __aicore__ inline void ComputeYMultiN(
                     maskReg = UpdateMask<float>(sreg);
                     DataCopy(xReg1, xAddr1 + i * V_LENGTH);
                     DataCopy(xReg2, xAddr2 + i * V_LENGTH);
-                    ComputeWithFloat(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, isGemma, maskReg, i);
+                    GemmaWithFloat(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, isGemma, maskReg, i);
                     Mul(dst1Reg, xReg1, rstdReg, maskReg);
                     Mul(dst2Reg, xReg2, rstdReg, maskReg);
                     Mul(yReg1, dst1Reg, gammaReg1, maskReg);
@@ -627,7 +627,7 @@ __aicore__ inline void ComputeYMultiN(
                     maskReg = UpdateMask<float>(sreg);
                     DataCopy(xReg1, xAddr1 + i * V_LENGTH);
                     DataCopy(xReg2, xAddr2 + i * V_LENGTH);
-                    ComputeWithFloat(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, isGemma, maskReg, i);
+                    GemmaWithFloat(gammaAddr1, gammaAddr2, gammaReg1, gammaReg2, isGemma, maskReg, i);
                     Mul(vRegTmp1, xReg1, rstdReg, maskReg);
                     Mul(vRegTmp2, xReg2, rstdReg, maskReg);
                     Mul(yReg1, vRegTmp1, gammaReg1, maskReg);
