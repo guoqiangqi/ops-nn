@@ -31,6 +31,12 @@
 #include "ge/ge_utils.h"
 #include "ge/fusion/pass/decompose_pass.h"
 #include "common/inc/error_util.h"
+#include "version/ge-compiler_version.h"
+
+#if GE_COMPILER_VERSION_NUM >= 90000000
+#include "acl/acl_rt.h"
+#endif
+
 #include "indexbytensor_static_fusion_pass.h"
 
 using namespace ge;
@@ -278,6 +284,15 @@ Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& pa
 {
     OPS_LOG_D(kPassName.c_str(), "Enter IndexByTensorStaticFusionPass::Run");
 
+#if GE_COMPILER_VERSION_NUM >= 90000000
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version < 90000000) {
+        OPS_LOG_D(kPassName.c_str(), "GE runtime version %d < 90000000, pass silent.", version);
+        return GRAPH_NOT_CHANGED;
+    }
+#endif
+
     // 备份原图用于回退
     Graph originGraph = *graph;
 
@@ -306,6 +321,19 @@ Status IndexByTensorStaticFusionPass::Run(GraphPtr& graph, CustomPassContext& pa
     return SUCCESS;
 }
 
-REG_FUSION_PASS(IndexByTensorStaticFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#if GE_COMPILER_VERSION_NUM >= 90000000
+namespace {
+CustomPassStage GetIndexByTensorStaticFusionPassStage()
+{
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version >= 90000000) {
+        return CustomPassStage::kCompatibleInherited;
+    }
+    return CustomPassStage::kBeforeInferShape;
+}
+}
+REG_FUSION_PASS(IndexByTensorStaticFusionPass).Stage(GetIndexByTensorStaticFusionPassStage());
+#endif
 
 } // namespace ops
