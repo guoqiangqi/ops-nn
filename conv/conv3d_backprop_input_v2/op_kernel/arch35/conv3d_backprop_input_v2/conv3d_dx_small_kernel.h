@@ -275,16 +275,30 @@ private:
     __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor)
     {
         uint32_t len = tensor.GetSize() * sizeof(srcType);
+        uint32_t blockNum = len / ONE_BLK_SIZE;
+        constexpr uint32_t maxInitBlockNum = 255;
+        uint32_t blockOffset = 0;
         if constexpr (sizeof(srcType) == 1) {
-            InitConstValue(tensor.template ReinterpretCast<uint16_t>(),
-                {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, static_cast<uint16_t>(0)});
+            LocalTensor<uint16_t> tensorU16 = tensor.template ReinterpretCast<uint16_t>();
+            while (blockOffset < blockNum) {
+                uint32_t curBlockNum = blockNum - blockOffset > maxInitBlockNum ?
+                    maxInitBlockNum : blockNum - blockOffset;
+                InitConstValue(tensorU16[blockOffset * ONE_BLK_SIZE / sizeof(uint16_t)],
+                    {1, static_cast<uint16_t>(curBlockNum), 0, static_cast<uint16_t>(0)});
+                blockOffset += curBlockNum;
+            }
         } else {
-            AscendC::InitConstValueParams<srcType> initParams;
-            initParams.repeatTimes = 1;
-            initParams.blockNum = len / ONE_BLK_SIZE;
-            initParams.dstGap = 0;
-            initParams.initValue = static_cast<srcType>(0);
-            InitConstValue(tensor, initParams);
+            while (blockOffset < blockNum) {
+                uint32_t curBlockNum = blockNum - blockOffset > maxInitBlockNum ?
+                    maxInitBlockNum : blockNum - blockOffset;
+                AscendC::InitConstValueParams<srcType> initParams;
+                initParams.repeatTimes = 1;
+                initParams.blockNum = curBlockNum;
+                initParams.dstGap = 0;
+                initParams.initValue = static_cast<srcType>(0);
+                InitConstValue(tensor[blockOffset * ONE_BLK_SIZE / sizeof(srcType)], initParams);
+                blockOffset += curBlockNum;
+            }
         }
         PipeBarrier<PIPE_MTE2>();
     }
