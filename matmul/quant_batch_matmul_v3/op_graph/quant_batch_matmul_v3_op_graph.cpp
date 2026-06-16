@@ -25,6 +25,8 @@ const std::string FP16 = "float16";
 const std::string FP32 = "float32";
 const std::string ND = "ND";
 const std::string NZ = "FRACTAL_NZ";
+constexpr int32_t NPU_ARCH_VAL_MAX_LEN;
+constexpr float BASE = 2.0;
 
 struct TensorSpec {
     std::string classify;
@@ -71,6 +73,7 @@ void ToJson(nlohmann::json &j, const std::vector<TensorSpec> &result)
 }
 
 const std::vector<std::array<DtFmtSpec, TensorIdx::END>> listWeightNZ = {
+    // QbmmV3 a8w8场景常量折叠时算子信息库内容，weight只保留NZ格式
     // {{[X1],             [X2],         [SCALE],          [OFFSET],        [BIAS],     [PERTOKEN_SCALE],    [Y]}}
     {{{INT8, ND, ND}, {INT8, NZ, NZ}, {UINT64, ND, ND}, {FP32, ND, ND}, {INT32, ND, ND}, {FP32, ND, ND},
         {FP16, ND, ND}}},
@@ -98,7 +101,8 @@ const std::vector<std::array<DtFmtSpec, TensorIdx::END>> listWeightNZ = {
         {INT8, ND, ND}}}
 };
 
-const std::vector<std::array<DtFmtSpec, TensorIdx::END>> listQbmmv3 = {
+const std::vector<std::array<DtFmtSpec, TensorIdx::END>> listQbmmV3 = {
+    // 原始QbmmV3算子信息库内容
     // {{[X1],            [X2],           [SCALE],         [OFFSET],       [BIAS],      [PERTOKEN_SCALE],      [Y]}}
     {{{INT8, ND, ND}, {INT8, ND, ND}, {UINT64, ND, ND}, {FP32, ND, ND}, {INT32, ND, ND}, {FP32, ND, ND},
         {FP16, ND, ND}}},
@@ -134,10 +138,10 @@ const std::vector<std::array<DtFmtSpec, TensorIdx::END>> listQbmmv3 = {
         {INT8, ND, ND}}}
 };
 
-class Qbmmv3OpCheckHelper {
+class QbmmV3OpCheckHelper {
 public:
-    explicit Qbmmv3OpCheckHelper(const gert::OpCheckContext *context);
-    virtual ~Qbmmv3OpCheckHelper() = default;
+    explicit QbmmV3OpCheckHelper(const gert::OpCheckContext *context);
+    virtual ~QbmmV3OpCheckHelper() = default;
     ge::graphStatus OpSelectFormat(ge::AscendString &result) const;
     using DtFmtSpecList = std::vector<std::array<DtFmtSpec, TensorIdx::END>>;
     DtFmtSpecList GetDtFmtSpecList() const;
@@ -145,25 +149,25 @@ private:
     DtFmtSpecList dtFmtSpecList_;
 };
 
-Qbmmv3OpCheckHelper::Qbmmv3OpCheckHelper(const gert::OpCheckContext *context)
+QbmmV3OpCheckHelper::QbmmV3OpCheckHelper(const gert::OpCheckContext *context)
 {
     const ge::AscendString weight = "x2";
-    if (context->IsConstInput(weight)) {
+    if (context != nullptr && context->IsConstInput(weight)) {
         dtFmtSpecList_ = listWeightNZ;
     } else {
-        dtFmtSpecList_ = listQbmmv3;
+        dtFmtSpecList_ = listQbmmV3;
     }
 }
 
-Qbmmv3OpCheckHelper::DtFmtSpecList Qbmmv3OpCheckHelper::GetDtFmtSpecList() const
+QbmmV3OpCheckHelper::DtFmtSpecList QbmmV3OpCheckHelper::GetDtFmtSpecList() const
 {
     return dtFmtSpecList_;
 }
 
-ge::graphStatus Qbmmv3OpCheckHelper::OpSelectFormat(ge::AscendString &result) const
+ge::graphStatus QbmmV3OpCheckHelper::OpSelectFormat(ge::AscendString &result) const
 {
     DtFmtSpecList dtfmtSpecList = GetDtFmtSpecList();
-    auto getDytpeList = [&dtfmtSpecList](enum TensorIdx idx) -> std::vector<std::string> {
+    auto getDtypeList = [&dtfmtSpecList](enum TensorIdx idx) -> std::vector<std::string> {
         std::vector<std::string> output;
         for (auto &spec : dtfmtSpecList) {
             output.push_back(spec[idx].dtype);
@@ -185,14 +189,15 @@ ge::graphStatus Qbmmv3OpCheckHelper::OpSelectFormat(ge::AscendString &result) co
         return output;
     };
 
-    auto genTensorSpec = [getDytpeList, getFormatList, getUnknownShapeFormatList](std::string classify,
+    // 将dtFmtSpecList_内容拼成算子信息库的形式
+    auto genTensorSpec = [getDtypeList, getFormatList, getUnknownShapeFormatList](std::string classify,
                                                                                   std::string name,
                                                                                   enum TensorIdx idx) -> TensorSpec {
         TensorSpec spec = {
             .classify = classify,
             .desc = {
                 .name = name,
-                .dtypes = getDytpeList(idx),
+                .dtypes = getDtypeList(idx),
                 .formats = getFormatList(idx),
                 .dynFormats = getUnknownShapeFormatList(idx)
             }
@@ -218,10 +223,30 @@ ge::graphStatus Qbmmv3OpCheckHelper::OpSelectFormat(ge::AscendString &result) co
 namespace optiling {
 ge::graphStatus QbmmV3OpSelectFormat(const gert::OpCheckContext *context, ge::AscendString &result)
 {
-    OpCheckHelper::Qbmmv3OpCheckHelper qbmmv3OpCheckHelper(context);
-    qbmmv3OpCheckHelper.OpSelectFormat(result);
+    OpCheckHelper::QbmmV3OpCheckHelper qbmmV3OpCheckHelper(context);
+    qbmmV3OpCheckHelper.OpSelectFormat(result);
     return ge::GRAPH_SUCCESS;
 }
+NpuArch GetNpuArch() {
+    char npuArchValStr[NPU_ARCH_VAL_MAX_LEN] = {0};
+    if (rtGetSocSpec("version", "NpuArch", npuArchValStr, NPU_ARCH_VAL_MAX_LEN) != SUCCESS) {
+        OP_LOGW("NO_OP_NAME", "call rtGetSocSpec failed.");
+        return NpuArch::DAV_RESV;
+    }
+    uint32_t npuArchVal = 0;
+    try {
+        npuArchVal = static_cast<uint32_t>(std::strtoul(npuArchValStr, nullptr, BASE));
+    } catch (const std::exception &e) {
+        OP_LOGW("NO_OP_NAME", "strtoul %s to uint32_t value failed, reason: %s", npuArchValStr, e.what());
+        return NpuArch::DAV_RESV;
+    }
+    OP_LOGD("NO_OP_NAME", "npu arch get from rtGetSocSpec: %s, change to uint32_t: %u.", npuArchValStr, npuArchVal);
+    return static_cast<NpuArch>(npuArchVal);
+}
 
-IMPL_OP(QuantBatchMatmulV3).OpSelectFormat(QbmmV3OpSelectFormat);
+std::set<NpuArch> supportNpuArchList = {NpuArch::DAV_5102};
+NpuArch curNpuArch = GetNpuArch();
+if (supportNpuArchList.count(curNpuArch) != 0) {
+    IMPL_OP(QuantBatchMatmulV3).OpSelectFormat(QbmmV3OpSelectFormat);
+}
 } // namespace optiling
