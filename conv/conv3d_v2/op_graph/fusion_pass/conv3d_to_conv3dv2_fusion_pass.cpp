@@ -15,6 +15,7 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "version/ge-compiler_version.h"
 
 namespace Ops {
 using namespace NN;
@@ -58,7 +59,7 @@ bool Conv3dToConv3dV2FusionPass::CheckSocCapability()
     return true;
 }
 
-bool Conv3dToConv3dV2FusionPass::CheckPostCubeInOutNode(const GNode &convNode)
+bool Conv3dToConv3dV2FusionPass::CheckPostCubeInOutNode(const GNode &convNode) const
 {
     auto convOutputNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     for (size_t i = 0; i < convOutputNodes.size(); ++i) {
@@ -76,7 +77,7 @@ bool Conv3dToConv3dV2FusionPass::CheckPostCubeInOutNode(const GNode &convNode)
     return false;
 }
 
-bool Conv3dToConv3dV2FusionPass::CheckTransDataInInputNode(const GNode &convNode)
+bool Conv3dToConv3dV2FusionPass::CheckTransDataInInputNode(const GNode &convNode) const
 {
     auto nodePtr = convNode.GetInDataNodesAndPortIndexs(INPUT_FMAP_INDEX).first;
     FUSION_PASS_CHECK(nodePtr == nullptr,
@@ -102,7 +103,7 @@ bool Conv3dToConv3dV2FusionPass::CheckTransDataInInputNode(const GNode &convNode
     return false;
 }
 
-bool Conv3dToConv3dV2FusionPass::CheckIFMRInSameOutputNode(const GNode &convNode)
+bool Conv3dToConv3dV2FusionPass::CheckIFMRInSameOutputNode(const GNode &convNode) const
 {
     auto convOutputNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
     for (size_t i = 0; i < convOutputNodes.size(); ++i) {
@@ -210,7 +211,7 @@ GraphUniqPtr Conv3dToConv3dV2FusionPass::Replacement(const GNode &convNode)
     return graphBuilder.BuildAndReset({conv3dV2});
 }
 
-#if GE_COMPILER_VERSION_NUM >= VALID_COMPILER_VERSION
+#if GE_COMPILER_VERSION_NUM >= 90000000U
 REG_DECOMPOSE_PASS(Conv3dToConv3dV2FusionPass, {ConvFusionUtils::CONV3D})
     .Stage(CustomPassStage::kCompatibleInherited);
 #endif

@@ -73,7 +73,7 @@ static const std::initializer_list<op::DataType> dtypeSupportListMat1AndMat2 = {
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static inline bool CheckWeightNzDtypeValid(
@@ -428,7 +428,7 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510));
+    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series());
     if (!isSupportNpuArch) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
@@ -600,6 +600,14 @@ public:
     using MatmulGraphImpl::MatmulGraphImpl;
 
     aclnnStatus Impl() override{
+        auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+        bool isSupportNpuArch = (npuArch == NpuArch::DAV_2201);
+        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) && isSupportNpuArch) {
+            auto outGemmV3 = ExecGemmV3WithAlphaBetaOp(bias, matA, matB, alpha, beta, executor);
+            CHECK_RET(outGemmV3 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            convOut = outGemmV3;
+            return ACLNN_SUCCESS;
+        }
         // 执行 Matmul: out = mat1 @ mat2
         const aclTensor* out = MatmulProcess(matA, matB, output, cubeMathType, opInfo, executor);
         CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);

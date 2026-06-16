@@ -40,7 +40,7 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
         uint64_t aL1Size = runInfo.baseM * curKL1 * args.aDtypeSize;
         uint64_t bL1Size = runInfo.baseN * curKL1 * args.bDtypeSize;
         if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size ||
-            std::max(aL1Size, bL1Size) * DB_SIZE * 2 > compileInfo.l1Size) {
+            std::max(aL1Size, bL1Size) * DB_SIZE * NUM_TWO > compileInfo.l1Size) {
             break;
         }
         bool condNoRes = resKL1 == 0;
@@ -311,6 +311,7 @@ bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* c
     // 获得stride 然后根据stride判断
     auto viewShape = context->GetInputShape(idx)->GetOriginShape();
     auto viewStride = context->GetInputStride(idx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, viewStride);
     int64_t dimNum = viewStride->GetDimNum();
     StrideIndexPairs strideIndexPairs;
     strideIndexPairs.reserve(dimNum);
