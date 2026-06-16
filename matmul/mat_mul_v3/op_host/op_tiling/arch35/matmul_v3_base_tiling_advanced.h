@@ -15,6 +15,18 @@
  */
 #pragma once
 
+namespace {
+enum class L2CacheMode : uint32_t {
+    L2_CACHE_DEFAULT = 0x00,
+    A_L2_CACHE_DISABLE = 0x01,
+    B_L2_CACHE_DISABLE = 0x02,
+    ALL_L2_CACHE_DISABLE = 0x03,
+};
+}
+
+#include <cstdlib>
+#include <cstring>
+
 #include "matmul/common/op_host/math_util.h"
 #include "matmul_base_tiling.h"
 #include "matmul_v3_common_advanced.h"
