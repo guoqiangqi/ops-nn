@@ -65,6 +65,11 @@ private:
         uint32_t mStartPt = 0;
         uint32_t curHoSize = 0;
         uint32_t woExpand = 1;
+        uint32_t srcHoStart = 0;
+        uint32_t srcWoStart = 0;
+        uint32_t realWoSize = 1;
+        uint32_t loadHoSize = 1;
+        uint64_t dstOffset = 0;
         uint8_t padLeft = 0;
         uint8_t padRight = 0;
         uint8_t padUp = 0;
@@ -98,6 +103,16 @@ private:
         uint64_t blockIdx = GetAicBlockIdx();
         uint64_t curRound = tiling_->calRound + (blockIdx < tiling_->tailCnt ? 1 : 0);
         uint64_t basicIdx = blockIdx * tiling_->calRound + (blockIdx < tiling_->tailCnt ? blockIdx : tiling_->tailCnt);
+        LocalTensor<dedyType> a1(TPosition::A1, 0, tiling_->a1ElemCount);
+        LocalTensor<filterType> b1(TPosition::B1, tiling_->b1OffBytes, tiling_->b1ElemCount);
+        LocalTensor<L0cT> c0(TPosition::CO1, 0, (256 * 1024) / sizeof(L0cT));
+        bool isA1Loaded = false;
+        bool isB1Loaded = false;
+        bool isChannelWiseLoaded = false;
+        uint32_t cachedBatchIdx = 0;
+        uint32_t cachedMIdx = 0;
+        uint32_t cachedB1NIdx = 0;
+        uint32_t cachedChannelWiseNIdx = 0;
         SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             uint32_t batchIdx = 0;
@@ -105,7 +120,23 @@ private:
             uint32_t nIdx = 0;
             CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
             ++basicIdx;
-            CalSmallBlockCore(batchIdx, mIdx, nIdx);
+            bool loadA1 = !isA1Loaded || cachedBatchIdx != batchIdx || cachedMIdx != mIdx;
+            bool loadB1 = !isB1Loaded || cachedB1NIdx != nIdx;
+            bool loadChannelWise = !isChannelWiseLoaded || cachedChannelWiseNIdx != nIdx;
+            CalSmallBlockCore(a1, b1, c0, batchIdx, mIdx, nIdx, loadA1, loadB1, loadChannelWise);
+            if (loadA1) {
+                cachedBatchIdx = batchIdx;
+                cachedMIdx = mIdx;
+                isA1Loaded = true;
+            }
+            if (loadB1) {
+                cachedB1NIdx = nIdx;
+                isB1Loaded = true;
+            }
+            if (loadChannelWise) {
+                cachedChannelWiseNIdx = nIdx;
+                isChannelWiseLoaded = true;
+            }
         }
         WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
     }
@@ -121,7 +152,9 @@ private:
         nIdx = basicBlockIdx;
     }
 
-    __aicore__ inline void CalSmallBlockCore(uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx)
+    __aicore__ inline void CalSmallBlockCore(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
+        const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx, bool loadA1, bool loadB1,
+        bool loadChannelWise)
     {
         uint32_t mStart = mIdx * tiling_->singleCoreM;
         uint32_t nStart = nIdx * tiling_->singleCoreCin;
@@ -137,34 +170,41 @@ private:
             curN = tiling_->cin - nStart;
         }
 
-        LocalTensor<dedyType> a1(TPosition::A1, 0, tiling_->a1ElemCount);
-        LocalTensor<filterType> b1(TPosition::B1, tiling_->b1OffBytes, tiling_->b1ElemCount);
-        LocalTensor<L0cT> c0(TPosition::CO1, 0, (256 * 1024) / sizeof(L0cT));
         uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
-        LoadWeightL1(b1, nStart, curN, curNAlign);
-        LoadBiasScaleL1(nStart, curN);
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
-        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
-        if (hasBias_) {
+        if (loadB1) {
+            LoadWeightL1(b1, nStart, curN, curNAlign);
+        }
+        if (loadChannelWise) {
+            LoadBiasScaleL1(nStart, curN);
+        }
+        if (loadB1 || loadChannelWise) {
+            SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
+            WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
+        }
+        if (hasBias_ && loadChannelWise) {
             LoadBiasToBT(curN);
         }
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
+            if (loadChannelWise &&
+                tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
                 SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(3));
                 WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(3));
             }
         }
 
-        ComputeSmallMBlock(a1, b1, c0, batchIdx, mStart, nStart, curM, curN, curNAlign);
+        ComputeSmallMBlock(a1, b1, c0, batchIdx, mStart, nStart, curM, curN, curNAlign, loadA1);
     }
 
     __aicore__ inline void ComputeSmallMBlock(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
         const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t mStart, uint32_t nStart, uint32_t curM,
-        uint32_t curN, uint32_t curNAlign)
+        uint32_t curN, uint32_t curNAlign, bool loadA1)
     {
         uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
         SmallAPatchInfo patchInfo;
-        if (!LoadDedyL1Patch(a1, batchIdx, mStart, curMAlign, patchInfo)) {
+        if (!CalcSmallAPatchInfo(mStart, curMAlign, patchInfo)) {
+            return;
+        }
+        if (loadA1 && !LoadDedyL1Patch(a1, batchIdx, patchInfo)) {
             return;
         }
 
@@ -287,10 +327,8 @@ private:
             static_cast<int32_t>((woEnd - 1) * tiling_->strideW + 1));
     }
 
-    __aicore__ inline bool LoadDedyL1Patch(const LocalTensor<dedyType>& a1, uint32_t batchIdx,
-        uint32_t mStart, uint32_t curM, SmallAPatchInfo& patchInfo)
+    __aicore__ inline bool CalcSmallAPatchInfo(uint32_t mStart, uint32_t curM, SmallAPatchInfo& patchInfo)
     {
-        InitL1ZeroDedy(a1);
         uint32_t curHiIdx = mStart / tiling_->wi;
         uint32_t curWiIdx = mStart - curHiIdx * tiling_->wi;
         uint32_t hiCal = DivCeil(curM + curWiIdx, tiling_->wi);
@@ -322,21 +360,30 @@ private:
         patchInfo.mStartPt = curWiIdx;
         patchInfo.curHoSize = curHoSize;
         patchInfo.woExpand = woExpand;
+        patchInfo.srcHoStart = (realStartHo + hDstDataSkipLine) / tiling_->strideH;
+        patchInfo.srcWoStart = srcWoStart;
+        patchInfo.realWoSize = realWoSize;
+        patchInfo.loadHoSize = DivCeil(curHoSize - hDstDataSkipLine, tiling_->strideH);
+        patchInfo.dstOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << tiling_->c0BitsA;
+        return true;
+    }
 
-        uint32_t srcHoStart = (realStartHo + hDstDataSkipLine) / tiling_->strideH;
-        uint64_t dstOffset = static_cast<uint64_t>(hDstDataSkipLine) * woExpand << tiling_->c0BitsA;
+    __aicore__ inline bool LoadDedyL1Patch(
+        const LocalTensor<dedyType>& a1, uint32_t batchIdx, const SmallAPatchInfo& patchInfo)
+    {
+        InitL1ZeroDedy(a1);
         Dn2NzParams params;
-        params.dnNum = DivCeil(curHoSize - hDstDataSkipLine, tiling_->strideH);
-        params.nValue = realWoSize;
+        params.dnNum = patchInfo.loadHoSize;
+        params.nValue = patchInfo.realWoSize;
         params.dValue = tiling_->cout;
         params.srcDnMatrixStride = tiling_->wo;
         params.srcDValue = static_cast<uint32_t>(tiling_->doHoWo);
-        params.dstNzC0Stride = curHoSize * woExpand;
+        params.dstNzC0Stride = patchInfo.curHoSize * patchInfo.woExpand;
         params.dstNzNStride = tiling_->strideW;
-        params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * woExpand) << tiling_->c0BitsA;
+        params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * patchInfo.woExpand) << tiling_->c0BitsA;
         uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * tiling_->doHoWo +
-                             static_cast<uint64_t>(srcHoStart) * tiling_->wo + srcWoStart;
-        DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
+                             static_cast<uint64_t>(patchInfo.srcHoStart) * tiling_->wo + patchInfo.srcWoStart;
+        DataCopy(a1[patchInfo.dstOffset], dedyGm_[srcOffset], params);
         return true;
     }
 
