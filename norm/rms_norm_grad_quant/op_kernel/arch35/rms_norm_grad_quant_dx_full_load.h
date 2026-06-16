@@ -129,7 +129,7 @@ public:
         int64_t cols = colsAlignBlock_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
 
-        uint32_t colsTail = colsAlign2VL_ - colsAlignBlock_;
+        uint32_t colsTail = colsAlign2VL_ - cols;
         if (colsTail > 0) {
             Duplicate<float>(reduceLocal, static_cast<float>(0), loopRow * colsAlign2VL_);
         }
