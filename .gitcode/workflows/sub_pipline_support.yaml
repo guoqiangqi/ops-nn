@@ -1,4 +1,4 @@
 on:
-  pr_comment:
-      types: [ created ]
-      keyword: '^(?:\/)?compile*'
+  issue_comment:
+    types: [created]
+    keyword: '^\/compile(\s+.+)?$'
