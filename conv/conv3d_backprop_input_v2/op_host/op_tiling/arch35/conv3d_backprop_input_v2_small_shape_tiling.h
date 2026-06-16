@@ -45,6 +45,9 @@ private:
     uint64_t CalcSmallA1ElemCount(uint64_t mSize, uint64_t coutAlign) const;
     uint64_t CalcSmallExtraL1Bytes(uint64_t cinAlign) const;
     bool IsSmallKernelBlockL1Valid(uint64_t mSize, uint64_t cinAlign, uint64_t coutAlign) const;
+    uint32_t CalcSmallBaseK(uint64_t baseM, uint64_t baseN) const;
+    bool FindSmallKernelMBlock(uint64_t cinAlign, uint64_t coutAlign, uint64_t& singleCoreM,
+        uint64_t& baseM) const;
 };
 
 } // namespace Conv
