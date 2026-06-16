@@ -15,10 +15,10 @@
 #ifndef MAT_MUL_PINGPONG_BASIC_H
 #define MAT_MUL_PINGPONG_BASIC_H
 
-#include "blaze/gemm/kernel/kernel_matmul_basic.h"
+#include "blaze/gemm/kernel/kernel_matmul_standard.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_mmad_matmul_basic.h"
-#include "blaze/gemm/block/block_scheduler_matmul_basic.h"
+#include "blaze/gemm/block/block_mmad_matmul_standard.h"
+#include "blaze/gemm/block/block_scheduler_matmul_standard.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 
 namespace MatmulV3Advanced {
