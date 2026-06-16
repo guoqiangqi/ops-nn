@@ -246,6 +246,21 @@ void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& cor
     uint64_t kernelHW = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w;
     uint64_t coutAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
+
+    uint64_t fullBaseM = Ops::Base::CeilAlign(hwI, static_cast<uint64_t>(tilingRunInfo_.m0));
+    uint64_t fullBaseN = Ops::Base::CeilAlign(tilingRunInfo_.nValue, static_cast<uint64_t>(tilingRunInfo_.n0));
+    bool fullBlockL0Valid = fullBaseM * fullBaseN * ge::GetSizeByDataType(ge::DT_FLOAT) <= platformInfo_.l0_c_size;
+    if (fullBlockL0Valid && IsSmallKernelBlockL1Valid(hwI, fullBaseN, coutAlign)) {
+        l0Params.baseM = static_cast<uint32_t>(fullBaseM);
+        l0Params.baseN = static_cast<uint32_t>(fullBaseN);
+        coreParams.singleCoreM = hwI;
+        coreParams.singleCoreCin = tilingRunInfo_.nValue;
+        coreParams.singleCoreDin = ONE_U32;
+        OP_LOGD(opName_, "small kernel keep A/B full load block: singleCoreM=%lu, singleCoreCin=%u",
+            coreParams.singleCoreM, coreParams.singleCoreCin);
+        return;
+    }
+
     uint64_t minTotalCnt = static_cast<uint64_t>(-1);
     uint64_t maxTotalCnt = static_cast<uint64_t>(-1);
     uint64_t minL1LoadSize = static_cast<uint64_t>(-1);
