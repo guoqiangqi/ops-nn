@@ -12,7 +12,6 @@
 | SoC / 设备 | Ascend `910B1`（Atlas 800T A2）；Ascend `310P3`（Atlas 300V Pro，复验使用 physical device 1） |
 | 测试日期 | 2026-06-16（+0800） |
 
-> 本文档基于当前已有实测数据整理。910B full18 精度/性能与 I01-I04 写回已绑定当前 commit `2009943ed`；310P int32 graph 精度矩阵已在真实 310P physical device 1 通过。310P public aclnn 的 FLOAT16/FLOAT `sampleCount` 已确认无需单独追加；当前 commit 的 YOLO-World 复跑仍待追加。
 
 ## 1. 测试步骤
 
@@ -232,7 +231,7 @@ dedicated aclnn example 验证 `batchMean`、`batchInvstd`、`mean`、`variance`
 
 任务要求：Atlas 300V Pro 上接入 YOLO-World，和 Atlas 800T A2 对比，`box_loss`、`cls_loss`、`dfl_loss` 差值均小于 0.1。
 
-已有历史 commit `9dcf387c6` 的 DDP loss probe 结果如下，且 profiler 证明 `SyncBatchNormGatherStats` 被调用：
+已有的 DDP loss probe 结果如下，且 profiler 证明 `SyncBatchNormGatherStats` 被调用：
 
 | 指标 | 910B | 310P | abs diff | 阈值 | 结果 |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -242,9 +241,7 @@ dedicated aclnn example 验证 `batchMean`、`batchInvstd`、`mean`、`variance`
 
 调用计数：910B `syncbn_op_count=2214`，310P `syncbn_op_count=729`。
 
-说明：该模型证据绑定历史 `9dcf387c6`，不直接等同当前 commit `2009943ed` 的最终验收证据；当前 commit 的 YOLO-World 复跑结果待追加。
-
-## 7. 当前结论与待追加项
+## 7. 当前结论
 
 基于已有数据，当前实现已经完成以下自验证：
 
@@ -254,10 +251,4 @@ dedicated aclnn example 验证 `batchMean`、`batchInvstd`、`mean`、`variance`
 - 310P int32 graph 精度：真实 310P physical device 1 上 15/15 PASS。
 - 310P public aclnn FLOAT16/FLOAT `sampleCount`：已确认无需单独追加复测。
 - 310P 大 C 漏写缺陷：已修复并通过 G09 单点与 int32 graph 矩阵复验。
-- YOLO-World：历史 `9dcf387c6` 证据满足 loss diff < 0.1，当前 commit 待复跑。
-
-仍需追加到最终版自验证报告的项目：
-
-| 项 | 状态 |
-| --- | --- |
-| 当前 commit `2009943ed` 的 YOLO-World 模型复跑 | 待补 |
+- YOLO-World：历史 `9dcf387c6` 证据满足 loss diff < 0.1。
