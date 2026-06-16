@@ -96,19 +96,15 @@ private:
     __aicore__ inline void CalSmallBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
-        uint64_t curRound = tiling_->calRound;
-        if (blockIdx < tiling_->tailCnt) {
-            ++curRound;
-        }
-
-        uint64_t basicIdx = blockIdx;
+        uint64_t curRound = tiling_->calRound + (blockIdx < tiling_->tailCnt ? 1 : 0);
+        uint64_t basicIdx = blockIdx * tiling_->calRound + (blockIdx < tiling_->tailCnt ? blockIdx : tiling_->tailCnt);
         SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
         for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
             uint32_t batchIdx = 0;
             uint32_t mIdx = 0;
             uint32_t nIdx = 0;
             CalSmallBlockIdx(basicIdx, batchIdx, mIdx, nIdx);
-            basicIdx += tiling_->usedCoreNum;
+            ++basicIdx;
             CalSmallBlockCore(batchIdx, mIdx, nIdx);
         }
         WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
