@@ -581,7 +581,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
     uint32_t endHoIdx = 0;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tiling_->backpropPadUp;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH);
+        endHoIdx = self->ctx.curHoIdx_ + (hiCal + self->ctx.tiling_->khDilation - 1);
     } else {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
         endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
@@ -670,8 +670,8 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf *self)
     self->ctx.baseUseM_ =
         (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
-        uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
+        uint32_t Hd = self->ctx.tiling_->khDilation;
+        uint32_t Wd = self->ctx.tiling_->kwDilation;
         // load3d指令的padList[3]固定为255
         uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
         uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
