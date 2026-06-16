@@ -12,11 +12,14 @@
 #define NN_TENSOR_SCATTER_ADD_FUSION_PASS_H
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
+#include "version/ge-compiler_version.h"
 
 namespace OPS {
 namespace NN {
 using namespace ge;
 using namespace fusion;
+
+#if GE_COMPILER_VERSION_NUM >= 90000000
 
 class __attribute__((visibility("default"))) TensorScatterAddFusionPass : public PatternFusionPass {
 protected:
@@ -24,6 +27,9 @@ protected:
     bool MeetRequirements(const std::unique_ptr<MatchResult>& match_result) override;
     std::unique_ptr<Graph> Replacement(const std::unique_ptr<MatchResult>& match_result) override;
 };
+
+#endif // GE_COMPILER_VERSION_NUM >= 90000000
+
 } // namespace NN
 } // namespace OPS
 
