@@ -29,6 +29,8 @@ using namespace AscendC;
 extern "C" __global__ __aicore__ void gemma_rms_norm(
     GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR workspace, GM_ADDR tiling)
 {
+
+    
     GET_TILING_DATA(tilingData, tiling);
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     if (TILING_KEY_IS(0)) {

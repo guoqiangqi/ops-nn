@@ -9,7 +9,7 @@
             "index": 0,
             "dtype": "float16",
             "format": "ND",
-            "paramType": "required",
+            "paramType": "required",  
             "shape": [
               -2
             ]
