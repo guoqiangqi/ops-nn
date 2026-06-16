@@ -234,6 +234,7 @@ private:
             if (L & 1) {
                 Add(row[a], row[a], row[a + (L - 1) * w], w);
             }
+            PipeBarrier<PIPE_V>();  // next level's src1 reads this level's just-written region
             L = h;
         }
     }
