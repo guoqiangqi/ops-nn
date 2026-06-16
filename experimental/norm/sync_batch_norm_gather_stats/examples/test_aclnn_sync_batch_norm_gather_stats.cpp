@@ -7,7 +7,11 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+#include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <iostream>
+#include <string>
 #include <vector>
 #include "acl/acl.h"
 #include "aclnnop/aclnn_sync_batch_norm_gather_stats.h"
@@ -33,7 +37,6 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
 }
 
 int Init(int32_t deviceId, aclrtStream* stream) {
-  // 固定写法，资源初始化
   auto ret = aclInit(nullptr);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
   ret = aclrtSetDevice(deviceId);
@@ -43,145 +46,232 @@ int Init(int32_t deviceId, aclrtStream* stream) {
   return 0;
 }
 
-template <typename T>
-int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
-                    aclDataType dataType, aclTensor** tensor) {
-  auto size = GetShapeSize(shape) * sizeof(T);
-  // 调用aclrtMalloc申请device侧内存
-  auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
-  // 调用aclrtMemcpy将host侧数据复制到device侧内存上
-  ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
-
-  // 计算连续tensor的strides
-  std::vector<int64_t> strides(shape.size(), 1);
-  for (int64_t i = shape.size() - 2; i >= 0; i--) {
-    strides[i] = shape[i + 1] * strides[i + 1];
+size_t DtypeSize(aclDataType dataType) {
+  if (dataType == ACL_FLOAT) {
+    return sizeof(float);
   }
-
-  // 调用aclCreateTensor接口创建aclTensor
-  *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
-                            shape.data(), shape.size(), *deviceAddr);
+  if (dataType == ACL_FLOAT16) {
+    return sizeof(uint16_t);
+  }
+  if (dataType == ACL_INT32) {
+    return sizeof(int32_t);
+  }
   return 0;
 }
 
+std::vector<uint8_t> PackData(const std::vector<float>& data, aclDataType dataType) {
+  std::vector<uint8_t> buffer(data.size() * DtypeSize(dataType));
+  for (size_t i = 0; i < data.size(); ++i) {
+    if (dataType == ACL_FLOAT) {
+      float value = data[i];
+      std::memcpy(buffer.data() + i * sizeof(float), &value, sizeof(float));
+    } else if (dataType == ACL_FLOAT16) {
+      aclFloat16 value = aclFloatToFloat16(data[i]);
+      std::memcpy(buffer.data() + i * sizeof(uint16_t), &value, sizeof(uint16_t));
+    } else if (dataType == ACL_INT32) {
+      int32_t value = static_cast<int32_t>(data[i]);
+      std::memcpy(buffer.data() + i * sizeof(int32_t), &value, sizeof(int32_t));
+    }
+  }
+  return buffer;
+}
+
+std::vector<float> UnpackData(const std::vector<uint8_t>& buffer, int64_t count, aclDataType dataType) {
+  std::vector<float> data(count, 0.0f);
+  for (int64_t i = 0; i < count; ++i) {
+    if (dataType == ACL_FLOAT) {
+      float value = 0.0f;
+      std::memcpy(&value, buffer.data() + i * sizeof(float), sizeof(float));
+      data[i] = value;
+    } else if (dataType == ACL_FLOAT16) {
+      aclFloat16 value;
+      std::memcpy(&value, buffer.data() + i * sizeof(uint16_t), sizeof(uint16_t));
+      data[i] = aclFloat16ToFloat(value);
+    }
+  }
+  return data;
+}
+
+int CreateAclTensor(const std::vector<float>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor) {
+  auto buffer = PackData(hostData, dataType);
+  auto ret = aclrtMalloc(deviceAddr, buffer.size(), ACL_MEM_MALLOC_HUGE_FIRST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtMemcpy(*deviceAddr, buffer.size(), buffer.data(), buffer.size(), ACL_MEMCPY_HOST_TO_DEVICE);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+
+  std::vector<int64_t> strides(shape.size(), 1);
+  for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
+    strides[i] = shape[i + 1] * strides[i + 1];
+  }
+
+  *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                            shape.data(), shape.size(), *deviceAddr);
+  CHECK_RET(*tensor != nullptr, LOG_PRINT("aclCreateTensor failed.\n"); return -1);
+  return 0;
+}
+
+std::vector<float> CopyTensorToHost(void* deviceAddr, int64_t count, aclDataType dataType) {
+  std::vector<uint8_t> buffer(count * DtypeSize(dataType), 0);
+  auto ret = aclrtMemcpy(buffer.data(), buffer.size(), deviceAddr, buffer.size(), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy tensor from device failed. ERROR: %d\n", ret); return {});
+  return UnpackData(buffer, count, dataType);
+}
+
+struct CaseConfig {
+  std::string id;
+  int64_t n;
+  int64_t c;
+  aclDataType valueDtype;
+  aclDataType sampleCountDtype;
+  float momentum;
+  float eps;
+  float tolerance;
+};
+
+int RunCase(const CaseConfig& cfg, aclrtStream stream) {
+  std::vector<int64_t> matrixShape = {cfg.n, cfg.c};
+  std::vector<int64_t> countShape = {cfg.n};
+  std::vector<int64_t> vectorShape = {cfg.c};
+  const float countPerRow = 4.0f;
+  const float countAll = countPerRow * static_cast<float>(cfg.n);
+
+  std::vector<float> totalSum(cfg.n * cfg.c, 0.0f);
+  std::vector<float> totalSquareSum(cfg.n * cfg.c, 0.0f);
+  std::vector<float> sampleCount(cfg.n, countPerRow);
+  std::vector<float> mean(cfg.c, 1.0f);
+  std::vector<float> variance(cfg.c, 2.0f);
+  std::vector<float> batchMean(cfg.c, 0.0f);
+  std::vector<float> batchInvstd(cfg.c, 0.0f);
+
+  for (int64_t c = 0; c < cfg.c; ++c) {
+    const float expectedMean = static_cast<float>((c % 9) - 4) * 0.125f;
+    const float expectedMeanSquare = expectedMean * expectedMean + 1.0f;
+    for (int64_t n = 0; n < cfg.n; ++n) {
+      totalSum[n * cfg.c + c] = countPerRow * expectedMean;
+      totalSquareSum[n * cfg.c + c] = countPerRow * expectedMeanSquare;
+    }
+  }
+
+  void *dTotalSum = nullptr, *dTotalSquareSum = nullptr, *dSampleCount = nullptr;
+  void *dMean = nullptr, *dVariance = nullptr, *dBatchMean = nullptr, *dBatchInvstd = nullptr;
+  aclTensor *tTotalSum = nullptr, *tTotalSquareSum = nullptr, *tSampleCount = nullptr;
+  aclTensor *tMean = nullptr, *tVariance = nullptr, *tBatchMean = nullptr, *tBatchInvstd = nullptr;
+
+  CHECK_RET(CreateAclTensor(totalSum, matrixShape, &dTotalSum, cfg.valueDtype, &tTotalSum) == 0, return -1);
+  CHECK_RET(CreateAclTensor(totalSquareSum, matrixShape, &dTotalSquareSum, cfg.valueDtype, &tTotalSquareSum) == 0, return -1);
+  CHECK_RET(CreateAclTensor(sampleCount, countShape, &dSampleCount, cfg.sampleCountDtype, &tSampleCount) == 0, return -1);
+  CHECK_RET(CreateAclTensor(mean, vectorShape, &dMean, cfg.valueDtype, &tMean) == 0, return -1);
+  CHECK_RET(CreateAclTensor(variance, vectorShape, &dVariance, cfg.valueDtype, &tVariance) == 0, return -1);
+  CHECK_RET(CreateAclTensor(batchMean, vectorShape, &dBatchMean, cfg.valueDtype, &tBatchMean) == 0, return -1);
+  CHECK_RET(CreateAclTensor(batchInvstd, vectorShape, &dBatchInvstd, cfg.valueDtype, &tBatchInvstd) == 0, return -1);
+
+  uint64_t workspaceSize = 0;
+  aclOpExecutor* executor = nullptr;
+  auto ret = aclnnSyncBatchNormGatherStatsGetWorkspaceSize(tTotalSum, tTotalSquareSum, tSampleCount, tMean,
+      tVariance, cfg.momentum, cfg.eps, tBatchMean, tBatchInvstd, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS,
+      LOG_PRINT("[%s] aclnnSyncBatchNormGatherStatsGetWorkspaceSize failed. ERROR: %d\n", cfg.id.c_str(), ret);
+      return ret);
+
+  void* workspaceAddr = nullptr;
+  if (workspaceSize > 0) {
+    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("[%s] allocate workspace failed. ERROR: %d\n", cfg.id.c_str(), ret); return ret);
+  }
+
+  ret = aclnnSyncBatchNormGatherStats(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS,
+      LOG_PRINT("[%s] aclnnSyncBatchNormGatherStats failed. ERROR: %d\n", cfg.id.c_str(), ret); return ret);
+  ret = aclrtSynchronizeStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("[%s] aclrtSynchronizeStream failed. ERROR: %d\n", cfg.id.c_str(), ret); return ret);
+
+  auto outBatchMean = CopyTensorToHost(dBatchMean, cfg.c, cfg.valueDtype);
+  auto outBatchInvstd = CopyTensorToHost(dBatchInvstd, cfg.c, cfg.valueDtype);
+  auto outMean = CopyTensorToHost(dMean, cfg.c, cfg.valueDtype);
+  auto outVariance = CopyTensorToHost(dVariance, cfg.c, cfg.valueDtype);
+  CHECK_RET(!outBatchMean.empty() && !outBatchInvstd.empty() && !outMean.empty() && !outVariance.empty(), return -1);
+
+  int failures = 0;
+  auto near = [&cfg](float actual, float expected) {
+    return std::fabs(actual - expected) <= cfg.tolerance * (1.0f + std::fabs(expected));
+  };
+  for (int64_t c = 0; c < cfg.c; ++c) {
+    const float expectedMean = static_cast<float>((c % 9) - 4) * 0.125f;
+    const float expectedVariance = 1.0f;
+    const float expectedInvstd = 1.0f / std::sqrt(expectedVariance + cfg.eps);
+    const float expectedRunningMean = 1.0f * (1.0f - cfg.momentum) + cfg.momentum * expectedMean;
+    const float expectedRunningVar = 2.0f * (1.0f - cfg.momentum) +
+        cfg.momentum * expectedVariance * countAll / (countAll - 1.0f);
+    if (!near(outBatchMean[c], expectedMean)) {
+      ++failures;
+      LOG_PRINT("[%s] batchMean[%ld]=%f expect %f\n", cfg.id.c_str(), c, outBatchMean[c], expectedMean);
+    }
+    if (!near(outBatchInvstd[c], expectedInvstd)) {
+      ++failures;
+      LOG_PRINT("[%s] batchInvstd[%ld]=%f expect %f\n", cfg.id.c_str(), c, outBatchInvstd[c], expectedInvstd);
+    }
+    if (!near(outMean[c], expectedRunningMean)) {
+      ++failures;
+      LOG_PRINT("[%s] mean[%ld]=%f expect %f\n", cfg.id.c_str(), c, outMean[c], expectedRunningMean);
+    }
+    if (!near(outVariance[c], expectedRunningVar)) {
+      ++failures;
+      LOG_PRINT("[%s] variance[%ld]=%f expect %f\n", cfg.id.c_str(), c, outVariance[c], expectedRunningVar);
+    }
+  }
+
+  LOG_PRINT("[%s] public aclnn sampleCount dtype check %s, failures=%d\n",
+            cfg.id.c_str(), failures == 0 ? "PASS" : "FAIL", failures);
+
+  aclDestroyTensor(tTotalSum);
+  aclDestroyTensor(tTotalSquareSum);
+  aclDestroyTensor(tSampleCount);
+  aclDestroyTensor(tMean);
+  aclDestroyTensor(tVariance);
+  aclDestroyTensor(tBatchMean);
+  aclDestroyTensor(tBatchInvstd);
+  if (workspaceAddr != nullptr) {
+    aclrtFree(workspaceAddr);
+  }
+  aclrtFree(dTotalSum);
+  aclrtFree(dTotalSquareSum);
+  aclrtFree(dSampleCount);
+  aclrtFree(dMean);
+  aclrtFree(dVariance);
+  aclrtFree(dBatchMean);
+  aclrtFree(dBatchInvstd);
+  return failures;
+}
+
 int main() {
-  // 1. （固定写法）device/stream初始化，参考acl API手册
-  // 根据自己的实际device填写deviceId
   int32_t deviceId = 0;
   aclrtStream stream;
   auto ret = Init(deviceId, &stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
-  // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> totalSumShape = {1, 2};
-  std::vector<int64_t> totalSquareSumShape = {1, 2};
-  std::vector<int64_t> sampleCountShape = {1};
-  std::vector<int64_t> meanShape = {2};
-  std::vector<int64_t> varShape = {2};
-  std::vector<int64_t> batchMeanShape = {2};
-  std::vector<int64_t> batchInvstdShape = {2};
-  void* totalSumDeviceAddr = nullptr;
-  void* totalSquareSumDeviceAddr = nullptr;
-  void* sampleCountDeviceAddr = nullptr;
-  void* meanDeviceAddr = nullptr;
-  void* varDeviceAddr = nullptr;
-  void* batchMeanDeviceAddr = nullptr;
-  void* batchInvstdDeviceAddr = nullptr;
-  aclTensor* totalSum = nullptr;
-  aclTensor* totalSquareSum = nullptr;
-  aclTensor* sampleCount = nullptr;
-  aclTensor* mean = nullptr;
-  aclTensor* var = nullptr;
-  aclTensor* batchMean = nullptr;
-  aclTensor* batchInvstd = nullptr;
-  std::vector<float> totalSumData = {300, 400};
-  std::vector<float> totalSquareSumData = {300, 400};
-  std::vector<int32_t> sampleCountData = {400};
-  std::vector<float> meanData = {400, 400};
-  std::vector<float> varData = {400, 400};
-  std::vector<float> batchMeanData = {0, 0};
-  std::vector<float> batchInvstdData = {0, 0};
-  float momentum = 1e-1;
-  float eps = 1e-5;
-  // 创建input totalSum aclTensor
-  ret = CreateAclTensor(totalSumData, totalSumShape, &totalSumDeviceAddr, aclDataType::ACL_FLOAT, &totalSum);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input totalSquareSum aclTensor
-  ret = CreateAclTensor(totalSquareSumData, totalSquareSumShape, &totalSquareSumDeviceAddr, aclDataType::ACL_FLOAT, &totalSquareSum);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input sampleCount aclTensor
-  ret = CreateAclTensor(sampleCountData, sampleCountShape, &sampleCountDeviceAddr, aclDataType::ACL_INT32, &sampleCount);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input meanData aclTensor
-  ret = CreateAclTensor(meanData, meanShape, &meanDeviceAddr, aclDataType::ACL_FLOAT, &mean);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input varData aclTensor
-  ret = CreateAclTensor(varData, varShape, &varDeviceAddr, aclDataType::ACL_FLOAT, &var);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input batchMeanData aclTensor
-  ret = CreateAclTensor(batchMeanData, batchMeanShape, &batchMeanDeviceAddr, aclDataType::ACL_FLOAT, &batchMean);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建input batchInvstdData aclTensor
-  ret = CreateAclTensor(batchInvstdData, batchInvstdShape, &batchInvstdDeviceAddr, aclDataType::ACL_FLOAT, &batchInvstd);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  std::vector<CaseConfig> cases = {
+    {"G03_countf16_f32_N2_C63", 2, 63, ACL_FLOAT, ACL_FLOAT16, 0.5f, 1e-5f, 1e-3f},
+    {"G04_countf32_f32_N2_C64", 2, 64, ACL_FLOAT, ACL_FLOAT, 0.5f, 1e-5f, 1e-3f},
+    {"G14_countf16_f16_N128_C128", 128, 128, ACL_FLOAT16, ACL_FLOAT16, 0.5f, 1e-5f, 2e-2f},
+  };
 
-  // 3. 调用CANN算子库API，需要修改为具体的API名称
-  uint64_t workspaceSize = 0;
-  aclOpExecutor* executor;
-
-  // 调用aclnnSyncBatchNormGatherStats第一段接口
-  ret = aclnnSyncBatchNormGatherStatsGetWorkspaceSize(totalSum, totalSquareSum, sampleCount, mean, var, momentum, eps, batchMean, batchInvstd, &workspaceSize, &executor);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSyncBatchNormGatherStatsGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-
-  // 根据第一段接口计算出的workspaceSize申请device内存
-  void* workspaceAddr = nullptr;
-  if (workspaceSize > 0) {
-    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+  int totalFailures = 0;
+  for (const auto& cfg : cases) {
+    int failures = RunCase(cfg, stream);
+    if (failures < 0) {
+      LOG_PRINT("[%s] run error\n", cfg.id.c_str());
+      ++totalFailures;
+    } else {
+      totalFailures += failures;
+    }
   }
 
-  // 调用aclnnSyncBatchNormGatherStats第二段接口
-  ret = aclnnSyncBatchNormGatherStats(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSyncBatchNormGatherStats failed. ERROR: %d\n", ret); return ret);
+  LOG_PRINT("public aclnn sampleCount dtype gap cases overall %s, totalFailures=%d\n",
+            totalFailures == 0 ? "PASS" : "FAIL", totalFailures);
 
-  // 4. （固定写法）同步等待任务执行结束
-  ret = aclrtSynchronizeStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
-
-  // 5. 获取输出的值，将device侧内存上的结果复制至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(batchMeanShape);
-  std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), batchMeanDeviceAddr,
-                          size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
-  for (int64_t i = 0; i < size; i++) {
-    LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
-  }
-
-  // 6. 释放aclTensor，需要根据具体API的接口定义修改
-  aclDestroyTensor(totalSum);
-  aclDestroyTensor(totalSquareSum);
-  aclDestroyTensor(sampleCount);
-  aclDestroyTensor(mean);
-  aclDestroyTensor(var);
-  aclDestroyTensor(batchMean);
-  aclDestroyTensor(batchInvstd);
-  // 7.释放device资源，需要根据具体API的接口定义修改
-  aclrtFree(totalSumDeviceAddr);
-  aclrtFree(totalSquareSumDeviceAddr);
-  aclrtFree(sampleCountDeviceAddr);
-  aclrtFree(meanDeviceAddr);
-  aclrtFree(varDeviceAddr);
-  aclrtFree(batchMeanDeviceAddr);
-  aclrtFree(batchInvstdDeviceAddr);
-  if (workspaceSize > 0) {
-    aclrtFree(workspaceAddr);
-  }
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
-
-  return 0;
+  return totalFailures == 0 ? 0 : 1;
 }
