@@ -137,9 +137,11 @@ public:
         {
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
             for (uint16_t r = 0; r < loopRow; r++) {
+                uint32_t sreg = cols_;
                 MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
                 for (uint16_t i = 0; i < repeatCount; i++) {
+                    maskReg = UpdateMask<float>(sreg);
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg2, dyReg, gammaReg, maskReg);
