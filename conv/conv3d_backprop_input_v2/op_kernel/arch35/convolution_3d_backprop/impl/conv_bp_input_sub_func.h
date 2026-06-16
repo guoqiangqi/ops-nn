@@ -112,8 +112,16 @@ static __aicore__ inline void LoadL0Zero(
     Intf* self, const LocalTensor<typename Intf::SrcAT>& l0a, uint32_t baseM,
     const LocalTensor<typename Intf::SrcBT>& l0b, uint32_t baseN)
 {
-    LocalTensor<typename Intf::SrcAT> dummyL1A(TPosition::A1, 0, 0);
-    LocalTensor<typename Intf::SrcBT> dummyL1B(TPosition::B1, 0, 0);
+    LocalTensor<typename Intf::SrcAT> zeroL1A = self->ctx.inQueL1A_.template AllocTensor<typename Intf::SrcAT>();
+    LocalTensor<typename Intf::SrcBT> zeroL1B;
+    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+        zeroL1B = self->ctx.inQueL1B_.template AllocTensor<typename Intf::SrcBT>();
+    } else {
+        zeroL1B = self->ctx.b1UbPing_.template Get<typename Intf::SrcBT>();
+    }
+    InitZeroValue<Intf, typename Intf::SrcAT>(self, zeroL1A);
+    InitZeroValue<Intf, typename Intf::SrcBT>(self, zeroL1B);
+    PipeBarrier<PIPE_ALL>();
     constexpr uint8_t k0A = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcAT);
     constexpr uint8_t k0B = GetDataBlockSizeInBytes() / sizeof(typename Intf::SrcBT);
     LoadData3DParamsV2<typename Intf::SrcAT> load3dA;
@@ -160,16 +168,20 @@ static __aicore__ inline void LoadL0Zero(
     // 重置repeat参数
     SetLoadDataRepeatWithStride(repeat);
 
-    LoadDataWithStride(l0a, dummyL1A, load3dA);
-    LoadDataWithStride(l0b, dummyL1B, load3dB);
+    LoadDataWithStride(l0a, zeroL1A, load3dA);
+    LoadDataWithStride(l0b, zeroL1B, load3dB);
 #else
     LoadDataRepeatParam repeat = {};
     repeat.repeatTime = 1;
     SetLoadDataRepeat(repeat);
 
-    LoadData(l0a, dummyL1A, load3dA);
-    LoadData(l0b, dummyL1B, load3dB);
+    LoadData(l0a, zeroL1A, load3dA);
+    LoadData(l0b, zeroL1B, load3dB);
 #endif
+    self->ctx.inQueL1A_.FreeTensor(zeroL1A);
+    if constexpr (Intf::conv3dConfig.groupMode != TPL_GROUP_MODE_ENLARGE && !Intf::conv3dConfig.enableC04Flag) {
+        self->ctx.inQueL1B_.FreeTensor(zeroL1B);
+    }
 }
 
 template <class Intf>
