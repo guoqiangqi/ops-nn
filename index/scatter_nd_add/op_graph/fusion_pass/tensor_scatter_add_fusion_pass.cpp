@@ -24,11 +24,14 @@
  */
 
 #include "tensor_scatter_add_fusion_pass.h"
+
+#if GE_COMPILER_VERSION_NUM >= 90000000
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
+#include "acl/acl_rt.h"
 #include <set>
 
 using namespace ge;
@@ -139,6 +142,14 @@ bool TensorScatterAddFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
 {
     OPS_LOG_D(PASS_NAME.c_str(), "Enter MeetRequirements for TensorScatterAddFusionPass");
 
+    // 运行时版本判断：8.5.0 运行时空跑
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version < 90000000) {
+        OPS_LOG_D(PASS_NAME.c_str(), "Runtime version %d < 90000000, skip.", version);
+        return false;
+    }
+
     NodeIo captured;
     OP_LOGE_IF(
         matchResult->GetCapturedTensor(CAPTURE_IDX_OUTPUT, captured) != SUCCESS,
@@ -232,3 +243,4 @@ GraphUniqPtr TensorScatterAddFusionPass::Replacement(const std::unique_ptr<Match
 REG_FUSION_PASS(TensorScatterAddFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 } // namespace NN
 } // namespace OPS
+#endif // GE_COMPILER_VERSION_NUM >= 90000000
