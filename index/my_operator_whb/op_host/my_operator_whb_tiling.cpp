@@ -44,13 +44,13 @@ int64_t SafeCeil(int64_t a, int64_t b)
     return (a + b - 1) / b;
 }
 
-class MyOperatorWHBTiling
+class MyOperatorWhbTiling
 {
 public:
-    MyOperatorWHBTiling() = default;
-    ~MyOperatorWHBTiling() = default;
+    MyOperatorWhbTiling() = default;
+    ~MyOperatorWhbTiling() = default;
 
-    MyOperatorWHBTilingData tiling;
+    MyOperatorWhbTilingData tiling;
     ge::graphStatus RunKernelTiling(gert::TilingContext* context);
 
 private:
@@ -70,7 +70,7 @@ private:
 };
 
 // 增加校验逻辑， x3 必须dim为1，shape也必须为1
-ge::graphStatus MyOperatorWHBTiling::CheckOpInputShape(const gert::TilingContext* context)
+ge::graphStatus MyOperatorWhbTiling::CheckOpInputShape(const gert::TilingContext* context)
 {
     auto x3Shape = context->GetInputShape(X3_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x3Shape);
@@ -82,7 +82,7 @@ ge::graphStatus MyOperatorWHBTiling::CheckOpInputShape(const gert::TilingContext
 }
 
 // todo 增加输入类型检测
-ge::graphStatus MyOperatorWHBTiling::CheckOpInputDtype(const gert::TilingContext* context)
+ge::graphStatus MyOperatorWhbTiling::CheckOpInputDtype(const gert::TilingContext* context)
 {
     auto x1Desc = context->GetInputDesc(X1_INDEX);
     OP_CHECK_NULL_WITH_CONTEXT(context, x1Desc);
@@ -93,15 +93,15 @@ ge::graphStatus MyOperatorWHBTiling::CheckOpInputDtype(const gert::TilingContext
     }
 
     auto x3Desc = context->GetInputDesc(X3_INDEX);
-    if (x3Desc->GetDataType() != x1DataType) {
-        OP_LOGE(context->GetNodeName(), "x3 dtype is not follow with x1 dtype.");
+    if (x3Desc->GetDataType() != ge::DataType::DT_FLOAT) {
+        OP_LOGE(context->GetNodeName(), "x3 dtype is not equals float.");
         return ge::GRAPH_FAILED;
     }
     
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MyOperatorWHBTiling::CheckOpOutputShape(const gert::TilingContext* context)
+ge::graphStatus MyOperatorWhbTiling::CheckOpOutputShape(const gert::TilingContext* context)
 {
     auto x1Shape = context->GetInputShape(X1_INDEX);
     auto Yshape = context->GetOutputShape(Y_INDEX);
@@ -117,7 +117,7 @@ ge::graphStatus MyOperatorWHBTiling::CheckOpOutputShape(const gert::TilingContex
 }
 
 // 增加输出数据类型检测 输出数据y要和 x1 type一致
-ge::graphStatus MyOperatorWHBTiling::CheckOpOutputDtype(const gert::TilingContext* context)
+ge::graphStatus MyOperatorWhbTiling::CheckOpOutputDtype(const gert::TilingContext* context)
 {
     auto x1Desc = context->GetInputDesc(X1_INDEX);
     auto yDesc = context->GetOutputDesc(Y_INDEX);
@@ -130,11 +130,11 @@ ge::graphStatus MyOperatorWHBTiling::CheckOpOutputDtype(const gert::TilingContex
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus MyOperatorWHBTiling::RunKernelTiling(gert::TilingContext* context)
+ge::graphStatus MyOperatorWhbTiling::RunKernelTiling(gert::TilingContext* context)
 {
     // todo 存疑， 可能不需要
     ResetTilingParams();
-    auto info = context->GetCompileInfo<MyOperatorWHBCompileInfo>();
+    auto info = context->GetCompileInfo<MyOperatorWhbCompileInfo>();
     const gert::RuntimeAttrs* attrs = context->GetAttrs();
     const int64_t *x2_ptr = attrs->GetAttrPointer<int64_t>(X2_IDX);
     if (*x2_ptr == 0) {
@@ -195,21 +195,21 @@ static bool CheckTilingContext(gert::TilingContext* context)
     return true;
 }
 
-static ge::graphStatus TilingForMyOperatorWHB(gert::TilingContext* context)
+static ge::graphStatus TilingForMyOperatorWhb(gert::TilingContext* context)
 {
     if (!CheckTilingContext(context)) {
         OP_LOGE(context->GetNodeName(), "CheckTilingContext falied!");
         return ge::GRAPH_FAILED;
     }
-    static thread_local MyOperatorWHBTiling tiling;
+    static thread_local MyOperatorWhbTiling tiling;
     auto ret = tiling.RunKernelTiling(context);
     return ret;
 }
 // todo set block dim
-ge::graphStatus TilingPrepareForMyOperatorWHB(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepareForMyOperatorWhb(gert::TilingParseContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "TilingPrepareForMyOperatorWHB is running.");
-    auto compileInfo = context->GetCompiledInfo<MyOperatorWHBCompileInfo>();
+    OP_LOGD(context->GetNodeName(), "TilingPrepareForMyOperatorWhb is running.");
+    auto compileInfo = context->GetCompiledInfo<MyOperatorWhbCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -221,7 +221,7 @@ ge::graphStatus TilingPrepareForMyOperatorWHB(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(MyOperatorWHB)
-    .Tiling(TilingForMyOperatorWHB)
-    .TilingParse<MyOperatorWHBCompileInfo>(TilingPrepareForMyOperatorWHB);
+IMPL_OP_OPTILING(MyOperatorWhb)
+    .Tiling(TilingForMyOperatorWhb)
+    .TilingParse<MyOperatorWhbCompileInfo>(TilingPrepareForMyOperatorWhb);
 } // namespace optiling

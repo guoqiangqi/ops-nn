@@ -63,9 +63,13 @@ option(OP_KERNEL_AICPU_UT "Enable aicpu kernel ut" OFF)
 option(UT_TEST_ALL "Enable all ut" OFF)
 option(ENABLE_GEN_ACLNN "Enable gen aclnn" OFF)
 option(DOWNLOAD_OPS_TEST_KIT "Download ops-test-kit repository" OFF)
+option(ENABLE_COMPILE_COMMANDS "Generate compile commands json" OFF)
 
 set(BISHENG_FLAGS "" CACHE STRING "bisheng compiler flags")
 
+if(ENABLE_COMPILE_COMMANDS)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+endif()
 if(ENABLE_TEST)
     set(DEFAULT_BUILD_TYPE "Debug")
 else()

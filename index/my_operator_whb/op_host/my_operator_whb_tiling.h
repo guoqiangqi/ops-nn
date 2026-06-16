@@ -26,7 +26,7 @@
 
 
 namespace optiling {
-BEGIN_TILING_DATA_DEF(MyOperatorWHBTilingData)
+BEGIN_TILING_DATA_DEF(MyOperatorWhbTilingData)
     TILING_DATA_FIELD_DEF(int64_t, blockNum);
     TILING_DATA_FIELD_DEF(int64_t, elementNum);
     // 数据按照line的大小分核
@@ -35,10 +35,10 @@ BEGIN_TILING_DATA_DEF(MyOperatorWHBTilingData)
     TILING_DATA_FIELD_DEF(uint64_t, ubSize)
 END_TILING_DATA_DEF;
 
-struct MyOperatorWHBCompileInfo {
+struct MyOperatorWhbCompileInfo {
     uint64_t ubSize;
     int32_t coreNum;
 };
-REGISTER_TILING_DATA_CLASS(MyOperatorWHB, MyOperatorWHBTilingData)
+REGISTER_TILING_DATA_CLASS(MyOperatorWhb, MyOperatorWhbTilingData)
 }
 #endif

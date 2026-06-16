@@ -26,19 +26,19 @@ using namespace ge;
 using namespace std;
 using namespace ut_util;
 
-class MyOperatorWHBTilingTest : public testing::Test {
+class MyOperatorWhbTilingTest : public testing::Test {
 protected:
     static void SetUpTestCase() {
-        std::cout << "MyOperatorWHBTilingTest SetUp" << std::endl;
+        std::cout << "MyOperatorWhbTilingTest SetUp" << std::endl;
     }
 
     static void TearDownTestCase() {
-        std::cout << "MyOperatorWHBTilingTest TearDown" << std::endl;
+        std::cout << "MyOperatorWhbTilingTest TearDown" << std::endl;
     }
 };
 
-TEST_F(MyOperatorWHBTilingTest, tiling_add_mode_success) {
-    std::string opType("MyOperatorWHB");
+TEST_F(MyOperatorWhbTilingTest, tiling_add_mode_success) {
+    std::string opType("MyOperatorWhb");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -60,7 +60,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_add_mode_success) {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    optiling::MyOperatorWHBCompileInfo compileInfo;
+    optiling::MyOperatorWhbCompileInfo compileInfo;
 
     auto kernelHolder =
         gert::KernelRunContextFaker()
@@ -82,10 +82,9 @@ TEST_F(MyOperatorWHBTilingTest, tiling_add_mode_success) {
     gert::StorageShape x1Shape = {{2, 32}, {2, 32}};
     gert::StorageShape x3Shape = {{1}, {1}};
     gert::StorageShape yShape = {{2, 32}, {2, 32}};
-
     auto holder =
         gert::TilingContextFaker()
-            .SetOpType("MyOperatorWHB")
+            .SetOpType("MyOperatorWhb")
             .NodeIoNum(2, 1)
             .IrInstanceNum({1, 1})
             .InputShapes({&x1Shape, &x3Shape})
@@ -112,8 +111,8 @@ TEST_F(MyOperatorWHBTilingTest, tiling_add_mode_success) {
     ASSERT_EQ(tilingContext->GetTilingKey(), 0);
 }
 
-TEST_F(MyOperatorWHBTilingTest, tiling_mul_mode_success) {
-    std::string opType("MyOperatorWHB");
+TEST_F(MyOperatorWhbTilingTest, tiling_mul_mode_success) {
+    std::string opType("MyOperatorWhb");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -135,7 +134,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_mul_mode_success) {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    optiling::MyOperatorWHBCompileInfo compileInfo;
+    optiling::MyOperatorWhbCompileInfo compileInfo;
 
     auto kernelHolder =
         gert::KernelRunContextFaker()
@@ -160,7 +159,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_mul_mode_success) {
 
     auto holder =
         gert::TilingContextFaker()
-            .SetOpType("MyOperatorWHB")
+            .SetOpType("MyOperatorWhb")
             .NodeIoNum(2, 1)
             .IrInstanceNum({1, 1})
             .InputShapes({&x1Shape, &x3Shape})
@@ -187,8 +186,8 @@ TEST_F(MyOperatorWHBTilingTest, tiling_mul_mode_success) {
     ASSERT_EQ(tilingContext->GetTilingKey(), 1);
 }
 
-TEST_F(MyOperatorWHBTilingTest, tiling_int32_dtype_success) {
-    std::string opType("MyOperatorWHB");
+TEST_F(MyOperatorWhbTilingTest, tiling_int32_dtype_success) {
+    std::string opType("MyOperatorWhb");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -210,7 +209,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_int32_dtype_success) {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    optiling::MyOperatorWHBCompileInfo compileInfo;
+    optiling::MyOperatorWhbCompileInfo compileInfo;
 
     auto kernelHolder =
         gert::KernelRunContextFaker()
@@ -235,7 +234,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_int32_dtype_success) {
 
     auto holder =
         gert::TilingContextFaker()
-            .SetOpType("MyOperatorWHB")
+            .SetOpType("MyOperatorWhb")
             .NodeIoNum(2, 1)
             .IrInstanceNum({1, 1})
             .InputShapes({&x1Shape, &x3Shape})
@@ -243,7 +242,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_int32_dtype_success) {
             .CompileInfo(&compileInfo)
             .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
             .NodeInputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs({{"x2", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
             .TilingData(param.get())
@@ -262,8 +261,8 @@ TEST_F(MyOperatorWHBTilingTest, tiling_int32_dtype_success) {
     ASSERT_EQ(tilingContext->GetTilingKey(), 0);
 }
 
-TEST_F(MyOperatorWHBTilingTest, tiling_invalid_dtype_fails) {
-    std::string opType("MyOperatorWHB");
+TEST_F(MyOperatorWhbTilingTest, tiling_invalid_dtype_fails) {
+    std::string opType("MyOperatorWhb");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -285,7 +284,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_dtype_fails) {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    optiling::MyOperatorWHBCompileInfo compileInfo;
+    optiling::MyOperatorWhbCompileInfo compileInfo;
 
     auto kernelHolder =
         gert::KernelRunContextFaker()
@@ -310,7 +309,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_dtype_fails) {
 
     auto holder =
         gert::TilingContextFaker()
-            .SetOpType("MyOperatorWHB")
+            .SetOpType("MyOperatorWhb")
             .NodeIoNum(2, 1)
             .IrInstanceNum({1, 1})
             .InputShapes({&x1Shape, &x3Shape})
@@ -318,7 +317,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_dtype_fails) {
             .CompileInfo(&compileInfo)
             .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
             .NodeInputTd(0, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeInputTd(1, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+            .NodeInputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeOutputTd(0, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
             .NodeAttrs({{"x2", Ops::NN::AnyValue::CreateFrom<int64_t>(0)}})
             .TilingData(param.get())
@@ -335,8 +334,8 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_dtype_fails) {
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
 }
 
-TEST_F(MyOperatorWHBTilingTest, tiling_invalid_x3_shape_fails) {
-    std::string opType("MyOperatorWHB");
+TEST_F(MyOperatorWhbTilingTest, tiling_invalid_x3_shape_fails) {
+    std::string opType("MyOperatorWhb");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -358,7 +357,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_x3_shape_fails) {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    optiling::MyOperatorWHBCompileInfo compileInfo;
+    optiling::MyOperatorWhbCompileInfo compileInfo;
 
     auto kernelHolder =
         gert::KernelRunContextFaker()
@@ -383,7 +382,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_x3_shape_fails) {
 
     auto holder =
         gert::TilingContextFaker()
-            .SetOpType("MyOperatorWHB")
+            .SetOpType("MyOperatorWhb")
             .NodeIoNum(2, 1)
             .IrInstanceNum({1, 1})
             .InputShapes({&x1Shape, &x3Shape})
@@ -408,8 +407,8 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_x3_shape_fails) {
     EXPECT_EQ(tilingFunc(tilingContext), ge::GRAPH_FAILED);
 }
 
-TEST_F(MyOperatorWHBTilingTest, tiling_large_shape_success) {
-    std::string opType("MyOperatorWHB");
+TEST_F(MyOperatorWhbTilingTest, tiling_large_shape_success) {
+    std::string opType("MyOperatorWhb");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -431,7 +430,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_large_shape_success) {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    optiling::MyOperatorWHBCompileInfo compileInfo;
+    optiling::MyOperatorWhbCompileInfo compileInfo;
 
     auto kernelHolder =
         gert::KernelRunContextFaker()
@@ -456,7 +455,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_large_shape_success) {
 
     auto holder =
         gert::TilingContextFaker()
-            .SetOpType("MyOperatorWHB")
+            .SetOpType("MyOperatorWhb")
             .NodeIoNum(2, 1)
             .IrInstanceNum({1, 1})
             .InputShapes({&x1Shape, &x3Shape})
@@ -483,8 +482,8 @@ TEST_F(MyOperatorWHBTilingTest, tiling_large_shape_success) {
     ASSERT_EQ(tilingContext->GetTilingKey(), 0);
 }
 
-TEST_F(MyOperatorWHBTilingTest, tiling_invalid_x2_value_fails) {
-    std::string opType("MyOperatorWHB");
+TEST_F(MyOperatorWhbTilingTest, tiling_invalid_x2_value_fails) {
+    std::string opType("MyOperatorWhb");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
@@ -506,7 +505,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_x2_value_fails) {
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
 
-    optiling::MyOperatorWHBCompileInfo compileInfo;
+    optiling::MyOperatorWhbCompileInfo compileInfo;
 
     auto kernelHolder =
         gert::KernelRunContextFaker()
@@ -531,7 +530,7 @@ TEST_F(MyOperatorWHBTilingTest, tiling_invalid_x2_value_fails) {
 
     auto holder =
         gert::TilingContextFaker()
-            .SetOpType("MyOperatorWHB")
+            .SetOpType("MyOperatorWhb")
             .NodeIoNum(2, 1)
             .IrInstanceNum({1, 1})
             .InputShapes({&x1Shape, &x3Shape})

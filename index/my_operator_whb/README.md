@@ -1,8 +1,8 @@
-# MyOperatorWHB
+# MyOperatorWhb
 
 ## 功能描述
 
-MyOperatorWHB 算子执行 element-wise 的加法或乘法运算：
+MyOperatorWhb 算子执行 element-wise 的加法或乘法运算：
 
 - 当 `x2 = 0` 时：`y = x1 + x3`（加法模式）
 - 当 `x2 = 1` 时：`y = x1 * x3`（乘法模式）

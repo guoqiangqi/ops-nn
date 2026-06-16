@@ -10,34 +10,34 @@
 
 /*!
  * \file my_operator_whb.h
- * \brief Kernel implementations for MyOperatorWHB — supports ADD (x1 + x3) and MUL (x1 * x3) operations.
+ * \brief Kernel implementations for MyOperatorWhb — supports ADD (x1 + x3) and MUL (x1 * x3) operations.
  */
 
-#ifndef MY_OPERATOR_WHB_KERNEL_H
-#define MY_OPERATOR_WHB_KERNEL_H
+#ifndef MY_OPERATOR_Whb_KERNEL_H
+#define MY_OPERATOR_Whb_KERNEL_H
 
 #include "kernel_operator.h"
 
-namespace MyOperatorWHB {
+namespace MyOperatorWhb {
 using namespace AscendC;
 
 constexpr int32_t BLOCK_BYTES = 32;       // Data copy block alignment (128B cacheline / 32B alignment for copy)
 
 /**
- * @brief Kernel class for MyOperatorWHB.
+ * @brief Kernel class for MyOperatorWhb.
  *
  * Supports ADD (y = x1 + x3) and MUL (y = x1 * x3) operations.
  * Uses TilingData::isAdd to select the operation at runtime.
  *
  * @tparam T Data type of the tensor elements (e.g., half, float).
  */
-template <typename T>
-class MyOperatorWHBKernel {
+template <typename T, typename F>
+class MyOperatorWhbKernel {
 public:
-    __aicore__ inline MyOperatorWHBKernel() {}
+    __aicore__ inline MyOperatorWhbKernel() {}
 
     __aicore__ inline void Init(GM_ADDR x1Gm, GM_ADDR x3Gm, GM_ADDR yGm,
-                                GM_ADDR workspace, const optiling::MyOperatorWHBTilingData* tilingData,
+                                GM_ADDR workspace, const optiling::MyOperatorWhbTilingData* tilingData,
                                 TPipe* pipe)
     {
         pipe_ = pipe;
@@ -45,7 +45,7 @@ public:
         ParseTilingData(tilingData);
 
         x1Global_.SetGlobalBuffer((__gm__ T*)x1Gm);
-        x3Global_.SetGlobalBuffer((__gm__ T*)x3Gm);
+        x3Global_.SetGlobalBuffer((__gm__ F*)x3Gm);
         yGlobal_.SetGlobalBuffer((__gm__ T*)yGm);
 
         int64_t totalElements = mTilingData_.elementNum;
@@ -96,7 +96,7 @@ public:
         LocalTensor<T> ubX1 = bufX1_.template Get<T>();
         LocalTensor<T> ubY  = bufY_.template Get<T>();
 
-        T scalarValue = x3Global_.GetValue(0);
+        F scalarValue = x3Global_.GetValue(0);
 
         int64_t remaining = perCoreElements_;
         int64_t offset = 0;
@@ -119,7 +119,7 @@ public:
     }
 
 private:
-    __aicore__ inline void ParseTilingData(const optiling::MyOperatorWHBTilingData* tilingData)
+    __aicore__ inline void ParseTilingData(const optiling::MyOperatorWhbTilingData* tilingData)
     {
         mTilingData_.elementNum = tilingData->elementNum;
         mTilingData_.cacheLineNum = tilingData->cacheLineNum;
@@ -134,15 +134,15 @@ private:
     int64_t ubProcessLen_ = 0;
 
     GlobalTensor<T> x1Global_;
-    GlobalTensor<T> x3Global_;
+    GlobalTensor<F> x3Global_;
     GlobalTensor<T> yGlobal_;
 
-    optiling::MyOperatorWHBTilingData mTilingData_;
+    optiling::MyOperatorWhbTilingData mTilingData_;
 
     TBuf<TPosition::VECCALC> bufX1_;
     TBuf<TPosition::VECCALC> bufY_;
 };
 
-}  // namespace MyOperatorWHB
+}  // namespace MyOperatorWhb
 
-#endif  // MY_OPERATOR_WHB_KERNEL_H
+#endif  // MY_OPERATOR_Whb_KERNEL_H

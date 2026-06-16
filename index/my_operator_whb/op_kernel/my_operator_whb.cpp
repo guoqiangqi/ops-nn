@@ -17,7 +17,7 @@
 #include "my_operator_whb.h"
 
 using namespace AscendC;
-using namespace MyOperatorWHB;
+using namespace MyOperatorWhb;
 
 extern "C" __global__ __aicore__ void my_operator_whb(
     GM_ADDR x1, GM_ADDR x3, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
@@ -26,7 +26,7 @@ extern "C" __global__ __aicore__ void my_operator_whb(
     GM_ADDR usrWorkspace = GetUserWorkspace(workspace);
     TPipe pipe;
 
-    MyOperatorWHBKernel<DTYPE_X1> op;
+    MyOperatorWhbKernel<DTYPE_X1, DTYPE_X3> op;
     op.Init(x1, x3, y, usrWorkspace, tilingData, &pipe);
     op.Process();
     pipe.Destroy();

@@ -21,10 +21,10 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class MyOperatorWHB : public OpDef {
+class MyOperatorWhb : public OpDef {
     static const uint32_t MY_OPERATOR_X2_DEFAULT = 0;
 public:
-    explicit MyOperatorWHB(const char* name) : OpDef(name)
+    explicit MyOperatorWhb(const char* name) : OpDef(name)
     {
         this->Input("x1")
         .ParamType(REQUIRED)
@@ -34,13 +34,13 @@ public:
 
         this->Input("x3")
         .ParamType(REQUIRED)
-        .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+        .DataType({ge::DT_FLOAT, ge::DT_FLOAT})
         .Format({ge::FORMAT_ND, ge::FORMAT_ND})
         .ValueDepend(OPTIONAL);
 
         this->Output("y")
-        .Follow("x1", FollowType::DTYPE)
-        .Follow("x1", FollowType::FORMAT);
+        .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+        .Format({ge::FORMAT_ND, ge::FORMAT_ND});
 
 
         OpAICoreConfig config;
@@ -56,17 +56,16 @@ public:
         .ValueDepend(OPTIONAL);
 
         config.Output("y")
-        .Follow("x1", FollowType::DTYPE)
-        .Follow("x1", FollowType::FORMAT);
+        .DataType({ge::DT_FLOAT})
+        .Format({ge::FORMAT_ND});
         
         this->Attr("x2").AttrType(REQUIRED).Int(MY_OPERATOR_X2_DEFAULT);
 
         this->AICore().AddConfig("ascend910_93");
-        this->AICore().AddConfig("ascend910b", config);
         this->AICore().AddConfig("ascend950");
-        
+        this->AICore().AddConfig("ascend910b", config);
     }
 };
 
-OP_ADD(MyOperatorWHB);
+OP_ADD(MyOperatorWhb);
 }
