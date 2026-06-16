@@ -14,6 +14,7 @@
 namespace AscendC {
 
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
+constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_ONE = 0x3F800000;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -394,16 +395,17 @@ private:
     __aicore__ inline void LoadWeightL1(
         const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN, uint32_t curNAlign)
     {
+        (void)curNAlign;
         InitL1ZeroFilter(b1);
-        Dn2NzParams params = {};
-        params.dnNum = static_cast<uint32_t>(tiling_->hkWk);
-        params.dValue = tiling_->cout;
-        params.nValue = curN;
-        params.srcDnMatrixStride = tiling_->cin;
-        params.srcDValue = tiling_->cin * static_cast<uint32_t>(tiling_->hkWk);
-        params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
-        params.dstNzC0Stride = static_cast<uint32_t>(tiling_->hkWk) * curNAlign;
-        params.dstNzNStride = 1;
+        Nd2NzParams params = {};
+        params.ndNum = tiling_->cout;
+        params.nValue = static_cast<uint32_t>(tiling_->hkWk);
+        params.dValue = curN;
+        params.srcNdMatrixStride = tiling_->cin * static_cast<uint32_t>(tiling_->hkWk);
+        params.srcDValue = tiling_->cin;
+        params.dstNzMatrixStride = tiling_->c0;
+        params.dstNzC0Stride = static_cast<uint32_t>(tiling_->hkWk) * tiling_->coutAlign;
+        params.dstNzNStride = tiling_->coutAlign;
         uint64_t srcOffset = static_cast<uint64_t>(nStart);
         DataCopy(b1, filterGm_[srcOffset], params);
     }
@@ -520,7 +522,7 @@ private:
             if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                 if (!hasScale_) {
                     params.quantPre = QuantMode_t::DEQF16;
-                    params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
+                    params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_ONE;
                     return;
                 }
                 if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::VECTOR_QUANT)) {
@@ -531,7 +533,7 @@ private:
                 }
             } else {
                 params.quantPre = QuantMode_t::DEQF16;
-                params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE;
+                params.deqScalar = CONV3D_DX_SMALL_DQ_SCALAR_ONE;
             }
         } else if constexpr (std::is_same<yType, half>::value) {
             params.quantPre = QuantMode_t::F322F16;
