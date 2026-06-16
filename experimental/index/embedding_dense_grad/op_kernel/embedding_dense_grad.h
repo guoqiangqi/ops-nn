@@ -149,7 +149,7 @@ private:
                             uint64_t j = i + 1;
                             while (j < n) {
                                 const int64_t cur = static_cast<int64_t>(idxLocal.GetValue(lead + j));
-                                if (cur != prev + 1) {
+                                if (cur != prev + 1 || cur == t_->paddingIdx) {
                                     break;
                                 }
                                 prev = cur;
