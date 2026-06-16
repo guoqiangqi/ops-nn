@@ -395,17 +395,16 @@ private:
     __aicore__ inline void LoadWeightL1(
         const LocalTensor<filterType>& b1, uint32_t nStart, uint32_t curN, uint32_t curNAlign)
     {
-        (void)curNAlign;
         InitL1ZeroFilter(b1);
-        Nd2NzParams params = {};
-        params.ndNum = tiling_->cout;
-        params.nValue = static_cast<uint32_t>(tiling_->hkWk);
-        params.dValue = curN;
-        params.srcNdMatrixStride = tiling_->cin * static_cast<uint32_t>(tiling_->hkWk);
-        params.srcDValue = tiling_->cin;
-        params.dstNzMatrixStride = tiling_->c0;
-        params.dstNzC0Stride = static_cast<uint32_t>(tiling_->hkWk) * tiling_->coutAlign;
-        params.dstNzNStride = tiling_->coutAlign;
+        Dn2NzParams params = {};
+        params.dnNum = static_cast<uint32_t>(tiling_->hkWk);
+        params.dValue = tiling_->cout;
+        params.nValue = curN;
+        params.srcDnMatrixStride = tiling_->cin;
+        params.srcDValue = tiling_->cin * static_cast<uint32_t>(tiling_->hkWk);
+        params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
+        params.dstNzC0Stride = static_cast<uint32_t>(tiling_->hkWk) * curNAlign;
+        params.dstNzNStride = 1;
         uint64_t srcOffset = static_cast<uint64_t>(nStart);
         DataCopy(b1, filterGm_[srcOffset], params);
     }
