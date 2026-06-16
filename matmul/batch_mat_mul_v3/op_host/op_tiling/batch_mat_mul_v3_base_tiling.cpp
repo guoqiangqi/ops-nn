@@ -1170,9 +1170,14 @@ bool BatchMatmulV3BaseTiling::CheckVectorShapeDims()
 
 bool BatchMatmulV3BaseTiling::CheckVectorDtypeAndKAxis()
 {
-    // 检查输入和输出的数据类型是否均为fp32
     if (!(args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT && args_.cType == ge::DT_FLOAT)) {
         OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: input A, B, and output C must be fp32 data type. "
+             "Bmm vector opt version not supported.");
+        return false;
+    }
+
+    if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: input A and B must be ND format. "
              "Bmm vector opt version not supported.");
         return false;
     }
