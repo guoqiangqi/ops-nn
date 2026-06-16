@@ -19,6 +19,9 @@
 #include "register/register_custom_pass.h"
 #include "../../../op_graph/fusion_pass/tensor_scatter_add_fusion_pass.h"
 
+#include "version/ge-compiler_version.h"
+#if GE_COMPILER_VERSION_NUM >= 90000000
+
 using namespace ut_util;
 using namespace std;
 using namespace ge;
@@ -274,3 +277,5 @@ TEST_F(TensorScatterAddFusionPassTest, tensor_scatter_add_int32_success)
     EXPECT_TRUE(FindNodeByType(graph, "TensorMove"));
     EXPECT_TRUE(FindNodeByType(graph, "ScatterNdAdd"));
 }
+
+#endif // GE_COMPILER_VERSION_NUM >= 90000000

@@ -86,6 +86,16 @@ static Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<Sub
     return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
+CustomPassStage GetTensorScatterAddFusionPassStage()
+{
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version >= 90000000) {
+        return CustomPassStage::kCompatibleInherited;
+    }
+    return CustomPassStage::kBeforeInferShape;
+}
+
 } // anonymous namespace
 
 // ---------------------------------------------------------------------------
@@ -240,7 +250,7 @@ GraphUniqPtr TensorScatterAddFusionPass::Replacement(const std::unique_ptr<Match
     return replaceGraph;
 }
 
-REG_FUSION_PASS(TensorScatterAddFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(TensorScatterAddFusionPass).Stage(GetTensorScatterAddFusionPassStage());
 } // namespace NN
 } // namespace OPS
 #endif // GE_COMPILER_VERSION_NUM >= 90000000
