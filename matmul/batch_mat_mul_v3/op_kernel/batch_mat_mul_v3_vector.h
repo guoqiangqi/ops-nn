@@ -21,8 +21,6 @@
 
 using namespace AscendC;
 
-constexpr uint32_t BLOCK_BYTE_SIZE = 32;
-
 template <typename A_TYPE, typename B_TYPE, typename C_TYPE>
 class BatchMatmulVectorKernel {
 public:
