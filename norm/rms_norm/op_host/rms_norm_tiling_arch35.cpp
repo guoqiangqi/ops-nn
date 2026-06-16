@@ -45,6 +45,8 @@ ge::graphStatus TilingArch354RmsNorm(
     uint64_t numColAlignFullLoad =
         CeilDiv(numCol * curElementByteX, static_cast<uint64_t>(blockSize)) * blockSize / curElementByteX;
 
+
+    
     uint64_t powerFactor = std::floor(std::log(numColAlignFullLoad - 1) / std::log(2));
     powerFactor = std::pow(LOG_2, powerFactor); // 公式保持一致add_rms_norm
     uint64_t firstVcaddLength = CeilDiv(CeilDiv(powerFactor, vectorLength), blockSize) * blockSize;
