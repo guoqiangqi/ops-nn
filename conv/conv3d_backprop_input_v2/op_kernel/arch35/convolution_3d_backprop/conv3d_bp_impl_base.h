@@ -200,8 +200,6 @@ public:
         DEFINE_STUCT_FIELD(uint64_t, diHiWi_);
         DEFINE_STUCT_FIELD(uint64_t, hoWo_);
         DEFINE_STUCT_FIELD(uint64_t, doHoWo_);
-        DEFINE_STUCT_FIELD(uint32_t, dstB2Stride_);
-        DEFINE_STUCT_FIELD(uint64_t, startAddrOffset_);
         DEFINE_STUCT_FIELD(uint32_t, headWi_);
         DEFINE_STUCT_FIELD(uint32_t, midHi_);
         DEFINE_STUCT_FIELD(uint32_t, tailWi_);

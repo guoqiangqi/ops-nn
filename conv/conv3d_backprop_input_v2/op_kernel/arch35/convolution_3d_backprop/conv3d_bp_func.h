@@ -206,8 +206,6 @@ template <class Intf>
 __aicore__ inline void InitParamsPart3(Intf *self)
 {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    self->ctx.dstB2Stride_ = 0;
-    self->ctx.startAddrOffset_ = 0;
     self->ctx.headWi_ = 0;
     self->ctx.midHi_ = 0;
     self->ctx.tailWi_ = 0;
