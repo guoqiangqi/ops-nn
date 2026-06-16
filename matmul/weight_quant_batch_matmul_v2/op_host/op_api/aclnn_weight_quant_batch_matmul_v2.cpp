@@ -942,6 +942,17 @@ static bool CheckXDtypeValidForNormal(
             op::ToString(antiquantScale->GetDataType()).GetString());
         return false;
     }
+
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        bool unsupportOffsetFlag =
+            weight->GetDataType() == DataType::DT_FLOAT4_E2M1 || weight->GetDataType() == DataType::DT_FLOAT8_E4M3FN ||
+            weight->GetDataType() == DataType::DT_HIFLOAT8 || weight->GetDataType() == DataType::DT_FLOAT;
+        OP_CHECK(antiquantOffsetOptional != nullptr && unsupportOffsetFlag,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantOffsetOptional", "not null",
+                                                       "When the weight dtype is FP32/FP4_E2M1/FP8_E4M3/HIFLOAT8, the "
+                                                       "value of antiquantOffsetOptional must be null"),
+                 return false);
+    }
     return true;
 }
 
