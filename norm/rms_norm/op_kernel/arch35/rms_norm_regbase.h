@@ -19,6 +19,9 @@
 namespace RmsNorm {
 using namespace AscendC;
 
+
+
+
 template <typename DX, typename DG>
 class KernelRmsNormRegBase {
 public:
