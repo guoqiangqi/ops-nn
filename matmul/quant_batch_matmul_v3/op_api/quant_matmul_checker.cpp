@@ -976,21 +976,41 @@ bool QuantMatmulChecker::CheckShapeInt4() const
 
 bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const
 {
-    if (x1ScaleDim != MX_SCALE_DIM) {
+    if (x1ScaleDim < MX_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(),
             FormatString("%zuD", x1ScaleDim).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of %s must be %zuD",
+            FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
                 GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
         return false;
     }
-    if (x2ScaleDim != MX_SCALE_DIM) {
+    if (x2ScaleDim < MX_SCALE_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
             FormatString("%zuD", x2ScaleDim).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of %s must be %zuD",
+            FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
                 GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
         return false;
+    }
+    // batch dim count alignment: scale removes MX fixed 3 dims, x removes last 2 dims
+    size_t x1DimNum = x1_->GetViewShape().GetDimNum();
+    size_t x2DimNum = x2_->GetViewShape().GetDimNum();
+    size_t x1BatchDimNum = x1ScaleDim - MX_SCALE_DIM;
+    size_t x2BatchDimNum = x2ScaleDim - MX_SCALE_DIM;
+    size_t x1InputBatchDimNum = (x1DimNum > MIN_DIM_NUM_ND) ? (x1DimNum - MIN_DIM_NUM_ND) : 0;
+    size_t x2InputBatchDimNum = (x2DimNum > MIN_DIM_NUM_ND) ? (x2DimNum - MIN_DIM_NUM_ND) : 0;
+    CHECK_RET(x1BatchDimNum == x1InputBatchDimNum, false);
+    CHECK_RET(x2BatchDimNum == x2InputBatchDimNum, false);
+    // per-batch dim value match
+    const auto& x1Shape = x1_->GetViewShape();
+    const auto& x2Shape = x2_->GetViewShape();
+    const auto& x1ScaleShape = x1Scale_->GetViewShape();
+    const auto& x2ScaleShape = x2Scale_->GetViewShape();
+    for (size_t i = 0; i < x1BatchDimNum; ++i) {
+        CHECK_RET(x1ScaleShape.GetDim(i) == x1Shape.GetDim(i), false);
+    }
+    for (size_t i = 0; i < x2BatchDimNum; ++i) {
+        CHECK_RET(x2ScaleShape.GetDim(i) == x2Shape.GetDim(i), false);
     }
     return true;
 }
