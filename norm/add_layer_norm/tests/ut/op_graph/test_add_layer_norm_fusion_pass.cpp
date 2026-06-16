@@ -189,7 +189,7 @@ protected:
     }
 };
 
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_93_fp_OK)
+TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_93_fp_DefaultTrainmodeOn_NotChange)
 {
     std::vector<int64_t> dims_x{1, 128, 256};
     std::vector<int64_t> dims_gamma{256};
@@ -219,20 +219,7 @@ TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_93_fp_OK)
     CustomPassContext pass_contex;
     ops::AddLayerNormFusionPass pass;
     Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_FLOAT16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 7);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
 TEST_F(AddLayerNormFusionPassTest, add_layer_normV3_fusion_93_bf16_OK)
@@ -279,7 +266,7 @@ TEST_F(AddLayerNormFusionPassTest, add_layer_normV3_fusion_93_bf16_OK)
     EXPECT_EQ(node_count, 7);
 }
 
-TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_95_fp_OK)
+TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_95_fp_DefaultTrainModeOn_NotChange)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -316,19 +303,7 @@ TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_95_fp_OK)
     CustomPassContext pass_contex;
     ops::AddLayerNormFusionPass pass;
     Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_FLOAT16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 7);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
 TEST_F(AddLayerNormFusionPassTest, add_layer_normV3_fusion_xLastDimNotEqualBias_Fail)
@@ -669,7 +644,7 @@ TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_PlatformNotRight_Fail)
 }
 
 //场景2
-TEST_F(AddLayerNormFusionPassTest, for2_add_layer_norm_fusion_95_fp_OK)
+TEST_F(AddLayerNormFusionPassTest, for2_add_layer_norm_fusion_95_fp_DefaultTrainModeOn_NotChange)
 {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
@@ -707,19 +682,7 @@ TEST_F(AddLayerNormFusionPassTest, for2_add_layer_norm_fusion_95_fp_OK)
     CustomPassContext pass_contex;
     ops::AddLayerNormFusionPass pass;
     Status status = pass.Run(graph, pass_contex);
-    EXPECT_EQ(status, SUCCESS);
-    bool findAddLayerNorm = false;
-    int node_count = 0;
-    for (auto node : graph->GetAllNodes()) {
-        node_count++;
-        AscendString type;
-        node.GetType(type);
-        if (type == "AddLayerNorm" && IsAddLayerNormInputRight(node, shape_x, shape_gamma, shape_bias, DT_FLOAT16)) {
-            findAddLayerNorm = true;
-        }
-    }
-    EXPECT_EQ(findAddLayerNorm, true);
-    EXPECT_EQ(node_count, 9);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
 TEST_F(AddLayerNormFusionPassTest, for2_add_layer_normV3_fusion_93_bf_OK)
