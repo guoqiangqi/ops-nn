@@ -76,3 +76,6 @@ oat_reports/
 log/
 # OpenCode 配置
 .opencode/
+
+# Claude 配置
+.claude/
