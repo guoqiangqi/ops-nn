@@ -20,7 +20,7 @@ using namespace std;
 
 extern "C" __global__ __aicore__ void fused_sgd(
     GM_ADDR params, GM_ADDR grads, GM_ADDR momentum_buffer_list,
-    GM_ADDR grad_scale, GM_ADDR found_inf,
+    GM_ADDR grad_scale,
     GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR momentum_buffer_list_ref,
     GM_ADDR workspace, GM_ADDR tiling);
 
@@ -41,7 +41,6 @@ TEST_F(FusedSgdKernelTest, test_fp32_basic)
     uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -77,7 +76,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_basic)
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(fused_sgd, blockDim,
                 paramsBuf, gradsBuf, momentumBuf,
-                gradScaleBuf, foundInfBuf,
+                gradScaleBuf,
                 paramsRefBuf, gradsRefBuf, momentumRefBuf,
                 workspace, tiling);
 
@@ -85,7 +84,6 @@ TEST_F(FusedSgdKernelTest, test_fp32_basic)
     AscendC::GmFree(gradsBuf);
     AscendC::GmFree(momentumBuf);
     AscendC::GmFree(gradScaleBuf);
-    AscendC::GmFree(foundInfBuf);
     AscendC::GmFree(paramsRefBuf);
     AscendC::GmFree(gradsRefBuf);
     AscendC::GmFree(momentumRefBuf);
@@ -104,7 +102,6 @@ TEST_F(FusedSgdKernelTest, test_fp16_basic)
     uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -140,7 +137,7 @@ TEST_F(FusedSgdKernelTest, test_fp16_basic)
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(fused_sgd, blockDim,
                 paramsBuf, gradsBuf, momentumBuf,
-                gradScaleBuf, foundInfBuf,
+                gradScaleBuf,
                 paramsRefBuf, gradsRefBuf, momentumRefBuf,
                 workspace, tiling);
 
@@ -148,7 +145,6 @@ TEST_F(FusedSgdKernelTest, test_fp16_basic)
     AscendC::GmFree(gradsBuf);
     AscendC::GmFree(momentumBuf);
     AscendC::GmFree(gradScaleBuf);
-    AscendC::GmFree(foundInfBuf);
     AscendC::GmFree(paramsRefBuf);
     AscendC::GmFree(gradsRefBuf);
     AscendC::GmFree(momentumRefBuf);
@@ -167,7 +163,6 @@ TEST_F(FusedSgdKernelTest, test_fp16_nesterov)
     uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -203,7 +198,7 @@ TEST_F(FusedSgdKernelTest, test_fp16_nesterov)
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(fused_sgd, blockDim,
                 paramsBuf, gradsBuf, momentumBuf,
-                gradScaleBuf, foundInfBuf,
+                gradScaleBuf, 
                 paramsRefBuf, gradsRefBuf, momentumRefBuf,
                 workspace, tiling);
 
@@ -211,7 +206,6 @@ TEST_F(FusedSgdKernelTest, test_fp16_nesterov)
     AscendC::GmFree(gradsBuf);
     AscendC::GmFree(momentumBuf);
     AscendC::GmFree(gradScaleBuf);
-    AscendC::GmFree(foundInfBuf);
     AscendC::GmFree(paramsRefBuf);
     AscendC::GmFree(gradsRefBuf);
     AscendC::GmFree(momentumRefBuf);
@@ -230,7 +224,6 @@ TEST_F(FusedSgdKernelTest, test_fp16_no_momentum)
     uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -264,7 +257,7 @@ TEST_F(FusedSgdKernelTest, test_fp16_no_momentum)
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(fused_sgd, blockDim,
                 paramsBuf, gradsBuf, momentumBuf,
-                gradScaleBuf, foundInfBuf,
+                gradScaleBuf, 
                 paramsRefBuf, gradsRefBuf, momentumRefBuf,
                 workspace, tiling);
 
@@ -272,7 +265,6 @@ TEST_F(FusedSgdKernelTest, test_fp16_no_momentum)
     AscendC::GmFree(gradsBuf);
     AscendC::GmFree(momentumBuf);
     AscendC::GmFree(gradScaleBuf);
-    AscendC::GmFree(foundInfBuf);
     AscendC::GmFree(paramsRefBuf);
     AscendC::GmFree(gradsRefBuf);
     AscendC::GmFree(momentumRefBuf);
@@ -291,7 +283,6 @@ TEST_F(FusedSgdKernelTest, test_fp32_no_momentum)
     uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -325,7 +316,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_no_momentum)
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(fused_sgd, blockDim,
                 paramsBuf, gradsBuf, momentumBuf,
-                gradScaleBuf, foundInfBuf,
+                gradScaleBuf,
                 paramsRefBuf, gradsRefBuf, momentumRefBuf,
                 workspace, tiling);
 
@@ -333,7 +324,6 @@ TEST_F(FusedSgdKernelTest, test_fp32_no_momentum)
     AscendC::GmFree(gradsBuf);
     AscendC::GmFree(momentumBuf);
     AscendC::GmFree(gradScaleBuf);
-    AscendC::GmFree(foundInfBuf);
     AscendC::GmFree(paramsRefBuf);
     AscendC::GmFree(gradsRefBuf);
     AscendC::GmFree(momentumRefBuf);
@@ -352,7 +342,6 @@ TEST_F(FusedSgdKernelTest, test_fp32_nesterov)
     uint8_t* gradsBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradScaleBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
-    uint8_t* foundInfBuf = (uint8_t*)AscendC::GmAlloc(sizeof(float));
     uint8_t* paramsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* gradsRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
     uint8_t* momentumRefBuf = (uint8_t*)AscendC::GmAlloc(dataSize);
@@ -388,7 +377,7 @@ TEST_F(FusedSgdKernelTest, test_fp32_nesterov)
     ICPU_SET_TILING_KEY(0);
     ICPU_RUN_KF(fused_sgd, blockDim,
                 paramsBuf, gradsBuf, momentumBuf,
-                gradScaleBuf, foundInfBuf,
+                gradScaleBuf, 
                 paramsRefBuf, gradsRefBuf, momentumRefBuf,
                 workspace, tiling);
 
@@ -396,7 +385,6 @@ TEST_F(FusedSgdKernelTest, test_fp32_nesterov)
     AscendC::GmFree(gradsBuf);
     AscendC::GmFree(momentumBuf);
     AscendC::GmFree(gradScaleBuf);
-    AscendC::GmFree(foundInfBuf);
     AscendC::GmFree(paramsRefBuf);
     AscendC::GmFree(gradsRefBuf);
     AscendC::GmFree(momentumRefBuf);

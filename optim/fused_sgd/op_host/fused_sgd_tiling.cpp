@@ -25,7 +25,6 @@ constexpr uint32_t INPUT_PARAMS_IDX = 0;
 constexpr uint32_t INPUT_GRADS_IDX = 1;
 constexpr uint32_t INPUT_MOMENTUM_BUFFER_IDX = 2;
 constexpr uint32_t INPUT_GRAD_SCALE_IDX = 3;
-constexpr uint32_t INPUT_FOUND_INF_IDX = 4;
 constexpr uint32_t ATTR_WEIGHT_DECAY_IDX = 0;
 constexpr uint32_t ATTR_MOMENTUM_IDX = 1;
 constexpr uint32_t ATTR_LR_IDX = 2;
@@ -54,7 +53,8 @@ std::string FusedSgdTiling::TilingDataToString() const
            ", useMomentum = " + std::to_string(useMomentum_) + \
            ", tensorNum = " + std::to_string(tensorNum_) + \
            ", tensorsPerCore = " + std::to_string(tensorsPerCore_) + \
-           ", usedCoreNum = " + std::to_string(usedCoreNum_);
+           ", usedCoreNum = " + std::to_string(usedCoreNum_) + \
+           ", coreCalcMax = " + std::to_string(coreCalcMax_);
 }
 
 // 获取硬件信息
@@ -104,17 +104,55 @@ ge::graphStatus FusedSgdTiling::GetAttrInfo()
 
 void FusedSgdTiling::CheckOptionalInputs()
 {
-    auto shapeInput = context_->GetInputShape(INPUT_GRAD_SCALE_IDX);
+    auto shapeInput = context_->GetOptionalInputTensor(INPUT_GRAD_SCALE_IDX);
     if (shapeInput != nullptr) {
-        useGradScale_ = 1;
+        const gert::Shape& inputShapeGradScale = shapeInput->GetStorageShape();
+        uint32_t gradScaleDims = inputShapeGradScale.GetDimNum();
+        bool flag = true;
+        if (gradScaleDims < 1) {
+            flag = false;
+        }
+        if (flag) {
+            for(uint32_t i = 0; i < gradScaleDims; i++) {
+                int64_t dimValue = inputShapeGradScale.GetDim(i);
+                if (dimValue == 0) {
+                    flag = false;
+                    break;
+                }
+            }
+        }
+        if (flag) {
+            useGradScale_ = 1;
+        } else {
+            useGradScale_ = 0;
+        }
     } else {
         useGradScale_ = 0;
     }
     
-    // 如何判断tensorlist是否为空？
+    // 判断tensorlist为空
     auto momentumBufferListInput = context_->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_IDX, 0);
     if (momentumBufferListInput != nullptr) {
-        useMomentum_ = 1;
+        const gert::Shape& inputShapeMomentumBufferList = momentumBufferListInput->GetStorageShape();
+        uint32_t momentumBufferListDims = inputShapeMomentumBufferList.GetDimNum();
+        bool flag = true;
+        if (momentumBufferListDims < 1) {
+            flag = false;
+        }
+        if (flag) {
+            for(uint32_t i = 0; i < momentumBufferListDims; i++) {
+                int64_t dimValue = inputShapeMomentumBufferList.GetDim(i);
+                if (dimValue == 0) {
+                    flag = false;
+                    break;
+                }
+            }
+        }
+        if (flag) {
+            useMomentum_ = 1;
+        } else {
+            useMomentum_ = 0;
+        }
     } else {
         useMomentum_ = 0;
     }
@@ -162,7 +200,6 @@ static ge::graphStatus CheckInputDtype(gert::TilingContext* context, uint32_t us
             Ops::Base::ToString(paramsDtype).c_str(), "float16, bfloat16 and float");
         return ge::GRAPH_FAILED;
     }
-    // 获取数据类型的datatype
 
     return ge::GRAPH_SUCCESS;
 }
@@ -182,7 +219,7 @@ ge::graphStatus FusedSgdTiling::GetInputTensorInfo()
 
     CheckOptionalInputs();
 
-    for (int64_t i = 0; i < tensorNum_; i++) {
+    for (uint64_t i = 0; i < tensorNum_; i++) {
         auto paramsShapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context_, paramsShapePtr);
         auto gradsShapePtr = context_->GetDynamicInputShape(INPUT_GRADS_IDX, i);
@@ -224,19 +261,8 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfo()
     usedCoreNum_ = tensorNum_ < static_cast<uint64_t>(coreNum_) ? tensorNum_ : static_cast<uint64_t>(coreNum_);
     tensorsPerCore_ = static_cast<uint32_t>((tensorNum_ + usedCoreNum_ - 1) / usedCoreNum_);
 
-    // uint64_t maxDataNum = 0;
-    // for (uint64_t i = 0; i < tensorNum_; i++) {
-    //     auto shapePtr = context_->GetDynamicInputShape(INPUT_PARAMS_IDX, i);
-    //     uint64_t tensorDataNum = static_cast<uint64_t>(shapePtr->GetStorageShape().GetShapeSize());
-    //     if (tensorDataNum > maxDataNum) {
-    //         maxDataNum = tensorDataNum;
-    //     }
-    // }
-
-    // uint64_t totalDataNum = maxDataNum;
     dtypeSize_ = context_->GetDynamicInputDesc(INPUT_PARAMS_IDX, 0)->GetDataType() == ge::DT_FLOAT ? FP32_DTYPE_SIZE : FP16_BF16_DTYPE_SIZE;
-    // uint64_t tBuffersize = BUFFER_NUM * TBUFFER_NUM * BYTE_ONE_BLK * 5;
-    uint64_t tBuffersize = BUFFER_NUM * BYTE_ONE_BLK; // uint64_t tBuffersize = TBUFFER_NUM * BYTE_ONE_BLK;
+    uint64_t tBuffersize = BUFFER_NUM * BYTE_ONE_BLK;
     uint64_t bufferSize = ubSize_ - tBuffersize;
     uint64_t coreOnesize;
     if (dtypeSize_ == FP32_DTYPE_SIZE) {
@@ -245,7 +271,11 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfo()
         coreOnesize = ((dtypeSize_ + FP32_DTYPE_SIZE) * 3 + FP32_DTYPE_SIZE * 3) * BUFFER_NUM;
     }
     uint64_t alignSize = dtypeSize_ == FP32_DTYPE_SIZE ? ONE_BLK_NUM_FP32 : ONE_BLK_NUM;
-    coreCalcMax_ = bufferSize / coreOnesize / alignSize * alignSize;                                        // 是否实现了32字节对齐？
+    OP_LOGI(context_, "bufferSize = %lu", bufferSize);
+    OP_LOGI(context_, "coreOnesize = %lu", coreOnesize);
+    OP_LOGI(context_, "alignSize = %lu", alignSize);
+    coreCalcMax_ = bufferSize / coreOnesize / alignSize * alignSize;
+    OP_LOGI(context_, "coreCalcMax_ = %lu", coreCalcMax_);
 
     return ge::GRAPH_SUCCESS;
 }
@@ -264,9 +294,6 @@ void FusedSgdTiling::SetTilingData(FusedSgdTilingData* tilingData) {
     tilingData->tensorsPerCore = tensorsPerCore_;
     tilingData->usedCoreNum = usedCoreNum_;
     tilingData->coreCalcMax = coreCalcMax_;
-    // for(int i=0; i<tensorNum_; i++) {
-    //     tilingData->perTensorSizes[i] = perTensorSizes_[i];
-    // }
 
     size_t* workspaceSize = context_->GetWorkspaceSizes(1);
     *workspaceSize = sysWorkspaceSize_;
@@ -301,15 +328,8 @@ ge::graphStatus Tiling4FusedSgd(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepare4FusedSgd(gert::TilingParseContext* context)
+ge::graphStatus TilingPrepare4FusedSgd([[maybe_unused]] gert::TilingParseContext* context)
 {
-    // auto compileInfoPtr = context->GetCompiledInfo<FusedSgdCompileInfo>();
-    // OP_CHECK_NULL_WITH_CONTEXT(context, compileInfoPtr);
-    // fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    // OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    // auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    // compileInfoPtr->coreNum = static_cast<uint32_t>(ascendcPlatform.GetCoreNumAiv());
-    // ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
     return ge::GRAPH_SUCCESS;
 }
 

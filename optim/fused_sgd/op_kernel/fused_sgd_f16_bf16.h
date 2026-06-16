@@ -28,9 +28,9 @@ public:
     __aicore__ inline FusedSgdF16Bf16(TPipe *pipe) : pipe_(pipe) {};
     __aicore__ inline void Init(
         GM_ADDR params, GM_ADDR grads, GM_ADDR momentum_buffer_list,
-        GM_ADDR grad_scale, GM_ADDR found_inf,
-        GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR momentum_buffer_list_ref,
-        const FusedSgdTilingData& tiling, uint64_t tensorStart, uint64_t tensorEnd);
+        GM_ADDR grad_scale, GM_ADDR params_ref, GM_ADDR grads_ref, 
+        GM_ADDR momentum_buffer_list_out, const FusedSgdTilingData& tiling, 
+        uint64_t tensorStart, uint64_t tensorEnd);
     __aicore__ inline void Process();
 
 protected:
@@ -46,14 +46,14 @@ protected:
     GlobalTensor<float> gmFoundInf;
     GlobalTensor<T> gmParamsRef;
     GlobalTensor<T> gmGradsRef;
-    GlobalTensor<T> gmMomentumBufferRef;
+    GlobalTensor<T> gmMomentumBufferOut;
 
     ListTensorDesc paramsList_;
     ListTensorDesc gradsList_;
     ListTensorDesc momentumList_;
     ListTensorDesc paramsRefList_;
     ListTensorDesc gradsRefList_;
-    ListTensorDesc momentumRefList_;
+    ListTensorDesc momentumOutList_;
     TensorDesc<uint64_t> desc_;
 
     float gradScaleValue;
@@ -73,9 +73,9 @@ protected:
 template <typename T>
 __aicore__ inline void FusedSgdF16Bf16<T>::Init(
     GM_ADDR params, GM_ADDR grads, GM_ADDR momentum_buffer_list,
-    GM_ADDR grad_scale, GM_ADDR found_inf,
-    GM_ADDR params_ref, GM_ADDR grads_ref, GM_ADDR momentum_buffer_list_ref,
-    const FusedSgdTilingData& tiling, uint64_t tensorStart, uint64_t tensorEnd)
+    GM_ADDR grad_scale, GM_ADDR params_ref, GM_ADDR grads_ref, 
+    GM_ADDR momentum_buffer_list_out, const FusedSgdTilingData& tiling, 
+    uint64_t tensorStart, uint64_t tensorEnd)
 {
     this->InitData(tiling);
     tiling_ = &tiling;
@@ -88,7 +88,7 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Init(
     gradsRefList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(grads_ref));
     if (this->useMomentum) {
         momentumList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(momentum_buffer_list));
-        momentumRefList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(momentum_buffer_list_ref));
+        momentumOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(momentum_buffer_list_out));
     }
 
     pipe_->InitBuffer(inQue, BUFFER_NUM, this->coreCalcMax * (sizeof(T) + sizeof(float)) * 3);
@@ -104,7 +104,7 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Init(
     hasGradScale = 0;
     if (this->useGradScale) {
         gmGradScale.SetGlobalBuffer((__gm__ float*)grad_scale, 1);
-        gradScaleValue = gmGradScale.GetValue(0);
+        gradScaleValue = static_cast<float>(gmGradScale.GetValue(0));
         hasGradScale = 1;
     }
 }
@@ -119,28 +119,29 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
     LocalTensor<T> inLocal = inQue.AllocTensor<T>();
     LocalTensor<float> outLocal = outQue.AllocTensor<float>();
 
+    PipeSync<AscendC::HardEvent::MTE3_MTE2>();
+    PipeSync<AscendC::HardEvent::S_MTE2>();
+    PipeSync<AscendC::HardEvent::V_MTE2>();
     DataCopyPad(inLocal[paramsOffset], gmParams[offset], copyParams, padParams);
-    this->PipeM2V();
     DataCopyPad(inLocal[gradsOffset], gmGrads[offset], copyParams, padParams);
-    this->PipeM2V();
-    DataCopyPad(inLocal[momentumOffset], gmMomentumBuffer[offset], copyParams, padParams);
-    this->PipeM2V();
+    if (this->useMomentum) {
+        DataCopyPad(inLocal[momentumOffset], gmMomentumBuffer[offset], copyParams, padParams);
+    }
+    PipeSync<AscendC::HardEvent::MTE2_V>();
 
     LocalTensor<float> inLocalC = inLocal[this->coreCalcMax * 3].template ReinterpretCast<float>();
     Cast(inLocalC[paramsOffset], inLocal[paramsOffset], RoundMode::CAST_NONE, dataCount);
-    this->PipeVM3();
     Cast(inLocalC[gradsOffset], inLocal[gradsOffset], RoundMode::CAST_NONE, dataCount);
-    this->PipeVM3();
     Cast(inLocalC[momentumOffset], inLocal[momentumOffset], RoundMode::CAST_NONE, dataCount);
-    this->PipeVM3();
+    PipeSync<AscendC::HardEvent::MTE2_V>();
 
     if (hasGradScale) {
         float invGradScale = 1.0f / gradScaleValue;
         Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], invGradScale, dataCount);
-        Cast(inLocal[gradsOffset], inLocalC[gradsOffset], RoundMode::CAST_NONE, dataCount);
-        this->PipeVM3();
+        Cast(inLocal[gradsOffset], inLocalC[gradsOffset], RoundMode::CAST_RINT, dataCount);
+        PipeSync<AscendC::HardEvent::V_MTE3>();
         DataCopyPad(gmGradsRef[offset], inLocal[gradsOffset], copyParams);
-        this->PipeM2V();
+        PipeSync<AscendC::HardEvent::MTE3_V>();
     }
     if (this->maximize) {
         Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], -1.0f, dataCount);
@@ -158,9 +159,10 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
             Muls(outLocal[paramsOffset], inLocalC[gradsOffset], 1.0f - this->dampening, dataCount);
             Add(outLocal[momentumOffset], outLocal[momentumOffset], outLocal[paramsOffset], dataCount);
         }
-        Cast(inLocal[momentumOffset], outLocal[momentumOffset], RoundMode::CAST_NONE, dataCount);
-        this->PipeVM3();
-        DataCopyPad(gmMomentumBufferRef[offset], inLocal[momentumOffset], copyParams);
+        Cast(inLocal[momentumOffset], outLocal[momentumOffset], RoundMode::CAST_RINT, dataCount);
+        PipeSync<AscendC::HardEvent::V_MTE3>();
+        DataCopyPad(gmMomentumBufferOut[offset], inLocal[momentumOffset], copyParams);
+        PipeSync<AscendC::HardEvent::MTE3_V>();
         if (this->nesterov) {
             Muls(outLocal[momentumOffset], outLocal[momentumOffset], this->momentum, dataCount);
             Add(inLocalC[gradsOffset], outLocal[momentumOffset], inLocalC[gradsOffset], dataCount);
@@ -171,8 +173,8 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
 
     Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], this->lr, dataCount);
     Sub(inLocalC[gradsOffset], inLocalC[paramsOffset], inLocalC[gradsOffset], dataCount);
-    Cast(inLocal[paramsOffset], inLocalC[gradsOffset], RoundMode::CAST_NONE, dataCount);
-    this->PipeVM3();
+    Cast(inLocal[paramsOffset], inLocalC[gradsOffset], RoundMode::CAST_RINT, dataCount);
+    PipeSync<AscendC::HardEvent::V_MTE3>();
     DataCopyPad(gmParamsRef[offset], inLocal[paramsOffset], copyParams);
 
     inQue.FreeTensor(inLocal);
@@ -183,14 +185,12 @@ template <typename T>
 __aicore__ inline void FusedSgdF16Bf16<T>::Process()
 {
     for (uint64_t idx = tensorStart_; idx < tensorEnd_; idx++) {
-        // uint64_t tensorDataNum = tiling_->perTensorSizes[idx];
         uint64_t buf[10];
         desc_.SetShapeAddr(buf);
-        paramsList_.GetDesc(desc_, idx);
+        paramsList_.GetDesc(desc_, static_cast<uint32_t>(idx));
         
-        // uint64_t tensorDataNum = tiling_->perTensorSizes[idx];
         uint64_t tensorDataNum = 1;
-        for (uint32_t j = 1; j < desc_.GetDim(); j++) {
+        for (uint32_t j = 0; j < desc_.GetDim(); j++) {
             tensorDataNum *= desc_.GetShape(j);
         }
         if (tensorDataNum == 0) {
@@ -203,7 +203,7 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Process()
         gmGradsRef.SetGlobalBuffer(gradsRefList_.GetDataPtr<T>(idx), tensorDataNum);
         if (this->useMomentum) {
             gmMomentumBuffer.SetGlobalBuffer(momentumList_.GetDataPtr<T>(idx), tensorDataNum);
-            gmMomentumBufferRef.SetGlobalBuffer(momentumRefList_.GetDataPtr<T>(idx), tensorDataNum);
+            gmMomentumBufferOut.SetGlobalBuffer(momentumOutList_.GetDataPtr<T>(idx), tensorDataNum);
         }
 
         uint64_t loopNum = (tensorDataNum + this->coreCalcMax - 1) / this->coreCalcMax;

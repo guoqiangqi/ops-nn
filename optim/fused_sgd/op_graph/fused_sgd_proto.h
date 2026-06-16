@@ -27,8 +27,7 @@ namespace ge {
 * @li params: A TensorList with ND format specifying parameters to be updated. Support float16, float32, bfloat16.
 * @li grads: A TensorList with ND format specifying gradients. Support float16, float32, bfloat16.
 * @li momentum_buffer_list: A TensorList with ND format specifying momentum buffer. Support float16, float32, bfloat16.
-* @li grad_scale: A scalar Tensor specifying gradient scale factor. Support float32.
-* @li found_inf: A scalar Tensor specifying if infinity found. Support float32. \n
+* @li grad_scale: A optional Tensor specifying gradient scale factor. Support float16, float32, bfloat16. \n
 
 * @par Attributes:
 * @li weight_decay: A Float specifying weight decay coefficient. Optional and defaults to "0.0".
@@ -43,7 +42,7 @@ namespace ge {
 * Three outputs (TensorList, in-place), including:
 * @li params: A TensorList specifying updated parameters. Must be one of the following types: float16, float32, bfloat16.
 * @li grads: A TensorList specifying updated gradients. Must be one of the following types: float16, float32, bfloat16.
-* @li momentum_buffer_list: A TensorList specifying updated momentum buffer. Must be one of the following types: float16, float32, bfloat16. \n
+* @li momentum_buffer_list: A optional TensorList specifying updated momentum buffer. Must be one of the following types: float16, float32, bfloat16. \n
 
 * @attention Constraints:
 * @li params, grads and momentum_buffer_list are required to be of the same datatype and shape.
@@ -53,7 +52,6 @@ REG_OP(FusedSgd)
     .DYNAMIC_INPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .DYNAMIC_INPUT(momentum_buffer_list, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .INPUT(grad_scale, TensorType({DT_FLOAT}))
-    .INPUT(found_inf, TensorType({DT_FLOAT}))
     .DYNAMIC_OUTPUT(params, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .DYNAMIC_OUTPUT(grads, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
     .DYNAMIC_OUTPUT(momentum_buffer_list, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))

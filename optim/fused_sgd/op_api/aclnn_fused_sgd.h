@@ -30,7 +30,6 @@ extern "C" {
  * @param [in] grads: device侧的aclTensorList，梯度列表。数据类型、shape需要与params一致。
  * @param [in] momentumBufferList: device侧的aclTensorList，动量缓冲列表。数据类型、shape需要与params一致。
  * @param [in] gradScale: device侧的aclTensor（可选），梯度缩放因子。数据类型支持FLOAT。
- * @param [in] foundInf: device侧的aclTensor（可选），是否发现无穷大。数据类型支持FLOAT。
  * @param [in] weightDecay: 权重衰减系数，数据类型FLOAT。
  * @param [in] momentum: 动量因子，数据类型FLOAT。
  * @param [in] lr: 学习率，数据类型FLOAT。
@@ -47,7 +46,6 @@ ACLNN_API aclnnStatus aclnnFusedSgdGetWorkspaceSize(
     const aclTensorList *grads,
     const aclTensorList *momentumBufferList,
     const aclTensor *gradScale,
-    const aclTensor *foundInf,
     float weightDecay,
     float momentum,
     float lr,

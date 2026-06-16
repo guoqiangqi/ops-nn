@@ -34,7 +34,6 @@ public:
     ge::graphStatus CalculateOutputInfo();
     void CheckOptionalInputs();
     void SetTilingData(FusedSgdTilingData* tilingData);
-    // std::string PerTensorSizesVectorDataToString() const;
     std::string TilingDataToString() const;
 
 private:
@@ -56,7 +55,6 @@ private:
     uint32_t dtypeSize_{0};
     uint64_t tensorNum_{0};
     uint64_t coreCalcMax_{0};
-    // uint64_t perTensorSizes_[64];
 };
 } // namespace optiling
 #endif // OPS_BUILD_IN_OP_TILING_RUNTIME_FUSED_SGD_TILING_H_

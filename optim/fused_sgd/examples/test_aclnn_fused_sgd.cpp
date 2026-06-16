@@ -103,7 +103,6 @@ int main() {
   std::vector<float> gradsHostData2 = {0.9, 1.0, 1.1, 1.2};
   std::vector<float> momentumHostData2 = {0, 0, 0, 0};
   std::vector<float> gradScaleHostData = {1.0};
-  std::vector<float> foundInfHostData = {0.0};
   std::vector<int64_t> inputShape1 = {2, 2, 2};
   std::vector<int64_t> inputShape2 = {2, 2};
   std::vector<int64_t> scalarShape = {1};
@@ -115,7 +114,6 @@ int main() {
   void *grads2DeviceAddr = nullptr;
   void *momentum2DeviceAddr = nullptr;
   void *gradScaleDeviceAddr = nullptr;
-  void *foundInfDeviceAddr = nullptr;
 
   aclTensor *params1 = nullptr;
   aclTensor *grads1 = nullptr;
@@ -124,7 +122,6 @@ int main() {
   aclTensor *grads2 = nullptr;
   aclTensor *momentum2 = nullptr;
   aclTensor *gradScale = nullptr;
-  aclTensor *foundInf = nullptr;
 
   ret = CreateAclTensor(paramsHostData1, inputShape1, &params1DeviceAddr, aclDataType::ACL_FLOAT, &params1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -139,8 +136,6 @@ int main() {
   ret = CreateAclTensor(momentumHostData2, inputShape2, &momentum2DeviceAddr, aclDataType::ACL_FLOAT, &momentum2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(gradScaleHostData, scalarShape, &gradScaleDeviceAddr, aclDataType::ACL_FLOAT, &gradScale);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(foundInfHostData, scalarShape, &foundInfDeviceAddr, aclDataType::ACL_FLOAT, &foundInf);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   std::vector<aclTensor*> paramsListData = {params1, params2};
@@ -164,7 +159,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor *executor;
 
-  ret = aclnnFusedSgdGetWorkspaceSize(paramsList, gradsList, momentumList, gradScale, foundInf,
+  ret = aclnnFusedSgdGetWorkspaceSize(paramsList, gradsList, momentumList, gradScale,
                                        weightDecay, momentumVal, lr, dampening,
                                        nesterov, maximize, isFirstStep,
                                        &workspaceSize, &executor);
@@ -191,12 +186,16 @@ int main() {
             LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
             return ret);
 
-  LOG_PRINT("====== Tensor 1 results ======\n");
+  LOG_PRINT("====== Tensor 1 params results ======\n");
   PrintOutResult(inputShape1, &params1DeviceAddr);
+  LOG_PRINT("====== Tensor 1 grads results ======\n");
+  PrintOutResult(inputShape1, &grads1DeviceAddr);
   LOG_PRINT("------ Momentum buffer 1 ------\n");
   PrintOutResult(inputShape1, &momentum1DeviceAddr);
-  LOG_PRINT("====== Tensor 2 results ======\n");
+  LOG_PRINT("====== Tensor 2 params results ======\n");
   PrintOutResult(inputShape2, &params2DeviceAddr);
+  LOG_PRINT("====== Tensor 2 grads results ======\n");
+  PrintOutResult(inputShape2, &grads2DeviceAddr);
   LOG_PRINT("------ Momentum buffer 2 ------\n");
   PrintOutResult(inputShape2, &momentum2DeviceAddr);
 
@@ -204,7 +203,6 @@ int main() {
   aclDestroyTensorList(gradsList);
   aclDestroyTensorList(momentumList);
   aclDestroyTensor(gradScale);
-  aclDestroyTensor(foundInf);
 
   aclrtFree(params1DeviceAddr);
   aclrtFree(grads1DeviceAddr);
@@ -213,7 +211,6 @@ int main() {
   aclrtFree(grads2DeviceAddr);
   aclrtFree(momentum2DeviceAddr);
   aclrtFree(gradScaleDeviceAddr);
-  aclrtFree(foundInfDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }

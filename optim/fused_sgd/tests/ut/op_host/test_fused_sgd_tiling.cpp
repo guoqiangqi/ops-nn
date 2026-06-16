@@ -47,7 +47,6 @@ TEST_F(FusedSgdTiling, test_tiling_float32)
     gert::StorageShape gradsShape = {{300, 4, 2}, {300, 4, 2}};
     gert::StorageShape momentumShape = {{300, 4, 2}, {300, 4, 2}};
     gert::StorageShape gradScaleShape = {{1}, {1}};
-    gert::StorageShape foundInfShape = {{1}, {1}};
 
     string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                                                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -99,7 +98,7 @@ TEST_F(FusedSgdTiling, test_tiling_float32)
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&paramsShape, &gradsShape, &momentumShape, &gradScaleShape, &foundInfShape})
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape, &gradScaleShape})
                       .OutputShapes({&paramsShape, &gradsShape, &momentumShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
@@ -143,7 +142,6 @@ TEST_F(FusedSgdTiling, test_tiling_float16)
     gert::StorageShape gradsShape = {{6400, 42}, {6400, 42}};
     gert::StorageShape momentumShape = {{6400, 42}, {6400, 42}};
     gert::StorageShape gradScaleShape = {{1}, {1}};
-    gert::StorageShape foundInfShape = {{1}, {1}};
 
     string compile_info_string = R"({"hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                                                         "Intrinsic_fix_pipe_l0c2out": false,
@@ -195,7 +193,7 @@ TEST_F(FusedSgdTiling, test_tiling_float16)
     auto holder = gert::TilingContextFaker()
                       .NodeIoNum(5, 3)
                       .IrInstanceNum({1, 1, 1, 1, 1})
-                      .InputShapes({&paramsShape, &gradsShape, &momentumShape, &gradScaleShape, &foundInfShape})
+                      .InputShapes({&paramsShape, &gradsShape, &momentumShape, &gradScaleShape})
                       .OutputShapes({&paramsShape, &gradsShape, &momentumShape})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))

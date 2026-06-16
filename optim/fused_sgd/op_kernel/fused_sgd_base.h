@@ -33,9 +33,7 @@ class FusedSgdBase
 public:
     __aicore__ inline FusedSgdBase(){};
     __aicore__ inline void InitData(const FusedSgdTilingData& tiling);
-    __aicore__ inline void PipeVM2();
-    __aicore__ inline void PipeM2V();
-    __aicore__ inline void PipeVM3();
+    __aicore__ inline void PipeSync();
 
 protected:
     float weightDecay;
@@ -51,8 +49,6 @@ protected:
     uint64_t tensorsPerCore;
     uint64_t usedCoreNum;
     uint64_t coreCalcMax;
-    uint64_t myDataNum;
-    uint64_t blockOffset;
 };
 
 template <typename T>
@@ -70,30 +66,15 @@ __aicore__ inline void FusedSgdBase<T>::InitData(const FusedSgdTilingData& tilin
     tensorNum = tiling.tensorNum;
     tensorsPerCore = tiling.tensorsPerCore;
     usedCoreNum = tiling.usedCoreNum;
+    coreCalcMax = tiling.coreCalcMax;
 }
 
-template <typename T>
-__aicore__ inline void FusedSgdBase<T>::PipeVM2()
+template <AscendC::HardEvent hardEvent>
+__aicore__ inline void PipeSync()
 {
-    event_t eventVToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
-    SetFlag<HardEvent::V_MTE2>(eventVToMTE2);
-    WaitFlag<HardEvent::V_MTE2>(eventVToMTE2);
-}
-
-template <typename T>
-__aicore__ inline void FusedSgdBase<T>::PipeM2V()
-{
-    event_t eventMTE2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(eventMTE2ToV);
-    WaitFlag<HardEvent::MTE2_V>(eventMTE2ToV);
-}
-
-template <typename T>
-__aicore__ inline void FusedSgdBase<T>::PipeVM3()
-{
-    event_t eventVToMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-    SetFlag<HardEvent::V_MTE3>(eventVToMTE3);
-    WaitFlag<HardEvent::V_MTE3>(eventVToMTE3);
+    int32_t eventID = static_cast<int32_t>(GetTPipePtr()->FetchEventID(hardEvent));
+    AscendC::SetFlag<hardEvent>(eventID);
+    AscendC::WaitFlag<hardEvent>(eventID);
 }
 
 } // namespace FusedSgd

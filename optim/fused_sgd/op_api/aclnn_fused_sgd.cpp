@@ -12,6 +12,7 @@
 #include "aclnn_kernels/contiguous.h"
 #include "fused_sgd.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "aclnn_kernels/cast.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
 #include "opdev/format_utils.h"
@@ -52,7 +53,7 @@ static inline const std::initializer_list<op::DataType>& GetDtypeSupportListFrom
             return ASCEND910_DTYPE_SUPPORT_LIST;
         }
         default: {
-            return ASCEND910B_DTYPE_SUPPORT_LIST;
+            return ASCEND910_DTYPE_SUPPORT_LIST;
         }
     }
 }
@@ -65,14 +66,27 @@ static bool CheckNotNull(
     OP_CHECK_NULL(params, return false);
     for (uint64_t i = 0; i < params->Size(); i++) {
         OP_CHECK_NULL((*params)[i], return false);
+        op::Shape shape = (*params)[i]->GetViewShape();
+        if (shape.GetDimNum() == 1 && shape.GetDim(0) == 0) {
+            return false;
+        }
     }
     OP_CHECK_NULL(grads, return false);
     for (uint64_t i = 0; i < grads->Size(); i++) {
         OP_CHECK_NULL((*grads)[i], return false);
+        op::Shape shape = (*grads)[i]->GetViewShape();
+        if (shape.GetDimNum() == 1 && shape.GetDim(0) == 0) {
+            return false;
+        }
     }
-    OP_CHECK_NULL(momentumBufferList, return false);
-    for (uint64_t i = 0; i < momentumBufferList->Size(); i++) {
-        OP_CHECK_NULL((*momentumBufferList)[i], return false);
+    if(momentumBufferList != nullptr) {
+        for (uint64_t i = 0; i < momentumBufferList->Size(); i++) {
+            OP_CHECK_NULL((*momentumBufferList)[i], return false);
+            op::Shape shape = (*momentumBufferList)[i]->GetViewShape();
+            if (shape.GetDimNum() == 1 && shape.GetDim(0) == 0) {
+                return false;
+            }
+        }
     }
     return true;
 }
@@ -91,7 +105,7 @@ static bool CheckTensorListCount(
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "grads tensor count does not match params.");
         return false;
     }
-    if (momentumBufferList->Size() != tensorCount) {
+    if (momentumBufferList != nullptr && momentumBufferList->Size() != tensorCount) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "momentumBufferList tensor count does not match params.");
         return false;
     }
@@ -105,19 +119,110 @@ static bool CheckDtype(
 {
     const std::initializer_list<op::DataType> dtypeSupportList = GetDtypeSupportListFromSocVersion();
     auto paramsTensor = (*params)[0];
-    auto gradsTensor = (*grads)[0];
-    auto momentumTensor = (*momentumBufferList)[0];
 
     OP_CHECK_DTYPE_NOT_SUPPORT(paramsTensor, dtypeSupportList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(gradsTensor, dtypeSupportList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(momentumTensor, dtypeSupportList, return false);
-    OP_CHECK_DTYPE_NOT_SAME(paramsTensor, gradsTensor, return false);
-    OP_CHECK_DTYPE_NOT_SAME(paramsTensor, momentumTensor, return false);
     op::DataType inputType = paramsTensor->GetDataType();
-    for (uint64_t i = 1; i < params->Size(); i++) {
-        if ((*params)[i]->GetDataType() != inputType || (*grads)[i]->GetDataType() != inputType ||
-            (*momentumBufferList)[i]->GetDataType() != inputType) {
+    for (uint64_t i = 0; i < params->Size(); i++) {
+        if ((*params)[i]->GetDataType() != inputType || (*grads)[i]->GetDataType() != inputType) {
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same dtype.");
+            return false;
+        }
+    }
+    if(momentumBufferList != nullptr) {
+        auto momentumTensor = (*momentumBufferList)[0];
+        OP_CHECK_DTYPE_NOT_SUPPORT(momentumTensor, dtypeSupportList, return false);
+        OP_CHECK_DTYPE_NOT_SAME(paramsTensor, momentumTensor, return false);
+        for (uint64_t i = 0; i < momentumBufferList->Size(); i++) {
+            if ((*momentumBufferList)[i]->GetDataType() != inputType) {
+                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same dtype.");
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void CheckOptionalTensorListEmpty(const aclTensorList *&tensorList)
+{
+    if (tensorList == nullptr) {
+        OP_LOGI("momentumBufferList is nullptr");
+        return;
+    }
+    if (tensorList->Size() == 0) {
+        OP_LOGI("momentumBufferList is set nullptr because len(momentumBufferList) is 0.");
+        tensorList = nullptr;
+    } else {
+        for (uint64_t i = 0; i < tensorList->Size(); i++) {
+            if ((*tensorList)[i] == nullptr) {
+                OP_LOGI("momentumBufferList is set nullptr because one of tensors in momentumBufferList is nullptr.");
+                tensorList = nullptr;
+                break;
+            }
+            op::Shape shape = (*tensorList)[i]->GetViewShape();
+            if (shape.GetDimNum() < 1 && (*tensorList)[i]->Numel() < 1) {
+                OP_LOGI("momentumBufferList is set nullptr because one of tensors in momentumBufferList has no element.");
+                tensorList = nullptr;
+            } else {
+                for (size_t j = 0; j < shape.GetDimNum(); j++) {
+                    if (shape.GetDim(j) == 0) {
+                        OP_LOGI("momentumBufferList is set nullptr because one of tensors in momentumBufferList has no element.");
+                        tensorList = nullptr;
+                        break;
+                    }
+                }
+            }
+            if (tensorList == nullptr) {
+                break;
+            }
+        }
+    }
+}
+
+static void CheckIsFirstStep(bool isFirstStep)
+{
+    if (isFirstStep) {
+        OP_LOGW("isFirstStep argument has no effect when momentumBufferList is empty");
+    }
+}
+
+static bool CheckAttr(
+    const aclTensorList *momentumBufferList, 
+    float weightDecay, float momentum, float lr, 
+    float dampening, bool nesterov) 
+{
+    if (weightDecay < 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightDecay[%f] shoule be greater or equal than 0", weightDecay);
+        return false;
+    }
+    if (momentum < 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "momentum[%f] shoule be greater or equal than 0", momentum);
+        return false;
+    }
+    if (lr < 0) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "lr[%f] shoule be greater or equal than 0", lr);
+        return false;
+    }
+    const float EPS = 1e-6f;
+    if (nesterov && (momentum <= 0 || std::abs(dampening) >= EPS)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "nesterov[%d] momentum requires a momentum[%f] and zero dampening[%f].", static_cast<int32_t>(nesterov), momentum, dampening);
+        return false;
+    }
+    if ((momentumBufferList == nullptr && std::abs(momentum) >= EPS)) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "momentum[%f] is invalid. momentum shoube be 0 when momentumBufferList is nullptr.", momentum);
+        return false;
+    }
+    if ((momentumBufferList != nullptr && (momentum < 0.0 || std::abs(momentum) < EPS))) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "momentum[%f] is invalid. momentum shoube be greater than 0 when momentumBufferList is not nullptr.", momentum);
+        return false;
+    }
+    return true;
+}
+
+static bool CheckShape(const aclTensor *gradScale) 
+{
+    if (gradScale != nullptr && !(gradScale->IsEmpty())) {
+        op::Shape shape = gradScale->GetViewShape();
+        if (shape.GetDimNum() != 1 || shape.GetDim(0) != 1) {
             return false;
         }
     }
@@ -127,12 +232,34 @@ static bool CheckDtype(
 static aclnnStatus CheckParams(
     const aclTensorList *params,
     const aclTensorList *grads,
-    const aclTensorList *momentumBufferList)
+    const aclTensorList *momentumBufferList,
+    const aclTensor *gradScale,
+    float weightDecay, float momentum, float lr, float dampening, bool nesterov)
 {
+    CHECK_RET(CheckAttr(momentumBufferList, weightDecay, momentum, lr, dampening, nesterov), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckNotNull(params, grads, momentumBufferList), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckTensorListCount(params, grads, momentumBufferList), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(params, grads, momentumBufferList), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(gradScale), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
+}
+
+const aclTensor* MergeLastDims(const aclTensor* tensor, aclOpExecutor* executor)
+{
+    op::Shape shapeTensor = tensor->GetViewShape();
+    int64_t dimNum = shapeTensor.GetDimNum();
+    
+    op::Shape newShape;
+    int64_t catdimSize = 1;
+    for (int64_t i = 0; i < dimNum; i++) {
+        catdimSize *= shapeTensor.GetDim(i);
+    }
+    newShape.AppendDim(catdimSize);
+    auto reshapeTensor = executor->CreateView(tensor, tensor->GetViewShape(), tensor->GetViewOffset());
+    reshapeTensor->SetViewShape(newShape);
+    reshapeTensor->SetOriginalShape(newShape);
+    reshapeTensor->SetStorageShape(newShape);
+    return reshapeTensor;
 }
 
 static const aclTensorList* MakeContiguousTensorList(
@@ -142,6 +269,7 @@ static const aclTensorList* MakeContiguousTensorList(
     for (uint64_t i = 0; i < tensorList->Size(); i++) {
         auto contiguous = l0op::Contiguous((*tensorList)[i], executor);
         CHECK_RET(contiguous != nullptr, nullptr);
+        contiguous = MergeLastDims(contiguous, executor);
         contiguousTensors.emplace_back(contiguous);
     }
     return executor->AllocTensorList(contiguousTensors.data(), contiguousTensors.size());
@@ -162,7 +290,6 @@ aclnnStatus aclnnFusedSgdGetWorkspaceSize(
     const aclTensorList *grads,
     const aclTensorList *momentumBufferList,
     const aclTensor *gradScale,
-    const aclTensor *foundInf,
     float weightDecay,
     float momentum,
     float lr,
@@ -174,7 +301,7 @@ aclnnStatus aclnnFusedSgdGetWorkspaceSize(
     aclOpExecutor **executor)
 {
     L2_DFX_PHASE_1(aclnnFusedSgd,
-        DFX_IN(params, grads, momentumBufferList, gradScale, foundInf,
+        DFX_IN(params, grads, momentumBufferList, gradScale,
                weightDecay, momentum, lr, dampening, nesterov, maximize, isFirstStep),
         DFX_OUT(params, grads, momentumBufferList));
 
@@ -186,14 +313,16 @@ aclnnStatus aclnnFusedSgdGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    auto ret = CheckParams(params, grads, momentumBufferList);
+    CheckOptionalTensorListEmpty(momentumBufferList);
+
+    CheckIsFirstStep(isFirstStep);
+
+    auto ret = CheckParams(params, grads, momentumBufferList, gradScale, weightDecay, momentum, lr, dampening, nesterov);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // if ((*params)[0]->IsEmpty()) {
-    //     *workspaceSize = 0;
-    //     uniqueExecutor.ReleaseTo(executor);
-    //     return ACLNN_SUCCESS;
-    // }
+    if (gradScale != nullptr && !(gradScale->IsEmpty())) {
+        gradScale = l0op::Cast(gradScale, DataType::DT_FLOAT, uniqueExecutor.get());
+    }
 
     auto paramsContiguous = MakeContiguousTensorList(params, uniqueExecutor.get());
     CHECK_RET(paramsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -201,24 +330,30 @@ aclnnStatus aclnnFusedSgdGetWorkspaceSize(
     auto gradsContiguous = MakeContiguousTensorList(grads, uniqueExecutor.get());
     CHECK_RET(gradsContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto momentumContiguous = MakeContiguousTensorList(momentumBufferList, uniqueExecutor.get());
-    CHECK_RET(momentumContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const aclTensorList* momentumContiguous = nullptr;
+    if(momentumBufferList != nullptr) {
+        momentumContiguous = MakeContiguousTensorList(momentumBufferList, uniqueExecutor.get());
+    }
 
     auto [paramsOut, gradsOut, momentumOut] = l0op::FusedSgd(
         paramsContiguous, gradsContiguous, momentumContiguous,
-        gradScale, foundInf,
+        gradScale,
         weightDecay, momentum, lr, dampening, nesterov, maximize, isFirstStep,
         uniqueExecutor.get());
     CHECK_RET(paramsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(gradsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(momentumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(momentumContiguous == nullptr || momentumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
 
     ViewCopyTensorList(paramsOut, params, uniqueExecutor.get());
     ViewCopyTensorList(gradsOut, grads, uniqueExecutor.get());
-    ViewCopyTensorList(momentumOut, momentumBufferList, uniqueExecutor.get());
+    if(momentumBufferList != nullptr) {
+        ViewCopyTensorList(momentumOut, momentumBufferList, uniqueExecutor.get());
+    }
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
+
     return ACLNN_SUCCESS;
 }
 

@@ -39,6 +39,28 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
         return ge::GRAPH_FAILED;
     }
 
+    // 判断tensorlist是否为空
+    auto momentumBufferListInput = context->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_INDEX, 0);
+    if (momentumBufferListInput != nullptr) {
+        uint32_t momentumBufferListDims = momentumBufferListInput->GetDimNum();
+        bool flag = true;
+        if (momentumBufferListDims < 1) {
+            flag = false;
+        }
+        if (flag) {
+            for(uint32_t i = 0; i < momentumBufferListDims; i++) {
+                int64_t dimValue = momentumBufferListInput->GetDim(i);
+                if (dimValue == 0) {
+                    flag = false;
+                    break;
+                }
+            }
+        }
+        if (!flag) {
+            momentumBufferListInput = nullptr;
+        }
+    }
+
     auto paramsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_PARAMS_INDEX);
     auto gradsOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_GRADS_INDEX);
     auto momentumOutInstanceInfo = context->GetIrOutputInstanceInfo(OUTPUT_MOMENTUM_BUFFER_INDEX);
@@ -48,10 +70,13 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, paramsShape);
         const gert::Shape* gradsShape = context->GetDynamicInputShape(INPUT_GRADS_INDEX, i);
         OP_CHECK_NULL_WITH_CONTEXT(context, gradsShape);
-        const gert::Shape* momentumShape = context->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_INDEX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
+        const gert::Shape* momentumShape = nullptr;
+        if (momentumBufferListInput != nullptr) {
+            momentumShape = context->GetDynamicInputShape(INPUT_MOMENTUM_BUFFER_INDEX, i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, momentumShape);
+        }
 
-        if (*paramsShape != *gradsShape || *paramsShape != *momentumShape) {
+        if (*paramsShape != *gradsShape || (momentumShape != nullptr && *paramsShape != *momentumShape)) {
             OP_LOGE(context, "params, grads and momentum_buffer_list should have the same shape");
             return ge::GRAPH_FAILED;
         }
@@ -60,12 +85,17 @@ static ge::graphStatus InferShapeForFusedSgd(gert::InferShapeContext* context)
         OP_CHECK_NULL_WITH_CONTEXT(context, paramsRefShape);
         gert::Shape* gradsRefShape = context->GetOutputShape(gradsOutInstanceInfo->GetInstanceStart() + i);
         OP_CHECK_NULL_WITH_CONTEXT(context, gradsRefShape);
-        gert::Shape* momentumRefShape = context->GetOutputShape(momentumOutInstanceInfo->GetInstanceStart() + i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, momentumRefShape);
+        gert::Shape* momentumRefShape = nullptr;
+        if (momentumBufferListInput != nullptr) {
+            momentumRefShape = context->GetOutputShape(momentumOutInstanceInfo->GetInstanceStart() + i);
+            OP_CHECK_NULL_WITH_CONTEXT(context, momentumRefShape);
+        }
 
         *paramsRefShape = *paramsShape;
         *gradsRefShape = *gradsShape;
-        *momentumRefShape = *momentumShape;
+        if (momentumBufferListInput != nullptr) {
+            *momentumRefShape = *momentumShape;
+        }
     }
 
     OP_LOGD(context, "End to do InferShapeForFusedSgd.");

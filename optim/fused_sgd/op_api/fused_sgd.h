@@ -23,7 +23,6 @@ std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*> Fus
     const aclTensorList* grads,
     const aclTensorList* momentumBufferList,
     const aclTensor* gradScale,
-    const aclTensor* foundInf,
     float weightDecay,
     float momentum,
     float lr,

@@ -33,7 +33,6 @@ std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*> Fus
     const aclTensorList* grads,
     const aclTensorList* momentumBufferList,
     const aclTensor* gradScale,
-    const aclTensor* foundInf,
     float weightDecay,
     float momentum,
     float lr,
@@ -43,18 +42,52 @@ std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*> Fus
     bool isFirstStep,
     aclOpExecutor *executor)
 {
-    L0_DFX(FusedSgd, params, grads, momentumBufferList, gradScale, foundInf,
+    L0_DFX(FusedSgd, params, grads, momentumBufferList, gradScale,
            weightDecay, momentum, lr, dampening, nesterov, maximize, isFirstStep);
+
+    const aclTensorList* momentumBufferListOut = nullptr;
+    if (momentumBufferList == nullptr) {
+        const op::Shape momentumBufferListOutShape = {1};
+        const aclTensor* tmpTensor = executor->AllocTensor(momentumBufferListOutShape, (*params)[0]->GetDataType(), (*params)[0]->GetStorageFormat());
+        op::FVector<const aclTensor*> tensorListA;
+        tensorListA.emplace_back(tmpTensor);
+        momentumBufferListOut = executor->AllocTensorList(tensorListA.data(), tensorListA.size());
+        if(momentumBufferListOut == nullptr) {
+            return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*>(
+                  nullptr, nullptr, nullptr);
+        }
+    } else {
+        momentumBufferListOut = momentumBufferList;
+    }
+
+    const aclTensorList* momentumBufferListInput = momentumBufferList;
+    if (momentumBufferList == nullptr) {
+        const op::Shape momentumBufferListInputShape = {0};
+        const aclTensor* tmpTensor = executor->AllocTensor(momentumBufferListInputShape, (*params)[0]->GetDataType(), (*params)[0]->GetStorageFormat());
+        op::FVector<const aclTensor*> tensorListB;
+        tensorListB.emplace_back(tmpTensor);
+        momentumBufferListInput = executor->AllocTensorList(tensorListB.data(), tensorListB.size());
+        if(momentumBufferListInput == nullptr) {
+            return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*>(
+                  nullptr, nullptr, nullptr);
+        }
+    }
+
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(FusedSgd,
-        OP_INPUT(params, grads, momentumBufferList, gradScale, foundInf),
-        OP_OUTPUT(params, grads, momentumBufferList),
+        OP_INPUT(params, grads, momentumBufferListInput, gradScale),
+        OP_OUTPUT(params, grads, momentumBufferListOut),
         OP_ATTR(weightDecay, momentum, lr, dampening, nesterov, maximize, isFirstStep));
     if (retAicore != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "FusedSgd ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*>(nullptr, nullptr, nullptr);
     }
-    return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*>(
-        params, grads, momentumBufferList);
+    if (momentumBufferList == nullptr) {
+        return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*>(
+            params, grads, nullptr);
+    } else {
+        return std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*>(
+            params, grads, momentumBufferListOut);
+    }
 }
 
 }  // namespace l0op
