@@ -202,7 +202,25 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus InferDataTypeForMatMulV3(gert::InferDataTypeContext *context)
+{
+    auto op_name = context->GetNodeName();
+    const ge::DataType a_data_type = context->GetInputDataType(0);
+    const ge::DataType b_data_type = context->GetInputDataType(1);
+
+    OP_CHECK_IF(
+        ((a_data_type == ge::DT_FLOAT16 && b_data_type == ge::DT_BF16) ||
+        (a_data_type == ge::DT_BF16 && b_data_type == ge::DT_FLOAT16) ),
+        OP_LOGE(op_name, "Not support (FP16, BF16) or (BF16, FP16) for MatMulV3 input dtypes."),
+        return ge::GRAPH_FAILED
+    );
+
+    return ge::GRAPH_SUCCESS;
+}
+
 } // namespace
 namespace ops {
-    IMPL_OP_INFERSHAPE(MatMulV3).InferShape(InferShapeForMatMulV3);
+IMPL_OP_INFERSHAPE(MatMulV3)
+  .InferShape(InferShapeForMatMulV3)
+  .InferDataType(InferDataTypeForMatMulV3);
 }
