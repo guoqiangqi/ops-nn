@@ -408,12 +408,17 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Hifloat8() const
                             context_->GetOptionalInputShape(GetPertokenIdx()) != nullptr;
     bool is64BitScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
 
-    OP_TILING_CHECK(
-        hasPerTokenScale,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            inputParams_.opName, "pertokenScale", "not null",
-            "when the format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, pertokenScale must be null"),
-        return false);
+    if (hasPerTokenScale) {
+        OP_TILING_CHECK(
+            !(inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.perTokenScaleDtype == ge::DT_FLOAT),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                "when the format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, "
+                "the dtype of scale must be FLOAT"),
+            return false);
+        return true;
+    }
+
     OP_TILING_CHECK(
         !is64BitScale,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
@@ -455,9 +460,11 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Fp8E4M3() const
     bool is64BitScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
     bool isStaticX2Scale = !hasPerTokenScale && is64BitScale;
     bool isMxScale = hasPerTokenScale && isE8M0ScalePair;
+    bool isFloatScale = hasPerTokenScale &&
+        inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
 
     OP_TILING_CHECK(
-        !(isMxScale || isStaticX2Scale),
+        !(isMxScale || isFloatScale || isStaticX2Scale),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "pertokenScale, scale",
             FormatString(
@@ -466,7 +473,19 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Fp8E4M3() const
                     ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str() : "null",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()).c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is FLOAT8_E4M3FN, pertokenScale and scale must both "
-            "be FLOAT8_E8M0, or pertokenScale must be null and scale must be UINT64/INT64"),
+            "be FLOAT8_E8M0/FLOAT, or pertokenScale must be null and scale must be UINT64/INT64"),
+        return false);
+    return true;
+}
+
+bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Int8() const
+{
+    OP_TILING_CHECK(
+        !(inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16),
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+            "when the format of x2 is FRACTAL_NZ and the dtype of input is INT8,"
+            "the dtypes of scale must be FLOAT/BF16"),
         return false);
     return true;
 }
@@ -478,7 +497,7 @@ bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
     }
 
     if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8) {
-        return true;
+        return CheckWeightNzDtype4Int8();
     }
 
     if (IsHifloat8Pair(inputParams_.aDtype, inputParams_.bDtype)) {
