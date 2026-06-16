@@ -26,6 +26,7 @@
 #include "ge/fusion/graph_rewriter.h"
 #include "log/log.h"
 #include "register/register_custom_pass.h"
+#include "acl/acl_rt.h"
 #include "index_put_v2_utils.h"
 
 namespace ge::fusion {
@@ -442,6 +443,13 @@ std::unique_ptr<SubgraphBoundary> IndexPutV2FusionPass::ConstructBoundary(const 
 Status IndexPutV2FusionPass::Run(GraphPtr &graph, CustomPassContext &passContext)
 {
     OP_LOGI(kPassName.c_str(), "Enter IndexPutV2FusionPass");
+    
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version < 90000000) {
+        OP_LOGI(kPassName.c_str(), "GE runtime version < 9.0.0, skip pass execution");
+        return GRAPH_NOT_CHANGED;
+    }
     
     if (!CheckPlatform()) {
         return GRAPH_NOT_CHANGED;
