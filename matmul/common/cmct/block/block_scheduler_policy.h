@@ -25,7 +25,6 @@ struct BuiltInAswtScheduler {
 };
 struct BuiltInStreamKScheduler {};
 struct BuiltInIterBatchScheduler {};
-struct BuiltInIterBatchBroadcastScheduler {};
 struct BuiltInMergeBatchScheduler {};
 struct BuiltInBatchMatmulToMulScheduler {};
 struct IterateKScheduler {};

@@ -10,13 +10,11 @@
 
 #pragma once
 
-#include "cmct/block/block_scheduler_policy.h"
-#include "cmct/block/block_scheduler_utils.h"
-#include "cmct/kernel/kernel_matmul_iterbatch_broadcast.h"
-#include "batch_mat_mul_v3_iterbatch_broadcast_basicapi_block_scheduler.h"
-
-using namespace Cmct;
-using namespace Cmct::Gemm;
+#include "blaze/gemm/kernel/kernel_batch_matmul_iterbatch_broadcast.h"
+#include "blaze/gemm/block/block_mmad.h"
+#include "blaze/gemm/block/block_mmad_iterbatch_broadcast.h"
+#include "blaze/gemm/block/block_scheduler_iterbatch_broadcast.h"
+#include "blaze/gemm/policy/dispatch_policy.h"
 
 template <
     class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT>
@@ -24,9 +22,6 @@ __aicore__ inline void BatchMatMulActIterBatchBroadcastKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
     const BatchMatMulV3IterBatchBroadcastBasicTilingData& tilingData)
 {
-    using L1TileShape = AscendC::Shape<_0, _0, _0>;
-    using L0TileShape = AscendC::Shape<_0, _0, _0>;
-
     using AType = A_TYPE;
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
@@ -35,27 +30,76 @@ __aicore__ inline void BatchMatMulActIterBatchBroadcastKernel(
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
+    using LayoutBias = LayoutC;
 
-    using BlockScheduler = BuiltInIterBatchBroadcastScheduler;
+    using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    using DispatchPolicy = MatmulIterBatchBroadcast<AscendC::Shape<_0, _0, _0, _0>, 0>;
-    using BlockMmad = Block::BlockMmadBuilder<
-            AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutC,
-            L1TileShape, L0TileShape, BlockScheduler, DispatchPolicy>;
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerIterBatchBroadcast<ProblemShape>;
 
-    using BlockEpilogue = Block::BlockEpilogueEmpty;
-    using ProblemShape = MatmulShape;
+    using DispatchPolicy = Blaze::Gemm::MatmulIterBatchBroadcast<
+        AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>, 0>;
+    using BlockMmad = Blaze::Gemm::Block::BlockMmad<
+        DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 
-    using MatmulKernel =
-        Kernel::KernelMatMulIterBatchBroadcast<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueEmpty;
+
+    using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
+    using SchedulerParams = typename BlockScheduler::Params;
+
+    SchedulerParams schParams = {
+        static_cast<uint32_t>(tilingData.baseM),
+        static_cast<uint32_t>(tilingData.baseN),
+        static_cast<uint32_t>(tilingData.baseK),
+        static_cast<uint32_t>(tilingData.iterBatchL1),
+        static_cast<uint32_t>(tilingData.iterBatchL0),
+        static_cast<uint32_t>(tilingData.innerBatch),
+        static_cast<uint32_t>(tilingData.broadcastAxisA),
+        static_cast<uint32_t>(tilingData.broadcastAxisB),
+        static_cast<uint32_t>(tilingData.aBatchDim0),
+        static_cast<uint32_t>(tilingData.aBatchDim1),
+        static_cast<uint32_t>(tilingData.aBatchDim2),
+        static_cast<uint32_t>(tilingData.aBatchDim3),
+        static_cast<uint32_t>(tilingData.bBatchDim0),
+        static_cast<uint32_t>(tilingData.bBatchDim1),
+        static_cast<uint32_t>(tilingData.bBatchDim2),
+        static_cast<uint32_t>(tilingData.bBatchDim3),
+        static_cast<uint32_t>(tilingData.cBatchDim0),
+        static_cast<uint32_t>(tilingData.cBatchDim1),
+        static_cast<uint32_t>(tilingData.cBatchDim2),
+        static_cast<uint32_t>(tilingData.cBatchDim3),
+        static_cast<uint8_t>(tilingData.isHf32),
+        static_cast<uint8_t>(tilingData.l1BufferNum),
+        static_cast<uint8_t>(tilingData.dbL0C),
+        tilingData.l2CacheDisable};
+
+    typename MatmulKernel::BatchInfo batchInfo = {
+        static_cast<uint32_t>(tilingData.aBatchDim0),
+        static_cast<uint32_t>(tilingData.aBatchDim1),
+        static_cast<uint32_t>(tilingData.aBatchDim2),
+        static_cast<uint32_t>(tilingData.aBatchDim3),
+        static_cast<uint32_t>(tilingData.bBatchDim0),
+        static_cast<uint32_t>(tilingData.bBatchDim1),
+        static_cast<uint32_t>(tilingData.bBatchDim2),
+        static_cast<uint32_t>(tilingData.bBatchDim3),
+        static_cast<uint32_t>(tilingData.cBatchDim0),
+        static_cast<uint32_t>(tilingData.cBatchDim1),
+        static_cast<uint32_t>(tilingData.cBatchDim2),
+        static_cast<uint32_t>(tilingData.cBatchDim3),
+        static_cast<uint32_t>(tilingData.biasBatchDimAll),
+        static_cast<uint32_t>(tilingData.broadcastAxisA),
+        static_cast<uint32_t>(tilingData.broadcastAxisB),
+        static_cast<uint32_t>(tilingData.iterBatchL1),
+        static_cast<uint32_t>(tilingData.iterBatchL0),
+        static_cast<uint32_t>(tilingData.innerBatch)};
+
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, tilingData.b},
         {aGM, bGM, cGM, biasGM},
         {},
-        {&tilingData}
-    };
-    AscendC::TPipe tPipe;
+        schParams,
+        batchInfo};
+
     MatmulKernel mm;
     mm(params);
 }
