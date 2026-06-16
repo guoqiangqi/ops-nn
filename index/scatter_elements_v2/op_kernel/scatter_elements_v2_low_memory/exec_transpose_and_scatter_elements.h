@@ -26,7 +26,7 @@
 namespace ScatterElementsV2NS {
 using namespace AscendC;
 
-template <typename T, typename U, const uint32_t MODE, const bool IsScalar>
+template <typename T, typename U, const uint32_t MODE, const bool IsScalar, const bool INCLUDE_SELF>
 class ExecTransposeAndScatterElements {
 public:
     __aicore__ inline ExecTransposeAndScatterElements() {}
@@ -116,7 +116,7 @@ public:
         ScatterElementsV2NS::TransposeBatchForward<T, V, T> transposeVarBatchForward, transposeUpdatesBatchForward;
         ScatterElementsV2NS::TransposeBatchForward<U, int32_t, int32_t> transposeIndicesBatchForward;
         ScatterElementsV2NS::TransposeBatchBackward<T, V, T> transposeDataBatchBackward;
-        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
+        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar, INCLUDE_SELF> scatterElements;
 
         this->SetTransposeOffsets(transposeVarBatchForward, transposeIndicesBatchForward, 
                                   transposeUpdatesBatchForward, transposeDataBatchBackward, maxBatch);
@@ -168,7 +168,7 @@ public:
                   half, T >::type;
         ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward;
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
-        ScatterElementsV2NS::ScatterElements<T, U, MODE, IsScalar> scatterElements;
+        ScatterElementsV2NS::ScatterElements<T, U, MODE, IsScalar, INCLUDE_SELF> scatterElements;
 
         uint32_t offsetIndex = 0;
         this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
@@ -227,7 +227,7 @@ public:
         ScatterElementsV2NS::TransposeTileForward<T, V, T> transposeVarTileForward, transposeUpdatesTileForward;
         ScatterElementsV2NS::TransposeTileForward<U, int32_t, int32_t> transposeIndicesTileForward;
         ScatterElementsV2NS::TransposeTileBackward<T, V, T> transposeDataTileBackward;
-        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar> scatterElements;
+        ScatterElementsV2NS::ScatterElements<T, int32_t, MODE, IsScalar, INCLUDE_SELF> scatterElements;
 
         uint32_t offsetIndex = 0;
         this->InitTileOffset<V>(transposeVarTileForward, this->xDim0, maxSize, offsetIndex++, OffsetType::PAD_UNPAD);
@@ -283,7 +283,7 @@ public:
     }
 
     __aicore__ inline void ProcessLastDim() {
-        ScatterElements<T, U, MODE, IsScalar> scatterElements;
+        ScatterElements<T, U, MODE, IsScalar, INCLUDE_SELF> scatterElements;
         this->InitAggOffset(this->indicesDim1, this->xDim1, this->updatesDim1);
         this->ProcessScatter(scatterElements, this->xGm, this->indicesGm, this->updatesGm,
                              ScatterParams{this->xDim0, this->xDim1, this->indicesDim0, this->indicesDim1,
