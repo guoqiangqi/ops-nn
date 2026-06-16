@@ -19,7 +19,6 @@
 #include "log/log.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "op_host/tiling_util.h"
-#include "embedding_dense_grad_v2_regbase_tiling.h"
 #include "embedding_dense_grad_v2_tiling.h"
 
 namespace optiling {
@@ -487,12 +486,6 @@ ge::graphStatus TilingEmbeddingDenseGradV2(gert::TilingContext* context)
     const EmbeddingDenseGradV2CompileInfo* compile_info =
         static_cast<const EmbeddingDenseGradV2CompileInfo*>(context->GetCompileInfo());
 
-    if (compile_info->isRegBase) {
-        OP_LOGD(context->GetNodeName(), "Tiling EmbeddingDenseGradV2 RegBase start");
-        EmbeddingDenseGradV2ForRegBase tilingObj(context);
-        return tilingObj.DoTiling();
-    }
-
     EmbeddingDenseGradV2Tiling tilingObject(context);
     if (tilingObject.Init() != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "tiling init fail");
@@ -510,7 +503,7 @@ ge::graphStatus TilingPrepareForEmbeddingDenseGradV2(gert::TilingParseContext* c
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfo->isRegBase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    compileInfo->isRegBase = false;
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

@@ -212,7 +212,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "dynamic_quant_v2_apt");
+            .ExtendCfgInfo("opFile.value", "dynamic_quant_v2");
         this->AICore().AddConfig("ascend950", config950);
     }
 };

@@ -16,7 +16,6 @@
 #include "error_util.h"
 #include "op_host/tiling_util.h"
 #include <chrono>
-#include "../../swi_glu_grad/op_host/swi_glu_grad_tiling_regbase.h"
 #include "register/op_impl_registry.h"
 
 namespace optiling {
@@ -480,11 +479,6 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context) {
     auto platformInfo = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t totalCore = platformInfo.GetCoreNumAiv();
     auto npuArch = platformInfo.GetCurNpuArch();
-    if ((IsRegbaseSocVersion(context)) && GetSelfIdx<Glu_Flag>() == 1) {
-        OP_LOGD(context->GetNodeName(), "Tiling SwiGluGrad RegBase start");
-        GluBaseTiling4RegBase tilingObj(context);
-        return tilingObj.DoTiling();
-    }
     uint64_t ubSize = 0;
     platformInfo.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_TILING_CHECK((static_cast<int>(totalCore) < 0 || ubSize <= UB_RESERVED_BUFF),
@@ -495,7 +489,7 @@ ge::graphStatus Tiling4SwiGlu(gert::TilingContext* context) {
     auto inputShape = context->GetInputShape(INPUT_OUTPUT_IDX);
     OPS_CHECK_NULL_WITH_CONTEXT(context, inputShape);
     auto xTotalLength = inputShape->GetStorageShape().GetShapeSize();
-    if (xTotalLength == 0 && IsRegbaseSocVersion(context) && Glu_Flag == GLU_FLAG::SWIGLU_SINGLE) {
+    if (xTotalLength == 0 && Glu_Flag == GLU_FLAG::SWIGLU_SINGLE) {
         return processEmptyTensor(context, totalCore);
     }
 

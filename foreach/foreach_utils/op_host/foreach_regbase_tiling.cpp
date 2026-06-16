@@ -945,17 +945,9 @@ ge::graphStatus ForeachRegbaseTilingUnaryScalarList2::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalar, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalar, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalar, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(ForeachAddcmulScalar, ForeachRegbaseTilingTernaryScalar, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddcmulList, ForeachRegbaseTilingTernaryScalarList, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddcdivList, ForeachRegbaseTilingTernaryScalarList, TPL_REGISTER_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(ForeachLerpScalar, ForeachRegbaseTilingBinaryScalar, TPL_REGISTER_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalarList, ForeachRegbaseTilingUnaryScalarList, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachAddScalarList, ForeachRegbaseTilingUnaryScalarList2, TPL_REGISTER_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarList, ForeachRegbaseTilingUnaryScalarList2, TPL_REGISTER_PRIORITY);
-REGISTER_OPS_TILING_TEMPLATE(ForeachSqrt, ForeachRegbaseTilingUnary, TPL_REGISTER_PRIORITY);
 // in-place foreach operators (Ascend 950)
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarInplace, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);
 REGISTER_OPS_TILING_TEMPLATE(ForeachSubScalarInplace, ForeachRegbaseTilingUnaryScalar, TPL_REGISTER_PRIORITY);

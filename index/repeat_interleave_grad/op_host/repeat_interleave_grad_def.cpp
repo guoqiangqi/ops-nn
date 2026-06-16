@@ -51,7 +51,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "repeat_interleave_grad_apt");
+            .ExtendCfgInfo("opFile.value", "repeat_interleave_grad");
         this->AICore().AddConfig("ascend950", config_91095);
     }
 };

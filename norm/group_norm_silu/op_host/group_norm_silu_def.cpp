@@ -116,7 +116,7 @@ class GroupNormSilu : public OpDef {
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .ExtendCfgInfo("aclnnSupport.value", "support_aclnn")
-        .ExtendCfgInfo("opFile.value", "group_norm_silu_apt");
+        .ExtendCfgInfo("opFile.value", "group_norm_silu");
 
     regbase_config.Input("x")
         .ParamType(REQUIRED)

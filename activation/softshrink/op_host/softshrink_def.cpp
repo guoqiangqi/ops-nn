@@ -17,7 +17,7 @@
 
 /*!
  * \file softshrink_def.cpp
- * \brief Softshrink 算子定义，声明输入输出和算子配置（Ascend950 / arch35）
+ * \brief Softshrink 算子定义，声明输入输出和算子配置
  *
  * 命名一致性约定（方案 Z - 完全对齐 hard_shrink）：
  *   - 目录名 / opFile.value / kernel 文件名 / kernel 函数名 / 头文件守卫 / 宏 全部统一为 softshrink / SOFTSHRINK_*
@@ -47,19 +47,17 @@ public:
         // lambd 作为 Attr 传递到 Tiling（PyTorch 语义默认值 0.5，aclnn 校验 >= 0）
         this->Attr("lambd").AttrType(OPTIONAL).Float(0.5f);
 
-        OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicore_config;
+        aicore_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            // opFile.value 必须与算子目录名 / kernel 入口函数名严格一致（方案 Z）：
-            //   目录名 = activation/softshrink/ → opFile.value = "softshrink"
-            //   不加 _apt 后缀，与 hard_shrink 走同一约定。
-            //   class 名 Softshrink 保持 PascalCase；构建系统按类名 snake-split 推导 kernel 入口名。
             .ExtendCfgInfo("opFile.value", "softshrink");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        this->AICore().AddConfig("ascend910b", aicore_config);
+        this->AICore().AddConfig("ascend910_93", aicore_config);
+        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 OP_ADD(Softshrink);

@@ -72,7 +72,7 @@ END_TILING_DATA_DEF;
     protected:                                                                                    \
         bool IsCapable() override                                                                 \
         {                                                                                         \
-            return !Ops::NN::OpTiling::IsRegbaseSocVersion(context_);                             \
+            return true;                                                                              \
         }                                                                                         \
         ge::graphStatus DoOpTiling() override                                                     \
         {                                                                                         \
@@ -97,9 +97,6 @@ END_TILING_DATA_DEF;
     }
 
 REGISTER_TILING_DATA_CLASS(ForeachNorm, ForeachReduceTilingData)
-REGISTER_TILING_DATA_CLASS(ForeachNorm_10001, ForeachReduceTilingDataRegbase)
-REGISTER_TILING_DATA_CLASS(ForeachNorm_10002, ForeachReduceTilingDataRegbase)
-REGISTER_TILING_DATA_CLASS(ForeachNorm_10004, ForeachReduceTilingDataRegbase)
 } // namespace optiling
 
 #endif // AIR_CXX_RUNTIME_V2_OP_IMPL_FOREACH_REDUCE_DEF_H_

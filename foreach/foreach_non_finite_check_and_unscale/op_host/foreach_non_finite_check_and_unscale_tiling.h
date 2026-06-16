@@ -56,7 +56,6 @@ TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_CORE_COUNT_REGBASE, tensorStartOffsetList
 TILING_DATA_FIELD_DEF_ARR(int64_t, MAX_CORE_COUNT_REGBASE, tensorEndOffsetList);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(ForeachNonFiniteCheckAndUnscale_100, ForeachNonFiniteCheckAndUnscaleRegbaseTilingData)
 
 class ForeachNonFiniteCheckAndUnscaleBaseClass : public Ops::NN::Optiling::TilingBaseClass
 {

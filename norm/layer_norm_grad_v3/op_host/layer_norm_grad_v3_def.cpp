@@ -103,7 +103,7 @@ public:
         regbaseCfg.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "layer_norm_grad_v3_apt");
+            .ExtendCfgInfo("opFile.value", "layer_norm_grad_v3");
         this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };

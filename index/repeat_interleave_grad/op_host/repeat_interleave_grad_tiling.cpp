@@ -20,7 +20,7 @@
 #include "util/math_util.h"
 #include "op_host/tiling_util.h"
 #include "repeat_interleave_grad.h"
-#include "repeat_interleave_grad_tiling_arch35.h"
+
 
 namespace optiling {
 using namespace Ops::NN::OpTiling;
@@ -141,10 +141,6 @@ static ge::graphStatus Tiling4RepeatInterleaveGrad(gert::TilingContext* context)
 {
     OP_LOGD("RepeatInterleaveGradTiling tiling start");
     const auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    if (IsRegbaseSocVersion(context)) {
-        OP_LOGI("RepeatInterleaveGradDavid tiling start");
-        return Tiling4RepeatInterleaveGradDavid(context);
-    }
 
     RepeatInterleaveGradTilingData tiling;
     RepeatInterleaveGradInitShapeInfo(context, tiling);

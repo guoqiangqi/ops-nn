@@ -367,5 +367,4 @@ void ForeachNonFiniteCheckAndUnscaleRegbaseTiling::FillTilingData()
     context_->GetRawTilingData()->SetDataSize(tilingData_.GetDataSize());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(ForeachNonFiniteCheckAndUnscale, ForeachNonFiniteCheckAndUnscaleRegbaseTiling, 30000);
 } // namespace optiling

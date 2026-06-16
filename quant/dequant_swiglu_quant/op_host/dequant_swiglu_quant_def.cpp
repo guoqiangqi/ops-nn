@@ -561,7 +561,7 @@ class DequantSwigluQuant : public OpDef
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
         .PrecisionReduceFlag(true)
-        .ExtendCfgInfo("opFile.value", "dequant_swiglu_quant_apt");
+        .ExtendCfgInfo("opFile.value", "dequant_swiglu_quant");
     this->AICore().AddConfig("ascend950", config_950);
 
     OpAICoreConfig config_kirin = GetKirinCoreConfig();
