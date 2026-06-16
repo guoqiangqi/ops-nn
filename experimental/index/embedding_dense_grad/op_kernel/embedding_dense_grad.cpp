@@ -15,7 +15,7 @@
 
 #include "embedding_dense_grad.h"
 
-extern "C" __global__ __aicore__ void embedding_dense_grad(GM_ADDR grad, GM_ADDR sort_indices, GM_ADDR y,
+extern "C" __global__ __aicore__ void embedding_dense_grad(GM_ADDR grad, GM_ADDR sort_indices, GM_ADDR out,
                                                            GM_ADDR workspace, GM_ADDR tiling)
 {
 #ifndef __CCE_UT_TEST__
@@ -26,11 +26,11 @@ extern "C" __global__ __aicore__ void embedding_dense_grad(GM_ADDR grad, GM_ADDR
 
     if (TILING_KEY_IS(0)) {
         NsEmbeddingDenseGrad::EmbeddingDenseGradKernel<false> op;
-        op.Init(grad, sort_indices, y, usrWs, &tilingData);
+        op.Init(grad, sort_indices, out, usrWs, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1)) {
         NsEmbeddingDenseGrad::EmbeddingDenseGradKernel<true> op;
-        op.Init(grad, sort_indices, y, usrWs, &tilingData);
+        op.Init(grad, sort_indices, out, usrWs, &tilingData);
         op.Process();
     }
 }

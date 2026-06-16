@@ -10,7 +10,7 @@
 
 /*!
  * \file embedding_dense_grad_infershape.cpp
- * \brief 输出 shape = [num_weights, embedding_dim]，dtype = grad dtype
+ * \brief 输出 shape = [numWeights, embedding_dim]，dtype = grad dtype
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -23,8 +23,8 @@ static ge::graphStatus InferShape4EmbeddingDenseGrad(gert::InferShapeContext* co
 {
     const gert::Shape* gradShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradShape);
-    gert::Shape* yShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
+    gert::Shape* outShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
 
     const auto* attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
@@ -35,9 +35,9 @@ static ge::graphStatus InferShape4EmbeddingDenseGrad(gert::InferShapeContext* co
     // grad 最后一维即 embedding_dim；动态 rank 时保留 -1
     int64_t embeddingDim = (gradRank > 0) ? gradShape->GetDim(gradRank - 1) : -1;
 
-    yShape->SetDimNum(2);
-    yShape->SetDim(0, *numWeights);
-    yShape->SetDim(1, embeddingDim);
+    outShape->SetDimNum(2);
+    outShape->SetDim(0, *numWeights);
+    outShape->SetDim(1, embeddingDim);
     return ge::GRAPH_SUCCESS;
 }
 

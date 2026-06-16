@@ -1,7 +1,7 @@
 # EmbeddingDenseGrad (experimental, ascend310p)
 
 Embedding 反向梯度算子，输入 grad(FLOAT) 与已升序排序的 sort_indices(INT32)，
-输出 y = [num_weights, embedding_dim]，padding_idx 行为 0，
+输出 out = [numWeights, embedding_dim]，padding_idx 行为 0，
 scale_grad_by_freq=true 时每行按索引出现频次取均值。
 
 - 仅支持 Atlas 推理系列 (ascend310p)

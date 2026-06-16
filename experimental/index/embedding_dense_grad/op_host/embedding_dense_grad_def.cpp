@@ -13,7 +13,7 @@
  * \brief EmbeddingDenseGrad 算子定义（ascend310p）
  *
  * 输入 grad(FLOAT, ND) 与已升序排序的 sort_indices(INT32, ND)，grad 行与 sort_indices 同序。
- * 输出 y(FLOAT) = [num_weights, embedding_dim]。
+ * 输出 out(FLOAT) = [numWeights, embedding_dim]。
  */
 #include "register/op_def_registry.h"
 
@@ -34,13 +34,13 @@ public:
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .AutoContiguous();
-        this->Output("y")
+        this->Output("out")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT})
             .Format({ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND})
             .InitValue(0);
-        this->Attr("num_weights").AttrType(REQUIRED).Int();
+        this->Attr("numWeights").AttrType(REQUIRED).Int();
         this->Attr("padding_idx").AttrType(OPTIONAL).Int(-1);
         this->Attr("scale_grad_by_freq").AttrType(OPTIONAL).Bool(false);
 

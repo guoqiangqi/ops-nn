@@ -23,7 +23,7 @@
       ],
       "outputs": [
         {
-          "name": "y",
+          "name": "out",
           "index": 0,
           "dtype": "float32",
           "format": "ND",
@@ -32,7 +32,7 @@
         }
       ],
       "attrs": [
-        {"name": "num_weights", "dtype": "int", "value": null},
+        {"name": "numWeights", "dtype": "int", "value": null},
         {"name": "padding_idx", "dtype": "int", "value": null},
         {"name": "scale_grad_by_freq", "dtype": "bool", "value": null}
       ]

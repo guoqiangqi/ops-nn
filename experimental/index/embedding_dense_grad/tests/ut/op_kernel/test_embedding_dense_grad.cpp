@@ -33,7 +33,7 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void embedding_dense_grad(
-    GM_ADDR grad, GM_ADDR sort_indices, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling);
+    GM_ADDR grad, GM_ADDR sort_indices, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling);
 
 class embedding_dense_grad_test : public testing::Test {
 protected:
@@ -84,7 +84,7 @@ static void ComputeGolden(const std::vector<float>& grad, const std::vector<int3
     }
 }
 
-// 按 host tiling 公式手算 TilingData（D 非对齐/空 indices 强制单核标量 fallback）。
+// 按 host tiling 公式手算 TilingData（D 非对齐/空 indices/scale 强制单核标量 fallback）。
 static void FillTiling(EmbeddingDenseGradTilingData* t, int N, int D, int numWeights,
                        int64_t paddingIdx, bool scale, uint64_t coreNum)
 {
@@ -99,7 +99,7 @@ static void FillTiling(EmbeddingDenseGradTilingData* t, int N, int D, int numWei
     t->idxPerLoop = 2048;
 
     uint64_t cn = coreNum;
-    if (t->tailDim != 0 || N == 0) {
+    if (t->tailDim != 0 || N == 0 || scale) {
         cn = 1;
         t->formerRowNum = static_cast<uint64_t>(N);
         t->tailRowNum = static_cast<uint64_t>(N);
@@ -145,7 +145,7 @@ static void RunCase(const std::vector<int32_t>& idxIn, int D, int numWeights, in
 
     uint8_t* grad = (uint8_t*)AscendC::GmAlloc(gradBytes);
     uint8_t* sidx = (uint8_t*)AscendC::GmAlloc(idxBytes);
-    uint8_t* y = (uint8_t*)AscendC::GmAlloc(yBytes);
+    uint8_t* out = (uint8_t*)AscendC::GmAlloc(yBytes);
     uint8_t* ws = (uint8_t*)AscendC::GmAlloc(wsBytes);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tilingBytes);
 
@@ -153,7 +153,7 @@ static void RunCase(const std::vector<int32_t>& idxIn, int D, int numWeights, in
     memcpy(grad, gradH.data(), static_cast<size_t>(N) * D * sizeof(float));
     memset(sidx, 0, idxBytes);
     memcpy(sidx, idxIn.data(), static_cast<size_t>(N) * sizeof(int32_t));
-    memset(y, 0, yBytes);   // 自清零输出，替代框架 MemSet
+    memset(out, 0, yBytes);   // 自清零输出，替代框架 MemSet
     memset(ws, 0, wsBytes); // counts/同步区起始 0
 
     FillTiling(reinterpret_cast<EmbeddingDenseGradTilingData*>(tiling), N, D, numWeights, paddingIdx, scale, coreNum);
@@ -164,20 +164,20 @@ static void RunCase(const std::vector<int32_t>& idxIn, int D, int numWeights, in
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 #endif
     ICPU_SET_TILING_KEY(tilingKey);
-    ICPU_RUN_KF(embedding_dense_grad, blockNum, grad, sidx, y, ws, tiling);
+    ICPU_RUN_KF(embedding_dense_grad, blockNum, grad, sidx, out, ws, tiling);
 
-    const float* yo = reinterpret_cast<const float*>(y);
+    const float* outData = reinterpret_cast<const float*>(out);
     for (int w = 0; w < numWeights; ++w) {
         for (int d = 0; d < D; ++d) {
             const double e = yref[static_cast<size_t>(w) * D + d];
-            EXPECT_NEAR(static_cast<double>(yo[static_cast<size_t>(w) * D + d]), e, tol * (1.0 + std::fabs(e)))
+            EXPECT_NEAR(static_cast<double>(outData[static_cast<size_t>(w) * D + d]), e, tol * (1.0 + std::fabs(e)))
                 << "mismatch at w=" << w << " d=" << d;
         }
     }
 
     AscendC::GmFree(grad);
     AscendC::GmFree(sidx);
-    AscendC::GmFree(y);
+    AscendC::GmFree(out);
     AscendC::GmFree(ws);
     AscendC::GmFree(tiling);
 }
@@ -200,7 +200,7 @@ TEST_F(embedding_dense_grad_test, key0_single_N1)
     RunCase({0}, 16, 4, -1, false, 2, 2, 0);
 }
 
-// key0 全同 idx 长段 N=160：单核内累加超 EDG_FLUSH_LIMIT(64) 触发中途 flush + 跨核原子加。
+// key0 全同 idx 长段 N=160：跨核原子加覆盖长段累加路径。
 TEST_F(embedding_dense_grad_test, key0_allsame_flush_N160)
 {
     std::vector<int32_t> idx(160, 2);

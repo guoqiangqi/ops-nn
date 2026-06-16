@@ -13,7 +13,7 @@
  * \brief EmbeddingDenseGrad ascend310p kernel（第一阶段：原子加路径，正确性优先）
  *
  * 输入 grad 行与升序 sort_indices 同序，同索引段在 grad 上连续：
- * 段内 UB Add 累加，段切换/核尾 SetAtomicAdd<float>+DataCopy 写 y[idx*D]。
+ * 段内 UB Add 累加，段切换/核尾 SetAtomicAdd<float>+DataCopy 写 out[idx*D]。
  * D%8==0 走 32B 对齐主路径；非对齐 D 单核标量 fallback。
  * SCALE：段计数原子加到 counts workspace，SyncAll 后按 numWeights 均分核 Muls(1/count)。
  */
@@ -38,7 +38,7 @@ class EmbeddingDenseGradKernel {
 public:
     __aicore__ inline EmbeddingDenseGradKernel() {}
 
-    __aicore__ inline void Init(GM_ADDR grad, GM_ADDR sortIndices, GM_ADDR y, GM_ADDR usrWs,
+    __aicore__ inline void Init(GM_ADDR grad, GM_ADDR sortIndices, GM_ADDR out, GM_ADDR usrWs,
                                 const EmbeddingDenseGradTilingData* t)
     {
         t_ = t;
@@ -51,12 +51,11 @@ public:
             rowCnt_ = t_->tailRowNum;
             rowStart_ = t_->formerRowRepTime * t_->formerRowNum + (blockIdx_ - t_->formerRowRepTime) * t_->tailRowNum;
         }
-        chunkW_ = t_->formerEmbeddingDim;
         chunkCnt_ = t_->formerDimRepTime + (t_->tailEmbeddingDim > 0 ? 1 : 0);
 
         gradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(grad));
         idxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sortIndices));
-        yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(y));
+        outGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out));
         if constexpr (SCALE) {
             cntGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(usrWs));
             // 同步区紧跟 counts 之后（host tiling: [counts][sync usedCoreNum*32B]）
@@ -65,10 +64,9 @@ public:
         }
 
         pipe_.InitBuffer(idxBuf_, (t_->idxPerLoop + 2 * EDG_BLOCK_FP32) * sizeof(int32_t));
-        pipe_.InitBuffer(rowBuf_, t_->rowsPerLoop * chunkW_ * sizeof(float));
-        pipe_.InitBuffer(accBuf_, chunkW_ * sizeof(float));
+        pipe_.InitBuffer(rowBuf_, t_->rowsPerLoop * t_->formerEmbeddingDim * sizeof(float));
+        pipe_.InitBuffer(accBuf_, t_->formerEmbeddingDim * sizeof(float));
         pipe_.InitBuffer(acc4Buf_, EDG_D64_ACC_NUM * 64 * sizeof(float));
-        pipe_.InitBuffer(tmpBuf_, EDG_BLOCK_FP32 * sizeof(float));
         if constexpr (SCALE) {
             pipe_.InitBuffer(cntBuf_, EDG_CNT_CHUNK * sizeof(float));
             pipe_.InitBuffer(zeroBuf_, EDG_CNT_CHUNK * sizeof(float));
@@ -145,7 +143,7 @@ private:
                         if (useD64Acc4) {
                             FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
                         } else {
-                            FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+                            FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
                         }
                         curIdx = id;
                         segCnt = 0;
@@ -168,7 +166,7 @@ private:
                             if (useD64Acc4) {
                                 FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
                             } else {
-                                FlushData(acc, curIdx, cOff, w);
+                                AtomicAddOutput(acc, curIdx, cOff, w);
                                 Duplicate(acc, 0.0f, w);
                                 PipeBarrier<PIPE_ALL>();
                             }
@@ -181,7 +179,7 @@ private:
             if (useD64Acc4) {
                 FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
             } else {
-                FlushSeg(acc, curIdx, segCnt, accRows, cOff, w, c == 0);
+                FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
             }
         }
     }
@@ -203,20 +201,20 @@ private:
         for (uint64_t lane = 0; lane < EDG_D64_ACC_NUM; ++lane) {
             Add(acc, acc, acc4[lane * 64], 64);
         }
-        FlushData(acc, idx, 0, 64);
+        AtomicAddOutput(acc, idx, 0, 64);
         ClearD64Acc4(acc4);
     }
 
-    __aicore__ inline void FlushData(LocalTensor<float>& acc, int64_t idx, uint64_t cOff, uint64_t w)
+    __aicore__ inline void AtomicAddOutput(LocalTensor<float>& acc, int64_t idx, uint64_t cOff, uint64_t w)
     {
         SetAtomicAdd<float>();
-        DataCopy(yGm_[static_cast<uint64_t>(idx) * dim_ + cOff], acc, w);
+        DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_ + cOff], acc, w);
         SetAtomicNone();
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void FlushSeg(LocalTensor<float>& acc, int64_t idx, uint64_t segCnt, uint64_t accRows,
-                                    uint64_t cOff, uint64_t w, bool doCount)
+    __aicore__ inline void FlushSegment(LocalTensor<float>& acc, int64_t idx, uint64_t segCnt, uint64_t accRows,
+                                        uint64_t cOff, uint64_t w)
     {
         if (idx == EDG_INVALID_IDX || segCnt == 0) {
             return;
@@ -228,7 +226,7 @@ private:
                     PipeBarrier<PIPE_ALL>();
                 }
             }
-            FlushData(acc, idx, cOff, w);
+            AtomicAddOutput(acc, idx, cOff, w);
             Duplicate(acc, 0.0f, w);
             PipeBarrier<PIPE_ALL>();
         }
@@ -254,7 +252,7 @@ private:
                     continue;
                 }
                 if (id != curIdx) {
-                    ScalarFlush(acc, curIdx, segCnt, cOff, w, c == 0);
+                    ScalarFlushSegment(acc, curIdx, segCnt, cOff, w);
                     curIdx = id;
                     segCnt = 0;
                 }
@@ -263,17 +261,17 @@ private:
                 }
                 ++segCnt;
             }
-            ScalarFlush(acc, curIdx, segCnt, cOff, w, c == 0);
+            ScalarFlushSegment(acc, curIdx, segCnt, cOff, w);
         }
     }
 
-    __aicore__ inline void ScalarFlush(LocalTensor<float>& acc, int64_t idx, uint64_t segCnt,
-                                       uint64_t cOff, uint64_t w, bool doCount)
+    __aicore__ inline void ScalarFlushSegment(LocalTensor<float>& acc, int64_t idx, uint64_t segCnt,
+                                              uint64_t cOff, uint64_t w)
     {
         if (idx == EDG_INVALID_IDX || segCnt == 0) {
             return;
         }
-        const uint64_t yOff = static_cast<uint64_t>(idx) * dim_ + cOff;
+        const uint64_t outOff = static_cast<uint64_t>(idx) * dim_ + cOff;
         float scale = 1.0f;
         if constexpr (SCALE) {
             if (segCnt > 1) {
@@ -281,7 +279,7 @@ private:
             }
         }
         for (uint64_t j = 0; j < w; ++j) {
-            yGm_.SetValue(yOff + j, yGm_.GetValue(yOff + j) + acc.GetValue(j) * scale);
+            outGm_.SetValue(outOff + j, outGm_.GetValue(outOff + j) + acc.GetValue(j) * scale);
             acc.SetValue(j, 0.0f);
         }
         PipeBarrier<PIPE_ALL>();
@@ -353,16 +351,16 @@ private:
                     for (uint64_t ck = 0; ck < chunkCnt_; ++ck) {
                         const uint64_t cOff = ck * t_->formerEmbeddingDim;
                         const uint64_t w = (ck == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
-                        DataCopy(row, yGm_[wRow * dim_ + cOff], w);
+                        DataCopy(row, outGm_[wRow * dim_ + cOff], w);
                         PipeBarrier<PIPE_ALL>();
                         Muls(row, row, recip, w);
                         PipeBarrier<PIPE_ALL>();
-                        DataCopy(yGm_[wRow * dim_ + cOff], row, w);
+                        DataCopy(outGm_[wRow * dim_ + cOff], row, w);
                         PipeBarrier<PIPE_ALL>();
                     }
                 } else {
                     for (uint64_t j = 0; j < dim_; ++j) {
-                        yGm_.SetValue(wRow * dim_ + j, yGm_.GetValue(wRow * dim_ + j) * recip);
+                        outGm_.SetValue(wRow * dim_ + j, outGm_.GetValue(wRow * dim_ + j) * recip);
                     }
                     PipeBarrier<PIPE_ALL>();
                 }
@@ -374,14 +372,13 @@ private:
     TPipe pipe_;
     GlobalTensor<float> gradGm_;
     GlobalTensor<int32_t> idxGm_;
-    GlobalTensor<float> yGm_;
+    GlobalTensor<float> outGm_;
     GlobalTensor<float> cntGm_;
     GlobalTensor<int32_t> syncGm_;
     TBuf<TPosition::VECCALC> idxBuf_;
     TBuf<TPosition::VECCALC> rowBuf_;
     TBuf<TPosition::VECCALC> accBuf_;
     TBuf<TPosition::VECCALC> acc4Buf_;
-    TBuf<TPosition::VECCALC> tmpBuf_;
     TBuf<TPosition::VECCALC> cntBuf_;
     TBuf<TPosition::VECCALC> zeroBuf_;
     TBuf<TPosition::VECCALC> syncBuf_;
@@ -390,7 +387,6 @@ private:
     uint64_t rowStart_ = 0;
     uint64_t rowCnt_ = 0;
     uint64_t dim_ = 0;
-    uint64_t chunkW_ = 0;
     uint64_t chunkCnt_ = 0;
 };
 } // namespace NsEmbeddingDenseGrad

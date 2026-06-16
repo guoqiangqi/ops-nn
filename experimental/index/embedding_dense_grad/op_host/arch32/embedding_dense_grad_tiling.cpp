@@ -64,7 +64,7 @@ static ge::graphStatus EmbeddingDenseGradTilingFunc(gert::TilingContext* context
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
     const int64_t* numWeightsPtr = attrs->GetInt(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, numWeightsPtr);
-    OP_CHECK_IF(*numWeightsPtr <= 0, OP_LOGE(context, "num_weights <= 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(*numWeightsPtr <= 0, OP_LOGE(context, "numWeights <= 0"), return ge::GRAPH_FAILED);
     const int64_t* paddingIdxPtr = attrs->GetInt(1);
     const bool* scalePtr = attrs->GetBool(2);
     const int64_t paddingIdx = (paddingIdxPtr != nullptr) ? *paddingIdxPtr : -1;
