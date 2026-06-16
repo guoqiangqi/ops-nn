@@ -134,6 +134,7 @@ private:
                     DataCopy(row, gradGm_[blkStart * dim_ + cOff], n * w);
                 }
                 PipeBarrier<PIPE_ALL>();
+                bool singletonInBlock = false;
                 for (uint64_t i = 0; i < n; ++i) {
                     const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
                     if (id == t_->paddingIdx) {
@@ -156,6 +157,7 @@ private:
                         if (contiguousChunk && segCnt == 0 && (i + 1) < n &&
                             static_cast<int64_t>(idxLocal.GetValue(lead + i + 1)) != id) {
                             AtomicAddRowDirect(row, i * w, id, w);
+                            singletonInBlock = true;
                             curIdx = EDG_INVALID_IDX;
                             segCnt = 0;
                             accRows = 0;
@@ -187,7 +189,9 @@ private:
                         }
                     }
                 }
-                PipeBarrier<PIPE_ALL>();
+                if (singletonInBlock) {
+                    PipeBarrier<PIPE_ALL>();
+                }
                 done += n;
             }
             if (useD64Acc4) {
