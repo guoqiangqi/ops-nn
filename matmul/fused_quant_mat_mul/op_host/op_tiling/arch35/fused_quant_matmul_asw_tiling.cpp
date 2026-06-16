@@ -22,6 +22,8 @@
 #include "fused_quant_matmul_checker.h"
 
 using namespace FusedQuantMatMulTilingKey;
+constexpr int64_t ENABLE_UNCACHE_INDEX = 7;
+
 namespace {
 
 static constexpr int8_t OUTPUT_INFER_FAIL = static_cast<int8_t>(-1);
@@ -72,6 +74,11 @@ bool FusedQuantMatMulASWTiling::AnalyzeAttrs() {
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "current fused_op_type:[%s] is not supported", fusedOpType),
         return false);
     fusedOpType_ = static_cast<uint64_t>(it->second);
+
+    // skip ascendc_op_para_size (idx 6), read enable_uncache (idx 7)
+    idx++;
+    auto enableUncachePtr = attrs->GetAttrPointer<int64_t>(idx++);
+    enableL2Disable_ = (enableUncachePtr != nullptr && *enableUncachePtr != 0);
 
     OP_LOGI(inputParams_.opName, "Init attr param, transA: %s, transB: %s, outDtype: %ld, fused op type: %s",
             inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false", inputParams_.outDtype,
