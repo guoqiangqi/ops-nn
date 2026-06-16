@@ -21,6 +21,9 @@
 
 namespace optiling {
 namespace {
+constexpr uint32_t MX_SPLIT_M_PERF_BASE_M = 256U;
+constexpr uint32_t MX_SPLIT_M_PERF_BASE_N = 256U;
+
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
 {
@@ -46,6 +49,13 @@ bool CheckShapeWithChecker(
     bool res = qmmV3Checker->CheckShape(mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
     delete qmmV3Checker;
     return res;
+}
+
+bool IsMxSplitMPerfCapable(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling)
+{
+    bool isMxInput = inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0;
+    return isMxInput && IsTensorapiCapable && basicTiling.baseM == MX_SPLIT_M_PERF_BASE_M &&
+           basicTiling.baseN == MX_SPLIT_M_PERF_BASE_N;
 }
 } // namespace
 
@@ -160,7 +170,11 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     } else if (!isVecPostProcess && isABFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI);
     } else if (!isVecPostProcess && !isAFullLoad && !isBFullLoad) {
-        kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+        if (IsMxSplitMPerfCapable(inputParams, basicTiling)) {
+            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_SPLIT_M);
+        } else {
+            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
+        }
     } else if (!isVecPostProcess && isAFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
     } else if (!isVecPostProcess && isBFullLoad) {
