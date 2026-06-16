@@ -330,10 +330,10 @@ public:
     __aicore__ inline void MultiReduceSum(LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, int64_t rows)
     {
         __local_mem__ float* srcAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
-        uint32_t colsTail = colsAlign2VL_ - colsAlignBlock_;
+        uint32_t colsTail = colsAlign2VL_ - cols_;
         constexpr uint32_t oneRepeat = V_LENGTH;
         uint16_t repeatCount = DivCeil(colsTail, oneRepeat);
-        uint32_t cols = colsAlignBlock_;
+        uint32_t cols = cols_;
         if (colsTail > 0) {
             __VEC_SCOPE__
             {
