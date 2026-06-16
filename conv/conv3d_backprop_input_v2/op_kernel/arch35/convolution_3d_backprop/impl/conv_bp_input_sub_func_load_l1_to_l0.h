@@ -279,6 +279,7 @@ static __aicore__ inline void LoadToB2(
     } else if constexpr (Intf::conv3dConfig.loadB2Condition == TPL_NO_TRANSPOSE_NO_REVERSE) {
         LoadToB2NoTransposeNoReverse(self, l1B1Matrix, srcB1Offset, kPos, l0b);
     } else {
+        uint32_t dstB2Stride = self->ctx.blockBaseN_ * blockSize;
         uint32_t kBlockC0Num = kPos * self->ctx.tiling_->baseK >> self->ctx.tiling_->c0BitsB;
         uint32_t curL1Cout = DivHkWk<Intf>(self, self->ctx.curLoadKbl1_) << self->ctx.tiling_->c0BitsB;
         uint32_t curKRepeat = self->ctx.baseUseK_ >> self->ctx.tiling_->c0BitsB;
@@ -288,7 +289,7 @@ static __aicore__ inline void LoadToB2(
             srcB1Offset = self->ctx.baseB1Offset_ + idxC1out * blockSize +
                           (self->ctx.singleShapeHWk_ - 1 + idxC1out * self->ctx.singleShapeHWk_ - iRev) * curL1Cout;
             LoadData(l0b[dstB2Offset], l1B1Matrix[srcB1Offset], self->ctx.load2dv2_);
-            dstB2Offset += self->ctx.dstB2Stride_;
+            dstB2Offset += dstB2Stride;
         }
     }
 }
