@@ -1942,11 +1942,11 @@ bool IsSupportNzNzNd(const aclTensor* self, const aclTensor* mat2)
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
     int64_t dimNum = selfShape.GetDimNum();
-    if (dimNum < 2) {
+    if (dimNum < NUM_TWO) {
         return false;
     }
     auto isKAligned = [mat2Shape, dimNum]() {
-        return ((static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 2)) & 0x0000000F) == 0);
+        return ((static_cast<uint64_t>(mat2Shape.GetDim(dimNum - NUM_TWO)) & 0x0000000F) == 0);
     };
     auto isNAligned = [mat2Shape, dimNum]() {
         return ((static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 1)) & 0x0000000F) == 0);
