@@ -137,9 +137,11 @@ public:
         {
             RegTensor<float> gammaReg, dyReg, xReg, rstdReg, mulReg0, mulReg2, mulReg3;
             for (uint16_t r = 0; r < loopRow; r++) {
+                uint32_t sreg = cols_;
                 MaskReg maskReg = CreateMask<float, MaskPattern::ALL>();
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + static_cast<uint32_t>(r));
                 for (uint16_t i = 0; i < repeatCount; i++) {
+                    maskReg = UpdateMask<float>(sreg);
                     LoadAndCast(gammaReg, gammaAddr, maskReg, i * oneRepeat);
                     LoadAndCast(dyReg, dyAddr, maskReg, r * cols + i * oneRepeat);
                     Mul(mulReg2, dyReg, gammaReg, maskReg);
@@ -321,22 +323,59 @@ public:
     __aicore__ inline void MultiReduceSum(LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, int64_t rows)
     {
         __local_mem__ float* srcAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
-        uint32_t colsTail = colsAlign2VL_ - colsAlignBlock_;
-        constexpr uint32_t oneRepeat = V_LENGTH;
-        uint16_t repeatCount = DivCeil(colsTail, oneRepeat);
-        uint32_t cols = colsAlignBlock_;
-        if (colsTail > 0) {
+        uint32_t colsTail = colsAlign2VL_ - cols_;
+        if (colsTail > V_LENGTH) {
+            // 当要补的个数大于64时，需要两个寄存器进行填充（一个完整的全0 regtensor和一个利用shiftleft将非对齐位置补0的regtensor）
+            uint32_t colsStartLastTwoVL = colsAlign2VL_ - V_LENGTH * NUM_TWO;
+            uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
+            uint32_t colsValidLastTwoVL = V_LENGTH * NUM_TWO - colsTail;
+            __VEC_SCOPE__
+            {
+                RegTensor<float> xTailReg;
+                RegTensor<float> xTailRegshiftLeft;
+                RegTensor<float> srcReg;
+                MaskReg pregTail = UpdateMask<float>(colsValidLastTwoVL);
+                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                Duplicate(srcReg, 0.0f, maskRegAll);
+                for (uint16_t r = 0; r < (uint16_t)rows; r++) {
+                    DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL));
+                    // 利用shiftleft将非对齐位置补0
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg, static_cast<int16_t>(0),
+                        pregTail);
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL), xTailRegshiftLeft, maskRegAll);
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg, maskRegAll);
+                }
+            }
+        } else if (colsTail == V_LENGTH) {
+            // 当要补的个数等于64时，直接dup一个全0的regtensor进行填充
+            uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
             __VEC_SCOPE__
             {
                 RegTensor<float> srcReg;
+                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                Duplicate(srcReg, 0.0f, maskRegAll);
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                    Duplicate(srcReg, 0.0f, maskReg);
-                    uint32_t sreg = colsTail;
-                    for (uint16_t i = 0; i < repeatCount; i++) {
-                        maskReg = UpdateMask<float>(sreg);
-                        DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + cols + i * oneRepeat), srcReg, maskReg);
-                    }
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg, maskRegAll);
+                }
+            }
+        } else if (colsTail > 0) {
+            // 当要补的个数小64时，利用shiftleft将非对齐位置补0
+            uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
+            uint32_t colsValidLastOneVL = V_LENGTH - colsTail;
+            __VEC_SCOPE__
+            {
+                RegTensor<float> xTailReg;
+                RegTensor<float> xTailRegshiftLeft;
+                MaskReg pregTail = UpdateMask<float>(colsValidLastOneVL);
+                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                for (uint16_t r = 0; r < (uint16_t)rows; r++) {
+                    DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL));
+                    // 利用shiftleft将非对齐位置补0
+                    ShiftLefts(
+                        (RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg, static_cast<int16_t>(0),
+                        pregTail);
+                    DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), xTailRegshiftLeft, maskRegAll);
                 }
             }
         }
