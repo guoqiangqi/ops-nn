@@ -732,4 +732,4 @@ TEST(TransposeQuantBatchMatMulTilingRuntimeExtra, WeightNzMxFp8GroupSize_Fail)
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_EQ(opImpl->tiling(tiling_context), ge::GRAPH_FAILED);
 }
-}
+} // namespace

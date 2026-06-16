@@ -25,7 +25,7 @@ namespace ge {
 * @li x1: A matrix tensor. Must be one of the following types:
 * float8_e4m3fn, float8_e5m2, hifloat8. 3D. Has format ND.
 * @li x2: A matrix tensor. Must be one of the following types:
-* float8_e4m3fn, float8_e5m2, hifloat8. 3D. Has format ND.  
+* float8_e4m3fn, float8_e5m2, hifloat8. 3D. Has format ND.
 * @li bias: An optional tensor. Bias for batchmatmul. Must be one of the following types:
 * float32, float16, bfloat16. 1D. Has format ND.
 * @li x1_scale: A matrix tensor, quantization parameter.
@@ -55,7 +55,7 @@ REG_OP(TransposeQuantBatchMatMul)
     .INPUT(x2, TensorType({DT_FLOAT8_E5M2, DT_FLOAT8_E4M3FN, DT_HIFLOAT8}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(x1_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0, DT_UINT64}))
-    .OPTIONAL_INPUT(x2_scale, TensorType({DT_FLOAT,DT_FLOAT8_E8M0, DT_UINT64}))
+    .OPTIONAL_INPUT(x2_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0, DT_UINT64}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16, DT_HIFLOAT8}))
     .REQUIRED_ATTR(dtype, Int)
     .ATTR(group_size, Int, 0)
