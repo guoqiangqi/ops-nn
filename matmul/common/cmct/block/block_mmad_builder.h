@@ -100,6 +100,12 @@ class BlockMmadBuilder<
         AscendC::Std::is_base_of_v<
             MatmulIterBatch<MatMulL0C2Out::ON_THE_FLY, AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
             BlockMatmulPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulIterBatchBroadcast<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>,
+            BlockMatmulPolicy_> ||
+        AscendC::Std::is_base_of_v<
+            MatmulIterBatchBroadcast<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
+            BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulMergeBatch<>, BlockMatmulPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulMergeBatch<AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>,
                                    BlockMatmulPolicy_> ||

@@ -458,6 +458,27 @@ protected:
     };
 
     virtual ge::graphStatus GetTilingDataProcess(
+        BatchMatMulV3IterBatchBroadcastBasicTilingData &iterbatchBcTilingData) const
+    {
+        iterbatchBcTilingData.m = args_.mValue;
+        iterbatchBcTilingData.n = args_.nValue;
+        iterbatchBcTilingData.k = args_.kValue;
+        iterbatchBcTilingData.b = batchInfo_->batchC;
+        iterbatchBcTilingData.iterBatchL1 = runInfo_.iterBatchL1;
+        iterbatchBcTilingData.iterBatchL0 = runInfo_.iterBatchL0;
+        iterbatchBcTilingData.isHf32 = args_.isHf32;
+        iterbatchBcTilingData.baseM = runInfo_.baseM;
+        iterbatchBcTilingData.baseN = runInfo_.baseN;
+        iterbatchBcTilingData.baseK = runInfo_.baseK;
+        iterbatchBcTilingData.innerBatch = runInfo_.innerBatch;
+        iterbatchBcTilingData.batchX3 = args_.batchX3;
+        iterbatchBcTilingData.needNdDma = runInfo_.needNdDma;
+        iterbatchBcTilingData.l2CacheDisable =
+            SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue, args_.nValue);
+        return ge::GRAPH_SUCCESS;
+    };
+
+    virtual ge::graphStatus GetTilingDataProcess(
         BatchMatMulV3MergeBatchBasicTilingData &mergebatchTilingBasicData) const
     {
         mergebatchTilingBasicData.m = args_.mValue;

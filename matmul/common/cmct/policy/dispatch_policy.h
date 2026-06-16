@@ -27,6 +27,7 @@ struct KernelMultiBlockOnKAxis {}; // Multi-tile pipelined transfer with K-axis 
 struct KernelMmadPerBaseK {};      // Perform matrix multiplication with baseK granularity
 struct KernelL1Input {};           // L1 input pipeline
 struct KernelIterBatch {};         // Multi-tile pipelined transfer with batch caching
+struct KernelIterBatchBroadcast {}; // Multi-tile pipelined transfer with batch caching + broadcast
 struct KernelMergeBatch {};        // Multi-tile pipelined transfer with batch caching
 struct KernelMmadWithScale {};     // Multi-block with scale
 struct KernelMultiBlockStreamK {}; // Multi-tile transfer with K-axis spliting and caching
@@ -193,6 +194,16 @@ struct MatmulIterBatch {
     using SingleShape = SingleCoreShape;
     constexpr static bool ENABLE_INTRINSICS_CHECK = false;
     constexpr static MatMulL0C2Out enableSync = EnableSync;
+    constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
+};
+
+template <
+    class SingleCoreShape = AscendC::Shape<_0, _0, _0, _0>,
+    uint64_t FUSED_OPTYPE_ = 0>
+struct MatmulIterBatchBroadcast {
+    using ScheduleType = KernelIterBatchBroadcast;
+    using SingleShape = SingleCoreShape;
+    constexpr static bool ENABLE_INTRINSICS_CHECK = false;
     constexpr static bool enableRelu = (FUSED_OPTYPE_ == OP_TYPE_RELU);
 };
 
