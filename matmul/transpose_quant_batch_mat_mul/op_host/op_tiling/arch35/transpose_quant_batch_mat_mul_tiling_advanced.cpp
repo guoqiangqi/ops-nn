@@ -50,7 +50,7 @@ static inline void TQBMMGetFormat(const gert::TilingContext& context, MatMulV3Ar
 static inline ge::graphStatus CheckWeightNz(const gert::TilingContext& context, MatMulV3Args& args, bool isMxFp)
 {
     if (!isMxFp) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             args.opName, "x2", "FRACTAL_NZ",
             Ops::NN::FormatString("In %s case, the format of %s cannot be %s",
                                   "non-mxfp8 mode", "x2", "FRACTAL_NZ").c_str());
