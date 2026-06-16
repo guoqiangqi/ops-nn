@@ -101,20 +101,14 @@ private:
         LocalTensor<int32_t> idxLocal = idxBuf_.Get<int32_t>();
         LocalTensor<float> row = rowBuf_.Get<float>();
         LocalTensor<float> acc = accBuf_.Get<float>();
-        LocalTensor<float> acc4 = acc4Buf_.Get<float>();
         for (uint64_t c = 0; c < chunkCnt_; ++c) {
             const uint64_t cOff = c * t_->formerEmbeddingDim;
             const uint64_t w = (c == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
-            const bool useD64Acc4 = (!SCALE && dim_ == 64 && w == 64 && cOff == 0);
             int64_t curIdx = EDG_INVALID_IDX;
             uint64_t segCnt = 0;
             uint64_t accRows = 0;
-            if (useD64Acc4) {
-                ClearD64Acc4(acc4);
-            } else {
-                Duplicate(acc, 0.0f, w);
-                PipeBarrier<PIPE_ALL>();
-            }
+            Duplicate(acc, 0.0f, w);
+            PipeBarrier<PIPE_ALL>();
             uint64_t done = 0;
             while (done < rowCnt_) {
                 uint64_t n = rowCnt_ - done;
@@ -134,71 +128,113 @@ private:
                     DataCopy(row, gradGm_[blkStart * dim_ + cOff], n * w);
                 }
                 PipeBarrier<PIPE_ALL>();
-                bool singletonInBlock = false;
-                for (uint64_t i = 0; i < n; ++i) {
-                    const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
-                    if (id == t_->paddingIdx) {
-                        continue;
-                    }
-                    if (id != curIdx) {
-                        if (useD64Acc4) {
-                            FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
-                        } else {
-                            FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+                bool rowDirty = false;
+                if constexpr (UNIQUE) {
+                    // sparse / near-unique: per-row scan with length-1 segment fast path.
+                    for (uint64_t i = 0; i < n; ++i) {
+                        const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
+                        if (id == t_->paddingIdx) {
+                            continue;
                         }
-                        curIdx = id;
-                        segCnt = 0;
-                        accRows = 0;
-                    }
-                    if constexpr (UNIQUE) {
-                        // length-1 segment fully inside this block: this row starts a fresh
-                        // segment (segCnt==0) and the next in-block row differs. Write directly,
-                        // bypassing acc/acc4 and the per-row full-pipe barriers.
+                        if (id != curIdx) {
+                            FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+                            curIdx = id;
+                            segCnt = 0;
+                            accRows = 0;
+                        }
                         if (contiguousChunk && segCnt == 0 && (i + 1) < n &&
                             static_cast<int64_t>(idxLocal.GetValue(lead + i + 1)) != id) {
                             AtomicAddRowDirect(row, i * w, id, w);
-                            singletonInBlock = true;
+                            rowDirty = true;
                             curIdx = EDG_INVALID_IDX;
                             segCnt = 0;
                             accRows = 0;
                             continue;
                         }
-                    }
-                    if (useD64Acc4) {
-                        const uint64_t lane = accRows & (EDG_D64_ACC_NUM - 1);
-                        Add(acc4[lane * 64], acc4[lane * 64], row[i * w], w);
-                    } else if (contiguousChunk) {
-                        Add(acc, acc, row[i * w], w);
-                    } else {
-                        DataCopy(row, gradGm_[(blkStart + i) * dim_ + cOff], w);
-                        PipeBarrier<PIPE_ALL>();
-                        Add(acc, acc, row, w);
-                    }
-                    ++segCnt;
-                    ++accRows;
-                    if constexpr (!SCALE) {
+                        if (contiguousChunk) {
+                            Add(acc, acc, row[i * w], w);
+                        } else {
+                            DataCopy(row, gradGm_[(blkStart + i) * dim_ + cOff], w);
+                            PipeBarrier<PIPE_ALL>();
+                            Add(acc, acc, row, w);
+                        }
+                        ++segCnt;
+                        ++accRows;
                         if (accRows >= EDG_FLUSH_LIMIT) {
-                            if (useD64Acc4) {
-                                FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
-                            } else {
-                                AtomicAddOutput(acc, curIdx, cOff, w);
-                                Duplicate(acc, 0.0f, w);
-                                PipeBarrier<PIPE_ALL>();
-                            }
+                            AtomicAddOutput(acc, curIdx, cOff, w);
+                            Duplicate(acc, 0.0f, w);
+                            PipeBarrier<PIPE_ALL>();
                             accRows = 0;
                         }
                     }
+                } else {
+                    // default: group equal-id runs and tree-reduce each run's rows in UB,
+                    // turning L per-row Adds into ~log2(L) wide Adds.
+                    uint64_t i = 0;
+                    while (i < n) {
+                        const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
+                        if (id == t_->paddingIdx) {
+                            ++i;
+                            continue;
+                        }
+                        uint64_t j = i + 1;
+                        while (j < n && static_cast<int64_t>(idxLocal.GetValue(lead + j)) == id) {
+                            ++j;
+                        }
+                        const uint64_t runLen = j - i;
+                        if (id != curIdx) {
+                            FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+                            curIdx = id;
+                            segCnt = 0;
+                            accRows = 0;
+                        }
+                        if (contiguousChunk) {
+                            TreeReduceRun(row, i, runLen, w);
+                            rowDirty = true;
+                            Add(acc, acc, row[i * w], w);
+                        } else {
+                            for (uint64_t k = i; k < j; ++k) {
+                                DataCopy(row, gradGm_[(blkStart + k) * dim_ + cOff], w);
+                                PipeBarrier<PIPE_ALL>();
+                                Add(acc, acc, row, w);
+                            }
+                        }
+                        segCnt += runLen;
+                        accRows += runLen;
+                        if constexpr (!SCALE) {
+                            if (accRows >= EDG_FLUSH_LIMIT) {
+                                AtomicAddOutput(acc, curIdx, cOff, w);
+                                Duplicate(acc, 0.0f, w);
+                                PipeBarrier<PIPE_ALL>();
+                                accRows = 0;
+                            }
+                        }
+                        i = j;
+                    }
                 }
-                if (singletonInBlock) {
+                if (rowDirty) {
                     PipeBarrier<PIPE_ALL>();
                 }
                 done += n;
             }
-            if (useD64Acc4) {
-                FlushD64Acc4(acc4, acc, curIdx, segCnt, accRows);
-            } else {
-                FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+            FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+        }
+    }
+
+    // Pairwise in-place tree reduction of `runLen` contiguous rows starting at
+    // row[startRow*w]; the summed [w] vector ends up at row[startRow*w .. +w).
+    // All VEC ops on the row buffer are in-pipe ordered, no barrier needed between folds.
+    __aicore__ inline void TreeReduceRun(LocalTensor<float>& row, uint64_t startRow, uint64_t runLen, uint64_t w)
+    {
+        const uint64_t a = startRow * w;
+        uint64_t L = runLen;
+        while (L > 1) {
+            const uint64_t h = L >> 1;
+            Add(row[a], row[a], row[a + h * w], h * w);
+            if (L & 1) {
+                Add(row[a], row[a], row[a + (L - 1) * w], w);
             }
+            L = h;
         }
     }
 
