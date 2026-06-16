@@ -359,6 +359,8 @@ private:
         uint32_t packedLen = static_cast<uint32_t>(r1ComputeFactor * r0Aligned);
         int64_t mainLoops = curR1 / r1ComputeFactor;
         int64_t tailRows = curR1 - mainLoops * r1ComputeFactor;
+        int64_t tailStart = mainLoops * r1ComputeFactor;
+        uint32_t tailLen = static_cast<uint32_t>(tailRows * r0Aligned);
 
         // Main loop: full packed iterations
         if (mainLoops > 0) {
@@ -381,20 +383,18 @@ private:
                 LoadTensorForDtype<U>(beta, betaPackedAddr, pregFull, 0);
 
                 for (uint16_t outerIdx = 0; outerIdx < static_cast<uint16_t>(mainLoops); outerIdx++) {
-                    uint32_t sliceOffset = static_cast<uint32_t>(outerIdx * packedLen);
-                    LoadTensorForDtype<T>(xReg, xAddr, pregFull, sliceOffset);
+                    LoadTensorForDtype<T>(xReg, xAddr, pregFull, outerIdx * packedLen);
                     Sub(yReg, xReg, meanReg, pregFull);
                     Mul(yReg, yReg, rstdReg, pregFull);
                     Mul(yReg, yReg, gamma, pregFull);
                     Add(yReg, yReg, beta, pregFull);
-                    StoreTensorForDtype<T>(yOutAddr, yReg, pregFull, sliceOffset);
+                    StoreTensorForDtype<T>(yOutAddr, yReg, pregFull, outerIdx * packedLen);
                 }
             }
         }
 
         // Tail: remaining rows processed one-by-one
         if (tailRows > 0) {
-            int64_t tailStart = mainLoops * r1ComputeFactor;
             __VEC_SCOPE__
             {
                 RegTensor<float> meanReg;
@@ -408,18 +408,17 @@ private:
                 DataCopy<float, LoadDist::DIST_BRC_B32>(meanReg, meanAddr);
                 DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr);
 
-                uint32_t tailLen = static_cast<uint32_t>(tailRows * r0Aligned);
-                pregTail = UpdateMask<float>(tailLen);
+                uint32_t fullSreg = tailLen;
+                pregTail = UpdateMask<float>(fullSreg);
                 LoadTensorForDtype<U>(gamma, gammaPackedAddr, pregTail, 0);
                 LoadTensorForDtype<U>(beta, betaPackedAddr, pregTail, 0);
 
-                uint32_t sliceOffset = static_cast<uint32_t>(tailStart * r0Aligned);
-                LoadTensorForDtype<T>(xReg, xAddr, pregTail, sliceOffset);
+                LoadTensorForDtype<T>(xReg, xAddr, pregTail, tailStart * r0Aligned);
                 Sub(yReg, xReg, meanReg, pregTail);
                 Mul(yReg, yReg, rstdReg, pregTail);
                 Mul(yReg, yReg, gamma, pregTail);
                 Add(yReg, yReg, beta, pregTail);
-                StoreTensorForDtype<T>(yOutAddr, yReg, pregTail, sliceOffset);
+                StoreTensorForDtype<T>(yOutAddr, yReg, pregTail, tailStart * r0Aligned);
             }
         }
     }
@@ -454,10 +453,9 @@ private:
                 LoadTensorForDtype<U>(beta, betaAddr, pregLoop, r * VL_B32);
 
                 for (uint16_t r1Inner = 0; r1Inner < static_cast<uint16_t>(curR1); r1Inner++) {
-                    uint32_t sliceOffset = static_cast<uint32_t>(r1Inner * r0Aligned + r * VL_B32);
 
                     // Load x
-                    LoadTensorForDtype<T>(xReg, xAddr, pregLoop, sliceOffset);
+                    LoadTensorForDtype<T>(xReg, xAddr, pregLoop, r1Inner * r0Aligned + r * VL_B32);
 
                     // y = (x - mean) * rstd * gamma + beta
                     Sub(yReg, xReg, meanReg, pregLoop);
@@ -466,7 +464,7 @@ private:
                     Add(yReg, yReg, beta, pregLoop);
 
                     // Store y
-                    StoreTensorForDtype<T>(yOutAddr, yReg, pregLoop, sliceOffset);
+                    StoreTensorForDtype<T>(yOutAddr, yReg, pregLoop, r1Inner * r0Aligned + r * VL_B32);
                 }
             }
         }
@@ -502,9 +500,9 @@ private:
     {
         // gamma/beta loaded per segment from GM
         for (int64_t r1Idx = 0; r1Idx < td_->r1; r1Idx++) {
-            for (int64_t r0Loop = 0; r0Loop < td_->loopR2outer; r0Loop++) {
-                int64_t r0Offset = r0Loop * td_->r2Factor;
-                int64_t r0Len = td_->r2Factor;
+            for (int64_t r0Loop = 0; r0Loop < td_->loopR0outer; r0Loop++) {
+                int64_t r0Offset = r0Loop * td_->r0Factor;
+                int64_t r0Len = td_->r0Factor;
                 if (r0Offset + r0Len > td_->r0) {
                     r0Len = td_->r0 - r0Offset;
                 }
@@ -559,13 +557,11 @@ private:
         }
 
         inQueueX_.FreeTensor(xTensor);
-        if (!useResident) {
-            if (td_->nullptrGamma == 0) {
-                inQueueGamma_.FreeTensor(gammaTensor);
-            }
-            if (td_->nullptrBeta == 0) {
-                inQueueBeta_.FreeTensor(betaTensor);
-            }
+        if (td_->nullptrGamma == 0) {
+            inQueueGamma_.FreeTensor(gammaTensor);
+        }
+        if (td_->nullptrBeta == 0) {
+            inQueueBeta_.FreeTensor(betaTensor);
         }
 
         outQueueY_.EnQue(yTensor);

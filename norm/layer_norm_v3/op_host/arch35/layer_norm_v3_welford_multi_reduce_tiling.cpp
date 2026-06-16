@@ -178,8 +178,8 @@ ge::graphStatus LayerNormV3WelfordMultiReduceTiling::DoLibApiTiling()
         // cutR0: r0 doesn't fit, gamma segmented load with double buffer
         td_.set_tileLength(tileLengthCutR0);
         td_.set_cutR1OrR0(0);
-        td_.set_r2Factor(tileLengthCutR0);
-        td_.set_loopR2outer(CeilDiv(r0, tileLengthCutR0));
+        td_.set_r0Factor(tileLengthCutR0);
+        td_.set_loopR0outer(CeilDiv(r0, tileLengthCutR0));
         td_.set_r1Factor(1);
         td_.set_loopR1outer(r1);
         td_.set_r1ComputeFactor(1);
@@ -200,8 +200,8 @@ ge::graphStatus LayerNormV3WelfordMultiReduceTiling::DoLibApiTiling()
             r1Factor = r1;
         }
         td_.set_cutR1OrR0(1);
-        td_.set_r2Factor(r0);
-        td_.set_loopR2outer(1);
+        td_.set_r0Factor(r0);
+        td_.set_loopR0outer(1);
         td_.set_r1Factor(r1Factor);
         td_.set_loopR1outer(CeilDiv(r1, r1Factor));
 

@@ -221,6 +221,36 @@ ge::graphStatus LayerNormV3TilingBase::OutputShapeCheck(const gert::Shape& xShap
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus LayerNormV3TilingBase::OutputDtypeCheck(
+    ge::DataType xDtype, ge::DataType gammaDtype, ge::DataType yDtype, ge::DataType meanDtype, ge::DataType rstdDtype)
+{
+    if (yDtype != xDtype) {
+        std::string dtypeMsg = ToString(yDtype) + " and " + ToString(xDtype);
+        std::string reasonMsg = "The dtype of output y must be the same as the dtype of input x";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "y and x", dtypeMsg.c_str(),
+            reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    if (meanDtype != gammaDtype) {
+        std::string dtypeMsg = ToString(meanDtype) + " and " + ToString(gammaDtype);
+        std::string reasonMsg = "The dtype of output mean must be the same as the dtype of input gamma and input beta";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "mean and gamma", dtypeMsg.c_str(),
+            reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    if (rstdDtype != gammaDtype) {
+        std::string dtypeMsg = ToString(rstdDtype) + " and " + ToString(gammaDtype);
+        std::string reasonMsg = "The dtype of output rstd must be the same as the dtype of input gamma and input beta";
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(context_->GetNodeName(), "rstd and gamma", dtypeMsg.c_str(),
+            reasonMsg.c_str());
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
 {
     auto xDesc = context_->GetInputDesc(INPUT_IDX_X);
@@ -230,13 +260,27 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     auto betaDesc = context_->GetInputDesc(INPUT_IDX_BETA);
     OP_CHECK_NULL_WITH_CONTEXT(context_, betaDesc);
 
+    auto yDesc = context_->GetOutputDesc(OUTPUT_IDX_Y);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yDesc);
+    auto meanDesc = context_->GetOutputDesc(OUTPUT_IDX_MEAN);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, meanDesc);
+    auto rstdDesc = context_->GetOutputDesc(OUTPUT_IDX_RSTD);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, rstdDesc);
+
     ge::DataType xDtype = xDesc->GetDataType();
     ge::DataType gammaDtype = gammaDesc->GetDataType();
     ge::DataType betaDtype = betaDesc->GetDataType();
+    ge::DataType yDtype = yDesc->GetDataType();
+    ge::DataType meanDtype = meanDesc->GetDataType();
+    ge::DataType rstdDtype = rstdDesc->GetDataType();
 
     OP_CHECK_IF(
         InputDtypeCheck(xDtype, gammaDtype, betaDtype) == ge::GRAPH_FAILED,
         OP_LOGE(context_->GetNodeName(), "input dtype check failed."), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        OutputDtypeCheck(xDtype, gammaDtype, yDtype, meanDtype, rstdDtype) == ge::GRAPH_FAILED,
+        OP_LOGE(context_->GetNodeName(), "output dtype check failed."), return ge::GRAPH_FAILED);
 
     commonParams.tensorDtype = xDtype;
     commonParams.paramDtype = gammaDtype;
@@ -308,6 +352,7 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
     commonParams.rowSize = rowSize;
     commonParams.coefficient = static_cast<float>(1.0) / static_cast<float>(commonParams.rowSize);
     uint64_t alignment = 16;
+    uint64_t gammaBetaAlignment = 16;
     if (LN_DTYPE_SIZE_MAP.find(commonParams.tensorDtype) != LN_DTYPE_SIZE_MAP.end()) {
         alignment = BLOCK_SIZE / LN_DTYPE_SIZE_MAP.at(commonParams.tensorDtype);
     } else {
@@ -315,7 +360,15 @@ ge::graphStatus LayerNormV3TilingBase::GetShapeAttrsInfo()
             ToString(commonParams.tensorDtype).c_str(), "FLOAT, FLOAT16 or BF16");
         return ge::GRAPH_FAILED;
     }
+    if (LN_DTYPE_SIZE_MAP.find(commonParams.paramDtype) != LN_DTYPE_SIZE_MAP.end()) {
+        gammaBetaAlignment = BLOCK_SIZE / LN_DTYPE_SIZE_MAP.at(commonParams.paramDtype);
+    } else {
+        OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "gamma and beta",
+            ToString(commonParams.paramDtype).c_str(), "FLOAT, FLOAT16 or BF16");
+        return ge::GRAPH_FAILED;
+    }
     commonParams.rowAlign = (commonParams.rowSize + alignment - 1) / alignment * alignment;
+    commonParams.gammaBetaRAlign = (commonParams.rowSize + gammaBetaAlignment - 1) / gammaBetaAlignment * gammaBetaAlignment;
 
     return ge::GRAPH_SUCCESS;
 }
