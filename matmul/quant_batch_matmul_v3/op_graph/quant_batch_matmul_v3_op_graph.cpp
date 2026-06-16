@@ -220,7 +220,7 @@ ge::graphStatus QbmmV3OpCheckHelper::OpSelectFormat(ge::AscendString &result) co
 } // namespace OpCheckHelper
 
 namespace optiling {
-constexpr int32_t NPU_ARCH_VAL_MAX_LEN;
+constexpr int32_t NPU_ARCH_VAL_MAX_LEN = 32;
 constexpr float BASE = 2.0;
 
 ge::graphStatus QbmmV3OpSelectFormat(const gert::OpCheckContext *context, ge::AscendString &result)
