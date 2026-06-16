@@ -127,7 +127,17 @@ static ge::graphStatus EmbeddingDenseGradTilingFunc(gert::TilingContext* context
     context->SetBlockDim(coreNum);
     context->SetNeedAtomic(true);
 
-    uint64_t schMode = scaleGradByFreq ? EDG_SCH_MODE_SCALE : EDG_SCH_MODE_DEFAULT;
+    // UNIQUE fast path: aligned, no-scale, near-unique sorted indices (avg segment <= 2).
+    // The kernel's per-row singleton early-out is compiled out unless this key is set,
+    // so the scalar-bound common path keeps baseline cost.
+    uint64_t schMode;
+    if (scaleGradByFreq) {
+        schMode = EDG_SCH_MODE_SCALE;
+    } else if (tiling->tailDim == 0 && tiling->gradRow > 0 && tiling->gradRow <= tiling->numWeights * 2) {
+        schMode = EDG_SCH_MODE_UNIQUE;
+    } else {
+        schMode = EDG_SCH_MODE_DEFAULT;
+    }
     context->SetTilingKey(schMode);
     return ge::GRAPH_SUCCESS;
 }

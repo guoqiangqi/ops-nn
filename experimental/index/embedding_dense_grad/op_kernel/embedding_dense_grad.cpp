@@ -25,11 +25,15 @@ extern "C" __global__ __aicore__ void embedding_dense_grad(GM_ADDR grad, GM_ADDR
     GM_ADDR usrWs = AscendC::GetUserWorkspace(workspace);
 
     if (TILING_KEY_IS(0)) {
-        NsEmbeddingDenseGrad::EmbeddingDenseGradKernel<false> op;
+        NsEmbeddingDenseGrad::EmbeddingDenseGradKernel<false, false> op;
         op.Init(grad, sort_indices, out, usrWs, &tilingData);
         op.Process();
     } else if (TILING_KEY_IS(1)) {
-        NsEmbeddingDenseGrad::EmbeddingDenseGradKernel<true> op;
+        NsEmbeddingDenseGrad::EmbeddingDenseGradKernel<true, false> op;
+        op.Init(grad, sort_indices, out, usrWs, &tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(2)) {
+        NsEmbeddingDenseGrad::EmbeddingDenseGradKernel<false, true> op;
         op.Init(grad, sort_indices, out, usrWs, &tilingData);
         op.Process();
     }

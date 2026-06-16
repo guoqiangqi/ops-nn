@@ -33,7 +33,7 @@ constexpr uint64_t EDG_FLUSH_LIMIT = 256;    // 段内累加上限，兼顾长�
 constexpr uint64_t EDG_D64_ACC_NUM = 4;      // D=64 hot path: break long dependency chain
 constexpr uint64_t EDG_CNT_CHUNK = 2048;
 
-template <bool SCALE>
+template <bool SCALE, bool UNIQUE>
 class EmbeddingDenseGradKernel {
 public:
     __aicore__ inline EmbeddingDenseGradKernel() {}
@@ -150,7 +150,7 @@ private:
                         segCnt = 0;
                         accRows = 0;
                     }
-                    if constexpr (!SCALE) {
+                    if constexpr (UNIQUE) {
                         // length-1 segment fully inside this block: this row starts a fresh
                         // segment (segCnt==0) and the next in-block row differs. Write directly,
                         // bypassing acc/acc4 and the per-row full-pipe barriers.
