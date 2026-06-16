@@ -114,6 +114,7 @@ bool PadAndSqueeze(
 bool FindSplitAxis(const std::vector<int64_t>& max_bro_shape,
     int64_t ub_per_core, int64_t phys_nodes, SplitResult& out)
 {
+    if (phys_nodes <= 0) { return false; }
     int64_t per_buf_bytes = (ub_per_core / phys_nodes) & ~31LL;
     int64_t per_buf_elems = per_buf_bytes / 4;  // 统一 FP32
     int64_t rank = (int64_t)max_bro_shape.size();

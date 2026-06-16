@@ -112,6 +112,7 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
     int64_t rank, int64_t split_axis, int64_t a_i, int64_t a_o, int64_t* eff_coord)
 {
     for (int64_t d = 0; d < rank; d++) eff_coord[d] = 0;
+    if (a_o <= 0) { return false; }
     int64_t a_o_off = flat % a_o;
     int64_t outer = flat / a_o;
     for (int64_t d = split_axis - 1; d >= 0; d--) {
@@ -241,56 +242,57 @@ private:
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
             AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(evMTE2toV);
 
-            uint16_t rep = AscendC::CeilDivision(count, VL_T);
-            // 整型阈值: threshold 为 float, 可能超出 T 范围。self>th, self/th 整数语义。
-            //   th < type_min -> 恒透传(grad); th >= type_max -> 恒置0; 范围内取 floor(th) 整型比较, 零 cast。
             int gateMode = 0;  // 0=比较, 1=全透传, 2=全置0
-            T thT = static_cast<T>(0);
-            if constexpr (std::is_same_v<T, float> || std::is_same_v<T, half> ||
-                          std::is_same_v<T, bfloat16_t>) {
-                // 浮点: threshold(float) 直接转 T 原生比较 (含 NaN 透传: self<=th 置0)
-                thT = static_cast<T>(threshold_);
-            } else {
-                // 整型: float 阈值可能超出 T 范围; 范围内取 floor (self>floor(th) <=> self>th)
-                if (threshold_ < TypeMin()) { gateMode = 1; }
-                else if (threshold_ >= TypeMax()) { gateMode = 2; }
-                else {
-                    float f = threshold_;
-                    int64_t fl = (int64_t)f;
-                    if (f < (float)fl) fl -= 1;  // floor
-                    thT = static_cast<T>(fl);
-                }
-            }
-            if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
-                if (gateMode == 0) {
-                    // fp16/bf16 比较项升 fp32 与 golden 比较域对齐; grad 原生 Select。fp32 VL 步进。
-                    constexpr uint32_t VL_F = AscendC::GetVecLen() / sizeof(float);
-                    uint16_t repF = AscendC::CeilDivision(count, VL_F);
-                    asc_vf_call<ThresholdGradVFb16<T>>(
-                        (__ubuf__ T*)buf_[B2].Get<T>().GetPhyAddr(),
-                        (__ubuf__ T*)buf_[B0].Get<T>().GetPhyAddr(),
-                        (__ubuf__ T*)buf_[B1].Get<T>().GetPhyAddr(),
-                        threshold_, count, VL_F, repF);
-                } else {
-                    asc_vf_call<ThresholdGradVF<T>>(
-                        (__ubuf__ T*)buf_[B2].Get<T>().GetPhyAddr(),
-                        (__ubuf__ T*)buf_[B0].Get<T>().GetPhyAddr(),
-                        (__ubuf__ T*)buf_[B1].Get<T>().GetPhyAddr(),
-                        thT, gateMode, count, VL_T, rep);
-                }
-            } else {
-                asc_vf_call<ThresholdGradVF<T>>(
-                    (__ubuf__ T*)buf_[B2].Get<T>().GetPhyAddr(),
-                    (__ubuf__ T*)buf_[B0].Get<T>().GetPhyAddr(),
-                    (__ubuf__ T*)buf_[B1].Get<T>().GetPhyAddr(),
-                    thT, gateMode, count, VL_T, rep);
-            }
+            T thT = ResolveThreshold(gateMode);
+            ComputeThresholdGrad(B0, B1, B2, thT, gateMode, count);
 
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(evVtoMTE3);
             CopyOutOne(coord, OUT_Y, B2, a_i_seg);
             if (flat != end - 1) AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(evMTE3toMTE2);
         }
+    }
+
+    // 阈值解析: 整型阈值(float)可能超出 T 范围, self>th 整数语义。
+    //   th<type_min -> 恒透传(gateMode=1); th>=type_max -> 恒置0(gateMode=2); 范围内取 floor(th) 整型比较。
+    __aicore__ inline T ResolveThreshold(int& gateMode)
+    {
+        if constexpr (std::is_same_v<T, float> || std::is_same_v<T, half> ||
+                      std::is_same_v<T, bfloat16_t>) {
+            // 浮点: threshold(float) 直接转 T 原生比较 (含 NaN 透传: self<=th 置0)
+            return static_cast<T>(threshold_);
+        } else {
+            // 整型: float 阈值可能超出 T 范围; 范围内取 floor (self>floor(th) <=> self>th)
+            if (threshold_ < TypeMin()) { gateMode = 1; return static_cast<T>(0); }
+            if (threshold_ >= TypeMax()) { gateMode = 2; return static_cast<T>(0); }
+            float f = threshold_;
+            int64_t fl = (int64_t)f;
+            if (f < (float)fl) fl -= 1;  // floor
+            return static_cast<T>(fl);
+        }
+    }
+
+    __aicore__ inline void ComputeThresholdGrad(int b0, int b1, int b2, T thT, int gateMode, int64_t count)
+    {
+        uint16_t rep = AscendC::CeilDivision(count, VL_T);
+        if constexpr (std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
+            if (gateMode == 0) {
+                // fp16/bf16 比较项升 fp32 与 golden 比较域对齐; grad 原生 Select。fp32 VL 步进。
+                constexpr uint32_t VL_F = AscendC::GetVecLen() / sizeof(float);
+                uint16_t repF = AscendC::CeilDivision(count, VL_F);
+                asc_vf_call<ThresholdGradVFb16<T>>(
+                    (__ubuf__ T*)buf_[b2].Get<T>().GetPhyAddr(),
+                    (__ubuf__ T*)buf_[b0].Get<T>().GetPhyAddr(),
+                    (__ubuf__ T*)buf_[b1].Get<T>().GetPhyAddr(),
+                    threshold_, count, VL_F, repF);
+                return;
+            }
+        }
+        asc_vf_call<ThresholdGradVF<T>>(
+            (__ubuf__ T*)buf_[b2].Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[b0].Get<T>().GetPhyAddr(),
+            (__ubuf__ T*)buf_[b1].Get<T>().GetPhyAddr(),
+            thT, gateMode, count, VL_T, rep);
     }
 
     // ============================================================
