@@ -61,8 +61,9 @@ public:
         
         this->Attr("x2").AttrType(REQUIRED).Int(MY_OPERATOR_X2_DEFAULT);
 
-        this->AICore().AddConfig("Ascend910D1");
-        this->AICore().AddConfig("Ascend910B1", config);
+        this->AICore().AddConfig("ascend910_93");
+        this->AICore().AddConfig("ascend910b", config);
+        this->AICore().AddConfig("ascend950");
         
     }
 };
