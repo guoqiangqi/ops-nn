@@ -13,6 +13,7 @@
  * \file batch_norm_grad_v3_apt.cpp
  * \brief
  */
+#define K_MAX_SHAPE_DIM 0
 #include "kernel_operator.h"
 #include "arch35/batch_norm_grad_v3_full_load_regbase.h"
 #include "arch35/batch_norm_grad_v3_recompute_split_r0_regbase.h"

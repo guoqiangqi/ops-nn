@@ -36,27 +36,33 @@ public:
         GM_ADDR workspace, const BatchNormGradV3RASplitRTilingData* tilingData)
     {
         blockIdx_ = GetBlockIdx();
-        tilingData_ = tilingData;
-        int64_t offset = blockIdx_ * tilingData_->blockFactor * tilingData_->aDim;
-        aFactorAlign_ = tilingData_->aFactorAlign;
-        if (blockIdx_ == (tilingData_->usedCoreNum - 1)) {
-            currBlockFactor_ = tilingData_->tailBlockFactor;
-            binaryBlockCnt_ = tilingData_->lastCoreBlockCnt;
-            binaryFoldPoint_ = tilingData_->lastCoreFoldPoint;
-            binaryBlockTail_ = tilingData_->lastCoreLoopTail;
-            dxLoopFactor_ = tilingData_->dxLastCoreFactor;
-            dxLoopTail_ = tilingData_->dxLastCoreTail;
-            dxLoopTimes_ = tilingData_->dxLastCoreTimes;
+        aDim_ = tilingData->aDim;
+        aLoopTimes_ = tilingData->aLoopTimes;
+        aFactor_ = tilingData->aFactor;
+        aFactorTail_ = tilingData->aFactorTail;
+        aFactorAlign_ = tilingData->aFactorAlign;
+        usedCoreNum_ = tilingData->usedCoreNum;
+        cacheBuffCnt_ = tilingData->cacheBuffCnt;
+        dxBufferLoopFactor_ = tilingData->dxLoopFactor;
+        int64_t offset = blockIdx_ * tilingData->blockFactor * aDim_;
+        if (blockIdx_ == (usedCoreNum_ - 1)) {
+            currBlockFactor_ = tilingData->tailBlockFactor;
+            binaryBlockCnt_ = tilingData->lastCoreBlockCnt;
+            binaryFoldPoint_ = tilingData->lastCoreFoldPoint;
+            binaryBlockTail_ = tilingData->lastCoreLoopTail;
+            dxLoopFactor_ = tilingData->dxLastCoreFactor;
+            dxLoopTail_ = tilingData->dxLastCoreTail;
+            dxLoopTimes_ = tilingData->dxLastCoreTimes;
         } else {
-            currBlockFactor_ = tilingData_->blockFactor;
-            binaryBlockCnt_ = tilingData_->binaryBlockCnt;
-            binaryFoldPoint_ = tilingData_->binaryFoldPoint;
-            binaryBlockTail_ = tilingData_->binaryBlockTail;
-            dxLoopFactor_ = tilingData_->dxLoopFactor;
-            dxLoopTail_ = tilingData_->dxLoopTail;
-            dxLoopTimes_ = tilingData_->dxLoopTimes;
+            currBlockFactor_ = tilingData->blockFactor;
+            binaryBlockCnt_ = tilingData->binaryBlockCnt;
+            binaryFoldPoint_ = tilingData->binaryFoldPoint;
+            binaryBlockTail_ = tilingData->binaryBlockTail;
+            dxLoopFactor_ = tilingData->dxLoopFactor;
+            dxLoopTail_ = tilingData->dxLoopTail;
+            dxLoopTimes_ = tilingData->dxLoopTimes;
         }
-        currLoopFactor_ = (tilingData_->rLoopFactor > currBlockFactor_) ? currBlockFactor_ : tilingData_->rLoopFactor;
+        currLoopFactor_ = (tilingData->rLoopFactor > currBlockFactor_) ? currBlockFactor_ : tilingData->rLoopFactor;
 
         dyGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(dy) + offset);
         xGm_.SetGlobalBuffer((__gm__ DY_TYPE*)(x) + offset);
@@ -67,8 +73,8 @@ public:
         dgammaGm_.SetGlobalBuffer((__gm__ WEIGHT_TYPE*)(dgamma));
         dbetaGm_.SetGlobalBuffer((__gm__ WEIGHT_TYPE*)(dbeta));
         dbetaWorkSpace_.SetGlobalBuffer((__gm__ float*)(workspace));
-        dgammaWorkSpace_.SetGlobalBuffer((__gm__ float*)(workspace) + tilingData_->usedCoreNum * tilingData_->aDim);
-        reciprocal_ = 1.0f / (float)(tilingData_->rDim);
+        dgammaWorkSpace_.SetGlobalBuffer((__gm__ float*)(workspace) + usedCoreNum_ * aDim_);
+        reciprocal_ = 1.0f / (float)(tilingData->rDim);
         resultCacheId_ = GetCacheID(binaryFoldPoint_ - 1);
     }
 
@@ -79,9 +85,14 @@ public:
         CalcDbetaDgammaInCore();
         // stage 1: 计算核间dbeta/dgamma
         SyncAll();
-        if (blockIdx_ == 0) {
+        if (aLoopTimes_ == 1) {
+            if (blockIdx_ == 0) {
+                Stage1InitBuffer();
+                ProcessDbetaDgamma(0, 1);
+            }
+        } else if (blockIdx_ < aLoopTimes_) {
             Stage1InitBuffer();
-            ProcessDbetaDgamma();
+            ProcessDbetaDgamma(blockIdx_, usedCoreNum_);
         }
         // stage 2: 计算输出
         SyncAll();
@@ -102,19 +113,19 @@ private:
         pipe_->InitBuffer(rstdInQue_, BUFFER_NUM, aDimSize);
         pipe_->InitBuffer(dbetaWsOutQue_, BUFFER_NUM, aDimSize);
         pipe_->InitBuffer(dgammaWsOutQue_, BUFFER_NUM, aDimSize);
-        pipe_->InitBuffer(dbetaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
-        pipe_->InitBuffer(dgammaCacheBuffer_, aDimSize * tilingData_->cacheBuffCnt);
+        pipe_->InitBuffer(dbetaCacheBuffer_, aDimSize * cacheBuffCnt_);
+        pipe_->InitBuffer(dgammaCacheBuffer_, aDimSize * cacheBuffCnt_);
     }
 
     __aicore__ inline void CalcDbetaDgammaInCore()
     {
-        for (uint32_t idx = 0; idx < tilingData_->aLoopTimes; idx++) {
-            int64_t aLength = (idx == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
+        for (int64_t idx = 0; idx < aLoopTimes_; idx++) {
+            int64_t aLength = (idx == aLoopTimes_ - 1) ? aFactorTail_ : aFactor_;
             dbetaWsTensor_ = dbetaWsOutQue_.AllocTensor<float>();
             dgammaWsTensor_ = dgammaWsOutQue_.AllocTensor<float>();
             dbetaCacheTensor_ = dbetaCacheBuffer_.Get<float>();
             dgammaCacheTensor_ = dgammaCacheBuffer_.Get<float>();
-            int64_t baseOffset = idx * tilingData_->aFactor;
+            int64_t baseOffset = idx * aFactor_;
             LoadMeanRstdToUb(baseOffset, aLength);
             meanTensor_ = meanInQue_.template DeQue<float>();
             rstdTensor_ = rstdInQue_.template DeQue<float>();
@@ -126,7 +137,7 @@ private:
             DataCopy(dgammaWsTensor_, dgammaCacheTensor_[cacheOffset], aFactorAlign_);
             dbetaWsOutQue_.EnQue(dbetaWsTensor_);
             dgammaWsOutQue_.EnQue(dgammaWsTensor_);
-            int64_t wsOffset = baseOffset + blockIdx_ * tilingData_->aDim;
+            int64_t wsOffset = baseOffset + blockIdx_ * aDim_;
             StoreDbetaDgammaToWs(wsOffset, aLength);
         }
     }
@@ -135,9 +146,9 @@ private:
     {
         int64_t foldCnt = binaryBlockCnt_ - binaryFoldPoint_;
         for (int64_t loopIdx = 0; loopIdx < binaryFoldPoint_; ++loopIdx) {
-            int64_t mainOffset = baseOffset + loopIdx * currLoopFactor_ * tilingData_->aDim;
+            int64_t mainOffset = baseOffset + loopIdx * currLoopFactor_ * aDim_;
             // 只有main部分的场景
-            LoadDyXToUb(mainOffset, currLoopFactor_, aLength, aFactorAlign_, tilingData_->aDim);
+            LoadDyXToUb(mainOffset, currLoopFactor_, aLength, aFactorAlign_, aDim_);
             LocalTensor<DY_TYPE> dyTensor = dyInQue_.DeQue<DY_TYPE>();
             LocalTensor<DY_TYPE> xTensor = xInQue_.DeQue<DY_TYPE>();
             dyMainTensor_ = dyTmpQue_.Get<float>();
@@ -146,9 +157,9 @@ private:
             dyInQue_.FreeTensor(dyTensor);
             xInQue_.FreeTensor(xTensor);
             if (loopIdx < foldCnt) {
-                int64_t foldOffset = baseOffset + (loopIdx + binaryFoldPoint_) * currLoopFactor_ * tilingData_->aDim;
+                int64_t foldOffset = baseOffset + (loopIdx + binaryFoldPoint_) * currLoopFactor_ * aDim_;
                 int64_t rLength = (loopIdx == foldCnt - 1) ? binaryBlockTail_ : currLoopFactor_;
-                LoadDyXToUb(foldOffset, rLength, aLength, aFactorAlign_, tilingData_->aDim);
+                LoadDyXToUb(foldOffset, rLength, aLength, aFactorAlign_, aDim_);
                 dyFoldTensor_ = dyInQue_.DeQue<DY_TYPE>();
                 xFoldTensor_ = xInQue_.DeQue<DY_TYPE>();
                 ProcessFoldBlock(rLength, aLength);
@@ -288,7 +299,7 @@ private:
     {
         pipe_->Reset();
 
-        int64_t aDimSize = aFactorAlign_ * tilingData_->usedCoreNum * sizeof(float);
+        int64_t aDimSize = aFactorAlign_ * usedCoreNum_ * sizeof(float);
         pipe_->InitBuffer(dbetaWsInQue_, BUFFER_NUM, aDimSize);
         pipe_->InitBuffer(dgammaWsInQue_, BUFFER_NUM, aDimSize);
         pipe_->InitBuffer(dbetaWsOutQue_, BUFFER_NUM, aFactorAlign_ * sizeof(float));
@@ -334,19 +345,19 @@ private:
         dgammaWsOutQue_.FreeTensor(dgammaWsTensor);
     }
 
-    __aicore__ inline void ProcessDbetaDgamma()
+    __aicore__ inline void ProcessDbetaDgamma(const int64_t startIdx, const int64_t step)
     {
-        for (int64_t i = 0; i < tilingData_->aLoopTimes; i++) {
-            int64_t baseOffset = i * tilingData_->aFactor;
-            int64_t aLength = (i == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
-            LoadDbetaDgammaFromWs(baseOffset, tilingData_->usedCoreNum, aLength, aFactorAlign_, tilingData_->aDim);
+        for (int64_t i = startIdx; i < aLoopTimes_; i += step) {
+            int64_t baseOffset = i * aFactor_;
+            int64_t aLength = (i == aLoopTimes_ - 1) ? aFactorTail_ : aFactor_;
+            LoadDbetaDgammaFromWs(baseOffset, usedCoreNum_, aLength, aFactorAlign_, aDim_);
             LocalTensor<float> dbetaWsTensor = dbetaWsInQue_.template DeQue<float>();
             LocalTensor<float> dgammaWsTensor = dgammaWsInQue_.template DeQue<float>();
             LocalTensor<float> dbetaTmpTensor = dbetaWsOutQue_.AllocTensor<float>();
             LocalTensor<float> dgammaTmpTensor = dgammaWsOutQue_.AllocTensor<float>();
             // workspace空间上的dbeta, dgamma reduce成一行
             uint32_t srcShape[2] = {
-                static_cast<uint32_t>(tilingData_->usedCoreNum), static_cast<uint32_t>(aFactorAlign_)};
+                static_cast<uint32_t>(usedCoreNum_), static_cast<uint32_t>(aFactorAlign_)};
             ReduceSum<float, Pattern::Reduce::RA, true>(dbetaTmpTensor, dbetaWsTensor, srcShape, false);
             ReduceSum<float, Pattern::Reduce::RA, true>(dgammaTmpTensor, dgammaWsTensor, srcShape, false);
             dbetaWsInQue_.FreeTensor(dbetaWsTensor);
@@ -419,7 +430,7 @@ private:
     {
         pipe_->Reset();
 
-        int64_t rDimSize = tilingData_->dxLoopFactor * aFactorAlign_;
+        int64_t rDimSize = dxBufferLoopFactor_ * aFactorAlign_;
         int64_t aDimSize = aFactorAlign_ * sizeof(float);
         pipe_->InitBuffer(dyInQue_, BUFFER_NUM, rDimSize * sizeof(DY_TYPE));
         pipe_->InitBuffer(xInQue_, BUFFER_NUM, rDimSize * sizeof(DY_TYPE));
@@ -433,9 +444,9 @@ private:
 
     __aicore__ inline void ProcessDX()
     {
-        for (int64_t i = 0; i < tilingData_->aLoopTimes; i++) {
-            int64_t baseOffset = i * tilingData_->aFactor;
-            int64_t aLength = (i == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
+        for (int64_t i = 0; i < aLoopTimes_; i++) {
+            int64_t baseOffset = i * aFactor_;
+            int64_t aLength = (i == aLoopTimes_ - 1) ? aFactorTail_ : aFactor_;
             LoadMeanRstdToUb(baseOffset, aLength);
             meanTensor_ = meanInQue_.template DeQue<float>();
             rstdTensor_ = rstdInQue_.template DeQue<float>();
@@ -446,10 +457,10 @@ private:
             LocalTensor<WEIGHT_TYPE> gamma = gammaInQue_.template DeQue<WEIGHT_TYPE>();
 
             for (int64_t j = 0; j < dxLoopTimes_; j++) {
-                int64_t offset = baseOffset + j * dxLoopFactor_ * tilingData_->aDim;
+                int64_t offset = baseOffset + j * dxLoopFactor_ * aDim_;
                 int64_t rLength = (j == dxLoopTimes_ - 1) ? dxLoopTail_ : dxLoopFactor_;
                 CalDxVF(offset, rLength, aLength, dbeta, dgamma, gamma);
-                StoreDxToGM(offset, rLength, aLength, tilingData_->aDim, aFactorAlign_);
+                StoreDxToGM(offset, rLength, aLength, aDim_, aFactorAlign_);
             }
             dbetaWsInQue_.FreeTensor(dbeta);
             dgammaWsInQue_.FreeTensor(dgamma);
@@ -463,7 +474,7 @@ private:
         const int64_t gmOffset, const uint16_t rLength, const uint16_t aLength, const LocalTensor<float>& dbetaTensor,
         const LocalTensor<float>& dgammaTensor, const LocalTensor<WEIGHT_TYPE>& gammaTensor)
     {
-        LoadDyXToUb(gmOffset, rLength, aLength, aFactorAlign_, tilingData_->aDim);
+        LoadDyXToUb(gmOffset, rLength, aLength, aFactorAlign_, aDim_);
         LocalTensor<DY_TYPE> dyTensor = dyInQue_.DeQue<DY_TYPE>();
         LocalTensor<DY_TYPE> xTensor = xInQue_.DeQue<DY_TYPE>();
         LocalTensor<DY_TYPE> dxTensor = dxOutQue_.template AllocTensor<DY_TYPE>();
@@ -485,7 +496,7 @@ private:
             __local_mem__ float* dgammaAddr = (__local_mem__ float*)dgammaTensor.GetPhyAddr();
             MicroAPI::MaskReg pMask;
             uint32_t count = aLength;
-            MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dxReg, dbetaReg, dgammaReg;
+            MicroAPI::RegTensor<float> dyReg, xReg, meanReg, rstdReg, gammaReg, dbetaReg, dgammaReg;
             for (uint16_t i = 0; i < outerLoopTimes; ++i) {
                 pMask = MicroAPI::UpdateMask<float>(count);
                 LoadOneTensor<float>(meanAddr, meanReg, pMask, i * outerLoopStride);
@@ -493,19 +504,25 @@ private:
                 LoadOneTensor<WEIGHT_TYPE>(gammaAddr, gammaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dbetaAddr, dbetaReg, pMask, i * outerLoopStride);
                 LoadOneTensor<float>(dgammaAddr, dgammaReg, pMask, i * outerLoopStride);
+                MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(dbetaReg, dbetaReg, reciprocal, pMask);
+                MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(
+                    dgammaReg, dgammaReg, reciprocal, pMask);
+                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(gammaReg, rstdReg, gammaReg, pMask);
+                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(meanReg, meanReg, rstdReg, pMask);
+                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(meanReg, meanReg, dgammaReg, pMask);
+                MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(meanReg, meanReg, dbetaReg, pMask);
+                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(meanReg, meanReg, gammaReg, pMask);
+                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, rstdReg, pMask);
+                MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dgammaReg, dgammaReg, gammaReg, pMask);
+                MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(
+                    dgammaReg, dgammaReg, static_cast<float>(-1), pMask);
                 for (uint16_t j = 0; j < innerLoopTimes; ++j) {
                     uint32_t offset = i * outerLoopStride + j * innerLoopStride;
                     LoadOneTensor<DY_TYPE>(dyAddr, dyReg, pMask, offset);
                     LoadOneTensor<DY_TYPE>(xAddr, xReg, pMask, offset);
-                    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, meanReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, rstdReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dgammaReg, pMask);
-                    MicroAPI::Add<float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, dbetaReg, pMask);
-                    MicroAPI::Muls<float, float, MicroAPI::MaskMergeMode::ZEROING>(xReg, xReg, reciprocal, pMask);
-                    MicroAPI::Sub<float, MicroAPI::MaskMergeMode::ZEROING>(dyReg, dyReg, xReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, rstdReg, gammaReg, pMask);
-                    MicroAPI::Mul<float, MicroAPI::MaskMergeMode::ZEROING>(dxReg, dxReg, dyReg, pMask);
-                    StoreOneTensor<DY_TYPE>(dxAddr, dxReg, pMask, offset);
+                    MicroAPI::FusedMulDstAdd(dyReg, gammaReg, meanReg, pMask);
+                    MicroAPI::FusedMulDstAdd(xReg, dgammaReg, dyReg, pMask);
+                    StoreOneTensor<DY_TYPE>(dxAddr, xReg, pMask, offset);
                 }
             }
         }
@@ -581,7 +598,6 @@ private:
     }
 
 private:
-    const BatchNormGradV3RASplitRTilingData* tilingData_{nullptr};
     TPipe* pipe_{nullptr};
 
     GlobalTensor<DY_TYPE> dyGm_, xGm_;
@@ -618,6 +634,13 @@ private:
     int64_t dxLoopFactor_{0};
     int64_t dxLoopTail_{0};
     int64_t dxLoopTimes_{0};
+    int64_t aDim_{0};
+    int64_t usedCoreNum_{0};
+    int64_t aLoopTimes_{0};
+    int64_t aFactor_{0};
+    int64_t aFactorTail_{0};
+    int64_t cacheBuffCnt_{0};
+    int64_t dxBufferLoopFactor_{0};
     int64_t aFactorAlign_{0};
     float reciprocal_{0.0};
 };
