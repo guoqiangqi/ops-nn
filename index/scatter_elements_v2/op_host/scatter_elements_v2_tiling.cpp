@@ -38,6 +38,8 @@ const int SIZE_OF_BF16 = 2;
 const int NONE = 1;
 const int ADD = 2;
 const int MUL = 3;
+const char* const REDUCTION_NONE = "none";
+const char* const REDUCTION_NONE_DETERMINISTIC = "none_deterministic";
 const int BUFFER_NUM = 1;
 const int HALF_UB = 2;
 
@@ -49,6 +51,11 @@ const int WORK_SPACE_SIZE = 1024 * 1024 * 16;
 const int SMALL_MODE = 1;
 const int VAR_LIMIT = 128;
 const int VAR_GROUPS = 64;
+
+static bool IsNoneReduction(const char* reduce)
+{
+    return strcmp(reduce, REDUCTION_NONE) == 0 || strcmp(reduce, REDUCTION_NONE_DETERMINISTIC) == 0;
+}
 
 const size_t TWO_DIM = 2;
 const size_t NO_TRANSPOSE_DIM_MAX = 256;
@@ -153,7 +160,7 @@ ge::graphStatus ScatterElementsV2Tiling310P::Init() {
 
     int axis = *(attrs->GetAttrPointer<int>(0));
     const char* reduce = attrs->GetAttrPointer<char>(1);
-    if (strcmp(reduce, "none") == 0) {
+    if (IsNoneReduction(reduce)) {
         tilingData.computeMode = 0;
     } else if (strcmp(reduce, "add") == 0) {
         tilingData.computeMode = 1;
@@ -333,7 +340,8 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     auto inputDimNum = inputShape.GetDimNum();
-    if (strcmp(reduce, "none") == 0) {
+    bool forceDeterministic = strcmp(reduce, REDUCTION_NONE_DETERMINISTIC) == 0;
+    if (IsNoneReduction(reduce)) {
         tilingKey += OPERATOR_TYPE * NONE;
     } else if (strcmp(reduce, "add") == 0) {
         tilingKey += OPERATOR_TYPE * ADD;
@@ -388,8 +396,6 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         return ge::GRAPH_FAILED;
     }
 
-    uint32_t isDeterministicKey = tilingContext->GetDeterministic() == 1 ? 1 : 0;
-
     if (ge::DT_INT64 == indicesDtype) {
         indicesSize += SIZE_OF_INT32;
     }
@@ -428,7 +434,12 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     }
 
     inputOnePiece = inputOneTime;
-    if (times < coreNum) {                                          // 一个任务可以分给多个核
+    if (forceDeterministic && times < coreNum) {
+        usedCoreNum = times;
+        eachNum = 1;
+        extraTaskCore = 0;
+        inputOnePiece = inputOneTime;
+    } else if (times < coreNum) {                                   // 一个任务可以分给多个核
         uint32_t need = (inputOneTime + dataAlign - 1) / dataAlign; // 每个核至少处理32个数，每个任务需要多少个核
         eachPiece = coreNum / times;                                // 每个任务可用的核数
         eachPiece = eachPiece > need ? need : eachPiece;
@@ -640,7 +651,7 @@ bool ScatterElementsV2Tiling::CacheOpSupport() const {
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     auto inputDimNum = inputShape.GetDimNum();
     uint32_t realDim = (*dim < 0 ? *dim + inputDimNum : *dim);
-    if (updatesShape.GetDimNum() == indicesShape.GetDimNum() && strcmp(reduce, "none") == 0 && 
+    if (updatesShape.GetDimNum() == indicesShape.GetDimNum() && IsNoneReduction(reduce) &&
         realDim == inputDimNum - 1 && inputDtype == ge::DT_FLOAT) {
         OP_LOGD("ScatterElementsV2 when reduce=none, axis=-1 and fp32 will use original.");
         return false;
@@ -703,7 +714,7 @@ ge::graphStatus ScatterElementsV2Tiling::RunCacheOpTiling() {
     auto attrs = tilingContext->GetAttrs();
     const int* dim = (attrs->GetAttrPointer<int>(0));
     const char* reduce = attrs->GetAttrPointer<char>(1);
-    if (strcmp(reduce, "none") == 0) {
+    if (IsNoneReduction(reduce)) {
         mode = 0;
     } else {
         mode = 1;

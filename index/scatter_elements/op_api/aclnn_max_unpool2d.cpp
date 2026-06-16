@@ -214,7 +214,8 @@ aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTen
 
   static const std::string reductionCurr = "none";
   auto scatterRes =
-      l0op::ScatterElements(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr, uniqueExecutor.get());
+      l0op::ScatterElementsDeterministic(zeroOut, indicesReshape, selfReshape, AXIS, reductionCurr,
+                                         uniqueExecutor.get());
   CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   auto outReshape2 = l0op::Reshape(scatterRes, outRef->GetViewShape(), uniqueExecutor.get());
