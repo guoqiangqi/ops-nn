@@ -150,11 +150,62 @@ __aicore__ inline void InitQuantPipeBuffersV2(
     constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
     constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
 
-    uint64_t ubFactorQuant = CeilAlign(baseN, BLOCK_SIZE / sizeof(T_SCALES));
+    uint64_t ubFactorQuant = CeilAlign(baseN, static_cast<uint64_t>(V_LENGTH));
     uint64_t ubFactorRstd = CeilAlign(baseM, B32_BLOCK_NUM);
     pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));
+    pipe->InitBuffer(inQueueGamma, 1, baseNDtypeAlign * sizeof(T_X));
+    if constexpr (HAS_BETA) {
+        pipe->InitBuffer(inQueueBeta, 1, baseNDtypeAlign * sizeof(T_X));
+    }
+    pipe->InitBuffer(inQueueScales1, 1, ubFactorQuant * sizeof(T_SCALES));
+    pipe->InitBuffer(outQueueY1, 1, baseNB8Align * sizeof(T_Y));
+    if constexpr (HAS_SCALE2) {
+        pipe->InitBuffer(inQueueScales2, 1, ubFactorQuant * sizeof(T_SCALES));
+    }
+    if constexpr (HAS_ZEROPOINTS1) {
+        pipe->InitBuffer(inQueueZeroPoints1, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
+    }
+    if constexpr (HAS_ZEROPOINTS2) {
+        pipe->InitBuffer(inQueueZeroPoints2, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
+    }
+    if constexpr (HAS_Y2) {
+        pipe->InitBuffer(outQueueY2, 1, baseNB8Align * sizeof(T_Y));
+    }
+    if constexpr (HAS_RES_OUT) {
+        pipe->InitBuffer(outQueueResOut, 1, baseNB8Align * sizeof(T_X));
+    }
+    pipe->InitBuffer(rstdBuf, ubFactorRstd * sizeof(float));
+    pipe->InitBuffer(reduceBuf, reduceBufAlign * sizeof(float));
+}
+
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+__aicore__ inline void InitQuantPipeBuffersV2Depth2(
+    TPipe* pipe, TQue<QuePosition::VECIN, 1>& inQueueX1, TQue<QuePosition::VECIN, 1>& inQueueX2,
+    TQue<QuePosition::VECOUT, 2>& outQueueX, TQue<QuePosition::VECIN, 1>& inQueueGamma,
+    TQue<QuePosition::VECIN, 1>& inQueueBeta, TQue<QuePosition::VECIN, 1>& inQueueScales1,
+    TQue<QuePosition::VECIN, 1>& inQueueScales2, TQue<QuePosition::VECIN, 1>& inQueueZeroPoints1,
+    TQue<QuePosition::VECIN, 1>& inQueueZeroPoints2, TQue<QuePosition::VECOUT, 1>& outQueueY1,
+    TQue<QuePosition::VECOUT, 1>& outQueueY2, TQue<QuePosition::VECOUT, 1>& outQueueResOut,
+    TBuf<TPosition::VECCALC>& rstdBuf,
+    TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
+    uint64_t baseNB8Align, uint64_t baseN, uint64_t baseM, uint64_t reduceBufAlign)
+{
+    constexpr bool HAS_RES_OUT = ((TILING_KEY / 1000) == 2);
+    constexpr uint64_t BASE_KEY = (TILING_KEY % 1000);
+    constexpr bool HAS_BETA = ((BASE_KEY / 100) == 1);
+    constexpr uint64_t INPUT_KEY = ((BASE_KEY % 100) / 10);
+    constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
+    constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
+    constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
+    constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
+
+    uint64_t ubFactorQuant = CeilAlign(baseN, static_cast<uint64_t>(V_LENGTH));
+    uint64_t ubFactorRstd = CeilAlign(baseM, B32_BLOCK_NUM);
+    pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
+    pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
+    pipe->InitBuffer(outQueueX, 2, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueGamma, 1, baseNDtypeAlign * sizeof(T_X));
     if constexpr (HAS_BETA) {
         pipe->InitBuffer(inQueueBeta, 1, baseNDtypeAlign * sizeof(T_X));

@@ -65,7 +65,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
     // ============================================================
     // hasResOut=false: tiling keys 1000-1172, use V1 kernel classes
     // ============================================================
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1000)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 0> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -77,7 +77,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1100)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 100> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -89,7 +89,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1010)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 10> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -101,7 +101,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1110)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 110> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -113,7 +113,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1040)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 40> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -125,7 +125,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1140)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 140> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -137,7 +137,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1050)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 50> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -149,7 +149,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1150)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 150> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -161,7 +161,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1020)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 20> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -173,7 +173,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1120)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 120> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -185,7 +185,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1030)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 30> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -197,7 +197,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1130)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 130> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -209,7 +209,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1060)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 60> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -221,7 +221,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1160)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 160> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -233,7 +233,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1070)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 70> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -245,7 +245,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(1170)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 170> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -261,7 +261,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
     // ============================================================
     // hasResOut=true: tiling keys 2000-2172 (千位=2), use V2 kernel classes
     // ============================================================
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2000)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2000> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -273,7 +273,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2100)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2100> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -285,7 +285,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2010)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2010> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -297,7 +297,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2110)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2110> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -309,7 +309,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2040)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2040> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -321,7 +321,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2140)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2140> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -333,7 +333,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2050)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2050> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -345,7 +345,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && !defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2150)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2150> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -357,7 +357,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2020)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2020> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -369,7 +369,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2120)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2120> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -381,7 +381,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2030)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2030> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -393,7 +393,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && !defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2130)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2130> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -405,7 +405,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2060)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2060> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -417,7 +417,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && !defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2160)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2160> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -429,7 +429,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if !defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if !defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2070)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2070> op(&pipe);
             INIT_AND_PROCESS_V2;
@@ -441,7 +441,7 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_V2;
         }
     #endif
-    #if defined(ORIG_DTYPE_BETA) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
+    #if defined(ORIG_DTYPE_BIAS) && defined(ORIG_DTYPE_SCALES2) && defined(ORIG_DTYPE_ZERO_POINTS1) && defined(ORIG_DTYPE_ZERO_POINTS2)
         if (TILING_KEY_IS(2170)) {
             KernelAddRmsNormQuantV2Regbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, 2170> op(&pipe);
             INIT_AND_PROCESS_V2;

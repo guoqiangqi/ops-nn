@@ -87,7 +87,9 @@ public:
 
     __aicore__ inline void InitPipeBuffers()
     {
-        InitQuantPipeBuffersV2<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
+        // Split kernel needs outQueueX depth of 2 to hold xOutLocal from ComputeFormer
+        // while Compute consumes it, avoiding GM round-trip for res_out precision.
+        InitQuantPipeBuffersV2Depth2<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
             pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
             inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_,
             outQueueResOut_,
@@ -148,9 +150,8 @@ public:
                 }
 
                 uint64_t gmOffset = mIdx * numN_ + nIdx * baseN_;
-                CopyInX(inQueueX1_, xGm_, gmOffset, realN, 0, realNDtypeAlign - realN);
                 Compute(
-                    rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local, mIdx, nIdx);
+                    rstdLocal, gammaLocal, betaLocal, scales1Local, scales2Local, zeroPoints1Local, zeroPoints2Local, mIdx, nIdx, realN, realNDtypeAlign, gmOffset);
                 CopyOutY(y1Gm_, outQueueY1_, gmOffset, realN);
                 if constexpr (HAS_Y2) {
                     CopyOutY(y2Gm_, outQueueY2_, gmOffset, realN);
@@ -238,7 +239,6 @@ private:
         inQueueX1_.FreeTensor(x1Local);
         inQueueX2_.FreeTensor(x2Local);
 
-        CopyOutX(xGm_, outQueueX_, srcGmOffset, count);
     }
 
     template <bool IS_RSTD>
@@ -297,15 +297,14 @@ private:
         LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal, LocalTensor<T_X>& betaLocal,
         LocalTensor<T_SCALES>& scales1Local, LocalTensor<T_SCALES>& scales2Local,
         LocalTensor<T_ZEROPOINTS>& zeroPoints1Local, LocalTensor<T_ZEROPOINTS>& zeroPoints2Local,
-        uint64_t mIdx, uint64_t nIdx)
+        uint64_t mIdx, uint64_t nIdx, uint64_t realN, uint64_t realNDtypeAlign, uint64_t gmOffset)
     {
-        LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
+        LocalTensor<T_X> xLocal = outQueueX_.DeQue<T_X>();
 
-        // Compute res_out = x * rstd * gamma (NO beta) BEFORE ComputeY
         if constexpr (HAS_RES_OUT) {
             PipeBarrier<PIPE_V>();
             LocalTensor<T_X> resOutLocal = outQueueResOut_.AllocTensor<T_X>();
-            ComputeResOut<T_X>(resOutLocal, x1Local, rstdLocal, gammaLocal, mIdx, baseNDtypeAlign_);
+            ComputeResOut<T_X>(resOutLocal, xLocal, rstdLocal, gammaLocal, mIdx, realNDtypeAlign);
             outQueueResOut_.EnQue<T_X>(resOutLocal);
         }
 
@@ -318,22 +317,26 @@ private:
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+                y1Local, xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, realNDtypeAlign);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
+                    y2Local, xLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, realNDtypeAlign);
             }
         } else {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+                y1Local, xLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, realNDtypeAlign);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
+                    y2Local, xLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, realNDtypeAlign);
             }
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
 
-        inQueueX1_.FreeTensor(x1Local);
+        LocalTensor<T_X> xOutForCopy = outQueueX_.DeQue<T_X>();
+        RmsNorm::YCopyOutImpl<T_X>(xGm_, xOutForCopy, gmOffset, realN);
+        outQueueX_.FreeTensor(xOutForCopy);
+        outQueueX_.FreeTensor(xLocal);
+
         outQueueY1_.EnQue<T_Y>(y1Local);
         if constexpr (HAS_Y2) {
             outQueueY2_.EnQue<T_Y>(y2Local);
@@ -348,7 +351,8 @@ private:
     GlobalTensor<T_Y> y1Gm_, y2Gm_;
     TQue<QuePosition::VECIN, 1> inQueueX1_, inQueueX2_, inQueueGamma_, inQueueBeta_;
     TQue<QuePosition::VECIN, 1> inQueueScales1_, inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_;
-    TQue<QuePosition::VECOUT, 1> outQueueY1_, outQueueY2_, outQueueX_;
+    TQue<QuePosition::VECOUT, 1> outQueueY1_, outQueueY2_;
+    TQue<QuePosition::VECOUT, 2> outQueueX_;
     TQue<QuePosition::VECOUT, 1> outQueueResOut_;
     TBuf<TPosition::VECCALC> rstdBuf_, reduceBuf_;
     TBuf<TPosition::VECCALC> level1Buf_, level2Buf_, level3Buf_, tempBuf_;
