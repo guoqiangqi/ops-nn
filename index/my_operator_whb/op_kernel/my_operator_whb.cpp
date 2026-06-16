@@ -27,7 +27,7 @@ extern "C" __global__ __aicore__ void my_operator_whb(
     TPipe pipe;
 
     MyOperatorWhbKernel<DTYPE_X1, DTYPE_X3> op;
-    op.Init(x1, x3, y, usrWorkspace, tilingData, &pipe);
+    op.Init(x1, x3, y, usrWorkspace, &tilingData, &pipe);
     op.Process();
     pipe.Destroy();
 }

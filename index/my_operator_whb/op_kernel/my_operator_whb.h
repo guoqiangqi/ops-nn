@@ -37,7 +37,7 @@ public:
     __aicore__ inline MyOperatorWhbKernel() {}
 
     __aicore__ inline void Init(GM_ADDR x1Gm, GM_ADDR x3Gm, GM_ADDR yGm,
-                                GM_ADDR workspace, const optiling::MyOperatorWhbTilingData* tilingData,
+                                GM_ADDR workspace, const MyOperatorWhbTilingData* tilingData,
                                 TPipe* pipe)
     {
         pipe_ = pipe;
@@ -108,7 +108,7 @@ public:
             if (mTilingData_.isAdd) {
                 Adds(ubY, ubX1, scalarValue, curLen);
             } else {
-                Mul(ubY, ubX1, scalarValue, curLen);
+                Muls(ubY, ubX1, scalarValue, curLen);
             }
 
             DataCopy(yGlobal_[coreOffset_ + offset], ubY, curLen);
@@ -119,7 +119,7 @@ public:
     }
 
 private:
-    __aicore__ inline void ParseTilingData(const optiling::MyOperatorWhbTilingData* tilingData)
+    __aicore__ inline void ParseTilingData(const MyOperatorWhbTilingData* tilingData)
     {
         mTilingData_.elementNum = tilingData->elementNum;
         mTilingData_.cacheLineNum = tilingData->cacheLineNum;
@@ -137,7 +137,7 @@ private:
     GlobalTensor<F> x3Global_;
     GlobalTensor<T> yGlobal_;
 
-    optiling::MyOperatorWhbTilingData mTilingData_;
+    MyOperatorWhbTilingData mTilingData_;
 
     TBuf<TPosition::VECCALC> bufX1_;
     TBuf<TPosition::VECCALC> bufY_;
