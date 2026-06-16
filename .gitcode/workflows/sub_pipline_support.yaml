@@ -1,4 +1,24 @@
+name: PR Comment Compile
+
 on:
-  pr_comment:
-      types: [ created ]
-      keyword: '^(?:\/)?compile*'
+  issue_comment:
+    types: [created]
+
+jobs:
+  compile:
+    # 只处理 PR 的评论，且评论内容以 /compile 开头
+    if: |
+      github.event.issue.pull_request != null &&
+      startsWith(github.event.comment.body, '/compile')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/${{ github.event.issue.number }}/head
+
+      # 这里放你实际的编译步骤，例如：
+      - name: Compile
+        run: |
+          echo "编译 PR #${{ github.event.issue.number }}"
+          # make 或者其他构建命令
