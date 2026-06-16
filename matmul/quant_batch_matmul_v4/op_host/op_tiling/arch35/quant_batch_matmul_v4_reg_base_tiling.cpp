@@ -56,7 +56,7 @@ bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
             inputParams_.groupSize != MX_GROUP_SIZE,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(),
-                "groupSize must be 32 for MX quantization"),
+                "groupSize must be 32 when the quantization mode is MX"),
             return false);
     } else {
         OP_CHECK_IF(
@@ -68,12 +68,12 @@ bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
     }
 
     OP_CHECK_IF(inputParams_.groupSize % GROUP_ALIGN_SIZE > 0,
-             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(), "The value of groupSize must be aligned to 32"),
+             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize", std::to_string(inputParams_.groupSize).c_str(), "groupSize must be aligned to 32"),
              return false);
     // A8W4 Nz场景要求n为32B对齐
     OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.nSize % N_ALIGN_SIZE > 0,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "nSize", std::to_string(inputParams_.nSize).c_str(),
-                "nSize must be aligned to 8 when weight format is NZ"),
+                "nSize must be aligned to 8 when the format of weight is FRACTAL_NZ"),
             return false);
     return true;
 }
@@ -85,7 +85,7 @@ bool QuantBatchMatmulV4RegBase::CustomCheck() const
             inputParams_.kSize % K_ALIGN_SIZE_MX > 0,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                 inputParams_.opName, "kSize", std::to_string(inputParams_.kSize).c_str(),
-                "kSize must be aligned to 8 for MX quantization"),
+                "kSize must be aligned to 8 when the quantization mode is MX"),
             return false);
     } else {
         OP_CHECK_IF(

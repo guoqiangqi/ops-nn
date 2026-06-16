@@ -190,15 +190,14 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckContext() const
     OP_TILING_CHECK(inputParams_.supportL0c2Out && xDimNum != VALID_INPUT_DIM_NUM,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "x", std::to_string(xDimNum).c_str(),
-            "only support dim num " + std::to_string(VALID_INPUT_DIM_NUM) + " for x"),
+            "The shape dim of x must be " + std::to_string(VALID_INPUT_DIM_NUM)),
         return ge::GRAPH_FAILED);
     OP_TILING_CHECK(inputParams_.supportL0c2Out &&
             ((!IsFormatNZ(weightFormat) && weigthDimNum != VALID_INPUT_DIM_NUM) ||
              (IsFormatNZ(weightFormat) && weigthDimNum != VALID_WEIGHT_NZ_DIM_NUM)),
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(inputParams_.opName, "weight", std::to_string(weigthDimNum).c_str(),
-            "only support weight dim num " + std::to_string(VALID_INPUT_DIM_NUM) +
-            " for ND format and dim num " + std::to_string(VALID_WEIGHT_NZ_DIM_NUM) +
-            " for NZ format, current format is " + ge::TypeUtils::FormatToSerialString(weightFormat)),
+            "The shape dim of weight must be " + std::to_string(VALID_INPUT_DIM_NUM) + "D when the format of weight "
+            "is ND, or " + std::to_string(VALID_WEIGHT_NZ_DIM_NUM) + "D when the format of weight is FRACTAL_NZ"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -213,13 +212,13 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckInputParams() const
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "MKN",
             (std::to_string(inputParams_.mSize) + ", " + std::to_string(inputParams_.kSize) + ", " +
              std::to_string(inputParams_.nSize)).c_str(),
-            "MKN must be in range [1, " + std::to_string(MAX_SHAPE_DIM) + "]"),
+            "mkn must be in range [1, " + std::to_string(MAX_SHAPE_DIM) + "]"),
         return ge::GRAPH_FAILED);
     if (inputParams_.antiQuantType == QuantType::MX) {
         OP_TILING_CHECK(inputParams_.groupSize != MX_GROUP_SIZE,
             OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "groupSize",
                 std::to_string(inputParams_.groupSize).c_str(),
-                "groupSize must be 32 for MX quantization"),
+                "groupSize must be 32 when the quantization mode is MX"),
             return ge::GRAPH_FAILED);
     } else {
         OP_TILING_CHECK(inputParams_.groupSize > inputParams_.kSize || inputParams_.groupSize % MIN_GROUP_SIZE != 0,
@@ -233,8 +232,9 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckInputParams() const
                         inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
                         (inputParams_.bDtype != ge::DT_INT8 || inputParams_.antiQuantType != QuantType::PER_CHANNEL ||
                             inputParams_.cDtype == ge::DT_INT8),
-                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(inputParams_.opName, "weight", "bFormat",
-                        "weight Nz only support weight dtype INT8 per-channel scene, and not support quant scale, "
+                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(inputParams_.opName, "weight", "FRACTAL_NZ",
+                        "When the format of weight is FRACTAL_NZ, the dtype of weight must be INT8 and "
+                        "the quantization mode must be perchannel, quantScale can not be supported, "
                         "current bDtype[" + ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype) +
                         "], antiQuantType[" + std::to_string(static_cast<int>(inputParams_.antiQuantType)) +
                         "], cDtype[" + ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype) + "]"),
