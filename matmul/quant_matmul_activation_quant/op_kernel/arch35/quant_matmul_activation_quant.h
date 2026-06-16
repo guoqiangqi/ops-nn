@@ -18,6 +18,7 @@
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 #include "blaze/gemm/kernel/kernel_qbmm_mx.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
+#include "quant_matmul_activation_quant_tiling_data.h"
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
@@ -53,33 +54,33 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
-    // using Params = typename MatmulKernel::Params;
-    // const DequantBmm::QuantBatchMatmulV3BasicAPITilingData* quantBmmTilingData_;
-    // quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
-    // DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
-    // DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
+    using Params = typename MatmulKernel::Params;
+    const QMMAQ::QuantMatmulActivationQuantTilingData* qmmaqTilingData_;
+    qmmaqTilingData_ = static_cast<const QMMAQ::QuantMatmulActivationQuantTilingData*>(tilingData);
+    QMMAQ::BasicAPICubeTiling matmulTiling = qmmaqTilingData_->matmulTiling;
+    QMMAQ::SlidingWindowParams slidingWindowParams = qmmaqTilingData_->adaptiveSlidingWin;
     // using QBMMTiling = typename MatmulKernel::QBMMTiling;
     // QBMMTiling qbmmParams{
-    //     quantBmmTilingData_->params.batchA1,
-    //     quantBmmTilingData_->params.batchA2,
-    //     quantBmmTilingData_->params.batchA3,
-    //     quantBmmTilingData_->params.batchA4,
-    //     quantBmmTilingData_->params.batchB1,
-    //     quantBmmTilingData_->params.batchB2,
-    //     quantBmmTilingData_->params.batchB3,
-    //     quantBmmTilingData_->params.batchB4,
-    //     quantBmmTilingData_->params.batchC1,
-    //     quantBmmTilingData_->params.batchC2,
-    //     quantBmmTilingData_->params.batchC3,
-    //     quantBmmTilingData_->params.batchC4,
-    //     quantBmmTilingData_->params.biasThreeDim,
+    //     qmmaqTilingData_->params.batchA1,
+    //     qmmaqTilingData_->params.batchA2,
+    //     qmmaqTilingData_->params.batchA3,
+    //     qmmaqTilingData_->params.batchA4,
+    //     qmmaqTilingData_->params.batchB1,
+    //     qmmaqTilingData_->params.batchB2,
+    //     qmmaqTilingData_->params.batchB3,
+    //     qmmaqTilingData_->params.batchB4,
+    //     qmmaqTilingData_->params.batchC1,
+    //     qmmaqTilingData_->params.batchC2,
+    //     qmmaqTilingData_->params.batchC3,
+    //     qmmaqTilingData_->params.batchC4,
+    //     qmmaqTilingData_->params.biasThreeDim,
     //     matmulTiling.baseM,
     //     matmulTiling.baseN,
     //     matmulTiling.baseK,
     //     static_cast<uint32_t>(matmulTiling.isBias),
     //     static_cast<uint32_t>(matmulTiling.dbL0C)};
     // Params params = {
-    //     {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
+    //     {matmulTiling.m, matmulTiling.n, matmulTiling.k, qmmaqTilingData_->params.batchC},
     //     {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
     //     {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
     //     {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
