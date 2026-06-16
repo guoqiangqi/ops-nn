@@ -44,7 +44,7 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define TPL_EXCLUDE_FROM_TEMPLATE 0
 #define TPL_CUBE_BIAS_BF16_TEMPLATE 1
 #define TPL_CUBE_BIAS_FP16_TEMPLATE 2
-
+// !todo 加mix的batch/nonbatch
 // Kernel Type
 #define TPL_NO_VEC_EPILOGUE_WITH_MMAPI 0
 #define TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI 1
