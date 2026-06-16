@@ -747,7 +747,7 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
 
     return std::move(replaceGraph);
 }
-
-REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
-
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
+#endif
 } // namespace ops
