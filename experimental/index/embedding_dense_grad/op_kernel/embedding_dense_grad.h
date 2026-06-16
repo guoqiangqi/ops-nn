@@ -149,6 +149,19 @@ private:
                         segCnt = 0;
                         accRows = 0;
                     }
+                    if constexpr (!SCALE) {
+                        // length-1 segment fully inside this block: this row starts a fresh
+                        // segment (segCnt==0) and the next in-block row differs. Write directly,
+                        // bypassing acc/acc4 and the per-row full-pipe barriers.
+                        if (contiguousChunk && segCnt == 0 && (i + 1) < n &&
+                            static_cast<int64_t>(idxLocal.GetValue(lead + i + 1)) != id) {
+                            AtomicAddRowDirect(row, i * w, id, w);
+                            curIdx = EDG_INVALID_IDX;
+                            segCnt = 0;
+                            accRows = 0;
+                            continue;
+                        }
+                    }
                     if (useD64Acc4) {
                         const uint64_t lane = accRows & (EDG_D64_ACC_NUM - 1);
                         Add(acc4[lane * 64], acc4[lane * 64], row[i * w], w);
@@ -174,6 +187,7 @@ private:
                         }
                     }
                 }
+                PipeBarrier<PIPE_ALL>();
                 done += n;
             }
             if (useD64Acc4) {
@@ -211,6 +225,17 @@ private:
         DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_ + cOff], acc, w);
         SetAtomicNone();
         PipeBarrier<PIPE_ALL>();
+    }
+
+    // P0-1: direct atomic writeback of one grad row (length-1 segment), skipping the
+    // accumulator and the per-row PIPE_ALL barrier. Only valid when w == dim_ (contiguous
+    // single chunk, cOff == 0). Atomic keeps cross-core segment-split correctness; the
+    // block-end PIPE_ALL barrier protects the row UB from WAR on reload.
+    __aicore__ inline void AtomicAddRowDirect(LocalTensor<float>& row, uint64_t rowOff, int64_t idx, uint64_t w)
+    {
+        SetAtomicAdd<float>();
+        DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_], row[rowOff], w);
+        SetAtomicNone();
     }
 
     __aicore__ inline void FlushSegment(LocalTensor<float>& acc, int64_t idx, uint64_t segCnt, uint64_t accRows,
