@@ -137,7 +137,12 @@ uint64_t IndexFillSimtTiling::GetTilingKey() const
 
 void IndexFillSimtTiling::SetTilingData()
 {
+    const char* opName_ = "IndexFill";
     IndexFill::IndexFillSimtTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimtTilingData>();
+    if (tilingData == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "IndexFillSimtTilingData", "null", "tilingData is null");
+        return;
+    }
     tilingData->p = static_cast<int64_t>(inputData.P);
     tilingData->n = static_cast<int64_t>(inputData.N);
     tilingData->q = static_cast<int64_t>(inputData.Q);

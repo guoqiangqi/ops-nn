@@ -165,7 +165,12 @@ void IndexFillSimdTiling::SetTilingData()
 
 void IndexFillSimdTiling::DumpTilingInfo()
 {
+    const char* opName_ = "IndexFill";
     IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    if (tilingData == nullptr) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName_, "IndexFillSimdTilingData", "null", "tilingData is null");
+        return;
+    }
     std::ostringstream info;
     info << "\n p: " << tilingData->p;
     info << "\n n: " << tilingData->n;
