@@ -141,9 +141,6 @@ int main() {
   std::vector<aclTensor*> paramsListData = {params1, params2};
   std::vector<aclTensor*> gradsListData = {grads1, grads2};
   std::vector<aclTensor*> momentumListData = {momentum1, momentum2};
-  // std::vector<aclTensor*> paramsListData = {params1};
-  // std::vector<aclTensor*> gradsListData = {grads1};
-  // std::vector<aclTensor*> momentumListData = {momentum1};
   aclTensorList* paramsList = aclCreateTensorList(paramsListData.data(), paramsListData.size());
   aclTensorList* gradsList = aclCreateTensorList(gradsListData.data(), gradsListData.size());
   aclTensorList* momentumList = aclCreateTensorList(momentumListData.data(), momentumListData.size());

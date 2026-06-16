@@ -15,7 +15,7 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-static constexpr float LR_DEFAULT = 0.01;
+static constexpr float LR_DEFAULT = 0.001;
 static constexpr float WEIGHT_DECAY_DEFAULT = 0.0;
 static constexpr float MOMENTUM_DEFAULT = 0.0;
 static constexpr float DAMPENING_DEFAULT = 0.0;
