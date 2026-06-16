@@ -185,16 +185,12 @@ __global__ __aicore__ void batch_mat_mul_v3(
         ISMULTIBATCHOUT == BATCH_MAT_MUL_V3_ISMULTIBATCHOUT_FALSE && MIXND2NZ == BATCH_MAT_MUL_V3_MIXND2NZ_FALSE) {
         BMMV3_IMPL_CLASS_COMMON(BatchMatMulCommonKernel, BatchMatMulCommonBaseBlock, MM_CFG_NO_PRELOAD,
                                 MatmulCallBackFunc<nullptr, nullptr, BmmCopyBL1>);
+#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_ND
     } else if constexpr (
         MULTIBATCHL1FULLLOAD == BATCH_MAT_MUL_V3_MULTI_BATCH_L1_FULLLOAD_FALSE && // need to be set
         MULTIBATCH == BATCH_MAT_MUL_V3_MULTI_BATCH_TRUE && LOADMODE == BATCH_MAT_MUL_V3_BASE_FULLLOAD &&
         ISMULTIBATCHOUT == BATCH_MAT_MUL_V3_ISMULTIBATCHOUT_FALSE && MIXND2NZ == BATCH_MAT_MUL_V3_MIXND2NZ_FALSE) {
         BMMV3_IMPL_CLASS(BatchMatMulMultiBatchKernel, BatchMatMulMultiBatchBaseBlock);
-    } else if constexpr (
-        MULTIBATCHL1FULLLOAD == BATCH_MAT_MUL_V3_MULTI_BATCH_L1_FULLLOAD_TRUE &&
-        MULTIBATCH == BATCH_MAT_MUL_V3_MULTI_BATCH_FALSE && LOADMODE == BATCH_MAT_MUL_V3_BASE_FULLLOAD &&
-        ISMULTIBATCHOUT == BATCH_MAT_MUL_V3_ISMULTIBATCHOUT_FALSE && MIXND2NZ == BATCH_MAT_MUL_V3_MIXND2NZ_FALSE) {
-        BMMV3_IMPL_CLASS(BatchMatMulMultiBatchFullLoadKernel, BatchMatMulMultiBatchFullLoadBlock);
     } else if constexpr (
         MULTIBATCHL1FULLLOAD == BATCH_MAT_MUL_V3_MULTI_BATCH_L1_FULLLOAD_FALSE &&
         MULTIBATCH == BATCH_MAT_MUL_V3_MULTI_BATCH_TRUE && LOADMODE == BATCH_MAT_MUL_V3_BASE_FULLLOAD &&
@@ -214,9 +210,16 @@ __global__ __aicore__ void batch_mat_mul_v3(
         MULTIBATCHL1FULLLOAD == BATCH_MAT_MUL_V3_MULTI_BATCH_L1_FULLLOAD_FALSE &&
         MULTIBATCH == BATCH_MAT_MUL_V3_MULTI_BATCH_TRUE && LOADMODE == BATCH_MAT_MUL_V3_VECTOR_FULLLOAD &&
         ISMULTIBATCHOUT == BATCH_MAT_MUL_V3_ISMULTIBATCHOUT_FALSE && MIXND2NZ == BATCH_MAT_MUL_V3_MIXND2NZ_FALSE &&
-        format_x1 == CubeFormat::ND && format_x2 == CubeFormat::ND &&
-        std::is_same_v<DTYPE_X1, float> && std::is_same_v<DTYPE_X2, float> && std::is_same_v<DTYPE_Y, float>) {
+        DTYPE_X1 == DT_FLOAT && DTYPE_X2 == DT_FLOAT && DTYPE_Y == DT_FLOAT) {
         BMMV3_IMPL_VECTOR_CLASS(BatchMatmulVectorKernel);
+#if defined(ORIG_DTYPE_X1) && ORIG_DTYPE_X1 == DT_FLOAT
+    } else if constexpr (
+        MULTIBATCHL1FULLLOAD == BATCH_MAT_MUL_V3_MULTI_BATCH_L1_FULLLOAD_TRUE &&
+        MULTIBATCH == BATCH_MAT_MUL_V3_MULTI_BATCH_FALSE && LOADMODE == BATCH_MAT_MUL_V3_BASE_FULLLOAD &&
+        ISMULTIBATCHOUT == BATCH_MAT_MUL_V3_ISMULTIBATCHOUT_FALSE && MIXND2NZ == BATCH_MAT_MUL_V3_MIXND2NZ_FALSE) {
+        BMMV3_IMPL_CLASS(BatchMatMulMultiBatchFullLoadKernel, BatchMatMulMultiBatchFullLoadBlock);
+#endif
+#endif
     }
 #endif
 }

@@ -156,8 +156,8 @@ void TransposeQuantBatchMatMulAswTiling::CalScaleFactors(uint64_t baseASize, uin
 
 void TransposeQuantBatchMatMulAswTiling::CalStepKs()
 {
-    runInfo_.stepKa = runInfo_.depthA1 / DB_SIZE;
-    runInfo_.stepKb = runInfo_.depthB1 / DB_SIZE;
+    runInfo_.stepKa = std::max(runInfo_.depthA1 / DB_SIZE , 1UL);
+    runInfo_.stepKb = std::max(runInfo_.depthB1 / DB_SIZE , 1UL);
 
     if (static_cast<uint64_t>(runInfo_.stepKa * runInfo_.baseK) > args_.kValue) {
         runInfo_.stepKa = ops::CeilDiv(args_.kValue, static_cast<uint64_t>(runInfo_.baseK));
@@ -168,10 +168,10 @@ void TransposeQuantBatchMatMulAswTiling::CalStepKs()
     }
 
     if (runInfo_.stepKa > runInfo_.stepKb) {
-        runInfo_.stepKa = runInfo_.stepKa / runInfo_.stepKb * runInfo_.stepKb;
+        runInfo_.stepKa = ops::FloorAlign(runInfo_.stepKa, runInfo_.stepKb);
     }
     if (runInfo_.stepKb > runInfo_.stepKa) {
-        runInfo_.stepKb = runInfo_.stepKb / runInfo_.stepKa * runInfo_.stepKa;
+        runInfo_.stepKb = ops::FloorAlign(runInfo_.stepKb, runInfo_.stepKa);
     }
     runInfo_.stepKa =
         std::min(runInfo_.stepKa, static_cast<uint64_t>(4)); // 限制stepKa最大为4, 防止issue queue阻塞
