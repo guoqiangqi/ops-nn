@@ -388,7 +388,13 @@ static const aclTensor* BuildFusedMatMulGraph(
             if (isK1) {
                 // K=1: 广播外积 l0op::Mul(x1, x2)，2D/3D 统一
                 OP_LOGI("FusedMatMul K=1, split to Mul(broadcast) + %s", fusedOpType);
-                splitMmOut = l0op::Mul(selfCastOut, mat2CastOut, executor);
+                const aclTensor* mulSelf = selfCastOut;
+                const aclTensor* mulMat2 = mat2CastOut;
+                bool mulTransX1 = mmOpInfo.shapeInfo.transposeX1;
+                bool mulTransX2 = mmOpInfo.shapeInfo.transposeX2;
+                CHECK_RET(IfKEqual1SelfToMK(mulSelf, mulSelf, mulTransX1, executor) == ACLNN_SUCCESS, nullptr);
+                CHECK_RET(IfKEqual1Mat2ToKN(mulMat2, mulMat2, mulTransX2, executor) == ACLNN_SUCCESS, nullptr);
+                splitMmOut = l0op::Mul(mulSelf, mulMat2, executor);
                 CHECK_RET(splitMmOut != nullptr, nullptr);
                 if (contiguousBias != nullptr) {
                     splitMmOut = l0op::Add(splitMmOut, contiguousBias, executor);
