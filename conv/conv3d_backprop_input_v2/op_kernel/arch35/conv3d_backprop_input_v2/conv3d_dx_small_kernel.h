@@ -14,7 +14,6 @@
 namespace AscendC {
 
 constexpr uint64_t CONV3D_DX_SMALL_DQ_SCALAR_QF_ONE = 0x37800000;
-constexpr uint32_t CONV3D_DX_SMALL_A_SUB_M_MASK = 0x7FFFFFFFU;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
@@ -160,23 +159,7 @@ private:
             }
         }
 
-        uint32_t smallASubM = GetSmallASubM();
-        for (uint32_t mOffset = 0; mOffset < curM; mOffset += smallASubM) {
-            uint32_t curSubM = smallASubM;
-            if (mOffset + curSubM > curM) {
-                curSubM = curM - mOffset;
-            }
-            ComputeSmallMBlock(a1, b1, c0, batchIdx, mStart + mOffset, nStart, curSubM, curN, curNAlign);
-        }
-    }
-
-    __aicore__ inline uint32_t GetSmallASubM() const
-    {
-        uint32_t smallASubM = tiling_->reserved & CONV3D_DX_SMALL_A_SUB_M_MASK;
-        if (smallASubM == 0) {
-            return static_cast<uint32_t>(tiling_->singleCoreM);
-        }
-        return smallASubM;
+        ComputeSmallMBlock(a1, b1, c0, batchIdx, mStart, nStart, curM, curN, curNAlign);
     }
 
     __aicore__ inline void ComputeSmallMBlock(const LocalTensor<dedyType>& a1, const LocalTensor<filterType>& b1,
