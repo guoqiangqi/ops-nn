@@ -15,6 +15,7 @@
 #ifndef __OP_HOST_MATMUL_V3_SC_SPLITK_AL1_FULLLOAD_TILING_H__
 #define __OP_HOST_MATMUL_V3_SC_SPLITK_AL1_FULLLOAD_TILING_H__
 
+#include "matmul_v3_tiling.h"
 #include "matmul_v3_common.h"
 
 namespace optiling {

@@ -35,6 +35,8 @@ struct SingleCoreSplitKAL1FullLoadBlockArgs {
     uint64_t kAL1LoopNum;           // A 矩阵在 L1 上按 K 条带重复载入次数
     uint64_t kAL1LoopTail;          // 最后一圈 K 条带大小（元素个数，沿 K）
     uint64_t kAL1FullLoadSize;      // stepKa * baseK，单条带满载 K 尺寸
+    /// stepKa * baseK >= Ka：A 一次搬入 L1，无 K 向累加，可直接写 C 输出（无需 fp32 workspace + cast）
+    bool isSingleKStrip;
 
     uint64_t currentKBlockStart;    // 当前 k 循环在 K 轴上的起始偏移（元素）
     uint64_t currentKBlockSize;     // 当前 k 条带实际大小（与高阶 API SetSingleShape 的 K 一致）
@@ -99,6 +101,8 @@ __aicore__ inline void MatmulSingleCoreSplitKAL1FullLoadBlock::Init(
 
     params_.kAL1FullLoadSize = static_cast<uint64_t>(matmulTilingData_->matmulTiling.stepKa) *
         static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseK);
+    params_.isSingleKStrip = params_.kAL1FullLoadSize >=
+        static_cast<uint64_t>(matmulTilingData_->matmulTiling.Ka);
     params_.kAL1LoopNum = MMV3DivCeil(matmulTilingData_->matmulTiling.Ka, params_.kAL1FullLoadSize);
     params_.kAL1LoopTail = static_cast<uint64_t>(matmulTilingData_->matmulTiling.Ka) -
         (params_.kAL1LoopNum - 1UL) * params_.kAL1FullLoadSize;
