@@ -15,6 +15,8 @@
  */
 #pragma once
 
+constexpr int64_t ENABLE_UNCACHE_INDEX = 5;
+
 #include "matmul/common/op_host/math_util.h"
 #include "matmul_base_tiling.h"
 #include "matmul_v3_common_advanced.h"
@@ -76,6 +78,13 @@ protected:
             OP_LOGE(context_->GetNodeName(), "compileInfo.aicNum is 0");
             return ge::GRAPH_FAILED;
         }
+        auto attrs = context_->GetAttrs();
+        if (attrs != nullptr) {
+            auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
+            if (enableUncacheAttr != nullptr) {
+                enableL2Disable_ = (*enableUncacheAttr != 0);
+            }
+        }
         return ge::GRAPH_SUCCESS;
     };
 
@@ -127,18 +136,23 @@ protected:
         bool flagB =
             args_.isBTrans ? (kbL1 * args_.bDtypeSize % ALIGN_128 == 0) : (nL1 * args_.bDtypeSize % ALIGN_128 == 0);
 
-        uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) +
-                             args_.mValue * args_.kValue * args_.aDtypeSize +
-                             args_.kValue * args_.nValue * args_.bDtypeSize;
-        if (batchInfo_ != nullptr) {
-            totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC +
-                        args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
-                        args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
-        }
-
-        OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
-        if (totalSize < compileInfo_.l2Size) {
-            return cacheMode;
+        if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+            if (!enableL2Disable_) {
+                return L2CacheMode::L2_CACHE_DEFAULT;
+            }
+        } else {
+            uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) +
+                                 args_.mValue * args_.kValue * args_.aDtypeSize +
+                                 args_.kValue * args_.nValue * args_.bDtypeSize;
+            if (batchInfo_ != nullptr) {
+                totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC +
+                            args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
+                            args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
+            }
+            OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
+            if (totalSize < compileInfo_.l2Size) {
+                return cacheMode;
+            }
         }
         // 左矩阵UNCACHE
         bool leftNotL2Cache = runInfo_.baseN >= args_.nValue && runInfo_.tailInfo.nCnt <= 1 &&
@@ -533,6 +547,8 @@ protected:
     MatMulV3TilingKey *tilingKeyObj;
 
 private:
+    bool enableL2Disable_ = false;
+    bool enableL2Disable_ = false;
     const std::map<ge::DataType, matmul_tiling::DataType> dtypeMap_ = {
         { ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16 },
         { ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT },
