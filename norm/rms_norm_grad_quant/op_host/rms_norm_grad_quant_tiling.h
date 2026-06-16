@@ -160,6 +160,11 @@ protected:
     RmsNormGradQuantRegbaseTilingData tilingData_;
     ge::graphStatus CheckShapeBeSameWithOne(gert::Shape& shape);
     ge::graphStatus CheckShapeAllPositive(gert::Shape& shape);
+    ge::graphStatus CheckShapeDimNum(gert::Shape& shape, int64_t minDimNum, int64_t maxDimNum, const char* name);
+    ge::graphStatus CheckShapePrefixMatch(
+        gert::Shape& prefixShape, gert::Shape& fullShape, const char* prefixName, const char* fullName);
+    ge::graphStatus CheckShapeSuffixMatch(
+        gert::Shape& suffixShape, gert::Shape& fullShape, const char* suffixName, const char* fullName);
     ge::graphStatus CheckInputsShape();
     ge::graphStatus CheckInputsDtype();
     ge::graphStatus CheckShapesEqual(gert::Shape& shape0, gert::Shape& shape1);
