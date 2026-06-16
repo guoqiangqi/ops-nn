@@ -103,6 +103,11 @@ static ge::graphStatus EmbeddingDenseGradTilingFunc(gert::TilingContext* context
         if (tiling->rowsPerLoop == 0) {
             tiling->rowsPerLoop = 1;
         }
+        if (tiling->formerEmbeddingDim >= MAX_DIM_CHUNK) {
+            // 310P DataCopy of a full 64KB row batch can drop partial lanes on
+            // the last row of a multi-row batch. Keep large-D copies row-wise.
+            tiling->rowsPerLoop = 1;
+        }
     }
     tiling->usedCoreNum = coreNum;
 
