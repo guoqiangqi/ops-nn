@@ -63,7 +63,7 @@ __aicore__ inline void CalcParamsL12L0b(Intf* self)
     }
 
     // posK
-    // 当存在dk循环，且tailN不等于baseN时，如果curNL1Idx_不对self->ctx.cinHkWkLoop_取余，则会精度不对
+    // 当存在dk循环，且tailN不等于baseN时，如果curNIdx_不对self->ctx.cinHkWkLoop_取余，则会精度不对
     // 当dk循环第二次，cinhkwk第一次循环，kStartPt应为0
     uint32_t hkwk16 = self->ctx.hwK_ * self->ctx.tiling_->n0;
     self->ctx.load3d_.kStartPt = ((self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % hkwk16;

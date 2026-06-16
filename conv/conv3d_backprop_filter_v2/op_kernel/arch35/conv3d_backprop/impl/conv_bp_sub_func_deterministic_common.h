@@ -441,10 +441,10 @@ static __aicore__ inline void DataCopyPadBaseNUndividedForNDHWC(
     ub2GmParams.dstStride = (self->ctx.tiling_->cin1G - self->ctx.singleShapeCin_) * DST_DTYPE_BYTES;
     ub2GmParams.srcStride = (BLOCK_CUBE - self->ctx.singleShapeCin_) * DST_DTYPE_BYTES >> 5;
     ub2GmParams.blockCount = srcStride;
-    uint64_t coutIdx = static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
+    uint64_t coutIdx = static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM +
                        static_cast<uint64_t>(cutMNSize.usedMSize);
     uint64_t dstOffset = coutIdx * self->ctx.hwK_ * self->ctx.tiling_->cin1G +
-                         wkCnt * self->ctx.tiling_->cin1G * self->ctx.curNL0Idx_ +
+                         wkCnt * self->ctx.tiling_->cin1G * self->ctx.curNIdx_ +
                          static_cast<uint64_t>(cutMNSize.usedNSize) * self->ctx.tiling_->dk;
     SetLoopModePara(loopParams, DataCopyMVType::UB_TO_OUT);
     DataCopyPad(output[dstOffset], self->ctx.vecOutBuf_[srcSize], ub2GmParams);
@@ -486,9 +486,9 @@ static __aicore__ inline void DataCopyPadDkEqOneForDHWCN(Intf *self, const Globa
                          self->ctx.hwK_;
     DataCopyExtParams ub2GmParams;
     uint64_t dstOffset =
-        (static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
+        (static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM +
          static_cast<uint64_t>(cutMNSize.usedMSize)) +
-        static_cast<uint64_t>(self->ctx.curNL0Idx_) * wkCnt * self->ctx.tiling_->cin1G * self->ctx.tiling_->cout +
+        static_cast<uint64_t>(self->ctx.curNIdx_) * wkCnt * self->ctx.tiling_->cin1G * self->ctx.tiling_->cout +
         static_cast<uint64_t>(cutMNSize.usedNSize) / srcStride * self->ctx.tiling_->cout;
     LoopModeParams loopParams;
     loopParams.loop2Size = 1;
@@ -520,10 +520,10 @@ static __aicore__ inline void DataCopyPadDkEqOneForNDHWC(
 {
     uint64_t srcSize = cutMNSize.curNSize * cutMNSize.curMSize;
     DataCopyExtParams ub2GmParams;
-    uint64_t dstOffset = (static_cast<uint64_t>(self->ctx.curML0Idx_) * self->ctx.tiling_->baseM +
+    uint64_t dstOffset = (static_cast<uint64_t>(self->ctx.curMIdx_) * self->ctx.tiling_->baseM +
                           static_cast<uint64_t>(cutMNSize.usedMSize)) *
                              self->ctx.hwK_ * self->ctx.tiling_->cin1G +
-                         static_cast<uint64_t>(self->ctx.curNL0Idx_) * self->ctx.tiling_->baseN +
+                         static_cast<uint64_t>(self->ctx.curNIdx_) * self->ctx.tiling_->baseN +
                          static_cast<uint64_t>(cutMNSize.usedNSize) / self->ctx.hwK_;
     uint64_t shapeCin = self->ctx.singleShapeCin_ < baseCin ? self->ctx.singleShapeCin_ : baseCin;
     uint64_t tailN = shapeCin;
