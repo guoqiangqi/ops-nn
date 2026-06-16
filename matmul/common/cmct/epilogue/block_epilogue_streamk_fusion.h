@@ -162,19 +162,38 @@ public:
 
         uint64_t castBufOffset = copyGm2UbParams_.kCnt * tilePaddedSize;
         if constexpr (sizeof(OutType) == sizeof(half)) {
-            AscendC::LocalTensor<OutType> ubCastDst =
+            AscendC::LocalTensor<OutType> ubX3Half =
                 ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
-            Cast(ubCastDst, ubAddTensor, RoundMode::CAST_RINT, tilePaddedSize);
+            LoadX3Padded(ubX3Half, paddedN);
+
+            AscendC::LocalTensor<float> ubX3Float = ubAddTensor[castBufOffset + tilePaddedSize / NUM_TWO];
+            Cast(ubX3Float, ubX3Half, AscendC::RoundMode::CAST_NONE, tilePaddedSize);
             AscendC::PipeBarrier<PIPE_V>();
-            AscendC::LocalTensor<OutType> ubX3 = ubCastDst[tilePaddedSize];
-            LoadX3Padded(ubX3, paddedN);
-            FuseFlat(ubCastDst, ubX3, tilePaddedSize);
-            WriteResultToGm(ubCastDst, paddedN);
+
+            if constexpr (DispatchPolicy::enableAdd) {
+                AscendC::Add(ubAddTensor, ubAddTensor, ubX3Float, tilePaddedSize);
+            } else if constexpr (DispatchPolicy::enableMul) {
+                AscendC::Mul(ubAddTensor, ubAddTensor, ubX3Float, tilePaddedSize);
+            }
+            AscendC::PipeBarrier<PIPE_V>();
+
+            AscendC::LocalTensor<OutType> ubResult =
+                ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
+            Cast(ubResult, ubAddTensor, AscendC::RoundMode::CAST_RINT, tilePaddedSize);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
+            WriteResultToGm(ubResult, paddedN);
         } else {
             AscendC::LocalTensor<OutType> ubX3 =
                 ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
             LoadX3Padded(ubX3, paddedN);
-            FuseFlat(ubAddTensor, ubX3, tilePaddedSize);
+            if constexpr (DispatchPolicy::enableAdd) {
+                AscendC::Add(ubAddTensor, ubAddTensor, ubX3, tilePaddedSize);
+            } else if constexpr (DispatchPolicy::enableMul) {
+                AscendC::Mul(ubAddTensor, ubAddTensor, ubX3, tilePaddedSize);
+            }
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(FLAG_0);
             WriteResultToGm(ubAddTensor, paddedN);
         }
     }
