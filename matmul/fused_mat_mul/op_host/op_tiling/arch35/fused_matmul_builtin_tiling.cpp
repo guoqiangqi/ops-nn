@@ -351,11 +351,11 @@ ge::graphStatus FusedMatMulBuiltInTiling::GetBatchInfo(
             args.opName, "x1, x2",
             Ops::NN::FormatString("%s, %s", Ops::Base::ToString(aShape).c_str(), Ops::Base::ToString(bShape).c_str())
                 .c_str(),
-                Ops::NN::FormatString(
-                    "The batch-axis of %s must meet the broadcast principle: The batch-axis in the corresponding "
-                    "positions must be equal, or one of the batch-axis in the corresponding positions must be 1",
-                    "x1, x2")
-                    .c_str());
+            Ops::NN::FormatString(
+                "The batch-axis of %s must meet the broadcast principle: The batch-axis in the corresponding "
+                "positions must be equal, or one of the batch-axis in the corresponding positions must be 1",
+                "x1, x2")
+                .c_str());
         return ge::GRAPH_FAILED;
     }
     OP_TILING_CHECK(
