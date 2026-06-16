@@ -18,7 +18,6 @@
 #include "log/log.h"
 #include "platform/platform_info.h"
 #include "ut_op_common.h"
-#include "../../../op_graph/mish_grad_proto.h"
 
 using namespace ge;
 
