@@ -211,36 +211,54 @@ private:
         LocalTensor<float> constsTensor, LocalTensor<T> tensor_local, LocalTensor<int8_t> tensor_localY,
         LocalTensor<T> scales01Tensor)
     {
+        int32_t scaleSize = this->isPerTensor ? 1 : this->numLastDim;
+        int32_t castSize = this->isPerTensor ? 1 : this->numLastDimAligned;
+
         if constexpr (is_same<T, float>::value) {
-            Adds(tmpTensor, scales01Tensor, ZERO, this->numLastDim);
+            Adds(tmpTensor, scales01Tensor, ZERO, scaleSize);
         } else {
-            Cast(tmpTensor, scales01Tensor, RoundMode::CAST_NONE, this->numLastDimAligned);
+            Cast(tmpTensor, scales01Tensor, RoundMode::CAST_NONE, castSize);
         }
         rowInQue.FreeTensor(scales01Tensor);
 
         LocalTensor<T> offsets01In;
         if (isZeroPoint1Exist) {
             offsets01In = rowInQue.template AllocTensor<T>();
-            DataCopyExV2(offsets01In, zeroPoints1Gm, tensor_local, this->numLastDim);
+            if (this->isPerTensor) {
+                DataCopy(offsets01In, zeroPoints1Gm, ONE_BLK_SIZE / sizeof(T));
+            } else {
+                DataCopyExV2(offsets01In, zeroPoints1Gm, tensor_local, scaleSize);
+            }
             event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
         }
 
-        Mul(constsTensor, xTensor, tmpTensor, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        if (this->isPerTensor) {
+            float scale1Value = tmpTensor.GetValue(0);
+            Muls(constsTensor, xTensor, scale1Value, this->numLastDim);
+        } else {
+            Mul(constsTensor, xTensor, tmpTensor, this->numLastDim);
+        }
         PipeBarrier<PIPE_V>();
 
         if (isZeroPoint1Exist) {
             rowInQue.EnQue(offsets01In);
             auto offsets01Local = rowInQue.template DeQue<T>();
             if constexpr (is_same<T, float>::value) {
-                Adds(tmpTensor, offsets01Local, ZERO, this->numLastDim);
+                Adds(tmpTensor, offsets01Local, ZERO, scaleSize);
             } else {
-                Cast(tmpTensor, offsets01Local, RoundMode::CAST_NONE, this->numLastDimAligned);
+                Cast(tmpTensor, offsets01Local, RoundMode::CAST_NONE, castSize);
             }
             PipeBarrier<PIPE_V>();
             rowInQue.FreeTensor(offsets01Local);
-            Add(constsTensor, constsTensor, tmpTensor, this->numLastDim);
+            if (this->isPerTensor) {
+                float offset1Value = tmpTensor.GetValue(0);
+                Adds(constsTensor, constsTensor, offset1Value, this->numLastDim);
+            } else {
+                Add(constsTensor, constsTensor, tmpTensor, this->numLastDim);
+            }
             PipeBarrier<PIPE_V>();
         }
 
@@ -333,7 +351,11 @@ private:
         PipeBarrier<PIPE_V>();
         DataCopyExV2(betaLocal, this->betaGm, tensor_local, this->numLastDim);
         PipeBarrier<PIPE_V>();
-        DataCopyExV2(scales01In, scales1Gm, tensor_local, this->numLastDim);
+        if (this->isPerTensor) {
+            DataCopy(scales01In, scales1Gm, ONE_BLK_SIZE / sizeof(T));
+        } else {
+            DataCopyExV2(scales01In, scales1Gm, tensor_local, this->numLastDim);
+        }
         PipeBarrier<PIPE_V>();
 
         event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));

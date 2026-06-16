@@ -210,27 +210,46 @@ private:
         LocalTensor<float> tmpTensor, LocalTensor<T> tensor_local)
     {
         LocalTensor<T> inTensor = rowOutQue.template AllocTensor<T>();
-        DataCopyExV2(inTensor, scalesGm, tensor_local, this->numLastDim);
+        if (this->isPerTensor) {
+            DataCopy(inTensor, scalesGm, ONE_BLK_SIZE / sizeof(T));
+        } else {
+            DataCopyExV2(inTensor, scalesGm, tensor_local, this->numLastDim);
+        }
         event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMTE2V);
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
-        CastToFloat<T>(tmpTensor, inTensor, this->numLastDimAligned);
+        int32_t castSize = this->isPerTensor ? 1 : this->numLastDimAligned;
+        CastToFloat<T>(tmpTensor, inTensor, castSize);
         PipeBarrier<PIPE_V>();
-        Mul(xTensor, xTensor, tmpTensor, this->numLastDim);
+        if (this->isPerTensor) {
+            float scaleValue = tmpTensor.GetValue(0);
+            Muls(xTensor, xTensor, scaleValue, this->numLastDim);
+        } else {
+            Mul(xTensor, xTensor, tmpTensor, this->numLastDim);
+        }
         PipeBarrier<PIPE_V>();
 
         event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         if (isOffsetExist) {
             SetFlag<HardEvent::V_MTE2>(eventVMTE2);
             WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
-            DataCopyExV2(inTensor, offsetsGm, tensor_local, this->numLastDim);
+            if (this->isPerTensor) {
+                DataCopy(inTensor, offsetsGm, ONE_BLK_SIZE / sizeof(T));
+            } else {
+                DataCopyExV2(inTensor, offsetsGm, tensor_local, this->numLastDim);
+            }
             event_t eventMTE2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V1);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
-            CastToFloat<T>(tmpTensor, inTensor, this->numLastDimAligned);
+            CastToFloat<T>(tmpTensor, inTensor, castSize);
             PipeBarrier<PIPE_V>();
-            Add(xTensor, xTensor, tmpTensor, this->numLastDim);
+            if (this->isPerTensor) {
+                float offsetValue = tmpTensor.GetValue(0);
+                Adds(xTensor, xTensor, offsetValue, this->numLastDim);
+            } else {
+                Add(xTensor, xTensor, tmpTensor, this->numLastDim);
+            }
             PipeBarrier<PIPE_V>();
         }
         rowOutQue.FreeTensor(inTensor);
