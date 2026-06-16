@@ -30,7 +30,7 @@ namespace ge {
 * @li total_square_sum: A 2-D tensor, that is, [N, C]. The format must be ND. The square sum of each device.
 * Must be one of the following types: float16, float32. Has the same type, shape and format as "total_sum".
 * @li sample_count: A 1-D tensor. Number of data for each device. The format must be ND.
-* Must be one of the following types: int32. The value of "sample_count" needs to be consistent with the N-axis value of "total_sum".
+* Must be one of the following types: int32, float16, float32. The value of "sample_count" needs to be consistent with the N-axis value of "total_sum".
 * @li mean: A 1-D tensor. Runtime mean. The format must be ND.
 * Must be one of the following types: float16, float32. The value of "mean" needs to be consistent with the C-axis value of "total_sum".
 * @li variance: A 1-D tensor. Runtime variance. The format must be ND.
@@ -56,7 +56,7 @@ namespace ge {
 REG_OP(SyncBatchNormGatherStats)
     .INPUT(total_sum, TensorType({DT_FLOAT, DT_FLOAT16}))
     .INPUT(total_square_sum, TensorType({DT_FLOAT, DT_FLOAT16}))
-    .INPUT(sample_count, TensorType({DT_INT32}))
+    .INPUT(sample_count, TensorType({DT_INT32, DT_FLOAT16, DT_FLOAT}))
     .INPUT(mean, TensorType({DT_FLOAT, DT_FLOAT16}))
     .INPUT(variance, TensorType({DT_FLOAT, DT_FLOAT16}))
     .OUTPUT(batch_mean, TensorType({DT_FLOAT, DT_FLOAT16}))

@@ -24,7 +24,7 @@ namespace SyncBatchNormGatherStats {
 constexpr uint64_t SCALAR_COUNT_N_MAX = 32;
 constexpr uint64_t SCALAR_C_CHUNK = 8;
 
-template <typename T>
+template <typename T, typename CountT>
 class SyncBatchNormGatherStatsScalar {
 public:
     __aicore__ inline SyncBatchNormGatherStatsScalar(TPipe* pipeIn)
@@ -38,7 +38,7 @@ public:
     {
         totalSumGm.SetGlobalBuffer((__gm__ T*)totalSumAddr);
         totalSquareSumGm.SetGlobalBuffer((__gm__ T*)totalSquareSumAddr);
-        sampleCountGm.SetGlobalBuffer((__gm__ int32_t*)sampleCountAddr);
+        sampleCountGm.SetGlobalBuffer((__gm__ CountT*)sampleCountAddr);
         runningMeanGm.SetGlobalBuffer((__gm__ T*)runningMeanAddr);
         runningVarGm.SetGlobalBuffer((__gm__ T*)runningVarAddr);
         batchMeanGm.SetGlobalBuffer((__gm__ T*)batchMeanAddr);
@@ -194,7 +194,7 @@ private:
 private:
     GlobalTensor<T> totalSumGm;
     GlobalTensor<T> totalSquareSumGm;
-    GlobalTensor<int32_t> sampleCountGm;
+    GlobalTensor<CountT> sampleCountGm;
     GlobalTensor<T> runningMeanGm;
     GlobalTensor<T> runningVarGm;
     GlobalTensor<T> batchMeanGm;
@@ -222,7 +222,7 @@ extern "C" __global__ __aicore__ void sync_batch_norm_gather_stats(GM_ADDR total
     GM_ADDR running_mean_update, GM_ADDR running_var_update, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
-    SyncBatchNormGatherStatsScalar<DTYPE_TOTAL_SUM> op(&pipe);
+    SyncBatchNormGatherStatsScalar<DTYPE_TOTAL_SUM, DTYPE_SAMPLE_COUNT> op(&pipe);
     op.InitGm(total_sum, total_square_sum, sample_count, running_mean, running_var, batch_mean, batch_invstd,
         running_mean_update, running_var_update);
 

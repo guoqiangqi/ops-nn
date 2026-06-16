@@ -40,7 +40,7 @@ __aicore__ inline uint64_t AlignUp(uint64_t value, uint64_t align)
     return CeilDiv<T>(value, align) * align;
 }
 
-template <typename T>
+template <typename T, typename CountT>
 class SyncBatchNormGatherStatsVector {
 public:
     __aicore__ inline SyncBatchNormGatherStatsVector(TPipe* pipeIn) : pipe(pipeIn) {}
@@ -51,7 +51,7 @@ public:
     {
         totalSumGm.SetGlobalBuffer((__gm__ T*)totalSumAddr);
         totalSquareSumGm.SetGlobalBuffer((__gm__ T*)totalSquareSumAddr);
-        sampleCountGm.SetGlobalBuffer((__gm__ int32_t*)sampleCountAddr);
+        sampleCountGm.SetGlobalBuffer((__gm__ CountT*)sampleCountAddr);
         runningMeanGm.SetGlobalBuffer((__gm__ T*)runningMeanAddr);
         runningVarGm.SetGlobalBuffer((__gm__ T*)runningVarAddr);
         batchMeanGm.SetGlobalBuffer((__gm__ T*)batchMeanAddr);
@@ -213,14 +213,14 @@ private:
 
     __aicore__ inline void InitBuffers(uint64_t nTile, uint64_t cTile)
     {
-        const uint64_t nAlignInt32 = AlignUp<T>(nTile, BLOCK_BYTES / sizeof(int32_t));
+        const uint64_t nAlignCount = AlignUp<T>(nTile, BLOCK_BYTES / sizeof(CountT));
         const uint64_t cAlignT = AlignUp<T>(cTile, BLOCK_BYTES / sizeof(T));
         const uint64_t matrixTCount = nTile * cAlignT;
         const uint64_t matrixFp32Count = nTile * cAlignT;
 
         pipe->InitBuffer(sumQueue, 1, matrixTCount * sizeof(T));
         pipe->InitBuffer(squareSumQueue, 1, matrixTCount * sizeof(T));
-        pipe->InitBuffer(sampleCountQueue, 1, nAlignInt32 * sizeof(int32_t));
+        pipe->InitBuffer(sampleCountQueue, 1, nAlignCount * sizeof(CountT));
         pipe->InitBuffer(runningMeanQueue, 1, cAlignT * sizeof(T));
         pipe->InitBuffer(runningVarQueue, 1, cAlignT * sizeof(T));
         pipe->InitBuffer(outQueue, 1, OUT_QUEUE_DEPTH * cAlignT * sizeof(T));
@@ -258,15 +258,15 @@ private:
     {
         DataCopyExtParams copyParams;
         copyParams.blockCount = 1;
-        copyParams.blockLen = static_cast<uint32_t>(currentN * sizeof(int32_t));
+        copyParams.blockLen = static_cast<uint32_t>(currentN * sizeof(CountT));
         copyParams.srcStride = 0;
         copyParams.dstStride = 0;
-        DataCopyPadExtParams<int32_t> padParams {false, 0, 0, 0};
+        DataCopyPadExtParams<CountT> padParams {false, 0, 0, 0};
 
-        LocalTensor<int32_t> countLocal = sampleCountQueue.AllocTensor<int32_t>();
+        LocalTensor<CountT> countLocal = sampleCountQueue.AllocTensor<CountT>();
         DataCopyPad(countLocal, sampleCountGm[nOffset], copyParams, padParams);
         sampleCountQueue.EnQue(countLocal);
-        LocalTensor<int32_t> countIn = sampleCountQueue.DeQue<int32_t>();
+        LocalTensor<CountT> countIn = sampleCountQueue.DeQue<CountT>();
 
         int32_t eventId = static_cast<int32_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
         SetFlag<HardEvent::MTE2_S>(eventId);
@@ -452,7 +452,7 @@ private:
 
     GlobalTensor<T> totalSumGm;
     GlobalTensor<T> totalSquareSumGm;
-    GlobalTensor<int32_t> sampleCountGm;
+    GlobalTensor<CountT> sampleCountGm;
     GlobalTensor<T> runningMeanGm;
     GlobalTensor<T> runningVarGm;
     GlobalTensor<T> batchMeanGm;
@@ -496,7 +496,7 @@ extern "C" __global__ __aicore__ void sync_batch_norm_gather_stats(GM_ADDR total
     GM_ADDR running_mean_update, GM_ADDR running_var_update, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
-    SyncBatchNormGatherStatsVector<DTYPE_TOTAL_SUM> op(&pipe);
+    SyncBatchNormGatherStatsVector<DTYPE_TOTAL_SUM, DTYPE_SAMPLE_COUNT> op(&pipe);
     op.InitGm(total_sum, total_square_sum, sample_count, running_mean, running_var, batch_mean, batch_invstd,
         running_mean_update, running_var_update);
 

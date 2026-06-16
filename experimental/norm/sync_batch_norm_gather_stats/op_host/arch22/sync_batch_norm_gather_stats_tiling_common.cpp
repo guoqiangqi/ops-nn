@@ -135,9 +135,11 @@ bool SyncBatchNormGatherStatsTiling::SampleCountShapeCheck()
     auto sampleCountDesc = context_->GetInputDesc(INPUT_IDX_SAMPLE_COUNT);
     OP_CHECK_NULL_WITH_CONTEXT(context_, sampleCountDesc);
     sampleCountDType_ = sampleCountDesc->GetDataType();
-    OP_CHECK_IF((sampleCountDType_ != ge::DT_INT32),
+    OP_CHECK_IF((sampleCountDType_ != ge::DT_INT32 && sampleCountDType_ != ge::DT_FLOAT16 &&
+                     sampleCountDType_ != ge::DT_FLOAT),
         OP_LOGE_FOR_INVALID_DTYPE(
-            opName, "sample_count", ge::TypeUtils::DataTypeToSerialString(sampleCountDType_).c_str(), "int32"),
+            opName, "sample_count", ge::TypeUtils::DataTypeToSerialString(sampleCountDType_).c_str(),
+            "int32, float16 and float"),
         return false);
 
     auto sampleCountStorageShape = context_->GetInputShape(INPUT_IDX_SAMPLE_COUNT);

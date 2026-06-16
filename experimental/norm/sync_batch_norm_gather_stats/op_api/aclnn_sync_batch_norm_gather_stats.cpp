@@ -200,8 +200,6 @@ aclnnStatus SyncBatchNormGatherStatsFun(
     // 固定写法，将输入mean转换成连续的tensor
     auto sampleCountContiguous = l0op::Contiguous(sampleCount, executor);
     CHECK_RET(sampleCountContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    auto sampleCast = l0op::Cast(sampleCountContiguous, op::DataType::DT_INT32, executor);
-    CHECK_RET(sampleCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // 固定写法，将输入variance转换成连续的tensor
     auto meanContiguous = l0op::Contiguous(mean, executor);
@@ -215,7 +213,7 @@ aclnnStatus SyncBatchNormGatherStatsFun(
     auto varFinal = const_cast<aclTensor*>(varContiguous);
 
     std::array<aclTensor*, SYNC_BATCH_NORM_OUTPUT_NUM> outTensor = l0op::SyncBatchNormGatherStats(
-        totalSumContiguous, totalSquareSumContiguous, sampleCast, meanFinal, varFinal, momentum, eps, executor);
+        totalSumContiguous, totalSquareSumContiguous, sampleCountContiguous, meanFinal, varFinal, momentum, eps, executor);
     CHECK_RET(outTensor[SYNC_BATCH_NORM_ZERO] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(outTensor[SYNC_BATCH_NORM_ONE] != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(outTensor[SYNC_BATCH_NORM_TWO] != nullptr, ACLNN_ERR_INNER_NULLPTR);
