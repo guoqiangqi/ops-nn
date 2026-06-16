@@ -396,20 +396,11 @@ static inline bool ComputeFusedAxisV2(
     gert::TilingContext* context, AddLayerNormQuantV2TilingData* tiling, int32_t& numRow, int32_t& numCol, int64_t& dtSize)
 {
     auto xShape = context->GetInputShape(X1_IDX)->GetStorageShape();
-    auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
     size_t xDimNum = xShape.GetDimNum();
-    size_t gammaDimNum = gammaShape.GetDimNum();
-    if (gammaDimNum > xDimNum) {
-        OP_LOGE(context, "gamma dim count %zu exceeds x dim count %zu, invalid shape", gammaDimNum, xDimNum);
-        return false;
-    }
-
-    for (size_t i = 0; i < xDimNum - gammaDimNum; i++) {
+    for (size_t i = 0; i < xDimNum - 1; i++) {
         numRow *= xShape.GetDim(i);
     }
-    for (size_t i = 0; i < gammaDimNum; i++) {
-        numCol *= gammaShape.GetDim(i);
-    }
+    numCol = xShape.GetDim(xDimNum - 1);
 
     SetFusedAxisTiling(tiling, numRow, numCol, dtSize);
     return true;
@@ -497,11 +488,12 @@ static ge::graphStatus Tiling4AddLayerNormQuantV2Membase(gert::TilingContext* co
 
     tiling.set_scaleOffsetMode(optionalScaleOffsetMode);
     tiling.set_isPerTensor(0);
-    if ((nullptr != scales1Shape)) {
-        OP_LOGD(context, "scales1Shape size : %ld", scales1Shape->GetStorageShape().GetShapeSize());
-        if (!isDynamicQuant && (scales1Shape->GetStorageShape().GetShapeSize() == 1)) {
+    if (!isDynamicQuant && (nullptr != scales1Shape)) {
+        auto gammaShape = context->GetInputShape(GAMMA_IDX)->GetStorageShape();
+        if (gammaShape.GetDimNum() == 2 && gammaShape.GetDim(0) == 1 &&
+            scales1Shape->GetStorageShape().GetShapeSize() == 1) {
             tiling.set_isPerTensor(1);
-            OP_LOGD(context, "PerTensor Mode Open. ");
+            OP_LOGD(context, "V2 PerTensor Mode Open. ");
         }
     }
 
