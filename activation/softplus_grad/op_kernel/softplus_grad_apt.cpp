@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "softplus_grad.h"
+#include "arch35/softplus_grad.h"
 
 // 移除kernel侧的对齐函数，因为host侧已处理
 
