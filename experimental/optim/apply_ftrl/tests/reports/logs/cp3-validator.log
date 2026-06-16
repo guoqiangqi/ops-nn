@@ -1,4 +1,0 @@
-stage: cp3
-blackbox: {"failed": 0, "missing": 0, "passed": 523, "required": 523}
-whitebox: {"collected": 34, "enabled": 34, "failed": 0, "missing": 0, "passed": 34, "pytest_failed": 0, "pytest_missing": 0, "pytest_passed": 34, "st_failed": 0, "st_missing": 0, "st_passed": 34}
-STATUS: PASSED

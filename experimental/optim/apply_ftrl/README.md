@@ -124,4 +124,4 @@
 | TensorFlow 算子 | √（语义兼容） | — | 对标 `tf.raw_ops.ApplyFtrl`。 |
 
 - aclnn 接口设计（派生原型，**非 CANN 已部署**）见 [docs/aclnnApplyFtrl.md](./docs/aclnnApplyFtrl.md)。
-- 更完整的多 dtype / 多 shape 真实 NPU 验证（含尾块、l1==0 快路、空 Tensor 等）见 [tests/st/npu_kernel_direct/](./tests/st/npu_kernel_direct/)。
+- 更完整的多 dtype / 多 shape 验证（含尾块、l1==0 快路、空 Tensor 等）见本算子 [tests/ut/op_kernel](./tests/ut/op_kernel)（CPU 孪生 tikicpulib 直跑主线 kernel）与 [tests/st/aclnnApplyFtrl/atk_ApplyFtrl.json](./tests/st/aclnnApplyFtrl/atk_ApplyFtrl.json)（ATK 真机用例集，全 dtype × shape × 标量 0-D/[1] 桶）。

@@ -21,6 +21,18 @@
  *   - 良态值域：accum>0（Ln 良定义）、lr!=0、linear_t 远离 0 且 |linear_t|>l1（gate 全过、规避近零脆弱）。
  *
  * 三输出：var→var_out；accum/linear 原地写回各自输入 GM（Ref Tensor）。
+ *
+ * ST shape 桶覆盖意图（迁移自已移除的 tests/st/testcases/aclnnApplyFtrl_l{0,1,2}_test_cases.csv，B1）：
+ *   黑盒用例集覆盖的代表性 shape 桶/边界在本 UT + tests/st/aclnnApplyFtrl/atk_ApplyFtrl.json + op_host
+ *   tiling UT 中复现 ——
+ *     · 标量 0-D `()` vs 1 元素 1-D `[1]`：atk_ApplyFtrl.json 各 case 的 lr/l1/l2/lrPower 两形态混排；
+ *     · 32B 对齐 vs 非对齐尾块：本 UT T006/T008/T009/T010/T012/T013（N=100）+ T019（N=200 多 tile 尾）；
+ *     · 大/多维 shape 桶（如 [34,374]、[512,1,24]、rank-8 [32,2,2,1,32,2,1,7]、[1,288,26,1,5]）：
+ *       逐元素无跨核归约，数值语义与小 shape 同构 → 由 op_host tiling UT T026(rank-8)/T021-T023/T031
+ *       覆盖多核切分，本 UT 覆盖单核计算，二者合并等价于大 shape 桶；
+ *     · 空 Tensor [0,3]：op_host tiling UT T004/T020/T030 短路；
+ *     · 值域（accum∈[0.5,4]、lr∈[0.5,2]、l1/l2∈[0,0.5]、lr_power∈[0.3,0.8]）：FillGoodDomain 良态值域同口径，
+ *       极端值（NaN grad / accum_new=0 / lr=0）见 T014–T016。
  */
 
 #include <array>
