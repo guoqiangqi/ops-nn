@@ -128,6 +128,12 @@ public:
         constexpr uint32_t oneRepeat = V_LENGTH;
         int64_t cols = colsAlignBlock_;
         uint16_t repeatCount = DivCeil(cols_, oneRepeat);
+
+        uint32_t colsTail = colsAlign2VL_ - colsAlignBlock_;
+        if (colsTail > 0) {
+            Duplicate<float>(reduceLocal, static_cast<float>(0), loopRow * colsAlign2VL_);
+        }
+
         __local_mem__ T_GAMMA* gammaAddr = (__ubuf__ T_GAMMA*)gammaLocal.GetPhyAddr();
         __local_mem__ T_DY* dyAddr = (__ubuf__ T_DY*)dyLocal.GetPhyAddr();
         __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xLocal.GetPhyAddr();
@@ -330,25 +336,6 @@ public:
     __aicore__ inline void MultiReduceSum(LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, int64_t rows)
     {
         __local_mem__ float* srcAddr = (__ubuf__ float*)srcLocal.GetPhyAddr();
-        uint32_t colsTail = colsAlign2VL_ - cols_;
-        constexpr uint32_t oneRepeat = V_LENGTH;
-        uint16_t repeatCount = DivCeil(colsTail, oneRepeat);
-        uint32_t cols = cols_;
-        if (colsTail > 0) {
-            __VEC_SCOPE__
-            {
-                RegTensor<float> srcReg;
-                for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg maskReg = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                    Duplicate(srcReg, 0.0f, maskReg);
-                    uint32_t sreg = colsTail;
-                    for (uint16_t i = 0; i < repeatCount; i++) {
-                        maskReg = UpdateMask<float>(sreg);
-                        DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + cols + i * oneRepeat), srcReg, maskReg);
-                    }
-                }
-            }
-        }
         uint32_t srcShape[2] = {uint32_t(rows), uint32_t(colsAlign2VL_)};
         AscendC::ReduceSum<float, AscendC::Pattern::Reduce::AR, true>(dstLocal, srcLocal, srcShape, false);
     }
