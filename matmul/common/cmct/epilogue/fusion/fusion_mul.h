@@ -106,12 +106,15 @@ public:
                 int64_t rowCount = stageSize / curAivNAlign;
                 int64_t colOffset = offset % strideN;
                 int64_t rowOffset = offset / strideN;
-                AscendC::DataCopyExtParams rowCopyParams{1, blockLen, 0, 0, 0};
-                for (int64_t row = 0; row < rowCount; ++row) {
+                for (int64_t row = 0; row < rowCount;) {
                     int64_t x3Row = (rowOffset + row) % x3M_;
+                    int64_t segRows = AscendC::Std::min(rowCount - row, x3M_ - x3Row);
                     int64_t x3Offset = x3Row * strideN + colOffset;
-                    AscendC::DataCopyPad(inputLocal_[row * curAivNAlign], inputGlobal_[x3Offset], rowCopyParams,
+                    AscendC::DataCopyExtParams segmentCopyParams{
+                        static_cast<uint16_t>(segRows), blockLen, srcStride, dstStride, 0};
+                    AscendC::DataCopyPad(inputLocal_[row * curAivNAlign], inputGlobal_[x3Offset], segmentCopyParams,
                         padParams);
+                    row += segRows;
                 }
             }
         } else {

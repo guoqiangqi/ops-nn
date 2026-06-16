@@ -224,13 +224,20 @@ public:
             if (!x3BatchBroadcast_) {
                 AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
             } else {
-                AscendC::DataCopyExtParams rowCopyParams{1, static_cast<uint32_t>(n_ * sizeof(CType)), 0, 0, 0};
                 int64_t colOffset = curOffset % n_;
                 int64_t localRowOffset = rowBegin + rowOffset;
-                for (int64_t row = 0; row < curRows; ++row) {
+                for (int64_t row = 0; row < curRows;) {
                     int64_t rowInBatch = (localRowOffset + row) % m_;
+                    int64_t segRows = AscendC::Std::min(curRows - row, static_cast<int64_t>(m_) - rowInBatch);
                     int64_t x3Offset = rowInBatch * n_ + colOffset;
-                    AscendC::DataCopyPad(x3Local[row * nAlign], x3Global_[x3Offset], rowCopyParams, padParams);
+                    AscendC::DataCopyExtParams segmentCopyParams{
+                        static_cast<uint16_t>(segRows),
+                        static_cast<uint32_t>(n_ * sizeof(CType)),
+                        0,
+                        dstStride,
+                        0};
+                    AscendC::DataCopyPad(x3Local[row * nAlign], x3Global_[x3Offset], segmentCopyParams, padParams);
+                    row += segRows;
                 }
             }
             AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
