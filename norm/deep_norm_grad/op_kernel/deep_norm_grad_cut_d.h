@@ -19,21 +19,30 @@
 template <typename T>
 class KernelDeepNormGradCutD : public KernelDeepNormGradBase<T> {
 public:
-    __aicore__ inline KernelDeepNormGradCutD()
-    {}
+    __aicore__ inline KernelDeepNormGradCutD() {}
     __aicore__ inline void InitGM(
         GM_ADDR dataDy, GM_ADDR dataX, GM_ADDR dataGx, GM_ADDR dataRstd, GM_ADDR dataMean, GM_ADDR dataGamma,
         GM_ADDR outputPdX, GM_ADDR outputPdGx, GM_ADDR outputPdGamma, GM_ADDR outputPdBeta)
     {
-        dyGm.SetGlobalBuffer((__gm__ T*)dataDy + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        xGm.SetGlobalBuffer((__gm__ T*)dataX + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        gxGm.SetGlobalBuffer((__gm__ T*)dataGx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
+        dyGm.SetGlobalBuffer(
+            (__gm__ T*)dataDy + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
+        xGm.SetGlobalBuffer(
+            (__gm__ T*)dataX + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
+        gxGm.SetGlobalBuffer(
+            (__gm__ T*)dataGx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
         meanGm.SetGlobalBuffer((__gm__ float*)dataMean + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore, nDeal);
         rstdGm.SetGlobalBuffer((__gm__ float*)dataRstd + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore, nDeal);
         gammaGm.SetGlobalBuffer((__gm__ T*)dataGamma, dDimNum);
 
-        outputPdXGm.SetGlobalBuffer((__gm__ T*)outputPdX + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        outputPdGxGm.SetGlobalBuffer((__gm__ T*)outputPdGx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
+        outputPdXGm.SetGlobalBuffer(
+            (__gm__ T*)outputPdX + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
+        outputPdGxGm.SetGlobalBuffer(
+            (__gm__ T*)outputPdGx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
         outputPdBetaGm.SetGlobalBuffer((__gm__ float*)outputPdBeta, dDimNum);
         outputPdGammaGm.SetGlobalBuffer((__gm__ float*)outputPdGamma, dDimNum);
         // use atomicadd, need init beta&gamma
@@ -258,7 +267,8 @@ private:
         LocalTensor<T> xLocal = xQue.AllocTensor<T>();
         LocalTensor<T> gxLocal = gxQue.AllocTensor<T>();
 
-        uint64_t offsetND = static_cast<uint64_t>(processID) * static_cast<uint64_t>(dDimNum) + static_cast<uint64_t>(cutDIndex) * static_cast<uint64_t>(cutDPerTime);
+        uint64_t offsetND = static_cast<uint64_t>(processID) * static_cast<uint64_t>(dDimNum) +
+                            static_cast<uint64_t>(cutDIndex) * static_cast<uint64_t>(cutDPerTime);
 #if __CCE_AICORE__ == 220
         // dy&x&gx
         DataCopyParams dataCopyParamsND{(uint16_t)1, (uint16_t)(processElem * sizeof(T)), 0, 0};
