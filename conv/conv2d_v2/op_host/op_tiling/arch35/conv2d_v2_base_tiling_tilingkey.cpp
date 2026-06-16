@@ -34,10 +34,11 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
                            shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     bool kL1FullLoadFlag = weightKSize == tilingData_.get_kBL1() &&
         weightKSize == tilingData_.get_kAL1();
-    bool nBL1FullloadFlag = optGroupInfo_.enlarge == tilingData_.get_nBL1();
+    bool nBL1FullloadFlag = tilingData_.get_singleCoreCo() <= tilingData_.get_nBL1();
     if (flagInfo_.mSplitModeFlag && kL1FullLoadFlag && nBL1FullloadFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW &&
         !IsWeightNZFormat(descInfo_.weightFormat) &&
-        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16) &&
+        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
+         descInfo_.fMapDtype == ge::DataType::DT_FLOAT) &&
         numBlocksRes.nDim == 1) {
         return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
     }

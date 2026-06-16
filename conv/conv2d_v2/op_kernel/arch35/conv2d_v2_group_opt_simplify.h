@@ -70,6 +70,7 @@ struct DefaultConvCfg {
 template <class CONV_CFG = DefaultConvCfg, typename DTYPE = half>
 class Conv2dGroupKernel {
     static constexpr uint32_t K0_VAL = 32 / sizeof(DTYPE);
+    static constexpr bool BL1_PINGPONG = (CONV_CFG::l1PingPong == 2 || CONV_CFG::l1PingPong == 3);
 
     using L0cT = float;
     using IndexT = typename std::conditional<sizeof(DTYPE) == 2, uint16_t, uint32_t>::type;
@@ -218,10 +219,8 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Init(GM_ADDR x, GM_AD
     }
 
     // Bias buffer in L1 (placed after BL1 ping-pong area, A1 position)
-    // if constexpr (CONV_CFG::l1PingPong == 1 || CONV_CFG::l1PingPong == 3) {
-    //     afterBl1 += bl1HalfBytes_;
-    // }
-    uint32_t afterBl1 = bl1BaseBytes_ + 2 * bl1HalfBytes_;
+    uint32_t bl1BufCount = BL1_PINGPONG ? 2 : 1;
+    uint32_t afterBl1 = bl1BaseBytes_ + bl1BufCount * bl1HalfBytes_;
     biasL1OffBytes_ = GAlignUp(afterBl1, 32);
     enableBias_ = (t.hasBias != 0);
 
@@ -268,19 +267,26 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
     uint32_t singleGroupOpt = t.singleCoreGroupOpt;
 
     if ASCEND_IS_AIV {
-        // uint8_t syncBase = vecId_ * 16;
+        // BL1 single buffer: vec1 does not work, only vec0 processes all groups serially
+        if constexpr (!BL1_PINGPONG) {
+            if (vecId_ != 0) return;
+        }
+
         uint8_t syncBase = 0;
         uint8_t syncMte3Mte1 = syncBase + 0;
         uint8_t syncMte1Mte3 = syncBase + 1;
 
         for (uint32_t g = 0; g < singleGroupOpt; g++) {
-            if (vecId_ != (g % 2)) continue;
+            if constexpr (BL1_PINGPONG) {
+                if (vecId_ != (g % 2)) continue;
+            }
 
             uint32_t curGroup = groupIdx_ + g;
             if (curGroup >= t.groupOpt) break;
             SetupGroup(curGroup);
 
-            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + vecId_ * bl1HalfBytes_, nzBufElems_);
+            uint32_t bl1Off = BL1_PINGPONG ? vecId_ * bl1HalfBytes_ : 0;
+            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + bl1Off, nzBufElems_);
 
             LocalTensor<DTYPE> ubNd(TPosition::VECIN, ubNdOffBytes_, nzBufElems_);
             LocalTensor<DTYPE> ubNz(TPosition::VECIN, ubNzOffBytes_, nzBufElems_);
@@ -368,9 +374,10 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
             // }
 
 
-            uint8_t aicSyncBase = (g % 2) * 16;
+            uint8_t aicSyncBase = BL1_PINGPONG ? (g % 2) * 16 : 0;
 
-            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + (g % 2) * bl1HalfBytes_, nzBufElems_);
+            uint32_t bl1Off = BL1_PINGPONG ? (g % 2) * bl1HalfBytes_ : 0;
+            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + bl1Off, nzBufElems_);
 
             CrossCoreWaitFlag<G_CV_ENHANCE_MODE, PIPE_MTE1>(aicSyncBase);
 
@@ -401,7 +408,8 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
                 }
             }
 
-            bool isLastGroup = (g >= singleGroupOpt - 2) || (groupIdx_ + g + 1 >= groupOpt);
+            uint32_t isLastGroupOff = BL1_PINGPONG ? 2 : 1;
+            bool isLastGroup = (g >= singleGroupOpt - isLastGroupOff) || (groupIdx_ + g + 1 >= groupOpt);
             if (!isLastGroup) {
                 CrossCoreSetFlag<G_CV_ENHANCE_MODE, PIPE_MTE1>(aicSyncBase + 1);
             }
@@ -586,9 +594,16 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::ComputeL0(
         uint32_t btElemNum = GAlignUp(curN * sizeof(float), BT_SIZE) / sizeof(float);
 
         // GM→L1: MTE2 writes bias to L1
+        uint64_t biasByteNum = curN * sizeof(DTYPE);
         LocalTensor<DTYPE> biasL1(TPosition::A1, biasL1OffBytes_, t.coutOpt);
+        InitConstValueParams<DTYPE> initParams(
+            1, static_cast<uint16_t>(AlignB(curN, GN0) * sizeof(DTYPE) / C0_SIZE), 0, 0);
+        InitConstValue<DTYPE>(biasL1, initParams);
         WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(2));
-        DataCopy(biasL1, biasGm_[0], t.coutOpt);
+        DataCopyParams biasCp(1, biasByteNum, 0, 0);
+        uint8_t rightPadding = (uint8_t)(AlignB(biasByteNum, C0_SIZE) / sizeof(DTYPE) - curN);
+        DataCopyPadParams padParams(true, 0, rightPadding, 0);
+        DataCopyPad<DTYPE>(biasL1, biasGm_[0], biasCp, padParams);
         SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
         WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
 
