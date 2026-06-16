@@ -126,7 +126,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
         <ul>
           <li>K-C量化场景，shape支持一维且需要等于[m]。</li>
           <li>MX量化场景，shape支持四维。</li>
-          <li>T-C量化场景，shape支持1维且需要等于[1]。</li>
+          <li>T-C量化场景，shape支持为空，非空场景支持1维且需要等于[1]。</li>
         </ul>
         </td>
         <td>FLOAT32、FLOAT8_E8M0、UINT64</td>
