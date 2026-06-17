@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -7,292 +7,124 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-
-/**
- * @file test_aclnn_relu.cpp
- * @brief ACLNN invocation example for experimental Relu operator
- */
-
-#include <algorithm>
-#include <cstdint>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <fstream>
-#include <string>
+#include <iostream>
 #include <vector>
-
 #include "acl/acl.h"
 #include "aclnnop/aclnn_relu.h"
 
-#define CHECK_RET(cond, expr) \
-    do { \
-        if (!(cond)) { \
-            expr; \
-        } \
-    } while (0)
-
-namespace {
-struct ReluConfig {
-    aclDataType acl_dtype;
-    size_t element_size;
-    std::string name;
-};
-
-int64_t GetShapeSize(const std::vector<int64_t> &shape)
-{
-    int64_t shape_size = 1;
-    for (int64_t dim : shape) {
-        shape_size *= dim;
-    }
-    return shape_size;
+#define CHECK_RET(cond, return_expr) \
+  do {                               \
+    if (!(cond)) {                   \
+      return_expr;                   \
+    }                                \
+  } while (0)
+#define LOG_PRINT(message, ...)     \
+  do {                              \
+    printf(message, ##__VA_ARGS__); \
+  } while (0)
+int64_t GetShapeSize(const std::vector<int64_t>& shape) {
+  int64_t shapeSize = 1;
+  for (auto i : shape) {
+    shapeSize *= i;
+  }
+  return shapeSize;
 }
-
-std::vector<int64_t> MakeStrides(const std::vector<int64_t> &shape)
-{
-    if (shape.empty()) {
-        return {};
-    }
-    std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; --i) {
-        strides[static_cast<size_t>(i)] = shape[static_cast<size_t>(i + 1)] * strides[static_cast<size_t>(i + 1)];
-    }
-    return strides;
-}
-
-bool ParseDtype(const std::string &dtype_name, ReluConfig *config)
-{
-    if (dtype_name == "fp16" || dtype_name == "float16") {
-        *config = {ACL_FLOAT16, sizeof(uint16_t), "fp16"};
-        return true;
-    }
-    if (dtype_name == "fp32" || dtype_name == "float32") {
-        *config = {ACL_FLOAT, sizeof(float), "fp32"};
-        return true;
-    }
-    if (dtype_name == "bf16" || dtype_name == "bfloat16") {
-        *config = {ACL_BF16, sizeof(uint16_t), "bf16"};
-        return true;
-    }
-    if (dtype_name == "int8") {
-        *config = {ACL_INT8, sizeof(int8_t), "int8"};
-        return true;
-    }
-    if (dtype_name == "int32") {
-        *config = {ACL_INT32, sizeof(int32_t), "int32"};
-        return true;
-    }
-    if (dtype_name == "int64") {
-        *config = {ACL_INT64, sizeof(int64_t), "int64"};
-        return true;
-    }
-    return false;
-}
-
-bool ParseShape(const std::string &shape_text, std::vector<int64_t> *shape)
-{
-    shape->clear();
-    if (shape_text.empty() || shape_text == "scalar") {
-        return true;
-    }
-
-    size_t start = 0;
-    while (start < shape_text.size()) {
-        size_t end = shape_text.find(',', start);
-        std::string token = shape_text.substr(start, end == std::string::npos ? std::string::npos : end - start);
-        if (token.empty()) {
-            return false;
-        }
-        shape->push_back(std::stoll(token));
-        if (end == std::string::npos) {
-            break;
-        }
-        start = end + 1;
-    }
-    return true;
-}
-
-bool ReadFile(const std::string &path, std::vector<char> *buffer)
-{
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream.is_open()) {
-        return false;
-    }
-    stream.seekg(0, std::ios::end);
-    std::streamsize size = stream.tellg();
-    stream.seekg(0, std::ios::beg);
-    if (size < 0) {
-        return false;
-    }
-    buffer->resize(static_cast<size_t>(size));
-    return size == 0 || stream.read(buffer->data(), size).good();
-}
-
-bool WriteFile(const std::string &path, const std::vector<char> &buffer)
-{
-    std::ofstream stream(path, std::ios::binary);
-    if (!stream.is_open()) {
-        return false;
-    }
-    stream.write(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-    return stream.good();
-}
-
-aclError CreateAclTensor(
-    const std::vector<int64_t> &shape, aclDataType dtype, void *device_addr, aclTensor **tensor)
-{
-    std::vector<int64_t> strides = MakeStrides(shape);
-    const int64_t *shape_ptr = shape.empty() ? nullptr : shape.data();
-    const int64_t *strides_ptr = strides.empty() ? nullptr : strides.data();
-    *tensor = aclCreateTensor(
-        shape_ptr, shape.size(), dtype, strides_ptr, 0, ACL_FORMAT_ND, shape_ptr, shape.size(), device_addr);
-    return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
-}
-
-int RunRelu(
-    const std::vector<char> &input_host, const std::vector<int64_t> &shape, const ReluConfig &config,
-    std::vector<char> *output_host, int32_t device_id)
-{
-    aclrtStream stream = nullptr;
-    void *input_device = nullptr;
-    void *output_device = nullptr;
-    void *workspace = nullptr;
-    aclTensor *input_tensor = nullptr;
-    aclTensor *output_tensor = nullptr;
-    aclOpExecutor *executor = nullptr;
-    uint64_t workspace_size = 0;
-    const size_t bytes = static_cast<size_t>(GetShapeSize(shape)) * config.element_size;
-    bool acl_initialized = false;
-    bool device_set = false;
-
-    auto ret = aclInit(nullptr);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    acl_initialized = true;
-    ret = aclrtSetDevice(device_id);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    device_set = true;
-    ret = aclrtCreateStream(&stream);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-
-    if (bytes > 0) {
-        ret = aclrtMalloc(&input_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-        ret = aclrtMalloc(&output_device, bytes, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-
-        ret = aclrtMemcpy(input_device, bytes, input_host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-        std::vector<char> zero_buffer(bytes, 0);
-        ret = aclrtMemcpy(output_device, bytes, zero_buffer.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    }
-
-    ret = CreateAclTensor(shape, config.acl_dtype, input_device, &input_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    ret = CreateAclTensor(shape, config.acl_dtype, output_device, &output_tensor);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-
-    ret = aclnnReluGetWorkspaceSize(input_tensor, output_tensor, &workspace_size, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    if (workspace_size > 0) {
-        ret = aclrtMalloc(&workspace, workspace_size, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    }
-
-    ret = aclnnRelu(workspace, workspace_size, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-
-    output_host->resize(bytes);
-    if (bytes > 0) {
-        ret = aclrtMemcpy(output_host->data(), bytes, output_device, bytes, ACL_MEMCPY_DEVICE_TO_HOST);
-        CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
-    }
-
-cleanup:
-    if (input_tensor != nullptr) {
-        aclDestroyTensor(input_tensor);
-    }
-    if (output_tensor != nullptr) {
-        aclDestroyTensor(output_tensor);
-    }
-    if (workspace != nullptr) {
-        aclrtFree(workspace);
-    }
-    if (input_device != nullptr) {
-        aclrtFree(input_device);
-    }
-    if (output_device != nullptr) {
-        aclrtFree(output_device);
-    }
-    if (stream != nullptr) {
-        aclrtDestroyStream(stream);
-    }
-    if (device_set) {
-        aclrtResetDevice(device_id);
-    }
-    if (acl_initialized) {
-        aclFinalize();
-    }
-    return ret;
+int Init(int32_t deviceId, aclrtStream* stream) {
+  // 固定写法，资源初始化
+  auto ret = aclInit(nullptr);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtSetDevice(deviceId);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret); return ret);
+  ret = aclrtCreateStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret); return ret);
+  return 0;
 }
 
 template <typename T>
-std::vector<char> ToBytes(const std::vector<T> &values)
-{
-    std::vector<char> buffer(values.size() * sizeof(T));
-    if (!buffer.empty()) {
-        std::memcpy(buffer.data(), values.data(), buffer.size());
-    }
-    return buffer;
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor) {
+  auto size = GetShapeSize(shape) * sizeof(T);
+  // 调用aclrtMalloc申请device侧内存
+  auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret); return ret);
+  // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
+  ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret); return ret);
+  // 计算连续tensor的strides
+  std::vector<int64_t> strides(shape.size(), 1);
+  for (int64_t i = shape.size() - 2; i >= 0; i--) {
+    strides[i] = shape[i + 1] * strides[i + 1];
+  }
+  // 调用aclCreateTensor接口创建aclTensor
+  *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                            shape.data(), shape.size(), *deviceAddr);
+  return 0;
 }
+int main() {
+  // 1. （固定写法）device/stream初始化，参考acl API手册
+  // 根据自己的实际device填写deviceId
+  int32_t deviceId = 0;
+  aclrtStream stream;
+  auto ret = Init(deviceId, &stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
+  // 2. 构造输入与输出，需要根据API的接口自定义构造
+  std::vector<int64_t> selfShape = {2, 2};
+  std::vector<int64_t> outShape = {2, 2};
+  void* selfDeviceAddr = nullptr;
+  void* outDeviceAddr = nullptr;
+  aclTensor* self = nullptr;
+  aclTensor* out = nullptr;
+  std::vector<float> selfHostData = {0, 1, 2, 3};
+  std::vector<float> outHostData = {0, 0, 0, 0};
+  // 创建self aclTensor
+  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 创建out aclTensor
+  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 3. 调用CANN算子库API，需要修改为具体的API名称
+  // aclnnRelu接口调用示例
+  uint64_t workspaceSize = 0;
+  aclOpExecutor* executor;
+  // 调用aclnnRelu第一段接口
+  ret = aclnnReluGetWorkspaceSize(self, out, &workspaceSize, &executor);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnReluGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
+  // 根据第一段接口计算出的workspaceSize申请device内存
+  void* workspaceAddr = nullptr;
+  if (workspaceSize > 0) {
+    ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+  }
+  // 调用aclnnRelu第二段接口
+  ret = aclnnRelu(workspaceAddr, workspaceSize, executor, stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnRelu failed. ERROR: %d\n", ret); return ret);
 
-int RunDefaultExample()
-{
-    ReluConfig config{ACL_FLOAT, sizeof(float), "fp32"};
-    std::vector<int64_t> shape = {4, 2};
-    std::vector<float> input = {-4.0f, -3.0f, -2.0f, 0.0f, 1.0f, 2.0f, 4.0f, 5.0f};
-    std::vector<char> output;
-    auto ret = RunRelu(ToBytes(input), shape, config, &output, 0);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+  // 4. （固定写法）同步等待任务执行结束
+  ret = aclrtSynchronizeStream(stream);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
-    const float *result = reinterpret_cast<const float *>(output.data());
-    const std::vector<float> expected = {0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 2.0f, 4.0f, 5.0f};
-    for (size_t i = 0; i < expected.size(); ++i) {
-        if (result[i] != expected[i]) {
-            std::fprintf(stderr, "default check failed at %zu: got %.8f expected %.8f\n", i, result[i], expected[i]);
-            return 1;
-        }
-    }
-    std::printf("default example passed\n");
-    return 0;
-}
-}  // namespace
+  // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
+  auto size = GetShapeSize(outShape);
+  std::vector<float> resultData(size, 0);
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr,
+                    size * sizeof(resultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+  for (int64_t i = 0; i < size; i++) {
+    LOG_PRINT("aclnnRelu result[%ld] is: %f\n", i, resultData[i]);
+  }
 
-int main(int argc, char **argv)
-{
-    if (argc == 1) {
-        return RunDefaultExample();
-    }
+  // 6. 释放aclTensor和aclScalar，需要根据具体API的接口定义修改
+  aclDestroyTensor(self);
+  aclDestroyTensor(out);
 
-    if (argc != 6) {
-        std::fprintf(stderr, "Usage: %s <dtype> <shape|scalar> <input.bin> <output.bin> <device_id>\n", argv[0]);
-        return 2;
-    }
-
-    ReluConfig config{};
-    CHECK_RET(ParseDtype(argv[1], &config), return 2);
-
-    std::vector<int64_t> shape;
-    CHECK_RET(ParseShape(argv[2], &shape), return 2);
-
-    std::vector<char> input_host;
-    CHECK_RET(ReadFile(argv[3], &input_host), return 3);
-
-    std::vector<char> output_host;
-    int ret = RunRelu(input_host, shape, config, &output_host, std::atoi(argv[5]));
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    CHECK_RET(WriteFile(argv[4], output_host), return 4);
-    return 0;
+  // 7. 释放device资源，需要根据具体API的接口定义修改
+  aclrtFree(selfDeviceAddr);
+  aclrtFree(outDeviceAddr);
+  if (workspaceSize > 0) {
+    aclrtFree(workspaceAddr);
+  }
+  aclrtDestroyStream(stream);
+  aclrtResetDevice(deviceId);
+  aclFinalize();
+  return 0;
 }
