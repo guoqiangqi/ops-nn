@@ -536,8 +536,10 @@ function(gen_ops_info_and_python)
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
     COMMAND cp -r ${BLAZE}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
-    COMMAND cp -r ${TENSOR_API}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/asc_feature/impl/tensor_api
+    COMMAND cp -r ${ASC_FEATURE}/impl/tensor_api/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/asc_feature/impl/tensor_api
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/asc_feature/include/tensor_api
+    COMMAND cp -r ${ASC_FEATURE}/include/tensor_api/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/asc_feature/include/tensor_api
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
@@ -553,8 +555,8 @@ function(gen_ops_info_and_python)
       DESTINATION ${IMPL_INSTALL_DIR}/common/blaze
     )
     install(
-      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/
-      DESTINATION ${IMPL_INSTALL_DIR}/common/tensor_api
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/asc_feature/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/asc_feature
     )
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch35/
