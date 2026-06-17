@@ -357,6 +357,9 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcTilingStrategy()
         }
         ioQueuesPerRow += HA * dt;
     }
+    if (isWeight_) {
+        ioQueuesPerRow += 2 * FP32_BYTES;
+    }
 
     int64_t totalPerRowNormal = veccalcPerRow + ioQueuesPerRow;
 
@@ -370,16 +373,7 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcTilingStrategy()
         OP_LOGE(tilingContext->GetNodeName(), "totalPerRowNormal is invalid, value=%ld", totalPerRowNormal),
         return ge::GRAPH_FAILED);
 
-    int64_t topkOverhead = isWeight_ ? (((8 + 7) / 8) * 8) * 4 + (((8 + 7) / 8) * 8) * 4 : 0;
-    ubUsable -= topkOverhead;
-
-    std::cout << "[ClampedSwigluGrad Tiling Debug] CalcTilingStrategy topk: topkOverhead="
-              << topkOverhead << ", ubUsableAfterTopk=" << ubUsable << std::endl;
-
-    OP_CHECK_IF(
-        ubUsable <= 0,
-        OP_LOGE(tilingContext->GetNodeName(), "UB too small after topk overhead: ubUsable=%ld", ubUsable),
-        return ge::GRAPH_FAILED);
+    std::cout << "[ClampedSwigluGrad Tiling Debug] CalcTilingStrategy: ubUsable=" << ubUsable << std::endl;
 
     int64_t splitHidden = 0;
     int64_t ubChunkH = HA;
@@ -430,6 +424,28 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcTilingStrategy()
         }
 
         numChunksPerRow = CeilDiv(HA, ubChunkH);
+
+        int64_t dwAccumBytes = ((numChunksPerRow * FP32_BYTES + 31) / 32) * 32;
+        int64_t weightDwBytes = isWeight_ ? 64 : 0;
+        int64_t actualFixedOverhead = dwAccumBytes + weightDwBytes;
+        if (actualFixedOverhead > 128) {
+            int64_t correctedAvailable = ubUsable - actualFixedOverhead;
+            if (correctedAvailable > 0 && bytesPerChunkElement > 0) {
+                int64_t correctedRawUbChunkH = correctedAvailable / bytesPerChunkElement;
+                int64_t correctedUbChunkH = FloorAlign(correctedRawUbChunkH, FP32_ALIGN);
+                if (correctedUbChunkH < FP32_ALIGN) {
+                    correctedUbChunkH = FP32_ALIGN;
+                }
+                if (correctedUbChunkH > HA) {
+                    correctedUbChunkH = HA;
+                }
+                if (correctedUbChunkH > 0) {
+                    ubChunkH = correctedUbChunkH;
+                    numChunksPerRow = CeilDiv(HA, ubChunkH);
+                }
+            }
+        }
+
         blkH = 1;
 
         std::cout << "[ClampedSwigluGrad Tiling Debug] CalcTilingStrategy splitHidden branch result: "
