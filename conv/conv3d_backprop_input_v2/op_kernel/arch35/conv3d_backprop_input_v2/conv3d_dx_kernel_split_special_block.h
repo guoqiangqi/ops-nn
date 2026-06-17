@@ -393,5 +393,3 @@ protected:
 }
 
 #endif // CONV3D_BACKPROP_INPUT_KERNEL_SPLIT_SPECIAL_BLOCK_H
-
-</ARG>
