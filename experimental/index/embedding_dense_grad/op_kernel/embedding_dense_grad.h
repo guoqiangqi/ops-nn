@@ -203,6 +203,53 @@ private:
                         }
                         ++i;
                     }
+                } else if (contiguousChunk && !SCALE) {
+                    // P4 (cluster-A short-seg): scalar-bound fast path. Each equal-id run is
+                    // one whole out row -> tree-reduce in UB then atomic-add straight to
+                    // out[id*dim]. Atomic mode is set ONCE per block (saving 2 scalar config
+                    // ops per segment vs toggling each write); the only GM writes in this loop
+                    // are these atomic out copies, so it is safe to leave atomic mode on.
+                    // Cross-block same-id splits stay correct via atomic-add associativity.
+                    SetAtomicAdd<float>();
+                    uint64_t i = 0;
+                    while (i < n) {
+                        const int64_t id = static_cast<int64_t>(idxLocal.GetValue(lead + i));
+                        if (id == t_->paddingIdx) {
+                            ++i;
+                            continue;
+                        }
+                        // hybrid run-end detect: short runs (the cluster-A common case)
+                        // use a cheap linear probe (fewer scalar ops than binary mid-math);
+                        // if the run is longer than the probe window, binary-search the rest
+                        // so long-run cases (e.g. aligned guards) stay O(log L).
+                        uint64_t j = i + 1;
+                        const uint64_t probeEnd = (i + 8 < n) ? (i + 8) : n;
+                        while (j < probeEnd && static_cast<int64_t>(idxLocal.GetValue(lead + j)) == id) {
+                            ++j;
+                        }
+                        if (j == probeEnd && j < n &&
+                            static_cast<int64_t>(idxLocal.GetValue(lead + j)) == id) {
+                            uint64_t lo = j + 1;
+                            uint64_t hi = n;
+                            while (lo < hi) {
+                                const uint64_t mid = (lo + hi) >> 1;
+                                if (static_cast<int64_t>(idxLocal.GetValue(lead + mid)) == id) {
+                                    lo = mid + 1;
+                                } else {
+                                    hi = mid;
+                                }
+                            }
+                            j = lo;
+                        }
+                        const uint64_t runLen = j - i;
+                        if (runLen > 1) {
+                            TreeReduceRunLight(row, i, runLen, w);
+                        }
+                        rowDirty = true;
+                        AtomicCopyRowNoToggle(row, i * w, id, w, runLen > 1);
+                        i = j;
+                    }
+                    SetAtomicNone();
                 } else {
                     // default: group equal-id runs and tree-reduce each run's rows in UB,
                     // turning L per-row Adds into ~log2(L) wide Adds.
@@ -282,6 +329,42 @@ private:
             PipeBarrier<PIPE_ALL>();  // next level's src1 reads this level's just-written region
             L = h;
         }
+    }
+
+    // P3: like TreeReduceRun but the LAST fold's V->MTE3 ordering is left to a
+    // SetFlag/WaitFlag<HardEvent::V_MTE3> issued by the caller's atomic copy,
+    // not a full PIPE_ALL. Inter-fold reads still need ordering (level N+1 reads
+    // level N's write) so keep PIPE_ALL between non-final folds only.
+    __aicore__ inline void TreeReduceRunLight(LocalTensor<float>& row, uint64_t startRow, uint64_t runLen, uint64_t w)
+    {
+        const uint64_t a = startRow * w;
+        uint64_t L = runLen;
+        while (L > 1) {
+            const uint64_t h = L >> 1;
+            Add(row[a], row[a], row[a + h * w], h * w);
+            if (L & 1) {
+                Add(row[a], row[a], row[a + (L - 1) * w], w);
+            }
+            const uint64_t nextL = h;
+            if (nextL > 1) {
+                PipeBarrier<PIPE_ALL>();  // intermediate level: next fold reads this write
+            }
+            L = nextL;
+        }
+    }
+
+    // P4: atomic-add a reduced row to out[id*dim] WITHOUT toggling atomic mode
+    // (caller sets SetAtomicAdd once per block, SetAtomicNone after the loop).
+    // V->MTE3 ordering via a lightweight V_MTE3 flag when the row was VEC-folded.
+    __aicore__ inline void AtomicCopyRowNoToggle(LocalTensor<float>& row, uint64_t rowOff, int64_t idx, uint64_t w,
+                                                 bool reduced)
+    {
+        if (reduced) {
+            const event_t e = static_cast<event_t>(EVENT_ID0);
+            SetFlag<HardEvent::V_MTE3>(e);
+            WaitFlag<HardEvent::V_MTE3>(e);
+        }
+        DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_], row[rowOff], w);
     }
 
     __aicore__ inline void ClearD64Acc4(LocalTensor<float>& acc4)
