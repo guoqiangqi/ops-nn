@@ -976,8 +976,6 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
     auto getL1FullLoad = [totalL1Size](uint64_t aBatchDim, uint64_t bBatchDim, const MatmulV3CompileInfo &compileInfo,
                                        const matmul_v3::MatmulV3Args &args) -> enum L1FullLoad
     {
-        
-        // Original L1 full load logic
         const bool aNoBatch = aBatchDim <= 1UL;
         const bool bNoBatch = bBatchDim <= 1UL;
         if ((aNoBatch == bNoBatch) && !(bNoBatch && !args.isATrans)) {
