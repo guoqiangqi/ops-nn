@@ -59,7 +59,6 @@ __global__ __aicore__ void transpose_quant_batch_mat_mul(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR x1_scaleGM, GM_ADDR x2_scaleGM, GM_ADDR cGM, GM_ADDR workspaceGM,
     GM_ADDR tilingGM)
 {
-    AscendC::InitSocState();
     constexpr bool aTran = false;
     constexpr bool bTran = (PERM_X2 == 1);
     TPipe pipe;
