@@ -645,8 +645,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     ComputeRegisters& reg, AuxRegisters& auxRegs)
 {
     if constexpr (calcMode == MODE_ZERO) {
-        static constexpr Reg::CastTrait castTraitHalf2Bf16 = {
-            Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+        static constexpr Reg::CastTrait castTraitHalf2Bf16 = { Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
         if constexpr (IsSame<DTYPE_X, half>::value) {
             Reg::And(reg.expU16, (Reg::RegTensor<uint16_t>&)reg.x, auxRegs.fp16MaxEleU16, auxRegs.p0);
             Reg::CompareScalar<uint16_t, CMPMODE::EQ>(
@@ -662,8 +661,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
         }
         Reg::Max(reg.expMaxU16, reg.expMaxU16, reg.expU16, auxRegs.p0);
     } else {
-        static constexpr Reg::CastTrait castTraitCublsHalf2Bf16 = {
-            Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr Reg::CastTrait castTraitCublsHalf2Bf16 = { Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         Reg::And(reg.expU16, (Reg::RegTensor<uint16_t>&)reg.x, auxRegs.absForX, auxRegs.p0);
         if constexpr (calcMode == MODE_TWO && (IsSame<DTYPE_X, half>::value)) {
             Reg::Cast<bfloat16_t, DTYPE_X, castTraitCublsHalf2Bf16>(
@@ -833,13 +831,11 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     Reg::RegTensor<uint32_t>& mxScaleU32, Reg::RegTensor<uint32_t>& mxScaleAdd1U32, Reg::RegTensor<uint16_t>& mxScale)
 {
     if constexpr (isEven) {
-        static constexpr Reg::CastTrait castTraitOne = {
-            Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTraitOne = { Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
         Reg::Cast<float, DTYPE_X, castTraitOne>(
             (Reg::RegTensor<float>&)absMaxU32, (Reg::RegTensor<DTYPE_X>&)absMaxU16, auxRegs.p0);
     } else {
-        static constexpr Reg::CastTrait castTraitZero = {
-            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+        static constexpr Reg::CastTrait castTraitZero = { Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
         Reg::Cast<float, DTYPE_X, castTraitZero>(
             (Reg::RegTensor<float>&)absMaxU32, (Reg::RegTensor<DTYPE_X>&)absMaxU16, auxRegs.p0);
     }
@@ -940,10 +936,8 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ uint8_t* lhsYAddr,
     __ubuf__ uint8_t* rhsYAddr)
 {
-    static constexpr Reg::CastTrait castTraitZero = {
-        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    static constexpr Reg::CastTrait castTraitOne = {
-        Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr Reg::CastTrait castTraitZero = { Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr Reg::CastTrait castTraitOne = { Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
     Reg::Cast<float, bfloat16_t, castTraitZero>(
         lhsRegs.exp0FP32, (Reg::RegTensor<bfloat16_t>&)lhsRegs.expMaxU16, auxRegs.p0);
     Reg::Cast<float, bfloat16_t, castTraitOne>(
@@ -963,10 +957,8 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     Reg::DeInterleave(lhsRegs.x0FP32, rhsRegs.x0FP32, lhsRegs.x0FP32, rhsRegs.x0FP32);
 
     if constexpr (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value || IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
-        static constexpr Reg::CastTrait castTraitDownZero = {
-            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, roundMode};
-        static constexpr Reg::CastTrait castTraitDownZeroBF16Trunc = {
-            Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
+        static constexpr Reg::CastTrait castTraitDownZero = { Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, roundMode};
+        static constexpr Reg::CastTrait castTraitDownZeroBF16Trunc = { Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC};
         // handle lhsregs
         PreProcessFP32(lhsRegs.x0FP32, auxRegs);
         Reg::Cast<bfloat16_t, float, castTraitDownZeroBF16Trunc>(
@@ -985,8 +977,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
             rhsRegs.y, (Reg::RegTensor<bfloat16_t>&)rhsRegs.yU16, auxRegs.p0);
         DataCopy<uint8_t, Reg::StoreDist::DIST_PACK4_B32>(rhsYAddr, (Reg::RegTensor<uint8_t>&)rhsRegs.y, auxRegs.p3);
     } else {
-        static constexpr Reg::CastTrait castTraitDownZero = {
-            Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        static constexpr Reg::CastTrait castTraitDownZero = { Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
         Reg::Cast<DTYPE_Y, float, castTraitDownZero>(lhsRegs.y, lhsRegs.x0FP32, auxRegs.p1);
         Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
             (Reg::RegTensor<uint16_t>&)lhsRegs.y, (Reg::RegTensor<uint32_t>&)lhsRegs.y);
@@ -1006,10 +997,8 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ uint8_t* lhsYAddr,
     __ubuf__ uint8_t* rhsYAddr)
 {
-    static constexpr Reg::CastTrait castTraitZero = {
-        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
-    static constexpr Reg::CastTrait castTraitOne = {
-        Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr Reg::CastTrait castTraitZero = { Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+    static constexpr Reg::CastTrait castTraitOne = { Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
 
     Reg::Cast<float, bfloat16_t, castTraitZero>(
         lhsRegs.exp0FP32, (Reg::RegTensor<bfloat16_t>&)lhsRegs.expMaxU16, auxRegs.p0);
@@ -1057,8 +1046,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     ComputeRegisters& lhsRegs, ComputeRegisters& rhsRegs, AuxRegisters& auxRegs, __ubuf__ uint8_t* lhsYAddr,
     __ubuf__ uint8_t* rhsYAddr)
 {
-    static constexpr Reg::CastTrait castTraitDownZero = {
-        Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, roundMode};
+    static constexpr Reg::CastTrait castTraitDownZero = { Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, roundMode};
 
     Reg::Mul(lhsRegs.x, lhsRegs.x, (Reg::RegTensor<DTYPE_X>&)lhsRegs.expMaxU16, auxRegs.p0);
     if constexpr (!canInterleave) {
@@ -1080,12 +1068,10 @@ __aicore__ inline void
 DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>::ProcessFP4QuantizationNonFp32(
     ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr)
 {
-    static constexpr Reg::CastTrait castTraitDownZero = {
-        Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, roundMode};
+    static constexpr Reg::CastTrait castTraitDownZero = { Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN, Reg::MaskMergeMode::ZEROING, roundMode};
     // After Truncate in PreProcessFP32, FP32 value is at FP4E2M1 precision;
     // FP32→BF16 Cast is exact (FP4E2M1 values are exactly representable in BF16).
-    static constexpr Reg::CastTrait castTraitDownZeroBF16 = {
-        Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, roundMode};
+    static constexpr Reg::CastTrait castTraitDownZeroBF16 = { Reg::RegLayout::ZERO, Reg::SatMode::NO_SAT, Reg::MaskMergeMode::ZEROING, roundMode};
 
     PreProcessFP32(regs.x0FP32, auxRegs);
 
@@ -1119,8 +1105,7 @@ __aicore__ inline void
 DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>::ProcessFP8QuantizationNonFP32(
     ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr)
 {
-    static constexpr Reg::CastTrait castTraitDownZero = {
-        Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+    static constexpr Reg::CastTrait castTraitDownZero = { Reg::RegLayout::ZERO, Reg::SatMode::SAT, Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
 
     Reg::Cast<DTYPE_Y, float, castTraitDownZero>(regs.y, regs.x0FP32, auxRegs.p1);
     Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(
