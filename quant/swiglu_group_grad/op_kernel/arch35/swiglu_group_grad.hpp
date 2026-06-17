@@ -28,6 +28,7 @@ using namespace AscendC::MicroAPI;
 constexpr int64_t FP32_ALIGN = 8;
 constexpr int64_t FP32_BYTES = sizeof(float);
 constexpr uint32_t VL_FP32 = Ops::Base::GetVRegSize() / sizeof(float);
+constexpr int64_t VEC_ALIGN = static_cast<int64_t>(VL_FP32);
 
 constexpr CastTrait castTraitB162B32 = {
     RegLayout::ZERO,
@@ -147,8 +148,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
     H_ = td->H;
     dim2H_ = H_ * 2;
     c_ = td->clampLimit;
-    HA_ = AlignUp(H_, FP32_ALIGN);
-    dim2HA_ = AlignUp(dim2H_, FP32_ALIGN);
+    HA_ = AlignUp(H_, VEC_ALIGN);
+    dim2HA_ = HA_ * 2;
     splitHidden_ = td->splitHidden;
     ubChunkH_ = td->ubChunkH;
     numChunksPerRow_ = td->numChunksPerRow;
@@ -207,8 +208,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
             }
         }
         if constexpr (HTK) {
-            pipe_.InitBuffer(weightQ_, 1, blkHA_ * FP32_BYTES);
-            pipe_.InitBuffer(dwOutQ_, 1, blkHA_ * FP32_BYTES);
+            pipe_.InitBuffer(weightQ_, 1, AlignUp(blkHA_ * FP32_BYTES, 32));
+            pipe_.InitBuffer(dwOutQ_, 1, AlignUp(blkHA_ * FP32_BYTES, 32));
         }
     } else {
         int64_t chunkH = ubChunkH_;
@@ -256,7 +257,8 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
     int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H, int64_t gmOff)
 {
-    DataCopyPadParams padP = {false, 0, 0, 0};
+    uint8_t rightPad = static_cast<uint8_t>(HA_ - H_);
+    DataCopyPadParams padP = {true, 0, rightPad, 0};
 
     LocalTensor<inType> dyD = dyQ_.AllocTensor<inType>();
     LocalTensor<inType> xD = xQ_.AllocTensor<inType>();
@@ -296,24 +298,18 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
     LocalTensor<float> dyF = dyDgBuf_.Get<float>();
     LocalTensor<float> xF = xDxOutBuf_.Get<float>();
 
-    for (int64_t r = 0; r < rows; r++) {
-        Cast(dyF[r * HA_], dyD[r * HA_], RoundMode::CAST_NONE, H_);
-        PipeBarrier<PIPE_V>();
-        Cast(xF[r * dim2HA_], xD[r * dim2HA_], RoundMode::CAST_NONE, H_);
-        PipeBarrier<PIPE_V>();
-        Cast(xF[r * dim2HA_ + HA_], xD[r * dim2HA_ + HA_], RoundMode::CAST_NONE, H_);
-        PipeBarrier<PIPE_V>();
-    }
+    Cast(dyF, dyD, RoundMode::CAST_NONE, rows * HA_);
+    PipeBarrier<PIPE_V>();
+    Cast(xF, xD, RoundMode::CAST_NONE, rows * dim2HA_);
+    PipeBarrier<PIPE_V>();
     dyQ_.FreeTensor(dyD);
     xQ_.FreeTensor(xD);
 
     if constexpr (HTK && HYO) {
         LocalTensor<inType> yoD = yOriginQ_.DeQue<inType>();
         LocalTensor<float> yoF = yoBuf_.Get<float>();
-        for (int64_t r = 0; r < rows; r++) {
-            Cast(yoF[r * HA_], yoD[r * HA_], RoundMode::CAST_NONE, H_);
-            PipeBarrier<PIPE_V>();
-        }
+        Cast(yoF, yoD, RoundMode::CAST_NONE, rows * HA_);
+        PipeBarrier<PIPE_V>();
         yOriginQ_.FreeTensor(yoD);
     }
 }
