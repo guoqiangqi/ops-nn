@@ -184,6 +184,7 @@ __aicore__ inline void KernelUSSDeterministic<T, U>::Init(GM_ADDR x, GM_ADDR seg
     rowsNumInUb_ = tilingData_.rowsNumInUB;
     segmentNum_ = tilingData_.outputOuterDim;      
 
+
     workspaceNValue_.SetGlobalBuffer((__gm__ uint64_t*)workSpace);
     workspaceMValue_.SetGlobalBuffer((__gm__ float*)workSpace + segmentNum_ * 2 + KB_SIZE / sizeof(float));
     workspaceOutput_.SetGlobalBuffer((__gm__ int32_t*)workSpace + segmentNum_ * 2 + segmentNum_ * innerDim_ + KB_SIZE * 2 /sizeof(int32_t));
