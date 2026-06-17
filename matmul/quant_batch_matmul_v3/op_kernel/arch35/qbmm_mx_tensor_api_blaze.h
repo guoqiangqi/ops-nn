@@ -35,7 +35,7 @@ __aicore__ inline void QbmmMxBasicApiKernel(
 
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    using DispatchPolicy = MatmulWithScaleMxStreamK<FULL_LOAD_MODE>;
+    using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, KernelQbmmMultiBlockStreamK>;
 
     using BlockEpilogue = Block::BlockEpilogueMatmulStreamK<WorkspaceType, OutType, DispatchPolicy>;
 
