@@ -1110,18 +1110,18 @@ bool QuantMatmulChecker::CheckShape() const
 bool QuantMatmulChecker::CheckFormatInt4() const
 {
     if (x1_->GetStorageFormat() != op::Format::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             apiName_, "x1", op::ToString(x1_->GetStorageFormat()).GetString(),
             "in A4W4 scenario, the format of x1 must be ND");
         return false;
     }
     if (isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             apiName_, "x2", op::ToString(x2_->GetStorageFormat()).GetString(),
             "in A4W4 scenario and weight_nz_flag is true, the format of x2 must be FRACTAL_NZ");
         return false;
     } else if (!isWeightNz_ && x2_->GetStorageFormat() != op::Format::FORMAT_ND) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             apiName_, "x2", op::ToString(x2_->GetStorageFormat()).GetString(),
             "in A4W4 scenario, the format of x2 must be ND");
         return false;

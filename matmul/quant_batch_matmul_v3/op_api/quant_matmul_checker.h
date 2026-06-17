@@ -28,8 +28,8 @@ namespace op {
 class QuantMatmulChecker {
 public:
     QuantMatmulChecker(const TupleInput &inputTensors, const TupleQuant &quantTensors,
-                       const TupleAttr &boolsTrans, const aclTensor *out, const bool isWeightNz = false,
-                       const char *apiName = "aclnnQuantMatmulWeightNzGetWorkspaceSize")
+                       const TupleAttr &boolsTrans, const aclTensor *out, const bool isWeightNz,
+                       const char *apiName)
      : inputTensors_(inputTensors), quantTensors_(quantTensors), boolsTrans_(boolsTrans), out_(out),
        isWeightNz_(isWeightNz), apiName_(apiName) {}
 

@@ -1110,8 +1110,7 @@ static inline aclnnStatus CheckParamsA8W4Float(const TupleTensor &mandatoryTenso
 }
 
 static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
-                                      const aclTensor *out,
-                                      const char *apiName = "aclnnQuantMatmulWeightNzGetWorkspaceSize") {
+                                      const aclTensor *out, const char *apiName) {
     auto x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     if (isA8W4Float(x1, x2)) {
@@ -1131,9 +1130,9 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
     int64_t groupSizeReal = groupSize;
     auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
     if (isMx(scale)) {
-        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out, false, apiName);
-        qmmV3Checker.Init();
-        CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
+        QuantMatmulChecker quantMatmulChecker(inputTensors, quantTensors, boolsTrans, out, false, apiName);
+        quantMatmulChecker.Init();
+        CHECK_RET(quantMatmulChecker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
     }
     const TupleQuant quantTuples =
@@ -1141,9 +1140,9 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
                     x1Offset, std::get<0>(optionalTensors), x1Offset,
                     std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors), groupSizeReal, interfaceType);
 
-    QuantMatmulChecker qmmV3Checker(inputTensors, quantTuples, boolsTrans, out, false, apiName);
-    qmmV3Checker.Init();
-    return qmmV3Checker.CheckParams();
+    QuantMatmulChecker quantMatmulChecker(inputTensors, quantTuples, boolsTrans, out, false, apiName);
+    quantMatmulChecker.Init();
+    return quantMatmulChecker.CheckParams();
 }
 
 static bool IsFormatNZ(const aclTensor* tensor) {
@@ -1171,7 +1170,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
 
     if (isA8W4Float(x1, x2)) {
         if (!IsFormatNZ(x2)) {
-            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2->GetStorageFormat()).GetString(),
                 "in A8W4 scenario, the format of x2 must be FRACTAL_NZ, FRACTAL_NZ_C0_4 or FRACTAL_NZ_C0_32");
             return ACLNN_ERR_PARAM_INVALID;
@@ -1187,7 +1186,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
     }
 
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) != Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2->GetStorageFormat()).GetString(),
             "the format of x2 must be FRACTAL_NZ");
         return ACLNN_ERR_PARAM_INVALID;
@@ -1209,8 +1208,7 @@ static aclnnStatus CheckWeightNzParamsDAV3510(const aclTensor *x1, const aclTens
 }
 
 static aclnnStatus CheckParams(TupleTensor mandatoryTensors, TupleOptional optionalTensors, TupleAttr boolsTrans,
-                               bool isA4W4, const aclTensor *out,
-                               const char *apiName = "aclnnQuantMatmulWeightNzGetWorkspaceSize") {
+                               bool isA4W4, const aclTensor *out, const char *apiName) {
     if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
         return CheckParamsDAV3510(mandatoryTensors, optionalTensors, boolsTrans, out, apiName);
     } else {
@@ -1489,7 +1487,7 @@ static inline bool CheckInputAttrExistence(const TupleAttr &boolsTrans, const Tu
 
     bool isX2Nz = ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ;
     if (!isX2Nz) {
-        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x2", op::ToString(x2->GetStorageFormat()).GetString(),
             "in A8W4 scenario, the format of x2 must be FRACTAL_NZ");
         return false;
@@ -1808,8 +1806,7 @@ static inline aclnnStatus TransdataX1Process(bool isX1TransdataFlag, const aclTe
 static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor mandatoryTensors,
                                                                  TupleOptional optionalTensors,
                                                                  TupleAttr boolsTrans, const aclTensor *out,
-                                                                 aclOpExecutor *executor,
-                                                                 const char *apiName = "aclnnQuantMatmulWeightNzGetWorkspaceSize") {
+                                                                 aclOpExecutor *executor, const char *apiName) {
     auto &x1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &x2 = std::get<INDEX_X2_IN_MANDTORY_TUPLE>(mandatoryTensors);
     auto &scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
