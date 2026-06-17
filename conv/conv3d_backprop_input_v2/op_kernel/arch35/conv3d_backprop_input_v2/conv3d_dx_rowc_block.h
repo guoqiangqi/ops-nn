@@ -288,7 +288,7 @@ protected:
          if (this->tiling_->enableFullLoad == 1 && this->preEnableFullLoad == this->tiling_->enableFullLoad) {
              // 释放上一轮全载且后续不全载
              this->dedx_.FreeB1Tensor();
-             const_cast<Conv3DBackpropInputArch35TilingData*>(this->tiling_)->enableFullLoad = 0;
+             // const_cast<Conv3DBackpropInputArch35TilingData*>(this->tiling_)->enableFullLoad = 0;
          }
          this->preEnableFullLoad = this->tiling_->enableFullLoad;
      }
