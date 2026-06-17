@@ -120,6 +120,18 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
         CALL_OP_IMPL(bfloat16_t, int);
     } else if (TILING_KEY_IS(620)) {
         CALL_OP_IMPL(bfloat16_t, long);
+    } else if (TILING_KEY_IS(710)) {
+        CALL_OP_IMPL(int16_t, int);
+    } else if (TILING_KEY_IS(720)) {
+        CALL_OP_IMPL(int16_t, long);
+    } else if (TILING_KEY_IS(810)) {
+        CALL_OP_IMPL(int64_t, int);
+    } else if (TILING_KEY_IS(820)) {
+        CALL_OP_IMPL(int64_t, long);
+    } else if (TILING_KEY_IS(910)) {
+        CALL_OP_IMPL(double, int);
+    } else if (TILING_KEY_IS(920)) {
+        CALL_OP_IMPL(double, long);
     }
 #endif
 }

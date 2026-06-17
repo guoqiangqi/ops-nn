@@ -408,7 +408,8 @@ private:
 
     __aicore__ inline void CalcMeanValue(uint64_t count)
     {
-        if constexpr (!(std::is_same<V, half>::value || std::is_same<V, bfloat16_t>::value)) {
+        if constexpr (!(std::is_same<V, half>::value || std::is_same<V, bfloat16_t>::value ||
+                        std::is_same<V, double>::value)) {
             if (this->mode == SCATTER_MODE_MEAN) {
                 for (uint64_t i = 0; i < count; i++) {
                     int32_t hitCount = this->hitCountLocal.GetValue(i);
@@ -425,26 +426,30 @@ private:
     __aicore__ inline void ScatterSetValue(__ubuf__ V* xUbAddress, __ubuf__ int32_t* hitCountAddress,
                                            int32_t indexValue, V value)
     {
-        if (this->mode == SCATTER_MODE_NONE) {
+        if constexpr (std::is_same<V, double>::value) {
             *(xUbAddress + indexValue) = value;
         } else {
-            if constexpr (std::is_same<V, half>::value || std::is_same<V, bfloat16_t>::value) {
-                return;
+            if (this->mode == SCATTER_MODE_NONE) {
+                *(xUbAddress + indexValue) = value;
             } else {
-                int32_t hitCount = *(hitCountAddress + indexValue);
-                *(hitCountAddress + indexValue) = hitCount + 1;
-                bool useUpdateOnly = this->includeSelf == 0 && hitCount == 0;
-                V inputValue = *(xUbAddress + indexValue);
-                if (useUpdateOnly) {
-                    *(xUbAddress + indexValue) = value;
-                } else if (this->mode == SCATTER_MODE_ADD || this->mode == SCATTER_MODE_MEAN) {
-                    *(xUbAddress + indexValue) = static_cast<V>(inputValue + value);
-                } else if (this->mode == SCATTER_MODE_MUL) {
-                    *(xUbAddress + indexValue) = static_cast<V>(inputValue * value);
-                } else if (this->mode == SCATTER_MODE_MIN) {
-                    *(xUbAddress + indexValue) = inputValue < value ? inputValue : value;
-                } else if (this->mode == SCATTER_MODE_MAX) {
-                    *(xUbAddress + indexValue) = inputValue > value ? inputValue : value;
+                if constexpr (std::is_same<V, half>::value || std::is_same<V, bfloat16_t>::value) {
+                    return;
+                } else {
+                    int32_t hitCount = *(hitCountAddress + indexValue);
+                    *(hitCountAddress + indexValue) = hitCount + 1;
+                    bool useUpdateOnly = this->includeSelf == 0 && hitCount == 0;
+                    V inputValue = *(xUbAddress + indexValue);
+                    if (useUpdateOnly) {
+                        *(xUbAddress + indexValue) = value;
+                    } else if (this->mode == SCATTER_MODE_ADD || this->mode == SCATTER_MODE_MEAN) {
+                        *(xUbAddress + indexValue) = static_cast<V>(inputValue + value);
+                    } else if (this->mode == SCATTER_MODE_MUL) {
+                        *(xUbAddress + indexValue) = static_cast<V>(inputValue * value);
+                    } else if (this->mode == SCATTER_MODE_MIN) {
+                        *(xUbAddress + indexValue) = inputValue < value ? inputValue : value;
+                    } else if (this->mode == SCATTER_MODE_MAX) {
+                        *(xUbAddress + indexValue) = inputValue > value ? inputValue : value;
+                    }
                 }
             }
         }

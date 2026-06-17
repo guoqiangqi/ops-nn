@@ -33,6 +33,7 @@ const int SIZE_OF_FP16 = 2;
 const int SIZE_OF_FP32 = 4;
 const int SIZE_OF_INT32 = 4;
 const int SIZE_OF_INT64 = 8;
+const int SIZE_OF_INT16 = 2;
 const int SIZE_OF_UINT8 = 1;
 const int SIZE_OF_INT8 = 1;
 const int SIZE_OF_BF16 = 2;
@@ -43,6 +44,9 @@ const int DT_INT32_TYPE = 3;
 const int DT_UINT8_TYPE = 4;
 const int DT_INT8_TYPE = 5;
 const int DT_BF16_TYPE = 6;
+const int DT_INT16_TYPE = 7;
+const int DT_INT64_TYPE = 8;
+const int DT_DOUBLE_TYPE = 9;
 const int DT_INT32_INDEX_TYPE = 1;
 const int DT_INT64_INDEX_TYPE = 2;
 
@@ -375,6 +379,15 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     } else if (ge::DT_INT32 == inputDtype) {
         tilingKey += INPUT_TYPE * DT_INT32_TYPE;
         inputSize = SIZE_OF_INT32;
+    } else if (ge::DT_INT16 == inputDtype) {
+        tilingKey += INPUT_TYPE * DT_INT16_TYPE;
+        inputSize = SIZE_OF_INT16;
+    } else if (ge::DT_INT64 == inputDtype) {
+        tilingKey += INPUT_TYPE * DT_INT64_TYPE;
+        inputSize = SIZE_OF_INT64;
+    } else if (ge::DT_DOUBLE == inputDtype) {
+        tilingKey += INPUT_TYPE * DT_DOUBLE_TYPE;
+        inputSize = SIZE_OF_INT64;
     } else if (ge::DT_UINT8 == inputDtype) {
         tilingKey += INPUT_TYPE * DT_UINT8_TYPE;
         inputSize = SIZE_OF_UINT8;
@@ -385,7 +398,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         tilingKey += INPUT_TYPE * DT_BF16_TYPE;
         inputSize = SIZE_OF_BF16;
     } else {
-        OP_LOGE(tilingContext, "var only support float, float16, int32, uint8, int8, bf16.");
+        OP_LOGE(tilingContext, "var only support float, float16, int32, int16, int64, double, uint8, int8, bf16.");
         return ge::GRAPH_FAILED;
     }
     uint32_t indicesSize = 0;
@@ -910,6 +923,12 @@ ge::graphStatus ScatterElementsV2Tiling::SetCacheOpTiling()
         cacheTilingKey += INPUT_TYPE * DT_INT8_TYPE;
     } else if (ge::DT_BF16 == inputDtype) {
         cacheTilingKey += INPUT_TYPE * DT_BF16_TYPE;
+    } else if (ge::DT_INT16 == inputDtype) {
+        cacheTilingKey += INPUT_TYPE * DT_INT16_TYPE;
+    } else if (ge::DT_INT64 == inputDtype) {
+        cacheTilingKey += INPUT_TYPE * DT_INT64_TYPE;
+    } else if (ge::DT_DOUBLE == inputDtype) {
+        cacheTilingKey += INPUT_TYPE * DT_DOUBLE_TYPE;
     }
     if (ge::DT_INT32 == indicesDtype) {
         cacheTilingKey += INDIC_TYPE * DT_INT32_INDEX_TYPE;

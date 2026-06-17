@@ -25,6 +25,7 @@ static const int64_t AXIS_LIMIT = 8;            // L0算子最大支持8维
 static const int64_t DATA_MAX_AICORE = 2097152; // data总数据量小于该值才可走aicore
 static const int64_t INDICE_MAX_COMB = 30000;   // 可合轴情况下，indices总数据量小于该值可走aicore
 static const int64_t INDICE_MAX_NO_COMB = 5500; // 非可合轴情况下，indices总数据量小于该值可走aicore
+static const int64_t DOUBLE_INDICE_MAX_AICORE = INDICE_MAX_COMB;
 
 static const int32_t FLOAT_CAST = 4;
 static const int32_t HALF_UB = 2;
@@ -33,6 +34,7 @@ static const int32_t V2_MAX_LOOPS = 50;
 static const int32_t BLOCK_8 = 32;
 static const int32_t BLOCK_16 = 16;
 static const int32_t BLOCK_32 = 8;
+static const int32_t BLOCK_64 = 4;
 
 constexpr size_t UB_DATA_RATIO_LAST_AXIS = 2;
 constexpr size_t BYTES_PER_BLOCK = 32;
@@ -57,7 +59,8 @@ static const uint64_t NO_TRANSPOSE_INDEX_RATIO = 256;               // 索引更
 
 static map<const op::DataType, const int32_t> DATA_BLOCK_LEN = {
     {op::DataType::DT_INT8, BLOCK_8},   {op::DataType::DT_UINT8, BLOCK_8},  {op::DataType::DT_FLOAT16, BLOCK_16},
-    {op::DataType::DT_FLOAT, BLOCK_32}, {op::DataType::DT_INT32, BLOCK_32}, {op::DataType::DT_BF16, BLOCK_16}};
+    {op::DataType::DT_INT16, BLOCK_16}, {op::DataType::DT_FLOAT, BLOCK_32}, {op::DataType::DT_INT32, BLOCK_32},
+    {op::DataType::DT_BF16, BLOCK_16},  {op::DataType::DT_INT64, BLOCK_64}, {op::DataType::DT_DOUBLE, BLOCK_64}};
 
 static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
@@ -65,7 +68,8 @@ static const std::initializer_list<op::DataType> AICORE_DTYPE_SUPPORT_LIST = {
 
 static const std::initializer_list<op::DataType> AICORE_910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32,
-    op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_BF16};
+    op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_BF16,
+    op::DataType::DT_INT16, op::DataType::DT_INT64,   op::DataType::DT_DOUBLE};
 
 static const std::initializer_list<op::DataType> AICORE_310P_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_INT32, op::DataType::DT_INT8,
@@ -164,7 +168,12 @@ static bool IsScatterElementsV2Better(const aclTensor* data, const aclTensor* in
     }
 
     op::DataType dataType = data->GetDataType();
-    int bytes = BYTES_PER_BLOCK / DATA_BLOCK_LEN[data->GetDataType()];
+    auto iter = DATA_BLOCK_LEN.find(dataType);
+    if (iter == DATA_BLOCK_LEN.end()) {
+        OP_LOGD("ScatterElementsV2 do not support this dtype in DATA_BLOCK_LEN.");
+        return false;
+    }
+    int bytes = BYTES_PER_BLOCK / iter->second;
     if (dataType == op::DataType::DT_FLOAT16 || dataType == op::DataType::DT_BF16) {
         bytes += FLOAT_CAST;
     }
@@ -289,6 +298,17 @@ bool UseScatterElementsV2(const aclTensor* data, const aclTensor* indices, const
 
     // 如果dtype不支持
     if (!CheckType(data->GetDataType(), AICORE_910B_DTYPE_SUPPORT_LIST)) {
+        return false;
+    }
+
+    if ((data->GetDataType() == op::DataType::DT_INT16 || data->GetDataType() == op::DataType::DT_DOUBLE) &&
+        reduction != "none") {
+        return false;
+    }
+
+    if (data->GetDataType() == op::DataType::DT_DOUBLE && indices->Size() > DOUBLE_INDICE_MAX_AICORE) {
+        OP_LOGD("ScatterElementsV2 910B double only supports indices size <= %ld for AICORE, current size is %ld.",
+                DOUBLE_INDICE_MAX_AICORE, indices->Size());
         return false;
     }
 

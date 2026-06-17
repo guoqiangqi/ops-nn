@@ -71,26 +71,30 @@ public:
 
     __aicore__ inline void ScatterSetValue(int k, int kIndex)
     {
-        if (mode == 1) {
+        if constexpr (is_same<T, double>::value) {
             inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
-            return;
-        }
-        int hitCount = countLocal.GetValue(kIndex);
-        countLocal.SetValue(kIndex, hitCount + 1);
-        bool useUpdateOnly = includeSelf == 0 && hitCount == 0;
-        if constexpr (IsCastFloatType()) {
-            if (IsCastFloat()) {
-                float inputValue = inputTemp.GetValue(kIndex);
-                float updateValue = updatesTemp.GetValue(k);
-                inputTemp.SetValue(kIndex, ReduceValue<float>(inputValue, updateValue, useUpdateOnly));
+        } else {
+            if (mode == ScatterElementsV2NS::SCATTER_MODE_NONE) {
+                inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
                 return;
             }
-            return;
-        }
-        if constexpr (!IsCastFloatType()) {
-            T inputValue = inputLocal.GetValue(kIndex);
-            T updateValue = updatesLocal.GetValue(k);
-            inputLocal.SetValue(kIndex, ReduceValue<T>(inputValue, updateValue, useUpdateOnly));
+            int hitCount = countLocal.GetValue(kIndex);
+            countLocal.SetValue(kIndex, hitCount + 1);
+            bool useUpdateOnly = includeSelf == 0 && hitCount == 0;
+            if constexpr (IsCastFloatType()) {
+                if (IsCastFloat()) {
+                    float inputValue = inputTemp.GetValue(kIndex);
+                    float updateValue = updatesTemp.GetValue(k);
+                    inputTemp.SetValue(kIndex, ReduceValue<float>(inputValue, updateValue, useUpdateOnly));
+                    return;
+                }
+                return;
+            }
+            if constexpr (!IsCastFloatType()) {
+                T inputValue = inputLocal.GetValue(kIndex);
+                T updateValue = updatesLocal.GetValue(k);
+                inputLocal.SetValue(kIndex, ReduceValue<T>(inputValue, updateValue, useUpdateOnly));
+            }
         }
     }
 
@@ -105,21 +109,24 @@ public:
 
     __aicore__ inline void CalcMeanValue(uint64_t count)
     {
-        if (mode == ScatterElementsV2NS::SCATTER_MODE_MEAN) {
-            for (uint64_t i = 0; i < count; ++i) {
-                int hitCount = countLocal.GetValue(i);
-                if (hitCount == 0) {
-                    continue;
-                }
-                int divisor = includeSelf != 0 ? hitCount + 1 : hitCount;
-                if constexpr (IsCastFloatType()) {
-                    if (IsCastFloat()) {
-                        inputTemp.SetValue(i,
-                                           ScatterElementsV2NS::MeanDivideValue<float>(inputTemp.GetValue(i), divisor));
+        if constexpr (!is_same<T, double>::value) {
+            if (mode == ScatterElementsV2NS::SCATTER_MODE_MEAN) {
+                for (uint64_t i = 0; i < count; ++i) {
+                    int hitCount = countLocal.GetValue(i);
+                    if (hitCount == 0) {
                         continue;
                     }
-                } else {
-                    inputLocal.SetValue(i, ScatterElementsV2NS::MeanDivideValue<T>(inputLocal.GetValue(i), divisor));
+                    int divisor = includeSelf != 0 ? hitCount + 1 : hitCount;
+                    if constexpr (IsCastFloatType()) {
+                        if (IsCastFloat()) {
+                            inputTemp.SetValue(
+                                i, ScatterElementsV2NS::MeanDivideValue<float>(inputTemp.GetValue(i), divisor));
+                            continue;
+                        }
+                    } else {
+                        inputLocal.SetValue(i,
+                                            ScatterElementsV2NS::MeanDivideValue<T>(inputLocal.GetValue(i), divisor));
+                    }
                 }
             }
         }
