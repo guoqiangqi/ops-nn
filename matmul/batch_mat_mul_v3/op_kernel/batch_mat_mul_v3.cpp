@@ -14,6 +14,7 @@
  */
 #include "batch_mat_mul_v3.h"
 #include "batch_mat_mul_v3_tiling_key.h"
+#include "batch_mat_mul_v3_vector.h"
 
 using namespace AscendC;
 using namespace matmul;
