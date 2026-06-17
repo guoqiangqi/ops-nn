@@ -84,11 +84,10 @@ def main():
     for op in ("fast_hadamard", "fast_hadamard_quant", "fast_hadamard_dynamic"):
         if op not in agg:
             continue
-        t, m2, m3, v, c = agg[op]
-        t, m2, m3, v = t / c, m2 / c, m3 / c, v / c
-        mem = m2 + m3
-        verdict = "mem-bound" if mem >= v else "compute-bound"
-        print(f"{batch:>6} {n:>6} {op:>24} {t:>10.2f} {m2*100:>7.1f} {m3*100:>7.1f} {mem*100:>7.1f} {v*100:>7.1f}  {verdict}")
+        _, m2, m3, v, c = agg[op]
+        m3 = m3 / c   # MTE3 (UB->GM store) pipe-active fraction
+        v = v / c     # VEC (compute) pipe-active fraction
+        print(f"{batch:>6} {n:>6} {op:>24} {m3*100:>8.1f} {v*100:>8.1f}")
 
 
 if __name__ == "__main__":
