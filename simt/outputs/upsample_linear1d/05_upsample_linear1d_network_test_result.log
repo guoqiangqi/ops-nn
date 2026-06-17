@@ -1,0 +1,1470 @@
+2026-06-08 11:04:06,464 [INFO] [3061971 MP MT] [bridge.py:191]: Command: ttk op -i /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/test_case/03_upsample_linear1d_network_tse.csv 
+2026-06-08 11:04:06,465 [INFO] [3061971 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-08 11:04:06,465 [INFO] [3061971 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-08 11:04:06,470 [INFO] [3061971 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_958b 
+2026-06-08 11:04:06,470 [INFO] [3061971 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-08 11:04:06,470 [INFO] [3061971 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-08 11:04:06,470 [INFO] [3061971 MP MT] [instance_base.py:233]: Reading testcase file /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/test_case/03_upsample_linear1d_network_tse.csv ... 
+2026-06-08 11:04:06,470 [INFO] [3061971 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-08 11:04:06,470 [INFO] [3061971 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-08 11:04:06,487 [INFO] [3061971 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-08 11:04:06,487 [INFO] [3061971 MP MT] [instance_base.py:240]: Case number: 20 
+2026-06-08 11:04:10,104 [INFO] [3061971 MP MT] [object.py:119]: Launching knowledge base Server process 
+2026-06-08 11:04:10,161 [INFO] [3061971 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-06-08 11:04:11,162 [INFO] [3061971 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-06-08 11:04:12,162 [INFO] [3061971 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-06-08 11:04:13,036 [INFO] [3062304 KnowledgeBaseServer MainThread] [knowledge_base.py:32]: KnowledgeBaseInterface init success. 
+2026-06-08 11:04:13,163 [INFO] [3061971 MP MT] [object.py:130]: Knowledge base Server Pid: 3062304 
+2026-06-08 11:04:13,163 [INFO] [3061971 MP MT] [instance_base.py:313]: Initialize output csv file... 
+2026-06-08 11:04:13,163 [INFO] [3061971 MP MT] [instance_base.py:321]: Output csv file is not specified. It will be set as /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/test_case/03_upsample_linear1d_network_tse_result.csv 
+2026-06-08 11:04:13,200 [INFO] [3061971 MP MT] [instance_base.py:145]: Process per device: 4 
+2026-06-08 11:04:13,200 [INFO] [3061971 MP MT] [instance_base.py:147]: Preparing Task Executors... 
+2026-06-08 11:04:13,574 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 20 ET: 7s Rev: 1771b48                      |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3062468 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 3062469 D0P1             UNKNOWN              IDLE     0s  |
+| VEC   0  % ???? Mhz                      | 3062470 D0P2             UNKNOWN              IDLE     0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3062471 D0P3             UNKNOWN              IDLE     0s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:04:15,728 [INFO] [3062471 net_test_004 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/1,2/1,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float16,ND/float16,ND 
+2026-06-08 11:04:15,738 [INFO] [3062469 net_test_009 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/27,2/27,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/bfloat16,ND/bfloat16,ND 
+2026-06-08 11:04:16,128 [INFO] [3062468 net_test_006 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/27,2/27,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/bfloat16,ND/bfloat16,ND 
+2026-06-08 11:04:16,264 [INFO] [3062470 net_test_007 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:16,723 [INFO] [3062726 net_test_009 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:16,723 [INFO] [3062726 net_test_009 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:16,726 [INFO] [3062726 net_test_009 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:16,727 [INFO] [3062726 net_test_009 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:16,727 [INFO] [3062726 net_test_009 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:16,729 [INFO] [3062726 net_test_009 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:16,729 [INFO] [3062726 net_test_009 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:18,563 [INFO] [3062755 net_test_019 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/27,2/27,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/bfloat16,ND/bfloat16,ND 
+2026-06-08 11:04:18,812 [INFO] [3062726 net_test_009 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('bfloat16',)
+Input Actual Shape: ((4, 768, 512),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_01c47ce697d0a78a63ec22e39da064b0_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 3145728, 0, 512, 0, 1024, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 3145728, 0, 512, 0, 1024, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4, 768, 1024),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((4, 768, 1024),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.005, 0.005),)
+Mode: ASCEND_ONBOARD
+PID: 3062726
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:04:18,813 [INFO] [3062809 net_test_002 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/1,2/1,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float16,ND/float16,ND 
+2026-06-08 11:04:18,860 [INFO] [3062814 net_test_005 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:04:21,143 [INFO] [3062941 net_test_008 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/1,2/1,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float16,ND/float16,ND 
+2026-06-08 11:04:21,389 [INFO] [3062956 net_test_020 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:21,390 [INFO] [3062960 net_test_001 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:23,548 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 20 ET: 17s Rev: 1771b48                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3063093 net_test_014     BinEstablishInterface RUNNING  1s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3062726 net_test_009     OnBinProfiling       RUNNING  4s   |
+| VEC   0  % ???? Mhz                      | 3063088 net_test_018     BinEstablishInterface RUNNING  1s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3063070 net_test_017     BinEstablishInterface RUNNING  1s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:04:23,944 [INFO] [3063088 net_test_018 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:23,990 [INFO] [3063070 net_test_017 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/1,2/1,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float16,ND/float16,ND 
+2026-06-08 11:04:24,029 [INFO] [3063093 net_test_014 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:24,610 [INFO] [3062726 net_test_009 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 24.16                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-08 11:04:25,986 [INFO] [3063477 net_test_004 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:25,986 [INFO] [3063477 net_test_004 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:25,989 [INFO] [3063477 net_test_004 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:25,990 [INFO] [3063477 net_test_004 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:25,990 [INFO] [3063477 net_test_004 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:25,992 [INFO] [3063477 net_test_004 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:25,992 [INFO] [3063477 net_test_004 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:26,477 [INFO] [3063342 net_test_015 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/27,2/27,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/bfloat16,ND/bfloat16,ND 
+2026-06-08 11:04:26,534 [INFO] [3063372 net_test_016 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:26,567 [INFO] [3063377 net_test_013 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/1,2/1,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float16,ND/float16,ND 
+2026-06-08 11:04:27,935 [INFO] [3063477 net_test_004 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((8, 512, 100),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_71be0bb3d2e4c9a6f105e6ef4d6a3d69_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 819200, 0, 100, 0, 200, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 819200, 0, 100, 0, 200, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((8, 512, 200),)
+Golden Dtype: ('float16',)
+Output Shape: ((8, 512, 200),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 3063477
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:04:29,020 [INFO] [3063515 net_test_003 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:29,032 [INFO] [3063510 net_test_010 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:29,264 [INFO] [3063524 net_test_012 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/0,2/0,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float32,ND/float32,ND 
+2026-06-08 11:04:29,571 [INFO] [3063638 net_test_006 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:29,571 [INFO] [3063638 net_test_006 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:29,573 [INFO] [3063638 net_test_006 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:29,574 [INFO] [3063638 net_test_006 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:29,575 [INFO] [3063638 net_test_006 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:29,576 [INFO] [3063638 net_test_006 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:29,576 [INFO] [3063638 net_test_006 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:29,772 [INFO] [3063649 net_test_007 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:29,772 [INFO] [3063649 net_test_007 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:29,775 [INFO] [3063649 net_test_007 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:29,776 [INFO] [3063649 net_test_007 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:29,776 [INFO] [3063649 net_test_007 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:29,777 [INFO] [3063649 net_test_007 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:29,778 [INFO] [3063649 net_test_007 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:31,596 [INFO] [3063633 net_test_011 OnBinCompilation] [binary_kernel_match.py:273]: simplified_key is UpsampleLinear1d/d=0,p=0/1,2/1,2 Explain:UpsampleLinear1d/determination=0,impl_mode=/float16,ND/float16,ND 
+2026-06-08 11:04:32,058 [INFO] [3063794 net_test_019 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:32,058 [INFO] [3063794 net_test_019 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:32,061 [INFO] [3063794 net_test_019 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:32,062 [INFO] [3063794 net_test_019 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:32,062 [INFO] [3063794 net_test_019 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:32,064 [INFO] [3063794 net_test_019 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:32,064 [INFO] [3063794 net_test_019 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:33,549 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 5% 1 / 20 ET: 27s Rev: 1771b48                     |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3063794 net_test_019     OnGenGolden          RUNNING  1s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3063477 net_test_004     OnBinProfiling       RUNNING  5s  |
+| VEC   0  % ???? Mhz                      | 3063638 net_test_006     OnAcquireLock        RUNNING  2s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3063649 net_test_007     OnAcquireLock        RUNNING  1s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:04:33,615 [INFO] [3063638 net_test_006 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('bfloat16',)
+Input Actual Shape: ((2, 256, 50),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_01c47ce697d0a78a63ec22e39da064b0_high_performance
+Compilation Result: SUCC
+BlockDim: 50
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (50, 0, 51200, 0, 50, 0, 100, 0, 1056795141, 0)
+Tiling Data Parsed Tuple(int32): (50, 0, 51200, 0, 50, 0, 100, 0, 1056795141, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 256, 100),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((2, 256, 100),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.005, 0.005),)
+Mode: ASCEND_ONBOARD
+PID: 3063638
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:04:33,851 [INFO] [3063477 net_test_004 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 8.488                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:04:35,308 [INFO] [3064099 net_test_002 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:35,308 [INFO] [3064099 net_test_002 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:35,310 [INFO] [3064099 net_test_002 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:35,311 [INFO] [3064099 net_test_002 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:35,311 [INFO] [3064099 net_test_002 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:35,313 [INFO] [3064099 net_test_002 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:35,313 [INFO] [3064099 net_test_002 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:37,923 [INFO] [3063649 net_test_007 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((2, 256, 50),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 50
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (50, 0, 51200, 0, 50, 0, 100, 0, 1056795141, 0)
+Tiling Data Parsed Tuple(int32): (50, 0, 51200, 0, 50, 0, 100, 0, 1056795141, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 256, 100),)
+Golden Dtype: ('float32',)
+Output Shape: ((2, 256, 100),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3063649
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:04:38,086 [INFO] [3063638 net_test_006 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 2.556                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:04:39,822 [INFO] [3064421 net_test_005 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:39,822 [INFO] [3064421 net_test_005 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:39,825 [INFO] [3064421 net_test_005 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:39,825 [INFO] [3064421 net_test_005 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:39,826 [INFO] [3064421 net_test_005 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:39,827 [INFO] [3064421 net_test_005 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:39,827 [INFO] [3064421 net_test_005 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:42,679 [INFO] [3063794 net_test_019 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('bfloat16',)
+Input Actual Shape: ((1, 64, 800),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_01c47ce697d0a78a63ec22e39da064b0_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 102400, 0, 800, 0, 1600, 0, 1056954116, 0)
+Tiling Data Parsed Tuple(int32): (64, 0, 102400, 0, 800, 0, 1600, 0, 1056954116, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 64, 1600),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((1, 64, 1600),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.005, 0.005),)
+Mode: ASCEND_ONBOARD
+PID: 3063794
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:04:42,893 [INFO] [3063649 net_test_007 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 2.506                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:04:46,141 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 20% 4 / 20 ET: 39s Rev: 1771b48                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3063794 net_test_019     OnBinProfiling       RUNNING  3s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3064099 net_test_002     OnAcquireLock        RUNNING  8s  |
+| VEC   0  % ???? Mhz                      | 3064421 net_test_005     OnAcquireLock        RUNNING  4s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3064914 D0P3             UNKNOWN              CREATED  0s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:04:46,429 [INFO] [3064914 net_test_008 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:46,429 [INFO] [3064914 net_test_008 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:46,433 [INFO] [3064914 net_test_008 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:46,434 [INFO] [3064914 net_test_008 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:46,434 [INFO] [3064914 net_test_008 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:46,437 [INFO] [3064914 net_test_008 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:46,438 [INFO] [3064914 net_test_008 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:48,057 [INFO] [3064099 net_test_002 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((1, 128, 16000),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_71be0bb3d2e4c9a6f105e6ef4d6a3d69_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 4096000, 0, 16000, 0, 32000, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 4096000, 0, 16000, 0, 32000, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 128, 32000),)
+Golden Dtype: ('float16',)
+Output Shape: ((1, 128, 32000),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 3064099
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:04:48,222 [INFO] [3063794 net_test_019 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.204                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:04:49,895 [INFO] [3065242 net_test_001 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:49,895 [INFO] [3065242 net_test_001 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:49,898 [INFO] [3065242 net_test_001 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:49,899 [INFO] [3065242 net_test_001 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:49,899 [INFO] [3065242 net_test_001 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:49,900 [INFO] [3065242 net_test_001 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:49,901 [INFO] [3065242 net_test_001 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:52,309 [INFO] [3064421 net_test_005 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((8, 512, 100),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 819200, 0, 100, 0, 200, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 819200, 0, 100, 0, 200, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((8, 512, 200),)
+Golden Dtype: ('float32',)
+Output Shape: ((8, 512, 200),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3064421
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:04:52,695 [INFO] [3064099 net_test_002 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 30.89                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:04:54,100 [INFO] [3065675 net_test_020 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:04:54,100 [INFO] [3065675 net_test_020 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:04:54,103 [INFO] [3065675 net_test_020 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:04:54,103 [INFO] [3065675 net_test_020 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:04:54,104 [INFO] [3065675 net_test_020 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:04:54,105 [INFO] [3065675 net_test_020 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:04:54,106 [INFO] [3065675 net_test_020 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:04:56,144 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 30% 6 / 20 ET: 49s Rev: 1771b48                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3065242 net_test_001     OnAcquireLock        RUNNING  4s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3065675 net_test_020     OnGenGolden          RUNNING  2s  |
+| VEC   0  % ???? Mhz                      | 3064421 net_test_005     OnBinProfiling       RUNNING  3s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3064914 net_test_008     OnAcquireLock        RUNNING  6s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:04:57,451 [INFO] [3064914 net_test_008 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((4, 768, 512),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_71be0bb3d2e4c9a6f105e6ef4d6a3d69_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 3145728, 0, 512, 0, 1024, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 3145728, 0, 512, 0, 1024, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4, 768, 1024),)
+Golden Dtype: ('float16',)
+Output Shape: ((4, 768, 1024),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 3064914
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:04:57,628 [INFO] [3064421 net_test_005 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 8.168                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:00,809 [INFO] [3066293 net_test_018 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:00,809 [INFO] [3066293 net_test_018 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:00,813 [INFO] [3066293 net_test_018 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:00,814 [INFO] [3066293 net_test_018 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:00,814 [INFO] [3066293 net_test_018 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:00,817 [INFO] [3066293 net_test_018 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:00,818 [INFO] [3066293 net_test_018 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:02,622 [INFO] [3065242 net_test_001 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((1, 128, 16000),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 4096000, 0, 16000, 0, 32000, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 4096000, 0, 16000, 0, 32000, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 128, 32000),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 128, 32000),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3065242
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:03,025 [INFO] [3064914 net_test_008 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 23.954                   BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:04,353 [INFO] [3066675 net_test_014 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:04,353 [INFO] [3066675 net_test_014 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:04,357 [INFO] [3066675 net_test_014 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:04,358 [INFO] [3066675 net_test_014 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:04,358 [INFO] [3066675 net_test_014 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:04,360 [INFO] [3066675 net_test_014 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:04,360 [INFO] [3066675 net_test_014 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:06,144 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 40% 8 / 20 ET: 59s Rev: 1771b48                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3065242 net_test_001     OnBinProfiling       RUNNING  3s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3065675 net_test_020     OnAcquireLock        RUNNING  9s  |
+| VEC   0  % ???? Mhz                      | 3066293 net_test_018     OnAcquireLock        RUNNING  3s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3066675 net_test_014     OnGenGolden          RUNNING  1s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:05:07,011 [INFO] [3065675 net_test_020 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((1, 1, 44100),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 88200, 0, 44100, 0, 88200, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 88200, 0, 44100, 0, 88200, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 1, 88200),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 1, 88200),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3065675
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:07,256 [INFO] [3065242 net_test_001 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 31.544                   BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:08,938 [INFO] [3067125 net_test_017 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:08,939 [INFO] [3067125 net_test_017 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:08,941 [INFO] [3067125 net_test_017 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:08,942 [INFO] [3067125 net_test_017 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:08,942 [INFO] [3067125 net_test_017 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:08,944 [INFO] [3067125 net_test_017 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:08,944 [INFO] [3067125 net_test_017 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:12,662 [INFO] [3066293 net_test_018 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((1, 64, 800),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 102400, 0, 800, 0, 1600, 0, 1056954116, 0)
+Tiling Data Parsed Tuple(int32): (64, 0, 102400, 0, 800, 0, 1600, 0, 1056954116, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 64, 1600),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 64, 1600),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3066293
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:12,844 [INFO] [3065675 net_test_020 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.55                     BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:14,368 [INFO] [3067594 net_test_015 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:14,368 [INFO] [3067594 net_test_015 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:14,370 [INFO] [3067594 net_test_015 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:14,372 [INFO] [3067594 net_test_015 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:14,372 [INFO] [3067594 net_test_015 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:14,375 [INFO] [3067594 net_test_015 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:14,376 [INFO] [3067594 net_test_015 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:16,148 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 50% 10 / 20 ET: 69s Rev: 1771b48                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3067125 net_test_017     OnAcquireLock        RUNNING  5s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3067594 net_test_015     OnGenGolden          RUNNING  1s  |
+| VEC   0  % ???? Mhz                      | 3066293 net_test_018     OnBinProfiling       RUNNING  3s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3066675 net_test_014     OnAcquireLock        RUNNING  9s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:05:17,686 [INFO] [3066675 net_test_014 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((2, 128, 256),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 131072, 0, 256, 0, 512, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 131072, 0, 256, 0, 512, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 128, 512),)
+Golden Dtype: ('float32',)
+Output Shape: ((2, 128, 512),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3066675
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:17,858 [INFO] [3066293 net_test_018 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.436                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:19,477 [INFO] [3068087 net_test_016 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:19,477 [INFO] [3068087 net_test_016 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:19,480 [INFO] [3068087 net_test_016 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:19,481 [INFO] [3068087 net_test_016 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:19,481 [INFO] [3068087 net_test_016 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:19,483 [INFO] [3068087 net_test_016 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:19,483 [INFO] [3068087 net_test_016 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:22,585 [INFO] [3067125 net_test_017 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((4, 256, 50),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_71be0bb3d2e4c9a6f105e6ef4d6a3d69_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 102400, 0, 50, 0, 100, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 102400, 0, 50, 0, 100, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4, 256, 100),)
+Golden Dtype: ('float16',)
+Output Shape: ((4, 256, 100),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 3067125
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:22,771 [INFO] [3066675 net_test_014 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.45                     BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:24,371 [INFO] [3068565 net_test_013 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:24,372 [INFO] [3068565 net_test_013 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:24,374 [INFO] [3068565 net_test_013 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:24,375 [INFO] [3068565 net_test_013 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:24,375 [INFO] [3068565 net_test_013 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:24,377 [INFO] [3068565 net_test_013 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:24,377 [INFO] [3068565 net_test_013 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:26,147 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 60% 12 / 20 ET: 79s Rev: 1771b48                   |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3067125 net_test_017     OnBinProfiling       RUNNING  3s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3067594 net_test_015     OnAcquireLock        RUNNING  9s  |
+| VEC   0  % ???? Mhz                      | 3068087 net_test_016     OnAcquireLock        RUNNING  4s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3068565 net_test_013     OnGenGolden          RUNNING  1s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:05:27,876 [INFO] [3067594 net_test_015 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('bfloat16',)
+Input Actual Shape: ((2, 128, 256),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_01c47ce697d0a78a63ec22e39da064b0_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 131072, 0, 256, 0, 512, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 131072, 0, 256, 0, 512, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 128, 512),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((2, 128, 512),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.005, 0.005),)
+Mode: ASCEND_ONBOARD
+PID: 3067594
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:28,041 [INFO] [3067125 net_test_017 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.563                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:30,992 [INFO] [3069082 net_test_003 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:30,992 [INFO] [3069082 net_test_003 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:30,995 [INFO] [3069082 net_test_003 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:30,996 [INFO] [3069082 net_test_003 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:30,996 [INFO] [3069082 net_test_003 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:30,997 [INFO] [3069082 net_test_003 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:30,998 [INFO] [3069082 net_test_003 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:33,294 [INFO] [3068087 net_test_016 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((1, 80, 4000),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 640000, 0, 4000, 0, 8000, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 640000, 0, 4000, 0, 8000, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 80, 8000),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 80, 8000),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3068087
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:33,476 [INFO] [3067594 net_test_015 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.502                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:36,756 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 70% 14 / 20 ET: 90s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3069082 net_test_003     OnAcquireLock        RUNNING  3s   |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 3069594 D0P1             UNKNOWN              CREATED  0s   |
+| VEC   0  % ???? Mhz                      | 3068087 net_test_016     OnBinProfiling       RUNNING  3s   |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3068565 net_test_013     OnAcquireLock        RUNNING  10s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:05:36,873 [INFO] [3069594 net_test_010 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:36,873 [INFO] [3069594 net_test_010 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:36,877 [INFO] [3069594 net_test_010 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:36,878 [INFO] [3069594 net_test_010 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:36,878 [INFO] [3069594 net_test_010 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:36,881 [INFO] [3069594 net_test_010 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:36,881 [INFO] [3069594 net_test_010 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:38,882 [INFO] [3068565 net_test_013 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((1, 80, 3000),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_71be0bb3d2e4c9a6f105e6ef4d6a3d69_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 480000, 0, 3000, 0, 6000, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 480000, 0, 3000, 0, 6000, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 80, 6000),)
+Golden Dtype: ('float16',)
+Output Shape: ((1, 80, 6000),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 3068565
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:39,058 [INFO] [3068087 net_test_016 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 7.297                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:41,119 [INFO] [3069971 net_test_012 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:41,119 [INFO] [3069971 net_test_012 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:41,122 [INFO] [3069971 net_test_012 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:41,123 [INFO] [3069971 net_test_012 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:41,123 [INFO] [3069971 net_test_012 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:41,125 [INFO] [3069971 net_test_012 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:41,125 [INFO] [3069971 net_test_012 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:43,766 [INFO] [3069082 net_test_003 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((2, 128, 8000),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 4096000, 0, 8000, 0, 16000, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 4096000, 0, 8000, 0, 16000, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 128, 16000),)
+Golden Dtype: ('float32',)
+Output Shape: ((2, 128, 16000),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3069082
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:43,949 [INFO] [3068565 net_test_013 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 5.88                     BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:45,635 [INFO] [3070347 net_test_011 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden'),) 
+2026-06-08 11:05:45,635 [INFO] [3070347 net_test_011 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-08 11:05:45,638 [INFO] [3070347 net_test_011 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-08 11:05:45,638 [INFO] [3070347 net_test_011 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-08 11:05:45,639 [INFO] [3070347 net_test_011 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-08 11:05:45,640 [INFO] [3070347 net_test_011 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-08 11:05:45,641 [INFO] [3070347 net_test_011 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.upsample_linear1d from /home/zhongheng/code/gen_simt_code/outputs/upsample_linear1d/golden/golden.py 
+2026-06-08 11:05:47,030 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 80% 16 / 20 ET: 100s Rev: 1771b48                  |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3069082 net_test_003     OnBinProfiling       RUNNING  3s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 3069594 net_test_010     OnAcquireLock        RUNNING  8s  |
+| VEC   0  % ???? Mhz                      | 3069971 net_test_012     OnAcquireLock        RUNNING  3s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 3070347 net_test_011     OnGenGolden          RUNNING  1s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:05:50,233 [INFO] [3069594 net_test_010 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((1, 64, 1024),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 131072, 0, 1024, 0, 2048, 0, 1056956412, 0)
+Tiling Data Parsed Tuple(int32): (64, 0, 131072, 0, 1024, 0, 2048, 0, 1056956412, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 64, 2048),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 64, 2048),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3069594
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:50,557 [INFO] [3069082 net_test_003 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 31.68                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:55,760 [INFO] [3069971 net_test_012 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float32',)
+Input Actual Shape: ((1, 80, 3000),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_7abcddd6391d44e13d0c94c74f03e337_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 480000, 0, 3000, 0, 6000, 0, 1056964608, -1098907648)
+Tiling Data Parsed Tuple(int32): (64, 0, 480000, 0, 3000, 0, 6000, 0, 1056964608, -1098907648)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 80, 6000),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 80, 6000),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.0001, 0.0001),)
+Mode: ASCEND_ONBOARD
+PID: 3069971
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:05:56,020 [INFO] [3069594 net_test_010 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.415                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:05:57,460 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 90% 18 / 20 ET: 110s Rev: 1771b48                  |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3071208 D0P1             UNKNOWN              CREATED  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 3069971 net_test_012     OnBinProfiling       RUNNING  1s  |
+| VEC   0  % ???? Mhz                      | 3070347 net_test_011     OnAcquireLock        RUNNING  9s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                            |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:06:01,084 [INFO] [3070347 net_test_011 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: upsample_linear1d
+//////////// Dynamic Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1),)
+Input Dtype: ('float16',)
+Input Actual Shape: ((1, 64, 1024),)
+Kernel Name: DYN_OFF
+Compilation Result: DYN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('DYN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: DYN_OFF (DYN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Const Shape: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: CST_OFF
+Compilation Result: CST_OFF
+BlockDim: 0
+Workspace Bytes: None
+Clear Atomic: False
+Simt UB: 0 Bytes
+//////////// Binary Release: ENABLED, RELEASE, ONLINE //////////
+Kernel Name: UpsampleLinear1d_71be0bb3d2e4c9a6f105e6ef4d6a3d69_high_performance
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (64, 0, 131072, 0, 1024, 0, 2048, 0, 1056956412, 0)
+Tiling Data Parsed Tuple(int32): (64, 0, 131072, 0, 1024, 0, 2048, 0, 1056956412, 0)
+Tiling Key: 1 (0x0000000000000001)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 64, 2048),)
+Golden Dtype: ('float16',)
+Output Shape: ((1, 64, 2048),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1, 1),)
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 3070347
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-08 11:06:01,376 [INFO] [3069971 net_test_012 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 5.852                    BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-08 11:06:07,464 [INFO] [3061971 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 95% 19 / 20 ET: 120s Rev: 1771b48                  |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 3070347 net_test_011     OnBinProfiling       RUNNING  6s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           |                                                            |
+| VEC   0  % ???? Mhz                      |                                                            |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      |                                                            |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-08 11:06:07,576 [INFO] [3070347 net_test_011 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: DYN_OFF                  DYN_GOLD: DYN_OFF                  DYN_MEM: UNKNOWN                 
+CST_PERF: CST_OFF                  CST_GOLD: CST_OFF                  CST_MEM: UNKNOWN                 
+BIN_PERF: 3.55                     BIN_GOLD: 100.0%                   BIN_MEM: OK,OK                   
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-08 11:06:08,913 [INFO] [3061971 MP MT] [instance_base.py:126]: ttk Profiling complete 

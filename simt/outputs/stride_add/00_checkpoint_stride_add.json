@@ -1,0 +1,94 @@
+{
+  "op_name": "stride_add",
+  "canonical_name": "stride_add",
+  "user_request": "开发StrideAdd算子，开启审查模式，可视化，每步自动执行，生成网络用例，性能优化，TTK验证，完整交付，严格审查不限次数",
+  "current_stage": "completed",
+  "status": "success",
+  "stages_completed": [
+    "env_ready",
+    "stage_gate",
+    "se",
+    "mde_tse_parallel",
+    "design_review",
+    "dev",
+    "code_review",
+    "whitebox_tse",
+    "ttk_test",
+    "pack",
+    "resource_stats",
+    "full_audit",
+    "ttk_v5_retest"
+  ],
+  "artifacts": {
+    "se_doc": "outputs/stride_add/01_stride_add_se.md",
+    "ascend_analysis": "outputs/stride_add/01_stride_add_ascend_analysis.md",
+    "competitor_analysis": "outputs/stride_add/01_stride_add_competitor_analysis.md",
+    "mde_doc": "outputs/stride_add/02_stride_add_mde.md",
+    "blackbox_csv": "outputs/stride_add/test_case/03_stride_add_blackbox_tse.csv",
+    "network_csv": "outputs/stride_add/test_case/03_stride_add_network_tse.csv",
+    "whitebox_csv": "outputs/stride_add/test_case/03_stride_add_whitebox_tse.csv",
+    "aclnn_csv": "outputs/stride_add/test_case/03_stride_add_aclnnStrideAdd_aclnn_tse.csv",
+    "branch_coverage": "outputs/stride_add/test_case/03_stride_add_branch_coverage.md",
+    "golden_script": "outputs/stride_add/golden/golden.py",
+    "hooks_py": "outputs/stride_add/test_case/hooks.py",
+    "operator_spec": "outputs/stride_add/test_case/operator_spec.yaml",
+    "design_review_v1": "logs/stride_add/reviews/04_stride_add_design_review_v1.md",
+    "design_review_v2": "logs/stride_add/reviews/04_stride_add_design_review_v2.md",
+    "code_review_v1": "logs/stride_add/reviews/04_stride_add_code_review_v1.md",
+    "code_review_v2": "logs/stride_add/reviews/04_stride_add_code_review_v2.md",
+    "code_review_v3": "logs/stride_add/reviews/04_stride_add_code_review_v3.md",
+    "code_review_v4": "logs/stride_add/reviews/04_stride_add_code_review_v4.md",
+    "apt_cpp": "ops_math_skeleton/custom/stride_add/op_kernel/stride_add_apt.cpp",
+    "simt_h": "ops_math_skeleton/custom/stride_add/op_kernel/arch35/stride_add_simt.h",
+    "tiling_cpp": "ops_math_skeleton/custom/stride_add/op_host/arch35/stride_add_tiling.cpp",
+    "def_cpp": "ops_math_skeleton/custom/stride_add/op_host/stride_add_def.cpp",
+    "infershape_cpp": "ops_math_skeleton/custom/stride_add/op_host/stride_add_infershape.cpp",
+    "tiling_data_h": "ops_math_skeleton/custom/stride_add/op_kernel/arch35/stride_add_tiling_data.h",
+    "tiling_key_h": "ops_math_skeleton/custom/stride_add/op_kernel/arch35/stride_add_tiling_key.h",
+    "run_package": "ops_math_skeleton/build_out/cann-950-ops-math_9.1.0_linux-x86_64.run",
+    "test_report_v4": "outputs/stride_add/05_stride_add_test_report_v4.md",
+    "test_report_v5": "outputs/stride_add/05_stride_add_test_report_v5.md",
+    "resource_stats": "outputs/stride_add/06_stride_add_resource_stats.md",
+    "aclnn_st_example": "ops_math_skeleton/custom/stride_add/examples/test_aclnn_stride_add_st.cpp",
+    "aclnn_sim_mini_example": "ops_math_skeleton/custom/stride_add/examples/test_aclnn_stride_add_sim_mini.cpp",
+    "aclnn_generated_header": "ops_math_skeleton/build/autogen/aclnn_stride_add.h",
+    "summary": "outputs/stride_add/04_stride_add_summary.md"
+  },
+  "enabled_optional": {
+    "design_review": true,
+    "code_review": true,
+    "test": true,
+    "pack": true,
+    "network": true,
+    "perf": true,
+    "visualize": true,
+    "retrospective": false
+  },
+  "review_config": {
+    "design_review_max_rounds": null,
+    "code_review_max_rounds": null,
+    "auto_fix": true
+  },
+  "ttk_result": {
+    "version": "v5",
+    "total": 176,
+    "passed": 176,
+    "failed": 0,
+    "pass_rate": "100%",
+    "blackbox": 128,
+    "whitebox": 35,
+    "network": 13,
+    "data_source": "v5实测（非v4引用）"
+  },
+  "review_results": {
+    "design_review": {
+      "rounds": 2,
+      "final_status": "PASS"
+    },
+    "code_review": {
+      "rounds": 4,
+      "final_status": "PASS",
+      "info_notes": 3
+    }
+  }
+}

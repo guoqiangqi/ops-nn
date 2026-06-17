@@ -1,0 +1,209 @@
+{
+  "op_name": "upsample_linear1d",
+  "started_at": "20260608_011400",
+  "stages": {
+    "se": {
+      "name": "需求分析",
+      "agent": "op_se",
+      "status": "completed",
+      "output": "outputs/upsample_linear1d/01_upsample_linear1d_se.md",
+      "started": "20260608_011457",
+      "ended": "20260608_012743"
+    },
+    "mde": {
+      "name": "详细设计",
+      "agent": "op_mde",
+      "status": "completed",
+      "output": "outputs/upsample_linear1d/02_upsample_linear1d_mde.md",
+      "started": "20260608_012807",
+      "ended": "20260608_014244"
+    },
+    "tse_bb": {
+      "name": "黑盒用例",
+      "agent": "op_tse",
+      "status": "completed",
+      "output": "outputs/upsample_linear1d/test_case/03_upsample_linear1d_blackbox_tse.csv",
+      "started": "20260608_012807",
+      "ended": "20260608_014244"
+    },
+    "design_iter": {
+      "name": "设计+审查",
+      "agent": "design_peer",
+      "status": "completed",
+      "optional": true,
+      "iterations": [
+        {
+          "type": "work",
+          "label": "详细设计",
+          "agent": "op_mde",
+          "status": "completed",
+          "started": "",
+          "ended": "20260608_014312",
+          "output": "outputs/upsample_linear1d/02_upsample_linear1d_mde.md"
+        },
+        {
+          "type": "review",
+          "label": "R1 审查",
+          "agent": "design_peer",
+          "status": "failed",
+          "started": "20260608_014312",
+          "ended": "20260608_015123",
+          "output": "logs/upsample_linear1d/reviews/04_upsample_linear1d_design_review_v1.md"
+        },
+        {
+          "type": "fix",
+          "label": "修复MDE",
+          "agent": "op_mde",
+          "started": "20260608_015123",
+          "ended": "20260608_015650",
+          "output": "fixed"
+        },
+        {
+          "type": "fix",
+          "label": "修复TSE",
+          "agent": "op_tse",
+          "started": "20260608_015123",
+          "ended": "20260608_015650",
+          "output": "fixed"
+        },
+        {
+          "type": "review",
+          "label": "R2 审查",
+          "agent": "design_peer",
+          "status": "failed",
+          "started": "20260608_015650",
+          "ended": "20260608_020636",
+          "output": "logs/upsample_linear1d/reviews/04_upsample_linear1d_design_review_v2.md"
+        },
+        {
+          "type": "review",
+          "label": "R3 审查",
+          "agent": "design_peer",
+          "status": "failed",
+          "started": "20260608_020636",
+          "ended": "20260608_021201",
+          "output": "logs/upsample_linear1d/reviews/04_upsample_linear1d_design_review_v3.md"
+        },
+        {
+          "type": "fix",
+          "label": "修复TSE容差",
+          "agent": "op_tse",
+          "started": "20260608_021201",
+          "ended": "20260608_021201",
+          "output": "fixed"
+        },
+        {
+          "type": "review",
+          "label": "R4 审查",
+          "agent": "design_peer",
+          "status": "completed",
+          "started": "20260608_021201",
+          "ended": "20260608_021952",
+          "output": "logs/upsample_linear1d/reviews/04_upsample_linear1d_design_review_v4.md"
+        }
+      ]
+    },
+    "dev_iter": {
+      "name": "开发+审查",
+      "agent": "dev_peer",
+      "status": "completed",
+      "optional": true,
+      "iterations": [
+        {
+          "type": "work",
+          "label": "算子开发",
+          "agent": "op_dev",
+          "status": "completed",
+          "started": "20260608_022033",
+          "ended": "20260608_025616",
+          "output": "ops_math_skeleton/custom/upsample_linear1d/"
+        },
+        {
+          "type": "review",
+          "label": "R1 代码审查",
+          "agent": "dev_peer",
+          "status": "failed",
+          "started": "20260608_025616",
+          "ended": "20260608_030622",
+          "output": "logs/upsample_linear1d/reviews/04_upsample_linear1d_code_review_v1.md"
+        },
+        {
+          "type": "fix",
+          "label": "修复SetLocalMemorySize",
+          "agent": "op_dev",
+          "started": "20260608_030622",
+          "ended": "20260608_030622",
+          "output": "fixed"
+        },
+        {
+          "type": "review",
+          "label": "R2 代码审查",
+          "agent": "dev_peer",
+          "status": "completed",
+          "started": "20260608_030622",
+          "ended": "20260608_033010",
+          "output": "logs/upsample_linear1d/reviews/04_upsample_linear1d_code_review_v2.md"
+        }
+      ]
+    },
+    "tse_wb": {
+      "name": "白盒用例",
+      "agent": "op_tse",
+      "status": "completed",
+      "output": "outputs/upsample_linear1d/test_case/03_upsample_linear1d_whitebox_tse.csv",
+      "started": "20260608_033032",
+      "ended": "20260608_034806"
+    },
+    "perf": {
+      "name": "性能优化",
+      "agent": "op_dev",
+      "status": "completed",
+      "optional": true,
+      "output": "",
+      "started": "20260608_034806",
+      "ended": "20260608_041236"
+    },
+    "test": {
+      "name": "算子测试",
+      "agent": "op_test",
+      "status": "completed",
+      "output": "outputs/upsample_linear1d/05_upsample_linear1d_test_report.md",
+      "optional": true,
+      "started": "20260608_075232",
+      "ended": "20260608_090016"
+    },
+    "pack": {
+      "name": "完整交付",
+      "agent": "op_pack",
+      "status": "completed",
+      "output": "ops_math_skeleton/custom/upsample_linear1d/",
+      "optional": true,
+      "started": "20260608_045457",
+      "ended": "20260608_051941"
+    },
+    "stats": {
+      "name": "资源统计",
+      "agent": null,
+      "status": "completed",
+      "output": "outputs/upsample_linear1d/06_upsample_linear1d_resource_stats.md"
+    }
+  },
+  "order": [
+    "se",
+    "mde",
+    "tse_bb",
+    "design_iter",
+    "dev_iter",
+    "tse_wb",
+    "perf",
+    "test",
+    "pack",
+    "stats"
+  ],
+  "parallel": [
+    [
+      "mde",
+      "tse_bb"
+    ]
+  ]
+}
