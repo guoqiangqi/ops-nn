@@ -402,6 +402,99 @@ __aicore__ inline void InitScaleTque(Intf *self)
     }
 }
 
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+template <typename T>
+__aicore__ inline void InitL1DirtyNan()
+{
+    LocalTensor<T> l1All = LocalTensor<T>(TPosition::A1, 0, TOTAL_L1_SIZE / sizeof(T));
+    InitConstValue(l1All,
+        {1, static_cast<uint16_t>(TOTAL_L1_SIZE >> 5), 0,
+         static_cast<T>(NumericLimits<T>::QuietNaN())});
+    TEventID eventId = GetTPipePtr()->FetchEventID<HardEvent::MTE2_MTE1>();
+    SetFlag<HardEvent::MTE2_MTE1>(eventId);
+    WaitFlag<HardEvent::MTE2_MTE1>(eventId);
+}
+
+template <typename T>
+__aicore__ inline void InitDirtyLoad2DParams(AscendC::LoadData2DParamsV2 &load2dv2)
+{
+    load2dv2.mStartPosition = 0;
+    load2dv2.kStartPosition = 0;
+    load2dv2.mStep = 64;
+    load2dv2.kStep = IsSameType<T, float>::value ? 2 : 1;
+    load2dv2.srcStride = load2dv2.mStep;
+    load2dv2.dstStride = load2dv2.mStep;
+    load2dv2.ifTranspose = 0;
+}
+
+template <class Intf>
+__aicore__ inline void InjectDirtyNanToCubeBuffer(Intf *self)
+{
+    PipeBarrier<PIPE_ALL>();
+
+    InitL1DirtyNan<typename Intf::SrcAT>();
+    LocalTensor<typename Intf::SrcAT> l1aAll =
+        LocalTensor<typename Intf::SrcAT>(TPosition::A1, 0, TOTAL_L1_SIZE / sizeof(typename Intf::SrcAT));
+    LocalTensor<typename Intf::SrcAT> l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcAT>();
+    AscendC::LoadData2DParamsV2 load2dv2A;
+    InitDirtyLoad2DParams<typename Intf::SrcAT>(load2dv2A);
+    LoadData(l0a[0], l1aAll, load2dv2A);
+
+    InitL1DirtyNan<typename Intf::SrcBT>();
+    LocalTensor<typename Intf::SrcBT> l1bAll =
+        LocalTensor<typename Intf::SrcBT>(TPosition::A1, 0, TOTAL_L1_SIZE / sizeof(typename Intf::SrcBT));
+    LocalTensor<typename Intf::SrcBT> l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcBT>();
+    AscendC::LoadData2DParamsV2 load2dv2B;
+    InitDirtyLoad2DParams<typename Intf::SrcBT>(load2dv2B);
+    LoadData(l0b[0], l1bAll, load2dv2B);
+
+    LocalTensor<typename Intf::L0cT> l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();
+    AscendC::MmadParams mmadParams;
+    mmadParams.m = self->ctx.tiling_->cl0Pbuffer > 1 ? 128 : 256;
+    mmadParams.n = 256;
+    mmadParams.k = 16;
+    mmadParams.cmatrixInitVal = true;
+    TEventID eventId = GetTPipePtr()->FetchEventID<HardEvent::MTE1_M>();
+    SetFlag<HardEvent::MTE1_M>(eventId);
+    WaitFlag<HardEvent::MTE1_M>(eventId);
+    Mmad(l0c, l0a, l0b, mmadParams);
+    if (mmadParams.m * mmadParams.n < 2560) {
+        PipeBarrier<PIPE_M>();
+    }
+    eventId = GetTPipePtr()->FetchEventID<HardEvent::M_MTE1>();
+    SetFlag<HardEvent::M_MTE1>(eventId);
+    WaitFlag<HardEvent::M_MTE1>(eventId);
+    self->ctx.l0cPing_.EnQue(l0c);
+    LocalTensor<typename Intf::L0cT> l0cNan = self->ctx.l0cPing_.template DeQue<typename Intf::L0cT>();
+    self->ctx.l0cPing_.FreeTensor(l0cNan);
+    PipeBarrier<PIPE_ALL>();
+}
+
+template <class Intf>
+__aicore__ inline void InjectDirtyNanToUb(Intf *self)
+{
+#if __CCE_AICORE__ == 310
+    if (self->ctx.useUbAccumForSplitK_ && GetSubBlockIdx() != 0) {
+        return;
+    }
+    if constexpr (Intf::conv3dConfig.groupMode == TPL_GROUP_MODE_ENLARGE || Intf::conv3dConfig.enableC04Flag) {
+        return;
+    }
+    if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
+        if (GetSubBlockIdx() != 0) {
+            return;
+        }
+    }
+    if ASCEND_IS_AIV_SCALAR {
+        LocalTensor<typename Intf::DstT> ub = self->ctx.vecBuf_.template Get<typename Intf::DstT>();
+        Duplicate(ub, static_cast<typename Intf::DstT>(NumericLimits<typename Intf::DstT>::QuietNaN()),
+            AscendC::TOTAL_UB_SIZE / sizeof(typename Intf::DstT));
+        PipeBarrier<PIPE_V>();
+    }
+#endif
+}
+#endif
+
 template <class Intf>
 __aicore__ inline void InitTque(Intf *self, const bool hasBias)
 {
@@ -439,9 +532,15 @@ __aicore__ inline void InitTque(Intf *self, const bool hasBias)
             InitBiasTque(self);
         }
         InitScaleTque(self);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+        InjectDirtyNanToCubeBuffer<Intf>(self);
+#endif
     }
 
     InitUbByteSize(self);
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
+    InjectDirtyNanToUb<Intf>(self);
+#endif
 }
 
 template <class Intf>
