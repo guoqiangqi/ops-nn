@@ -19,6 +19,7 @@
 #include "arch35/conv2d_v2_group.h"
 #include "arch35/conv2d_v2_tilingkey.h"
 #include "arch35/conv2d_small_kernel.h"
+#include "arch35/conv2d_v2_scalar_opt_kernel.h"
 
 using namespace AscendC;
 using namespace Conv2DV2Key;
@@ -117,6 +118,14 @@ __global__ __aicore__ void conv2dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
         fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW &&
         AscendC::IsSameType<DTYPE_X, half>::value) {
         Conv2dSmallKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y> op;
+        op.Init(tilingData);
+        op.Process(x, filter, bias, y, nullptr);
+    } else if constexpr (FmapTiling == CONV_FMAP_TILING_ONLY_M_FULLLOAD_AL1_AL0 &&
+                         WeightTiling == CONV_WEIGHT_TILING_ONLY_N_FULLLOAD_BL1_BL0 &&
+                         GroupType == CONV_GROUP_TYPE_NORMAL_CONV &&
+                         OutputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE) &&
+                         fmapFormat == ConvFormat::NCHW && outputFormat == ConvFormat::NCHW) {
+        Conv2dScalarOptKernel<DTYPE_X, DTYPE_FILTER, biasType::T, DTYPE_Y> op;
         op.Init(tilingData);
         op.Process(x, filter, bias, y, nullptr);
     } else {
