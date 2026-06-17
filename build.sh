@@ -1639,6 +1639,18 @@ build_pytorch_extension() {
   fi
 }
 
+report_ccache_stats() {
+  if [[ "$ENABLE_CCACHE" == "FALSE" ]]; then
+    return
+  fi
+  if command -v ccache &>/dev/null && [[ -n "${CCACHE_DIR:-}" ]]; then
+    echo ""
+    echo "----------------------------------------------------------------"
+    echo " ccache statistics (${CCACHE_DIR}):"
+    ccache --show-stats 2>/dev/null | head -20
+    echo "----------------------------------------------------------------"
+  fi
+}
 
 main() {
   checkopts "$@"
@@ -1692,6 +1704,7 @@ main() {
       build_pytorch_extension
     fi
   fi
+  report_ccache_stats
 }
 
 set -o pipefail
