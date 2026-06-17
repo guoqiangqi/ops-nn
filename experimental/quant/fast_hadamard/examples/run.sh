@@ -57,9 +57,9 @@ python3 scripts/verify_result.py
 if command -v msprof >/dev/null 2>&1; then
     echo ""
     echo "=== pipe utilization (msprof, vector core): % of kernel time each pipe is active ==="
-    printf "%6s %6s %24s %8s %8s %8s\n" batch N op load% store% vec%
-    for b in 64 128 256; do
-        for n in 128 256 512 1024 2048 4096 8192; do
+    printf "%6s %6s %24s %8s %8s %8s\n" batch N op mte2% mte3% vec%
+    for b in 8192; do
+        for n in 128 256 512 1024; do
             rm -rf prof_tmp
             FHT_PROF_BATCH=$b FHT_PROF_N=$n msprof --output=./prof_tmp --aic-metrics=PipeUtilization \
                 --application="./execute_fast_hadamard_op" >/dev/null 2>&1

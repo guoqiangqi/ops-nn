@@ -165,10 +165,10 @@ static int RunPerf(aclrtStream stream) {
   // repeats >= POOL (else the timed loop only touches `repeats` distinct buffers). At the
   // larger grid points POOL*tensor > L2 -> the copy reads real HBM; tiny shapes still fit
   // cache (data too small to escape), so read those fht-vs-copy as relative efficiency.
-  constexpr int POOL = 64;
+  constexpr int POOL = 16;
   std::vector<std::pair<int64_t, int64_t>> shapes;
-  for (int64_t batch : {64, 128, 256}) {
-    for (int64_t n : {128, 256, 512, 1024, 2048, 4096, 8192}) {
+  for (int64_t batch : {8192}) {
+    for (int64_t n : {128, 256, 512, 1024}) {
       shapes.emplace_back(batch, n);
     }
   }
