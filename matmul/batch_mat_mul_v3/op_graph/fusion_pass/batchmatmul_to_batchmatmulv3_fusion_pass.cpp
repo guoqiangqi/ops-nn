@@ -21,6 +21,7 @@
 #include "common/op_host/math_util.h"
 #include "es_nn_ops.h"
 
+#include "runtime/base.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
@@ -60,6 +61,7 @@ constexpr int32_t kHf32Flag = 64;
 constexpr int32_t kFp16Flag = 1;
 constexpr int kFullSizeShape = 6;
 constexpr int kBaseNodeNum = 2;
+constexpr uint32_t maxNpuArchLen = 32U;
 
 const std::vector<uint64_t> kSupportNd2nzGm2l0Without32b = {64, 96, 128, 160, 192, 224, 256, 384};
 
@@ -89,6 +91,16 @@ const std::vector<std::string> kWhitelist = {
     "1_1_1_2048_1_30_1_1_1_2048_30_16_0_0_0_1_24", "1_1_1_2048_1_60_1_1_1_2048_60_16_0_0_0_1_24",
     "1_1_1_2048_1_16_1_1_1_2048_60_16_0_1_0_1_24"
 };
+
+bool IsTargetPlatform(){
+    char npuArch[maxNpuArchLen] ={0};
+    const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, sizeof(npuArch));
+    if(ret != RT_ERROR_NONE) {
+        OPS_LOG_W(kPassName, "call rtGetSocSpec failed");
+        return false;
+    }
+    return (std::string(npuArch) == "3510");
+}
 
 int64_t GetDataTypeSize(DataType dtype)
 {
@@ -748,6 +760,6 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
     return std::move(replaceGraph);
 }
 
-REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
-
+REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass).Stage(IsTargetPlatform() ? 
+                CustomPassStage::kCompatibleInherited : CustomPassStage::kInvalid);
 } // namespace ops
