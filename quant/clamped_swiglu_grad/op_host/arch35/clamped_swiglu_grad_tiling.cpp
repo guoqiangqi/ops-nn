@@ -65,11 +65,11 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcDtype()
     gradOutputDtype = inputDesc->GetDataType();
 
     if (gradOutputDtype == ge::DT_BF16) {
-        dtypeKey_ = static_cast<uint64_t>(C_DT_BF16);
+        dtypeKey_ = TPL_DT_BF16;
     } else if (gradOutputDtype == ge::DT_FLOAT16) {
-        dtypeKey_ = static_cast<uint64_t>(C_DT_FLOAT16);
+        dtypeKey_ = TPL_DT_FP16;
     } else if (gradOutputDtype == ge::DT_FLOAT) {
-        dtypeKey_ = static_cast<uint64_t>(C_DT_FLOAT);
+        dtypeKey_ = TPL_DT_FP32;
     } else {
         OP_LOGE(
             tilingContext->GetNodeName(), "grad_output dtype[%s] not supported",
