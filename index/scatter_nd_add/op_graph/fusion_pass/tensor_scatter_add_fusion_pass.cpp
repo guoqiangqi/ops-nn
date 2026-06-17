@@ -23,17 +23,15 @@
  *                                         y
  */
 
-
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include "acl/acl_rt.h"
+#include "version/ge-compiler_version.h"
 #include "tensor_scatter_add_fusion_pass.h"
 #include <set>
-
-#if GE_COMPILER_VERSION_NUM >= 90000000
 
 using namespace ge;
 using namespace fusion;
@@ -87,6 +85,7 @@ static Status InferShape(const GraphUniqPtr& replaceGraph, const std::vector<Sub
     return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
+#if GE_COMPILER_VERSION_NUM >= 90000000
 CustomPassStage GetTensorScatterAddFusionPassStage()
 {
     int32_t version = 0;
@@ -96,6 +95,7 @@ CustomPassStage GetTensorScatterAddFusionPassStage()
     }
     return CustomPassStage::kBeforeInferShape;
 }
+#endif
 
 } // anonymous namespace
 
@@ -251,7 +251,8 @@ GraphUniqPtr TensorScatterAddFusionPass::Replacement(const std::unique_ptr<Match
     return replaceGraph;
 }
 
+#if GE_COMPILER_VERSION_NUM >= 90000000
 REG_FUSION_PASS(TensorScatterAddFusionPass).Stage(GetTensorScatterAddFusionPassStage());
+#endif
 } // namespace NN
 } // namespace OPS
-#endif // GE_COMPILER_VERSION_NUM >= 90000000
