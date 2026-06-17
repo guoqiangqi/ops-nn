@@ -347,10 +347,15 @@ void WeightQuantBatchMatmulV2RegBase::SetAdditionalParam()
 
 void WeightQuantBatchMatmulV2RegBase::PrintCVTilingData(bool debugLevel) const
 {
-    if (debugLevel && CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
+    if (debugLevel) {
+        OPS_LOG_D(opName_, "%ld", PrintCVTilingDataImpl(debugLevel));
+    } else {
+        OPS_LOG_E(opName_, "%ld", PrintCVTilingDataImpl(debugLevel));
     }
+}
 
+int64_t WeightQuantBatchMatmulV2RegBase::PrintCVTilingDataImpl(bool debugLevel) const
+{
     std::stringstream ss;
     ss << " kSize: " << tilingData_->kSize << " groupSize: " << tilingData_->groupSize
        << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
@@ -365,6 +370,7 @@ void WeightQuantBatchMatmulV2RegBase::PrintCVTilingData(bool debugLevel) const
     } else {
         OPS_LOG_E(opName_, "tiling data: %s", ss.str().c_str());
     }
+    return 0;
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
