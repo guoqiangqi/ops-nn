@@ -84,9 +84,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "clamped_swiglu_grad")
-            .ExtendCfgInfo("opInterface.value", "clamped_swiglu_grad");
+            .PrecisionReduceFlag(true);
         this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };
