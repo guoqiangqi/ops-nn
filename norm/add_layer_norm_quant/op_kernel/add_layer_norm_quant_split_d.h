@@ -57,6 +57,9 @@ public:
         InitSplitDParams(tiling, layernormRes);
         InitSplitDGlobalTensors(scales1, scales2, zeroPoints1, zeroPoints2, workspace);
         InitUBBuffers();
+        if (this->isPerTensor && scales1Exist) {
+            GetPerTensorScaleOffset();
+        }
     }
 
     /**
@@ -131,6 +134,43 @@ public:
             zeroPoints2Gm.SetGlobalBuffer((__gm__ S*)zeroPoints2);
         }
         workspaceGm.SetGlobalBuffer((__gm__ float*)workspace + block_idx * this->gmOffset_);
+    }
+
+    __aicore__ inline void GetPerTensorScaleOffset()
+    {
+        LocalTensor<S> scalesTmp = tensorBuf.Get<S>();
+        DataCopy(scalesTmp, scales1Gm, ONE_BLK_SIZE / sizeof(S));
+        if constexpr (is_same<S, float>::value) {
+            SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+            perTensorScale1 = scalesTmp.GetValue(0);
+        } else {
+            LocalTensor<float> scalesFp32 = scalesBuf.Get<float>();
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            Cast(scalesFp32, scalesTmp, RoundMode::CAST_NONE, 1);
+            SetFlag<HardEvent::V_S>(EVENT_ID0);
+            WaitFlag<HardEvent::V_S>(EVENT_ID0);
+            perTensorScale1 = scalesFp32.GetValue(0);
+        }
+
+        if (isZeroPoint1Exist) {
+            LocalTensor<S> offsetTmp = tensorBuf.Get<S>();
+            DataCopy(offsetTmp, zeroPoints1Gm, ONE_BLK_SIZE / sizeof(S));
+            if constexpr (is_same<S, float>::value) {
+                SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                perTensorOffset1 = offsetTmp.GetValue(0);
+            } else {
+                LocalTensor<float> offsetFp32 = offsetBuf.Get<float>();
+                SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+                Cast(offsetFp32, offsetTmp, RoundMode::CAST_NONE, 1);
+                SetFlag<HardEvent::V_S>(EVENT_ID0);
+                WaitFlag<HardEvent::V_S>(EVENT_ID0);
+                perTensorOffset1 = offsetFp32.GetValue(0);
+            }
+        }
     }
 
     __aicore__ inline void InitUBBuffers()
@@ -562,6 +602,9 @@ private:
     __aicore__ inline void CopyInScalesAndZeroPoints(uint32_t sliceOffset, uint32_t size)
     {
         if (scales1Exist) {
+            if (this->isPerTensor) {
+                return;
+            }
             LocalTensor<float> scalesLocal = scalesBuf.Get<float>();
             LocalTensor<S> scalesTmp = inQueX.AllocTensor<S>();
 #if __NPU_ARCH__ == 2201
@@ -570,43 +613,31 @@ private:
             DataCopyExtParams copyParams;
             copyParams.blockCount = 1;
             copyParams.blockLen = size * sizeof(S);
+            DataCopyPad(scalesTmp, scales1Gm[sliceOffset], copyParams, padParams);
 #else
             LocalTensor<S> tensor_local = tensorBuf.Get<S>();
+            DataCopyExV2(scalesTmp, scales1Gm[sliceOffset], tensor_local, size);
 #endif
-            if (this->isPerTensor) {
-                DataCopy(scalesTmp, scales1Gm, ONE_BLK_SIZE / sizeof(S));
-            } else {
-#if __NPU_ARCH__ == 2201
-                DataCopyPad(scalesTmp, scales1Gm[sliceOffset], copyParams, padParams);
-#else
-                DataCopyExV2(scalesTmp, scales1Gm[sliceOffset], tensor_local, size);
-#endif
-            }
             event_t eventMTE2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
             SetFlag<HardEvent::MTE2_V>(eventMTE2V);
             WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
-            int32_t castSize = this->isPerTensor ? 1 : size;
-            CastToFloat<S>(scalesLocal, scalesTmp, castSize);
+            CastToFloat<S>(scalesLocal, scalesTmp, size);
             PipeBarrier<PIPE_V>();
             inQueX.FreeTensor(scalesTmp);
 
             if (isZeroPoint1Exist) {
                 LocalTensor<float> offsetLocal = offsetBuf.Get<float>();
                 LocalTensor<S> offsetTmp = inQueX.AllocTensor<S>();
-                if (this->isPerTensor) {
-                    DataCopy(offsetTmp, zeroPoints1Gm, ONE_BLK_SIZE / sizeof(S));
-                } else {
 #if __NPU_ARCH__ == 2201
-                    DataCopyPad(offsetTmp, zeroPoints1Gm[sliceOffset], copyParams, padParams);
+                DataCopyPad(offsetTmp, zeroPoints1Gm[sliceOffset], copyParams, padParams);
 #else
-                    DataCopyExV2(offsetTmp, zeroPoints1Gm[sliceOffset], tensor_local, size);
+                DataCopyExV2(offsetTmp, zeroPoints1Gm[sliceOffset], tensor_local, size);
 #endif
-                }
                 event_t eventMTE2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
                 SetFlag<HardEvent::MTE2_V>(eventMTE2V1);
                 WaitFlag<HardEvent::MTE2_V>(eventMTE2V1);
-                CastToFloat<S>(offsetLocal, offsetTmp, castSize);
+                CastToFloat<S>(offsetLocal, offsetTmp, size);
                 PipeBarrier<PIPE_V>();
                 inQueX.FreeTensor(offsetTmp);
             }
@@ -621,20 +652,18 @@ private:
         PipeBarrier<PIPE_V>();
 
         if (scales1Exist) {
-            LocalTensor<float> scalesLocal = scalesBuf.Get<float>();
             if (this->isPerTensor) {
-                float scaleValue = scalesLocal.GetValue(0);
-                Muls(xFp32, xFp32, scaleValue, size);
+                Muls(xFp32, xFp32, perTensorScale1, size);
             } else {
+                LocalTensor<float> scalesLocal = scalesBuf.Get<float>();
                 Mul(xFp32, xFp32, scalesLocal, size);
             }
             PipeBarrier<PIPE_V>();
             if (isZeroPoint1Exist) {
-                LocalTensor<float> offsetLocal = offsetBuf.Get<float>();
                 if (this->isPerTensor) {
-                    float offsetValue = offsetLocal.GetValue(0);
-                    Adds(xFp32, xFp32, offsetValue, size);
+                    Adds(xFp32, xFp32, perTensorOffset1, size);
                 } else {
+                    LocalTensor<float> offsetLocal = offsetBuf.Get<float>();
                     Add(xFp32, xFp32, offsetLocal, size);
                 }
                 PipeBarrier<PIPE_V>();
@@ -730,6 +759,9 @@ private:
     bool scales2Exist = false;
     bool isZeroPoint1Exist = false;
     bool isZeroPoint2Exist = false;
+
+    float perTensorScale1 = 1.0f;
+    float perTensorOffset1 = 0.0f;
 };
 
 #endif // ADD_LAYER_NORM_QUANT_SPLIT_D_H_

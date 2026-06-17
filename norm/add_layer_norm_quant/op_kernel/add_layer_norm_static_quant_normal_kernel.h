@@ -71,6 +71,10 @@ public:
         if constexpr (IS_BIAS_BROADCAST) {
             Ppipe->InitBuffer(biasBuf, ROUND_UP32(alignedStride * sizeof(T)));
         }
+
+        if (this->isPerTensor && this->scales1Exist) {
+            GetPerTensorScaleOffset();
+        }
     }
 
     __aicore__ inline void Process()
@@ -117,6 +121,43 @@ public:
     }
 
 private:
+    __aicore__ inline void GetPerTensorScaleOffset()
+    {
+        LocalTensor<S> scalesTmp = tensor_buf.Get<S>();
+        DataCopy(scalesTmp, scales1Gm, ONE_BLK_SIZE / sizeof(S));
+        if constexpr (is_same<S, float>::value) {
+            SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+            perTensorScale1 = scalesTmp.GetValue(0);
+        } else {
+            LocalTensor<float> xFp32 = xBufFp32.Get<float>();
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            Cast(xFp32, scalesTmp, RoundMode::CAST_NONE, 1);
+            SetFlag<HardEvent::V_S>(EVENT_ID0);
+            WaitFlag<HardEvent::V_S>(EVENT_ID0);
+            perTensorScale1 = xFp32.GetValue(0);
+        }
+
+        if (isZeroPoint1Exist) {
+            LocalTensor<S> offsetTmp = tensor_buf.Get<S>();
+            DataCopy(offsetTmp, zeroPoints1Gm, ONE_BLK_SIZE / sizeof(S));
+            if constexpr (is_same<S, float>::value) {
+                SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+                perTensorOffset1 = offsetTmp.GetValue(0);
+            } else {
+                LocalTensor<float> xFp32 = xBufFp32.Get<float>();
+                SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+                WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+                Cast(xFp32, offsetTmp, RoundMode::CAST_NONE, 1);
+                SetFlag<HardEvent::V_S>(EVENT_ID0);
+                WaitFlag<HardEvent::V_S>(EVENT_ID0);
+                perTensorOffset1 = xFp32.GetValue(0);
+            }
+        }
+    }
+
     __aicore__ inline void CopyInX1X2(uint64_t gmOffset, int32_t rowCount, int32_t elementCount, DataCopyPadParams& padParams)
     {
         LocalTensor<T> x1x2LocalIn = inRowsQue.template AllocTensor<T>();
@@ -418,25 +459,34 @@ private:
 
     __aicore__ inline void ComputeSoleStaticQuant(int32_t nums, int32_t elementCount)
     {
-        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>(); // xLocalFp32 <-- y
+        LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yLocalFp32 = yBufFp32.Get<float>();
 
-        LocalTensor<S> scalesOffsetLocal = inRowsQue.template DeQue<S>();
-        LocalTensor<float> tmpLocal = scalesOffsetLocal.template ReinterpretCast<float>();
-        auto scalesLocal = scalesOffsetLocal[0];
-        auto offsetsLocal = scalesOffsetLocal[alignedStride];
-
-        int32_t scaleSize = this->isPerTensor ? 1 : this->numLastDim;
-        CastToFloat<T>(yLocalFp32, scalesLocal, scaleSize);
-        PipeBarrier<PIPE_V>();
-        ApplyScaleOrOffset(nums, alignedStride, xLocalFp32, xLocalFp32, yLocalFp32, scaleSize, layernormResExist);
+        if (this->isPerTensor) {
+            Muls(xLocalFp32, xLocalFp32, perTensorScale1, elementCount);
+        } else {
+            LocalTensor<S> scalesOffsetLocal = inRowsQue.template DeQue<S>();
+            LocalTensor<float> tmpLocal = scalesOffsetLocal.template ReinterpretCast<float>();
+            auto scalesLocal = scalesOffsetLocal[0];
+            CastToFloat<T>(yLocalFp32, scalesLocal, this->numLastDim);
+            PipeBarrier<PIPE_V>();
+            ApplyScaleOrOffset(nums, alignedStride, xLocalFp32, xLocalFp32, yLocalFp32, this->numLastDim, layernormResExist);
+            inRowsQue.FreeTensor(scalesOffsetLocal);
+        }
         PipeBarrier<PIPE_V>();
         if (isZeroPoint1Exist) {
-            CastToFloat<T>(tmpLocal, offsetsLocal, scaleSize);
-            PipeBarrier<PIPE_V>();
-            ApplyOffset(nums, alignedStride, xLocalFp32, tmpLocal, scaleSize, layernormResExist);
+            if (this->isPerTensor) {
+                Adds(xLocalFp32, xLocalFp32, perTensorOffset1, elementCount);
+            } else {
+                LocalTensor<S> scalesOffsetLocal = inRowsQue.template DeQue<S>();
+                LocalTensor<float> tmpLocal = scalesOffsetLocal.template ReinterpretCast<float>();
+                auto offsetsLocal = scalesOffsetLocal[alignedStride];
+                CastToFloat<T>(tmpLocal, offsetsLocal, this->numLastDim);
+                PipeBarrier<PIPE_V>();
+                ApplyOffset(nums, alignedStride, xLocalFp32, tmpLocal, this->numLastDim, layernormResExist);
+                inRowsQue.FreeTensor(scalesOffsetLocal);
+            }
         }
-        inRowsQue.FreeTensor(scalesOffsetLocal);
         PipeBarrier<PIPE_V>();
         LocalTensor<int8_t> yLocal = outRowQue.template AllocTensor<int8_t>();
         RoundFloat2Int8(yLocal, xLocalFp32, elementCount);
@@ -564,19 +614,15 @@ private:
 
     __aicore__ inline void CopyInScaleOffset(GlobalTensor<S> scalesGM, GlobalTensor<S> offsetsGM, bool hasOffset)
     {
+        if (this->isPerTensor) {
+            return;
+        }
         LocalTensor<S> scalesOffsetCopyIn = inRowsQue.template AllocTensor<S>();
         if (layernormResExist) {
-            if (this->isPerTensor) {
-                DataCopy(scalesOffsetCopyIn[0], scalesGM, ONE_BLK_SIZE / sizeof(S));
-                if (hasOffset) {
-                    DataCopy(scalesOffsetCopyIn[alignedStride], offsetsGM, ONE_BLK_SIZE / sizeof(S));
-                }
-            } else {
-                LocalTensor<S> tensor_local = tensor_buf.Get<S>();
-                DataCopyExV2(scalesOffsetCopyIn[0], scalesGM, tensor_local, this->numLastDim);
-                if (hasOffset) {
-                    DataCopyExV2(scalesOffsetCopyIn[alignedStride], offsetsGM, tensor_local, this->numLastDim);
-                }
+            LocalTensor<S> tensor_local = tensor_buf.Get<S>();
+            DataCopyExV2(scalesOffsetCopyIn[0], scalesGM, tensor_local, this->numLastDim);
+            if (hasOffset) {
+                DataCopyExV2(scalesOffsetCopyIn[alignedStride], offsetsGM, tensor_local, this->numLastDim);
             }
         } else {
             DataCopyEx(scalesOffsetCopyIn[0], scalesGM, this->numLastDim);
@@ -611,6 +657,9 @@ private:
     bool isZeroPoint2Exist;
     bool layernormResExist;
     int32_t alignedStride;
+
+    float perTensorScale1 = 1.0f;
+    float perTensorOffset1 = 0.0f;
 };
 
 #endif // __ADD_LAYER_NORM_STATIC_QUANT_NORMAL_KERNEL_H_
