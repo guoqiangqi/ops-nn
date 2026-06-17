@@ -167,7 +167,9 @@ static int RunCorrectness(aclrtStream stream) {
 }
 
 static int RunPerf(aclrtStream stream) {
-  const std::vector<std::pair<int64_t, int64_t>> shapes = {{32, 4096}, {128, 4096}, {512, 4096}, {1024, 8192}};
+  // One large shape whose per-tensor data (16384*8192*2 = 256 MB) exceeds L2, so each
+  // iteration streams from HBM (no cache inflation) -> the bandwidth numbers are real.
+  const std::vector<std::pair<int64_t, int64_t>> shapes = {{16384, 8192}};
   LOG("\n=== bandwidth: FHT variants vs device-to-device copy (warmup=%d, repeats=%d) ===\n", WARMUP, REPEATS);
   LOG("%6s %6s %24s %10s %10s\n", "batch", "N", "op", "us", "GBps");
 
