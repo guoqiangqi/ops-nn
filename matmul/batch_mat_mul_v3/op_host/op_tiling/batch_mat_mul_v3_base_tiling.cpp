@@ -974,7 +974,7 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
     enum class L1FullLoad { NONE, AL1, BL1 };
     const uint64_t totalL1Size = compileInfo_.l1Size + 256;  // 256B为预留给rpc使用，单算子不涉及
     auto getL1FullLoad = [totalL1Size](uint64_t aBatchDim, uint64_t bBatchDim, const MatmulV3CompileInfo &compileInfo,
-                                       const matmul_v3::MatmulV3Args &args, const gert::TilingContext* context) -> enum L1FullLoad
+                                       const matmul_v3::MatmulV3Args &args) -> enum L1FullLoad
     {
         
         // Original L1 full load logic
@@ -1004,7 +1004,7 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
         }
         return L1FullLoad::NONE;
     };
-    switch (getL1FullLoad(aBatchDimAll_, bBatchDimAll_, compileInfo_, args_, context_)) {
+    switch (getL1FullLoad(aBatchDimAll_, bBatchDimAll_, compileInfo_, args_)) {
         case L1FullLoad::AL1:
             tilingEnable_.tilingEnableMultiBatchL1FullLoad = TilingEnableMultiBatchL1FullLoad::IS_FALSE;
             tilingEnable_.tilingEnableMultiBatch = TilingEnableMultiBatch::IS_FALSE;
@@ -1021,7 +1021,6 @@ void BatchMatmulV3BaseTiling::DoL1FullLoadTiling()
             tilingEnable_.tilingEnableMixNd2Nz = TilingEnableMixNd2Nz::IS_FALSE;
             BL1FullLoadTiling(args_, totalL1Size, compileInfo_.l0CSize, bmmTilingData_.matmulTiling.matmulTiling);
             return UpdateUsedCoreNum(batchInfo_.batchC, compileInfo_.aicNum, bmmTilingData_);
-
         case L1FullLoad::NONE:
         default:
             return;
