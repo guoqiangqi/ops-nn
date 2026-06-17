@@ -719,25 +719,13 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::PostTiling()
 
 uint64_t ClampedSwigluGradArch35Tiling::GetTilingKey() const
 {
-    uint64_t key = GET_TPL_TILING_KEY(
-        static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_),
-        static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_),
-        static_cast<uint32_t>(isGroupIndex_), static_cast<uint32_t>(dtypeKey_));
-
-    std::cout << "[ClampedSwigluGrad Tiling Debug] GetTilingKey: key=" << key
-              << ", schMode=" << schMode_
-              << ((schMode_ == TPL_SIMT_KERNEL) ? " (SIMT)" : " (REGBASE)")
-              << ", hasClamp=" << hasClamp_
-              << ", isWeight=" << isWeight_
-              << ", isYOrigin=" << isYOrigin_
-              << ", isGroupIndex=" << isGroupIndex_
-              << ", dtypeKey=" << dtypeKey_
-              << std::endl;
-
+    
     OP_LOGI(tilingContext->GetNodeName(),
-        "GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, dtypeKey=%lu",
-        key, schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_, dtypeKey_);
-    return key;
+        "GetTilingKey:schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, dtypeKey=%lu",
+        schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_, dtypeKey_);
+    return GET_TPL_TILING_KEY(static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_),
+        static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_),
+        static_cast<uint32_t>(isGroupIndex_));
 }
 
 ge::graphStatus Tiling4ClampedSwigluGradArch35(gert::TilingContext* tilingContextGen)
@@ -771,6 +759,6 @@ IMPL_OP_OPTILING(ClampedSwigluGrad)
     .Tiling(Tiling4ClampedSwigluGradArch35)
     .TilingParse<ClampedSwigluGradCompileInfo>(TilingPrepare4ClampedSwigluGradArch35);
 
-REGISTER_OPS_TILING_TEMPLATE(ClampedSwigluGrad, ClampedSwigluGradArch35Tiling, 10);
+REGISTER_TILING_TEMPLATE("ClampedSwigluGrad", ClampedSwigluGradArch35Tiling, 10);
 
 } // namespace optiling

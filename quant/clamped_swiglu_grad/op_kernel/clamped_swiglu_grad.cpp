@@ -23,8 +23,8 @@ using namespace AscendC;
 using namespace ClampedSwigluGradOps;
 
 template <
-    uint64_t schMode = TPL_REGBASE_KERNEL, uint64_t hasClamp = 0, uint64_t isWeight = 0, uint64_t isYOrigin = 0,
-    uint64_t isGroupIndex = 0, typename DType = bfloat16_t>
+    uint64_t schMode = TPL_REGBASE_KERNEL, uint64_t hasClamp = 0,
+    uint64_t isWeight = 0, uint64_t isYOrigin = 0, uint64_t isGroupIndex = 0>
 __global__ __aicore__ void clamped_swiglu_grad(
     GM_ADDR grad_output, GM_ADDR x, GM_ADDR weight, GM_ADDR y_origin, GM_ADDR group_index, GM_ADDR grad_x,
     GM_ADDR grad_weight, GM_ADDR workspace, GM_ADDR tiling)
@@ -37,11 +37,11 @@ __global__ __aicore__ void clamped_swiglu_grad(
     GET_TILING_DATA_WITH_STRUCT(ClampedSwigluGradTilingData, tilingData, tiling);
 
     if constexpr (schMode == TPL_SIMT_KERNEL) {
-        ClampedSwigluGradSimt<DType, hasClamp, isWeight, isGroupIndex> op;
+        ClampedSwigluGradSimt<DTYPE_GRAD_OUTPUT, hasClamp, isWeight, isGroupIndex> op;
         op.Init(grad_output, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
         op.Process();
     } else {
-        ClampedSwigluGradBase<DType, hasClamp, isWeight, isYOrigin, isGroupIndex> op;
+        ClampedSwigluGradBase<DTYPE_GRAD_OUTPUT, hasClamp, isWeight, isYOrigin, isGroupIndex> op;
         op.Init(grad_output, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
         op.Process();
     }
