@@ -33,6 +33,7 @@ constexpr int64_t ATTR_REDUCTION_IDX = 1;
 constexpr uint64_t REDUCTION_NONE = 0;
 constexpr uint64_t REDUCTION_ADD = 1;
 constexpr uint64_t REDUCTION_MUL = 2;
+constexpr char REDUCTION_NONE_DETERMINISTIC[] = "none_deterministic";
 
 constexpr int64_t DB_BUFFER = 1;
 constexpr int64_t ACTIVE_NODES_NUM = 2;
@@ -59,7 +60,11 @@ static const std::set<ge::DataType> SCAT_ELE_ADD_DETERM_DTYPE = {ge::DT_FLOAT, g
 static const std::set<ge::DataType> SCAT_ELE_MUL_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                           ge::DT_INT32, ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8};
 
-static const std::map<std::string, uint64_t> SCAT_ELE_REDUCTION = {{"none", 0}, {"add", 1}, {"mul", 2}};
+static const std::map<std::string, uint64_t> SCAT_ELE_REDUCTION = {
+    {"none", REDUCTION_NONE},
+    {REDUCTION_NONE_DETERMINISTIC, REDUCTION_NONE},
+    {"add", REDUCTION_ADD},
+    {"mul", REDUCTION_MUL}};
 
 template <typename T>
 static std::string ToString(const T* value, size_t size) {
@@ -117,10 +122,12 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
     std::string reductionStr = reduction;
     auto it = SCAT_ELE_REDUCTION.find(reductionStr);
     bool reductionInValid = it == SCAT_ELE_REDUCTION.end();
-    OP_TILING_CHECK(reductionInValid,
-                    VECTOR_INNER_ERR_REPORT_TILIING(
-                        context_->GetNodeName(), "attr reduction only support none, add, mul currently, please check."),
-                    return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        reductionInValid,
+        VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(),
+                                        "attr reduction only support none, none_deterministic, add, mul currently, "
+                                        "please check."),
+        return ge::GRAPH_FAILED);
     reduction_ = it->second;
 
     OP_TILING_CHECK(CheckInputDtype() != ge::GRAPH_SUCCESS,
@@ -133,7 +140,8 @@ ge::graphStatus ScatterElementsV2AscTiling::GetShapeAttrsInfo()
 
     bool isDetermType = reduction_ == 0 ||
                         (reduction_ == 1 && SCAT_ELE_ADD_DETERM_DTYPE.find(dtype_) != SCAT_ELE_ADD_DETERM_DTYPE.end());
-    if (context_->GetDeterministic() && isDetermType) {
+    bool forceDeterministic = reductionStr == REDUCTION_NONE_DETERMINISTIC;
+    if ((context_->GetDeterministic() || forceDeterministic) && isDetermType) {
         isDeterministic_ = 1;
     }
     return ge::GRAPH_SUCCESS;

@@ -49,12 +49,14 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(
             op.ProcessScatter();
         }
     } else if (TILING_KEY_IS(2)) {
-        KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 2> op;
-        op.Init(tilingDevice, &pipe, var, indices, updates);
-        if (tilingDevice->modeFlag == 1) {
-            op.ProcessSmall();
-        } else {
-            op.ProcessScatter();
+        if constexpr (!is_same<DTYPE_VAR, double>::value) {
+            KernelScatterElementsV2<DTYPE_VAR, DTYPE_INDICES, 2> op;
+            op.Init(tilingDevice, &pipe, var, indices, updates);
+            if (tilingDevice->modeFlag == 1) {
+                op.ProcessSmall();
+            } else {
+                op.ProcessScatter();
+            }
         }
     }
 #endif

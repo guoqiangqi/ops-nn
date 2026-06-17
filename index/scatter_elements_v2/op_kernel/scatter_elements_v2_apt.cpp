@@ -289,7 +289,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
         #endif
     #endif
 
-    #if (ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE) && ORIG_DTYPE_INDICES == DT_INT32
+    #if ORIG_DTYPE_VAR == DT_INT64 && ORIG_DTYPE_INDICES == DT_INT32
         TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B64);
         TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B64);
 
@@ -316,7 +316,7 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
         #endif
     #endif
 
-    #if (ORIG_DTYPE_VAR == DT_INT64 || ORIG_DTYPE_VAR == DT_DOUBLE) && ORIG_DTYPE_INDICES == DT_INT64
+    #if ORIG_DTYPE_VAR == DT_INT64 && ORIG_DTYPE_INDICES == DT_INT64
         TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B64);
         TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B64);
 
@@ -337,6 +337,60 @@ extern "C" __global__ __aicore__ void scatter_elements_v2(GM_ADDR var, GM_ADDR i
                 op.Process();
             } else {
                 KernelScatterElements<int64_t, int64_t, uint64_t, uint32_t, REDU_NONE, 1> op(pipe);
+                op.Init(var, indices, updates, output, userWS, &tilingData);
+                op.Process();
+            }
+        #endif
+    #endif
+
+    #if ORIG_DTYPE_VAR == DT_DOUBLE && ORIG_DTYPE_INDICES == DT_INT32
+        TILING_KEY_IS(SCAC_ELE_UINT32_IDX32_REDU_NONE_B64);
+        TILING_KEY_IS(SCAC_ELE_UINT64_IDX32_REDU_NONE_B64);
+
+        #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX32_REDU_NONE_B64
+            if (tilingData.isDeterministic) {
+                KernelScatterElementsDeterm<double, int32_t, uint32_t, REDU_NONE, 1> op(&tilingData, &pipe);
+                op.Init(var, indices, updates, output);
+                op.Process();
+            } else {
+                KernelScatterElements<double, int32_t, uint32_t, uint32_t, REDU_NONE, 1> op(pipe);
+                op.Init(var, indices, updates, output, userWS, &tilingData);
+                op.Process();
+            }
+        #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX32_REDU_NONE_B64
+            if (tilingData.isDeterministic) {
+                KernelScatterElementsDeterm<double, int32_t, uint64_t, REDU_NONE, 1> op(&tilingData, &pipe);
+                op.Init(var, indices, updates, output);
+                op.Process();
+            } else {
+                KernelScatterElements<double, int32_t, uint64_t, uint32_t, REDU_NONE, 1> op(pipe);
+                op.Init(var, indices, updates, output, userWS, &tilingData);
+                op.Process();
+            }
+        #endif
+    #endif
+
+    #if ORIG_DTYPE_VAR == DT_DOUBLE && ORIG_DTYPE_INDICES == DT_INT64
+        TILING_KEY_IS(SCAC_ELE_UINT32_IDX64_REDU_NONE_B64);
+        TILING_KEY_IS(SCAC_ELE_UINT64_IDX64_REDU_NONE_B64);
+
+        #if TILING_KEY_VAR == SCAC_ELE_UINT32_IDX64_REDU_NONE_B64
+            if (tilingData.isDeterministic) {
+                KernelScatterElementsDeterm<double, int64_t, uint32_t, REDU_NONE, 1> op(&tilingData, &pipe);
+                op.Init(var, indices, updates, output);
+                op.Process();
+            } else {
+                KernelScatterElements<double, int64_t, uint32_t, uint32_t, REDU_NONE, 1> op(pipe);
+                op.Init(var, indices, updates, output, userWS, &tilingData);
+                op.Process();
+            }
+        #elif TILING_KEY_VAR == SCAC_ELE_UINT64_IDX64_REDU_NONE_B64
+            if (tilingData.isDeterministic) {
+                KernelScatterElementsDeterm<double, int64_t, uint64_t, REDU_NONE, 1> op(&tilingData, &pipe);
+                op.Init(var, indices, updates, output);
+                op.Process();
+            } else {
+                KernelScatterElements<double, int64_t, uint64_t, uint32_t, REDU_NONE, 1> op(pipe);
                 op.Init(var, indices, updates, output, userWS, &tilingData);
                 op.Process();
             }

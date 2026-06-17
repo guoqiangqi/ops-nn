@@ -31,6 +31,7 @@ const int SIZE_OF_FP16 = 2;
 const int SIZE_OF_FP32 = 4;
 const int SIZE_OF_INT32 = 4;
 const int SIZE_OF_INT64 = 8;
+const int SIZE_OF_INT16 = 2;
 const int SIZE_OF_UINT8 = 1;
 const int SIZE_OF_INT8 = 1;
 const int SIZE_OF_BF16 = 2;
@@ -307,6 +308,10 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
         inputSize = SIZE_OF_FP16;
     } else if (ge::DT_INT32 == inputDtype) {
         inputSize = SIZE_OF_INT32;
+    } else if (ge::DT_INT16 == inputDtype) {
+        inputSize = SIZE_OF_INT16;
+    } else if (ge::DT_INT64 == inputDtype || ge::DT_DOUBLE == inputDtype) {
+        inputSize = SIZE_OF_INT64;
     } else if (ge::DT_UINT8 == inputDtype) {
         inputSize = SIZE_OF_UINT8;
     } else if (ge::DT_INT8 == inputDtype) {
@@ -314,7 +319,7 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     } else if (ge::DT_BF16 == inputDtype) {
         inputSize = SIZE_OF_BF16;
     } else {
-        OP_LOGE(tilingContext, "var only support float, float16, int32, uint8, int8, bf16.");
+        OP_LOGE(tilingContext, "var only support float, float16, int32, int16, int64, double, uint8, int8, bf16.");
         return ge::GRAPH_FAILED;
     }
     uint32_t indicesSize = 0;
