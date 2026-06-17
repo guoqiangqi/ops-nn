@@ -8,11 +8,15 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
+#
+# Shared correctness + bandwidth harness for the fast Hadamard transform family
+# (standard, int4 quant, int4 dynamic quant). Requires the ops installed via:
+#   bash build.sh --pkg --experimental --soc=ascend910b \
+#       --ops=fast_hadamard,fast_hadamard_quant,fast_hadamard_dynamic_quant
+#   ./build_out/cann-ops-nn-custom_linux-aarch64.run
+# Target a free NPU with: ASCEND_RT_VISIBLE_DEVICES=<id> bash run.sh
 
-CURRENT_DIR=$(
-    cd $(dirname ${BASH_SOURCE:-$0})
-    pwd
-)
+CURRENT_DIR=$(cd $(dirname ${BASH_SOURCE:-$0}); pwd)
 
 if [ -n "$ASCEND_INSTALL_PATH" ]; then
     _ASCEND_INSTALL_PATH=$ASCEND_INSTALL_PATH
@@ -21,51 +25,28 @@ elif [ -n "$ASCEND_HOME_PATH" ]; then
 else
     _ASCEND_INSTALL_PATH="/usr/local/Ascend/cann"
 fi
-
 source $_ASCEND_INSTALL_PATH/set_env.sh
 export NPU_HOST_LIB=$_ASCEND_INSTALL_PATH/$(arch)-$(uname -s | tr '[:upper:]' '[:lower:]')/devlib
+CUST_OPAPI=$_ASCEND_INSTALL_PATH/opp/vendors/custom_nn/op_api
+export LD_LIBRARY_PATH=$CUST_OPAPI/lib:$LD_LIBRARY_PATH
 
-# Custom-op aclnn package produced by build.sh --experimental (vendor dir defaults to custom_nn).
-VENDOR_NAME=${VENDOR_NAME:-custom_nn}
-CUSTOM_OPAPI=$_ASCEND_INSTALL_PATH/opp/vendors/${VENDOR_NAME}/op_api
-export LD_LIBRARY_PATH=$CUSTOM_OPAPI/lib:$LD_LIBRARY_PATH
+cd $CURRENT_DIR
 
-function main {
-    cd $CURRENT_DIR
-    rm -rf build && mkdir -p build && cd build
+# 1. Generate input + goldens (numpy references matching pto-kernels).
+python3 scripts/gen_data.py || { echo "[ERROR] gen_data failed"; exit 1; }
 
-    # Compile the self-contained aclnn example (correctness + perf).
-    # Library search order matters: lib64 (full host libs) must precede devlib
-    # (compile-only stubs) so the real libnnopbase is linked. Library set mirrors
-    # the cann-ops-nn aclnn single-op example.
-    g++ -std=c++17 -O2 $CURRENT_DIR/test_aclnn_fast_hadamard.cpp \
-        -I$_ASCEND_INSTALL_PATH/include \
-        -I$CUSTOM_OPAPI/include \
-        -L$_ASCEND_INSTALL_PATH/lib64 \
-        -L$NPU_HOST_LIB \
-        -L$CUSTOM_OPAPI/lib \
-        -lnnopbase -lcust_opapi -lascendcl -lacl_op_compiler -lstdc++ \
-        -o execute_fast_hadamard_op
-    if [ $? -ne 0 ]; then
-        echo "[ERROR]: Compile failed!"
-        return 1
-    fi
-    echo "[INFO]: Compile success!"
+# 2. Compile the aclnn runner (lib64 before devlib so the real libnnopbase links).
+g++ -std=c++17 -O2 runner.cpp \
+    -I$_ASCEND_INSTALL_PATH/include \
+    -I$CUST_OPAPI/include \
+    -L$_ASCEND_INSTALL_PATH/lib64 \
+    -L$NPU_HOST_LIB \
+    -L$CUST_OPAPI/lib \
+    -lnnopbase -lcust_opapi -lascendcl -lacl_op_compiler -lstdc++ \
+    -o execute_fast_hadamard_op || { echo "[ERROR] compile failed"; exit 1; }
 
-    # Run: prints correctness + the fast_hadamard-vs-copy bandwidth table.
-    ./execute_fast_hadamard_op | tee output_msg.txt
-    if [ $? -ne 0 ]; then
-        echo "[ERROR]: Execution failed!"
-        return 1
-    fi
+# 3. Run: writes output/out_*.bin and prints the bandwidth table.
+./execute_fast_hadamard_op | tee output_msg.txt || { echo "[ERROR] run failed"; exit 1; }
 
-    # Collect kernel pipe utilization (MTE2/MTE3 vs Vector) to confirm memory-bound.
-    msprof --output=./msprof_result ./execute_fast_hadamard_op
-    if [ $? -ne 0 ]; then
-        echo "[ERROR]: Msprof failed!"
-        return 1
-    fi
-    echo "[INFO]: Msprof collected performance data under ./build/msprof_result"
-}
-
-main
+# 4. Correctness: compare outputs against the goldens.
+python3 scripts/verify_result.py
