@@ -41,8 +41,7 @@ template <uint8_t loadB2Condition, uint8_t kernelSplitMode, uint8_t groupConvMod
 __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
                                                  GM_ADDR scale, GM_ADDR y, GM_ADDR workSpace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(optiling::Conv3DBackpropInputV2TilingData);
-    GET_TILING_DATA_WITH_STRUCT(optiling::Conv3DBackpropInputV2TilingData, tilingData, tiling);
+    GET_TILING_DATA(tilingData, tiling);
 
 #if (__NPU_ARCH__ == 5102)
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIC_ONLY);
