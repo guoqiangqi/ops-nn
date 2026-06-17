@@ -28,7 +28,8 @@ public:
         Ppipe = pipe;
     }
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, const FusedAddRMSNormTilingData* tiling)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
+        const FusedAddRMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
 
@@ -73,6 +74,16 @@ private:
         LocalTensor<float> sqxLocal = ubLocal[ubFactor * 2];
         LocalTensor<float> tmpLocal = ubLocal[ubFactor * 3];
 
+        event_t eventMTE2V2 = AddFp16Input(x1Local, x2Local);
+        CopyFp16Gamma(x2Local, eventMTE2V2);
+        event_t eventVMTE3;
+        event_t eventMTE3V = CopyFp16ResidualOut(x1Local, eventVMTE3);
+        float rstdValue = ComputeFp16Rstd(x1Local, xFp32Local, sqxLocal, tmpLocal, eventVMTE3);
+        NormalizeAndCopyFp16Y(x1Local, x2Local, xFp32Local, rstdValue, eventMTE3V, eventMTE2V2);
+    }
+
+    __aicore__ inline event_t AddFp16Input(LocalTensor<T> x1Local, LocalTensor<T> x2Local)
+    {
         DataCopyCustom<T>(x1Local, x1Gm, numCol);
         event_t eventMTE2V1 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
         SetFlag<HardEvent::MTE2_V>(eventMTE2V1);
@@ -83,24 +94,34 @@ private:
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
         Add(x1Local, x1Local, x2Local, numCol);
         PipeBarrier<PIPE_V>();
+        return eventMTE2V2;
+    }
 
-        // copy gamma
+    __aicore__ inline void CopyFp16Gamma(LocalTensor<T> gammaLocal, event_t eventMTE2V2)
+    {
         event_t eventVMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE2));
         SetFlag<HardEvent::V_MTE2>(eventVMTE2);
         WaitFlag<HardEvent::V_MTE2>(eventVMTE2);
-
-        DataCopyCustom<T>(x2Local, gammaGm, numCol); // gammaLocal use x2Local
+        DataCopyCustom<T>(gammaLocal, gammaGm, numCol);
         SetFlag<HardEvent::MTE2_V>(eventMTE2V2);
+    }
 
-        // copy x out
-        event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
+    __aicore__ inline event_t CopyFp16ResidualOut(LocalTensor<T> xLocal, event_t& eventVMTE3)
+    {
+        eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
-        DataCopyCustom<T>(xGm, x1Local, numCol);
+        DataCopyCustom<T>(xGm, xLocal, numCol);
         event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
         SetFlag<HardEvent::MTE3_V>(eventMTE3V);
+        return eventMTE3V;
+    }
 
-        Cast(xFp32Local, x1Local, RoundMode::CAST_NONE, numCol);
+    __aicore__ inline float ComputeFp16Rstd(
+        LocalTensor<T> xLocal, LocalTensor<float> xFp32Local, LocalTensor<float> sqxLocal,
+        LocalTensor<float> tmpLocal, event_t eventVMTE3)
+    {
+        Cast(xFp32Local, xLocal, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
         Mul(sqxLocal, xFp32Local, xFp32Local, numCol);
         PipeBarrier<PIPE_V>();
@@ -115,8 +136,6 @@ private:
         PipeBarrier<PIPE_V>();
         Div(sqxLocal, tmpLocal, sqxLocal, 1);
         PipeBarrier<PIPE_V>();
-
-        // copyout rstd
 #if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
@@ -129,17 +148,24 @@ private:
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
+        return rstdValue;
+    }
 
+    __aicore__ inline void NormalizeAndCopyFp16Y(
+        LocalTensor<T> yLocal, LocalTensor<T> gammaLocal, LocalTensor<float> xFp32Local, float rstdValue,
+        event_t eventMTE3V, event_t eventMTE2V2)
+    {
         Muls(xFp32Local, xFp32Local, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
-        Cast(x1Local, xFp32Local, RoundMode::CAST_NONE, numCol);
+        Cast(yLocal, xFp32Local, RoundMode::CAST_NONE, numCol);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V2);
-        Mul(x1Local, x1Local, x2Local, numCol);
+        Mul(yLocal, yLocal, gammaLocal, numCol);
+        event_t eventVMTE3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
         SetFlag<HardEvent::V_MTE3>(eventVMTE3);
         WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
-        DataCopyCustom<T>(yGm, x1Local, numCol);
+        DataCopyCustom<T>(yGm, yLocal, numCol);
     }
 
     __aicore__ inline void ProcessFp32()
@@ -289,7 +315,7 @@ private:
         event_t eventMTE3V2_BF16_0 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE3_V>());
         SetFlag<HardEvent::MTE3_V>(eventMTE3V2_BF16_0);
 #endif
-        
+
         Muls(xFp32Local, xFp32Local, rstdValue, numCol);
         PipeBarrier<PIPE_V>();
         WaitFlag<HardEvent::MTE3_V>(eventMTE3V_BF16_0);

@@ -24,8 +24,7 @@ using namespace ut_util;
 using namespace std;
 using namespace ge;
 
-class FusedAddRmsNormTiling : public testing::Test
-{
+class test_fused_add_rms_norm_tiling : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
@@ -38,8 +37,8 @@ protected:
     }
 };
 
-// TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_001) {
-//   //dlog_setlevel(0,0,0);
+// TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_001) {
+//   // dlog_setlevel(0,0,0);
 //   gert::StorageShape input_shape_x1 = {{24, 1, 2560}, {24, 1, 2560}};
 //   gert::StorageShape input_shape_x2 = {{24, 1, 2560}, {24, 1, 2560}};
 //   gert::StorageShape gamma_shape = {{2560,}, {2560,}};
@@ -127,11 +126,11 @@ protected:
 //   // // todo check tiling result
 //   // auto tiling_key = tiling_context->GetTilingKey();
 //   // ASSERT_EQ(tiling_key, 10);
-//   //dlog_setlevel(0,3,0);
+//   // dlog_setlevel(0,3,0);
 // }
 
-// TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_002) {
-//   //dlog_setlevel(0,0,0);
+// TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_002) {
+//   // dlog_setlevel(0,0,0);
 //   gert::StorageShape input_shape_x1 = {{24, 1, 25600}, {24, 1, 25600}};
 //   gert::StorageShape input_shape_x2 = {{24, 1, 25600}, {24, 1, 25600}};
 //   gert::StorageShape gamma_shape = {{25600,}, {25600,}};
@@ -218,11 +217,11 @@ protected:
 //   // todo check tiling result
 //   auto tiling_key = tiling_context->GetTilingKey();
 //   ASSERT_EQ(tiling_key, 11);
-//   //dlog_setlevel(0,3,0);
+//   // dlog_setlevel(0,3,0);
 // }
 
-// TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_003) {
-//   //dlog_setlevel(0,0,0);
+// TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_003) {
+//   // dlog_setlevel(0,0,0);
 //   gert::StorageShape input_shape_x1 = {{24, 1, 256}, {24, 1, 256}};
 //   gert::StorageShape input_shape_x2 = {{24, 1, 256}, {24, 1, 256}};
 //   gert::StorageShape gamma_shape = {{256,}, {256,}};
@@ -309,12 +308,12 @@ protected:
 //   // todo check tiling result
 //   auto tiling_key = tiling_context->GetTilingKey();
 //   ASSERT_EQ(tiling_key, 20);
-//   //dlog_setlevel(0,3,0);
+//   // dlog_setlevel(0,3,0);
 // }
 
-TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_001)
+TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_001)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape input_shape_x2 = {{24, 1, 2560}, {24, 1, 2560}};
     gert::StorageShape gamma_shape = {
@@ -331,7 +330,8 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_001)
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 40}
@@ -406,12 +406,12 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_001)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 10);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_002)
+TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_002)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{24, 1, 25600}, {24, 1, 25600}};
     gert::StorageShape input_shape_x2 = {{24, 1, 25600}, {24, 1, 25600}};
     gert::StorageShape gamma_shape = {
@@ -428,7 +428,8 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_002)
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 40}
@@ -500,12 +501,12 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_002)
 
     // workspaces nullptr return failed
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_FAILED);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_003)
+TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_003)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{24, 1, 256}, {24, 1, 256}};
     gert::StorageShape input_shape_x2 = {{24, 1, 256}, {24, 1, 256}};
     gert::StorageShape gamma_shape = {
@@ -522,7 +523,8 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_003)
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 40}
@@ -597,12 +599,12 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_003)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 20);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_004)
+TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_004)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{4, 1, 8192}, {4, 1, 8192}};
     gert::StorageShape input_shape_x2 = {{4, 1, 8192}, {4, 1, 8192}};
     gert::StorageShape gamma_shape = {
@@ -619,7 +621,8 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_004)
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64}
@@ -694,12 +697,12 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_004)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 20);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_005)
+TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_005)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{4096, 1, 2304}, {4096, 1, 2304}};
     gert::StorageShape input_shape_x2 = {{4096, 1, 2304}, {4096, 1, 2304}};
     gert::StorageShape gamma_shape = {
@@ -716,7 +719,8 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_005)
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910_95"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64}
@@ -791,12 +795,12 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_005)
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
     ASSERT_EQ(tiling_key, 20);
-    //dlog_setlevel(0, 3, 0);
+    // dlog_setlevel(0, 3, 0);
 }
 
-TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_006)
+TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_006)
 {
-    //dlog_setlevel(0, 0, 0);
+    // dlog_setlevel(0, 0, 0);
     gert::StorageShape input_shape_x1 = {{409, 1, 1281}, {409, 1, 1281}};
     gert::StorageShape input_shape_x2 = {{409, 1, 1281}, {409, 1, 1281}};
     gert::StorageShape gamma_shape = {
@@ -813,7 +817,8 @@ TEST_F(FusedAddRmsNormTiling, fused_add_rms_norm_tiling_006)
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
+                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true,
+                          "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": 64}

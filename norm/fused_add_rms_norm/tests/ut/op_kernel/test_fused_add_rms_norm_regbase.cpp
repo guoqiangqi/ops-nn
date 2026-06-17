@@ -63,7 +63,8 @@
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
 
-//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin = reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
+//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin =
+//         reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
 
 //     tilingDatafromBin->numRow = M;
 //     tilingDatafromBin->numCol = N;
@@ -117,7 +118,8 @@
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
 
-//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin = reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
+//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin =
+//         reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
 
 //     tilingDatafromBin->numRow = M;
 //     tilingDatafromBin->numCol = N;
@@ -171,7 +173,8 @@
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
 
-//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin = reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
+//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin =
+//         reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
 
 //     tilingDatafromBin->numRow = M;
 //     tilingDatafromBin->numCol = N;
@@ -225,7 +228,8 @@
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
 
-//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin = reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
+//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin =
+//         reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
 
 //     tilingDatafromBin->numRow = M;
 //     tilingDatafromBin->numCol = N;
@@ -279,7 +283,8 @@
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
 
-//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin = reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
+//     FusedAddRMSNormRegbaseTilingData* tilingDatafromBin =
+//         reinterpret_cast<FusedAddRMSNormRegbaseTilingData*>(tiling);
 
 //     tilingDatafromBin->numRow = M;
 //     tilingDatafromBin->numCol = N;

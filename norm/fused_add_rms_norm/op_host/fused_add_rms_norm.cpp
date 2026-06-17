@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file fused_add_rms_norm_def.cpp
+ * \file fused_add_rms_norm.cpp
  * \brief
  */
 #include "register/op_def_registry.h"

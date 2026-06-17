@@ -24,20 +24,19 @@ using namespace std;
 extern "C" __global__ __aicore__ void fused_add_rms_norm(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace, GM_ADDR tiling);
 
-class fused_add_rms_norm_test : public testing::Test
-{
+class test_fused_add_rms_norm : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        cout << "fused_add_rms_norm_test SetUp\n" << endl;
+        cout << "test_fused_add_rms_norm SetUp\n" << endl;
     }
     static void TearDownTestCase()
     {
-        cout << "fused_add_rms_norm_test TearDown\n" << endl;
+        cout << "test_fused_add_rms_norm TearDown\n" << endl;
     }
 };
 
-TEST_F(fused_add_rms_norm_test, test_case_10)
+TEST_F(test_fused_add_rms_norm, test_case_10)
 {
     size_t inputByteSize = 2 * 256 * sizeof(int16_t);
     size_t gammaByteSize = 256 * sizeof(int16_t);
@@ -89,7 +88,7 @@ TEST_F(fused_add_rms_norm_test, test_case_10)
     free(path_);
 }
 
-TEST_F(fused_add_rms_norm_test, test_case_20)
+TEST_F(test_fused_add_rms_norm, test_case_20)
 {
     size_t inputByteSize = 2 * 256 * sizeof(float);
     size_t gammaByteSize = 256 * sizeof(float);
@@ -141,7 +140,7 @@ TEST_F(fused_add_rms_norm_test, test_case_20)
     free(path_);
 }
 
-TEST_F(fused_add_rms_norm_test, test_case_30)
+TEST_F(test_fused_add_rms_norm, test_case_30)
 {
     size_t inputByteSize = 2 * 256 * sizeof(int16_t);
     size_t gammaByteSize = 256 * sizeof(int16_t);
@@ -193,7 +192,7 @@ TEST_F(fused_add_rms_norm_test, test_case_30)
     free(path_);
 }
 
-TEST_F(fused_add_rms_norm_test, test_case_11)
+TEST_F(test_fused_add_rms_norm, test_case_11)
 {
     size_t inputByteSize = 2 * 25600 * sizeof(int16_t);
     size_t gammaByteSize = 25600 * sizeof(int16_t);
@@ -245,7 +244,7 @@ TEST_F(fused_add_rms_norm_test, test_case_11)
     free(path_);
 }
 
-TEST_F(fused_add_rms_norm_test, test_case_21)
+TEST_F(test_fused_add_rms_norm, test_case_21)
 {
     size_t inputByteSize = 2 * 25600 * sizeof(float);
     size_t gammaByteSize = 25600 * sizeof(float);
@@ -297,7 +296,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
     free(path_);
 }
 
-// TEST_F(fused_add_rms_norm_test, test_case_31)
+// TEST_F(test_fused_add_rms_norm, test_case_31)
 // {
 //     size_t inputByteSize = 2 * 25600 * sizeof(int16_t);
 //     size_t gammaByteSize = 25600 * sizeof(int16_t);
@@ -349,7 +348,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
 //     free(path_);
 // }
 
-// TEST_F(fused_add_rms_norm_test, test_case_14)
+// TEST_F(test_fused_add_rms_norm, test_case_14)
 // {
 //     size_t inputByteSize = 48 * 2016 * sizeof(int16_t);
 //     size_t gammaByteSize = 48 * sizeof(int16_t);
@@ -401,7 +400,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
 //     free(path_);
 // }
 
-// TEST_F(fused_add_rms_norm_test, test_case_34)
+// TEST_F(test_fused_add_rms_norm, test_case_34)
 // {
 //     size_t inputByteSize = 48 * 2016 * sizeof(int16_t);
 //     size_t gammaByteSize = 48 * sizeof(int16_t);
@@ -454,7 +453,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
 //     free(path_);
 // }
 
-// TEST_F(fused_add_rms_norm_test, test_case_22)
+// TEST_F(test_fused_add_rms_norm, test_case_22)
 // {
 //     size_t inputByteSize = 50 * 2 * sizeof(float);
 //     size_t gammaByteSize = 2 * sizeof(float);
@@ -506,7 +505,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
 //     free(path_);
 // }
 
-// TEST_F(fused_add_rms_norm_test, test_case_32)
+// TEST_F(test_fused_add_rms_norm, test_case_32)
 // {
 //     size_t inputByteSize = 50 * 2 * sizeof(int16_t);
 //     size_t gammaByteSize = 2 * sizeof(int16_t);
@@ -558,7 +557,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
 //     free(path_);
 // }
 
-// TEST_F(fused_add_rms_norm_test, test_case_13)
+// TEST_F(test_fused_add_rms_norm, test_case_13)
 // {
 //     size_t inputByteSize = 2 * 256 * sizeof(int16_t);
 //     size_t gammaByteSize = 256 * sizeof(int16_t);
@@ -610,7 +609,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
 //     free(path_);
 // }
 
-// TEST_F(fused_add_rms_norm_test, test_case_23)
+// TEST_F(test_fused_add_rms_norm, test_case_23)
 // {
 //     size_t inputByteSize = 2 * 256 * sizeof(float);
 //     size_t gammaByteSize = 256 * sizeof(float);
@@ -662,7 +661,7 @@ TEST_F(fused_add_rms_norm_test, test_case_21)
 //     free(path_);
 // }
 
-TEST_F(fused_add_rms_norm_test, test_case_33)
+TEST_F(test_fused_add_rms_norm, test_case_33)
 {
     size_t inputByteSize = 2 * 256 * sizeof(int16_t);
     size_t gammaByteSize = 256 * sizeof(int16_t);
@@ -714,7 +713,7 @@ TEST_F(fused_add_rms_norm_test, test_case_33)
     free(path_);
 }
 
-TEST_F(fused_add_rms_norm_test, test_case_12)
+TEST_F(test_fused_add_rms_norm, test_case_12)
 {
     size_t inputByteSize = 42 * 256 * sizeof(int16_t);
     size_t gammaByteSize = 256 * sizeof(int16_t);
@@ -774,7 +773,7 @@ TEST_F(fused_add_rms_norm_test, test_case_12)
     free(path_);
 }
 
-// TEST_F(fused_add_rms_norm_test, test_case_12_2)
+// TEST_F(test_fused_add_rms_norm, test_case_12_2)
 // {
 //     size_t inputByteSize = 1280 * 256 * sizeof(int16_t);
 //     size_t gammaByteSize = 256 * sizeof(int16_t);
@@ -835,7 +834,7 @@ TEST_F(fused_add_rms_norm_test, test_case_12)
 // }
 
 
-TEST_F(fused_add_rms_norm_test, test_case_32)
+TEST_F(test_fused_add_rms_norm, test_case_32)
 {
     size_t inputByteSize = 42 * 256 * sizeof(int16_t);
     size_t gammaByteSize = 256 * sizeof(int16_t);

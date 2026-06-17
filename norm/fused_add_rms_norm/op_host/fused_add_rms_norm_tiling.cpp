@@ -62,17 +62,21 @@ platform_ascendc::SocVersion fusedAddRmsNormSocVersion;
 uint8_t getPerformanceFlag(uint32_t num_col, gert::Shape x_shape, gert::Shape gamma_shape, uint32_t xDtypeKey)
 {
     uint8_t isPerformance = 0;
-    if(fusedAddRmsNormSocVersion != platform_ascendc::SocVersion::ASCEND910B) {
+    if (fusedAddRmsNormSocVersion != platform_ascendc::SocVersion::ASCEND910B) {
         return isPerformance;
     }
     size_t xDimNum = x_shape.GetDimNum();
     size_t gammaDimNum = gamma_shape.GetDimNum();
-    bool dimOK = ((xDimNum == PERFORMANC_DIM_TWO || xDimNum == PERFORMANC_DIM_THREE) && gammaDimNum == PERFORMANC_DIM_ONE);
-    bool sizeOk = num_col <= PERFORMANC_DIM_THREE_MAX && 
-        ((xDimNum == PERFORMANC_DIM_TWO && x_shape.GetDim(PERFORMANC_DIM_ZERO) <= PERFORMANC_DIM_ONE_MAX) || 
-         (xDimNum == PERFORMANC_DIM_THREE && x_shape.GetDim(PERFORMANC_DIM_ZERO) <= PERFORMANC_DIM_ONE_MAX && x_shape.GetDim(PERFORMANC_DIM_ONE) <= PERFORMANC_DIM_TWO_MAX));
+    bool dimOK = (xDimNum == PERFORMANC_DIM_TWO || xDimNum == PERFORMANC_DIM_THREE) &&
+                 gammaDimNum == PERFORMANC_DIM_ONE;
+    bool sizeOk = num_col <= PERFORMANC_DIM_THREE_MAX &&
+        ((xDimNum == PERFORMANC_DIM_TWO &&
+          x_shape.GetDim(PERFORMANC_DIM_ZERO) <= PERFORMANC_DIM_ONE_MAX) ||
+         (xDimNum == PERFORMANC_DIM_THREE &&
+          x_shape.GetDim(PERFORMANC_DIM_ZERO) <= PERFORMANC_DIM_ONE_MAX &&
+          x_shape.GetDim(PERFORMANC_DIM_ONE) <= PERFORMANC_DIM_TWO_MAX));
     bool dtypeOk = (xDtypeKey == DTYPE_KEY_FP16 || xDtypeKey == DTYPE_KEY_BF16);
-    if(dimOK && sizeOk && dtypeOk) {
+    if (dimOK && sizeOk && dtypeOk) {
         isPerformance = 1;
     }
     return isPerformance;
@@ -266,8 +270,8 @@ static ge::DataType SetDataTypeParameters(gert::TilingContext* context, uint32_t
 }
 
 static void DetermineModeParameters(
-    FusedAddRMSNormTilingData* tiling, 
-    uint32_t numCol, uint32_t& ubFactor, uint32_t& rowFactor, uint32_t blockFactor, 
+    FusedAddRMSNormTilingData* tiling,
+    uint32_t numCol, uint32_t& ubFactor, uint32_t& rowFactor, uint32_t blockFactor,
     uint32_t latsBlockFactor, ge::DataType dataType, uint32_t dtypKey, uint64_t ubSize,
     uint32_t dataPerBlock, uint32_t numColAlign, uint32_t& modeKey, uint32_t isPerformance)
 {
@@ -278,7 +282,8 @@ static void DetermineModeParameters(
         ubFactor = Ops::Base::CeilDiv(numCol, colTileNum * dataPerBlock) * dataPerBlock;
     } else if (blockFactor == 1 && fusedAddRmsNormSocVersion != platform_ascendc::SocVersion::ASCEND310P) {
         modeKey = MODE_SINGLE_N;
-    } else if (numColAlign <= SMALL_REDUCE_NUM && fusedAddRmsNormSocVersion != platform_ascendc::SocVersion::ASCEND310P) {
+    } else if (numColAlign <= SMALL_REDUCE_NUM &&
+               fusedAddRmsNormSocVersion != platform_ascendc::SocVersion::ASCEND310P) {
         modeKey = MODE_MERGE_N;
         uint64_t numColAlignWeight = (dtypKey == DTYPE_KEY_FP32) ? FP32_WEIGHT : OTHER_WEIGHT;
         rowFactor = static_cast<uint32_t>(ubSize) /
@@ -287,11 +292,11 @@ static void DetermineModeParameters(
 
         uint32_t mulLoopFp32 = numColAlign / 64;
         uint32_t mulTailFp32 = numColAlign - mulLoopFp32 * 64;
-        uint8_t dstRepStrideFp32 = numColAlign / 8; 
+        uint8_t dstRepStrideFp32 = numColAlign / 8;
 
         uint32_t mulLoopFp16 = numColAlign / 128;
         uint32_t mulTailFp16 = numColAlign - mulLoopFp16 * 128;
-        uint8_t dstRepStrideFp16 = numColAlign / 16; 
+        uint8_t dstRepStrideFp16 = numColAlign / 16;
 
         tiling->set_is_performance(isPerformance);
         tiling->set_mul_loop_fp32(mulLoopFp32);
@@ -323,7 +328,7 @@ static void DetermineModeParameters(
 }
 
 static void SetTilingParameters(
-    FusedAddRMSNormTilingData* tiling, uint32_t num_row, uint32_t num_col, uint32_t numColAlign, 
+    FusedAddRMSNormTilingData* tiling, uint32_t num_row, uint32_t num_col, uint32_t numColAlign,
     uint32_t block_factor, uint32_t latsBlockFactor, uint32_t row_factor,
     uint32_t ub_factor, float epsilon, float scale)
 {
@@ -366,7 +371,8 @@ static void LogTilingResults(
     OP_LOGI(context, "usr Workspace: 256");
     OP_LOGI(
         context,
-        "num_row: %d, num_col: %d, block_factor: %d, row_factor: %d, ub_factor: %d, epsilon: %f, scale: %f, avg_factor: %f",
+        "num_row: %d, num_col: %d, block_factor: %d, row_factor: %d, ub_factor: %d, "
+        "epsilon: %f, scale: %f, avg_factor: %f",
         tiling->get_num_row(), tiling->get_num_col(), tiling->get_block_factor(), tiling->get_row_factor(),
         tiling->get_ub_factor(), epsilon, scale, tiling->get_avg_factor());
 }
@@ -416,7 +422,8 @@ static ge::graphStatus Tiling4FusedAddRmsNorm(gert::TilingContext* context)
         OP_LOGE(context, "MiniCPM scaled add rms norm first version requires num_col <= ub_factor."),
         return ge::GRAPH_FAILED);
 
-    SetTilingParameters(&tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor, epsilon, scale);
+    SetTilingParameters(
+        &tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor, epsilon, scale);
     SaveTilingData(context, &tiling, dtype_key, mode_key);
 
     SetWorkspaceSize(context);
@@ -441,6 +448,8 @@ static ge::graphStatus TilingPrepare4FusedAddRmsNorm(gert::TilingParseContext* c
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(FusedAddRmsNorm).Tiling(Tiling4FusedAddRmsNorm).TilingParse<FusedAddRmsNormCompileInfo>(TilingPrepare4FusedAddRmsNorm);
+IMPL_OP_OPTILING(FusedAddRmsNorm)
+    .Tiling(Tiling4FusedAddRmsNorm)
+    .TilingParse<FusedAddRmsNormCompileInfo>(TilingPrepare4FusedAddRmsNorm);
 
-} // namespace optiling
+}  // namespace optiling

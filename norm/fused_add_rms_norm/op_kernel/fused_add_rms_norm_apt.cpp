@@ -16,56 +16,55 @@
 #include "arch35/fused_add_rms_norm_regbase.h"
 #include "arch35/fused_add_rms_norm_regbase_split_d.h"
 #else
-#include "arch35/fused_add_rms_norm.h"
-#include "arch35/fused_add_rms_norm_split_d.h"
-#include "arch35/fused_add_rms_norm_merge_n.h"
-#include "arch35/fused_add_rms_norm_multi_n.h"
-#include "arch35/fused_add_rms_norm_single_n.h"
+#include "fused_add_rms_norm.h"
+#include "fused_add_rms_norm_split_d.h"
+#include "fused_add_rms_norm_merge_n.h"
+#include "fused_add_rms_norm_multi_n.h"
+#include "fused_add_rms_norm_single_n.h"
 #endif
 
 using namespace AscendC;
-using namespace FusedAddRmsNorm;
 
-#define GENERAL_OP_IMPL(templateClass, ...)              \
-    do {                                                 \
-        templateClass<__VA_ARGS__> op(&pipe);            \
-        op.Init(x1, x2, gamma, y, rstd, x, &tilingData); \
-        op.Process();                                    \
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+#define REGBASE_OP_IMPL(templateClass, dataType)               \
+    do {                                                       \
+        FusedAddRmsNorm::templateClass<dataType> op(&pipe);    \
+        op.Init(x1, x2, gamma, y, rstd, x, &tilingDataIn);     \
+        op.Process();                                          \
     } while (0)
 
-extern "C" __global__ __aicore__ void fused_add_rms_norm(
-    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace, GM_ADDR tiling)
+__aicore__ inline void RunRegbaseKernel(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR tiling)
 {
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
     GET_TILING_DATA_WITH_STRUCT(FusedAddRMSNormRegbaseTilingData, tilingDataIn, tiling);
     if (TILING_KEY_IS(1)) {
-        KernelFusedAddRmsNormRegBase<half> op(&pipe);
-        op.Init(x1, x2, gamma, y, rstd, x, &tilingDataIn);
-        op.Process();
+        REGBASE_OP_IMPL(KernelFusedAddRmsNormRegBase, half);
     } else if (TILING_KEY_IS(2)) {
-        KernelFusedAddRmsNormRegBase<float> op(&pipe);
-        op.Init(x1, x2, gamma, y, rstd, x, &tilingDataIn);
-        op.Process();
+        REGBASE_OP_IMPL(KernelFusedAddRmsNormRegBase, float);
     } else if (TILING_KEY_IS(3)) {
-        KernelFusedAddRmsNormRegBase<bfloat16_t> op(&pipe);
-        op.Init(x1, x2, gamma, y, rstd, x, &tilingDataIn);
-        op.Process();
+        REGBASE_OP_IMPL(KernelFusedAddRmsNormRegBase, bfloat16_t);
     } else if (TILING_KEY_IS(1001)) {
-        KernelFusedAddRmsNormRegBaseSplitD<half> op(&pipe);
-        op.Init(x1, x2, gamma, y, rstd, x, &tilingDataIn);
-        op.Process();
+        REGBASE_OP_IMPL(KernelFusedAddRmsNormRegBaseSplitD, half);
     } else if (TILING_KEY_IS(1002)) {
-        KernelFusedAddRmsNormRegBaseSplitD<float> op(&pipe);
-        op.Init(x1, x2, gamma, y, rstd, x, &tilingDataIn);
-        op.Process();
+        REGBASE_OP_IMPL(KernelFusedAddRmsNormRegBaseSplitD, float);
     } else if (TILING_KEY_IS(1003)) {
-        KernelFusedAddRmsNormRegBaseSplitD<bfloat16_t> op(&pipe);
-        op.Init(x1, x2, gamma, y, rstd, x, &tilingDataIn);
-        op.Process();
+        REGBASE_OP_IMPL(KernelFusedAddRmsNormRegBaseSplitD, bfloat16_t);
     }
+}
 #else
+#define GENERAL_OP_IMPL(templateClass, dataType)              \
+    do {                                                      \
+        templateClass<dataType> op(&pipe);                    \
+        op.Init(x1, x2, gamma, y, rstd, x, &tilingData);      \
+        op.Process();                                         \
+    } while (0)
+
+__aicore__ inline void RunGeneralKernel(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR tiling)
+{
+    TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
     if (TILING_KEY_IS(10)) {
         GENERAL_OP_IMPL(KernelFusedAddRmsNorm, half);
@@ -94,5 +93,15 @@ extern "C" __global__ __aicore__ void fused_add_rms_norm(
     } else if (TILING_KEY_IS(14)) {
         GENERAL_OP_IMPL(KernelFusedAddRmsNormMultiN, half);
     }
+}
+#endif
+
+extern "C" __global__ __aicore__ void fused_add_rms_norm(
+    GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, GM_ADDR workspace, GM_ADDR tiling)
+{
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310
+    RunRegbaseKernel(x1, x2, gamma, y, rstd, x, tiling);
+#else
+    RunGeneralKernel(x1, x2, gamma, y, rstd, x, tiling);
 #endif
 }

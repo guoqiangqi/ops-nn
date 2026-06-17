@@ -13,8 +13,7 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/fused_add_rms_norm_proto.h"
 
-class FusedAddRmsNorm : public testing::Test
-{
+class test_FusedAddRmsNorm_infershape : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
@@ -27,7 +26,7 @@ protected:
     }
 };
 
-TEST_F(FusedAddRmsNorm, FusedAddRmsNorm_infershape_case_0)
+TEST_F(test_FusedAddRmsNorm_infershape, FusedAddRmsNorm_infershape_case_0)
 {
     ge::op::FusedAddRmsNorm op;
     op.UpdateInputDesc("x1", create_desc({4, 1, 8}, ge::DT_FLOAT16));
@@ -49,7 +48,7 @@ TEST_F(FusedAddRmsNorm, FusedAddRmsNorm_infershape_case_0)
     EXPECT_EQ(output_x_desc.GetShape().GetDims(), expected_x_shape);
 }
 
-TEST_F(FusedAddRmsNorm, FusedAddRmsNorm_InferDtype_case_0)
+TEST_F(test_FusedAddRmsNorm_infershape, FusedAddRmsNorm_InferDtype_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FusedAddRmsNorm"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FusedAddRmsNorm")->infer_datatype;

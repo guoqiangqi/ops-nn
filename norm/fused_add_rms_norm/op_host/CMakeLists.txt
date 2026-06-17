@@ -8,3 +8,7 @@
 #/
 
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE fused_add_rms_norm ACLNNTYPE aclnn DEPENDENCIES rms_norm)
+
+target_sources(${OPHOST_NAME}_opdef_aclnn_obj INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/fused_add_rms_norm.cpp
+)

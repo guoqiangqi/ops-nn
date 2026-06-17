@@ -27,7 +27,8 @@ public:
         Ppipe = pipe;
     }
     __aicore__ inline void Init(
-        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x, const FusedAddRMSNormTilingData* tiling)
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
+        const FusedAddRMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
         this->numRow = tiling->num_row;
@@ -173,7 +174,8 @@ private:
         inQueueGamma.EnQue(gammaLocal);
     }
 
-    __aicore__ inline void ComputeRstd(LocalTensor<T> xLocal, LocalTensor<float> rstdLocal, uint32_t calc_row_num, uint32_t elementNum)
+    __aicore__ inline void ComputeRstd(
+        LocalTensor<T> xLocal, LocalTensor<float> rstdLocal, uint32_t calc_row_num, uint32_t elementNum)
     {
         LocalTensor<float> sqx = sqxBuf.Get<float>();
         LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
@@ -204,20 +206,23 @@ private:
     }
 
     __aicore__ inline void ComputeY(
-        LocalTensor<T> xLocal, LocalTensor<T> gammaLocal, LocalTensor<float> rstdLocal, uint32_t calc_row_num, uint32_t elementNum)
+        LocalTensor<T> xLocal, LocalTensor<T> gammaLocal, LocalTensor<float> rstdLocal,
+        uint32_t calc_row_num, uint32_t elementNum)
     {
         LocalTensor<float> tmpLocal = tmpBuf.Get<float>();
         uint32_t splidRow = 240;
         uint32_t rowRepeatLoop1 = calc_row_num / splidRow;
         uint32_t rowRepeatTail1 = calc_row_num - rowRepeatLoop1 * splidRow;
-        for(uint32_t r_i = 0; r_i < rowRepeatLoop1; r_i ++) {
-          Brcb(tmpLocal[r_i * splidRow * MOV_8], rstdLocal[r_i * splidRow], splidRow, {1, 8});
+        for (uint32_t r_i = 0; r_i < rowRepeatLoop1; r_i++) {
+            Brcb(tmpLocal[r_i * splidRow * MOV_8], rstdLocal[r_i * splidRow], splidRow, {1, 8});
         }
         PipeBarrier<PIPE_V>();
-        
-        if(rowRepeatTail1 > 0) {
-          Brcb(tmpLocal[rowRepeatLoop1 * splidRow * MOV_8], rstdLocal[rowRepeatLoop1 * splidRow], rowRepeatTail1, {1, 8});
-          PipeBarrier<PIPE_V>();
+
+        if (rowRepeatTail1 > 0) {
+            Brcb(
+                tmpLocal[rowRepeatLoop1 * splidRow * MOV_8], rstdLocal[rowRepeatLoop1 * splidRow],
+                rowRepeatTail1, {1, 8});
+            PipeBarrier<PIPE_V>();
         }
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
         if constexpr (!is_same<T, float>::value) {
@@ -269,10 +274,12 @@ private:
         outQueueRstd.FreeTensor(rstdLocal);
     }
 #endif
-    
+
     template <typename U>
-    __aicore__ inline void repeatByRow(const LocalTensor<U>& dstLocal, const LocalTensor<U>& src1Local, const LocalTensor<U>& src2Local, uint32_t calc_row_num, uint32_t type)
-    {   
+    __aicore__ inline void repeatByRow(
+        const LocalTensor<U>& dstLocal, const LocalTensor<U>& src1Local, const LocalTensor<U>& src2Local,
+        uint32_t calc_row_num, uint32_t type)
+    {
         // TWO_UINT=gammaFp16 ONE_UINT=rstd
         uint32_t strideParams[6] = {mulLoopFp32, mulTailFp32, 64, 1, dstRepStrideFp32, 0};
         if (type == TWO_UINT) {
@@ -288,11 +295,13 @@ private:
         uint32_t rowRepeatLoop = calc_row_num / singlT;
         uint32_t rowRepeatTail = calc_row_num - rowRepeatLoop * singlT;
         uint32_t offset2 = 0;
-        for(uint32_t r_i = 0; r_i < rowRepeatLoop; r_i ++) {
+        for (uint32_t r_i = 0; r_i < rowRepeatLoop; r_i++) {
             offset2 = type == 1 ? (r_i * singlT * MOV_8) : 0;
-            mulRepeat<U>(dstLocal[r_i * singlT * numColAlign], src1Local[r_i * singlT * numColAlign], src2Local[offset2], singlT, strideParams);
+            mulRepeat<U>(
+                dstLocal[r_i * singlT * numColAlign], src1Local[r_i * singlT * numColAlign],
+                src2Local[offset2], singlT, strideParams);
         }
-        if(rowRepeatTail > 0) {
+        if (rowRepeatTail > 0) {
             offset2 = type == 1 ? (rowRepeatLoop * singlT * MOV_8) : 0;
             uint32_t offset1 = rowRepeatLoop * singlT * numColAlign;
             mulRepeat<U>(dstLocal[offset1], src1Local[offset1], src2Local[offset2], rowRepeatTail, strideParams);
@@ -300,7 +309,9 @@ private:
     }
 
     template <typename U>
-    __aicore__ inline void mulRepeat(const LocalTensor<U>& dstLocal, const LocalTensor<U>& src1Local, const LocalTensor<U>& src2Local, uint32_t calcRowNum, uint32_t strideParams[6])
+    __aicore__ inline void mulRepeat(
+        const LocalTensor<U>& dstLocal, const LocalTensor<U>& src1Local, const LocalTensor<U>& src2Local,
+        uint32_t calcRowNum, uint32_t strideParams[6])
     {
         uint32_t mulLoop = strideParams[0];
         uint32_t mulTail = strideParams[1];
@@ -308,24 +319,34 @@ private:
         uint8_t src1BlkStride = static_cast<uint8_t>(strideParams[3]);
         uint8_t dstRepStride = static_cast<uint8_t>(strideParams[4]);
         uint8_t src1RepStride = static_cast<uint8_t>(strideParams[5]);
-        if(src1BlkStride == 0) {
-          for (uint32_t m_i = 0; m_i < mulLoop; m_i++) {
-            Mul(dstLocal[m_i * strideNum], src1Local[m_i * strideNum], src2Local, strideNum, calcRowNum, {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
-          }
-          PipeBarrier<PIPE_V>();
-          if(mulTail > 0) {
-            Mul(dstLocal[mulLoop * strideNum], src1Local[mulLoop * strideNum], src2Local, mulTail, calcRowNum, {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
-          }
-          PipeBarrier<PIPE_V>();
+        if (src1BlkStride == 0) {
+            for (uint32_t m_i = 0; m_i < mulLoop; m_i++) {
+                Mul(
+                    dstLocal[m_i * strideNum], src1Local[m_i * strideNum], src2Local, strideNum, calcRowNum,
+                    {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
+            }
+            PipeBarrier<PIPE_V>();
+            if (mulTail > 0) {
+                Mul(
+                    dstLocal[mulLoop * strideNum], src1Local[mulLoop * strideNum], src2Local, mulTail,
+                    calcRowNum, {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
+            }
+            PipeBarrier<PIPE_V>();
         } else {
-          for (uint32_t m_i = 0; m_i < mulLoop; m_i++) {
-              Mul(dstLocal[m_i * strideNum], src1Local[m_i * strideNum], src2Local[m_i * strideNum], strideNum, calcRowNum, {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
-          }
-          PipeBarrier<PIPE_V>();
-          if(mulTail > 0) {
-              Mul(dstLocal[mulLoop * strideNum], src1Local[mulLoop * strideNum], src2Local[mulLoop * strideNum], mulTail, calcRowNum, {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
-          }
-          PipeBarrier<PIPE_V>();
+            for (uint32_t m_i = 0; m_i < mulLoop; m_i++) {
+                Mul(
+                    dstLocal[m_i * strideNum], src1Local[m_i * strideNum],
+                    src2Local[m_i * strideNum], strideNum, calcRowNum,
+                    {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
+            }
+            PipeBarrier<PIPE_V>();
+            if (mulTail > 0) {
+                Mul(
+                    dstLocal[mulLoop * strideNum], src1Local[mulLoop * strideNum],
+                    src2Local[mulLoop * strideNum], mulTail, calcRowNum,
+                    {1, 1, src1BlkStride, dstRepStride, dstRepStride, src1RepStride});
+            }
+            PipeBarrier<PIPE_V>();
         }
     }
 
