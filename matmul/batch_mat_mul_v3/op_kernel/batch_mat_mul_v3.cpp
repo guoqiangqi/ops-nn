@@ -138,6 +138,17 @@ constexpr CubeFormat format_y = CubeFormat::ND;
         op.Process();                                                                                                 \
     } while (0)
 
+#define BMMV3_IMPL_VECTOR_CLASS(templateClass)                                                                        \
+    do {                                                                                                              \
+        using aType = MatmulType<AscendC::TPosition::GM, format_x1, DTYPE_X1, false, LayoutMode::NORMAL>;             \
+        using bType = MatmulType<AscendC::TPosition::GM, format_x2, DTYPE_X2, false, LayoutMode::NORMAL>;             \
+        using cType = MatmulType<AscendC::TPosition::GM, format_y, DTYPE_Y, false, LayoutMode::NORMAL>;               \
+        TPipe pipe;                                                                                                   \
+        templateClass<aType, bType, cType> op;                                                                        \
+        op.Init(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM, &tilingData, &pipe);                                   \
+        op.Process();                                                                                                 \
+    } while (0)
+
 template<int MULTIBATCHL1FULLLOAD, int MULTIBATCH, int LOADMODE, int ISMULTIBATCHOUT, int MIXND2NZ>
 __global__ __aicore__ void batch_mat_mul_v3(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR cGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)

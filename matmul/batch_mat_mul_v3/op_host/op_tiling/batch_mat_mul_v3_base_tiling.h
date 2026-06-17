@@ -145,8 +145,9 @@ protected:
     // vector计算适用于：
     // 1. x1（A矩阵）：形状为4-6维，且可以与x2互相广播
     // 2. x2（B矩阵）：形状为4-6维，最后一维为1，且可以与x1互相广播
-    // 注意：虽然vector kernel被实现为VECTOR_FULL_LOAD模式，但实际上它不使用L1全载，而是使用UB
-    // 这种设计选择是为了架构一致性，便于复用现有的load mode机制和kernel选择框架
+    // 3. 两个输入张量的维数相同，且各维度可以互相广播
+    // 4. 输入和输出的数据类型均为fp32
+    // 5. A矩阵的最后一维（K轴）与B矩阵的倒数第二维（K轴）长度相同，满足矩阵乘法约束
     bool CheckVectorComputationCondition();
 protected:
     BatchShapeInfo batchInfo_;

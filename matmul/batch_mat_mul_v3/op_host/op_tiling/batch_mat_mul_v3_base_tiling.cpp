@@ -1098,33 +1098,60 @@ bool BatchMatmulV3BaseTiling::CheckVectorComputationCondition()
     auto bShape = context_->GetInputShape(1)->GetOriginShape();
     size_t aDims = aShape.GetDimNum();
     size_t bDims = bShape.GetDimNum();
-    
+
     // 检查是否都为4-6维
-    bool aValidDims = (aDims >= 4 && aDims <= 6);
-    bool bValidDims = (bDims >= 4 && bDims <= 6);
-    
+    size_t MIN_DIM = 4;
+    size_t MAX_DIM = 6;
+    bool aValidDims = (aDims >= MIN_DIM && aDims <= MAX_DIM);
+    bool bValidDims = (bDims >= MIN_DIM && bDims <= MAX_DIM);
+
     // 检查B的最后一维是否为1
     bool bLastDimIsOne = (bShape.GetDim(bDims - 1) == 1);
-    
+    if (!bLastDimIsOne) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: B's last dimension must be 1. "
+             "Bmm vector opt version not supported.");
+        return false;
+    }
+
+    // 检查两个输入张量的维数是否相同
+    bool sameDims = (aDims == bDims);
+    if (!sameDims) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same number of dimensions. "
+             "Bmm vector opt version not supported.");
+        return false;
+    }
+
+    // 检查输入和输出的数据类型是否均为fp32
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT && args_.cType == ge::DT_FLOAT);
+    if (!isFp32) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: input A, B, and output C must be fp32 data type. "
+             "Bmm vector opt version not supported.");
+        return false;
+    }
+
+    // 检查A矩阵的最后一维（K轴）与B矩阵的倒数第二维（K轴）长度是否相同，满足矩阵乘法约束
+    uint64_t aK = aShape.GetDim(aDims - 1);
+    uint64_t bK = bShape.GetDim(bDims - 2);
+    bool kAxisMatch = (aK == bK);
+    if (!kAxisMatch) {
+        OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: A and B must have the same length on K axis. "
+             "Bmm vector opt version not supported.");
+        return false;
+    }
+
     // 检查是否可以互相广播
-    bool canBroadcast = true;
-    size_t maxDims = std::max(aDims, bDims);
-    size_t minDims = std::min(aDims, bDims);
-    size_t aStart = maxDims - aDims;
-    size_t bStart = maxDims - bDims;
-    
-    for (size_t i = 0; i < maxDims; i++) {
-        uint64_t aDim = (i >= aStart) ? aShape.GetDim(i - aStart) : 1;
-        uint64_t bDim = (i >= bStart) ? bShape.GetDim(i - bStart) : 1;
-        
+    for (size_t i = 0; i < aDims; i++) {
+        uint64_t aDim = aShape.GetDim(i);
+        uint64_t bDim = bShape.GetDim(i);
+
         if (aDim != bDim && aDim != 1 && bDim != 1) {
-            canBroadcast = false;
-            break;
+            return false;
         }
     }
-    
-    // 返回是否满足所有条件
-    return aValidDims && bValidDims && bLastDimIsOne && canBroadcast;
+
+    OP_LOGD(args_.opName, "BatchMatmulV3BaseTiling: vector tiling condition check passed, "
+                          "enter bmm vector opt version");
+    return true;
 }
 
 ge::graphStatus BatchMatmulV3BaseTiling::PostTiling()

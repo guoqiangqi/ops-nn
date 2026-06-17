@@ -10,7 +10,7 @@
 
 /**
  * \file batch_mat_mul_v3_vector.h
- * \brief
+ * \brief vector kernel for batch_mat_mul_v3, used when B matrix last dim is 1
  */
 #ifndef BATCH_MAT_MUL_V3_VECTOR_H
 #define BATCH_MAT_MUL_V3_VECTOR_H
@@ -19,17 +19,16 @@
 #include "lib/matmul_intf.h"
 
 using namespace AscendC;
-using namespace matmul;
-constexpr int32_t BUFFER_NUM = 2;  // tensor num for each queue
 
-class KernelBatchMatmulVector {
+template <typename A_T, typename B_T, typename C_T>
+class BatchMatmulVectorKernel {
 public:
-    __aicore__ inline KernelBatchMatmulVector() {}
+    __aicore__ inline BatchMatmulVectorKernel() {}
 
     TBuf<TPosition::VECCALC> aBuf, bBuf, cBuf, indicesOffsetBuf, indicesPairBuf, tempGmBuf;
-    GlobalTensor<DTYPE_PROJECTION_MAT> aGm;
-    GlobalTensor<DTYPE_PTS_EXTEND> bGm;
-    GlobalTensor<DTYPE_POINT_2D> cGm;
+    GlobalTensor<A_T> aGm;
+    GlobalTensor<B_T> bGm;
+    GlobalTensor<C_T> cGm;
     uint64_t coreUsed;
     uint64_t coreData;
     uint64_t copyLoop;
@@ -41,9 +40,9 @@ public:
     uint64_t ptsTotal;
     uint64_t dimSizeSecondLast;
     uint64_t dimSizeLast;
-    LocalTensor<DTYPE_PROJECTION_MAT> aUb;
-    LocalTensor<DTYPE_PROJECTION_MAT> bUb;
-    LocalTensor<DTYPE_PROJECTION_MAT> cUb;
+    LocalTensor<A_T> aUb;
+    LocalTensor<B_T> bUb;
+    LocalTensor<C_T> cUb;
     DataCopyPadParams padParams{false, 0, 0, 0};
     int32_t totalKernelSize;
     int32_t dataEachBlock = 8;
@@ -68,13 +67,13 @@ public:
         this->ptsTotal = tilingData->vectorTilingInfo.ptsTotal;
         this->dimSizeSecondLast = tilingData->vectorTilingInfo.dimSizeSecondLast;
         this->dimSizeLast = tilingData->vectorTilingInfo.dimSizeLast;
-        aGm.SetGlobalBuffer((__gm__ DTYPE_PROJECTION_MAT*)aGM, this->totalResult);
-        bGm.SetGlobalBuffer((__gm__ DTYPE_PTS_EXTEND*)bGM, this->ptsTotal);
-        cGm.SetGlobalBuffer((__gm__ DTYPE_POINT_2D*)cGM, this->totalResult);
+        aGm.SetGlobalBuffer((__gm__ A_T*)aGM, this->totalResult);
+        bGm.SetGlobalBuffer((__gm__ B_T*)bGM, this->ptsTotal);
+        cGm.SetGlobalBuffer((__gm__ C_T*)cGM, this->totalResult);
        
-        pipe->InitBuffer(aBuf, this->availableUbSize * dimSizeSecondLast * sizeof(DTYPE_PROJECTION_MAT));
-        pipe->InitBuffer(bBuf, this->availableUbSize * dimSizeSecondLast * sizeof(DTYPE_PTS_EXTEND));
-        pipe->InitBuffer(cBuf, this->availableUbSize * dimSizeSecondLast * sizeof(DTYPE_POINT_2D));
+        pipe->InitBuffer(aBuf, this->availableUbSize * dimSizeSecondLast * sizeof(A_T));
+        pipe->InitBuffer(bBuf, this->availableUbSize * dimSizeSecondLast * sizeof(B_T));
+        pipe->InitBuffer(cBuf, this->availableUbSize * dimSizeSecondLast * sizeof(C_T));
     }
 
     __aicore__ inline void Process()
@@ -108,11 +107,11 @@ public:
 private:
     __aicore__ inline void indicesCompute(int32_t tensorSize, uint64_t address)
     {
-        aUb = aBuf.Get<DTYPE_PROJECTION_MAT>();
-        bUb = bBuf.Get<DTYPE_PTS_EXTEND>();
-        cUb = cBuf.Get<DTYPE_POINT_2D>();
+        aUb = aBuf.Get<A_T>();
+        bUb = bBuf.Get<B_T>();
+        cUb = cBuf.Get<C_T>();
         DataCopyPadParams proPadParams{true, 0, 4, 0};
-        DataCopyParams copyParamsProjUb{1, (uint16_t)(tensorSize * dimSizeSecondLast * sizeof(DTYPE_PROJECTION_MAT)), 0, 0};
+        DataCopyParams copyParamsProjUb{1, (uint16_t)(tensorSize * dimSizeSecondLast * sizeof(A_T)), 0, 0};
         DataCopyPad(bUb, bGm[address * dimSizeLast], copyParamsProjUb, padParams);
         DataCopyPad(aUb, aGm[address * dimSizeLast], copyParamsProjUb, padParams);
         PipeBarrier<PIPE_ALL>();
@@ -122,16 +121,5 @@ private:
         PipeBarrier<PIPE_ALL>();
     }
 };
-
-extern "C" __global__ __aicore__ void batch_matmul_vector(GM_ADDR aGM, GM_ADDR bGM,
-                                                        GM_ADDR cGM,
-                                                        GM_ADDR workspaceGM, GM_ADDR tilingGM)
-{
-    GET_TILING_DATA(tilingData, tilingGM);
-    KernelBatchMatmulVector op;
-    TPipe pipe;
-    op.Init(aGM, bGM, cGM, nullptr, nullptr, workspaceGM, &tilingData, &pipe);
-    op.Process();
-}
 
 #endif // BATCH_MAT_MUL_V3_VECTOR_H
