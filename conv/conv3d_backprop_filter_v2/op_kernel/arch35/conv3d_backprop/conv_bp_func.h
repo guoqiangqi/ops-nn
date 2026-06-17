@@ -253,37 +253,116 @@ __aicore__ inline void InitParams(Intf *self)
     InitMmadParams<Intf>(self);
 }
 
-template <class Intf>
-__aicore__ inline void InitTque(Intf *self)
-{
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
-    // streamK场景，AIV需要申请UB空间，扩维场景AIC,AIV需要申请UB空间
-    self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, AscendC::TOTAL_UB_SIZE);
-
-#endif
-    if ASCEND_IS_AIC {
-        uint32_t al1BoundByteSize = self->ctx.tiling_->al1Bound * sizeof(typename Intf::SrcT);
-        self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, 1, al1BoundByteSize);
-        if (self->ctx.tiling_->al1Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, 1, al1BoundByteSize);
-        }
-
-        uint32_t bl1BoundByteSize = self->ctx.tiling_->bl1Bound * sizeof(typename Intf::SrcT);
-        self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, 1, bl1BoundByteSize);
-        if (self->ctx.tiling_->bl1Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, 1, bl1BoundByteSize);
-        }
-
-        uint32_t cMatrixByteSize = self->ctx.baseMN_ * sizeof(typename Intf::L0cT);
-        self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, cMatrixByteSize);
-        if (self->ctx.tiling_->cl0Pbuffer > 1) {
-            self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, cMatrixByteSize);
-        }
-
-        self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);
-        self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);
-    }
-}
+template <class Intf>                                                                                                                      
+  __aicore__ inline void InitTque(Intf *self)                                                                                                
+  {                                                                                                                                          
+  #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)                                                                                        
+      // streamK场景，AIV需要申请UB空间，扩维场景AIC,AIV需要申请UB空间                                                                       
+      self->ctx.pipe_.InitBuffer(self->ctx.vecBuf_, AscendC::TOTAL_UB_SIZE);                                                                 
+                                                                                                                                             
+      // ub初始化为nan                                                                                                                       
+      if ASCEND_IS_AIV {                                                                                                                     
+          LocalTensor<typename Intf::DstT> ub = self->ctx.vecBuf_.template Get<typename Intf::DstT>();                                       
+          Duplicate(ub, static_cast<typename Intf::DstT>(NumericLimits<typename Intf::DstT>::QuietNaN()),                                    
+              AscendC::TOTAL_UB_SIZE / sizeof(typename Intf::DstT));                                                                         
+          PipeBarrier<PIPE_V>();                                                                                                             
+      }                                                                                                                                      
+  #endif                                                                                                                                   
+      if ASCEND_IS_AIC {                                                                                                                     
+          uint32_t al1BoundByteSize = self->ctx.tiling_->al1Bound * sizeof(typename Intf::SrcT);                                           
+          self->ctx.pipe_.InitBuffer(self->ctx.a1Ping_, 1, al1BoundByteSize);                                                                
+          if (self->ctx.tiling_->al1Pbuffer > 1) {                                                                                           
+              self->ctx.pipe_.InitBuffer(self->ctx.a1Pong_, 1, al1BoundByteSize);                                                            
+          }                                                                                                                                  
+                                                                                                                                           
+          uint32_t bl1BoundByteSize = self->ctx.tiling_->bl1Bound * sizeof(typename Intf::SrcT);                                             
+          self->ctx.pipe_.InitBuffer(self->ctx.b1Ping_, 1, bl1BoundByteSize);                                                              
+          if (self->ctx.tiling_->bl1Pbuffer > 1) {                                                                                           
+              self->ctx.pipe_.InitBuffer(self->ctx.b1Pong_, 1, bl1BoundByteSize);                                                          
+          }                                                                                                                                  
+                                                                                                                                           
+          uint32_t cMatrixByteSize = self->ctx.baseMN_ * sizeof(typename Intf::L0cT);                                                        
+          self->ctx.pipe_.InitBuffer(self->ctx.l0cPing_, 1, cMatrixByteSize);                                                              
+          if (self->ctx.tiling_->cl0Pbuffer > 1) {                                                                                           
+              self->ctx.pipe_.InitBuffer(self->ctx.l0cPong_, 1, cMatrixByteSize);                                                          
+          }                                                                                                                                  
+                                                                                                                                           
+          self->ctx.pipe_.InitBuffer(self->ctx.l0aBuf_, TOTAL_L0A_SIZE);                                                                     
+          self->ctx.pipe_.InitBuffer(self->ctx.l0bBuf_, TOTAL_L0B_SIZE);                                                                   
+                                                                                                                                             
+          // 开始注入nan                                                                                                                   
+          PipeBarrier<PIPE_ALL>();                                                                                                           
+                                                                                                                                                                                                                                                                           
+        LocalTensor<typename Intf::SrcT> l1All =                                                                                     
+            LocalTensor<typename Intf::SrcT>(TPosition::A1, 0,                                                                         
+                TOTAL_L1_SIZE / sizeof(typename Intf::SrcT));                                                                        
+        InitConstValue(l1All,                                                                                                          
+            {1, static_cast<uint16_t>(TOTAL_L1_SIZE >> 5), 0,                                                                        
+             static_cast<typename Intf::SrcT>(                                                                                         
+                 NumericLimits<typename Intf::SrcT>::QuietNaN())});                                                                    
+        //手动配对 MTE2 → MTE1 event，把 InitConstValue 的写事件消费掉                                                                  
+        TEventID l1NaNEvt = GetTPipePtr()->FetchEventID<HardEvent::MTE2_MTE1>();
+        SetFlag<HardEvent::MTE2_MTE1>(l1NaNEvt);                                                                                                   
+        WaitFlag<HardEvent::MTE2_MTE1>(l1NaNEvt);
+                                                                    
+          // 通过LoadData2D将NaN从L1A/L1B搬运到L0A/L0B                                                                                       
+          LocalTensor<typename Intf::SrcT> l0a = self->ctx.l0aBuf_.template Get<typename Intf::SrcT>();                                      
+          LocalTensor<typename Intf::SrcT> l0b = self->ctx.l0bBuf_.template Get<typename Intf::SrcT>();                                      
+                                                                                                                                                                                                                                                               
+          // L0A: L1A -> L0A                                                                                                                 
+          LoadData2DParamsV2 load2dv2A_;                                                                                                   
+          load2dv2A_.mStartPosition = 0;
+          load2dv2A_.kStartPosition = 0;                                                                                                     
+          load2dv2A_.mStep = 64;
+          if (IsSameType<typename Intf::SrcT, float>::value) {                                                                               
+              load2dv2A_.kStep = 2;    // fp32类型，kstep一定是2的倍数                                                                     
+          } else {                                                                                                                           
+              load2dv2A_.kStep = 1;                                                                                                        
+          }                                                                                                                                  
+          load2dv2A_.srcStride = load2dv2A_.mStep;                                                                                           
+          load2dv2A_.dstStride = load2dv2A_.mStep;
+          load2dv2A_.ifTranspose = 0;                                                                                    
+          LoadData(l0a[0], l1All, load2dv2A_);                                                                           
+   
+          // L0B: L1B -> L0B                                                                 
+          LoadData2DParamsV2 load2dv2B_;                                                                                                   
+          load2dv2B_.mStartPosition = 0;                                                                                                     
+          load2dv2B_.kStartPosition = 0;                                                                                                   
+          load2dv2B_.mStep = 64;                                                          
+          if (IsSameType<typename Intf::SrcT, float>::value) {
+              load2dv2B_.kStep = 2;                                                                                                          
+          } else {                                                                                                                         
+              load2dv2B_.kStep = 1;                                                                                                          
+          }                                                                                                                                
+          load2dv2B_.srcStride = load2dv2B_.mStep;                                                                                           
+          load2dv2B_.dstStride = load2dv2B_.mStep;
+          load2dv2B_.ifTranspose = 0;                                                                                     
+          LoadData(l0b[0], l1All, load2dv2B_);                                                                           
+                                                                                                                                                                                                                                                                                                                                                                        
+          // L0C初始化为nan：L0A/L0B 的对应区域已是 NaN，Mmad 结果即为 NaN                                                                   
+          LocalTensor<typename Intf::L0cT> l0c = self->ctx.l0cPing_.template AllocTensor<typename Intf::L0cT>();                             
+          MmadParams mmadParams;                                                                                                             
+          mmadParams.m = 256;                                                                                         
+          mmadParams.n = 256;                                                                                           
+          mmadParams.k = 16;                                                                                                               
+          mmadParams.cmatrixInitVal = true;                                                                                                  
+          TEventID eventId = GetTPipePtr()->FetchEventID<HardEvent::MTE1_M>();                                                               
+          SetFlag<HardEvent::MTE1_M>(eventId);                                                                                               
+          WaitFlag<HardEvent::MTE1_M>(eventId);                                                                                              
+          Mmad(l0c, l0a, l0b, mmadParams);                                                                                                   
+          if (mmadParams.m * mmadParams.n < 2560) {                                                                                        
+              PipeBarrier<PIPE_M>();                                                                                                         
+          }                                                                                                                                
+          eventId = GetTPipePtr()->FetchEventID<HardEvent::M_MTE1>();                                                                        
+          SetFlag<HardEvent::M_MTE1>(eventId);                                                                                             
+          WaitFlag<HardEvent::M_MTE1>(eventId);                                                                                              
+          self->ctx.l0cPing_.EnQue(l0c);
+          // 必须立即 DeQue + FreeTensor 释放槽位，否则后续 AllocTensor 死锁                                                                 
+          LocalTensor<typename Intf::L0cT> l0c_nan = self->ctx.l0cPing_.template DeQue<typename Intf::L0cT>();                               
+          self->ctx.l0cPing_.FreeTensor(l0c_nan);
+          PipeBarrier<PIPE_ALL>();                                                                                             
+      }                                                                                                                                      
+  }  
 
 template <class Intf>
 __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Params)
