@@ -78,7 +78,6 @@ private:
     int64_t isGroupIndex_ = 0;
     int64_t hasClamp_ = 0;
     float clampLimit_ = 0.0f;
-    uint64_t dtypeKey_ = 0;
     int64_t coreNumAll_ = 0;
     uint64_t ubSize_ = 0;
     int64_t groupIndexG_ = 0;
