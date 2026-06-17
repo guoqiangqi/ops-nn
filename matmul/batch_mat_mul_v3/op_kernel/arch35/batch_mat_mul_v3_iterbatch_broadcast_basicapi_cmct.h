@@ -69,8 +69,6 @@ __aicore__ inline void BatchMatMulActIterBatchBroadcastKernel(
         static_cast<uint32_t>(tilingData.cBatchDim2),
         static_cast<uint32_t>(tilingData.cBatchDim3),
         static_cast<uint8_t>(tilingData.isHf32),
-        static_cast<uint8_t>(tilingData.l1BufferNum),
-        static_cast<uint8_t>(tilingData.dbL0C),
         tilingData.l2CacheDisable};
 
     typename MatmulKernel::BatchInfo batchInfo = {

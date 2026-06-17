@@ -475,8 +475,6 @@ protected:
         iterbatchBcTilingData.needNdDma = runInfo_.needNdDma;
         iterbatchBcTilingData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue, args_.nValue);
-        iterbatchBcTilingData.l1BufferNum = static_cast<uint8_t>(runInfo_.l1BufferNum);
-        iterbatchBcTilingData.dbL0C = static_cast<uint8_t>(runInfo_.dbL0C);
         iterbatchBcTilingData.broadcastAxisA = runInfo_.bmmRunInfo.broadcastAxisA;
         iterbatchBcTilingData.broadcastAxisB = runInfo_.bmmRunInfo.broadcastAxisB;
         iterbatchBcTilingData.aBatchDim0 = static_cast<uint32_t>(batchInfo_->batchA0);
@@ -491,7 +489,6 @@ protected:
         iterbatchBcTilingData.cBatchDim1 = static_cast<uint32_t>(batchInfo_->batchC1);
         iterbatchBcTilingData.cBatchDim2 = static_cast<uint32_t>(batchInfo_->batchC2);
         iterbatchBcTilingData.cBatchDim3 = static_cast<uint32_t>(batchInfo_->batchC3);
-        iterbatchBcTilingData.biasBatchDimAll = static_cast<uint32_t>(batchInfo_->batchBias);
         return ge::GRAPH_SUCCESS;
     };
 
