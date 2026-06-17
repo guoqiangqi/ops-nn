@@ -84,12 +84,20 @@ def main():
         a[0] += g(mte2t); a[1] += g(mte2r); a[2] += g(mte3t); a[3] += g(mte3r)
         a[4] += g(vect); a[5] += g(vecr); a[6] += 1
 
+    b, nn = int(batch), int(n)
     for op in ("fast_hadamard", "fast_hadamard_quant", "fast_hadamard_dynamic"):
         if op not in agg:
             continue
-        m2t, m2r, m3t, m3r, vt, vr, c = agg[op]
-        print(f"{batch:>6} {n:>6} {op:>22} "
-              f"{m2t/c:>8.2f} {m2r/c*100:>6.1f} {m3t/c:>8.2f} {m3r/c*100:>6.1f} {vt/c:>8.2f} {vr/c*100:>6.1f}")
+        s2t, s2r, s3t, s3r, svt, svr, c = agg[op]
+        m2t, m3t, vt = s2t / c, s3t / c, svt / c
+        # Achieved per-pipe HBM bandwidth = bytes / pipe-active-time (GB/s). Cold loads now,
+        # so this is real HBM (not L2). load = fp16 x; store = fp16 y or packed int4.
+        load_bytes = b * nn * 2
+        store_bytes = b * nn * 2 if op == "fast_hadamard" else b * nn // 2
+        load_gbs = load_bytes / (m2t * 1e3) if m2t > 0 else 0.0
+        store_gbs = store_bytes / (m3t * 1e3) if m3t > 0 else 0.0
+        print(f"{batch:>6} {n:>6} {op:>22} {m2t:>7.2f} {s2r/c*100:>6.1f} {load_gbs:>9.1f} "
+              f"{m3t:>7.2f} {s3r/c*100:>6.1f} {store_gbs:>9.1f} {vt:>7.2f} {svr/c*100:>6.1f}")
 
 
 if __name__ == "__main__":

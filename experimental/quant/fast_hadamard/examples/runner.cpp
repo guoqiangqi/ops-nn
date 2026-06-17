@@ -231,44 +231,55 @@ static int RunPerf(aclrtStream stream) {
   return 0;
 }
 
-// Profiling mode: run each of the 3 ops a handful of times at one shape so msprof
-// captures their per-pipe (MTE2/MTE3 = memory, VEC = compute) utilization. The three
-// op names are distinct, so a single msprof run over this cleanly separates them.
+// Profiling mode for msprof. Each launch reads a FRESH, never-touched buffer, so the
+// kernel's first read is a cold miss -> real HBM (no L2 reuse, at any size). No memset
+// (warming would cache it). Each op gets its own disjoint set of buffers, so one op's
+// reads don't warm the next op's input. The three op names are distinct, so a single
+// msprof run over this cleanly separates them.
 static int RunProfileShape(aclrtStream stream, int64_t batch, int64_t n) {
-  constexpr int PROF_ITERS = 20;
+  constexpr int IT = 8;  // launches per op, one fresh buffer each
   const int64_t elems = batch * n, xBytes = elems * 2, packedBytes = elems / 2;
-  void* xDev = nullptr; aclTensor* x = nullptr;
-  void* yDev = nullptr; aclTensor* y = nullptr;
-  void* yqDev = nullptr; aclTensor* yq = nullptr;
-  void* ydDev = nullptr; aclTensor* yd = nullptr;
-  void* sDev = nullptr; aclTensor* rowScales = nullptr;
-  DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &xDev, &x);
-  DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &yDev, &y);
-  DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &yqDev, &yq);
-  DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &ydDev, &yd);
-  DevTensor(batch * 4, {batch}, ACL_FLOAT, &sDev, &rowScales);
-  aclrtMemset(xDev, xBytes, 0, xBytes);
+
+  void *xF[IT], *yF[IT], *xQ[IT], *yQ[IT], *xD[IT], *yD[IT], *sD[IT];
+  aclTensor *xFt[IT], *yFt[IT], *xQt[IT], *yQt[IT], *xDt[IT], *yDt[IT], *sDt[IT];
+  for (int i = 0; i < IT; ++i) {
+    DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &xF[i], &xFt[i]);
+    DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &yF[i], &yFt[i]);
+    DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &xQ[i], &xQt[i]);
+    DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &yQ[i], &yQt[i]);
+    DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &xD[i], &xDt[i]);
+    DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &yD[i], &yDt[i]);
+    DevTensor(batch * 4, {batch}, ACL_FLOAT, &sD[i], &sDt[i]);
+  }
+  // No memset: buffers stay untouched until each kernel's first read (cold -> HBM).
 
   uint64_t ws = 0, wsq = 0, wsd = 0;
-  aclOpExecutor *exec = nullptr, *execQ = nullptr, *execD = nullptr;
-  aclnnFastHadamardGetWorkspaceSize(x, y, &ws, &exec);
-  aclSetAclOpExecutorRepeatable(exec);
-  aclnnFastHadamardQuantGetWorkspaceSize(x, nullptr, nullptr, 1.0, 0, 0.0, yq, &wsq, &execQ);
-  aclSetAclOpExecutorRepeatable(execQ);
-  aclnnFastHadamardDynamicQuantGetWorkspaceSize(x, 0, yd, rowScales, &wsd, &execD);
-  aclSetAclOpExecutorRepeatable(execD);
+  aclOpExecutor *execF[IT], *execQ[IT], *execD[IT];
+  for (int i = 0; i < IT; ++i) {
+    aclnnFastHadamardGetWorkspaceSize(xFt[i], yFt[i], &ws, &execF[i]);
+    aclSetAclOpExecutorRepeatable(execF[i]);
+    aclnnFastHadamardQuantGetWorkspaceSize(xQt[i], nullptr, nullptr, 1.0, 0, 0.0, yQt[i], &wsq, &execQ[i]);
+    aclSetAclOpExecutorRepeatable(execQ[i]);
+    aclnnFastHadamardDynamicQuantGetWorkspaceSize(xDt[i], 0, yDt[i], sDt[i], &wsd, &execD[i]);
+    aclSetAclOpExecutorRepeatable(execD[i]);
+  }
   void* wsA = MallocWs(ws);
   void* wsqA = MallocWs(wsq);
   void* wsdA = MallocWs(wsd);
 
-  for (int i = 0; i < PROF_ITERS; ++i) aclnnFastHadamard(wsA, ws, exec, stream);
-  for (int i = 0; i < PROF_ITERS; ++i) aclnnFastHadamardQuant(wsqA, wsq, execQ, stream);
-  for (int i = 0; i < PROF_ITERS; ++i) aclnnFastHadamardDynamicQuant(wsdA, wsd, execD, stream);
+  // Each launch i hits a fresh buffer/executor -> cold HBM load, no L2 reuse, no warmup.
+  for (int i = 0; i < IT; ++i) aclnnFastHadamard(wsA, ws, execF[i], stream);
+  for (int i = 0; i < IT; ++i) aclnnFastHadamardQuant(wsqA, wsq, execQ[i], stream);
+  for (int i = 0; i < IT; ++i) aclnnFastHadamardDynamicQuant(wsdA, wsd, execD[i], stream);
   aclrtSynchronizeStream(stream);
-  LOG("[INFO] profiled batch=%ld N=%ld (x%d each op)\n", batch, n, PROF_ITERS);
+  LOG("[INFO] profiled batch=%ld N=%ld (fresh buffer/launch, x%d each op)\n", batch, n, IT);
 
-  aclDestroyTensor(x); aclDestroyTensor(y); aclDestroyTensor(yq); aclDestroyTensor(yd); aclDestroyTensor(rowScales);
-  aclrtFree(xDev); aclrtFree(yDev); aclrtFree(yqDev); aclrtFree(ydDev); aclrtFree(sDev);
+  for (int i = 0; i < IT; ++i) {
+    aclDestroyTensor(xFt[i]); aclDestroyTensor(yFt[i]); aclDestroyTensor(xQt[i]); aclDestroyTensor(yQt[i]);
+    aclDestroyTensor(xDt[i]); aclDestroyTensor(yDt[i]); aclDestroyTensor(sDt[i]);
+    aclrtFree(xF[i]); aclrtFree(yF[i]); aclrtFree(xQ[i]); aclrtFree(yQ[i]);
+    aclrtFree(xD[i]); aclrtFree(yD[i]); aclrtFree(sD[i]);
+  }
   if (wsA) aclrtFree(wsA);
   if (wsqA) aclrtFree(wsqA);
   if (wsdA) aclrtFree(wsdA);
