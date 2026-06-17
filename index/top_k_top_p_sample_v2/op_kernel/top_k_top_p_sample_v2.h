@@ -1181,9 +1181,6 @@ private:
     int32_t topKGuess{TOPP_K_FIX};
     bool ifQSampleCompute = false;
     uint32_t queLenGlobal[NUM_TWO]{0};
-    // rowId*List here ought to be local index instead of global batch index
-    uint32_t rowIdToppList[ROW_LEN_MAX]{0};
-    uint32_t rowIdTopkList[ROW_LEN_MAX]{0};
     uint32_t ifFind{0};
     uint32_t ksMAX{1024};
     uint32_t inputIsLogits{0};
