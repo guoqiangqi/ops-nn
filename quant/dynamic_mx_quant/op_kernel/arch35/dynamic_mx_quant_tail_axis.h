@@ -105,6 +105,24 @@ private:
     template <RoundMode toBf16RoundMode, RoundMode roundMode>
     __aicore__ inline void ComputeFP4FromFp32(Reg::RegTensor<float>& Reg);
 
+    __aicore__ inline void ComputeOcp(
+        __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpLocalAddr,
+        __ubuf__ uint16_t* scaleLocalAddr, __ubuf__ int8_t* yLocalAddr,
+        __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t loopNum2VF,
+        uint16_t loopNum1VF, uint16_t loopNumHalfVF, uint32_t totalBlockNum);
+
+    __aicore__ inline void ComputeCublasFp4(
+        __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpLocalAddr,
+        __ubuf__ uint16_t* scaleLocalAddr, __ubuf__ int8_t* yLocalAddr,
+        __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t loopNum2VF,
+        uint16_t loopNum1VF, uint16_t loopNumHalfVF, uint32_t totalBlockNum);
+
+    __aicore__ inline void ComputeCublasFp4Opti(
+        __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpLocalAddr,
+        __ubuf__ uint16_t* scaleLocalAddr, __ubuf__ int8_t* yLocalAddr,
+        __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t loopNum2VF,
+        uint16_t loopNum1VF, uint16_t loopNumHalfVF, uint32_t totalBlockNum);
+
 private:
     TPipe pipe_;
     TQue<QuePosition::VECIN, DB_BUFFER> inQueue_;
@@ -1366,6 +1384,152 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeDataFloat
 }
 
 template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeOcp(
+    __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpLocalAddr, __ubuf__ uint16_t* scaleLocalAddr, __ubuf__ int8_t* yLocalAddr,
+    __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t loopNum2VF, uint16_t loopNum1VF, uint16_t loopNumHalfVF, uint32_t totalBlockNum)
+{
+    if constexpr (IsSame<T, float>::value) {
+        ComputeMaxExpOcpFp32(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleOcp(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataFloatToFP4<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    } else if constexpr (IsSame<T, bfloat16_t>::value) {
+        ComputeMaxExpOcpBf16(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleOcp(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataBf16<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    } else {
+        ComputeMaxExpOcpHalf(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleOcp(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataHalf<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    }
+}
+
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeCublasFp4(
+    __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpLocalAddr, __ubuf__ uint16_t* scaleLocalAddr, __ubuf__ int8_t* yLocalAddr,
+    __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t loopNum2VF, uint16_t loopNum1VF, uint16_t loopNumHalfVF, uint32_t totalBlockNum)
+{
+    if constexpr (IsSame<T, float>::value) {
+        LocalTensor<uint32_t> maxExpLocal = maxExpBuffer_.Get<uint32_t>();
+        auto maxExpLocalAddr = reinterpret_cast<__ubuf__ uint32_t*>(maxExpLocal.GetPhyAddr());
+        ComputeMaxExpCublasFp32(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleCublas(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNumHalfVF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataFloatToFP4<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    } else if constexpr (IsSame<T, bfloat16_t>::value) {
+        ComputeMaxExpCublasBf16(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleCublas(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNumHalfVF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataBf16<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    } else {
+        ComputeMaxExpCublasHalf(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleCublas(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNumHalfVF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataHalf<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    }
+}
+
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeCublasFp4Opti(
+    __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpLocalAddr, __ubuf__ uint16_t* scaleLocalAddr, __ubuf__ int8_t* yLocalAddr,
+    __ubuf__ uint16_t* recipScaleLocalAddr, uint16_t loopNum2VF, uint16_t loopNum1VF, uint16_t loopNumHalfVF, uint32_t totalBlockNum) 
+{
+    if constexpr (IsSame<T, float>::value) {
+        ComputeMaxExpDynDtypeRangeFp32(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleDynamicDtypeRange(
+            maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataFloatToFP4<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    } else if constexpr (IsSame<T, bfloat16_t>::value) {
+        ComputeMaxExpDynDtypeRangeBf16(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleDynamicDtypeRange(
+            maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataBf16<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    } else {
+        ComputeMaxExpDynDtypeRangeHalf(xLocalAddr, maxExpLocalAddr, loopNum2VF);
+        ComputeScaleDynamicDtypeRange(
+            maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
+        if (roundMode_ == MODE_RINT) {
+            ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_ROUND) {
+            ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        } else if (roundMode_ == MODE_FLOOR) {
+            ComputeDataHalf<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
+                xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
+        }
+    }
+}
+
+template <typename T, typename U, int64_t SCALE_ALG>
 __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Compute(
     int64_t ubFactorRowBlockNum, int64_t ubFactorColBlockNum)
 {
@@ -1394,136 +1558,13 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Compute(
     auto yLocalAddr = reinterpret_cast<__ubuf__ int8_t*>(yLocal.GetPhyAddr());
     auto maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
     auto recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
-    if constexpr (
-        ops::IsSame<U, fp4x2_e1m2_t>::value || (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_ZERO)) {
-        if constexpr (IsSame<T, float>::value) {
-            ComputeMaxExpOcpFp32(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-            ComputeScaleOcp(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
-            if (roundMode_ == MODE_RINT) {
-                ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            } else if (roundMode_ == MODE_ROUND) {
-                ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            } else if (roundMode_ == MODE_FLOOR) {
-                ComputeDataFloatToFP4<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            }
-        } else if constexpr (IsSame<T, bfloat16_t>::value) {
-            ComputeMaxExpOcpBf16(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-            ComputeScaleOcp(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
-            if (roundMode_ == MODE_RINT) {
-                ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            } else if (roundMode_ == MODE_ROUND) {
-                ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            } else if (roundMode_ == MODE_FLOOR) {
-                ComputeDataBf16<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            }
-        } else {
-            ComputeMaxExpOcpHalf(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-            ComputeScaleOcp(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
-            if (roundMode_ == MODE_RINT) {
-                ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            } else if (roundMode_ == MODE_ROUND) {
-                ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            } else if (roundMode_ == MODE_FLOOR) {
-                ComputeDataHalf<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                    xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-            }
-        }
+    if constexpr (ops::IsSame<U, fp4x2_e1m2_t>::value || (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_ZERO)) {
+        ComputeOcp(xLocalAddr, maxExpLocalAddr, scaleLocalAddr, yLocalAddr, recipScaleLocalAddr, loopNum2VF, loopNum1VF, loopNumHalfVF, totalBlockNum);
     } else if constexpr (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_TWO) {
         if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
-            if constexpr (IsSame<T, float>::value) {
-                ComputeMaxExpDynDtypeRangeFp32(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-                ComputeScaleDynamicDtypeRange(
-                    maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
-                if (roundMode_ == MODE_RINT) {
-                    ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_ROUND) {
-                    ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_FLOOR) {
-                    ComputeDataFloatToFP4<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                }
-            } else if constexpr (IsSame<T, bfloat16_t>::value) {
-                ComputeMaxExpDynDtypeRangeBf16(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-                ComputeScaleDynamicDtypeRange(
-                    maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
-                if (roundMode_ == MODE_RINT) {
-                    ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_ROUND) {
-                    ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_FLOOR) {
-                    ComputeDataBf16<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                }
-            } else {
-                ComputeMaxExpDynDtypeRangeHalf(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-                ComputeScaleDynamicDtypeRange(
-                    maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNum1VF, totalBlockNum);
-                if (roundMode_ == MODE_RINT) {
-                    ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_ROUND) {
-                    ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_FLOOR) {
-                    ComputeDataHalf<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                }
-            }
+            ComputeCublasFp4Opti(xLocalAddr, maxExpLocalAddr, scaleLocalAddr, yLocalAddr, recipScaleLocalAddr, loopNum2VF, loopNum1VF, loopNumHalfVF, totalBlockNum);
         } else {
-            if constexpr (IsSame<T, float>::value) {
-                LocalTensor<uint32_t> maxExpLocal = maxExpBuffer_.Get<uint32_t>();
-                auto maxExpLocalAddr = reinterpret_cast<__ubuf__ uint32_t*>(maxExpLocal.GetPhyAddr());
-                ComputeMaxExpCublasFp32(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-                ComputeScaleCublas(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNumHalfVF, totalBlockNum);
-                if (roundMode_ == MODE_RINT) {
-                    ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_ROUND) {
-                    ComputeDataFloatToFP4<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_FLOOR) {
-                    ComputeDataFloatToFP4<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                }
-            } else if constexpr (IsSame<T, bfloat16_t>::value) {
-                ComputeMaxExpCublasBf16(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-                ComputeScaleCublas(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNumHalfVF, totalBlockNum);
-                if (roundMode_ == MODE_RINT) {
-                    ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_ROUND) {
-                    ComputeDataOptimizeBf16<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_FLOOR) {
-                    ComputeDataBf16<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                }
-            } else {
-                ComputeMaxExpCublasHalf(xLocalAddr, maxExpLocalAddr, loopNum2VF);
-                ComputeScaleCublas(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, loopNumHalfVF, totalBlockNum);
-                if (roundMode_ == MODE_RINT) {
-                    ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_RINT>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_ROUND) {
-                    ComputeDataOptimizeHalf<RoundMode::CAST_TRUNC, RoundMode::CAST_ROUND>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                } else if (roundMode_ == MODE_FLOOR) {
-                    ComputeDataHalf<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(
-                        xLocalAddr, recipScaleLocalAddr, yLocalAddr, loopNum2VF);
-                }
-            }
+            ComputeCublasFp4(xLocalAddr, maxExpLocalAddr, scaleLocalAddr, yLocalAddr, recipScaleLocalAddr, loopNum2VF, loopNum1VF, loopNumHalfVF, totalBlockNum);
         }
     }
 
