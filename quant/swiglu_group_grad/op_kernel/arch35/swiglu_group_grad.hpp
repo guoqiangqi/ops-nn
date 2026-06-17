@@ -208,8 +208,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
             }
         }
         if constexpr (HTK) {
-            pipe_.InitBuffer(weightQ_, 1, AlignUp(blkHA_ * FP32_BYTES, 32));
-            pipe_.InitBuffer(dwOutQ_, 1, AlignUp(blkHA_ * FP32_BYTES, 32));
+            pipe_.InitBuffer(weightQ_, 1, AlignUp(blkHA_ * VL_FP32 * FP32_BYTES, 32));
+            pipe_.InitBuffer(dwOutQ_, 1, AlignUp(blkHA_ * VL_FP32 * FP32_BYTES, 32));
         }
     } else {
         int64_t chunkH = ubChunkH_;
