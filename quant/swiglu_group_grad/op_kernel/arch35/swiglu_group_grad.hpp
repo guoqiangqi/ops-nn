@@ -283,9 +283,10 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
     }
 
     if constexpr (HTK) {
+        DataCopyPadParams noPad = {false, 0, 0, 0};
         DataCopyParams tkP = {1, static_cast<uint16_t>(rows * FP32_BYTES), 0, 0};
         LocalTensor<float> tkD = weightQ_.AllocTensor<float>();
-        DataCopyPad(tkD, weightGm_[gmOff], tkP, padP);
+        DataCopyPad(tkD, weightGm_[gmOff], tkP, noPad);
         weightQ_.EnQue(tkD);
     }
 }
