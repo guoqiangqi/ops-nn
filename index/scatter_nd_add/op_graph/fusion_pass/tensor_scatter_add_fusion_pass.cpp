@@ -29,7 +29,10 @@
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
+#include "acl/acl_rt.h"
 #include <set>
+
+#if GE_COMPILER_VERSION_NUM >= 90000000
 
 using namespace ge;
 using namespace fusion;
@@ -41,6 +44,16 @@ namespace {
 const std::string PASS_NAME = "TensorScatterAddFusionPass";
 const int64_t CAPTURE_IDX_OUTPUT = 0l;
 const std::set<std::string> SUPPORTED_OP_TYPES = {"TensorScatterAdd", "ScatterNonAliasingAdd"};
+
+CustomPassStage GetTensorScatterAddStage()
+{
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version >= 90000000) {
+        return CustomPassStage::kCompatibleInherited;
+    }
+    return CustomPassStage::kBeforeInferShape;
+}
 
 // ---------------------------------------------------------------------------
 // 工具函数
@@ -139,6 +152,12 @@ bool TensorScatterAddFusionPass::MeetRequirements(const std::unique_ptr<MatchRes
 {
     OPS_LOG_D(PASS_NAME.c_str(), "Enter MeetRequirements for TensorScatterAddFusionPass");
 
+    int32_t version = 0;
+    aclsysGetVersionNum("ge_compiler", &version);
+    if (version < 90000000) {
+        return false;
+    }
+
     NodeIo captured;
     OP_LOGE_IF(
         matchResult->GetCapturedTensor(CAPTURE_IDX_OUTPUT, captured) != SUCCESS,
@@ -229,6 +248,9 @@ GraphUniqPtr TensorScatterAddFusionPass::Replacement(const std::unique_ptr<Match
     return replaceGraph;
 }
 
-REG_FUSION_PASS(TensorScatterAddFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(TensorScatterAddFusionPass).Stage(GetTensorScatterAddStage());
+
 } // namespace NN
 } // namespace OPS
+
+#endif // GE_COMPILER_VERSION_NUM >= 90000000
