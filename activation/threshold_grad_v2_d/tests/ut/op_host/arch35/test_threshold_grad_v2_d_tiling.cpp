@@ -184,6 +184,7 @@ TEST_F(ThresholdGradV2DTilingTest, tiling_failed_unsupported_dtype) {
     std::string op_type("ThresholdGradV2D");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    ASSERT_NE(tiling_func, nullptr) << "tiling not registered for " << op_type;
 
     auto param = gert::TilingData::CreateCap(4096);
     ASSERT_NE(param, nullptr);
