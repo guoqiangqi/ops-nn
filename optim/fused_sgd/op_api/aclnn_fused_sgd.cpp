@@ -244,7 +244,7 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
-const aclTensor* MergeLastDims(const aclTensor* tensor, aclOpExecutor* executor)
+const aclTensor* FlattenDims(const aclTensor* tensor, aclOpExecutor* executor)
 {
     op::Shape shapeTensor = tensor->GetViewShape();
     int64_t dimNum = shapeTensor.GetDimNum();
@@ -269,7 +269,7 @@ static const aclTensorList* MakeContiguousTensorList(
     for (uint64_t i = 0; i < tensorList->Size(); i++) {
         auto contiguous = l0op::Contiguous((*tensorList)[i], executor);
         CHECK_RET(contiguous != nullptr, nullptr);
-        contiguous = MergeLastDims(contiguous, executor);
+        contiguous = FlattenDims(contiguous, executor);
         contiguousTensors.emplace_back(contiguous);
     }
     return executor->AllocTensorList(contiguousTensors.data(), contiguousTensors.size());
