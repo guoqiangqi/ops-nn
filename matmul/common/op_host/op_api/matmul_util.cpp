@@ -117,6 +117,7 @@ static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
     // 当前切换场景不支持输入self、mat2混精度场景，且输入类型只支持fp16、bf16、fp32
     if (mmOpInfo.support_info.self_dtype != mmOpInfo.support_info.mat2_dtype ||
+        mmOpInfo.support_info.self_dtype != mmOpInfo.support_info.output_dtype ||
         ALIGN_UNIT_MAP.find(mmOpInfo.support_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
