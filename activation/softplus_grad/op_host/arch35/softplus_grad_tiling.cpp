@@ -14,18 +14,8 @@
 #include "tiling/platform/platform_ascendc.h"
 
 namespace optiling {
-static const uint32_t BLOCK_SIZE = 512;  // 改为512字节对齐
-static const uint32_t BUFFER_NUM = 2;
-static const uint32_t DATA_COPY_ALIGNMENT = 512;  // DataCopy改为512字节对齐
-static const uint32_t COMPUTE_ALIGNMENT = 256;    // 计算操作保持256字节对齐
-
-// 对齐计算函数（保留，用于host侧对齐计算）
-static uint32_t AlignSize(uint32_t size, uint32_t alignment) {
-    if (alignment == 0) {
-        return size;  // 避免除0
-    }
-    return (size + alignment - 1) / alignment * alignment;
-}
+static const uint32_t BLOCK_SIZE = 512;
+static const uint32_t COMPUTE_ALIGNMENT = 256;
 
 struct SoftplusGradCompileInfo {};
 
@@ -34,6 +24,9 @@ static ge::graphStatus TilingParseForSoftplusGrad([[maybe_unused]] gert::TilingP
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum) {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     coreNum = ascendcPlatform.GetCoreNumAiv();
@@ -45,19 +38,21 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context) {
         return ge::GRAPH_FAILED;
     }
 
-    // 计算Workspace大小，确保512字节对齐
-    uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
-
-    // Workspace用于临时存储对齐后的数据
     size_t usrSize = COMPUTE_ALIGNMENT * 2;
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    if (currentWorkspace == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
     currentWorkspace[0] = usrSize;
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
     SoftplusGradTilingData* tiling = context->GetTilingData<SoftplusGradTilingData>();
     if (tiling == nullptr) {
         return ge::GRAPH_FAILED;
@@ -70,86 +65,126 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
         return ret;
     }
 
-    // 获取输入数据信息
-    auto dataType = context->GetInputDesc(0)->GetDataType();
-    uint64_t inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
+    auto inputDesc0 = context->GetInputDesc(0);
+    if (inputDesc0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto inputShape0 = context->GetInputShape(0);
+    if (inputShape0 == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    auto dataType = inputDesc0->GetDataType();
+    uint64_t inputNum = inputShape0->GetStorageShape().GetShapeSize();
     if (inputNum == 0) {
         return ge::GRAPH_FAILED;
     }
 
     uint32_t typeLength = 0;
-    ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
-
-    uint32_t UB_DATA_NUMBER = 0;
-
-    // 设置数据类型标识
-    if (dataType == ge::DT_FLOAT16) {
-        // float16 输入 + float32多个缓冲区  --> 24
-        UB_DATA_NUMBER = 24;
-    } else if (dataType == ge::DT_FLOAT) {
-        // float32 输入 + float32多个缓冲区   --> 13
-        UB_DATA_NUMBER = 13;
-    } else if (dataType == ge::DT_BF16) {
-        // bfloat16 输入 + float32多个缓冲区  -- > 24
-        UB_DATA_NUMBER = 24;
+    (void)ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
+    if (typeLength == 0) {
+        return ge::GRAPH_FAILED;
     }
 
-    // host侧进行512字节对齐处理
-    uint32_t inputLength = inputNum * typeLength;
-    uint32_t inputBytes = inputLength / inputNum;
-    uint32_t tileBlockNum = (ubSize / BLOCK_SIZE) / UB_DATA_NUMBER;
-    uint32_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
+    uint32_t UB_DATA_NUMBER = 0;
+    uint32_t computeAlign = 0;
 
-    // host侧确保数据长度512字节对齐
-    uint32_t inputLengthAlign512 = AlignSize(inputLength, BLOCK_SIZE);
+    if (dataType == ge::DT_FLOAT16) {
+        UB_DATA_NUMBER = 24;
+        computeAlign = COMPUTE_ALIGNMENT / 2;
+    } else if (dataType == ge::DT_FLOAT) {
+        UB_DATA_NUMBER = 13;
+        computeAlign = COMPUTE_ALIGNMENT / 4;
+    } else if (dataType == ge::DT_BF16) {
+        UB_DATA_NUMBER = 24;
+        computeAlign = COMPUTE_ALIGNMENT / 2;
+    } else {
+        return ge::GRAPH_FAILED;
+    }
+
+    uint32_t tileBlockNum = (ubSize / BLOCK_SIZE) / UB_DATA_NUMBER;
+    uint32_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / typeLength;
+    tileDataNum = (tileDataNum / computeAlign) * computeAlign;
+    if (tileDataNum == 0) {
+        tileDataNum = computeAlign;
+    }
 
     if (tileDataNum >= inputNum) {
         coreNum = 1;
     } else {
-        coreNum = (static_cast<uint64_t>(coreNum) < inputLengthAlign512 / BLOCK_SIZE)
-                      ? coreNum
-                      : inputLengthAlign512 / BLOCK_SIZE;
+        int64_t maxCores = static_cast<int64_t>(inputNum / tileDataNum);
+        if (maxCores < 1) maxCores = 1;
+        if (coreNum > maxCores) coreNum = maxCores;
     }
 
-    uint32_t everyCoreInputBlockNum = inputLengthAlign512 / BLOCK_SIZE / coreNum;
-    uint32_t tailBlockNum = (inputLengthAlign512 / BLOCK_SIZE) % coreNum;
-    uint32_t smallCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
+    // Adjust coreNum to ensure dataPerCore is aligned to computeAlign
+    // This ensures tail tiles are also aligned for vector operations
+    uint64_t dataPerCore = inputNum / coreNum;
+    while (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
+        coreNum -= 1;
+        dataPerCore = inputNum / coreNum;
+    }
+    
+    // If still not aligned with multiple cores, use single core
+    if (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
+        coreNum = 1;
+        dataPerCore = inputNum;
+    }
 
-    uint64_t smallTileNum = everyCoreInputBlockNum / tileBlockNum;
-    uint32_t finalSmallTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? smallTileNum : smallTileNum + 1;
-    uint32_t smallTailDataNum = smallCoreDataNum - (tileDataNum * smallTileNum);
-    smallTailDataNum = smallTailDataNum == 0 ? tileDataNum : smallTailDataNum;
+    uint64_t remainderCores = inputNum % coreNum;
 
-    // 计算对齐长度使用512字节对齐
-    uint32_t smallprocessDataNum_computes = AlignSize(tileDataNum * inputBytes, COMPUTE_ALIGNMENT) / inputBytes;
-    uint32_t tailsmallprocessDataNum_computes =
-        AlignSize(smallTailDataNum * inputBytes, COMPUTE_ALIGNMENT) / inputBytes;
+    uint64_t smallActualCoreDataNum = dataPerCore;
+    uint64_t bigActualCoreDataNum = (remainderCores > 0) ? (dataPerCore + 1) : dataPerCore;
 
-    everyCoreInputBlockNum += 1;
-    uint32_t bigCoreDataNum = everyCoreInputBlockNum * BLOCK_SIZE / inputBytes;
-    uint32_t bigTileNum = everyCoreInputBlockNum / tileBlockNum;
-    uint32_t finalBigTileNum = (everyCoreInputBlockNum % tileBlockNum) == 0 ? bigTileNum : bigTileNum + 1;
-    uint32_t bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
-    bigTailDataNum = bigTailDataNum == 0 ? tileDataNum : bigTailDataNum;
-    uint32_t bigprocessDataNum_computes = AlignSize(tileDataNum * inputBytes, COMPUTE_ALIGNMENT) / inputBytes;
-    uint32_t tailbigprocessDataNum_computes = AlignSize(bigTailDataNum * inputBytes, COMPUTE_ALIGNMENT) / inputBytes;
+    uint32_t smallTileNum = smallActualCoreDataNum / tileDataNum;
+    uint32_t smallTailDataNum = smallActualCoreDataNum % tileDataNum;
+    if (smallTailDataNum == 0 && smallTileNum > 0) {
+        smallTailDataNum = tileDataNum;
+        smallTileNum -= 1;
+    }
+    uint32_t finalSmallTileNum = smallTileNum + 1;
 
-    // 填充Tiling参数
+    uint32_t bigTileNum = bigActualCoreDataNum / tileDataNum;
+    uint32_t bigTailDataNum = bigActualCoreDataNum % tileDataNum;
+    if (bigTailDataNum == 0 && bigTileNum > 0) {
+        bigTailDataNum = tileDataNum;
+        bigTileNum -= 1;
+    }
+    uint32_t finalBigTileNum = bigTileNum + 1;
+
+    uint32_t smallCoreDataNum = finalSmallTileNum * tileDataNum;
+    uint32_t bigCoreDataNum = finalBigTileNum * tileDataNum;
+
     tiling->typeLength = typeLength;
-    tiling->smallCoreDataNum = static_cast<uint64_t>(smallCoreDataNum);
-    tiling->bigCoreDataNum = static_cast<uint64_t>(bigCoreDataNum);
-    tiling->tileDataNum = static_cast<uint64_t>(tileDataNum);
-    tiling->smallTailDataNum = static_cast<uint64_t>(smallTailDataNum);
-    tiling->bigTailDataNum = static_cast<uint64_t>(bigTailDataNum);
-    tiling->finalSmallTileNum = static_cast<uint64_t>(finalSmallTileNum);
-    tiling->finalBigTileNum = static_cast<uint64_t>(finalBigTileNum);
-    tiling->tailBlockNum = static_cast<uint64_t>(tailBlockNum);
-    tiling->bigprocessDataNum_computes = static_cast<uint64_t>(bigprocessDataNum_computes);
-    tiling->smallprocessDataNum_computes = static_cast<uint64_t>(smallprocessDataNum_computes);
-    tiling->tailbigprocessDataNum_computes = static_cast<uint64_t>(tailbigprocessDataNum_computes);
-    tiling->tailsmallprocessDataNum_computes = static_cast<uint64_t>(tailsmallprocessDataNum_computes);
+    tiling->tileDataNum = tileDataNum;
+    tiling->smallCoreDataNum = smallCoreDataNum;
+    tiling->bigCoreDataNum = bigCoreDataNum;
+    tiling->actualSmallCoreDataNum = smallActualCoreDataNum;
+    tiling->actualBigCoreDataNum = bigActualCoreDataNum;
+    tiling->smallTailDataNum = smallTailDataNum;
+    tiling->bigTailDataNum = bigTailDataNum;
+    tiling->finalSmallTileNum = finalSmallTileNum;
+    tiling->finalBigTileNum = finalBigTileNum;
+    tiling->tailBlockNum = remainderCores;
+    tiling->smallprocessDataNum_computes = tileDataNum;
+    tiling->bigprocessDataNum_computes = tileDataNum;
+    
+    // Align tail processDataNum_computes to computeAlign
+    // This ensures vector operations work correctly even when tail is not aligned
+    // CopyIn/CopyOut use actual tailDataNum, Compute uses aligned value
+    uint32_t alignedSmallTail = ((smallTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
+    uint32_t alignedBigTail = ((bigTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
+    tiling->tailsmallprocessDataNum_computes = alignedSmallTail;
+    tiling->tailbigprocessDataNum_computes = alignedBigTail;
+    
+    // Set isSmallShape flag: true if any core's actual data is smaller than computeAlign
+    // This tells the kernel to use DataCopyPad for CopyIn/CopyOut
+    uint64_t isSmallShape = 0;
+    if (smallActualCoreDataNum < computeAlign || bigActualCoreDataNum < computeAlign) {
+        isSmallShape = 1;
+    }
+    tiling->isSmallShape = isSmallShape;
 
-    // 设置Workspace大小
     if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
