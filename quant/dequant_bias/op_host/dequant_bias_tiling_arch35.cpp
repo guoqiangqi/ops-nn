@@ -23,15 +23,14 @@ using Ops::Base::CeilAlign;
 using Ops::Base::FloorAlign;
 using Ops::NN::OpTiling::IsRegbaseSocVersion;
 
-constexpr int64_t VL = 64;
 constexpr int64_t CACHE_LINE = 128;
 constexpr int64_t RESERVED_UB = 2048;
 constexpr int64_t SIZE_INT32 = sizeof(int32_t);
 constexpr int64_t SIZE_FLOAT = sizeof(float);
-constexpr int64_t DATACOPY_ALIGN = 32;
-constexpr int64_t DC_ALIGN_ELEMS = DATACOPY_ALIGN / SIZE_INT32;
+constexpr int64_t ALIGN_ELEM = 16;
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum,
+    uint32_t* blockSize, uint32_t* vectorLength)
 {
     auto platformInfo = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
@@ -39,7 +38,21 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* u
     *coreNum = ascendcPlatform.GetCoreNumAiv();
     OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "coreNum=0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "ubSize=0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF((*ubSize <= RESERVED_UB),
+              OP_LOGE(context->GetNodeName(),
+              "Get ub size failed, ub size: %u", static_cast<uint32_t>(*ubSize)),
+              return ge::GRAPH_FAILED);
+    *blockSize = Ops::Base::GetUbBlockSize(context);
+    OP_CHECK_IF((*blockSize <= 0),
+              OP_LOGE(context->GetNodeName(),
+              "Get block Size failed, block size: %u", static_cast<uint32_t>(*blockSize)),
+              return ge::GRAPH_FAILED);
+
+    *vectorLength = Ops::Base::GetVRegSize(context);
+    OP_CHECK_IF((*vectorLength <= 0),
+              OP_LOGE(context->GetNodeName(),
+              "Get vector Length failed, vector Length: %u", static_cast<uint32_t>(*vectorLength)),
+              return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -61,8 +74,8 @@ static void CalcBlockSplit(DequantBiasArch35TilingData* td, int64_t M, int64_t N
     td->dim1 = N;
 }
 
-static void CalcUbCut(DequantBiasArch35TilingData* td, int64_t N, int64_t ubSize,
-                      bool hasActivate, bool hasBias, ge::DataType biasDtype, int64_t outputDtype)
+static void CalcUbCut(DequantBiasArch35TilingData* td, int64_t N, int64_t ubSize, bool hasActivate,
+    bool hasBias, ge::DataType biasDtype, int64_t outputDtype, uint32_t blockSize, uint32_t vectorLength)
 {
     int64_t availableUB = static_cast<int64_t>(ubSize) - RESERVED_UB;
     int64_t bytesPerElem = SIZE_INT32 + SIZE_FLOAT + static_cast<int64_t>(sizeof(int16_t));
@@ -76,9 +89,10 @@ static void CalcUbCut(DequantBiasArch35TilingData* td, int64_t N, int64_t ubSize
     }
 
     int64_t maxBaseElem = availableUB / bytesPerElem;
-    int64_t alignVL = VL / SIZE_FLOAT;
-    int64_t baseLen = FloorAlign(FloorAlign(maxBaseElem, alignVL), DC_ALIGN_ELEMS);
-    if (baseLen < DC_ALIGN_ELEMS) baseLen = DC_ALIGN_ELEMS;
+    int64_t alignVL = vectorLength / SIZE_FLOAT;
+    int64_t align_elems = blockSize / SIZE_INT32;
+    int64_t baseLen = FloorAlign(FloorAlign(maxBaseElem, alignVL), align_elems);
+    if (baseLen < align_elems) baseLen = align_elems;
     if (baseLen > N) baseLen = N;
 
     int64_t tileNum = 1;
@@ -86,7 +100,7 @@ static void CalcUbCut(DequantBiasArch35TilingData* td, int64_t N, int64_t ubSize
     if (N > baseLen) {
         tileNum = CeilDiv(N, baseLen);
         baseLenTail = N - baseLen * (tileNum - 1);
-        if (baseLenTail < DC_ALIGN_ELEMS) {
+        if (baseLenTail < align_elems) {
             tileNum--;
             baseLenTail = N - baseLen * (tileNum - 1);
         }
@@ -95,7 +109,7 @@ static void CalcUbCut(DequantBiasArch35TilingData* td, int64_t N, int64_t ubSize
         baseLenTail = N;
     }
 
-    int64_t alignLenVal = (baseLen + 15) / 16 * 16;
+    int64_t alignLenVal = (baseLen + ALIGN_ELEM - 1) / ALIGN_ELEM * ALIGN_ELEM;
     int64_t maxElemsPerRow = alignLenVal * bytesPerElem;
     int64_t baseN = (maxElemsPerRow > 0) ? (availableUB / maxElemsPerRow) : 1;
     baseN = std::min(baseN, td->blockFactor);
@@ -124,7 +138,9 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+    uint32_t blockSize = 0;
+    uint32_t vectorLength = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum, &blockSize, &vectorLength) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
 
     auto xShapePtr = context->GetInputShape(0);
@@ -151,8 +167,11 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
     const int64_t* outputDtypePtr = attrs->GetAttrPointer<int64_t>(0);
     int64_t outputDtype = (outputDtypePtr == nullptr) ? 1 : *outputDtypePtr;
 
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* ws = context->GetWorkspaceSizes(1);
-    if (ws != nullptr) ws[0] = 16ULL * 1024 * 1024;
+    OP_CHECK_NULL_WITH_CONTEXT(context, ws);
+    ws[0] = sysWorkspaceSize;
 
     auto* td = context->GetTilingData<DequantBiasArch35TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, td);
@@ -176,13 +195,15 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
 /* ---- Exported wrapper functions (called from base dequant_bias_tiling.cpp) ---- */
 ge::graphStatus Arch35DequantBiasTilingImpl(gert::TilingContext* context)
 {
-    if (context == nullptr) return GRAPH_FAILED;
+    OP_TILING_CHECK(
+        context == nullptr, OP_LOGE("DequantBias", "TilingParseContext is nullptr."), return ge::GRAPH_FAILED);
     return DequantBiasTilingFunc(context);
 }
 
 ge::graphStatus Arch35DequantBiasTilingParseImpl(gert::TilingParseContext* context)
 {
-    if (context == nullptr) return GRAPH_FAILED;
+    OP_TILING_CHECK(
+        context == nullptr, OP_LOGE("DequantBias", "TilingParseContext is nullptr."), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
