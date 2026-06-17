@@ -23,7 +23,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../../op_kernel/clamped_swiglu_grad_tiling_key.h"
+#include "../../op_kernel/arch35/clamped_swiglu_grad_tiling_key.h"
 
 using ClampedSwigluGradOps::ClampedSwigluGradTilingData;
 

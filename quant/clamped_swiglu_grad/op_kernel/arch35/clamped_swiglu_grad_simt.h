@@ -48,7 +48,7 @@
 #include "simt_api/device_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
-#include "../clamped_swiglu_grad_tiling_key.h"
+#include "clamped_swiglu_grad_tiling_key.h"
 
 namespace ClampedSwigluGradOps {
 using namespace AscendC;

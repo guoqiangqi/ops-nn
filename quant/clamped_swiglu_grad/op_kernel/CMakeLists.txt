@@ -9,6 +9,6 @@
 # ----------------------------------------------------------------------------
 
 add_kernel_sources(
-    KERNEL_SRC clamped_swiglu_grad.cpp
+    KERNEL_SRC arch35/clamped_swiglu_grad.cpp
     COMPUTE_UNITS ascend950
 )
