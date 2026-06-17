@@ -335,14 +335,14 @@ public:
             // 当要补的个数大于64时，需要两个寄存器进行填充（一个完整的全0 regtensor和一个利用shiftleft将非对齐位置补0的regtensor）
             uint32_t colsStartLastTwoVL = colsAlign2VL_ - V_LENGTH * NUM_TWO;
             uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
-            uint32_t colsTailLastTwoVL = colsTail - V_LENGTH;
+            uint32_t colsValidLastTwoVL = V_LENGTH * NUM_TWO - colsTail;
             __VEC_SCOPE__
             {
                 RegTensor<float> xTailReg;
                 RegTensor<float> xTailRegshiftLeft;
                 RegTensor<float> srcReg;
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg pregTail = UpdateMask<float>(colsTailLastTwoVL);
+                    MaskReg pregTail = UpdateMask<float>(colsValidLastTwoVL);
                     MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                     Duplicate(srcReg, 0.0f, maskRegAll);
                     DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL));
@@ -369,12 +369,13 @@ public:
         } else if (colsTail > 0) {
             // 当要补的个数小64时，利用shiftleft将非对齐位置补0
             uint32_t colsStartLastOneVL = colsAlign2VL_ - V_LENGTH;
+            uint32_t colsValidLastOneVL = V_LENGTH - colsTail;
             __VEC_SCOPE__
             {
                 RegTensor<float> xTailReg;
                 RegTensor<float> xTailRegshiftLeft;
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg pregTail = UpdateMask<float>(colsTail);
+                    MaskReg pregTail = UpdateMask<float>(colsValidLastOneVL);
                     MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                     DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL));
                     // 利用shiftleft将非对齐位置补0
