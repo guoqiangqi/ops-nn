@@ -14,6 +14,9 @@
 #include "../../../../common/tests/ut/op_graph/test_conv_fusion_pass_framework.h"
 #include "../../../op_graph/fusion_pass/conv3d_to_conv3dv2_fusion_pass.h"
 
+#include "version/ge-compiler_version.h"
+#if GE_COMPILER_VERSION_NUM >= 90000000U
+
 using namespace ge;
 using namespace es;
 using namespace fe;
@@ -687,3 +690,5 @@ TEST_F(Conv3dToConv3dV2FusionPassTest, conv3d_to_conv3dv2_graph_topology)
         p.run(*this);
     }
 }
+
+#endif

@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include "matmul_util.h"
+#include "cube_util.h"
 
 #include "aclnn_kernels/cast.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -109,7 +110,7 @@ static inline bool CheckKEqual1Support(void)
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
@@ -361,7 +362,7 @@ static MmOpInfo GetMatmulOpInfoWithTrans(
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     mmOpInfo.enableForceGrpAccForFp32 =
-        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
+        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d", mmOpInfo.opImplModeEnum,
@@ -391,12 +392,12 @@ static bool CheckAscendCScenario(
     const bool transposeX2)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201 && npuArch != NpuArch::DAV_3510) ||
+    if ((npuArch != NpuArch::DAV_2201 && !IsNpuArch3510Series()) ||
         (mmOpInfo.support_info.self_format != ge::FORMAT_ND)) {
         OP_LOGI("Not mat_mul_v3 case for unsupported npu arch or unsupported Format.");
         return false;
     }
-    bool alwaysUseV3 = (npuArch == NpuArch::DAV_3510);
+    bool alwaysUseV3 = IsNpuArch3510Series();
     return (
         alwaysUseV3 ||
         Ops::NN::MmCheckHitV3Shape(
@@ -469,18 +470,23 @@ static const aclTensor* GetMatMulOp(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor)
 {
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
     bool enable16In32Out = NeedEnableFp32Output(
         mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
         KEEP_DTYPE, bias);
     bool supportNdNz = mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
                        mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
-    bool addmm16In32Out = enable16In32Out && (bias != nullptr || supportNdNz);
+    bool isBiasDtypeFp32 = bias == nullptr ? false : bias->GetDataType() == DataType::DT_FLOAT;
+    bool addmm16In32Out = enable16In32Out && ((bias != nullptr && !isBiasDtypeFp32) || supportNdNz);
+    bool isFp32Out = mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT;
+    bool bothMatFp16Bf16 = (mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
+                            mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||
+                           (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
+                            mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
         (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || addmm16In32Out) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
-        if ((enable16In32Out && npuArch == NpuArch::DAV_3510)) {
+        if ((enable16In32Out && IsNpuArch3510Series())) {
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
@@ -517,7 +523,7 @@ static const aclTensor* GetMatMulOp(
         const aclTensor* mmOut =
             l0op::MatMulV3Nd(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
         return mmOut;
-    } else if (enable16In32Out && bias == nullptr) {
+    } else if ((enable16In32Out || (isFp32Out && bothMatFp16Bf16)) && bias == nullptr) {
         // This is Split K Mode; Check if MatMul using Nd in Nd Out
         OP_LOGI("hit matmulv2 fp16/bp16 in fp32 out case.");
         const aclTensor* mmOut =
@@ -664,8 +670,7 @@ static const aclTensor* HandleEmptyTensor(
 static bool IsUseNonContiguous(const aclTensor* tensor)
 {
     // Only support 3510
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_3510) {
+    if (!IsNpuArch3510Series()) {
         return false;
     }
     return !IsContiguous(tensor);
@@ -805,7 +810,7 @@ bool NeedEnableFp32Output(
     const aclTensor* bias, bool isFusion)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch != NpuArch::DAV_2201 && npuArch != NpuArch::DAV_3510) {
+    if (npuArch != NpuArch::DAV_2201 && !IsNpuArch3510Series()) {
         return false;
     }
     bool isSameLowPrecisionInput = (selfDtype == DataType::DT_FLOAT16 && mat2Dtype == DataType::DT_FLOAT16) ||
@@ -1069,7 +1074,7 @@ MmOpInfo GetMatmulOpInfo(
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     mmOpInfo.enableForceGrpAccForFp32 =
-        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
+        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d",
@@ -1082,7 +1087,7 @@ MmOpInfo GetMatmulOpInfo(
 std::shared_ptr<NpuArchMatMulRuleBase> BuildRule()
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510)) {
+    if ((npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series()) {
         return std::make_shared<Dav2201MatMulRule>(npuArch);
     } else {
         return std::make_shared<DefaultMatMulRule>(npuArch);
@@ -1140,7 +1145,7 @@ aclnnStatus CreateMatmulOpInfo(
     mmOpInfo.enableHf32 = (cubeMathType == ALLOW_FP32_DOWN_PRECISION) || (cubeMathType == USE_HF32);
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     mmOpInfo.enableForceGrpAccForFp32 =
-        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || npuArch == NpuArch::DAV_3510);
+        cubeMathType == USE_FP32_ADD && (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
         "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d",
@@ -1649,7 +1654,7 @@ bool CheckGemmV3Support(const aclTensor* mat1, const aclTensor* mat2, MmOpInfo& 
     }
     // 当前支持平台
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series()) {
         OP_LOGI("Current npu arch does not support GemmV3.");
         return false;
     }
@@ -1689,7 +1694,7 @@ bool CheckGemmV3Support(
     }
     // 当前支持平台
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series()) {
         OP_LOGI("Current npu arch does not support GemmV3.");
         return false;
     }
@@ -1763,7 +1768,7 @@ const aclTensor* ExecGemmV3Op(
 bool IsInputSupportFp32()
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series()) {
         return false;
     }
     return true;
@@ -1827,7 +1832,7 @@ bool NeedToConvertBias(
 
     bool isSplitK = false;
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series()) {
         isSplitK = IsSplitk(&Tensor_matl, &Tensor_mat2);
         ;
     }
@@ -1896,7 +1901,7 @@ bool IsSplitk(const TensorInfo* self, const TensorInfo* mat2)
 bool IsFormatSupportNd(const aclTensor* self, const aclTensor* mat2)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_3510) {
+    if (IsNpuArch3510Series()) {
         return true;
     }
     if (npuArch != NpuArch::DAV_2201) {
@@ -1936,10 +1941,22 @@ bool IsSupportNzNzNd(const aclTensor* self, const aclTensor* mat2)
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
     int64_t dimNum = selfShape.GetDimNum();
-    auto isNAligin = [mat2Shape, dimNum]() {
+    if (dimNum < NUM_TWO) {
+        return false;
+    }
+    auto isKAligned = [mat2Shape, dimNum]() {
+        return ((static_cast<uint64_t>(mat2Shape.GetDim(dimNum - NUM_TWO)) & 0x0000000F) == 0);
+    };
+    auto isNAligned = [mat2Shape, dimNum]() {
         return ((static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 1)) & 0x0000000F) == 0);
     };
-    if (isNAligin() && self->GetDataType() == op::DataType::DT_FLOAT16) {
+    // 310p weightnz input only supports k and n both 32B(16 element for fp16) aligned.
+    bool isMat2NzNotAligned = (mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) && (!isNAligned() || !isKAligned());
+    if (isMat2NzNotAligned){
+        OP_LOGD("NzNzNd is not supported for mat2 format nz and k(or n) not aligned scenario.");
+        return false;
+    }
+    if (isNAligned() && self->GetDataType() == op::DataType::DT_FLOAT16) {
         return true;
     }
     return false;
@@ -2026,7 +2043,6 @@ aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType)
         mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT || mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
     bool tensorBfloat16 =
         mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 || mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16;
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
 
     bool lowPrecisionInput =
         (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
@@ -2290,7 +2306,7 @@ const aclTensor* ContiguousBias(const aclTensor* self, const aclTensor* bias, ac
     CHECK_RET(contiguousBias != nullptr, nullptr);
     // bias为bf16时cast为fp32保证精度
     if ((contiguousBias->GetDataType() == DataType::DT_BF16 &&
-         GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510) ||
+         !IsNpuArch3510Series()) ||
         self->GetDataType() == DataType::DT_FLOAT) {
         contiguousBias = l0op::Cast(contiguousBias, op::DataType::DT_FLOAT, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
@@ -2669,6 +2685,9 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
 {
     bool isNdNzInput = self->GetStorageFormat() == Format::FORMAT_ND &&
                        mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ;
+
+    auto transposeSelf = Ops::NN::IsTransposeLastTwoDims(self);
+    auto transposeMat2 = Ops::NN::IsTransposeLastTwoDims(mat2);
     // reformat, 转成ND
     auto reformatSelf = self;
     reformatSelf = l0op::ReFormat(self, op::Format::FORMAT_ND);
@@ -2699,8 +2718,8 @@ const aclTensor* ExecGemmV3WithAlphaBetaOp(const aclTensor* bias,
                                                                  contiguousBias,
                                                                  alpha->ToFloat(),
                                                                  beta->ToFloat(),
-                                                                 false,
-                                                                 false,
+                                                                 transposeSelf,
+                                                                 transposeMat2,
                                                                  false,
                                                                  executor,
                                                                  enable16In32Out);

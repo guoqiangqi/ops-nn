@@ -14,8 +14,10 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <vector>
 
+#include "acl/acl_rt.h"
 #include "tiling/platform/platform_ascendc.h"
 
 #include "../quant_batch_matmul_v3_tiling_base.h"
@@ -51,6 +53,21 @@ enum class BiasMode : uint32_t {
     CUBE_BIAS_BF16_TEMPLATE = 1,
     CUBE_BIAS_FP16_TEMPLATE = 2
 };
+
+inline bool IsTensorapiCapable()
+{
+    char pkgName[] = "asc-devkit";
+    int32_t versionNum = 0;
+    // asc-devkit 9.1.0版本引入tensor api
+    constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
+    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
+}
+
+// WeightNz + Blaze: use low-order BasicAPITilingData; otherwise fall back to Cube ASW high-order tiling.
+inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
+}
 
 enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_MMAPI = 0,
