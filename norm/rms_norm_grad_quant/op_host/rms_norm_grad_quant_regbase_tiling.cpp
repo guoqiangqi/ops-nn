@@ -397,33 +397,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
 {
     blockFactorDx_ = Ops::Base::CeilDiv(rows_, static_cast<int64_t>(aivCoreNum_));
     usedCoreNumDx_ = Ops::Base::CeilDiv(rows_, blockFactorDx_);
-
-    int64_t dyDtypeSize = dyDtype_ == ge::DataType::DT_FLOAT ? FLOAT_BYTE_SIZE : HALF_BYTE_SIZE;
-    int64_t gammaDtypeSize = gammaDtype_ == ge::DataType::DT_FLOAT ? FLOAT_BYTE_SIZE : HALF_BYTE_SIZE;
-    int64_t dxDtypeSize = INT8_BYTE_SIZE;
-    int64_t numColAlignFullLoad =
-        CeilDiv(cols_ * dyDtypeSize, static_cast<int64_t>(blockSize_)) * blockSize_ / dyDtypeSize;
-    int64_t numColAlignB8 = CeilDiv(cols_ * dxDtypeSize, static_cast<int64_t>(blockSize_)) * blockSize_ / dxDtypeSize;
-    int64_t numColAlign2VL =
-        CeilDiv(cols_ * FLOAT_BYTE_SIZE, static_cast<int64_t>(vlFp32_ * DOUBLE_VL)) * (vlFp32_ * DOUBLE_VL) / FLOAT_BYTE_SIZE;
-    uint32_t powerFactor = 1;
-    if (numColAlignFullLoad > 1) {
-        powerFactor = std::floor(std::log(numColAlignFullLoad - 1) / std::log(2));
-        powerFactor = std::pow(LOG_2, powerFactor); // 公式保持一致add_rms_norm
-    }
-    int64_t firstVcaddLength = CeilDiv(CeilDiv(powerFactor, vlFp32_), blockSize_) * blockSize_;
-    int64_t ubFactor;
-
-    // RETAINED_SIZE_1K : rstd + tmpSumBuf align to blockSize_ + scales + offsetX
-    ubFactor = (static_cast<int64_t>(ubSize_) - RETAINED_SIZE_1K - numColAlignFullLoad * gammaDtypeSize) /     // gamma
-               (numColAlignFullLoad * dyDtypeSize * TWO * BUFFER_NUM + // Dy + x
-                FLOAT_BYTE_SIZE * BUFFER_NUM +                                      // rstd
-                numColAlignB8 * dxDtypeSize * BUFFER_NUM +                        // dx
-                numColAlign2VL * FLOAT_BYTE_SIZE +                                         // reduceBuf
-                1 * FLOAT_BYTE_SIZE +                                                      // tmpSumBuf
-                firstVcaddLength * FLOAT_BYTE_SIZE);                                       // reduceTmpBuf
-    
-    if (ubFactor < 1) {
+    if (cols_ > DX_UB_FACTOR) {
         // tilingKey_ += DX_SPLIT_KEY;
         computeModeDx_ = ComputeModeDx::SPLIT_D;
         bodyPart_ = 1; // only for splitD
@@ -433,9 +407,7 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::CalcTilingDataDx()
             bodyPart_ = std::pow(TWO, powerofTwoValueDx);
         }
     } else {
-        ubFactor = std::min(ubFactor, static_cast<int64_t>(blockFactorDx_));
-        bodyPart_ = powerFactor;
-        ubFactor_ = ubFactor;
+        bodyPart_ = 1;
     }
 
     return ge::GRAPH_SUCCESS;
@@ -555,7 +527,6 @@ ge::graphStatus RmsNormGradQuantRegbaseTiling::DoOpTiling()
     tilingData_.dxTilingData.blockFactorDx = blockFactorDx_;
     tilingData_.dxTilingData.bodyPart = bodyPart_;
     tilingData_.dxTilingData.usedCoreNumDx = usedCoreNumDx_;
-    tilingData_.dxTilingData.ubFactor = ubFactor_;
 
     tilingData_.blockSize = blockSize_;
     tilingData_.usedCoreNumDG = usedCoreNumDG_;
