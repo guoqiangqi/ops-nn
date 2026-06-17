@@ -104,6 +104,7 @@ ge::graphStatus FusedSgdTiling::GetAttrInfo()
 
 void FusedSgdTiling::CheckOptionalInputs()
 {
+    // 判断gradScale为空
     auto shapeInput = context_->GetOptionalInputTensor(INPUT_GRAD_SCALE_IDX);
     if (shapeInput != nullptr) {
         const gert::Shape& inputShapeGradScale = shapeInput->GetStorageShape();
@@ -217,6 +218,7 @@ ge::graphStatus FusedSgdTiling::GetInputTensorInfo()
         return ge::GRAPH_FAILED;
     }
 
+    // 检查可选输入是否为空
     CheckOptionalInputs();
 
     for (uint64_t i = 0; i < tensorNum_; i++) {
@@ -264,6 +266,7 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfo()
     dtypeSize_ = context_->GetDynamicInputDesc(INPUT_PARAMS_IDX, 0)->GetDataType() == ge::DT_FLOAT ? FP32_DTYPE_SIZE : FP16_BF16_DTYPE_SIZE;
     uint64_t tBuffersize = BUFFER_NUM * BYTE_ONE_BLK;
     uint64_t bufferSize = ubSize_ - tBuffersize;
+    // 计算处理一个元素所需的ub大小
     uint64_t coreOnesize;
     if (dtypeSize_ == FP32_DTYPE_SIZE) {
         coreOnesize = FP32_DTYPE_SIZE * 3 * 2 * BUFFER_NUM;
@@ -274,6 +277,7 @@ ge::graphStatus FusedSgdTiling::CalculateOutputInfo()
     OP_LOGI(context_, "bufferSize = %lu", bufferSize);
     OP_LOGI(context_, "coreOnesize = %lu", coreOnesize);
     OP_LOGI(context_, "alignSize = %lu", alignSize);
+    // 计算ub一次最多能处理的数据量
     coreCalcMax_ = bufferSize / coreOnesize / alignSize * alignSize;
     OP_LOGI(context_, "coreCalcMax_ = %lu", coreCalcMax_);
 

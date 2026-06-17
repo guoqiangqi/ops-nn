@@ -25,11 +25,11 @@ extern "C" {
  * 算子功能：融合SGD优化器，支持momentum、weight_decay、nesterov、maximize，
  *          将参数更新、动量更新、梯度缩放等操作融合为单个kernel。
  *
- * @param [in] params: device侧的aclTensorList，需要更新的参数列表。
+ * @param [in] paramsRef: device侧的aclTensorList，需要更新的参数列表。
  *   数据类型支持FLOAT、FLOAT16、BFLOAT16。数据格式支持ND。
- * @param [in] grads: device侧的aclTensorList，梯度列表。数据类型、shape需要与params一致。
- * @param [in] momentumBufferList: device侧的aclTensorList，动量缓冲列表。数据类型、shape需要与params一致。
- * @param [in] gradScale: device侧的aclTensor（可选），梯度缩放因子。数据类型支持FLOAT。
+ * @param [in] gradsRef: device侧的aclTensorList，梯度列表。数据类型、shape需要与params一致。
+ * @param [in] momentumBufferListOptionalRef: device侧的aclTensorList，动量缓冲列表。数据类型、shape需要与params一致。
+ * @param [in] gradScaleOptional: device侧的aclTensor（可选），梯度缩放因子。数据类型支持FLOAT。
  * @param [in] weightDecay: 权重衰减系数，数据类型FLOAT。
  * @param [in] momentum: 动量因子，数据类型FLOAT。
  * @param [in] lr: 学习率，数据类型FLOAT。
@@ -42,10 +42,10 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 ACLNN_API aclnnStatus aclnnFusedSgdGetWorkspaceSize(
-    const aclTensorList *params,
-    const aclTensorList *grads,
-    const aclTensorList *momentumBufferList,
-    const aclTensor *gradScale,
+    const aclTensorList *paramsRef,
+    const aclTensorList *gradsRef,
+    const aclTensorList *momentumBufferListOptionalRef,
+    const aclTensor *gradScaleOptional,
     float weightDecay,
     float momentum,
     float lr,

@@ -53,10 +53,10 @@
 
 ```cpp
 aclnnStatus aclnnFusedSgdGetWorkspaceSize(
-    const aclTensorList 	*params,
-    const aclTensorList 	*grads,
-    const aclTensorList 	*momentumBufferList,
-    const aclTensor 		*gradScale,
+    const aclTensorList 	*paramsRef,
+    const aclTensorList 	*gradsRef,
+    const aclTensorList 	*momentumBufferListOptionalRef,
+    const aclTensor 		*gradScaleOptional,
     float 				     weightDecay,
     float 					 momentum,
     float 					 lr,
@@ -104,7 +104,7 @@ aclnnStatus aclnnFusedSgd(
       </tr></thead>
     <tbody>
       <tr>
-        <td>params</td>
+        <td>paramsRef</td>
         <td>输入/输出</td>
         <td>更新参数。</td>
         <td>-</td>
@@ -114,7 +114,7 @@ aclnnStatus aclnnFusedSgd(
         <td>支持</td>
       </tr>
         <tr>
-        <td>grads</td>
+        <td>gradsRef</td>
         <td>输入/输出</td>
         <td>更新梯度</td>
         <td>-</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnFusedSgd(
         <td>支持</td>
       </tr>
          <tr>
-        <td>momentumBufferList</td>
+        <td>momentumBufferListOptionalRef</td>
         <td>输入/输出</td>
         <td>更新动量</td>
         <td>-</td>
@@ -134,7 +134,7 @@ aclnnStatus aclnnFusedSgd(
         <td>支持</td>
       </tr>
           <tr>
-        <td>gradScale</td>
+        <td>gradScaleOptional</td>
         <td>输入</td>
         <td>梯度缩放值</td>
         <td>-</td>
@@ -257,15 +257,15 @@ aclnnStatus aclnnFusedSgd(
       <tr>
         <td>ACLNN_ERR_PARAM_NULLPTR</td>
         <td>161001</td>
-        <td>传入的params、grads、momentumBufferList、grad_scale是空指针。</td>
+        <td>传入的paramsRef、gradsRef、momentumBufferListOptionalRef、grad_scale是空指针。</td>
       </tr>
       <tr>
         <td>ACLNN_ERR_PARAM_INVALID</td>
         <td>161002</td>
-          <td><ul><li>params、grads、momentumBufferList、grad_scale的数据类型不在支持的范围之内。</li>
-              <li>params、grads与momentumBufferList及其中各个tensor的数据类型不同。</li>
-              <li>params、grads与momentumBufferList中tensor的shape维度小于等于8，grad_scale的shape不为[1]。</li>
-  			 <li>params、grads与momentumBufferList（momentumBufferList不为空时）中相同索引tensor的shape不同。</li>
+          <td><ul><li>paramsRef、gradsRef、momentumBufferListOptionalRef、grad_scale的数据类型不在支持的范围之内。</li>
+              <li>paramsRef、gradsRef与momentumBufferListOptionalRef及其中各个tensor的数据类型不同。</li>
+              <li>paramsRef、gradsRef与momentumBufferListOptionalRef中tensor的shape维度小于等于8，grad_scale的shape不为[1]。</li>
+  			 <li>paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中相同索引tensor的shape不同。</li>
   	      <li>lr、momentum、weight_decay、dampening的值小于0。</li>
               </ul></td>
       </tr>
@@ -318,11 +318,11 @@ aclnnStatus aclnnFusedSgd(
 
 ## 约束说明
 
-1. params、grads、momentumBufferList、grad_scale的数据类型在支持的范围之内。
-2. params、grads与momentumBufferList及其中各个tensor具有相同的数据类型。
-3. params、grads与momentumBufferList中tensor的shape维度小于等于8，grad_scale的shape为[1]。
+1. paramsRef、gradsRef、momentumBufferListOptionalRef、grad_scale的数据类型在支持的范围之内。
+2. paramsRef、gradsRef与momentumBufferListOptionalRef及其中各个tensor具有相同的数据类型。
+3. paramsRef、gradsRef与momentumBufferListOptionalRef中tensor的shape维度小于等于8，grad_scale的shape为[1]。
 4. lr、momentum、weight_decay、dampening的值大于等于0。
-5. params、grads与momentumBufferList（momentumBufferList不为空时）中相同索引tensor的shape相同。
+5. paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中相同索引tensor的shape相同。
 
 ## 调用示例
 
@@ -417,53 +417,53 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret);
             return ret);
 
-  std::vector<float> paramsHostData1 = {1, 2, 3, 4, 5, 6, 7, 8};
-  std::vector<float> gradsHostData1 = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
+  std::vector<float> paramsRefHostData1 = {1, 2, 3, 4, 5, 6, 7, 8};
+  std::vector<float> gradsRefHostData1 = {0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8};
   std::vector<float> momentumHostData1 = {0, 0, 0, 0, 0, 0, 0, 0};
-  std::vector<float> paramsHostData2 = {9, 10, 11, 12};
-  std::vector<float> gradsHostData2 = {0.9, 1.0, 1.1, 1.2};
+  std::vector<float> paramsRefHostData2 = {9, 10, 11, 12};
+  std::vector<float> gradsRefHostData2 = {0.9, 1.0, 1.1, 1.2};
   std::vector<float> momentumHostData2 = {0, 0, 0, 0};
-  std::vector<float> gradScaleHostData = {1.0};
+  std::vector<float> gradScaleOptionalHostData = {1.0};
   std::vector<int64_t> inputShape1 = {2, 2, 2};
   std::vector<int64_t> inputShape2 = {2, 2};
   std::vector<int64_t> scalarShape = {1};
 
-  void *params1DeviceAddr = nullptr;
-  void *grads1DeviceAddr = nullptr;
+  void *paramsRef1DeviceAddr = nullptr;
+  void *gradsRef1DeviceAddr = nullptr;
   void *momentum1DeviceAddr = nullptr;
-  void *params2DeviceAddr = nullptr;
-  void *grads2DeviceAddr = nullptr;
+  void *paramsRef2DeviceAddr = nullptr;
+  void *gradsRef2DeviceAddr = nullptr;
   void *momentum2DeviceAddr = nullptr;
-  void *gradScaleDeviceAddr = nullptr;
+  void *gradScaleOptionalDeviceAddr = nullptr;
 
-  aclTensor *params1 = nullptr;
-  aclTensor *grads1 = nullptr;
+  aclTensor *paramsRef1 = nullptr;
+  aclTensor *gradsRef1 = nullptr;
   aclTensor *momentum1 = nullptr;
-  aclTensor *params2 = nullptr;
-  aclTensor *grads2 = nullptr;
+  aclTensor *paramsRef2 = nullptr;
+  aclTensor *gradsRef2 = nullptr;
   aclTensor *momentum2 = nullptr;
-  aclTensor *gradScale = nullptr;
+  aclTensor *gradScaleOptional = nullptr;
 
-  ret = CreateAclTensor(paramsHostData1, inputShape1, &params1DeviceAddr, aclDataType::ACL_FLOAT, &params1);
+  ret = CreateAclTensor(paramsRefHostData1, inputShape1, &paramsRef1DeviceAddr, aclDataType::ACL_FLOAT, &paramsRef1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(gradsHostData1, inputShape1, &grads1DeviceAddr, aclDataType::ACL_FLOAT, &grads1);
+  ret = CreateAclTensor(gradsRefHostData1, inputShape1, &gradsRef1DeviceAddr, aclDataType::ACL_FLOAT, &gradsRef1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(momentumHostData1, inputShape1, &momentum1DeviceAddr, aclDataType::ACL_FLOAT, &momentum1);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(paramsHostData2, inputShape2, &params2DeviceAddr, aclDataType::ACL_FLOAT, &params2);
+  ret = CreateAclTensor(paramsRefHostData2, inputShape2, &paramsRef2DeviceAddr, aclDataType::ACL_FLOAT, &paramsRef2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(gradsHostData2, inputShape2, &grads2DeviceAddr, aclDataType::ACL_FLOAT, &grads2);
+  ret = CreateAclTensor(gradsRefHostData2, inputShape2, &gradsRef2DeviceAddr, aclDataType::ACL_FLOAT, &gradsRef2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(momentumHostData2, inputShape2, &momentum2DeviceAddr, aclDataType::ACL_FLOAT, &momentum2);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(gradScaleHostData, scalarShape, &gradScaleDeviceAddr, aclDataType::ACL_FLOAT, &gradScale);
+  ret = CreateAclTensor(gradScaleOptionalHostData, scalarShape, &gradScaleOptionalDeviceAddr, aclDataType::ACL_FLOAT, &gradScaleOptional);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
-  std::vector<aclTensor*> paramsListData = {params1, params2};
-  std::vector<aclTensor*> gradsListData = {grads1, grads2};
+  std::vector<aclTensor*> paramsRefListData = {paramsRef1, paramsRef2};
+  std::vector<aclTensor*> gradsRefListData = {gradsRef1, gradsRef2};
   std::vector<aclTensor*> momentumListData = {momentum1, momentum2};
-  aclTensorList* paramsList = aclCreateTensorList(paramsListData.data(), paramsListData.size());
-  aclTensorList* gradsList = aclCreateTensorList(gradsListData.data(), gradsListData.size());
+  aclTensorList* paramsRefList = aclCreateTensorList(paramsRefListData.data(), paramsRefListData.size());
+  aclTensorList* gradsRefList = aclCreateTensorList(gradsRefListData.data(), gradsRefListData.size());
   aclTensorList* momentumList = aclCreateTensorList(momentumListData.data(), momentumListData.size());
 
   float weightDecay = 0.01f;
@@ -477,7 +477,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor *executor;
 
-  ret = aclnnFusedSgdGetWorkspaceSize(paramsList, gradsList, momentumList, gradScale,
+  ret = aclnnFusedSgdGetWorkspaceSize(paramsRefList, gradsRefList, momentumList, gradScaleOptional,
                                        weightDecay, momentumVal, lr, dampening,
                                        nesterov, maximize, isFirstStep,
                                        &workspaceSize, &executor);
@@ -504,31 +504,31 @@ int main() {
             LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
             return ret);
 
-  LOG_PRINT("====== Tensor 1 params results ======\n");
-  PrintOutResult(inputShape1, &params1DeviceAddr);
-  LOG_PRINT("====== Tensor 1 grads results ======\n");
-  PrintOutResult(inputShape1, &grads1DeviceAddr);
+  LOG_PRINT("====== Tensor 1 paramsRef results ======\n");
+  PrintOutResult(inputShape1, &paramsRef1DeviceAddr);
+  LOG_PRINT("====== Tensor 1 gradsRef results ======\n");
+  PrintOutResult(inputShape1, &gradsRef1DeviceAddr);
   LOG_PRINT("------ Momentum buffer 1 ------\n");
   PrintOutResult(inputShape1, &momentum1DeviceAddr);
-  LOG_PRINT("====== Tensor 2 params results ======\n");
-  PrintOutResult(inputShape2, &params2DeviceAddr);
-  LOG_PRINT("====== Tensor 2 grads results ======\n");
-  PrintOutResult(inputShape2, &grads2DeviceAddr);
+  LOG_PRINT("====== Tensor 2 paramsRef results ======\n");
+  PrintOutResult(inputShape2, &paramsRef2DeviceAddr);
+  LOG_PRINT("====== Tensor 2 gradsRef results ======\n");
+  PrintOutResult(inputShape2, &gradsRef2DeviceAddr);
   LOG_PRINT("------ Momentum buffer 2 ------\n");
   PrintOutResult(inputShape2, &momentum2DeviceAddr);
 
-  aclDestroyTensorList(paramsList);
-  aclDestroyTensorList(gradsList);
+  aclDestroyTensorList(paramsRefList);
+  aclDestroyTensorList(gradsRefList);
   aclDestroyTensorList(momentumList);
-  aclDestroyTensor(gradScale);
+  aclDestroyTensor(gradScaleOptional);
 
-  aclrtFree(params1DeviceAddr);
-  aclrtFree(grads1DeviceAddr);
+  aclrtFree(paramsRef1DeviceAddr);
+  aclrtFree(gradsRef1DeviceAddr);
   aclrtFree(momentum1DeviceAddr);
-  aclrtFree(params2DeviceAddr);
-  aclrtFree(grads2DeviceAddr);
+  aclrtFree(paramsRef2DeviceAddr);
+  aclrtFree(gradsRef2DeviceAddr);
   aclrtFree(momentum2DeviceAddr);
-  aclrtFree(gradScaleDeviceAddr);
+  aclrtFree(gradScaleOptionalDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }
