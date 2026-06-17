@@ -57,8 +57,8 @@ python3 scripts/verify_result.py
 if command -v msprof >/dev/null 2>&1; then
     echo ""
     echo "=== pipe utilization (msprof, vector core): time(us), % of kernel time, HBM GB/s per pipe ==="
-    printf "%6s %6s %22s %7s %6s %9s %7s %6s %9s %7s %6s\n" \
-        batch N op mte2_us mte2% load_GBs mte3_us mte3% store_GBs vec_us vec%
+    printf "%6s %6s %22s %7s %6s %9s %7s %6s %7s %6s\n" \
+        batch N op mte2_us mte2% load_GBs mte3_us mte3% vec_us vec%
     for b in 8192; do
         for n in 128 256 512 1024; do
             rm -rf prof_tmp

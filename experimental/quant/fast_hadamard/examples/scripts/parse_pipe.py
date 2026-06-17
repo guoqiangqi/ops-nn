@@ -90,14 +90,13 @@ def main():
             continue
         s2t, s2r, s3t, s3r, svt, svr, c = agg[op]
         m2t, m3t, vt = s2t / c, s3t / c, svt / c
-        # Achieved per-pipe HBM bandwidth = bytes / pipe-active-time (GB/s). Cold loads now,
-        # so this is real HBM (not L2). load = fp16 x; store = fp16 y or packed int4.
-        load_bytes = b * nn * 2
-        store_bytes = b * nn * 2 if op == "fast_hadamard" else b * nn // 2
+        # Load is a cold read -> real HBM read bandwidth = bytes / pipe-active-time. (No
+        # store BW: writes are write-back/buffered, so mte3_time is the issue time, not the
+        # HBM write -- bytes/mte3_time overstates it, e.g. > HBM peak for the fp16 store.)
+        load_bytes = b * nn * 2  # fp16 x
         load_gbs = load_bytes / (m2t * 1e3) if m2t > 0 else 0.0
-        store_gbs = store_bytes / (m3t * 1e3) if m3t > 0 else 0.0
         print(f"{batch:>6} {n:>6} {op:>22} {m2t:>7.2f} {s2r/c*100:>6.1f} {load_gbs:>9.1f} "
-              f"{m3t:>7.2f} {s3r/c*100:>6.1f} {store_gbs:>9.1f} {vt:>7.2f} {svr/c*100:>6.1f}")
+              f"{m3t:>7.2f} {s3r/c*100:>6.1f} {vt:>7.2f} {svr/c*100:>6.1f}")
 
 
 if __name__ == "__main__":
