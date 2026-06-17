@@ -1,0 +1,92 @@
+/**
+ * Copyright (c) 2026 联通（广东）产业互联网有限公司.
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file swiglu_gated_mlp_tiling.h
+ * \brief
+ */
+
+#ifndef OP_HOST_SWIGLU_GATED_MLP_TILING_H_
+#define OP_HOST_SWIGLU_GATED_MLP_TILING_H_
+
+#include "register/tilingdata_base.h"
+#include "tiling/tiling_api.h"
+
+namespace optiling {
+
+constexpr uint64_t WG_MLP_STATIC_FLOAT16 = 1;
+constexpr uint64_t WG_MLP_STATIC_FLOAT32 = 2;
+constexpr uint64_t WG_MLP_STATIC_BF16 = 3;
+
+constexpr uint64_t WG_MLP_DYNAMIC_FLOAT16 = 1;
+constexpr uint64_t WG_MLP_DYNAMIC_FLOAT32 = 2;
+constexpr uint64_t WG_MLP_DYNAMIC_BF16 = 3;
+
+constexpr int64_t WG_MLP_STAGE_MM1 = 101;
+constexpr int64_t WG_MLP_STAGE_SWIGLU = 102;
+constexpr int64_t WG_MLP_STAGE_MM2 = 103;
+constexpr int64_t WG_MLP_STAGE_FUSED = 104;
+
+constexpr uint64_t WG_MLP_KEY_FP16_MM1 = 1101;
+constexpr uint64_t WG_MLP_KEY_FP16_SWIGLU = 1102;
+constexpr uint64_t WG_MLP_KEY_FP16_MM2 = 1103;
+constexpr uint64_t WG_MLP_KEY_FP32_MM1 = 2101;
+constexpr uint64_t WG_MLP_KEY_FP32_SWIGLU = 2102;
+constexpr uint64_t WG_MLP_KEY_FP32_MM2 = 2103;
+constexpr uint64_t WG_MLP_KEY_FP32_FUSED = 2104;
+constexpr uint64_t WG_MLP_KEY_BF16_MM1 = 3101;
+constexpr uint64_t WG_MLP_KEY_BF16_SWIGLU = 3102;
+constexpr uint64_t WG_MLP_KEY_BF16_MM2 = 3103;
+
+BEGIN_TILING_DATA_DEF(SwigluGatedMlpTilingData)
+    // basic flags
+    TILING_DATA_FIELD_DEF(uint32_t, dtypeTag);
+    TILING_DATA_FIELD_DEF(uint32_t, stage);
+    TILING_DATA_FIELD_DEF(uint32_t, isDynamicShape);
+    TILING_DATA_FIELD_DEF(uint32_t, is32BAligned);
+    TILING_DATA_FIELD_DEF(uint32_t, isDoubleBuffer);
+    TILING_DATA_FIELD_DEF(uint32_t, usedCoreNum);
+    TILING_DATA_FIELD_DEF(uint32_t, dtypeSize);
+
+    // global problem size
+    TILING_DATA_FIELD_DEF(uint64_t, totalRows);         // flattened rows, M
+    TILING_DATA_FIELD_DEF(uint64_t, hiddenSize);        // H
+    TILING_DATA_FIELD_DEF(uint64_t, gateUpSize);        // 2I
+    TILING_DATA_FIELD_DEF(uint64_t, intermediateSize);  // I
+    TILING_DATA_FIELD_DEF(uint64_t, outSize);           // O
+
+    // row split
+    TILING_DATA_FIELD_DEF(uint32_t, baseRowsPerCore);
+    TILING_DATA_FIELD_DEF(uint32_t, tailRows);
+    TILING_DATA_FIELD_DEF(uint32_t, tileRows);
+
+    // first matmul tile
+    TILING_DATA_FIELD_DEF(uint32_t, mm1BaseM);
+    TILING_DATA_FIELD_DEF(uint32_t, mm1BaseN);
+    TILING_DATA_FIELD_DEF(uint32_t, mm1BaseK);
+
+    // swiglu tile
+    TILING_DATA_FIELD_DEF(uint32_t, swiBaseRows);
+    TILING_DATA_FIELD_DEF(uint32_t, swiBaseCols);
+
+    // second matmul tile
+    TILING_DATA_FIELD_DEF(uint32_t, mm2BaseM);
+    TILING_DATA_FIELD_DEF(uint32_t, mm2BaseN);
+    TILING_DATA_FIELD_DEF(uint32_t, mm2BaseK);
+
+    TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, matmulTiling);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(SwigluGatedMlp, SwigluGatedMlpTilingData)
+
+}  // namespace optiling
+
+#endif  // OP_HOST_SWIGLU_GATED_MLP_TILING_H_
