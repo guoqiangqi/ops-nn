@@ -62,6 +62,7 @@ template <
 __global__ __aicore__ void gemm_v3(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR yGM, GM_ADDR workspaceGM, GM_ADDR tilingGM)
 {
+    AscendC::InitSocState();
     __gm__ uint8_t* user = GetUserWorkspace(workspaceGM);
     // 累加场景，c和y同维度，不支持bias
     GM_ADDR biasGM = nullptr;
