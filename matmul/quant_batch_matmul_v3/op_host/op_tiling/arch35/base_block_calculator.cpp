@@ -214,18 +214,23 @@ bool BaseBlockCalculator::ComputeBaseBlockStreamK()
                 baseBlockRes_.singleCoreK);
     } else {
         uint64_t tailMnCnt = baseBlockRes_.mnCnt % compileInfo_.aicNum;
-        OP_TILING_CHECK(
-            tailMnCnt == 0UL,
-            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK tailMnCnt should be greater than 0."),
-            return false);
-        baseBlockRes_.streamKCnt = std::max(compileInfo_.aicNum / tailMnCnt, 1UL);
-        uint64_t skSingleCoreK = MathUtil::CeilDivision(inputParams_.kSize, baseBlockRes_.streamKCnt);
-        baseBlockRes_.streamKCnt = MathUtil::CeilDivision(inputParams_.kSize, skSingleCoreK);
-        baseBlockRes_.singleCoreK = skSingleCoreK;
-        OP_LOGI(inputParams_.opName,
-                "QBMM StreamK tail base path: mCnt=%lu nCnt=%lu mnCnt=%lu tailMnCnt=%lu streamKCnt=%lu singleCoreK=%lu.",
-                baseBlockRes_.mCnt, baseBlockRes_.nCnt, baseBlockRes_.mnCnt, tailMnCnt, baseBlockRes_.streamKCnt,
-                baseBlockRes_.singleCoreK);
+        if (tailMnCnt == 0UL) {
+            baseBlockRes_.streamKCnt = 1UL;
+            baseBlockRes_.singleCoreK = inputParams_.kSize;
+            OP_LOGI(inputParams_.opName,
+                    "QBMM StreamK no-tail base path: mCnt=%lu nCnt=%lu mnCnt=%lu tailMnCnt=%lu streamKCnt=%lu singleCoreK=%lu.",
+                    baseBlockRes_.mCnt, baseBlockRes_.nCnt, baseBlockRes_.mnCnt, tailMnCnt, baseBlockRes_.streamKCnt,
+                    baseBlockRes_.singleCoreK);
+        } else {
+            baseBlockRes_.streamKCnt = std::max(compileInfo_.aicNum / tailMnCnt, 1UL);
+            uint64_t skSingleCoreK = MathUtil::CeilDivision(inputParams_.kSize, baseBlockRes_.streamKCnt);
+            baseBlockRes_.streamKCnt = MathUtil::CeilDivision(inputParams_.kSize, skSingleCoreK);
+            baseBlockRes_.singleCoreK = skSingleCoreK;
+            OP_LOGI(inputParams_.opName,
+                    "QBMM StreamK tail base path: mCnt=%lu nCnt=%lu mnCnt=%lu tailMnCnt=%lu streamKCnt=%lu singleCoreK=%lu.",
+                    baseBlockRes_.mCnt, baseBlockRes_.nCnt, baseBlockRes_.mnCnt, tailMnCnt, baseBlockRes_.streamKCnt,
+                    baseBlockRes_.singleCoreK);
+        }
     }
 
     uint64_t baseKAlignValue = GetBaseKAlignSize();
