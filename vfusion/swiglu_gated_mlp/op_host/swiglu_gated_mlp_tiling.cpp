@@ -56,25 +56,34 @@ static DataType ToMmDataType(ge::DataType dt)
     }
 }
 
-static ge::graphStatus SwigluGatedMlpTilingFunc(gert::TilingContext* context)
-{
-    // 1) 平台信息
-    auto platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    int64_t coreNum = ascendcPlatform.GetCoreNumAic();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "aic core num is 0"), return ge::GRAPH_FAILED);
+// tiling 中间参数: 由 ParseTilingParams 解析填充, 供后续 matmul tiling 与字段写回使用。
+struct SgmTilingParams {
+    int64_t coreNum = 0;
     uint64_t ubSize = 0;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    int64_t m = 0;
+    int64_t k = 0;
+    int64_t n = 0;
+    int64_t twoN = 0;
+    bool hasBias = false;
+    bool transposeWeight = false;
+    ge::DataType xDtype = ge::DT_FLOAT16;
+};
 
-    // 2) shape / attr
+// 解析 shape / attr / dtype 并做合法性校验。
+static ge::graphStatus ParseTilingParams(
+    gert::TilingContext* context, platform_ascendc::PlatformAscendC& platform, SgmTilingParams& p)
+{
+    p.coreNum = platform.GetCoreNumAic();
+    OP_CHECK_IF(p.coreNum == 0, OP_LOGE(context, "aic core num is 0"), return ge::GRAPH_FAILED);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, p.ubSize);
+
     auto xShape = context->GetInputShape(IN_X);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     auto wShape = context->GetInputShape(IN_WEIGHT);
     OP_CHECK_NULL_WITH_CONTEXT(context, wShape);
     const auto attrs = context->GetAttrs();
     const bool* transWPtr = (attrs == nullptr) ? nullptr : attrs->GetAttrPointer<bool>(ATTR_TRANSPOSE_WEIGHT);
-    const bool transposeWeight = (transWPtr == nullptr) ? false : *transWPtr;
+    p.transposeWeight = (transWPtr == nullptr) ? false : *transWPtr;
 
     const auto& xS = xShape->GetStorageShape();
     const auto& wS = wShape->GetStorageShape();
@@ -85,107 +94,122 @@ static ge::graphStatus SwigluGatedMlpTilingFunc(gert::TilingContext* context)
                 xDim, wDim),
         return ge::GRAPH_FAILED);
 
-    int64_t k = xS.GetDim(xDim - 1);
-    int64_t m = 1;
+    p.k = xS.GetDim(xDim - 1);
+    p.m = 1;
     for (size_t i = 0; i + 1 < xDim; i++) {
-        m *= xS.GetDim(i);
+        p.m *= xS.GetDim(i);
     }
-    int64_t twoN = transposeWeight ? wS.GetDim(0) : wS.GetDim(1);
-    int64_t wK   = transposeWeight ? wS.GetDim(1) : wS.GetDim(0);
-    OP_CHECK_IF(twoN % SPLIT_NUM != 0,
-        OP_LOGE(context, "SwigluGatedMlp: weight 2N [%ld] must be divisible by 2", twoN),
+    p.twoN = p.transposeWeight ? wS.GetDim(0) : wS.GetDim(1);
+    int64_t wK = p.transposeWeight ? wS.GetDim(1) : wS.GetDim(0);
+    OP_CHECK_IF(p.twoN % SPLIT_NUM != 0,
+        OP_LOGE(context, "SwigluGatedMlp: weight 2N [%ld] must be divisible by 2", p.twoN),
         return ge::GRAPH_FAILED);
-    OP_CHECK_IF(wK != k,
-        OP_LOGE(context, "SwigluGatedMlp: K mismatch x.K=%ld weight.K=%ld", k, wK),
+    OP_CHECK_IF(wK != p.k,
+        OP_LOGE(context, "SwigluGatedMlp: K mismatch x.K=%ld weight.K=%ld", p.k, wK),
         return ge::GRAPH_FAILED);
-    int64_t n = twoN / SPLIT_NUM;
+    p.n = p.twoN / SPLIT_NUM;
+    p.hasBias = (context->GetOptionalInputShape(IN_BIAS) != nullptr);
+    p.xDtype = GetGeDtype(context, IN_X);
+    return ge::GRAPH_SUCCESS;
+}
 
-    const bool hasBias = (context->GetOptionalInputShape(IN_BIAS) != nullptr);
-    ge::DataType xDtype = GetGeDtype(context, IN_X);
-    OP_LOGI(context, "SwigluGatedMlp tiling: m=%ld n=%ld k=%ld twoN=%ld dtype=%d hasBias=%d transposeWeight=%d",
-            m, n, k, twoN, static_cast<int32_t>(xDtype), static_cast<int32_t>(hasBias),
-            static_cast<int32_t>(transposeWeight));
-
-    // 不可对 TilingData(TilingDef 子类, 非 POD) 做 memset: 会清零其内部指针/vtable,
-    // 后续 set_xxx()/SaveToBuffer() 解引用空指针导致段错误。字段由构造函数零初始化。
-    SwigluGatedMlpTilingData tilingObj;
-    SwigluGatedMlpTilingData* tiling = &tilingObj;
-
-    // 3) 单边 matmul tiling: [M, N] = x[M,K] @ weightHalf[K,N], 累加 FLOAT32
-    MultiCoreMatmulTiling mmTiling(ascendcPlatform);
-    mmTiling.SetDim(static_cast<int32_t>(coreNum));
-    mmTiling.SetAType(TPosition::GM, CubeFormat::ND, ToMmDataType(xDtype), false);
-    mmTiling.SetBType(TPosition::GM, CubeFormat::ND, ToMmDataType(xDtype), transposeWeight);
+// 单边 matmul tiling: [M, N] = x[M,K] @ weightHalf[K,N], 累加 FLOAT32, 结果写入 tiling->mmTiling。
+static ge::graphStatus RunMatmulTiling(
+    gert::TilingContext* context, platform_ascendc::PlatformAscendC& platform, const SgmTilingParams& p,
+    SwigluGatedMlpTilingData* tiling)
+{
+    MultiCoreMatmulTiling mmTiling(platform);
+    mmTiling.SetDim(static_cast<int32_t>(p.coreNum));
+    mmTiling.SetAType(TPosition::GM, CubeFormat::ND, ToMmDataType(p.xDtype), false);
+    mmTiling.SetBType(TPosition::GM, CubeFormat::ND, ToMmDataType(p.xDtype), p.transposeWeight);
     mmTiling.SetCType(TPosition::GM, CubeFormat::ND, DataType::DT_FLOAT);  // L0C 累加为 fp32
-    if (hasBias) {
+    if (p.hasBias) {
         mmTiling.SetBiasType(TPosition::GM, CubeFormat::ND, DataType::DT_FLOAT);
     }
-    mmTiling.SetShape(static_cast<int32_t>(m), static_cast<int32_t>(n), static_cast<int32_t>(k));
-    mmTiling.SetOrgShape(static_cast<int32_t>(m), static_cast<int32_t>(n), static_cast<int32_t>(k));
-    mmTiling.SetBias(hasBias);
+    mmTiling.SetShape(static_cast<int32_t>(p.m), static_cast<int32_t>(p.n), static_cast<int32_t>(p.k));
+    mmTiling.SetOrgShape(static_cast<int32_t>(p.m), static_cast<int32_t>(p.n), static_cast<int32_t>(p.k));
+    mmTiling.SetBias(p.hasBias);
     mmTiling.SetBufferSpace(-1, -1, -1);
-    OP_LOGI(context, "SwigluGatedMlp tiling: call matmul GetTiling");
     OP_CHECK_IF(mmTiling.GetTiling(tiling->mmTiling) == -1,
         OP_LOGE(context, "SwigluGatedMlp: matmul GetTiling failed"), return ge::GRAPH_FAILED);
-    OP_LOGI(context, "SwigluGatedMlp tiling: matmul GetTiling done, baseM=%d baseN=%d",
-            tiling->mmTiling.get_baseM(), tiling->mmTiling.get_baseN());
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 4) 块尺寸与块数 (按输出 N 轴分块, 每块 gate/up 同驻留)
+// 计算块数/使用核数并写回 TilingData 各字段、设置 BlockDim 与 TilingKey。
+static void FillTilingData(gert::TilingContext* context, const SgmTilingParams& p, SwigluGatedMlpTilingData* tiling)
+{
+    int64_t baseM = tiling->mmTiling.get_baseM();
+    int64_t baseN = tiling->mmTiling.get_baseN();
+
+    // UB 预算校验: gate+up+sig(3*fp32) + y(xType), 单位元素数 = baseM*baseN
+    int64_t xTypeSize = (p.xDtype == ge::DT_FLOAT) ? 4 : 2;
+    int64_t perBlockUb = (3 * 4 + xTypeSize) * baseM * baseN;
+    if (perBlockUb > static_cast<int64_t>(p.ubSize)) {
+        OP_LOGW(context, "SwigluGatedMlp: epilogue UB %ld B per block > UB %lu B (baseM=%ld baseN=%ld)",
+            perBlockUb, p.ubSize, baseM, baseN);  // 仅告警不失败: 可收缩 baseN 后重试。
+    }
+
+    int64_t mBlockCnt = Ops::Base::CeilDiv(p.m, baseM);
+    int64_t nBlockCnt = Ops::Base::CeilDiv(p.n, baseN);
+    int64_t totalBlockCnt = mBlockCnt * nBlockCnt;
+    int64_t usedCore = totalBlockCnt < p.coreNum ? totalBlockCnt : p.coreNum;
+
+    tiling->set_m(static_cast<uint64_t>(p.m));
+    tiling->set_k(static_cast<uint64_t>(p.k));
+    tiling->set_n(static_cast<uint64_t>(p.n));
+    tiling->set_twoN(static_cast<uint64_t>(p.twoN));
+    tiling->set_baseM(static_cast<uint64_t>(baseM));
+    tiling->set_baseN(static_cast<uint64_t>(baseN));
+    tiling->set_mBlockCnt(static_cast<uint64_t>(mBlockCnt));
+    tiling->set_nBlockCnt(static_cast<uint64_t>(nBlockCnt));
+    tiling->set_totalBlockCnt(static_cast<uint64_t>(totalBlockCnt));
+    tiling->set_hasBias(p.hasBias ? 1U : 0U);
+    tiling->set_transposeWeight(p.transposeWeight ? 1U : 0U);
+    tiling->set_usedCoreNum(static_cast<uint32_t>(usedCore));
+    tiling->set_reserved(0U);
+
+    context->SetBlockDim(static_cast<uint32_t>(p.coreNum));
+
+    uint64_t key = SGM_TILING_KEY_FP16;
+    if (p.xDtype == ge::DT_BF16) {
+        key = SGM_TILING_KEY_BF16;
+    } else if (p.xDtype == ge::DT_FLOAT) {
+        key = SGM_TILING_KEY_FP32;
+    }
+    context->SetTilingKey(key);
+}
+
+static ge::graphStatus SwigluGatedMlpTilingFunc(gert::TilingContext* context)
+{
+    auto platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+
+    SgmTilingParams params;
+    OP_CHECK_IF(ParseTilingParams(context, ascendcPlatform, params) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SwigluGatedMlp: parse tiling params failed"), return ge::GRAPH_FAILED);
+
+    // 勿对 TilingData(TilingDef 子类, 非 POD) 做 memset: 会清零内部指针/vtable, 后续
+    // set_xxx()/SaveToBuffer() 解引用空指针导致段错误。字段由构造函数零初始化。
+    SwigluGatedMlpTilingData tilingObj;
+    SwigluGatedMlpTilingData* tiling = &tilingObj;
+    OP_CHECK_IF(RunMatmulTiling(context, ascendcPlatform, params, tiling) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SwigluGatedMlp: matmul tiling failed"), return ge::GRAPH_FAILED);
+
     int64_t baseM = tiling->mmTiling.get_baseM();
     int64_t baseN = tiling->mmTiling.get_baseN();
     OP_CHECK_IF(baseM <= 0 || baseN <= 0,
         OP_LOGE(context, "SwigluGatedMlp: invalid baseM/baseN %ld/%ld", baseM, baseN),
         return ge::GRAPH_FAILED);
 
-    // UB 预算校验: gate+up+sig(3*fp32) + y(xType), 单位元素数 = baseM*baseN
-    int64_t xTypeSize = (xDtype == ge::DT_FLOAT) ? 4 : 2;
-    int64_t perBlockUb = (3 * 4 + xTypeSize) * baseM * baseN;
-    if (perBlockUb > static_cast<int64_t>(ubSize)) {
-        OP_LOGW(context,
-            "SwigluGatedMlp: epilogue UB %ld B per block > UB %lu B (baseM=%ld baseN=%ld), "
-            "请在真机减小 baseN 或调优 SetFixSplit",
-            perBlockUb, ubSize, baseM, baseN);
-        // 仅告警不失败: 可收缩 baseN 后重试。
-    }
+    FillTilingData(context, params, tiling);
 
-    int64_t mBlockCnt = Ops::Base::CeilDiv(m, baseM);
-    int64_t nBlockCnt = Ops::Base::CeilDiv(n, baseN);
-    int64_t totalBlockCnt = mBlockCnt * nBlockCnt;
-    int64_t usedCore = totalBlockCnt < coreNum ? totalBlockCnt : coreNum;
-
-    tiling->set_m(static_cast<uint64_t>(m));
-    tiling->set_k(static_cast<uint64_t>(k));
-    tiling->set_n(static_cast<uint64_t>(n));
-    tiling->set_twoN(static_cast<uint64_t>(twoN));
-    tiling->set_baseM(static_cast<uint64_t>(baseM));
-    tiling->set_baseN(static_cast<uint64_t>(baseN));
-    tiling->set_mBlockCnt(static_cast<uint64_t>(mBlockCnt));
-    tiling->set_nBlockCnt(static_cast<uint64_t>(nBlockCnt));
-    tiling->set_totalBlockCnt(static_cast<uint64_t>(totalBlockCnt));
-    tiling->set_hasBias(hasBias ? 1U : 0U);
-    tiling->set_transposeWeight(transposeWeight ? 1U : 0U);
-    tiling->set_usedCoreNum(static_cast<uint32_t>(usedCore));
-    tiling->set_reserved(0U);
-
-    context->SetBlockDim(static_cast<uint32_t>(coreNum));
-
-    // 5) workspace: 仅系统 workspace (无 [M,2N] 中间结果!)
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     ws[0] = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
 
-    // 6) TilingKey
-    uint64_t key = SGM_TILING_KEY_FP16;
-    if (xDtype == ge::DT_BF16) {
-        key = SGM_TILING_KEY_BF16;
-    } else if (xDtype == ge::DT_FLOAT) {
-        key = SGM_TILING_KEY_FP32;
-    }
-    context->SetTilingKey(key);
-
     tiling->SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling->GetDataSize());
-
     return ge::GRAPH_SUCCESS;
 }
 
