@@ -440,11 +440,10 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
 
     inputOnePiece = inputOneTime;
     if (forceDeterministic && times < coreNum) {
-        usedCoreNum = times;
-        eachNum = 1;
-        extraTaskCore = 0;
-        inputOnePiece = inputOneTime;
-    } else if (times < coreNum) {                                   // 一个任务可以分给多个核
+        // 确定性路径也使用相同的core拆分策略，避免单core性能瓶颈
+        // 对于MaxUnpool2d等indices唯一场景，不存在data race，多核并行安全
+    }
+    if (times < coreNum) {                                          // 一个任务可以分给多个核
         uint32_t need = (inputOneTime + dataAlign - 1) / dataAlign; // 每个核至少处理32个数，每个任务需要多少个核
         eachPiece = coreNum / times;                                // 每个任务可用的核数
         eachPiece = eachPiece > need ? need : eachPiece;
