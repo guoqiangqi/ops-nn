@@ -41,26 +41,26 @@ __aicore__ inline void MatMulInputKEqZeroClearOutput(GM_ADDR biasGM, GM_ADDR cGM
         return;
     }
 
-    uint64_t AivNum = tilingData.aivNum;
-    uint64_t totalDataAmount = tilingData.totalDataAmount;
-    uint64_t everyAivDataCount = Ceil(totalDataAmount, AivNum);
-    uint64_t usedAivNum = MMV3DivFloor(totalDataAmount, everyAivDataCount);
-    uint64_t tailDataCount = totalDataAmount - everyAivDataCount * usedAivNum;
+    uint32_t AivNum = tilingData.aivNum;
+    uint32_t totalDataAmount = tilingData.totalDataAmount;
+    uint32_t everyAivDataCount = Ceil(totalDataAmount, AivNum);
+    uint32_t usedAivNum = MMV3DivFloor(totalDataAmount, everyAivDataCount);
+    uint32_t tailDataCount = totalDataAmount - everyAivDataCount * usedAivNum;
 
     AscendC::GlobalTensor<DTYPE_Y> outputGM;
     outputGM.SetGlobalBuffer(reinterpret_cast<__gm__ DTYPE_Y *>(cGM), totalDataAmount);
 
-    uint64_t coreIdx = AscendC::GetBlockIdx();
+    uint32_t coreIdx = AscendC::GetBlockIdx();
     if (coreIdx > usedAivNum) {
         return;
     }
 
-    uint64_t copyDataAmount = everyAivDataCount;
+    uint32_t copyDataAmount = everyAivDataCount;
     if (tailDataCount != 0 && coreIdx == usedAivNum) {
         copyDataAmount = tailDataCount;
     }
 
-    AscendC::InitOutput<DTYPE_Y>(outputGM[coreIdx * everyAivDataCount], static_cast<uint64_t>(copyDataAmount), (DTYPE_Y)0);
+    AscendC::InitOutput<DTYPE_Y>(outputGM[coreIdx * everyAivDataCount], copyDataAmount, (DTYPE_Y)0);
 }
 }
 

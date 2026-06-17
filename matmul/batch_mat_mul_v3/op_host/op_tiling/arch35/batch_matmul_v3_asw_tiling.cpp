@@ -78,6 +78,7 @@ uint64_t BatchMatMulV3AswTiling::GetTilingKey() const
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
+        .SetBatchModel(MatMulV3BatchModel::BROADCAST_BATCH_MODEL)
         .SetApiLevel(apiLevel_)
         .GetTilingKey();
 }
