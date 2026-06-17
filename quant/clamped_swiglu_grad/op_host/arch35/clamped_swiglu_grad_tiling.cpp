@@ -67,11 +67,11 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcDtype()
     gradOutputDtype = inputDesc->GetDataType();
 
     if (gradOutputDtype == ge::DT_BF16) {
-        dtypeKey_ = static_cast<uint64_t>(C_DT_BF16);
+        dtypeKey_ = TPL_DTYPE_BF16;
     } else if (gradOutputDtype == ge::DT_FLOAT16) {
-        dtypeKey_ = static_cast<uint64_t>(C_DT_FLOAT16);
+        dtypeKey_ = TPL_DTYPE_FP16;
     } else if (gradOutputDtype == ge::DT_FLOAT) {
-        dtypeKey_ = static_cast<uint64_t>(C_DT_FLOAT);
+        dtypeKey_ = TPL_DTYPE_FP32;
     } else {
         OP_LOGE(
             tilingContext->GetNodeName(), "grad_output dtype[%s] not supported",
@@ -771,6 +771,6 @@ IMPL_OP_OPTILING(ClampedSwigluGrad)
     .Tiling(Tiling4ClampedSwigluGradArch35)
     .TilingParse<ClampedSwigluGradCompileInfo>(TilingPrepare4ClampedSwigluGradArch35);
 
-REGISTER_OPS_TILING_TEMPLATE(ClampedSwigluGrad, ClampedSwigluGradArch35Tiling, 10);
+REGISTER_TILING_TEMPLATE("ClampedSwigluGrad", ClampedSwigluGradArch35Tiling, 10);
 
 } // namespace optiling
