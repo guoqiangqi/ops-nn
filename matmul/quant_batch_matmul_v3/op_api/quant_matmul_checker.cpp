@@ -37,6 +37,7 @@ static const int X2_FIXED_DIM_NUM_A4W4 = 2;
 static const int64_t INT4_NUMS_IN_INT8 = 2;
 static const int64_t MIN_DIM_NUM_ND = 2;
 static const size_t MX_SCALE_DIM = 3;
+static const size_t MX_SCALE_MIN_DIM_WITH_BATCH = 4;  // MX scale 必须带 batch
 static const size_t PENULTIMATE_DIM = 2;
 static const size_t BATCH_TAILENDER_DIM = 3;
 static const size_t NZ_K1_INDEX = 3;
@@ -976,20 +977,20 @@ bool QuantMatmulChecker::CheckShapeInt4() const
 
 bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const
 {
-    if (x1ScaleDim < MX_SCALE_DIM) {
+    if (x1ScaleDim < MX_SCALE_MIN_DIM_WITH_BATCH) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(),
             FormatString("%zuD", x1ScaleDim).c_str(),
             FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
-                GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
+                GetX1ScaleName().c_str(), MX_SCALE_MIN_DIM_WITH_BATCH).c_str());
         return false;
     }
-    if (x2ScaleDim < MX_SCALE_DIM) {
+    if (x2ScaleDim < MX_SCALE_MIN_DIM_WITH_BATCH) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
             FormatString("%zuD", x2ScaleDim).c_str(),
             FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
-                GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
+                GetX2ScaleName().c_str(), MX_SCALE_MIN_DIM_WITH_BATCH).c_str());
         return false;
     }
     // batch dim count alignment: scale removes MX fixed 3 dims, x removes last 2 dims
