@@ -293,12 +293,14 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
     tilingKeyPara_.innerBatch =  GetEnableInnerBatch();
     tilingKeyPara_.disContinuous = static_cast<uint64_t>(flagInfo_.disContinuousFlag);
+    // ScalarOptimize is independent of weight storage format — it optimizes the K-loop
+    // scalar overhead which applies regardless of FRACTAL_Z vs NCHW weight layout.
+    tilingKeyPara_.scalarOptimize = GetScalarOptimizeVal();
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
         tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.get_singleCoreBatch() == 1);
         tilingKeyPara_.noPad = GetNoPad();
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
         tilingKeyPara_.smallKernel = GetSmallKernelVal();
-        tilingKeyPara_.scalarOptimize = GetScalarOptimizeVal();
     }
     ReSetTilingKeyPara();
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
@@ -335,7 +337,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
                                         0,
                                         0,
                                         0,
-                                        0);
+                                        tilingKeyPara_.scalarOptimize);
     }
 
     OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d",

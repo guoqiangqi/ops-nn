@@ -15,6 +15,7 @@
 #include "conv2d_v2_util.h"
 
 using namespace AscendC;
+using namespace conv;
 
 constexpr uint32_t GN0 = 16;
 constexpr uint32_t GM0 = 16;
@@ -47,9 +48,9 @@ private:
     __aicore__ inline void LoadBiasToBT();
     __aicore__ inline void SetupLoad3DBase();
     __aicore__ inline void DoLoadAL0(LocalTensor<FmapT>& al1, LocalTensor<FmapT>& al0,
-                                      uint16_t kOff, uint16_t curK);
+                                      uint32_t kOff, uint16_t curK);
     __aicore__ inline void DoLoadBL0(LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1,
-                                      uint16_t kOff, uint16_t curK);
+                                      uint32_t kOff, uint16_t curK);
     __aicore__ inline void DoCopyOut(GM_ADDR y, LocalTensor<int32_t>& cl0,
                                       uint32_t mOff, uint32_t curM, uint32_t curMAlign, uint32_t actualCo);
 
@@ -140,10 +141,10 @@ __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::Init
     al1ElemCount_ = curHiLoadL1_ * orgWin_ * cinAligned_;
     bl1OffBytes_ = al1ElemCount_ * sizeof(FmT);
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
-    biasL1OffBytes_ = AlignUp(bl1OffBytes_ + bl1ElemCount_ * sizeof(WtT), 32);
+    biasL1OffBytes_ = AlignB(bl1OffBytes_ + bl1ElemCount_ * sizeof(WtT), 32);
     uint32_t afterBias = tiling_->hasBias ?
         biasL1OffBytes_ + tiling_->singleCoreCo * sizeof(BiasT) : biasL1OffBytes_;
-    scaleL1OffBytes_ = AlignUp(afterBias, 32);
+    scaleL1OffBytes_ = AlignB(afterBias, 32);
 }
 
 // ---- Process: scalar-optimized K loop ----
@@ -181,7 +182,7 @@ __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::Proc
 
     // SCALAR OPTIMIZATION: uint16_t loop control (reduced from uint64_t in ops-nn)
     uint16_t kL0 = static_cast<uint16_t>(tiling_->kL0);
-    uint16_t kL0Iters = static_cast<uint16_t>(GCeilDiv(kTotal_, kL0));
+    uint16_t kL0Iters = static_cast<uint16_t>(CeilDiv(kTotal_, kL0));
 
     LocalTensor<FmT> al1(TPosition::A1, 0, al1ElemCount_);
     LocalTensor<WtT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
@@ -201,7 +202,7 @@ __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::Proc
     }
 
     // SCALAR OPTIMIZATION: incremental posK (1 add/iter) replaces modulo (~30 cycles/iter)
-    uint16_t posK = 0;
+    uint32_t posK = 0;
 
     for (uint16_t kl0 = 0; kl0 < kL0Iters; kl0++) {
         // SCALAR OPTIMIZATION: uint8_t + bitwise AND replaces uint64_t + modulo
@@ -293,7 +294,7 @@ template <typename FmT, typename WtT, typename BiasT, typename OutT, typename Ou
 __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::LoadBiasToBT()
 {
     constexpr uint32_t BT_ALIGN = 64;
-    uint32_t btElemNum = AlignUp(tiling_->singleCoreCo * sizeof(BiasT), BT_ALIGN) / sizeof(int32_t);
+    uint32_t btElemNum = AlignB(tiling_->singleCoreCo * sizeof(BiasT), BT_ALIGN) / sizeof(int32_t);
     LocalTensor<int32_t> biasBT(TPosition::C2, 0, btElemNum);
     LocalTensor<BiasT> biasL1src(TPosition::A1, biasL1OffBytes_, tiling_->singleCoreCo);
     uint32_t blkCnt = (tiling_->singleCoreCo * sizeof(BiasT) + 31) / 32;
@@ -348,7 +349,7 @@ __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::Setu
 
 template <typename FmT, typename WtT, typename BiasT, typename OutT, typename Out1T>
 __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::DoLoadAL0(
-    LocalTensor<FmT>& al1, LocalTensor<FmT>& al0, uint16_t kOff, uint16_t curK)
+    LocalTensor<FmT>& al1, LocalTensor<FmT>& al0, uint32_t kOff, uint16_t curK)
 {
     constexpr uint8_t POSK_OFFSET = 32;
     uint64_t xm = static_cast<uint64_t>(curK) |
@@ -361,10 +362,10 @@ __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::DoLo
 
 template <typename FmT, typename WtT, typename BiasT, typename OutT, typename Out1T>
 __aicore__ inline void Conv2dScalarOptKernel<FmT, WtT, BiasT, OutT, Out1T>::DoLoadBL0(
-    LocalTensor<WtT>& bl0, LocalTensor<WtT>& bl1, uint16_t kOff, uint16_t curK)
+    LocalTensor<WtT>& bl0, LocalTensor<WtT>& bl1, uint32_t kOff, uint16_t curK)
 {
     // SCALAR OPT: uint16_t locals (ops-nn uses uint64_t for kStep/mStep)
-    uint16_t kStep = GCeilDiv(curK, GK0);
+    uint16_t kStep = CeilDiv(curK, GK0);
     uint16_t mStep = n1PerCore_;
     Load2DBitModeParam param;
     param.SetMStartPosition(0);
