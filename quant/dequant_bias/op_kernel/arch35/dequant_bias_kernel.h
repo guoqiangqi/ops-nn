@@ -270,6 +270,7 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
 
     uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
     uint32_t totalCount = static_cast<uint32_t>(nRows * Align16(curLen));
+    uint16_t vfLoopNum = (totalCount + VL - 1) / VL;
 
     __VEC_SCOPE__
     {
@@ -285,7 +286,6 @@ __aicore__ inline void DequantBiasKernel<DTYPE_X, DTYPE_WS, DTYPE_B, DTYPE_Y, HA
         AscendC::MicroAPI::RegTensor<DTYPE_Y> vregY;
         AscendC::MicroAPI::MaskReg mask;
 
-        uint16_t vfLoopNum = (totalCount + VL - 1) / VL;
         for (uint16_t i = 0; i < vfLoopNum; i++) {
             mask = AscendC::MicroAPI::UpdateMask<float>(totalCount);
 
