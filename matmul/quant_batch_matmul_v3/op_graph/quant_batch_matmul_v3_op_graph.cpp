@@ -233,7 +233,7 @@ ge::graphStatus QbmmV3OpSelectFormat(const gert::OpCheckContext *context, ge::As
 }
 NpuArch GetNpuArch() {
     char npuArchValStr[NPU_ARCH_VAL_MAX_LEN] = {0};
-    if (rtGetSocSpec("version", "NpuArch", npuArchValStr, NPU_ARCH_VAL_MAX_LEN) != SUCCESS) {
+    if (rtGetSocSpec("version", "NpuArch", npuArchValStr, NPU_ARCH_VAL_MAX_LEN) != 0) {
         OP_LOGW("NO_OP_NAME", "call rtGetSocSpec failed.");
         return NpuArch::DAV_RESV;
     }
