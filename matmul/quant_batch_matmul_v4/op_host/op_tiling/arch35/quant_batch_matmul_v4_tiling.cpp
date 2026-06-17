@@ -232,7 +232,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::CheckInputParams() const
                         inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ &&
                         (inputParams_.bDtype != ge::DT_INT8 || inputParams_.antiQuantType != QuantType::PER_CHANNEL ||
                             inputParams_.cDtype == ge::DT_INT8),
-                    OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(inputParams_.opName, "weight", "FRACTAL_NZ",
+                    OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "weight", "FRACTAL_NZ",
                         "When the format of weight is FRACTAL_NZ, the dtype of weight must be INT8 and "
                         "the quantization mode must be perchannel, quantScale can not be supported, "
                         "current bDtype[" + ge::TypeUtils::DataTypeToSerialString(inputParams_.bDtype) +
@@ -283,7 +283,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
         inputParams_.cDtype != ge::DT_BF16 && inputParams_.cDtype != ge::DT_FLOAT16,
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             inputParams_.opName, "y", ge::TypeUtils::DataTypeToSerialString(inputParams_.cDtype).c_str(),
-            "The dtype of y must be BF16 or FLOAT16."),
+            "The dtype of y must be BF16 or FLOAT16"),
         return false);
     if (inputParams_.antiQuantType != QuantType::MX) {
         // check yScale dtype
@@ -292,7 +292,7 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeDtype()
             yScaleDesc->GetDataType() != ge::DT_UINT64,
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 inputParams_.opName, "yScale", ge::TypeUtils::DataTypeToSerialString(yScaleDesc->GetDataType()).c_str(),
-                "The dtype of yScale must be UINT64."),
+                "The dtype of yScale must be UINT64"),
             return false);
     }
     return AnalyzeBiasDtype(biasDesc) && AnalyzeX1scaleDtype(x1ScaleDesc) && AnalyzeX2scaleDtype(x2ScaleDesc);
@@ -469,8 +469,8 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeInputs()
     }
     inputParams_.batchSize = shapeBatch;
     ge::Format aFormatCur = static_cast<ge::Format>(ge::GetPrimaryFormat(context_->GetInputDesc(0)->GetStorageFormat()));
-    OP_TILING_CHECK(aFormatCur != ge::FORMAT_ND, OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-        inputParams_.opName, "x1", "aFormat", "The format of x1 must be ND"), return false);
+    OP_TILING_CHECK(aFormatCur != ge::FORMAT_ND, OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+        inputParams_.opName, "x1", Ops::Base::ToString(aFormatCur), "The format of x1 must be ND"), return false);
     return AnalyzeX2InputDim(x2Shape) && AnalyzeShapeSize(x1Shape, x2Shape) && AnalyzeBiasShape(biasShape) &&
            AnalyzeX1ScaleShape(x1ScaleShape) && AnalyzeX2ScaleShape(x2ScaleShape) &&
            AnalyzeYScaleOffsetShape(yScaleShape, yOffsetShape);
