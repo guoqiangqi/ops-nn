@@ -56,8 +56,8 @@ python3 scripts/verify_result.py
 #    memory movement (memory-bound). One msprof run per shape (op names separate the 3).
 if command -v msprof >/dev/null 2>&1; then
     echo ""
-    echo "=== pipe utilization (msprof, vector core): % of kernel time each pipe is active ==="
-    printf "%6s %6s %24s %8s %8s %8s\n" batch N op mte2% mte3% vec%
+    echo "=== pipe utilization (msprof, vector core): time(us) + % of kernel time per pipe ==="
+    printf "%6s %6s %22s %8s %6s %8s %6s %8s %6s\n" batch N op mte2_us mte2% mte3_us mte3% vec_us vec%
     for b in 8192; do
         for n in 128 256 512 1024; do
             rm -rf prof_tmp

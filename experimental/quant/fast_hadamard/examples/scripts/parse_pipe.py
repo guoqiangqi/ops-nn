@@ -53,15 +53,18 @@ def main():
         reader = csv.DictReader(f)
         fields = reader.fieldnames or []
         name_col = find_col(fields, "op", "name") or find_col(fields, "name")
-        # This is a VectorCore (AI_VECTOR_CORE) op, so read the aiv_* (vector) *ratio*
-        # columns -- not the aic_* (cube, all zero) nor the *_time columns.
-        mte2_col = find_col(fields, "aiv", "mte2", "ratio")  # GM->UB load
-        mte3_col = find_col(fields, "aiv", "mte3", "ratio")  # UB->GM store
-        vec_col = find_col(fields, "aiv", "vec", "ratio")    # compute
+        # VectorCore (AI_VECTOR_CORE) op: read the aiv_* (vector) columns -- not aic_* (cube,
+        # all zero). Take both the *_ratio (fraction of kernel time) and *_time(us) per pipe.
+        mte2r = find_col(fields, "aiv", "mte2", "ratio")  # GM->UB load
+        mte3r = find_col(fields, "aiv", "mte3", "ratio")  # UB->GM store
+        vecr = find_col(fields, "aiv", "vec", "ratio")    # compute
+        mte2t = find_col(fields, "aiv", "mte2", "time")
+        mte3t = find_col(fields, "aiv", "mte3", "time")
+        vect = find_col(fields, "aiv", "vec", "time")
         rows = list(reader)
-    if os.environ.get("FHT_PIPE_DEBUG") or not (mte2_col and mte3_col and vec_col):
+    if os.environ.get("FHT_PIPE_DEBUG") or not (mte2r and mte3r and vecr):
         sys.stderr.write(f"[cols] csv={csvs[0]}\n[cols] all={fields}\n"
-                         f"[cols] name={name_col} mte2={mte2_col} mte3={mte3_col} vec={vec_col}\n")
+                         f"[cols] name={name_col} mte2={mte2r} mte3={mte3r} vec={vecr}\n")
     if not name_col:
         print(f"[WARN] could not find op-name column in {csvs[0]}; columns={fields}")
         return
@@ -77,14 +80,16 @@ def main():
                 return float(r.get(c, "") or 0.0)
             except ValueError:
                 return 0.0
-        a = agg.setdefault(op, [0.0, 0.0, 0.0, 0])
-        a[0] += g(mte2_col); a[1] += g(mte3_col); a[2] += g(vec_col); a[3] += 1
+        a = agg.setdefault(op, [0.0] * 6 + [0])  # m2t, m2r, m3t, m3r, vt, vr, count
+        a[0] += g(mte2t); a[1] += g(mte2r); a[2] += g(mte3t); a[3] += g(mte3r)
+        a[4] += g(vect); a[5] += g(vecr); a[6] += 1
 
     for op in ("fast_hadamard", "fast_hadamard_quant", "fast_hadamard_dynamic"):
         if op not in agg:
             continue
-        m2, m3, v, c = agg[op]
-        print(f"{batch:>6} {n:>6} {op:>24} {m2/c*100:>8.1f} {m3/c*100:>8.1f} {v/c*100:>8.1f}")
+        m2t, m2r, m3t, m3r, vt, vr, c = agg[op]
+        print(f"{batch:>6} {n:>6} {op:>22} "
+              f"{m2t/c:>8.2f} {m2r/c*100:>6.1f} {m3t/c:>8.2f} {m3r/c*100:>6.1f} {vt/c:>8.2f} {vr/c*100:>6.1f}")
 
 
 if __name__ == "__main__":
