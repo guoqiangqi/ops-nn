@@ -2909,7 +2909,6 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
     runInfo_.needUpdate = true;
     tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::AL1_FULL_LOAD;
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_SPLIT_K;
-    matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::ClearMixNd2NzIfNeeded(args_.opName, args_);
     return true;
 }
 

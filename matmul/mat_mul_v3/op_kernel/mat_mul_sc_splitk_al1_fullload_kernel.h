@@ -153,37 +153,51 @@ __aicore__ inline void MatMulBaseKernelSCSplitKAL1FullLoad<A_TYPE, B_TYPE, L0C_T
     LocalTensor<A_T> al1Local = inQueueAL1_.AllocTensor<A_T>();
 
     uint64_t baseM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseM);
-    uint64_t baseK = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.baseK);
     uint64_t stepM = static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.stepM);
+    uint64_t mDim = baseM * stepM;
+    uint64_t kDim = block_.params_.currentKBlockSize;
 
-    Nd2NzParams nd2nzParams;
-    nd2nzParams.ndNum = 1;
-    uint64_t nDim = A_TYPE::isTrans ?
-        static_cast<uint64_t>(block_.params_.currentKBlockSize) :
-        baseM * stepM;
-    uint64_t dDim = A_TYPE::isTrans ?
-        baseM * stepM :
-        static_cast<uint64_t>(block_.params_.currentKBlockSize);
-    nd2nzParams.nValue = nDim;
-    nd2nzParams.dValue = dDim;
-    nd2nzParams.srcNdMatrixStride = 0;
-    nd2nzParams.srcDValue = static_cast<uint64_t>(A_TYPE::isTrans ?
-        block_.matmulTilingData_->matmulTiling.M :
-        block_.matmulTilingData_->matmulTiling.Ka);
-    nd2nzParams.dstNzC0Stride = MMV3CeilAlign(nDim, static_cast<uint64_t>(BLOCK_SIZE));
-    nd2nzParams.dstNzNStride = 1;
-    nd2nzParams.dstNzMatrixStride = 0;
-
-    uint64_t gmOffset = block_.params_.currentKBlockStart;
-    if constexpr (A_TYPE::format == CubeFormat::ND) {
-        if constexpr(!A_TYPE::isTrans) {
-            gmOffset = block_.params_.currentKBlockStart;
+    if constexpr (A_TYPE::format == CubeFormat::NZ) {
+        uint64_t alignM = MMV3CeilAlign(mDim, static_cast<uint64_t>(ALIGNED_H));
+        DataCopyParams aNzParams;
+        if constexpr (A_TYPE::isTrans) {
+            aNzParams.blockCount = MMV3DivCeil(mDim, ALIGNED_H);
+            aNzParams.blockLen = kDim;
+            aNzParams.srcStride = block_.params_.alignedKaSize - kDim;
         } else {
+            aNzParams.blockCount = MMV3DivCeil(kDim, block_.params_.c0Size);
+            aNzParams.blockLen = alignM;
+            aNzParams.srcStride = block_.params_.alignedOriM - alignM;
+        }
+        uint64_t gmOffset = block_.params_.currentKBlockStart;
+        if constexpr (A_TYPE::isTrans) {
+            gmOffset = block_.params_.currentKBlockStart * block_.params_.c0Size;
+        } else {
+            gmOffset = block_.params_.currentKBlockStart * block_.params_.alignedOriM;
+        }
+        DataCopy(al1Local, aGlobal_[gmOffset], aNzParams);
+    } else {
+        Nd2NzParams nd2nzParams;
+        nd2nzParams.ndNum = 1;
+        uint64_t nDim = A_TYPE::isTrans ? kDim : mDim;
+        uint64_t dDim = A_TYPE::isTrans ? mDim : kDim;
+        nd2nzParams.nValue = nDim;
+        nd2nzParams.dValue = dDim;
+        nd2nzParams.srcNdMatrixStride = 0;
+        nd2nzParams.srcDValue = static_cast<uint64_t>(A_TYPE::isTrans ?
+            block_.matmulTilingData_->matmulTiling.M :
+            block_.matmulTilingData_->matmulTiling.Ka);
+        nd2nzParams.dstNzC0Stride = MMV3CeilAlign(nDim, static_cast<uint64_t>(BLOCK_SIZE));
+        nd2nzParams.dstNzNStride = 1;
+        nd2nzParams.dstNzMatrixStride = 0;
+
+        uint64_t gmOffset = block_.params_.currentKBlockStart;
+        if constexpr (A_TYPE::isTrans) {
             gmOffset = block_.params_.currentKBlockStart *
                 static_cast<uint64_t>(block_.matmulTilingData_->matmulTiling.M);
         }
+        DataCopy(al1Local, aGlobal_[gmOffset], nd2nzParams);
     }
-    DataCopy(al1Local, aGlobal_[gmOffset], nd2nzParams);
     inQueueAL1_.EnQue(al1Local);
 }
 
@@ -305,6 +319,11 @@ public:
     __aicore__ inline void Init(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
         GM_ADDR offsetWGM, GM_ADDR workspaceGM, const MatmulTilingData *matmulTilingData,
         TPipe *pipe);
+
+    __aicore__ inline void InitWithMatmulWorkspace(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
+        GM_ADDR offsetWGM, GM_ADDR workspaceGM, GM_ADDR matmulFp32WorkspaceGM,
+        const MatmulTilingData *matmulTilingData, TPipe *pipe);
+
     __aicore__ inline void Process(uint8_t enAtomic = 0);
     __aicore__ inline void End()
     {
@@ -330,6 +349,8 @@ protected:
 private:
     __aicore__ inline void InitInputs(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM,
         GM_ADDR offsetWGM, GM_ADDR workspaceGM);
+    __aicore__ inline void InitInner(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
+        const MatmulTilingData *matmulTilingData, TPipe *pipe);
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
@@ -339,11 +360,24 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
     const MatmulTilingData *matmulTilingData, TPipe *pipe)
 {
+    InitWithMatmulWorkspace(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM, nullptr, matmulTilingData, pipe);
+}
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
+    class BLOCK_TYPE, const MatmulConfig &MM_CFG>
+__aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
+    BLOCK_TYPE, MM_CFG>::InitWithMatmulWorkspace(
+    GM_ADDR aGM, GM_ADDR bGM, GM_ADDR cGM, GM_ADDR biasGM, GM_ADDR offsetWGM, GM_ADDR workspaceGM,
+    GM_ADDR matmulFp32WorkspaceGM, const MatmulTilingData *matmulTilingData, TPipe *pipe)
+{
     pipe_ = pipe;
     matmulTilingData_ = matmulTilingData;
     innerParams_.n128Align = (matmulTilingData_->matmulTiling.N % ALIGN_128_BYTE == 0);
 
     InitInputs(aGM, bGM, cGM, biasGM, offsetWGM, workspaceGM);
+    if (matmulFp32WorkspaceGM != nullptr) {
+        innerParams_.alignedworkspaceGM = matmulFp32WorkspaceGM;
+    }
 
     const uint64_t kAL1FullLoadSize = static_cast<uint64_t>(matmulTilingData_->matmulTiling.stepKa) *
         static_cast<uint64_t>(matmulTilingData_->matmulTiling.baseK);
@@ -364,19 +398,29 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
         pipe_->InitBuffer(ubBuf_, TOTAL_UB_SIZE);
     }
 
+    InitInner(aGM, bGM, biasGM, matmulTilingData, pipe);
+}
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
+    class BLOCK_TYPE, const MatmulConfig &MM_CFG>
+__aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
+    BLOCK_TYPE, MM_CFG>::InitInner(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
+    const MatmulTilingData *matmulTilingData, TPipe *pipe)
+{
     if ASCEND_IS_AIC {
         if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum) {
             return;
         }
+        using C_T = typename C_TYPE::T;
         if constexpr (sizeof(C_T) == sizeof(float)) {
             innerParams_.alignedworkspaceGM = innerParams_.cGM;
         }
     }
 
     if (innerParams_.directOutput) {
-        directKernel_.Init(aGM, bGM, innerParams_.cGM, biasGM, matmulTilingData, pipe_);
+        directKernel_.Init(aGM, bGM, innerParams_.cGM, biasGM, matmulTilingData, pipe);
     } else {
-        splitKernel_.Init(aGM, bGM, innerParams_.alignedworkspaceGM, biasGM, matmulTilingData, pipe_);
+        splitKernel_.Init(aGM, bGM, innerParams_.alignedworkspaceGM, biasGM, matmulTilingData, pipe);
     }
 }
 

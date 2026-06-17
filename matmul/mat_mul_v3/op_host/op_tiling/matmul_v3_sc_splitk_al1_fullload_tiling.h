@@ -36,8 +36,6 @@ public:
 
     static bool CheckTilingOk(const char *opName, const MatmulV3RunInfo &runInfo,
         const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t aDtypeSize, uint64_t bDtypeSize);
-
-    static void ClearMixNd2NzIfNeeded(const char *opName, MatmulV3Args &args);
 };
 
 } // namespace matmul_v3

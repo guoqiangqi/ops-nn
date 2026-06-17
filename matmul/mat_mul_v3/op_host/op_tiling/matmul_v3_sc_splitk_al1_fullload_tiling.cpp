@@ -392,16 +392,5 @@ bool MatmulV3ScSplitKAl1FullLoadTiling::CheckTilingOk(const char *opName, const 
     return true;
 }
 
-void MatmulV3ScSplitKAl1FullLoadTiling::ClearMixNd2NzIfNeeded(const char *opName, MatmulV3Args &args)
-{
-    if (!args.nd2nzA && !args.nd2nzB) {
-        return;
-    }
-    OP_LOGI(opName, "ScSplitKAl1FullLoad disable mix nd2nz (nd2nzA=%u nd2nzB=%u), use tilingKey 65569",
-        static_cast<uint32_t>(args.nd2nzA), static_cast<uint32_t>(args.nd2nzB));
-    args.nd2nzA = false;
-    args.nd2nzB = false;
-}
-
 } // namespace matmul_v3
 } // namespace optiling
