@@ -1116,6 +1116,17 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
                 inputParams.opName,
                 "Weight FP8_E4M3/HIFLOAT8 input cannot support transA, int8 output or weightNz"),
             return ge::GRAPH_FAILED);
+        // fp8/hif8 only support perchannel, not support pertensor/pergroup/MX
+        auto antiQuantScaleShape = context->GetInputShape(2);
+        OP_TILING_CHECK(
+            inputParams.antiQuantType == QuantType::PER_GROUP || inputParams.antiQuantType == QuantType::MX ||
+                inputParams.antiQuantType == QuantType::PER_TENSOR,
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                inputParams.opName, "antiquantScale, groupSize",
+                Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()) + ", " +
+                std::to_string(inputParams.groupSize),
+                "Weight FP8_E4M3/HIFLOAT8 only supports perchannel quantization"),
+            return ge::GRAPH_FAILED);
     }
     if (npuArch == NpuArch::DAV_3510) {
         OP_TILING_CHECK(
