@@ -390,11 +390,11 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcTilingStrategy()
         splitHidden = 1;
 
         int64_t veccalcBytesPerChunkElement = (dt < FP32_BYTES) ? (3 * FP32_BYTES) : 0;
+        if (isWeight_ && isYOrigin_ && dt < FP32_BYTES) {
+            veccalcBytesPerChunkElement += FP32_BYTES;
+        }
         int64_t bytesPerChunkElement = veccalcBytesPerChunkElement + 5 * dt;
         if (isWeight_ && isYOrigin_) {
-            if (dt < FP32_BYTES) {
-                veccalcBytesPerChunkElement += FP32_BYTES;
-            }
             bytesPerChunkElement += dt;
         }
 
