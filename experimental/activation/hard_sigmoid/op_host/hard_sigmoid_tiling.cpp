@@ -63,18 +63,14 @@ static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext* context)
     ge::graphStatus ret;
 
     if (dtype == ge::DT_INT32) {
-        ret = elewiseBaseTiling.DoTiling<
-            NsHardSigmoid::HardSigmoidInt32::OpDag>(tilingData->baseTiling);
+        ret = elewiseBaseTiling.DoTiling<NsHardSigmoid::HardSigmoidInt32::OpDag>(tilingData->baseTiling);
     } else if (dtype == ge::DT_FLOAT16) {
-        ret = elewiseBaseTiling.DoTiling<
-            NsHardSigmoid::HardSigmoidWithCast<half>::OpDag>(tilingData->baseTiling);
+        ret = elewiseBaseTiling.DoTiling<NsHardSigmoid::HardSigmoidWithCast<half>::OpDag>(tilingData->baseTiling);
     } else if (dtype == ge::DT_BF16) {
-        ret = elewiseBaseTiling.DoTiling<
-            NsHardSigmoid::HardSigmoidWithCast<bfloat16_t>::OpDag>(tilingData->baseTiling);
+        ret = elewiseBaseTiling.DoTiling<NsHardSigmoid::HardSigmoidWithCast<bfloat16_t>::OpDag>(tilingData->baseTiling);
     } else if (dtype == ge::DT_FLOAT) {
         // fp32 - direct compute, no Cast
-        ret = elewiseBaseTiling.DoTiling<
-            NsHardSigmoid::HardSigmoidCompute<float>::OpDag>(tilingData->baseTiling);
+        ret = elewiseBaseTiling.DoTiling<NsHardSigmoid::HardSigmoidCompute<float>::OpDag>(tilingData->baseTiling);
     } else {
         OP_LOGE(context, "HardSigmoid: unsupported dtype=%d", static_cast<int>(dtype));
         return ge::GRAPH_FAILED;
@@ -100,12 +96,11 @@ static ge::graphStatus HardSigmoidTilingFunc(gert::TilingContext* context)
         workspaces[0] = 0;
     }
 
-    uint32_t tilingKey = GET_TPL_TILING_KEY(
-        (uint64_t)tilingData->baseTiling.scheMode);
+    uint32_t tilingKey = GET_TPL_TILING_KEY((uint64_t)tilingData->baseTiling.scheMode);
     context->SetTilingKey(tilingKey);
 
-    OP_LOGI(context, "HardSigmoid: Tiling success, scheMode=%u, blockDim=%lld",
-            tilingData->baseTiling.scheMode, static_cast<long long>(blockDim));
+    OP_LOGI(context, "HardSigmoid: Tiling success, scheMode=%u, blockDim=%lld", tilingData->baseTiling.scheMode,
+            static_cast<long long>(blockDim));
     return ge::GRAPH_SUCCESS;
 }
 
@@ -120,4 +115,4 @@ IMPL_OP_OPTILING(HardSigmoid)
     .Tiling(HardSigmoidTilingFunc)
     .TilingParse<HardSigmoidCompileInfo>(TilingParseForHardSigmoid);
 
-}  // namespace optiling
+} // namespace optiling

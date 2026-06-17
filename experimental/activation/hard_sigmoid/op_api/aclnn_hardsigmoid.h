@@ -38,27 +38,27 @@ extern "C" {
  * @param workspaceSize [out] required workspace size
  * @param executor [out] op executor
  */
-ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(
-    const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnHardsigmoidGetWorkspaceSize(const aclTensor* self, aclTensor* out, uint64_t* workspaceSize,
+                                                       aclOpExecutor** executor);
 
 /**
  * @brief aclnnHardsigmoid second stage: execute
  */
-ACLNN_API aclnnStatus
-aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+ACLNN_API aclnnStatus aclnnHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                       const aclrtStream stream);
 
 /**
  * @brief aclnnInplaceHardsigmoid first stage: compute workspace size (inplace)
  * @param self [in] input tensor (also used as output)
  */
-ACLNN_API aclnnStatus
-aclnnInplaceHardsigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspaceSize, aclOpExecutor** executor);
+ACLNN_API aclnnStatus aclnnInplaceHardsigmoidGetWorkspaceSize(const aclTensor* self, uint64_t* workspaceSize,
+                                                              aclOpExecutor** executor);
 
 /**
  * @brief aclnnInplaceHardsigmoid second stage: execute (inplace)
  */
-ACLNN_API aclnnStatus
-aclnnInplaceHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
+ACLNN_API aclnnStatus aclnnInplaceHardsigmoid(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor,
+                                              const aclrtStream stream);
 
 #ifdef __cplusplus
 }

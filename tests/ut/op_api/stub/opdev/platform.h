@@ -63,7 +63,7 @@ class PlatformInfo {
 public:
     PlatformInfo() {};
 
-    PlatformInfo(int32_t deviceId) : deviceId_(deviceId){};
+    PlatformInfo(int32_t deviceId) : deviceId_(deviceId) {};
 
     SocVersion GetSocVersion() const;
 
@@ -85,24 +85,24 @@ public:
 
     bool GetFftsPlusMode() const;
 
-    fe::PlatFormInfos *GetPlatformInfos() const;
+    fe::PlatFormInfos* GetPlatformInfos() const;
 
     uint32_t coreNum_ = 0;
 
 private:
-    PlatformInfo &operator=(const PlatformInfo &other) = delete;
+    PlatformInfo& operator=(const PlatformInfo& other) = delete;
 
-    PlatformInfo &operator=(const PlatformInfo &&other) = delete;
+    PlatformInfo& operator=(const PlatformInfo&& other) = delete;
 
-    PlatformInfo(const PlatformInfo &other) = delete;
+    PlatformInfo(const PlatformInfo& other) = delete;
 
-    PlatformInfo(const PlatformInfo &&other) = delete;
+    PlatformInfo(const PlatformInfo&& other) = delete;
 
-    void SetPlatformImpl(PlatformInfoImpl *impl);
+    void SetPlatformImpl(PlatformInfoImpl* impl);
 
     bool valid_ = false;
     int32_t deviceId_{-1};
-    PlatformInfoImpl *impl_ = nullptr;
+    PlatformInfoImpl* impl_ = nullptr;
 
     ~PlatformInfo();
 };
@@ -120,7 +120,7 @@ public:
     ~SocVersionManager();
 
 private:
-    SocVersion originalVersion_; //保存原始的Soc版本
+    SocVersion originalVersion_; // 保存原始的Soc版本
 
     SocVersionManager(const SocVersionManager&) = delete;
     SocVersionManager(const SocVersionManager&&) = delete;
@@ -131,21 +131,21 @@ private:
 };
 
 class NpuArchManager {
- 	 public:
- 	     explicit NpuArchManager(NpuArch newArch);
- 	 
- 	     ~NpuArchManager();
- 	 
- 	 private:
- 	     NpuArch originalArch_; //保存原始的npu arch
- 	 
- 	     NpuArchManager(const NpuArchManager&) = delete;
- 	     NpuArchManager(const NpuArchManager&&) = delete;
- 	     NpuArchManager& operator=(const NpuArchManager&) = delete;
- 	     NpuArchManager& operator=(const NpuArchManager&&) = delete;
- 	 
- 	     void SetPlatformNpuArch(NpuArch npuArch);
- 	 };
+public:
+    explicit NpuArchManager(NpuArch newArch);
+
+    ~NpuArchManager();
+
+private:
+    NpuArch originalArch_; // 保存原始的npu arch
+
+    NpuArchManager(const NpuArchManager&) = delete;
+    NpuArchManager(const NpuArchManager&&) = delete;
+    NpuArchManager& operator=(const NpuArchManager&) = delete;
+    NpuArchManager& operator=(const NpuArchManager&&) = delete;
+
+    void SetPlatformNpuArch(NpuArch npuArch);
+};
 
 void SetCubeCoreNum(uint32_t coreNum);
 

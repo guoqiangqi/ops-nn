@@ -61,8 +61,10 @@ static void CpuGoldenFloat(const std::vector<float>& x, std::vector<float>& y)
     y.resize(x.size());
     for (size_t i = 0; i < x.size(); ++i) {
         float v = kAlpha * x[i] + kBeta;
-        if (v < 0.0f) v = 0.0f;
-        if (v > 1.0f) v = 1.0f;
+        if (v < 0.0f)
+            v = 0.0f;
+        if (v > 1.0f)
+            v = 1.0f;
         y[i] = v;
     }
 }
@@ -74,8 +76,10 @@ static void CpuGoldenInt32(const std::vector<int32_t>& x, std::vector<int32_t>& 
     y.resize(x.size());
     for (size_t i = 0; i < x.size(); ++i) {
         float v = kAlpha * static_cast<float>(x[i]) + kBeta;
-        if (v < 0.0f) v = 0.0f;
-        if (v > 1.0f) v = 1.0f;
+        if (v < 0.0f)
+            v = 0.0f;
+        if (v > 1.0f)
+            v = 1.0f;
         y[i] = static_cast<int32_t>(v);
     }
 }
@@ -92,9 +96,8 @@ int Init(int32_t deviceId, aclrtStream* stream)
 }
 
 template <typename T>
-int CreateAclTensor(
-    const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr, aclDataType dataType,
-    aclTensor** tensor)
+int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& shape, void** deviceAddr,
+                    aclDataType dataType, aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
@@ -107,15 +110,13 @@ int CreateAclTensor(
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    *tensor = aclCreateTensor(
-        shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
-        *deviceAddr);
+    *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
+                              shape.data(), shape.size(), *deviceAddr);
     return 0;
 }
 
-static int RunHardsigmoid(aclTensor* self, aclTensor* out, void* outDeviceAddr,
-                           int64_t elemCount, size_t elemSize, aclrtStream stream,
-                           void* resultBuf)
+static int RunHardsigmoid(aclTensor* self, aclTensor* out, void* outDeviceAddr, int64_t elemCount, size_t elemSize,
+                          aclrtStream stream, void* resultBuf)
 {
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor = nullptr;
@@ -148,12 +149,9 @@ static int TestFloat32(aclrtStream stream)
 {
     LOG_PRINT("\n===== Test FP32 =====\n");
     std::vector<int64_t> shape = {4, 8};
-    std::vector<float> inputData = {
-        -5.0f, -3.0f, -2.0f, -1.0f, -0.5f, 0.0f, 0.5f, 1.0f,
-         1.5f,  2.0f,  2.5f,  3.0f,  3.5f, 4.0f, 5.0f, 6.0f,
-        -4.0f, -3.5f, -2.5f, -1.5f, -0.1f, 0.1f, 0.3f, 0.7f,
-         1.2f,  1.8f,  2.2f,  2.8f,  3.2f, 3.8f, 4.5f, 5.5f
-    };
+    std::vector<float> inputData = {-5.0f, -3.0f, -2.0f, -1.0f, -0.5f, 0.0f,  0.5f,  1.0f,  1.5f,  2.0f,  2.5f,
+                                    3.0f,  3.5f,  4.0f,  5.0f,  6.0f,  -4.0f, -3.5f, -2.5f, -1.5f, -0.1f, 0.1f,
+                                    0.3f,  0.7f,  1.2f,  1.8f,  2.2f,  2.8f,  3.2f,  3.8f,  4.5f,  5.5f};
     int64_t elemCount = GetShapeSize(shape);
 
     aclTensor* self = nullptr;
@@ -179,9 +177,10 @@ static int TestFloat32(aclrtStream stream)
         float diff = std::fabs(resultData[i] - golden[i]);
         float thr = 1e-4f + 1e-4f * std::fabs(golden[i]);
         bool ok = diff <= thr;
-        LOG_PRINT("hardsigmoid input[%zu]=%8.4f, npu=%8.6f, golden=%8.6f, diff=%8.6f %s\n",
-                  i, inputData[i], resultData[i], golden[i], diff, ok ? "OK" : "FAIL");
-        if (!ok) ++errors;
+        LOG_PRINT("hardsigmoid input[%zu]=%8.4f, npu=%8.6f, golden=%8.6f, diff=%8.6f %s\n", i, inputData[i],
+                  resultData[i], golden[i], diff, ok ? "OK" : "FAIL");
+        if (!ok)
+            ++errors;
     }
 
     aclDestroyTensor(self);
@@ -189,8 +188,7 @@ static int TestFloat32(aclrtStream stream)
     aclrtFree(selfDev);
     aclrtFree(outDev);
 
-    LOG_PRINT("[FP32] %s (%zu/%zu)\n", errors == 0 ? "PASS" : "FAIL",
-              resultData.size() - errors, resultData.size());
+    LOG_PRINT("[FP32] %s (%zu/%zu)\n", errors == 0 ? "PASS" : "FAIL", resultData.size() - errors, resultData.size());
     return errors;
 }
 
@@ -198,12 +196,8 @@ static int TestFloat16(aclrtStream stream)
 {
     LOG_PRINT("\n===== Test FP16 =====\n");
     std::vector<int64_t> shape = {4, 4};
-    std::vector<float> inputFloats = {
-        -5.0f, -3.0f, -1.0f, 0.0f,
-         0.5f,  1.0f,  2.0f, 3.0f,
-         3.5f,  4.0f,  5.0f, 6.0f,
-        -0.5f, -2.5f,  1.5f, 2.5f
-    };
+    std::vector<float> inputFloats = {-5.0f, -3.0f, -1.0f, 0.0f, 0.5f,  1.0f,  2.0f, 3.0f,
+                                      3.5f,  4.0f,  5.0f,  6.0f, -0.5f, -2.5f, 1.5f, 2.5f};
     int64_t elemCount = GetShapeSize(shape);
 
     std::vector<aclFloat16> inputFp16(elemCount);
@@ -235,9 +229,10 @@ static int TestFloat16(aclrtStream stream)
         float diff = std::fabs(npuVal - golden[i]);
         float thr = 1e-2f + 1e-2f * std::fabs(golden[i]);
         bool ok = diff <= thr;
-        LOG_PRINT("hardsigmoid input[%ld]=%8.4f, npu=%8.6f, golden=%8.6f, diff=%8.6f %s\n",
-                  (long)i, inputFloats[i], npuVal, golden[i], diff, ok ? "OK" : "FAIL");
-        if (!ok) ++errors;
+        LOG_PRINT("hardsigmoid input[%ld]=%8.4f, npu=%8.6f, golden=%8.6f, diff=%8.6f %s\n", (long)i, inputFloats[i],
+                  npuVal, golden[i], diff, ok ? "OK" : "FAIL");
+        if (!ok)
+            ++errors;
     }
 
     aclDestroyTensor(self);
@@ -245,8 +240,7 @@ static int TestFloat16(aclrtStream stream)
     aclrtFree(selfDev);
     aclrtFree(outDev);
 
-    LOG_PRINT("[FP16] %s (%ld/%ld)\n", errors == 0 ? "PASS" : "FAIL",
-              elemCount - errors, elemCount);
+    LOG_PRINT("[FP16] %s (%ld/%ld)\n", errors == 0 ? "PASS" : "FAIL", elemCount - errors, elemCount);
     return errors;
 }
 
@@ -254,12 +248,7 @@ static int TestInt32(aclrtStream stream)
 {
     LOG_PRINT("\n===== Test INT32 =====\n");
     std::vector<int64_t> shape = {4, 4};
-    std::vector<int32_t> inputData = {
-        -10, -5, -3, -1,
-          0,  1,  2,  3,
-          4,  5,  6, 10,
-         -6, -4,  7, 12
-    };
+    std::vector<int32_t> inputData = {-10, -5, -3, -1, 0, 1, 2, 3, 4, 5, 6, 10, -6, -4, 7, 12};
     int64_t elemCount = GetShapeSize(shape);
 
     aclTensor* self = nullptr;
@@ -283,9 +272,10 @@ static int TestInt32(aclrtStream stream)
     int errors = 0;
     for (int64_t i = 0; i < elemCount; ++i) {
         bool ok = (resultData[i] == golden[i]);
-        LOG_PRINT("hardsigmoid input[%ld]=%4d, npu=%d, golden=%d %s\n",
-                  (long)i, inputData[i], resultData[i], golden[i], ok ? "OK" : "FAIL");
-        if (!ok) ++errors;
+        LOG_PRINT("hardsigmoid input[%ld]=%4d, npu=%d, golden=%d %s\n", (long)i, inputData[i], resultData[i], golden[i],
+                  ok ? "OK" : "FAIL");
+        if (!ok)
+            ++errors;
     }
 
     aclDestroyTensor(self);
@@ -293,8 +283,7 @@ static int TestInt32(aclrtStream stream)
     aclrtFree(selfDev);
     aclrtFree(outDev);
 
-    LOG_PRINT("[INT32] %s (%ld/%ld)\n", errors == 0 ? "PASS" : "FAIL",
-              elemCount - errors, elemCount);
+    LOG_PRINT("[INT32] %s (%ld/%ld)\n", errors == 0 ? "PASS" : "FAIL", elemCount - errors, elemCount);
     return errors;
 }
 

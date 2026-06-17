@@ -32,15 +32,8 @@ struct HardSigmoidTilingData {
 };
 
 // TilingKey: single parameter schMode (Elewise standard)
-ASCENDC_TPL_ARGS_DECL(
-    HardSigmoid,
-    ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, 0, 1)
-);
+ASCENDC_TPL_ARGS_DECL(HardSigmoid, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, 0, 1));
 
-ASCENDC_TPL_SEL(
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, 0, 1)
-    )
-);
+ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, 0, 1)));
 
-#endif  // HARD_SIGMOID_STRUCT_H
+#endif // HARD_SIGMOID_STRUCT_H

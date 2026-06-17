@@ -32,8 +32,7 @@ using namespace AscendC;
 using namespace Ops::Base;
 
 template <uint64_t schMode>
-__global__ __aicore__ void hard_sigmoid(GM_ADDR x, GM_ADDR y,
-                                         GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void hard_sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(HardSigmoidTilingData);
@@ -47,8 +46,7 @@ __global__ __aicore__ void hard_sigmoid(GM_ADDR x, GM_ADDR y,
         sch.template SetVar<float, 1>(tilingData.beta);
         sch.Init(x, y);
         sch.Process();
-    } else if constexpr (std::is_same_v<DTYPE_X, half> ||
-                          std::is_same_v<DTYPE_X, bfloat16_t>) {
+    } else if constexpr (std::is_same_v<DTYPE_X, half> || std::is_same_v<DTYPE_X, bfloat16_t>) {
         using OpDag = NsHardSigmoid::HardSigmoidWithCast<DTYPE_X>::OpDag;
         ElementwiseSch<schMode, OpDag> sch(&(tilingData.baseTiling), &pipe);
         sch.template SetVar<float, 0>(tilingData.alpha);

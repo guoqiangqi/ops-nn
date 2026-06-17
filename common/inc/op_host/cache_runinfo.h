@@ -53,14 +53,8 @@ public:
         hashInput = hi;
         return true;
     }
-    bool GetContext(gert::TilingContext& context) const
-    {
-        return cacheTilingContext.Load(context);
-    }
-    const T& input() const
-    {
-        return hashInput;
-    }
+    bool GetContext(gert::TilingContext& context) const { return cacheTilingContext.Load(context); }
+    const T& input() const { return hashInput; }
     GenericHashItem& operator=(const GenericHashItem& rhs)
     {
         cacheTilingContext = rhs.cacheTilingContext;

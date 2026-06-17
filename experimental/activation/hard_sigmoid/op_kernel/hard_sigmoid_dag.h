@@ -49,21 +49,21 @@ namespace NsHardSigmoid {
 // ============================================================================
 template <typename T>
 struct HardSigmoidCompute {
-    using VarAlpha  = Placeholder::Var<T, 0>;
-    using VarBeta   = Placeholder::Var<T, 1>;
-    using ConstOne  = MAKE_CONST(T, 1.0f);
+    using VarAlpha = Placeholder::Var<T, 0>;
+    using VarBeta = Placeholder::Var<T, 1>;
+    using ConstOne = MAKE_CONST(T, 1.0f);
     using ConstZero = MAKE_CONST(T, 0.0f);
 
-    using OpInput   = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using OpMuls    = Bind<Vec::Muls<T>, OpInput, VarAlpha>;
-    using OpAdds    = Bind<Vec::Adds<T>, OpMuls, VarBeta>;
-    using OpMins    = Bind<Vec::Mins<T>, OpAdds, ConstOne>;         // min(., 1)
-    using OpMaxs    = Bind<Vec::Maxs<T>, OpMins, ConstZero>;        // max(., 0)
+    using OpInput = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
+    using OpMuls = Bind<Vec::Muls<T>, OpInput, VarAlpha>;
+    using OpAdds = Bind<Vec::Adds<T>, OpMuls, VarBeta>;
+    using OpMins = Bind<Vec::Mins<T>, OpAdds, ConstOne>;  // min(., 1)
+    using OpMaxs = Bind<Vec::Maxs<T>, OpMins, ConstZero>; // max(., 0)
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, OpMaxs>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg  = MemOptCfg<MemLevel::LEVEL_2>;
-    using OpDag   = DAGSch<Outputs, void, MemCfg>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 // ============================================================================
@@ -71,48 +71,49 @@ struct HardSigmoidCompute {
 // ============================================================================
 template <typename T>
 struct HardSigmoidWithCast {
-    using VarAlpha  = Placeholder::Var<float, 0>;
-    using VarBeta   = Placeholder::Var<float, 1>;
-    using ConstOne  = MAKE_CONST(float, 1.0f);
+    using VarAlpha = Placeholder::Var<float, 0>;
+    using VarBeta = Placeholder::Var<float, 1>;
+    using ConstOne = MAKE_CONST(float, 1.0f);
     using ConstZero = MAKE_CONST(float, 0.0f);
 
-    using OpInput   = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
-    using CastUp    = Bind<Vec::Cast<float, T, 0>, OpInput>;           // T -> float (CAST_NONE)
-    using OpMuls    = Bind<Vec::Muls<float>, CastUp, VarAlpha>;
-    using OpAdds    = Bind<Vec::Adds<float>, OpMuls, VarBeta>;
-    using OpMins    = Bind<Vec::Mins<float>, OpAdds, ConstOne>;
-    using OpMaxs    = Bind<Vec::Maxs<float>, OpMins, ConstZero>;
-    using CastDown  = Bind<Vec::Cast<T, float, 1>, OpMaxs>;            // float -> T (CAST_RINT)
+    using OpInput = Bind<Vec::CopyIn<T>, Placeholder::In0<T>>;
+    using CastUp = Bind<Vec::Cast<float, T, 0>, OpInput>; // T -> float (CAST_NONE)
+    using OpMuls = Bind<Vec::Muls<float>, CastUp, VarAlpha>;
+    using OpAdds = Bind<Vec::Adds<float>, OpMuls, VarBeta>;
+    using OpMins = Bind<Vec::Mins<float>, OpAdds, ConstOne>;
+    using OpMaxs = Bind<Vec::Maxs<float>, OpMins, ConstZero>;
+    using CastDown = Bind<Vec::Cast<T, float, 1>, OpMaxs>; // float -> T (CAST_RINT)
     using OpCopyOut = Bind<Vec::CopyOut<T>, Placeholder::Out0<T>, CastDown>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg  = MemOptCfg<MemLevel::LEVEL_2>;
-    using OpDag   = DAGSch<Outputs, void, MemCfg>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 // ============================================================================
 // Variant 3: HardSigmoidInt32 - int32 special path (CAST_RINT both ways)
 // ============================================================================
 struct HardSigmoidInt32 {
-    using VarAlpha  = Placeholder::Var<float, 0>;
-    using VarBeta   = Placeholder::Var<float, 1>;
-    using ConstOne  = MAKE_CONST(float, 1.0f);
+    using VarAlpha = Placeholder::Var<float, 0>;
+    using VarBeta = Placeholder::Var<float, 1>;
+    using ConstOne = MAKE_CONST(float, 1.0f);
     using ConstZero = MAKE_CONST(float, 0.0f);
 
-    using OpInput   = Bind<Vec::CopyIn<int32_t>, Placeholder::In0<int32_t>>;
-    using CastUp    = Bind<Vec::Cast<float, int32_t, 1>, OpInput>;      // int32 -> float (CAST_RINT)
-    using OpMuls    = Bind<Vec::Muls<float>, CastUp, VarAlpha>;
-    using OpAdds    = Bind<Vec::Adds<float>, OpMuls, VarBeta>;
-    using OpMins    = Bind<Vec::Mins<float>, OpAdds, ConstOne>;
-    using OpMaxs    = Bind<Vec::Maxs<float>, OpMins, ConstZero>;
-    using CastDown  = Bind<Vec::Cast<int32_t, float, 5>, OpMaxs>;       // float -> int32 (CAST_TRUNC, matches golden int32 truncate)
+    using OpInput = Bind<Vec::CopyIn<int32_t>, Placeholder::In0<int32_t>>;
+    using CastUp = Bind<Vec::Cast<float, int32_t, 1>, OpInput>; // int32 -> float (CAST_RINT)
+    using OpMuls = Bind<Vec::Muls<float>, CastUp, VarAlpha>;
+    using OpAdds = Bind<Vec::Adds<float>, OpMuls, VarBeta>;
+    using OpMins = Bind<Vec::Mins<float>, OpAdds, ConstOne>;
+    using OpMaxs = Bind<Vec::Maxs<float>, OpMins, ConstZero>;
+    using CastDown = Bind<Vec::Cast<int32_t, float, 5>,
+                          OpMaxs>; // float -> int32 (CAST_TRUNC, matches golden int32 truncate)
     using OpCopyOut = Bind<Vec::CopyOut<int32_t>, Placeholder::Out0<int32_t>, CastDown>;
 
     using Outputs = Elems<OpCopyOut>;
-    using MemCfg  = MemOptCfg<MemLevel::LEVEL_2>;
-    using OpDag   = DAGSch<Outputs, void, MemCfg>;
+    using MemCfg = MemOptCfg<MemLevel::LEVEL_2>;
+    using OpDag = DAGSch<Outputs, void, MemCfg>;
 };
 
 } // namespace NsHardSigmoid
 
-#endif  // HARD_SIGMOID_DAG_H
+#endif // HARD_SIGMOID_DAG_H
