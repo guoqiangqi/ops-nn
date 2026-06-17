@@ -146,6 +146,10 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
     auto xShapePtr = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShapePtr);
     auto xShape = xShapePtr->GetStorageShape();
+    OP_TILING_CHECK(
+            xShape.GetDimNum() < 2,
+            VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Dims of input should be greater than 2."),
+            return ge::GRAPH_FAILED);
     int64_t M = xShape.GetDim(0);
     int64_t N = xShape.GetDim(1);
 
