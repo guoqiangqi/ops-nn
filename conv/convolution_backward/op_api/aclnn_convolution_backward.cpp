@@ -3165,6 +3165,18 @@ aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(
     ConvolutionBackwardOutput outputTensor = {gradInput, gradWeight, gradBias};
     ConvolutionBackwardParams params = {biasSizes,     stride, padding,    dilation,    transposed,
                                         outputPadding, groups, outputMask, cubeMathType};
+    
+    std::cout<<"gradOutput "<<gradOutput->ToString().GetString()<<std::endl;
+    std::cout<<"input "<<input->ToString().GetString()<<std::endl;
+    std::cout<<"weight "<<weight->ToString().GetString()<<std::endl;
+    
+    std::cout<<"biasSizes "<<biasSizes->ToString().GetString()<<std::endl;
+    std::cout<<"stride "<<stride->ToString().GetString()<<std::endl; 
+    std::cout<<"padding "<<padding->ToString().GetString()<<std::endl;
+    std::cout<<"dilation "<<dilation->ToString().GetString()<<std::endl;
+    std::cout<<"groups "<<groups<<std::endl;
+    std::cout<<"outputMask "<<outputMask->ToString().GetString()<<std::endl;
+    std::cout<<"cubeMathType "<<static_cast<int>(cubeMathType)<<std::endl;
 
     // 固定写法，参数检查
     const NpuArch npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
