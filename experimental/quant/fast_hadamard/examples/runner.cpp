@@ -15,6 +15,7 @@
  */
 #include <cstdint>
 #include <cstdlib>
+#include <dlfcn.h>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -31,6 +32,13 @@ constexpr int64_t CB = 8;
 constexpr int64_t CN = 4096;
 constexpr int WARMUP = 5;
 constexpr int REPEATS = 50;
+// pto traffic_copy launches cube_core_num cores then doubles internally to AIV.
+constexpr uint32_t COPY_BLOCK_DIM = 20;
+
+// Vector-core HBM->UB->HBM copy from the pto test-harness kernel (traffic_copy.so),
+// the apples-to-apples memory-bound baseline (same load/store path as the kernels).
+using TrafficCopyFn = void (*)(uint32_t blockDim, void* stream, uint8_t* src, uint8_t* dst, uint32_t byteCount);
+static TrafficCopyFn g_trafficCopy = nullptr;
 
 static std::vector<char> ReadBin(const std::string& path) {
   std::ifstream f(path, std::ios::binary | std::ios::ate);
@@ -99,6 +107,7 @@ static int RunCorrectness(aclrtStream stream) {
   aclrtMemcpy(xDev, xBytes.size(), xBytes.data(), xBytes.size(), ACL_MEMCPY_HOST_TO_DEVICE);
 
   // fast_hadamard
+  LOG("[INFO] running fast_hadamard ...\n");
   void* yDev = nullptr; aclTensor* y = nullptr;
   DevTensor(CB * CN * 2, {CB, CN}, ACL_FLOAT16, &yDev, &y);
   uint64_t ws = 0; aclOpExecutor* exec = nullptr;
@@ -113,6 +122,7 @@ static int RunCorrectness(aclrtStream stream) {
   WriteBin("output/out_fht.bin", yHost.data(), yHost.size());
 
   // fast_hadamard_quant (uniform scale=1, group_size=0, no offset)
+  LOG("[INFO] running fast_hadamard_quant ...\n");
   void* yqDev = nullptr; aclTensor* yq = nullptr;
   DevTensor(CB * CN / 2, {CB, CN / 2}, ACL_INT8, &yqDev, &yq);
   uint64_t wsq = 0; aclOpExecutor* execQ = nullptr;
@@ -127,6 +137,7 @@ static int RunCorrectness(aclrtStream stream) {
   WriteBin("output/out_quant.bin", yqHost.data(), yqHost.size());
 
   // fast_hadamard_dynamic_quant (hadamard_n=0 => whole row)
+  LOG("[INFO] running fast_hadamard_dynamic_quant ...\n");
   void* ydDev = nullptr; aclTensor* yd = nullptr;
   void* sDev = nullptr; aclTensor* rowScales = nullptr;
   DevTensor(CB * CN / 2, {CB, CN / 2}, ACL_INT8, &ydDev, &yd);
@@ -177,9 +188,10 @@ static int RunPerf(aclrtStream stream) {
     DevTensor(batch * 4, {batch}, ACL_FLOAT, &sDev, &rowScales);
     aclrtMemset(xDev, xBytes, 0, xBytes);
 
-    double copyUs = TimeUs(stream, [&]() {
-      aclrtMemcpyAsync(yDev, xBytes, xDev, xBytes, ACL_MEMCPY_DEVICE_TO_DEVICE, stream);
-    });
+    double copyUbUs = g_trafficCopy ? TimeUs(stream, [&]() {
+      g_trafficCopy(COPY_BLOCK_DIM, stream, static_cast<uint8_t*>(xDev), static_cast<uint8_t*>(yDev),
+                    static_cast<uint32_t>(xBytes));
+    }) : 0.0;
 
     uint64_t ws = 0; aclOpExecutor* exec = nullptr;
     aclnnFastHadamardGetWorkspaceSize(x, y, &ws, &exec);
@@ -199,7 +211,8 @@ static int RunPerf(aclrtStream stream) {
     void* wsdA = MallocWs(wsd);
     double dynUs = TimeUs(stream, [&]() { aclnnFastHadamardDynamicQuant(wsdA, wsd, execD, stream); });
 
-    LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "copy(d2d)", copyUs, Gbps(copyTraffic, copyUs));
+    if (g_trafficCopy)
+      LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "copy(ub,vec)", copyUbUs, Gbps(copyTraffic, copyUbUs));
     LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "fast_hadamard", fhtUs, Gbps(copyTraffic, fhtUs));
     LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "fast_hadamard_quant", quantUs, Gbps(quantTraffic, quantUs));
     LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "fast_hadamard_dynamic", dynUs, Gbps(quantTraffic, dynUs));
@@ -214,6 +227,7 @@ static int RunPerf(aclrtStream stream) {
 }
 
 int main() {
+  setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered so progress shows live (even through a pipe)
   // Select the physical NPU with ASCEND_RT_VISIBLE_DEVICES (Ascend's analog of
   // CUDA_VISIBLE_DEVICES); the runtime remaps it to logical device 0 here.
   int32_t deviceId = 0;
@@ -223,6 +237,15 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG("aclrtSetDevice(%d) %d\n", deviceId, ret); return ret);
   aclrtStream stream;
   aclrtCreateStream(&stream);
+
+  // Load the vector-core HBM->UB->HBM copy baseline (test-harness kernel, not a shipped op).
+  void* tcLib = dlopen("./traffic_copy.so", RTLD_NOW);
+  if (tcLib != nullptr) {
+    g_trafficCopy = reinterpret_cast<TrafficCopyFn>(dlsym(tcLib, "call_traffic_copy_kernel"));
+  }
+  if (g_trafficCopy == nullptr) {
+    LOG("[WARN] traffic_copy.so not loaded; vector-path copy baseline disabled\n");
+  }
 
   ret = RunCorrectness(stream);
   CHECK_RET(ret == 0, return ret);
