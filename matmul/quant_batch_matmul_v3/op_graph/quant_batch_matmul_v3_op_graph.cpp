@@ -28,6 +28,8 @@ const std::string FP16 = "float16";
 const std::string FP32 = "float32";
 const std::string ND = "ND";
 const std::string NZ = "FRACTAL_NZ";
+constexpr int32_t NPU_ARCH_VAL_MAX_LEN = 32;
+constexpr float BASE = 2.0;
 
 struct TensorSpec {
     std::string classify;
@@ -148,21 +150,43 @@ public:
     DtFmtSpecList GetDtFmtSpecList() const;
 private:
     DtFmtSpecList dtFmtSpecList_;
+    std::map<NpuArch, DtFmtSpecList> socWeightNzMap = {{NpuArch::DAV_5102, listWeightNZ},
+                                                       {NpuArch::DAV_RESV, listWeightNZ}};
+    std::map<NpuArch, DtFmtSpecList> socNormalMap = {{NpuArch::DAV_5102, listQbmmV3},
+                                                     {NpuArch::DAV_RESV, listQbmmV3}};
 };
 
 QbmmV3OpCheckHelper::QbmmV3OpCheckHelper(const gert::OpCheckContext *context)
 {
     const ge::AscendString weight = "x2";
+    NpuArch curNpuArch = GetNpuArch();
     if (context != nullptr && context->IsConstInput(weight)) {
-        dtFmtSpecList_ = listWeightNZ;
+        dtFmtSpecList_ = socWeightNzMap[curNpuArch];
     } else {
-        dtFmtSpecList_ = listQbmmV3;
+        dtFmtSpecList_ = socNormalMap[curNpuArch];
     }
 }
 
 QbmmV3OpCheckHelper::DtFmtSpecList QbmmV3OpCheckHelper::GetDtFmtSpecList() const
 {
     return dtFmtSpecList_;
+}
+
+NpuArch QbmmV3OpCheckHelper::GetNpuArch() {
+    char npuArchValStr[NPU_ARCH_VAL_MAX_LEN] = {0};
+    if (rtGetSocSpec("version", "NpuArch", npuArchValStr, NPU_ARCH_VAL_MAX_LEN) != 0) {
+        OP_LOGW("NO_OP_NAME", "call rtGetSocSpec failed.");
+        return NpuArch::DAV_RESV;
+    }
+    uint32_t npuArchVal = 0;
+    try {
+        npuArchVal = static_cast<uint32_t>(std::strtoul(npuArchValStr, nullptr, BASE));
+    } catch (const std::exception &e) {
+        OP_LOGW("NO_OP_NAME", "strtoul %s to uint32_t value failed, reason: %s", npuArchValStr, e.what());
+        return NpuArch::DAV_RESV;
+    }
+    OP_LOGD("NO_OP_NAME", "npu arch get from rtGetSocSpec: %s, change to uint32_t: %u.", npuArchValStr, npuArchVal);
+    return static_cast<NpuArch>(npuArchVal);
 }
 
 ge::graphStatus QbmmV3OpCheckHelper::OpSelectFormat(ge::AscendString &result) const
@@ -222,42 +246,12 @@ ge::graphStatus QbmmV3OpCheckHelper::OpSelectFormat(ge::AscendString &result) co
 } // namespace OpCheckHelper
 
 namespace optiling {
-constexpr int32_t NPU_ARCH_VAL_MAX_LEN = 32;
-constexpr float BASE = 2.0;
-
 ge::graphStatus QbmmV3OpSelectFormat(const gert::OpCheckContext *context, ge::AscendString &result)
 {
     OpCheckHelper::QbmmV3OpCheckHelper qbmmV3OpCheckHelper(context);
     qbmmV3OpCheckHelper.OpSelectFormat(result);
     return ge::GRAPH_SUCCESS;
 }
-NpuArch GetNpuArch() {
-    char npuArchValStr[NPU_ARCH_VAL_MAX_LEN] = {0};
-    if (rtGetSocSpec("version", "NpuArch", npuArchValStr, NPU_ARCH_VAL_MAX_LEN) != 0) {
-        OP_LOGW("NO_OP_NAME", "call rtGetSocSpec failed.");
-        return NpuArch::DAV_RESV;
-    }
-    uint32_t npuArchVal = 0;
-    try {
-        npuArchVal = static_cast<uint32_t>(std::strtoul(npuArchValStr, nullptr, BASE));
-    } catch (const std::exception &e) {
-        OP_LOGW("NO_OP_NAME", "strtoul %s to uint32_t value failed, reason: %s", npuArchValStr, e.what());
-        return NpuArch::DAV_RESV;
-    }
-    OP_LOGD("NO_OP_NAME", "npu arch get from rtGetSocSpec: %s, change to uint32_t: %u.", npuArchValStr, npuArchVal);
-    return static_cast<NpuArch>(npuArchVal);
-}
 
-ge::graphStatus QbmmV3CheckSupport() {
-    std::set<NpuArch> supportNpuArchList = {NpuArch::DAV_5102};
-    NpuArch curNpuArch = GetNpuArch();
-    if (supportNpuArchList.count(curNpuArch) != 0) {
-        return ge::GRAPH_SUCCESS;
-    }
-    return ge::GRAPH_FAILED;
-}
-
-IMPL_OP(QuantBatchMatmulV3)
-    .CheckSupport(QbmmV3CheckSupport)
-    .OpSelectFormat(QbmmV3OpSelectFormat);
+IMPL_OP(QuantBatchMatmulV3).OpSelectFormat(QbmmV3OpSelectFormat);
 } // namespace optiling
