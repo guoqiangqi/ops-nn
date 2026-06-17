@@ -1,5 +1,0 @@
-build/
-dump
-*.bin
-test_geir_apply_adam_d
-test_kernel_direct_apply_adam_d
