@@ -12,9 +12,7 @@
 #define NN_TENSOR_SCATTER_ADD_FUSION_PASS_H
 
 #include "ge/fusion/pass/pattern_fusion_pass.h"
-#include "version/ge-compiler_version.h"
 
-#if GE_COMPILER_VERSION_NUM >= 90000000
 namespace OPS {
 namespace NN {
 using namespace ge;
@@ -28,6 +26,5 @@ protected:
 };
 } // namespace NN
 } // namespace OPS
-#endif // GE_COMPILER_VERSION_NUM >= 90000000
 
 #endif // NN_TENSOR_SCATTER_ADD_FUSION_PASS_H

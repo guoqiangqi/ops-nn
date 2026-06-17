@@ -23,16 +23,17 @@
  *                                         y
  */
 
-#include "tensor_scatter_add_fusion_pass.h"
 
-#if GE_COMPILER_VERSION_NUM >= 90000000
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
 #include "ge/es_graph_builder.h"
 #include "acl/acl_rt.h"
+#include "tensor_scatter_add_fusion_pass.h"
 #include <set>
+
+#if GE_COMPILER_VERSION_NUM >= 90000000
 
 using namespace ge;
 using namespace fusion;
