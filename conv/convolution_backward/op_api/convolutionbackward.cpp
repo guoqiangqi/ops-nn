@@ -805,7 +805,7 @@ static bool CheckPreNHTransposeEnable(const aclTensor *input, const aclTensor *o
     }
   }
   auto padData = pad6->GetData();
-  for (uint64_t i=0; i < pad6->Size(); i++) {
+  for (uint64_t i = 0; i < pad6->Size(); i++) {
     if (padData[i] != 0){
       OP_LOGD("pad[%d]=[%d] (must equal to 0), NH transpose disable.", i, padData[i]);
       return false;
