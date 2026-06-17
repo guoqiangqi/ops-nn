@@ -77,15 +77,17 @@ static void* MallocWs(uint64_t ws) {
   return a;
 }
 
+// body(i) picks buffer i % POOL so consecutive iterations hit different HBM
+// (pto's make_buffer_pool / pool_item) — defeats L2 when the pool exceeds it.
 template <typename Body>
 static double TimeUs(aclrtStream stream, Body body) {
-  for (int i = 0; i < WARMUP; ++i) body();
+  for (int i = 0; i < WARMUP; ++i) body(i);
   aclrtSynchronizeStream(stream);
   aclrtEvent s = nullptr, e = nullptr;
   aclrtCreateEventWithFlag(&s, ACL_EVENT_TIME_LINE);
   aclrtCreateEventWithFlag(&e, ACL_EVENT_TIME_LINE);
   aclrtRecordEvent(s, stream);
-  for (int i = 0; i < REPEATS; ++i) body();
+  for (int i = 0; i < REPEATS; ++i) body(WARMUP + i);
   aclrtRecordEvent(e, stream);
   aclrtSynchronizeStream(stream);
   float ms = 0.0f;
@@ -167,16 +169,18 @@ static int RunCorrectness(aclrtStream stream) {
 }
 
 static int RunPerf(aclrtStream stream) {
-  // Grid of batch x dim (the QuaRot regime). Note: small shapes fit in L2, so the
-  // copy(ub,vec) bandwidth here is L2-bound, not HBM; read fht vs copy as a relative
-  // efficiency at each shape rather than an absolute HBM number.
+  // Rotate POOL buffers per iteration (pto make_buffer_pool) so consecutive iterations
+  // touch different HBM and defeat L2 -- effective once POOL*tensor exceeds L2; for very
+  // small shapes the working set still fits L2, so read fht vs copy as relative efficiency.
+  constexpr int POOL = 8;
   std::vector<std::pair<int64_t, int64_t>> shapes;
   for (int64_t batch : {64, 128, 256}) {
     for (int64_t n : {128, 256, 512, 1024, 2048, 4096, 8192}) {
       shapes.emplace_back(batch, n);
     }
   }
-  LOG("\n=== bandwidth: FHT variants vs device-to-device copy (warmup=%d, repeats=%d) ===\n", WARMUP, REPEATS);
+  LOG("\n=== bandwidth: FHT variants vs vector-core copy (warmup=%d, repeats=%d, pool=%d) ===\n", WARMUP, REPEATS,
+      POOL);
   LOG("%6s %6s %24s %10s %10s\n", "batch", "N", "op", "us", "GBps");
 
   for (const auto& sh : shapes) {
@@ -184,40 +188,45 @@ static int RunPerf(aclrtStream stream) {
     const int64_t xBytes = elems * 2, packedBytes = elems / 2;
     const int64_t copyTraffic = 2 * xBytes, quantTraffic = xBytes + packedBytes;
 
-    void* xDev = nullptr; aclTensor* x = nullptr;
-    void* yDev = nullptr; aclTensor* y = nullptr;
-    void* yqDev = nullptr; aclTensor* yq = nullptr;
-    void* ydDev = nullptr; aclTensor* yd = nullptr;
-    void* sDev = nullptr; aclTensor* rowScales = nullptr;
-    DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &xDev, &x);
-    DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &yDev, &y);
-    DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &yqDev, &yq);
-    DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &ydDev, &yd);
-    DevTensor(batch * 4, {batch}, ACL_FLOAT, &sDev, &rowScales);
-    aclrtMemset(xDev, xBytes, 0, xBytes);
+    // Pools of POOL buffers each; consecutive timed iterations rotate through them.
+    void* xDev[POOL]; aclTensor* x[POOL];
+    void* yDev[POOL]; aclTensor* y[POOL];
+    void* yqDev[POOL]; aclTensor* yq[POOL];
+    void* ydDev[POOL]; aclTensor* yd[POOL];
+    void* sDev[POOL]; aclTensor* rowScales[POOL];
+    for (int p = 0; p < POOL; ++p) {
+      DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &xDev[p], &x[p]);
+      DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &yDev[p], &y[p]);
+      DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &yqDev[p], &yq[p]);
+      DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &ydDev[p], &yd[p]);
+      DevTensor(batch * 4, {batch}, ACL_FLOAT, &sDev[p], &rowScales[p]);
+      aclrtMemset(xDev[p], xBytes, 0, xBytes);
+    }
 
-    double copyUbUs = g_trafficCopy ? TimeUs(stream, [&]() {
-      g_trafficCopy(COPY_BLOCK_DIM, stream, static_cast<uint8_t*>(xDev), static_cast<uint8_t*>(yDev),
+    // One repeatable executor per pool slot; workspace shared per op (executors run
+    // sequentially on one stream).
+    uint64_t ws = 0, wsq = 0, wsd = 0;
+    aclOpExecutor *exec[POOL], *execQ[POOL], *execD[POOL];
+    for (int p = 0; p < POOL; ++p) {
+      aclnnFastHadamardGetWorkspaceSize(x[p], y[p], &ws, &exec[p]);
+      aclSetAclOpExecutorRepeatable(exec[p]);
+      aclnnFastHadamardQuantGetWorkspaceSize(x[p], nullptr, nullptr, 1.0, 0, 0.0, yq[p], &wsq, &execQ[p]);
+      aclSetAclOpExecutorRepeatable(execQ[p]);
+      aclnnFastHadamardDynamicQuantGetWorkspaceSize(x[p], 0, yd[p], rowScales[p], &wsd, &execD[p]);
+      aclSetAclOpExecutorRepeatable(execD[p]);
+    }
+    void* wsA = MallocWs(ws);
+    void* wsqA = MallocWs(wsq);
+    void* wsdA = MallocWs(wsd);
+
+    double copyUbUs = g_trafficCopy ? TimeUs(stream, [&](int i) {
+      int p = i % POOL;
+      g_trafficCopy(COPY_BLOCK_DIM, stream, static_cast<uint8_t*>(xDev[p]), static_cast<uint8_t*>(yDev[p]),
                     static_cast<uint32_t>(xBytes));
     }) : 0.0;
-
-    uint64_t ws = 0; aclOpExecutor* exec = nullptr;
-    aclnnFastHadamardGetWorkspaceSize(x, y, &ws, &exec);
-    aclSetAclOpExecutorRepeatable(exec);
-    void* wsA = MallocWs(ws);
-    double fhtUs = TimeUs(stream, [&]() { aclnnFastHadamard(wsA, ws, exec, stream); });
-
-    uint64_t wsq = 0; aclOpExecutor* execQ = nullptr;
-    aclnnFastHadamardQuantGetWorkspaceSize(x, nullptr, nullptr, 1.0, 0, 0.0, yq, &wsq, &execQ);
-    aclSetAclOpExecutorRepeatable(execQ);
-    void* wsqA = MallocWs(wsq);
-    double quantUs = TimeUs(stream, [&]() { aclnnFastHadamardQuant(wsqA, wsq, execQ, stream); });
-
-    uint64_t wsd = 0; aclOpExecutor* execD = nullptr;
-    aclnnFastHadamardDynamicQuantGetWorkspaceSize(x, 0, yd, rowScales, &wsd, &execD);
-    aclSetAclOpExecutorRepeatable(execD);
-    void* wsdA = MallocWs(wsd);
-    double dynUs = TimeUs(stream, [&]() { aclnnFastHadamardDynamicQuant(wsdA, wsd, execD, stream); });
+    double fhtUs = TimeUs(stream, [&](int i) { aclnnFastHadamard(wsA, ws, exec[i % POOL], stream); });
+    double quantUs = TimeUs(stream, [&](int i) { aclnnFastHadamardQuant(wsqA, wsq, execQ[i % POOL], stream); });
+    double dynUs = TimeUs(stream, [&](int i) { aclnnFastHadamardDynamicQuant(wsdA, wsd, execD[i % POOL], stream); });
 
     if (g_trafficCopy)
       LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "copy(ub,vec)", copyUbUs, Gbps(copyTraffic, copyUbUs));
@@ -225,8 +234,11 @@ static int RunPerf(aclrtStream stream) {
     LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "fast_hadamard_quant", quantUs, Gbps(quantTraffic, quantUs));
     LOG("%6ld %6ld %24s %10.2f %10.2f\n", batch, n, "fast_hadamard_dynamic", dynUs, Gbps(quantTraffic, dynUs));
 
-    aclDestroyTensor(x); aclDestroyTensor(y); aclDestroyTensor(yq); aclDestroyTensor(yd); aclDestroyTensor(rowScales);
-    aclrtFree(xDev); aclrtFree(yDev); aclrtFree(yqDev); aclrtFree(ydDev); aclrtFree(sDev);
+    for (int p = 0; p < POOL; ++p) {
+      aclDestroyTensor(x[p]); aclDestroyTensor(y[p]); aclDestroyTensor(yq[p]);
+      aclDestroyTensor(yd[p]); aclDestroyTensor(rowScales[p]);
+      aclrtFree(xDev[p]); aclrtFree(yDev[p]); aclrtFree(yqDev[p]); aclrtFree(ydDev[p]); aclrtFree(sDev[p]);
+    }
     if (wsA) aclrtFree(wsA);
     if (wsqA) aclrtFree(wsqA);
     if (wsdA) aclrtFree(wsdA);
