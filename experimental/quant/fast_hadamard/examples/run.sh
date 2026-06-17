@@ -50,3 +50,23 @@ g++ -std=c++17 -O2 runner.cpp \
 
 # 4. Correctness: compare outputs against the goldens.
 python3 scripts/verify_result.py
+
+# 5. Pipe utilization via msprof: per op, MTE2/MTE3 (memory movement) vs VEC (compute)
+#    fractions of kernel time. mem high + total ~= MTE time => compute overlapped under
+#    memory movement (memory-bound). One msprof run per shape (op names separate the 3).
+if command -v msprof >/dev/null 2>&1; then
+    echo ""
+    echo "=== pipe utilization (msprof): MTE = memory movement, VEC = compute ==="
+    printf "%6s %6s %24s %10s %7s %7s %7s %7s  %s\n" batch N op aicore_us mte2% mte3% mem% vec% verdict
+    for b in 64 128 256; do
+        for n in 128 256 512 1024 2048 4096 8192; do
+            rm -rf prof_tmp
+            FHT_PROF_BATCH=$b FHT_PROF_N=$n msprof --output=./prof_tmp --aic-metrics=PipeUtilization \
+                --application="./execute_fast_hadamard_op" >/dev/null 2>&1
+            python3 scripts/parse_pipe.py ./prof_tmp $b $n
+        done
+    done
+    rm -rf prof_tmp
+else
+    echo "[WARN] msprof not found; skipping pipe-utilization pass"
+fi

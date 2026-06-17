@@ -231,6 +231,50 @@ static int RunPerf(aclrtStream stream) {
   return 0;
 }
 
+// Profiling mode: run each of the 3 ops a handful of times at one shape so msprof
+// captures their per-pipe (MTE2/MTE3 = memory, VEC = compute) utilization. The three
+// op names are distinct, so a single msprof run over this cleanly separates them.
+static int RunProfileShape(aclrtStream stream, int64_t batch, int64_t n) {
+  constexpr int PROF_ITERS = 20;
+  const int64_t elems = batch * n, xBytes = elems * 2, packedBytes = elems / 2;
+  void* xDev = nullptr; aclTensor* x = nullptr;
+  void* yDev = nullptr; aclTensor* y = nullptr;
+  void* yqDev = nullptr; aclTensor* yq = nullptr;
+  void* ydDev = nullptr; aclTensor* yd = nullptr;
+  void* sDev = nullptr; aclTensor* rowScales = nullptr;
+  DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &xDev, &x);
+  DevTensor(xBytes, {batch, n}, ACL_FLOAT16, &yDev, &y);
+  DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &yqDev, &yq);
+  DevTensor(packedBytes, {batch, n / 2}, ACL_INT8, &ydDev, &yd);
+  DevTensor(batch * 4, {batch}, ACL_FLOAT, &sDev, &rowScales);
+  aclrtMemset(xDev, xBytes, 0, xBytes);
+
+  uint64_t ws = 0, wsq = 0, wsd = 0;
+  aclOpExecutor *exec = nullptr, *execQ = nullptr, *execD = nullptr;
+  aclnnFastHadamardGetWorkspaceSize(x, y, &ws, &exec);
+  aclSetAclOpExecutorRepeatable(exec);
+  aclnnFastHadamardQuantGetWorkspaceSize(x, nullptr, nullptr, 1.0, 0, 0.0, yq, &wsq, &execQ);
+  aclSetAclOpExecutorRepeatable(execQ);
+  aclnnFastHadamardDynamicQuantGetWorkspaceSize(x, 0, yd, rowScales, &wsd, &execD);
+  aclSetAclOpExecutorRepeatable(execD);
+  void* wsA = MallocWs(ws);
+  void* wsqA = MallocWs(wsq);
+  void* wsdA = MallocWs(wsd);
+
+  for (int i = 0; i < PROF_ITERS; ++i) aclnnFastHadamard(wsA, ws, exec, stream);
+  for (int i = 0; i < PROF_ITERS; ++i) aclnnFastHadamardQuant(wsqA, wsq, execQ, stream);
+  for (int i = 0; i < PROF_ITERS; ++i) aclnnFastHadamardDynamicQuant(wsdA, wsd, execD, stream);
+  aclrtSynchronizeStream(stream);
+  LOG("[INFO] profiled batch=%ld N=%ld (x%d each op)\n", batch, n, PROF_ITERS);
+
+  aclDestroyTensor(x); aclDestroyTensor(y); aclDestroyTensor(yq); aclDestroyTensor(yd); aclDestroyTensor(rowScales);
+  aclrtFree(xDev); aclrtFree(yDev); aclrtFree(yqDev); aclrtFree(ydDev); aclrtFree(sDev);
+  if (wsA) aclrtFree(wsA);
+  if (wsqA) aclrtFree(wsqA);
+  if (wsdA) aclrtFree(wsdA);
+  return 0;
+}
+
 int main() {
   setvbuf(stdout, nullptr, _IONBF, 0);  // unbuffered so progress shows live (even through a pipe)
   // Select the physical NPU with ASCEND_RT_VISIBLE_DEVICES (Ascend's analog of
@@ -243,10 +287,18 @@ int main() {
   aclrtStream stream;
   aclrtCreateStream(&stream);
 
-  ret = RunCorrectness(stream);
-  CHECK_RET(ret == 0, return ret);
-  ret = RunPerf(stream);
-  CHECK_RET(ret == 0, return ret);
+  // Profiling mode (driven by run.sh under msprof, one shape per process): if
+  // FHT_PROF_N is set, just run the 3 ops at that shape for the profiler and exit.
+  const char* profN = std::getenv("FHT_PROF_N");
+  if (profN != nullptr) {
+    const char* profB = std::getenv("FHT_PROF_BATCH");
+    ret = RunProfileShape(stream, profB ? atoi(profB) : 256, atoi(profN));
+  } else {
+    ret = RunCorrectness(stream);
+    CHECK_RET(ret == 0, return ret);
+    ret = RunPerf(stream);
+    CHECK_RET(ret == 0, return ret);
+  }
 
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
