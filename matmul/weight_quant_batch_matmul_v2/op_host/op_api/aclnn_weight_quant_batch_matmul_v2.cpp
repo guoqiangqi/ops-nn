@@ -921,7 +921,8 @@ static bool CheckXYDtypeValidForFixpipe(
 }
 
 static bool CheckXDtypeValidForNormal(
-    const aclTensor* x, const aclTensor* antiquantScale, const aclTensor* antiquantOffsetOptional)
+    const aclTensor* x, const aclTensor* weight, const aclTensor* antiquantScale,
+    const aclTensor* antiquantOffsetOptional)
 {
     if (antiquantScale->GetDataType() != DataType::DT_FLOAT8_E8M0 &&
         x->GetDataType() != antiquantScale->GetDataType()) {
@@ -931,6 +932,17 @@ static bool CheckXDtypeValidForNormal(
             "dtype is [%s], antiquantScale's dtype is [%s].",
             op::ToString(x->GetDataType()).GetString(), op::ToString(antiquantScale->GetDataType()).GetString());
         return false;
+    }
+
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510) {
+        bool unsupportOffsetFlag =
+            weight->GetDataType() == DataType::DT_FLOAT4_E2M1 || weight->GetDataType() == DataType::DT_FLOAT8_E4M3FN ||
+            weight->GetDataType() == DataType::DT_HIFLOAT8 || weight->GetDataType() == DataType::DT_FLOAT;
+        OP_CHECK(antiquantOffsetOptional != nullptr && unsupportOffsetFlag,
+                 OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(kOpName, "antiquantOffsetOptional", "not null",
+                                                       "When the weight dtype is FP32/FP4_E2M1/FP8_E4M3/HIFLOAT8, the "
+                                                       "value of antiquantOffsetOptional must be null"),
+                 return false);
     }
 
     if (antiquantOffsetOptional != nullptr && antiquantOffsetOptional->GetDataType() != antiquantScale->GetDataType()) {
@@ -1014,7 +1026,7 @@ static bool CheckScaleDtypeValid(
         (antiquantScale->GetDataType() == DataType::DT_INT64)) {
         CHECK_RET(CheckXYDtypeValidForFixpipe(x, antiquantOffsetOptional, weight, y), false);
     } else {
-        CHECK_RET(CheckXDtypeValidForNormal(x, antiquantScale, antiquantOffsetOptional), false);
+        CHECK_RET(CheckXDtypeValidForNormal(x, weight, antiquantScale, antiquantOffsetOptional), false);
     }
 
     return true;
