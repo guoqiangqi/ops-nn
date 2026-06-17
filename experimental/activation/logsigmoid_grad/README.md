@@ -4,9 +4,7 @@
 
 | 产品 | 是否支持 |
 | :--- | :---: |
-| `ascend910` | `float16/float32` |
 | `ascend910b` | `float16/float32/bfloat16` |
-| `ascend910e` | `float16/float32/bfloat16` |
 
 ## 功能说明
 

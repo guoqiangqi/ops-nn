@@ -97,10 +97,10 @@ template <typename T>
 __aicore__ inline void CopyInCommon(TQue<TPosition::VECIN, BUFFER_NUM> &gradQueue,
                                     TQue<TPosition::VECIN, BUFFER_NUM> &selfQueue,
                                     const LogSigmoidGradGmTensors<T> &gmTensors, int64_t progress,
-                                    int64_t tileLength, int64_t validLength, int64_t alignedLength)
+                                    int64_t tileLength, int64_t validLength, int64_t copyLength)
 {
     DataCopyExtParams copyParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
-    DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(alignedLength - validLength), static_cast<T>(0)};
+    DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(copyLength - validLength), static_cast<T>(0)};
     LocalTensor<T> gradOutputLocal = gradQueue.AllocTensor<T>();
     LocalTensor<T> selfLocal = selfQueue.AllocTensor<T>();
     DataCopyPad(gradOutputLocal, gmTensors.gradOutput[progress * tileLength], copyParams, padParams);
@@ -225,7 +225,9 @@ public:
 
     __aicore__ inline void ProcessTile(int64_t progress, int64_t validLength, int64_t alignedLength)
     {
-        CopyInCommon(gradQueue_, selfQueue_, gmTensors_, progress, tileLength_, validLength, alignedLength);
+        int64_t compareLength = GetCompareLength(validLength);
+        int64_t copyLength = (alignedLength > compareLength) ? alignedLength : compareLength;
+        CopyInCommon(gradQueue_, selfQueue_, gmTensors_, progress, tileLength_, validLength, copyLength);
         LocalTensor<T> gradOutputLocal = gradQueue_.DeQue<T>();
         LocalTensor<T> selfLocal = selfQueue_.DeQue<T>();
         LocalTensor<T> outLocal = outQueue_.AllocTensor<T>();
@@ -233,7 +235,6 @@ public:
         LocalTensor<float> tmp1 = tmp1Buf_.Get<float>();
         LocalTensor<float> tmp2 = tmp2Buf_.Get<float>();
         LocalTensor<uint8_t> compareMask = compareMaskBuf_.Get<uint8_t>();
-        int64_t compareLength = GetCompareLength(validLength);
         RunCoreMath<T>(gradOutputLocal, selfLocal, outLocal, tmp0, tmp1, tmp2, compareMask, compareLength);
         outQueue_.EnQue<T>(outLocal);
         ReleaseInputCommon(gradQueue_, selfQueue_, gradOutputLocal, selfLocal);
@@ -276,7 +277,9 @@ public:
 
     __aicore__ inline void ProcessTile(int64_t progress, int64_t validLength, int64_t alignedLength)
     {
-        CopyInCommon(gradQueue_, selfQueue_, gmTensors_, progress, tileLength_, validLength, alignedLength);
+        int64_t compareLength = GetCompareLength(validLength);
+        int64_t copyLength = (alignedLength > compareLength) ? alignedLength : compareLength;
+        CopyInCommon(gradQueue_, selfQueue_, gmTensors_, progress, tileLength_, validLength, copyLength);
         LocalTensor<T> gradOutputLocal = gradQueue_.DeQue<T>();
         LocalTensor<T> selfLocal = selfQueue_.DeQue<T>();
         LocalTensor<T> outLocal = outQueue_.AllocTensor<T>();
@@ -286,7 +289,6 @@ public:
         LocalTensor<float> tmp1 = tmp1Buf_.Get<float>();
         LocalTensor<float> tmp2 = tmp2Buf_.Get<float>();
         LocalTensor<uint8_t> compareMask = compareMaskBuf_.Get<uint8_t>();
-        int64_t compareLength = GetCompareLength(validLength);
         Cast(gradFp32, gradOutputLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(compareLength));
         Cast(selfFp32, selfLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(compareLength));
         PipeBarrier<PIPE_V>();
