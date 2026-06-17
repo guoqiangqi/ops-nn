@@ -16,7 +16,7 @@
 
 #include "blaze/gemm/kernel/kernel_qbmm_streamk.h"
 #include "blaze/epilogue/block/block_epilogue_matmul_streamk.h"
-#include "blaze/gemm/block/block_scheduler_qbmm_streamk.h"
+#include "blaze/gemm/block/block_scheduler_matmul_streamk.h"
 #include "blaze/gemm/block/block_mmad_qbmm_mx.h"
 
 using namespace Blaze::Gemm;
@@ -37,7 +37,7 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(
 
     using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false, KernelQbmmMultiBlockStreamK>;
     using BlockEpilogue = Block::BlockEpilogueMatmulStreamK<WorkspaceType, OutType, DispatchPolicy>;
-    using BlockScheduler = Block::BlockSchedulerQBmmStreamK<ProblemShape>;
+    using BlockScheduler = Block::BlockSchedulerMatmulStreamK<ProblemShape>;
     using BlockMmad =
         Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, OutType, cLayout, BiasType, cLayout>;
     using MatmulKernel = Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
