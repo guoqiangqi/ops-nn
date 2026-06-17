@@ -106,9 +106,10 @@ static ge::graphStatus SwigluGatedMlpTilingFunc(gert::TilingContext* context)
             m, n, k, twoN, static_cast<int32_t>(xDtype), static_cast<int32_t>(hasBias),
             static_cast<int32_t>(transposeWeight));
 
+    // 不可对 TilingData(TilingDef 子类, 非 POD) 做 memset: 会清零其内部指针/vtable,
+    // 后续 set_xxx()/SaveToBuffer() 解引用空指针导致段错误。字段由构造函数零初始化。
     SwigluGatedMlpTilingData tilingObj;
     SwigluGatedMlpTilingData* tiling = &tilingObj;
-    memset_s(tiling, sizeof(SwigluGatedMlpTilingData), 0, sizeof(SwigluGatedMlpTilingData));
 
     // 3) 单边 matmul tiling: [M, N] = x[M,K] @ weightHalf[K,N], 累加 FLOAT32
     MultiCoreMatmulTiling mmTiling(ascendcPlatform);
