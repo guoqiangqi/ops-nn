@@ -216,7 +216,7 @@ bool DeformableConv2dBackwardChecker::CheckShape()
              "inC must be exactly divisible by deformableGroups"), return false);
     OP_CHECK(inC % params_.groups == 0 && outC % params_.groups == 0,
              OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inC,outC,groups", 
-             (std::to_string(inC) + "," + std::to_string(outC) + std::to_string(params_.groups)).c_str(), 
+             (std::to_string(inC) + "," + std::to_string(outC) + "," + std::to_string(params_.groups)).c_str(), 
              "All axis of [inC, outC] must be divisible by groups"), return false);
     OP_CHECK(inSize <= INT_MAX_VALUE, OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(ACLNN_DEFORMABLE_NAME, "inH,inW", 
              (std::to_string(inC) + "," + std::to_string(outC)).c_str(), 
