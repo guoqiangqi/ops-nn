@@ -19,8 +19,6 @@ using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBroadcastBasicApiTiling, DAV_3510,
     ITER_BATCH_BROADCAST_BASICAPI);
-MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBroadcastBasicApiTiling, DAV_RESV,
-    ITER_BATCH_BROADCAST_BASICAPI);
 
 bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsContiguousStride(StrideIndexPairs& strideIndexPairs) const
 {
@@ -36,11 +34,14 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsContiguousStride(StrideInd
 
 uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetTilingKey() const
 {
+    MatMulV3BatchModel batchModel = (broadcastAxisA_ < 4)
+        ? MatMulV3BatchModel::ITER_BATCH_BROADCAST_A_MODEL
+        : MatMulV3BatchModel::ITER_BATCH_BROADCAST_B_MODEL;
     return BatchMatMulV3TilingKey()
         .SetTrans(args_.isATrans, args_.isBTrans)
-        .SetBatchModel(MatMulV3BatchModel::ITER_BATCH_BROADCAST_MODEL)
+        .SetBatchModel(batchModel)
         .SetL0C2Out(MatMulV3L0C2Out::ON_THE_FLY)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL)
+        .SetApiLevel(MatMulV3ApiLevel::TENSOR_LEVEL)
         .GetTilingKey();
 }
 
