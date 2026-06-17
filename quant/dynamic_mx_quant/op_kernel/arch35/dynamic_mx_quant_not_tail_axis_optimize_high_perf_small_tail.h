@@ -178,6 +178,8 @@ private:
     __aicore__ inline void ProcessFP4QuantizationNonFp32(
         ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr);
 
+    __aicore__ inline void ComputeReciprocalScale(ComputeRegisters& regs, AuxRegisters& auxRegs, bool isModeOne);
+
     template <const bool canInterleave>
     __aicore__ inline void ProcessFP8QuantizationNonFP32(
         ComputeRegisters& regs, AuxRegisters& auxRegs, __ubuf__ uint8_t* yAddr);
@@ -685,18 +687,32 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 __aicore__ inline void
+DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>::ComputeReciprocalScale(
+    ComputeRegisters& regs, AuxRegisters& auxRegs, bool isModeOne)
+{
+    if (isModeOne) {
+        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
+    } else {
+        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.zeroMask, regs.expMaxU16, auxRegs.zeroU16, auxRegs.p0);
+    }
+    Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.specialMask, regs.expMaxU16, auxRegs.biasU16, auxRegs.p0);
+    Reg::Sub(regs.expMaxU16, auxRegs.biasU16, regs.expMaxU16, auxRegs.p0);
+    Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.nanU16, regs.expMaxU16, auxRegs.infMask);
+    Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.specialExpU16, regs.expMaxU16, auxRegs.specialMask);
+    if (!isModeOne) {
+        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.zeroU16, regs.expMaxU16, auxRegs.zeroMask);
+    }
+}
+
+template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
+__aicore__ inline void
 DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>::ComputeScalesAndSharedExpFP32(
     ComputeRegisters& regs, AuxRegisters& auxRegs)
 {
     if constexpr (calcMode == MODE_ONE || calcMode == MODE_THREE) {
         ComputeScaleFromAbsMaxFP32(auxRegs, regs.absMaxU32, regs.mxScale0U32, regs.mxScale0Add1U32, regs.mxScale);
         Reg::ShiftLefts(regs.expMaxU16, regs.mxScale, BF16_SHR_NUM, auxRegs.p0);
-        // Calculate 1/scale
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.specialMask, regs.expMaxU16, auxRegs.biasU16, auxRegs.p0);
-        Reg::Sub(regs.expMaxU16, auxRegs.biasU16, regs.expMaxU16, auxRegs.p0);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.nanU16, regs.expMaxU16, auxRegs.infMask);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.specialExpU16, regs.expMaxU16, auxRegs.specialMask);
+        ComputeReciprocalScale(regs, auxRegs, true);
     } else {
         if constexpr (calcMode == MODE_TWO) {
             Reg::ShiftRights(regs.roundBiasU32, regs.absMaxU32, FP32_PACK_SHR_NUM, auxRegs.p1);
@@ -727,14 +743,9 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
             Reg::ShiftRights(regs.mxScale, regs.expMaxU16, BF16_SHR_NUM, auxRegs.p0);
 
             Reg::Select<uint16_t>(regs.mxScale, auxRegs.fp8NanU16, regs.mxScale, auxRegs.infMask);
+            Reg::And(regs.expMaxU16, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
         }
-        // Calculate 1/scale
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.zeroMask, regs.expMaxU16, auxRegs.zeroU16, auxRegs.p0);
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.specialMask, regs.expMaxU16, auxRegs.biasU16, auxRegs.p0);
-        Reg::Sub(regs.expMaxU16, auxRegs.biasU16, regs.expMaxU16, auxRegs.p0);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.nanU16, regs.expMaxU16, auxRegs.infMask);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.zeroU16, regs.expMaxU16, auxRegs.zeroMask);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.specialExpU16, regs.expMaxU16, auxRegs.specialMask);
+        ComputeReciprocalScale(regs, auxRegs, false);
     }
 }
 
@@ -753,12 +764,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
 
         Reg::Interleave(regs.mxScale, regs.mxScale1, regs.mxScale, regs.mxScale1);
         Reg::ShiftLefts(regs.expMaxU16, regs.mxScale, BF16_SHR_NUM, auxRegs.p0);
-        // Calculate 1/scale
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.specialMask, regs.expMaxU16, auxRegs.biasU16, auxRegs.p0);
-        Reg::Sub(regs.expMaxU16, auxRegs.biasU16, regs.expMaxU16, auxRegs.p0);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.nanU16, regs.expMaxU16, auxRegs.infMask);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.specialExpU16, regs.expMaxU16, auxRegs.specialMask);
+        ComputeReciprocalScale(regs, auxRegs, true);
     } else {
         if constexpr (calcMode == MODE_TWO) {
             Reg::And(regs.expMaxU16, regs.absMaxU16, auxRegs.maxEleU16, auxRegs.p0);
@@ -778,13 +784,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
         if constexpr (calcMode == MODE_TWO) {
             Reg::And(regs.expMaxU16, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
         }
-        // Calculate 1/scale
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.zeroMask, regs.expMaxU16, auxRegs.zeroU16, auxRegs.p0);
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.specialMask, regs.expMaxU16, auxRegs.biasU16, auxRegs.p0);
-        Reg::Sub(regs.expMaxU16, auxRegs.biasU16, regs.expMaxU16, auxRegs.p0);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.nanU16, regs.expMaxU16, auxRegs.infMask);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.zeroU16, regs.expMaxU16, auxRegs.zeroMask);
-        Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.specialExpU16, regs.expMaxU16, auxRegs.specialMask);
+        ComputeReciprocalScale(regs, auxRegs, false);
     }
 }
 
