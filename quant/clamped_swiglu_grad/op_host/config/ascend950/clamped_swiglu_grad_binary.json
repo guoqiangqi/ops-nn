@@ -83,13 +83,6 @@
           ],
           "format_match_mode": "FormatAgnostic"
         }
-      ],
-      "attrs": [
-        {
-          "name": "clamp_limit",
-          "dtype": "float",
-          "value": null
-        }
       ]
     },
     {
@@ -174,13 +167,6 @@
           ],
           "format_match_mode": "FormatAgnostic"
         }
-      ],
-      "attrs": [
-        {
-          "name": "clamp_limit",
-          "dtype": "float",
-          "value": null
-        }
       ]
     },
     {
@@ -264,13 +250,6 @@
             -2
           ],
           "format_match_mode": "FormatAgnostic"
-        }
-      ],
-      "attrs": [
-        {
-          "name": "clamp_limit",
-          "dtype": "float",
-          "value": null
         }
       ]
     }
