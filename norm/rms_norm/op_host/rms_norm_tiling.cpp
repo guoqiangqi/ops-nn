@@ -553,7 +553,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static bool setPlateCoreInfo(gert::TilingContext* context, uint32_t& numCore, uint64_t& ubSize, platform_ascendc::SocVersion& curSocVersion)
+void setPlateCoreInfo(gert::TilingContext* context, uint32_t& numCore, uint64_t& ubSize, platform_ascendc::SocVersion& curSocVersion)
 {
     auto ptrCompileInfo = reinterpret_cast<const Tiling4RmsNormCompileInfo*>(context->GetCompileInfo());
     if (nullptr == ptrCompileInfo) {
@@ -566,9 +566,6 @@ static bool setPlateCoreInfo(gert::TilingContext* context, uint32_t& numCore, ui
         numCore = ptrCompileInfo->totalCoreNum;
         ubSize = ptrCompileInfo->totalUbSize;
     }
-    OP_CHECK_NULL_WITH_CONTEXT(context, curSocVersion);
-    OP_CHECK_NULL_WITH_CONTEXT(context, numCore);
-    return true;
 }
 
 static bool setEpsTiling(const gert::TilingContext* context)
@@ -677,8 +674,7 @@ static ge::graphStatus Tiling4GemmaRmsNorm(gert::TilingContext* context)
     uint32_t numCore;
     uint32_t dataPerBlock;
     uint64_t ubSize;
-    OP_TILING_CHECK(
-        !setPlateCoreInfo(context, numCore, ubSize, curSocVersion), OP_LOGE(context, "SetPlateCoreInfo error."), return ge::GRAPH_FAILED);
+    setPlateCoreInfo(context, numCore, ubSize, curSocVersion);
     ubSize = ubSize - UB_USED;
 
     uint32_t xDtypeKey = DTYPE_KEY_FP16;
