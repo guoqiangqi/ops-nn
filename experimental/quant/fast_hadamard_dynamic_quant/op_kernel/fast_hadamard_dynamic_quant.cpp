@@ -464,10 +464,15 @@ AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
   wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID1);
 }
 
-template <typename InputT, typename OutputT>
+// kFullN (the row width) is a compile-time template so the bulk reduce/expand
+// tiles below get Cols == kFullN. The pto row-reduce engine strides rows by the
+// tile's template Cols; declaring it as ELEMENTS_PER_TILE while reducing only
+// full_n columns walks past the data and out of UB once a tile holds >1 row
+// (see TRowReduceOps.hpp). Templating on kFullN keeps the row stride correct.
+template <typename InputT, typename OutputT, uint32_t kFullN>
 AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
                                          __gm__ float *row_scales,
-                                         uint32_t batch, uint32_t full_n,
+                                         uint32_t batch,
                                          uint32_t hadamard_n,
                                          uint32_t log2_hadamard_n,
                                          float inv_sqrt_hadamard_n,
@@ -475,8 +480,7 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
   set_mask_norm();
   set_vector_mask(-1, -1);
 
-  if (full_n == 0 || (full_n & 1U) != 0 || full_n > ELEMENTS_PER_TILE ||
-      hadamard_n == 0 || full_n % hadamard_n != 0) {
+  if (hadamard_n == 0 || kFullN % hadamard_n != 0) {
     return;
   }
 
@@ -506,9 +510,8 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
   using ScaleTile = Tile<TileType::Vec, float, 1, MAX_DYNAMIC_SAMPLES_PER_LOAD,
                          BLayout::RowMajor, -1, -1>;
 
-  const uint32_t samples_per_load =
-      (full_n < ELEMENTS_PER_TILE) ? (ELEMENTS_PER_TILE / full_n) : 1;
-  const uint32_t packed_n = full_n >> 1;
+  constexpr uint32_t samples_per_load = ELEMENTS_PER_TILE / kFullN;
+  constexpr uint32_t packed_n = kFullN >> 1;
   const float scale_divisor = 7.0f;
 
   set_flag(PIPE_V, PIPE_MTE2, EVENT_ID0);
@@ -518,9 +521,9 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
 
   uint32_t sample_done = 0;
   TileWork current_tile;
-  const uint32_t gm_offset_base = sample_offset * full_n;
+  const uint32_t gm_offset_base = sample_offset * kFullN;
   if (!nextTile(sample_done, gm_offset_base, samples_to_process,
-                samples_per_load, full_n, current_tile)) {
+                samples_per_load, kFullN, current_tile)) {
     return;
   }
 
@@ -537,7 +540,7 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
     TileWork next_tile;
     const bool has_next =
         nextTile(sample_done, gm_offset_base, samples_to_process,
-                 samples_per_load, full_n, next_tile);
+                 samples_per_load, kFullN, next_tile);
     if (has_next) {
       const event_t next_ev = ping ? (event_t)EVENT_ID1 : (event_t)EVENT_ID0;
       const unsigned next_x_base = ping ? X_PONG : X_PING;
@@ -549,15 +552,16 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
     OutGlobal yGlobal(y + (current_tile.gm_offset >> 1));
     TASSIGN(yGlobal, (y + (current_tile.gm_offset >> 1)));
 
-    const uint32_t row_index_base = current_tile.gm_offset / full_n;
-    using BulkTile = Tile<TileType::Vec, InputT, MAX_DYNAMIC_SAMPLES_PER_LOAD,
-                          ELEMENTS_PER_TILE, BLayout::RowMajor, -1, -1>;
+    const uint32_t row_index_base = current_tile.gm_offset / kFullN;
+    // Cols == kFullN so the row-reduce/expand ops stride rows by the true width.
+    using BulkTile = Tile<TileType::Vec, InputT, samples_per_load, kFullN,
+                          BLayout::RowMajor, -1, -1>;
     using BulkQuantTile =
-        Tile<TileType::Vec, OutputT, MAX_DYNAMIC_SAMPLES_PER_LOAD,
-             ELEMENTS_PER_TILE / 2, BLayout::RowMajor, -1, -1>;
+        Tile<TileType::Vec, OutputT, samples_per_load, kFullN / 2,
+             BLayout::RowMajor, -1, -1>;
     using ReduceTmpTile =
-        Tile<TileType::Vec, InputT, MAX_DYNAMIC_SAMPLES_PER_LOAD,
-             ELEMENTS_PER_TILE, BLayout::RowMajor, -1, -1>;
+        Tile<TileType::Vec, InputT, samples_per_load, kFullN,
+             BLayout::RowMajor, -1, -1>;
     // The server PTO toolkit expects compact DN/ColMajor row vectors for
     // TROWEXPAND*, while generic elementwise ops like TMAX still want
     // row-major tiles. Keep both views and reshape between them.
@@ -568,7 +572,7 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
         Tile<TileType::Vec, InputT, 1, MAX_DYNAMIC_SAMPLES_PER_LOAD,
              BLayout::RowMajor, -1, -1>;
 
-    BulkTile xBulkTile(current_tile.sample_count, full_n);
+    BulkTile xBulkTile(current_tile.sample_count, kFullN);
     BulkQuantTile yBulkTile2D(current_tile.sample_count, packed_n);
     TASSIGN(xBulkTile, current_x_base);
     TASSIGN(yBulkTile2D, current_y_base);
@@ -581,10 +585,10 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
     TASSIGN(scaleGlobal, (row_scales + row_index_base));
     wait_flag(PIPE_MTE3, PIPE_V, current_ev);
     runTileBlockwiseHadamardInPlace<InputT>(current_x_base,
-                                            current_tile.sample_count, full_n,
+                                            current_tile.sample_count, kFullN,
                                             hadamard_n, log2_hadamard_n);
     pipe_barrier(PIPE_V);
-    ReduceTmpTile reduceTmpTile(current_tile.sample_count, full_n);
+    ReduceTmpTile reduceTmpTile(current_tile.sample_count, kFullN);
     ReduceTileColMajor rowMaxTile(current_tile.sample_count, 1);
     ReduceTileColMajor rowMinTile(current_tile.sample_count, 1);
     ReduceTileRowMajor rowMaxTileRm(1, current_tile.sample_count);
@@ -670,8 +674,19 @@ extern "C" __global__ __aicore__ void fast_hadamard_dynamic_quant(
 #if defined(__DAV_VEC__)
   const uint32_t num_cores = get_block_num() * get_subblockdim();
   const uint32_t vid = get_block_idx() * get_subblockdim() + get_subblockid();
-  runTFastHadamardDynamicQuant<half, int8_t>(
-      (__gm__ half *)x, (__gm__ int8_t *)y, (__gm__ float *)row_scales, t.batch,
-      t.fullN, t.hadamardN, t.logHadamardN, t.invSqrtHadamardN, num_cores, vid);
+  // Dispatch on the row width so the reduce/expand tiles are templated on kFullN.
+  switch (t.fullN) {
+#define FAST_HADAMARD_DYNAMIC_DISPATCH_CASE(N, LOG2)                        \
+  case N:                                                                   \
+    runTFastHadamardDynamicQuant<half, int8_t, N>(                          \
+        (__gm__ half *)x, (__gm__ int8_t *)y, (__gm__ float *)row_scales,   \
+        t.batch, t.hadamardN, t.logHadamardN, t.invSqrtHadamardN,           \
+        num_cores, vid);                                                    \
+    break;
+    FAST_HADAMARD_BATCHED_CASES(FAST_HADAMARD_DYNAMIC_DISPATCH_CASE)
+#undef FAST_HADAMARD_DYNAMIC_DISPATCH_CASE
+    default:
+      break;
+  }
 #endif
 }

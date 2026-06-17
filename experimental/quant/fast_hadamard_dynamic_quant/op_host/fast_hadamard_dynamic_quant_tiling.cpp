@@ -54,8 +54,10 @@ static ge::graphStatus FastHadamardDynamicQuantTilingFunc(gert::TilingContext* c
 
     int64_t totalElems = xShape.GetShapeSize();
     int64_t fullN = xShape.GetDim(dimNum - 1);
-    OP_CHECK_IF(fullN <= 1 || fullN > static_cast<int64_t>(MAX_HADAMARD_N) || (fullN & 1) != 0,
-        OP_LOGE(context, "last dim fullN=%ld must be even and in (2, %u]", fullN, MAX_HADAMARD_N),
+    // Row width must be a power of two in [64, 16384]: the kernel dispatches the
+    // reduce/expand path on kFullN over exactly these cases.
+    OP_CHECK_IF(fullN < 64 || fullN > static_cast<int64_t>(MAX_HADAMARD_N) || (fullN & (fullN - 1)) != 0,
+        OP_LOGE(context, "last dim fullN=%ld must be a power of two in [64, %u]", fullN, MAX_HADAMARD_N),
         return ge::GRAPH_FAILED);
     OP_CHECK_IF(totalElems % fullN != 0, OP_LOGE(context, "total elements not divisible by fullN"),
         return ge::GRAPH_FAILED);
