@@ -8,33 +8,20 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <type_traits>
+ #include <type_traits>
 
-#include "relu_grad_v2.h"
-
-template <typename D_T_X>
-__global__ __aicore__ void relu_grad_v2(
-    GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling)
-{
-    REGISTER_TILING_DEFAULT(ReluGradV2TilingData);
-    GET_TILING_DATA_WITH_STRUCT(ReluGradV2TilingData, tilingData, tiling);
-    AscendC::TPipe pipe;
-
-    if constexpr (std::is_same_v<D_T_X, float>) {
-        NsReluGradV2::KernelReluGradScalar<D_T_X> op;
-        op.Init(gradients, features, backprops, &tilingData, &pipe);
-        op.Process();
-    } else if constexpr (std::is_same_v<D_T_X, half>) {
-        NsReluGradV2::KernelReluGradCastScalar<D_T_X> op;
-        op.Init(gradients, features, backprops, &tilingData, &pipe);
-        op.Process();
-    } else if constexpr (std::is_same_v<D_T_X, bfloat16_t>) {
-        NsReluGradV2::KernelReluGradCastScalar<D_T_X> op;
-        op.Init(gradients, features, backprops, &tilingData, &pipe);
-        op.Process();
-    } else {
-        NsReluGradV2::KernelReluGradScalar<D_T_X> op;
-        op.Init(gradients, features, backprops, &tilingData, &pipe);
-        op.Process();
-    }
-}
+ #include "relu_grad_v2.h"
+ using namespace AscendC;
+ 
+ template <uint32_t schMode>
+ __global__ __aicore__ void relu_grad_v2(
+     GM_ADDR gradients, GM_ADDR mask, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling)
+ {
+     REGISTER_TILING_DEFAULT(ReluGradV2TilingData);
+     GET_TILING_DATA_WITH_STRUCT(ReluGradV2TilingData, tilingData, tiling);
+     NsReluGradV2::KernelReluGradV2<DTYPE_GRADIENTS, DTYPE_MASK> op; // 算子kernel实例获取
+      op.Init(gradients, mask, backprops, tilingData.smallCoreDataNum, tilingData.bigCoreDataNum, tilingData.finalBigTileNum, tilingData.finalSmallTileNum, tilingData.tileDataNum,
+         tilingData.smallTailDataNum, tilingData.bigTailDataNum, tilingData.tailBlockNum);
+     op.Process();
+ }
+ 

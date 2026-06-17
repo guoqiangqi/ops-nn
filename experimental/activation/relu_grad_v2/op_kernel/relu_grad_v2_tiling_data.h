@@ -8,16 +8,21 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef RELU_GRAD_V2_TILING_DATA_H_
-#define RELU_GRAD_V2_TILING_DATA_H_
-
-#include <cstdint>
-
-struct ReluGradV2TilingData {
-    int64_t formerNum;
-    int64_t formerLength;
-    int64_t tailLength;
-    int64_t tileLength;
-};
-
-#endif
+ #ifndef RELU_GRAD_V2_TILING_DATA_H_
+ #define RELU_GRAD_V2_TILING_DATA_H_
+ 
+ #include <cstdint>
+ 
+ struct ReluGradV2TilingData {
+     uint64_t smallCoreDataNum;
+     uint64_t bigCoreDataNum;
+     uint64_t finalBigTileNum;
+     uint64_t finalSmallTileNum;
+     uint64_t tileDataNum;
+     uint64_t smallTailDataNum;
+     uint64_t bigTailDataNum;
+     uint64_t tailBlockNum;
+ };
+ 
+ #endif
+ 
