@@ -21,6 +21,7 @@
 #include "common/op_host/math_util.h"
 #include "es_nn_ops.h"
 
+#include "runtime/base.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 #include "ge/ge_utils.h"
@@ -91,12 +92,12 @@ const std::vector<std::string> kWhitelist = {
     "1_1_1_2048_1_16_1_1_1_2048_60_16_0_1_0_1_24"
 };
 
-std::string IsTargetPlatform(){
+bool IsTargetPlatform(){
     char npuArch[maxNpuArchLen] ={0};
     const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, sizeof(npuArch));
     if(ret != RT_ERROR_NONE) {
         OPS_LOG_W(kPassName, "call rtGetSocSpec failed");
-        return "";
+        return false;
     }
     return (std::string(npuArch) == "3510");
 }
@@ -762,5 +763,5 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
 }
 
 REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass).Stage(IsTargetPlatform() ? 
-                CustomPassStage::kCompatibleInherited :CustomPassStage::kAfterInferShape);
+                CustomPassStage::kCompatibleInherited :CustomPassStage::kInvalid);
 } // namespace ops
