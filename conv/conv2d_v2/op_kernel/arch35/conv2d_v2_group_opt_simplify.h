@@ -23,6 +23,7 @@ using namespace AscendC;
 constexpr uint32_t GK0_FP16 = 16;
 constexpr uint32_t BLOCK_BYTES = 32;
 constexpr uint8_t G_CV_ENHANCE_MODE = 4;
+constexpr uint8_t G_CV_SYNC_STRIDE = 16;
 constexpr uint8_t G_CV_SYNC_ID_MTE3_MTE1 = 0;
 constexpr uint8_t G_CV_SYNC_ID_MTE1_MTE3 = 1;
 constexpr uint8_t G_NDDMA_LOOP0_INDEX = 0;
@@ -70,6 +71,7 @@ struct DefaultConvCfg {
 template <class CONV_CFG = DefaultConvCfg, typename DTYPE = half>
 class Conv2dGroupKernel {
     static constexpr uint32_t K0_VAL = 32 / sizeof(DTYPE);
+    static constexpr bool BL1_PINGPONG = (CONV_CFG::l1PingPong == 2 || CONV_CFG::l1PingPong == 3);
 
     using L0cT = float;
     using IndexT = typename std::conditional<sizeof(DTYPE) == 2, uint16_t, uint32_t>::type;
@@ -164,7 +166,10 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Init(GM_ADDR x, GM_AD
         blockIdx = GetBlockIdx();
         vecId_ = 0;
     }
-    if (blockIdx >= (t.batchDim * t.groupDim * t.nDim * t.hoDim * t.woDim)) { coreActive_ = false; return; }
+    if (blockIdx >= (t.batchDim * t.groupDim * t.nDim * t.hoDim * t.woDim)) {
+        coreActive_ = false;
+        return;
+    }
 
     uint32_t groupTimesHo = t.groupDim * t.hoDim;
     batchIdx_ = blockIdx / groupTimesHo;
@@ -173,12 +178,18 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Init(GM_ADDR x, GM_AD
     groupIdx_ = groupBlockIdx * t.singleCoreGroupOpt;
     uint32_t mDimIdx = rem % t.hoDim;
 
-    if (batchIdx_ >= t.batchDim || groupIdx_ >= t.groupOpt) { coreActive_ = false; return; }
+    if (batchIdx_ >= t.batchDim || groupIdx_ >= t.groupOpt) {
+        coreActive_ = false;
+        return;
+    }
 
     uint32_t totalM = static_cast<uint32_t>(t.hout * t.wout);
     uint32_t maxMPerCore = GAlignUp(GCeilDiv(totalM, t.hoDim), GM0);
     mIdxStart_ = mDimIdx * maxMPerCore;
-    if (mIdxStart_ >= totalM) { coreActive_ = false; return; }
+    if (mIdxStart_ >= totalM) {
+        coreActive_ = false;
+        return;
+    }
     actualM_ = maxMPerCore;
     if (mIdxStart_ + actualM_ > totalM) actualM_ = totalM - mIdxStart_;
 
@@ -186,7 +197,10 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Init(GM_ADDR x, GM_AD
     cinAligned_ = GAlignUp(t.cinOpt, K0_VAL);
     orgWin_ = static_cast<uint32_t>(t.win);
     orgWo_ = static_cast<uint32_t>(t.wout);
-    rawX_ = x; rawFilter_ = filter; rawBias_ = bias; rawY_ = y;
+    rawX_ = x;
+    rawFilter_ = filter;
+    rawBias_ = bias;
+    rawY_ = y;
     groupOptIter_ = 0;
 
     uint64_t hwIn = static_cast<uint64_t>(t.hin) * t.win;
@@ -218,10 +232,8 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Init(GM_ADDR x, GM_AD
     }
 
     // Bias buffer in L1 (placed after BL1 ping-pong area, A1 position)
-    // if constexpr (CONV_CFG::l1PingPong == 1 || CONV_CFG::l1PingPong == 3) {
-    //     afterBl1 += bl1HalfBytes_;
-    // }
-    uint32_t afterBl1 = bl1BaseBytes_ + 2 * bl1HalfBytes_;
+    uint32_t bl1BufCount = BL1_PINGPONG ? 2 : 1;
+    uint32_t afterBl1 = bl1BaseBytes_ + bl1BufCount * bl1HalfBytes_;
     biasL1OffBytes_ = GAlignUp(afterBl1, 32);
     enableBias_ = (t.hasBias != 0);
 
@@ -268,19 +280,26 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
     uint32_t singleGroupOpt = t.singleCoreGroupOpt;
 
     if ASCEND_IS_AIV {
-        // uint8_t syncBase = vecId_ * 16;
+        // BL1 single buffer: vec1 does not work, only vec0 processes all groups serially
+        if constexpr (!BL1_PINGPONG) {
+            if (vecId_ != 0) return;
+        }
+
         uint8_t syncBase = 0;
         uint8_t syncMte3Mte1 = syncBase + 0;
         uint8_t syncMte1Mte3 = syncBase + 1;
 
         for (uint32_t g = 0; g < singleGroupOpt; g++) {
-            if (vecId_ != (g % 2)) continue;
+            if constexpr (BL1_PINGPONG) {
+                if (vecId_ != (g % 2)) continue;
+            }
 
             uint32_t curGroup = groupIdx_ + g;
             if (curGroup >= t.groupOpt) break;
             SetupGroup(curGroup);
 
-            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + vecId_ * bl1HalfBytes_, nzBufElems_);
+            uint32_t bl1Off = BL1_PINGPONG ? vecId_ * bl1HalfBytes_ : 0;
+            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + bl1Off, nzBufElems_);
 
             LocalTensor<DTYPE> ubNd(TPosition::VECIN, ubNdOffBytes_, nzBufElems_);
             LocalTensor<DTYPE> ubNz(TPosition::VECIN, ubNzOffBytes_, nzBufElems_);
@@ -288,8 +307,8 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
 
             Duplicate<DTYPE>(ubNd, static_cast<DTYPE>(0), nzBufElems_);
 
-            SetFlag<HardEvent::V_MTE2>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::V_MTE2>(static_cast<event_t>(0));
+            SetFlag<HardEvent::V_MTE2>(EVENT_ID0);
+            WaitFlag<HardEvent::V_MTE2>(EVENT_ID0);
 
             uint64_t srcKSize = (t.cin / t.groups) * khkw;
             MultiCopyParams<DTYPE, G_NDDMA_DIMS> copyParams;
@@ -304,18 +323,18 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
             copyParams.loopInfo.loopDstStride[G_NDDMA_LOOP2_INDEX] = (t.cout / t.groups) * kUbSize_ + static_cast<uint32_t>(srcKSize);
             DataCopy<DTYPE, G_NDDMA_DIMS, kDefaultMultiCopyConfig>(ubNd, filterGm_[0], copyParams);
 
-            SetFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::MTE2_V>(static_cast<event_t>(0));
+            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
 
-            SetFlag<HardEvent::MTE3_V>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::MTE3_V>(static_cast<event_t>(0));
+            SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
 
             Duplicate<DTYPE>(ubNz, static_cast<DTYPE>(0), nzBufElems_);
             SetIndex();
             TransNCHW2NZ();
 
-            SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
-            WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(0));
+            SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
 
             bool isFirstForThisVec = (g == vecId_);
             if (!isFirstForThisVec) {
@@ -343,16 +362,15 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
         const uint32_t nL0    = t.nL0;
         const uint32_t groupOpt = t.groupOpt;
 
-        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(6));
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(7));
-        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(1));
-        // SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID1);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID6);
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID7);
+        SetFlag<HardEvent::FIX_M>(EVENT_ID0);
+        SetFlag<HardEvent::FIX_M>(EVENT_ID1);
         if (enableBias_) {
-            SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(2));
-            SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(3));
+            SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID2);
+            SetFlag<HardEvent::M_MTE1>(EVENT_ID3);
         }
 
         uint16_t al1PP = 0;
@@ -361,16 +379,10 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
             if (curGroup >= groupOpt) break;
             SetupGroup(curGroup);
 
-            // // Load bias from GM (FP16) to L1 once per group
-            // if (enableBias_) {
-            //     LocalTensor<DTYPE> biasL1(TPosition::A1, biasL1OffBytes_, t.coutOpt);
-            //     DataCopy(biasL1, biasGm_[0], t.coutOpt);
-            // }
+            uint8_t aicSyncBase = BL1_PINGPONG ? (g % 2) * G_CV_SYNC_STRIDE : 0;
 
-
-            uint8_t aicSyncBase = (g % 2) * 16;
-
-            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + (g % 2) * bl1HalfBytes_, nzBufElems_);
+            uint32_t bl1Off = BL1_PINGPONG ? (g % 2) * bl1HalfBytes_ : 0;
+            LocalTensor<DTYPE> bl1(TPosition::B1, bl1BaseBytes_ + bl1Off, nzBufElems_);
 
             CrossCoreWaitFlag<G_CV_ENHANCE_MODE, PIPE_MTE1>(aicSyncBase);
 
@@ -401,22 +413,21 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::Process()
                 }
             }
 
-            bool isLastGroup = (g >= singleGroupOpt - 2) || (groupIdx_ + g + 1 >= groupOpt);
+            uint32_t isLastGroupOff = BL1_PINGPONG ? 2 : 1;
+            bool isLastGroup = (g >= singleGroupOpt - isLastGroupOff) || (groupIdx_ + g + 1 >= groupOpt);
             if (!isLastGroup) {
                 CrossCoreSetFlag<G_CV_ENHANCE_MODE, PIPE_MTE1>(aicSyncBase + 1);
             }
         }
 
-        WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(1));
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(6));
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(7));
-        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(1));
-        // WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
-        // WaitFlag<HardEvent::MTE1_M>(static_cast<event_t>(3));
+        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID1);
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID6);
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID7);
+        WaitFlag<HardEvent::FIX_M>(EVENT_ID0);
+        WaitFlag<HardEvent::FIX_M>(EVENT_ID1);
         if (enableBias_) {
-            WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(3));// bias
+            WaitFlag<HardEvent::M_MTE1>(EVENT_ID3);// bias
         }
     }
 }
@@ -433,8 +444,8 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::SetIndex()
         curValue += static_cast<IndexT>(khkw);
     }
 
-    SetFlag<HardEvent::S_V>(static_cast<event_t>(0));
-    WaitFlag<HardEvent::S_V>(static_cast<event_t>(0));
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
 
     __local_mem__ IndexT *indexAddr = (__local_mem__ IndexT *)indexTensor.GetPhyAddr();
     uint16_t repeatTimes = static_cast<uint16_t>(G_REG_SIZE / sizeof(IndexT) / K0_VAL - 1);
@@ -518,11 +529,21 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::LoadAL1(uint16_t l1Bu
     uint32_t hiStart = hoStart * t.strideH;
     uint32_t hiEnd = hoEnd * t.strideH + t.dilationH * (t.kh - 1);
     uint32_t hiTotal = hiEnd - hiStart + 1;
-    padTopL1_ = 0; padBottomL1_ = 0; curHiLoadL1_ = hiTotal;
-    if (hiStart < t.padTop) { padTopL1_ = t.padTop - hiStart; curHiLoadL1_ -= padTopL1_; hiLoadStart_ = 0; }
-    else { hiLoadStart_ = hiStart - t.padTop; }
+    padTopL1_ = 0;
+    padBottomL1_ = 0;
+    curHiLoadL1_ = hiTotal;
+    if (hiStart < t.padTop) {
+        padTopL1_ = t.padTop - hiStart;
+        curHiLoadL1_ -= padTopL1_;
+        hiLoadStart_ = 0;
+    } else {
+        hiLoadStart_ = hiStart - t.padTop;
+    }
     uint32_t hinVal = static_cast<uint32_t>(t.hin);
-    if (hiEnd >= hinVal + t.padTop) { padBottomL1_ = hiEnd - (hinVal + t.padTop) + 1; curHiLoadL1_ -= padBottomL1_; }
+    if (hiEnd >= hinVal + t.padTop) {
+        padBottomL1_ = hiEnd - (hinVal + t.padTop) + 1;
+        curHiLoadL1_ -= padBottomL1_;
+    }
 
     LocalTensor<DTYPE> al1Dst(TPosition::A1, l1BufId * al1HalfSize_ * sizeof(DTYPE), al1HalfSize_);
     Dn2NzParams p;
@@ -586,21 +607,29 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::ComputeL0(
         uint32_t btElemNum = GAlignUp(curN * sizeof(float), BT_SIZE) / sizeof(float);
 
         // GM→L1: MTE2 writes bias to L1
+        uint64_t biasByteNum = curN * sizeof(DTYPE);
         LocalTensor<DTYPE> biasL1(TPosition::A1, biasL1OffBytes_, t.coutOpt);
-        WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(2));
-        DataCopy(biasL1, biasGm_[0], t.coutOpt);
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
-        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
+        InitConstValueParams<DTYPE> initParams(
+            1, static_cast<uint16_t>(AlignB(curN, GN0) * sizeof(DTYPE) / C0_SIZE), 0, 0);
+        WaitFlag<HardEvent::MTE1_MTE2>(EVENT_ID2);
+        InitConstValue<DTYPE>(biasL1, initParams);
+        PipeBarrier<PIPE_MTE2>();
+        DataCopyParams biasCp(1, biasByteNum, 0, 0);
+        uint8_t rightPadding = (uint8_t)(AlignB(biasByteNum, C0_SIZE) / sizeof(DTYPE) - curN);
+        DataCopyPadParams padParams(true, 0, rightPadding, 0);
+        DataCopyPad<DTYPE>(biasL1, biasGm_[0], biasCp, padParams);
+        SetFlag<HardEvent::MTE2_MTE1>(EVENT_ID2);
+        WaitFlag<HardEvent::MTE2_MTE1>(EVENT_ID2);
 
         // L1→C2: MTE1 reads L1, writes biasTable
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(3));
+        WaitFlag<HardEvent::M_MTE1>(EVENT_ID3);
         LocalTensor<L0cT> biasBT(TPosition::C2, 0, btElemNum);
         uint32_t blkCnt = GAlignUp(curN, GN0) * sizeof(DTYPE) / BLOCK_BYTES;
         DataCopyParams cp(1, blkCnt, 0, 0);
         DataCopy(biasBT, biasL1[nIter], cp);
-        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(2));
-        SetFlag<HardEvent::MTE1_M>(static_cast<event_t>(3));
-        WaitFlag<HardEvent::MTE1_M>(static_cast<event_t>(3));
+        SetFlag<HardEvent::MTE1_MTE2>(EVENT_ID2);
+        SetFlag<HardEvent::MTE1_M>(EVENT_ID3);
+        WaitFlag<HardEvent::MTE1_M>(EVENT_ID3);
     }
 
     for (uint32_t mL0It = 0; mL0It < curMAL1; mL0It += mL0) {
@@ -667,7 +696,7 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::ComputeL0(
         }
     }
     if (enableBias_) {
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(3));// bias
+        SetFlag<HardEvent::M_MTE1>(EVENT_ID3);// bias
     }
 }
 
@@ -710,7 +739,10 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::DoMmad(
     uint32_t curM, uint32_t curN, uint32_t curK, bool isFirst, bool useBias)
 {
     const auto& t = Tiling();
-    MmadParams mp; mp.m = curM; mp.n = curN; mp.k = curK;
+    MmadParams mp;
+    mp.m = curM;
+    mp.n = curN;
+    mp.k = curK;
     mp.cmatrixInitVal = isFirst && !useBias;
     mp.cmatrixSource  = isFirst && useBias;
     mp.unitFlag = false;
@@ -726,7 +758,9 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::DoCopyOut(
     uint64_t hwOut = static_cast<uint64_t>(t.hout) * t.wout;
     uint64_t outOff = static_cast<uint64_t>(nStart) * hwOut + mGlobal;
     FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> fp;
-    fp.nSize = curN; fp.mSize = curM; fp.srcStride = mAligned;
+    fp.nSize = curN;
+    fp.mSize = curM;
+    fp.srcStride = mAligned;
     fp.dstStride = static_cast<uint32_t>(hwOut);
     if constexpr (AscendC::IsSameType<DTYPE, bfloat16_t>::value) {
         fp.quantPre = QuantMode_t::F322BF16;
@@ -735,8 +769,12 @@ __aicore__ inline void Conv2dGroupKernel<CONV_CFG, DTYPE>::DoCopyOut(
     } else {
         fp.quantPre = QuantMode_t::NoQuant;
     }
-    fp.deqScalar = 1065353216UL; fp.reluEn = false;
-    fp.params.dnNum = 1; fp.params.srcNzMatrixStride = (curN + GN0 - 1) / GN0 * (GAlignUp(curM, GN0) / GN0); fp.params.dstDnMatrixStride = hwOut; fp.params.srcNzC0Stride = 1;
+    fp.deqScalar = 1065353216UL;
+    fp.reluEn = false;
+    fp.params.dnNum = 1;
+    fp.params.srcNzMatrixStride = (curN + GN0 - 1) / GN0 * (GAlignUp(curM, GN0) / GN0);
+    fp.params.dstDnMatrixStride = hwOut;
+    fp.params.srcNzC0Stride = 1;
     Fixpipe<DTYPE, L0cT, CFG_COLUMN_MAJOR>(outputGm_[outOff], cl0, fp);
 }
 

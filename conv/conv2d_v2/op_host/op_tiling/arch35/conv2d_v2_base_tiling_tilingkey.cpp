@@ -34,10 +34,11 @@ uint64_t Conv2dBaseTiling::GetGroupTypeVal()
                            shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
     bool kL1FullLoadFlag = weightKSize == tilingData_.get_kBL1() &&
         weightKSize == tilingData_.get_kAL1();
-    bool nBL1FullloadFlag = optGroupInfo_.enlarge == tilingData_.get_nBL1();
+    bool nBL1FullloadFlag = tilingData_.get_singleCoreCo() <= tilingData_.get_nBL1();
     if (flagInfo_.mSplitModeFlag && kL1FullLoadFlag && nBL1FullloadFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW &&
         !IsWeightNZFormat(descInfo_.weightFormat) &&
-        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16) &&
+        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
+         descInfo_.fMapDtype == ge::DataType::DT_FLOAT) &&
         numBlocksRes.nDim == 1) {
         return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
     }
@@ -343,23 +344,22 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
             paramInfo_.nodeType.c_str(), flagInfo_.enableC04Flag);
     OP_LOGD(context_->GetNodeName(), "%s AscendC: tiling key: %lu.",
             paramInfo_.nodeType.c_str(), tilingKey_);
-    std::cout<<" fmpTiling is " << tilingKeyPara_.fmpTiling << std::endl;
-    std::cout<<" weightTiling is " << tilingKeyPara_.weightTiling << std::endl;
-    std::cout<<" l1PingPong is " << tilingKeyPara_.l1PingPong << std::endl;
-    std::cout<<" l0PingPong is " << tilingKeyPara_.l0PingPong << std::endl;
-    std::cout<<" outputOrder is " << tilingKeyPara_.outputOrder << std::endl;
-    std::cout<<" iterOrder is " << tilingKeyPara_.iterOrder << std::endl;
-    std::cout<<" groupType is " << tilingKeyPara_.groupType << std::endl;
-    std::cout<<" enableSmallChannel is " << tilingKeyPara_.enableSmallChannel << std::endl;
-    std::cout<<" weightUbTrans is " << tilingKeyPara_.weightUbTrans << std::endl;
-    std::cout<<" fmapCppyMode is " << tilingKeyPara_.fmapCppyMode << std::endl;
-    std::cout<<" innerBatch is " << tilingKeyPara_.innerBatch << std::endl;
-    std::cout<<" disContinuous is " << tilingKeyPara_.disContinuous << std::endl;
-    std::cout<<" batchOne is " << tilingKeyPara_.batchOne << std::endl;
-    std::cout<<" noPad is " << tilingKeyPara_.noPad << std::endl;
-    std::cout<<" smallWeight is " << tilingKeyPara_.smallWeight << std::endl;
-    std::cout<<" smallKernel is " << tilingKeyPara_.smallKernel << std::endl;
-    std::cout<<" tilingKey is " << tilingKey_ << std::endl;
+    OP_LOGD(context_->GetNodeName(),
+        "%s AscendC: tilingKeyPara fmpTiling=%lu weightTiling=%lu l1PingPong=%lu l0PingPong=%lu "
+        "outputOrder=%lu iterOrder=%lu groupType=%lu "
+        "enableSmallChannel=%lu weightUbTrans=%lu fmapCopyMode=%lu "
+        "innerBatch=%lu disContinuous=%lu batchOne=%lu noPad=%lu "
+        "smallWeight=%lu smallKernel=%lu tilingKey=%lu.",
+        paramInfo_.nodeType.c_str(),
+        tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling,
+        tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
+        tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder,
+        tilingKeyPara_.groupType, tilingKeyPara_.enableSmallChannel,
+        tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode,
+        tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous,
+        tilingKeyPara_.batchOne, tilingKeyPara_.noPad,
+        tilingKeyPara_.smallWeight, tilingKeyPara_.smallKernel,
+        tilingKey_);
     return ge::GRAPH_SUCCESS;
 }
 }
