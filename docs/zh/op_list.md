@@ -743,7 +743,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>AI Core</td>
     <td>完成threshold正向的反向计算：out = (self > threshold) ? gradOutput : 0；threshold==0时等价ReluGrad。</td>
   </tr>
