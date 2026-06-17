@@ -347,7 +347,8 @@ void WeightQuantBatchMatmulV2RegBase::SetAdditionalParam()
 
 void WeightQuantBatchMatmulV2RegBase::PrintCVTilingData(bool debugLevel) const
 {
-    if (debugLevel && CheckLogLevel(OP, DLOG_DEBUG) != 1) {
+    if (debugLevel) {
+        OP_LOGD(opName_, "%ld", DumpCVTilingDataToLog());
         return;
     }
 
@@ -359,12 +360,21 @@ void WeightQuantBatchMatmulV2RegBase::PrintCVTilingData(bool debugLevel) const
        << " vecCoreParallel: " << static_cast<uint32_t>(tilingData_->vecCoreParallel)
        << " nBubSize: " << tilingData_->nBubSize << " kBubSize: " << tilingData_->kBubSize
        << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;
-    // OP_LOG_FULL
-    if (debugLevel) {
-        OPS_LOG_D(opName_, "tiling data: %s", ss.str().c_str());
-    } else {
-        OPS_LOG_E(opName_, "tiling data: %s", ss.str().c_str());
-    }
+    OPS_LOG_E(opName_, "tiling data: %s", ss.str().c_str());
+}
+
+int64_t WeightQuantBatchMatmulV2RegBase::DumpCVTilingDataToLog() const
+{
+    std::stringstream ss;
+    ss << " kSize: " << tilingData_->kSize << " groupSize: " << tilingData_->groupSize
+       << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
+       << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksN)
+       << " cubeNumBlocksM: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksM)
+       << " vecCoreParallel: " << static_cast<uint32_t>(tilingData_->vecCoreParallel)
+       << " nBubSize: " << tilingData_->nBubSize << " kBubSize: " << tilingData_->kBubSize
+       << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;
+    OPS_LOG_D(opName_, "tiling data: %s", ss.str().c_str());
+    return 0;
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(

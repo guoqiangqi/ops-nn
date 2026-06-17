@@ -403,7 +403,8 @@ void QuantBatchMatmulV4RegBase::GetBubTilingA8W4BySize(int64_t &nBubSize, int64_
 
 void QuantBatchMatmulV4RegBase::PrintCVTilingData(const bool debugLevel) const
 {
-    if (debugLevel && CheckLogLevel(OP, DLOG_DEBUG) != 1) {
+    if (debugLevel) {
+        OP_LOGD(inputParams_.opName, "%ld", DumpCVTilingDataToLog());
         return;
     }
 
@@ -416,11 +417,23 @@ void QuantBatchMatmulV4RegBase::PrintCVTilingData(const bool debugLevel) const
        << " mAL1Size: " << tilingData_->mAL1Size << " kAL1Size: " << tilingData_->kAL1Size
        << " nBL1Size: " << tilingData_->nBL1Size << " kBL1Size: " << tilingData_->kBL1Size
        << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;
-    if (debugLevel) {
-        OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
-    } else {
-        OPS_LOG_E(inputParams_.opName, "tiling data: %s", ss.str().c_str());
-    }
+    OPS_LOG_E(inputParams_.opName, "tiling data: %s", ss.str().c_str());
     PrintMatMulTiling();
+}
+
+int64_t QuantBatchMatmulV4RegBase::DumpCVTilingDataToLog() const
+{
+    std::stringstream ss;
+    ss << "kAlign: " << tilingData_->kAlign << " kSize: " << tilingData_->kSize
+       << " nSize: " << tilingData_->nSize << " mSize: " << tilingData_->mSize
+       << " cubeNumBlocksN: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksN)
+       << " cubeNumBlocksM: " << static_cast<uint32_t>(tilingData_->cubeNumBlocksM)
+       << " nBubSize: " << tilingData_->nBubSize << " kBubSize: " << tilingData_->kBubSize
+       << " mAL1Size: " << tilingData_->mAL1Size << " kAL1Size: " << tilingData_->kAL1Size
+       << " nBL1Size: " << tilingData_->nBL1Size << " kBL1Size: " << tilingData_->kBL1Size
+       << " AL1Pingpong: " << tilingData_->AL1Pingpong << " BL1Pingpong: " << tilingData_->BL1Pingpong;
+    OPS_LOG_D(inputParams_.opName, "tiling data: %s", ss.str().c_str());
+    PrintMatMulTiling();
+    return 0;
 }
 }  // namespace optiling
