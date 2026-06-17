@@ -45,10 +45,14 @@ bool QuantBatchMatmulV4RegBase::CheckA8W4Params() const
              OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transposeX1", (inputParams_.transA ? "true" : "false"), "The value of transposeX1 must be false"),
              return false);
     OP_CHECK_IF(inputParams_.bFormat == ge::FORMAT_ND && !inputParams_.transB,
-             OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(inputParams_.opName, "x2", "x2Format", "When transposeX2 is true, the format of x2 must be ND"),
+             OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x2",
+                 Ops::Base::ToString(inputParams_.bFormat),
+                 "When transposeX2 is true, the format of x2 must be ND"),
              return false);
     OP_CHECK_IF(inputParams_.antiQuantType == QuantType::PER_GROUP && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && inputParams_.transB,
-            OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(inputParams_.opName, "x2", "x2Format", "When the quant mode is per_group and transposeX2 is false, the format of x2 must be FRACTAL_NZ"),
+            OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(inputParams_.opName, "x2",
+                Ops::Base::ToString(inputParams_.bFormat),
+                "When the quantization mode is pergroup and transposeX2 is false, the format of x2 must be FRACTAL_NZ"),
             return false);
 
     if (inputParams_.antiQuantType == QuantType::MX) {
