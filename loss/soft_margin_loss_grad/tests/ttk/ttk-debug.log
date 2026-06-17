@@ -1,0 +1,19 @@
+2026-06-17 10:01:42,159 [INFO] [2602924 MP MT] [bridge.py:191]: Command: ttk aclnn -i aclnn_soft_margin_loss_backward.csv 
+2026-06-17 10:01:42,159 [INFO] [2602924 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 10:01:42,159 [INFO] [2602924 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 10:01:42,162 [DEBUG] [2602924 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 10:01:42,163 [INFO] [2602924 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 10:01:42,163 [DEBUG] [2602924 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 10:01:42,163 [INFO] [2602924 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 10:01:42,163 [INFO] [2602924 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 10:01:42,163 [INFO] [2602924 MP MT] [instance_base.py:233]: Reading testcase file aclnn_soft_margin_loss_backward.csv ... 
+2026-06-17 10:01:42,163 [INFO] [2602924 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 10:01:42,163 [INFO] [2602924 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 10:01:42,165 [WARNING] [2602924 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['soc'] 
+2026-06-17 10:01:42,225 [DEBUG] [2602924 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 500 raw testcases 
+2026-06-17 10:01:42,307 [INFO] [2602924 TestcaseManager L1-500] [testcase_manager.py:485]: Selecting 8 cases from all testcases 
+2026-06-17 10:01:42,307 [INFO] [2602924 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 10:01:42,307 [INFO] [2602924 MP MT] [instance_base.py:240]: Case number: 8 
+2026-06-17 10:01:42,909 [DEBUG] [2602924 MP MT] [tbe_interface.py:113]: Using tbe module from /workspace/Ascend/cann-9.1.0/python/site-packages/tbe/__init__.py 
+2026-06-17 10:01:42,918 [DEBUG] [2602924 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /workspace/Ascend/cann-9.1.0/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 10:01:42,919 [DEBUG] [2602924 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 

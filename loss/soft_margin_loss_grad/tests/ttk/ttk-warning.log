@@ -1,0 +1,1 @@
+2026-06-17 10:01:42,165 [WARNING] [2602924 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['soc'] 

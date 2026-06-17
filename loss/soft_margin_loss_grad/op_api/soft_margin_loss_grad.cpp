@@ -38,7 +38,8 @@ const aclTensor *SoftMarginLossGrad(const aclTensor* gradOutput, const aclTensor
     return nullptr;
   }
   auto out = executor->AllocTensor(broadcastShape, self->GetDataType());
-  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SoftMarginLossGrad, OP_INPUT(self, target, gradOutput), OP_OUTPUT(out),
+  // OpDef Input 顺序: gradOutput(0), self(1), target(2)；kernel ins[3]={grad_out,x,y}, x=self,y=target
+  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SoftMarginLossGrad, OP_INPUT(gradOutput, self, target), OP_OUTPUT(out),
                                          OP_ATTR(reduction));
   OP_CHECK(ret ==  ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SoftMarginLossGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
     return nullptr);
