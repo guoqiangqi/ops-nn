@@ -64,13 +64,7 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcDtype()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, inputDesc);
     gradOutputDtype = inputDesc->GetDataType();
 
-    if (gradOutputDtype == ge::DT_BF16) {
-        dtypeKey_ = TPL_DT_BF16;
-    } else if (gradOutputDtype == ge::DT_FLOAT16) {
-        dtypeKey_ = TPL_DT_FP16;
-    } else if (gradOutputDtype == ge::DT_FLOAT) {
-        dtypeKey_ = TPL_DT_FP32;
-    } else {
+    if (gradOutputDtype != ge::DT_BF16 && gradOutputDtype != ge::DT_FLOAT16 && gradOutputDtype != ge::DT_FLOAT) {
         OP_LOGE(
             tilingContext->GetNodeName(), "grad_output dtype[%s] not supported",
             ge::TypeUtils::DataTypeToSerialString(gradOutputDtype).c_str());
@@ -79,7 +73,7 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::CalcDtype()
 
     std::cout << "[ClampedSwigluGrad Tiling Debug] CalcDtype: grad_output dtype="
               << ge::TypeUtils::DataTypeToSerialString(gradOutputDtype).c_str()
-              << ", dtypeKey=" << dtypeKey_ << std::endl;
+              << std::endl;
 
     auto xDesc = tilingContext->GetInputDesc(X_INDEX);
     if (xDesc != nullptr) {
@@ -572,7 +566,6 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::GetShapeAttrsInfo()
               << ", clampLimit=" << clampLimit_
               << ", flags(isWeight=" << isWeight_ << ", isYOrigin=" << isYOrigin_
               << ", isGroupIndex=" << isGroupIndex_ << ", hasClamp=" << hasClamp_ << ")"
-              << ", dtypeKey=" << dtypeKey_
               << std::endl;
 
     std::cout << "[ClampedSwigluGrad Tiling Debug] GetShapeAttrsInfo done, tiling data memset finished" << std::endl;
@@ -709,8 +702,7 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::PostTiling()
               << ", flags(isWeight=" << isWeight_
               << ", isYOrigin=" << isYOrigin_
               << ", isGroupIndex=" << isGroupIndex_
-              << ", hasClamp=" << hasClamp_
-              << ", dtypeKey=" << dtypeKey_ << ")" << std::endl;
+              << ", hasClamp=" << hasClamp_ << ")" << std::endl;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -720,7 +712,7 @@ uint64_t ClampedSwigluGradArch35Tiling::GetTilingKey() const
     uint64_t key = GET_TPL_TILING_KEY(
         static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_),
         static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_),
-        static_cast<uint32_t>(isGroupIndex_), static_cast<uint32_t>(dtypeKey_));
+        static_cast<uint32_t>(isGroupIndex_));
 
     std::cout << "[ClampedSwigluGrad Tiling Debug] GetTilingKey: key=" << key
               << ", schMode=" << schMode_
@@ -729,12 +721,11 @@ uint64_t ClampedSwigluGradArch35Tiling::GetTilingKey() const
               << ", isWeight=" << isWeight_
               << ", isYOrigin=" << isYOrigin_
               << ", isGroupIndex=" << isGroupIndex_
-              << ", dtypeKey=" << dtypeKey_
               << std::endl;
 
     OP_LOGI(tilingContext->GetNodeName(),
-        "GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, dtypeKey=%lu",
-        key, schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_, dtypeKey_);
+        "GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld",
+        key, schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_);
     return key;
 }
 
