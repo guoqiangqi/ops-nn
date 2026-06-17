@@ -85,6 +85,21 @@ auto GetOptionalAttr(const gert::RuntimeAttrs* attrs, const size_t idx, const T&
     return outValue;
 }
 
+static ge::graphStatus CanUseRegbase(gert::TilingContext* context, bool& useRegbase)
+{
+    auto platformInfo = context->GetPlatformInfo();
+    if (platformInfo != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
+        auto npuArchType = ascendcPlatform.GetCurNpuArch();
+        useRegbase = (IsRegbaseSocVersion(context) ||
+                      npuArchType == NpuArch::DAV_5102);
+    } else {
+        auto compileInfo = reinterpret_cast<const AddLayerNormQuantCompileInfo*>(context->GetCompileInfo());
+        OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
+        useRegbase = compileInfo->isRegbase;
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
 /**
  * TILING TRY WITH OPTIONS BUFFER_NUMBER AND ENABLE_X_OUT BY FOLLOW SEQUENCE:
@@ -602,6 +617,10 @@ static ge::graphStatus TilingPrepare4AddLayerNormQuant(gert::TilingParseContext*
     compileInfo->aivCoreNum_ = ascendcPlatform.GetCoreNumAiv();
     compileInfo->sysWorkspaceSize_ = ascendcPlatform.GetLibApiWorkSpaceSize();
     auto npuArch = ascendcPlatform.GetCurNpuArch();
+    compileInfo->isRegbase =
+        (IsRegbaseSocVersion(context) ||
+         npuArch == NpuArch::DAV_5102) ? true : false;
+    uint64_t ubSizePlatform;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
     compileInfo->ubSize_ = ubSizePlatform;
     compileInfo->vecRegSize_ = Ops::Base::GetVRegSize(context);
@@ -610,7 +629,7 @@ static ge::graphStatus TilingPrepare4AddLayerNormQuant(gert::TilingParseContext*
         context,
         "aivCoreNum %u, ubSize %lu, blockSize %u, vecRegSize %u, sysWorkspaceSize %u, isRegbase %d",
         compileInfo->aivCoreNum_, compileInfo->ubSize_, compileInfo->blockSize_, compileInfo->vecRegSize_,
-        compileInfo->sysWorkspaceSize_, );
+        compileInfo->sysWorkspaceSize_, compileInfo->isRegbase);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -632,6 +651,29 @@ static ge::graphStatus Tiling4AddLayerNormQuant(gert::TilingContext* context)
     OP_CHECK_IF(
         nullptr == context, OP_LOGE("Tiling4AddLayerNormQuant", "TilingContext is NULL, failed"),
         return ge::GRAPH_FAILED);
+    bool useRegbase = false;
+    OP_CHECK_IF(
+        CanUseRegbase(context, useRegbase) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "Check SocInfo Failed"), return ge::GRAPH_FAILED);
+    if (useRegbase) {
+        uint32_t tmp_cols = 1;
+        uint32_t tmp_rows = 1;
+        UpdateShapeInfo(context, tmp_cols, tmp_rows);
+        if(tmp_cols == 0 && tmp_rows != 0){
+            OP_LOGW(context, "AddLayerNormQuant Empty Input tiling start");
+            AddLayerNormQuantEmptyTiling addLayerNormEmptyTiling(context);
+            return addLayerNormEmptyTiling.DoTiling();
+        }
+        OP_LOGW(context, "AddLayerNormQuant Regbase tiling start");
+        AddLayerNormQuantRegbaseTiling addLayerNormQuantRegTiling(context);
+        OP_CHECK_IF(
+            !(addLayerNormQuantRegTiling.DoTiling()), OP_LOGE(context, "Tiling failed."),
+            return ge::GRAPH_FAILED);
+        OP_LOGW(context, "AddLayerNormQuant Regbase tiling success, set tiling data");
+        AddLayerNormQuantRegbaseTilingData tiling;
+        addLayerNormQuantRegTiling.SetTilingDataAndTilingKeyAndWorkSpace(&tiling);
+        return ge::GRAPH_SUCCESS;
+    }
     return Tiling4AddLayerNormQuantMembase(context);
 }
 

@@ -185,7 +185,7 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "add_layer_norm_quant");
+            .ExtendCfgInfo("opFile.value", "add_layer_norm_quant_apt");
         this->AICore().AddConfig("ascend950", config_950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
