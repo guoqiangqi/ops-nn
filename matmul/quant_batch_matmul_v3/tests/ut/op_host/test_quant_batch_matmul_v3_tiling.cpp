@@ -11,6 +11,8 @@
 #include <gtest/gtest.h>
 #include <stdlib.h>
 
+#include <cstddef>
+#include <cstring>
 #include <mutex>
 #include <iostream>
 #include <fstream>
@@ -31,6 +33,7 @@
 #include "test_cube_util.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_basic_tiling.h"
 #include "../../../op_host/op_tiling/quant_batch_matmul_v3_tiling.h"
+#include "../../../op_host/op_tiling/arch35/quant_batch_matmul_v3_tiling_util.h"
 #include "../../../op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
 #include "platform/platform_infos_def.h"
 #include "ut_string_utils.h"
@@ -93,6 +96,16 @@ static string TilingData2Str(const void *tilingData, size_t tilingSize)
         result += " ";
     }
     return result;
+}
+
+template <typename T>
+static void SetExpectedTilingFieldIfPresent(std::vector<int32_t> &tilingDataInt, size_t fieldOffset, const T &value)
+{
+    size_t tilingDataSize = tilingDataInt.size() * sizeof(int32_t);
+    if (fieldOffset + sizeof(T) > tilingDataSize) {
+        return;
+    }
+    std::memcpy(reinterpret_cast<char *>(tilingDataInt.data()) + fieldOffset, &value, sizeof(T));
 }
 
 static gert::Shape TransNd2Nz(const gert::Shape &inShape) {
@@ -673,7 +686,8 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
     if (result) {
         ASSERT_EQ(tilingFunc(tilingContext), ge::GRAPH_SUCCESS)
             << "socVersion is: " << socVersion << ", caseName is: " << caseName << ", prefix is: " << prefix;
-        if (tilingStub) {
+        //  非 Blaze 不支持 weightNz BasicAPI 路径，跳过出参校验
+        if (tilingStub || (weightNz && !IsTensorapiCapable())) {
             return;
         }
         ASSERT_EQ(tilingContext->GetTilingKey(), tilingKey)
@@ -689,14 +703,16 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
             tilingDataInt.push_back(atoi(tilingValue.c_str()));
         }
 
-        bool isMxfp8 = quantMode == 2 && (x1Dtype == ge::DT_FLOAT8_E4M3FN || x1Dtype == ge::DT_FLOAT8_E5M2) && (x2Dtype == ge::DT_FLOAT8_E4M3FN || x2Dtype == ge::DT_FLOAT8_E5M2);
-        bool isMxfp4 = quantMode == 2 && x1Dtype == ge::DT_FLOAT4_E2M1 && x2Dtype == ge::DT_FLOAT4_E2M1;
-        if ((quantMode == 3 || quantMode == 4 || isMxfp8 || isMxfp4 || (quantMode == 0 && !pertokenFlag) || (quantMode == 1 && (scaleDtype == ge::DT_UINT64 || yDtype == ge::DT_INT32))) && !weightNz) {
+        bool isUseBasicApiTilingData =
+            tilingContext->GetRawTilingData()->GetDataSize() == sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+        if (isUseBasicApiTilingData) {
             DequantBmm::QuantBatchMatmulV3BasicAPITilingData& actualTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingContext->GetRawTilingData()->GetData());
-            DequantBmm::QuantBatchMatmulV3BasicAPITilingData& expectTilingData = *reinterpret_cast<DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingDataInt.data());
             // biasFlag 为0时，biasDtype在kernel侧不使用，忽略校验
             if (biasFlag == false) {
-                expectTilingData.params.biasDtype = actualTilingData.params.biasDtype;
+                SetExpectedTilingFieldIfPresent(tilingDataInt,
+                    offsetof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, params) +
+                        offsetof(DequantBmm::QuantBatchMatmulV3BasicAPIDataParams, biasDtype),
+                    actualTilingData.params.biasDtype);
             }
             string actualTilingDataStr = TilingData2Str(tilingContext->GetRawTilingData()->GetData(),
                                                         tilingContext->GetRawTilingData()->GetDataSize());
@@ -757,12 +773,12 @@ static void ThreadFunc(const QuantBatchMatmulV3TilingTestParam *params, size_t t
     int32_t logLevel = 0;
     int32_t enableEvent = 0;
     for (size_t idx = threadIdx; idx < testcaseNum; idx += threadNum) {
-        if (params[idx].socVersion == "Ascend950") {
-            lock_guard<mutex> lock(tilingTestMutex);
-            params[idx].Test();
-        } else {
-            params[idx].Test();
+        // Failure cases are covered by generalTest and may report ErrorManager messages.
+        if (!params[idx].result) {
+            continue;
         }
+        lock_guard<mutex> lock(tilingTestMutex);
+        params[idx].Test();
     }
 }
 

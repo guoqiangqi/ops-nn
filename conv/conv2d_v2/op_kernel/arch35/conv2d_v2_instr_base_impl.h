@@ -158,7 +158,7 @@ public:
                 SetDn2NzIntriParams(intriParams, kAL1Iter);
                 DataCopy<typename Intf::FmapT>(self_->ctx.al1, self_->ctx.agm[aL1GmOffset], intriParams);
             }
-        } else if constexpr (Intf::formatOutput == ConvFormat::NHWC) {
+        } else if constexpr (Intf::formatFmap == ConvFormat::NHWC) {
             uint64_t aL1GmOffset = 0;
             if constexpr (!Intf::isKL1NL0FullLoad) {
                 aL1GmOffset += kAL1Iter * self_->ctx.convTilingData->cinAInCore;
@@ -194,7 +194,7 @@ private:
     __aicore__ inline void SetDn2NzIntriParamsC04(Dn2NzParams &intriParams)
     {
         intriParams.dnNum = self_->ctx.innerBatch;
-        intriParams.nValue = self_->ctx.convTilingData->orgHixWi;
+        intriParams.nValue = realHixWi;
         intriParams.dValue = self_->ctx.convTilingData->orgCi;
         intriParams.srcDValue = self_->ctx.convTilingData->orgHixWi;
         intriParams.srcDnMatrixStride = self_->ctx.convTilingData->orgCi *

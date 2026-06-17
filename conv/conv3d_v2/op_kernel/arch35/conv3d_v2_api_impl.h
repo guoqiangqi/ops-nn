@@ -44,10 +44,6 @@ public:
     CONV_REG_IMPL(Config, ConvFunc, SetWeight);
     CONV_REG_IMPL(Config, ConvFunc, SetBias);
     CONV_REG_IMPL(Config, ConvFunc, SetScale);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetOrgFmapShape);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetOrgWeightShape);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetOrgOutputShape);
-    CONV_REG_IMPL(Config, Conv3dFunc, SetSingleFmapShape);
     CONV_REG_IMPL(Config, Conv3dFunc, SetSingleOutputShape);
     CONV_REG_IMPL(Config, Conv3dFunc, SetOptGroupParams);
     CONV_REG_IMPL(Config, Conv3dFunc, SetFmapStartPosition);
@@ -76,9 +72,11 @@ public:
             ConvParam::outputOrder == static_cast<int8_t>(ConvOutputOrder::M_MODE),
             ConvFunc::CopyOutToolsMMode<Intf, typename Intf::OutputT>,
             ConvFunc::CopyOutToolsHWMode<Intf, typename Intf::OutputT>>::type;
+        using LoadBL1Tools = typename Conditional<
+            Config::WEIGHT_NZ_FLAG, ConvFunc::LoadBL1FZTools<Intf>, Conv3dFunc::LoadBL1Tools<Intf>>::type;
 
         LoadAL1Tools loadAl1Ins;
-        Conv3dFunc::LoadBL1Tools<Intf> loadBL1Ins;
+        LoadBL1Tools loadBL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::BiasT> loadBiasL1Ins;
         ConvFunc::LoadChannelWiseL1Tools<Intf, typename Config::ScaleT> loadScaleL1Ins;
         LoadAL0Tools loadAL0Ins;
