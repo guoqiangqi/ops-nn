@@ -947,7 +947,7 @@ static inline bool CheckA8W4ScaleX1Shape(
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
                 "aclnnQuantMatmulWeightNzGetWorkspaceSize", "x1Scale",
                 FormatString("%ld, %ld, %ld", x1Scale->GetViewShape().GetDim(0),
-                    x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(2)).c_str(),
+                    x1Scale->GetViewShape().GetDim(1), x1Scale->GetViewShape().GetDim(MAX_DIM_VALUE)).c_str(),
                 FormatString("the shape of x1Scale must be [%ld, %ld, 2]", groupDimM, CeilDiv(groupDimK, 2L)).c_str());
             return false;
         }
