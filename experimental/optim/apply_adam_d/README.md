@@ -1,11 +1,12 @@
 # ApplyAdamD
 
-> ⚠️ **本算子无 aclnn（L2）接口。** `ApplyAdamD` 是 TensorFlow / GE 风格的图模式算子，CANN 中**不提供**
-> `aclnnApplyAdamDGetWorkspaceSize` / `aclnnApplyAdamD` 两段式函数原型，也无 `aclnn_apply_adam_d.h`，
-> **仅通过算子 IR（`REG_OP(ApplyAdamD)`）构图（GE/IR）下发调用**。工程使用 `ACLNNTYPE aclnn_exclude`，不生成 aclnn 公共头。
+> 本算子提供 `aclnnApplyAdamDGetWorkspaceSize` / `aclnnApplyAdamD` 两段式 aclnn 调用接口，同时保留
+> `REG_OP(ApplyAdamD)` 图模式调用形态。工程使用 `ACLNNTYPE aclnn_exclude`，公共头由
+> `op_api/aclnn_apply_adam_d.h` 手写提供。
 >
-> 算子原型已标注 **DEPRECATED**（建议使用 `ApplyAdam`）。本 `experimental` 任务仅做 **SoC 扩展**：补 **ascend910b**
-> （Atlas A2 系列，DAV_2201）端侧原生 AscendC kernel + tiling，沿用既有 IR（10 输入 / 3 输出 / 2 属性），不改变其已废弃定位。
+> 算子原型已标注 **DEPRECATED**（建议使用 `ApplyAdam`）。本 `experimental` 任务补 **ascend910b**
+> （Atlas A2 系列，DAV_2201）端侧原生 AscendC kernel + tiling + aclnn 调用入口，沿用既有 IR
+> （10 输入 / 3 输出 / 2 属性）的张量标量契约。
 
 ## 产品支持情况
 
@@ -188,17 +189,18 @@
 
 ## 调用说明
 
-本算子**无 aclnn 两段式接口**（不提供 `test_aclnn` 示例）。提供两类调用示例（位于 [`examples/`](./examples/)）：
+本算子提供 aclnn 两段式接口，并保留图模式和 kernel 直调示例（位于 [`examples/`](./examples/)）：
 
 | 调用方式 | 调用样例 | 说明 |
 |----------|----------|------|
+| aclnn 调用 | [test_aclnn_apply_adam_d.cpp](./examples/test_aclnn_apply_adam_d.cpp) | 通过 `aclnnApplyAdamDGetWorkspaceSize` / `aclnnApplyAdamD` 两段式接口调用，输入保持 10 个 Tensor（其中 6 个为 shape size 1 的标量 Tensor），输出 `varOut/mOut/vOut` 可与输入 `var/m/v` 复用 Device 地址实现原地更新。 |
 | 图模式调用（标准形态） | [test_geir_apply_adam_d.cpp](./examples/test_geir_apply_adam_d.cpp) | 通过[算子 IR](./op_graph/apply_adam_d_proto.h)（`REG_OP(ApplyAdamD)`）构图（GE/IR）下发调用，演示 OpType=ApplyAdamD / 10 输入 / 3 输出 / 2 属性 的标准调用形态。端到端 GE 建图运行需先将 ApplyAdamD 自定义算子包部署到 OPP。 |
 | kernel 直调（真机验证） | [test_kernel_direct_apply_adam_d.asc](./examples/test_kernel_direct_apply_adam_d.asc) | 通过 `<<<>>>` 直接调用真实内核 `NsApplyAdamD::ApplyAdamD<T, NES>`，在真实 NPU（ascend910b / dav-2201）上执行并与 host(FP32) golden 比对，覆盖 `use_nesterov=false/true` 两条分支。本环境下「示例编译运行通过」的真机验证路径。 |
 
 构建 / 运行示例：
 
 ```bash
-# 编译 test_geir（标准调用形态，编译检查）+ 编译并真机运行 kernel 直调示例
+# 编译并运行 aclnn 示例 + 编译 test_geir（标准调用形态，编译检查）+ 编译并真机运行 kernel 直调示例
 bash examples/run.sh
 
 # 若已部署 ApplyAdamD 自定义算子包（设置 ASCEND_CUSTOM_OPP_PATH），可额外尝试端到端运行图模式示例
@@ -222,11 +224,12 @@ bash examples/run.sh --run-geir
 ```
 experimental/optim/apply_adam_d/
 ├── CMakeLists.txt              # SUPPORT_COMPUTE_UNIT=ascend910b, ACLNNTYPE aclnn_exclude
+├── op_api/                     # aclnn_apply_adam_d.{h,cpp} + L0 apply_adam_d.{h,cpp}
 ├── op_host/                    # def / infershape / tiling
 ├── op_kernel/                  # apply_adam_d.{cpp,h} + tiling_data.h + tiling_key.h + CMakeLists
 ├── op_graph/                   # apply_adam_d_proto.h（REG_OP，承接现有 IR）
-├── examples/                   # test_geir_*.cpp（图模式）+ test_kernel_direct_*.asc（kernel 直调）+ run.sh
-└── docs/                       # 需求/设计/接口（aclnnApplyAdamD.md 说明无 aclnn、仅图模式）
+├── examples/                   # test_aclnn_*.cpp + test_geir_*.cpp + test_kernel_direct_*.asc + run.sh
+└── docs/                       # aclnnApplyAdamD.md 接口文档
 ```
 
 ## 构建

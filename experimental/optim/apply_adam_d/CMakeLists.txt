@@ -14,7 +14,8 @@
 set(SUPPORT_COMPUTE_UNIT "ascend910b")
 # tiling 文件目录：flat op_host（对标相邻 apply_adamax/apply_adadelta）
 set(SUPPORT_TILING_DIR "${CMAKE_CURRENT_SOURCE_DIR}/op_host")
-# 无 aclnn（图模式算子）：ACLNNTYPE aclnn_exclude；DISABLE_IN_OPP 不并入已部署 OPP
+# 手写 aclnn L2/L0 接口：ACLNNTYPE aclnn_exclude 表示公共头由 op_api/aclnn_*.h 提供；
+# DISABLE_IN_OPP 不并入已部署 OPP。
 add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR}
     OPTYPE apply_adam_d ACLNNTYPE aclnn_exclude
     COMPUTE_UNIT ${SUPPORT_COMPUTE_UNIT} TILING_DIR ${SUPPORT_TILING_DIR} DISABLE_IN_OPP TRUE)

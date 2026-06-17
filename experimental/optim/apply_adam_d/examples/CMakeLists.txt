@@ -2,12 +2,13 @@
 # CANN Open Software License Agreement Version 2.0.
 #
 # ApplyAdamD examples 构建脚本。
-# 本算子无 aclnn（L2）接口，提供两类示例：
+# 提供三类示例：
+#   - test_aclnn_apply_adam_d.cpp               : aclnn 两段式接口调用，g++ 直编（见 run.sh）。
 #   - test_geir_apply_adam_d.cpp                : 图模式（GE/IR 构图）标准调用形态，g++ 直编（见 run.sh）。
 #   - test_kernel_direct_apply_adam_d.asc       : kernel 直调（<<<>>>），真实 NPU 可跑通（本 CMakeLists 构建）。
 #
 # 本 CMakeLists 仅构建 kernel 直调示例（依赖 ASC/bisheng，--npu-arch=dav-2201 = ascend910b）。
-# 图模式示例由 run.sh 用 g++ + GE 头/库直编（与 build.sh --run_example <op> graph 的编译形态一致）。
+# aclnn 与图模式示例由 run.sh 用 g++ + CANN 头/库直编。
 cmake_minimum_required(VERSION 3.16)
 find_package(ASC REQUIRED)
 project(apply_adam_d_example LANGUAGES ASC CXX)

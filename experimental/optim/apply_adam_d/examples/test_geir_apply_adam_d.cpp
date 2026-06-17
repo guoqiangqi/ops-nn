@@ -12,8 +12,8 @@
  * \file test_geir_apply_adam_d.cpp
  * \brief ApplyAdamD 图模式（GE / IR 构图）调用示例。
  *
- * ApplyAdamD 无 aclnn（L2）接口，是 TensorFlow / GE 风格的图模式算子，
- * 仅通过算子 IR（REG_OP(ApplyAdamD)）构图下发调用。本文件演示标准图模式调用形态：
+ * ApplyAdamD 同时提供 aclnn 两段式接口与 TensorFlow / GE 风格图模式调用。
+ * 本文件演示通过算子 IR（REG_OP(ApplyAdamD)）构图下发的标准图模式调用形态：
  *   - OpType = ApplyAdamD
  *   - 10 个输入（var, m, v, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad）
  *   - 3  个输出（var, m, v，原地 / ref 更新）
@@ -156,21 +156,21 @@ int CreateOppInGraph(
 {
     Status ret = SUCCESS;
     auto applyAdamD1 = op::ApplyAdamD("applyAdamD1");
-    std::vector<int64_t> xShape = {2, 30};  // var / m / v / grad 同形张量
+    std::vector<int64_t> xShape = {2, 30}; // var / m / v / grad 同形张量
     ADD_INPUT(1, var, inDtype, xShape);
     ADD_INPUT(2, m, inDtype, xShape);
     ADD_INPUT(3, v, inDtype, xShape);
-    ADD_INPUT(4, beta1_power, inDtype, std::vector<int64_t>{1});  // 以下 6 个为标量
+    ADD_INPUT(4, beta1_power, inDtype, std::vector<int64_t>{1}); // 以下 6 个为标量
     ADD_INPUT(5, beta2_power, inDtype, std::vector<int64_t>{1});
     ADD_INPUT(6, lr, inDtype, std::vector<int64_t>{1});
     ADD_INPUT(7, beta1, inDtype, std::vector<int64_t>{1});
     ADD_INPUT(8, beta2, inDtype, std::vector<int64_t>{1});
     ADD_INPUT(9, epsilon, inDtype, std::vector<int64_t>{1});
     ADD_INPUT(10, grad, inDtype, xShape);
-    ADD_INPUT_ATTR(use_locking, false);   // 属性 1：默认 false
-    ADD_INPUT_ATTR(use_nesterov, false);  // 属性 2：默认 false（true 时切换 var 更新分支）
+    ADD_INPUT_ATTR(use_locking, false);  // 属性 1：默认 false
+    ADD_INPUT_ATTR(use_nesterov, false); // 属性 2：默认 false（true 时切换 var 更新分支）
 
-    outputs.push_back(applyAdamD1);  // 3 输出 var/m/v 由 applyAdamD1 承载
+    outputs.push_back(applyAdamD1); // 3 输出 var/m/v 由 applyAdamD1 承载
     return SUCCESS;
 }
 
