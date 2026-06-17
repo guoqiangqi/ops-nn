@@ -23,6 +23,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include "tiling/platform/platform_ascendc.h"
 
 using namespace optiling::batch_mat_mul_v3;
 using Ops::NN::MathUtil;
@@ -57,6 +58,9 @@ constexpr uint64_t L2_SIZE_2 = 192UL * 1024UL * 1024UL;
 constexpr uint64_t MAX_TRANS_CONFLICT = 6;
 constexpr double TAIL_CONFLICT_RATIO = 0.5;
 constexpr uint64_t MAX_INT32_VALUE = 2147483647uL;
+constexpr uint64_t VECTOR_DIM_THRESHOLD = 3;
+constexpr uint64_t VECTOR_ALIGN_NUM = 64;
+constexpr uint64_t VECTOR_BUFFER_MULTIPLIER = 24 * 4;
 
 static inline uint64_t LastPower2(uint64_t n)
 {
@@ -289,9 +293,8 @@ void BatchMatmulV3BaseTiling::DoL2CacheAndCalOrderTiling()
     }
 }
 
-ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
+void BatchMatmulV3BaseTiling::SetBatchDimInfo()
 {
-    auto ret = MatmulV3BaseTiling::DoLibApiTiling();
     bmmTilingData_.multiBatchInfo.batchUsedCoreNum = bmmTilingData_.matmulTiling.matmulTiling.usedCoreNum;
     bmmTilingData_.multiBatchInfo.aBatchDim3 = static_cast<uint32_t>(batchInfo_.batchA3);
     bmmTilingData_.multiBatchInfo.aBatchDim2 = static_cast<uint32_t>(batchInfo_.batchA2);
@@ -305,7 +308,10 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     bmmTilingData_.multiBatchInfo.cBatchDim2 = static_cast<uint32_t>(batchInfo_.batchC2);
     bmmTilingData_.multiBatchInfo.cBatchDim1 = static_cast<uint32_t>(batchInfo_.batchC1);
     bmmTilingData_.multiBatchInfo.cBatchDim0 = static_cast<uint32_t>(batchInfo_.batchC0);
+}
 
+void BatchMatmulV3BaseTiling::CalcBatchDimAll()
+{
     aBatchDimAll_ = batchInfo_.batchA0 * batchInfo_.batchA1 * batchInfo_.batchA2 * batchInfo_.batchA3;
     bBatchDimAll_ = batchInfo_.batchB0 * batchInfo_.batchB1 * batchInfo_.batchB2 * batchInfo_.batchB3;
     cBatchDimAll_ = batchInfo_.batchC0 * batchInfo_.batchC1 * batchInfo_.batchC2 * batchInfo_.batchC3;
@@ -313,31 +319,56 @@ ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
     bmmTilingData_.multiBatchInfo.bBatchDimAll = static_cast<uint32_t>(bBatchDimAll_);
     bmmTilingData_.multiBatchInfo.cBatchDimAll = static_cast<uint32_t>(cBatchDimAll_);
     bmmTilingData_.multiBatchInfo.batchTileBlock = static_cast<uint32_t>(cBatchDimAll_);
+}
+
+bool BatchMatmulV3BaseTiling::CheckNd2NzOnTheFlyLimit()
+{
+    uint64_t innerSizeA = args_.isATrans ? args_.mValue : args_.kValue;
+    uint64_t innerSizeB = args_.isBTrans ? args_.kValue : args_.nValue;
+    return innerSizeA > ND2NZ_ON_THE_FLY_LIMIT || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT;
+}
+
+void BatchMatmulV3BaseTiling::DoMultiBatchAndL1FullLoadTiling()
+{
+    if (compileInfo_.supportL0c2out && tilingSelect_ != TilingCalcSelect::COMMON &&
+        std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
+        args_.bFormat != ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGD("Enter DoMultiBatchTiling");
+        DoMultiBatchTiling();
+        if (IsMultiBatchAL1FullLoad()) {
+            OP_LOGD("Enter DoMultiBatchL1FullLoadTiling");
+            DoMultiBatchL1FullLoadTiling();
+        }
+    }
+}
+
+ge::graphStatus BatchMatmulV3BaseTiling::DoLibApiTiling()
+{
+    auto ret = MatmulV3BaseTiling::DoLibApiTiling();
+    SetBatchDimInfo();
+    CalcBatchDimAll();
     if (CheckBMMTilingDataIsVaild()) {
         return ge::GRAPH_FAILED;
     }
     bmmTilingData_.multiBatchInfo.biasWithBatch = static_cast<uint32_t>(batchInfo_.biasWithBatch);
     bmmTilingData_.multiBatchInfo.mOri = static_cast<uint32_t>(args_.mOriValue);
 
-    uint64_t innerSizeA = args_.isATrans ? args_.mValue : args_.kValue;
-    uint64_t innerSizeB = args_.isBTrans ? args_.kValue : args_.nValue;
-    if (innerSizeA > ND2NZ_ON_THE_FLY_LIMIT || innerSizeB > ND2NZ_ON_THE_FLY_LIMIT) {
+    if (CheckNd2NzOnTheFlyLimit()) {
         DoUnAlignCommonTiling();
         DoTilingKeyCustom();
         return ret;
     }
 
     DoCommonTiling();
+    if (CheckVectorComputationCondition()) {
+        DoVectorTiling();
+        DoTilingKeyCustom();
+        return ret;
+    }
+    
     DoL1FullLoadTiling();
     DoL2CacheAndCalOrderTiling();
-    if (compileInfo_.supportL0c2out && tilingSelect_ != TilingCalcSelect::COMMON &&
-        std::string(context_->GetNodeType()) != "TransposeBatchMatMul" &&
-        args_.bFormat != ge::FORMAT_FRACTAL_NZ) {
-        DoMultiBatchTiling();
-        if (IsMultiBatchAL1FullLoad()) { // 多batch AL1全载
-            DoMultiBatchL1FullLoadTiling();
-        }
-    }
+    DoMultiBatchAndL1FullLoadTiling();
     DoTilingKeyCustom();
     return ret;
 }
