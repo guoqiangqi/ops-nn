@@ -26,8 +26,6 @@ namespace optiling {
 
 using Ops::NN::Optiling::TilingRegistry;
 
-using namespace ClampedSwigluGradOps;
-
 constexpr uint64_t WS_SYS_SIZE = 0U;
 
 ge::graphStatus ClampedSwigluGradArch35Tiling::GetPlatformInfo()
