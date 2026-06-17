@@ -120,7 +120,6 @@ protected:
     int64_t rows_{0}; // A轴
     int64_t cols_{0}; // R轴
     int64_t blockFactorDx_{0};
-    int64_t ubFactor_{0};
     int64_t bodyPart_{0};
     int64_t colsPerCore_{0};
     int64_t rowsPerCore_{0};
