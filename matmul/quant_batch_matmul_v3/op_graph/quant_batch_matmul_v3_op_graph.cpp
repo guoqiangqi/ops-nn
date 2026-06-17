@@ -248,13 +248,16 @@ NpuArch GetNpuArch() {
     return static_cast<NpuArch>(npuArchVal);
 }
 
-void enableOpSelectFormat(){
+ge::graphStatus QbmmV3CheckSupport() {
     std::set<NpuArch> supportNpuArchList = {NpuArch::DAV_5102};
     NpuArch curNpuArch = GetNpuArch();
     if (supportNpuArchList.count(curNpuArch) != 0) {
-        IMPL_OP(QuantBatchMatmulV3).OpSelectFormat(QbmmV3OpSelectFormat);
+        return ge::GRAPH_SUCCESS;
     }
+    return ge::GRAPH_FAILED;
 }
 
-enableOpSelectFormat();
+IMPL_OP(QuantBatchMatmulV3)
+    .CheckSupport(QbmmV3CheckSupport)
+    .OpSelectFormat(QbmmV3OpSelectFormat);
 } // namespace optiling
