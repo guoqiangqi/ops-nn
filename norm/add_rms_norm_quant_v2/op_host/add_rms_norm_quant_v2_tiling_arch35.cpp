@@ -15,6 +15,7 @@
 
 #include "add_rms_norm_quant_v2_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
+#include <iostream>
 
 namespace optiling {
 using namespace NormCheck;
@@ -202,10 +203,16 @@ ge::graphStatus AddRmsNormQuantV2RegbaseTiling::PostTiling()
 
 uint64_t AddRmsNormQuantV2RegbaseTiling::GetTilingKey() const
 {
+    std::cout << "[V2-TILING-DEBUG] === V2 GetTilingKey START ===" << std::endl;
     uint64_t tilingKey = AddRmsNormQuantRegbaseTiling::GetTilingKey();
+    std::cout << "[V2-TILING-DEBUG] V1 base tilingKey=" << tilingKey << std::endl;
+    std::cout << "[V2-TILING-DEBUG] hasResOut=" << tilingParams.hasResOut
+              << " TILING_OFFSET_HAS_RES_OUT=" << TILING_OFFSET_HAS_RES_OUT << std::endl;
     if (tilingParams.hasResOut) {
         tilingKey += TILING_OFFSET_HAS_RES_OUT;
+        std::cout << "[V2-TILING-DEBUG] Added RES_OUT offset, tilingKey=" << tilingKey << std::endl;
     }
+    std::cout << "[V2-TILING-DEBUG] Final V2 tilingKey=" << tilingKey << std::endl;
     OP_LOGI(nodeName.c_str(), "V2 TilingKey is %lu.", tilingKey);
     return tilingKey;
 }

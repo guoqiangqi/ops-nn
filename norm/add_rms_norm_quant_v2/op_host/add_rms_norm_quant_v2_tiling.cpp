@@ -121,7 +121,13 @@ constexpr uint32_t V2_BIAS_INDEX = 7;
 
 ge::graphStatus Tiling4AddRmsNormQuantV2(gert::TilingContext* context)
 {
+    std::cout << "============================================================" << std::endl;
+    std::cout << "[V2 TILING] Tiling4AddRmsNormQuantV2 CALLED!" << std::endl;
+    std::cout << "[V2 TILING] Operator: AddRmsNormQuantV2" << std::endl;
+    std::cout << "============================================================" << std::endl;
+    
     if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        std::cout << "[V2 TILING] Detected regbase SoC, calling V2 regbase tiling" << std::endl;
         return Tiling4AddRmsNormQuantV2Regbase(context);
     }
     OP_LOGE(context, "AddRmsNormQuantV2 does not support the current chip architecture.");
@@ -151,6 +157,10 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuantV2(gert::TilingContext* c
 {
     OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormQuantV2", "Context is null"), return ge::GRAPH_FAILED);
     OP_LOGW(context, "Enter AddRmsNormQuantV2 genSimplifiedKey.");
+    
+    std::cout << "============================================================" << std::endl;
+    std::cout << "[V2 TILING] GenSimplifiedKey4AddRmsNormQuantV2 CALLED!" << std::endl;
+    std::cout << "============================================================" << std::endl;
 
     OP_CHECK_IF(nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X1_INDEX));
@@ -163,12 +173,16 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuantV2(gert::TilingContext* c
     int32_t gammaDtype = static_cast<int32_t>(context->GetInputDesc(GAMMA_INDEX)->GetDataType());
     int32_t scales1Dtype = static_cast<int32_t>(context->GetInputDesc(SCALES1_INDEX)->GetDataType());
 
+    std::cout << "[V2 TILING] Input dtypes: x1=" << x1Dtype << ", x2=" << x2Dtype 
+              << ", gamma=" << gammaDtype << ", scales1=" << scales1Dtype << std::endl;
+
     int32_t scales2Dtype = -1;
     int32_t zeroPoints1Dtype = -1;
     int32_t zeroPoints2Dtype = -1;
     int32_t biasDtype = -1;
 
     int32_t y1Dtype = static_cast<int32_t>(context->GetOutputDesc(Y1_INDEX)->GetDataType());
+    std::cout << "[V2 TILING] Output dtype: y1=" << y1Dtype << std::endl;
 
     OP_CHECK_IF(
         context->GetOptionalInputDesc(SCALES2_INDEX) != nullptr,
@@ -186,6 +200,10 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuantV2(gert::TilingContext* c
         context->GetOptionalInputDesc(V2_BIAS_INDEX) != nullptr,
         OP_LOGW(context, "Optional input bias exist"),
         biasDtype = static_cast<int32_t>(context->GetOptionalInputDesc(V2_BIAS_INDEX)->GetDataType()));
+
+    std::cout << "[V2 TILING] Optional dtypes: scales2=" << scales2Dtype 
+              << ", zp1=" << zeroPoints1Dtype << ", zp2=" << zeroPoints2Dtype 
+              << ", bias=" << biasDtype << std::endl;
 
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, V2_DEST_MAX, "diy,");
@@ -209,6 +227,7 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuantV2(gert::TilingContext* c
         .append(std::to_string(y1Dtype))       // y1Dtype
         .append("/");
     OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
+    std::cout << "[V2 TILING] Generated simplifiedKey: diy," << simpleKeyTemp << std::endl;
     errno_t err = strcat_s(simplifiedKey, V2_DEST_MAX, simpleKeyTemp.c_str());
     OP_CHECK_IF(
         (err != 0), OP_LOGE(context, "Error: strcat_s failed with error code %d.", err), return ge::GRAPH_FAILED);
@@ -217,6 +236,7 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuantV2(gert::TilingContext* c
         OP_LOGE(context, "Len of simplifiedKey exceeds max length."),
         return ge::GRAPH_FAILED);
     OP_LOGW(context, "Finish AddRmsNormQuantV2 genSimplifiedKey.");
+    std::cout << "[V2 TILING] GenSimplifiedKey completed successfully" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 

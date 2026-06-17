@@ -116,6 +116,7 @@ public:
         this->Attr("axis").AttrType(OPTIONAL).Int(-1);
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("div_mode").AttrType(OPTIONAL).Bool(true);
+        this->Attr("dst_type").AttrType(OPTIONAL).Int(2);
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");

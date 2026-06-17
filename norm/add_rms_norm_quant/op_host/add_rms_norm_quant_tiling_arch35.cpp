@@ -15,6 +15,7 @@
 
 #include "add_rms_norm_quant_tiling.h"
 #include "norm/norm_common/op_host/norm_tiling_check_common.h"
+#include <iostream>
 
 namespace optiling {
 using namespace NormCheck;
@@ -757,13 +758,25 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::PostTiling()
 uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
 {
     uint64_t tilingKey = TILING_OFFSET_REGBASE;
+    std::cout << "[V1-TILING-DEBUG] TILING_OFFSET_REGBASE=" << TILING_OFFSET_REGBASE << std::endl;
+    std::cout << "[V1-TILING-DEBUG] tilingType=" << tilingParams.tilingType << std::endl;
     tilingKey += tilingParams.tilingType;
-    tilingKey +=
-        TILING_OFFSET_HAS_QUANT * ((tilingParams.hasZeroPoints1 << ZERO_POINTS1_BIN_OFFSET) |
-                                   (tilingParams.hasScales2 << SCALES2_BIN_OFFSET) | tilingParams.hasZeroPoints2);
+    uint32_t quantBits = (tilingParams.hasZeroPoints1 << ZERO_POINTS1_BIN_OFFSET) |
+                         (tilingParams.hasScales2 << SCALES2_BIN_OFFSET) | tilingParams.hasZeroPoints2;
+    uint32_t quantOffset = TILING_OFFSET_HAS_QUANT * quantBits;
+    std::cout << "[V1-TILING-DEBUG] hasZeroPoints1=" << tilingParams.hasZeroPoints1
+              << " hasScales2=" << tilingParams.hasScales2
+              << " hasZeroPoints2=" << tilingParams.hasZeroPoints2 << std::endl;
+    std::cout << "[V1-TILING-DEBUG] quantBits=" << quantBits
+              << " TILING_OFFSET_HAS_QUANT=" << TILING_OFFSET_HAS_QUANT
+              << " quantOffset=" << quantOffset << std::endl;
+    tilingKey += quantOffset;
+    std::cout << "[V1-TILING-DEBUG] hasBeta=" << tilingParams.hasBeta
+              << " TILING_OFFSET_HAS_BETA=" << TILING_OFFSET_HAS_BETA << std::endl;
     if (tilingParams.hasBeta) {
         tilingKey += TILING_OFFSET_HAS_BETA;
     }
+    std::cout << "[V1-TILING-DEBUG] Final V1 tilingKey=" << tilingKey << std::endl;
     OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
 }
