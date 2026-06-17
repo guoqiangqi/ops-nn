@@ -25,14 +25,14 @@ using namespace AscendC;
 #define EXTEND_CONV_TRANSPOSE_RUN_OP(...)                       \
     do {                                                        \
         __VA_ARGS__ op;                                         \
-        op.Init(filter, x, y, workSpace, &tilingData, bias, scale);\
+        op.Init(filter, x, y, workSpace, tilingData, bias, scale);\
         op.Process();                                           \
     } while (0)
 
 #define EXTEND_CONV_TRANSPOSE_RUN_OP_VECTRANSPOSE(...)          \
     do {                                                        \
         __VA_ARGS__ opVecTranspose;                             \
-        opVecTranspose.Init(filter, workSpace, &tilingData);    \
+        opVecTranspose.Init(filter, workSpace, tilingData);    \
         opVecTranspose.Process();                               \
         opVecTranspose.Destroy();                               \
     } while (0)
@@ -51,7 +51,7 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
 
     if (tilingData.initOutputFlag == static_cast<int32_t>(InitOutputFlag::L0_INIT)) {
         Conv3dDxInitOutput<DTYPE_Y> opInitOutput;
-        opInitOutput.Init(y, &tilingData);
+        opInitOutput.Init(y, tilingData);
         opInitOutput.Process(y);
         opInitOutput.Destroy();
     }
