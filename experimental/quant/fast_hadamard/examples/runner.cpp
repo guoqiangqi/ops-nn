@@ -30,8 +30,8 @@
 // Correctness shape (must match gen_data.py BATCH/N).
 constexpr int64_t CB = 8;
 constexpr int64_t CN = 4096;
-constexpr int WARMUP = 5;
-constexpr int REPEATS = 50;
+constexpr int WARMUP = 1;
+constexpr int REPEATS = 5;
 // pto traffic_copy launches cube_core_num cores then doubles internally to AIV.
 constexpr uint32_t COPY_BLOCK_DIM = 20;
 
