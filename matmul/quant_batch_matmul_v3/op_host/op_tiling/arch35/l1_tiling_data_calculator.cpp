@@ -231,7 +231,7 @@ bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
     l1TilingData_.stepKb_ = ops::CeilDiv(inputParams_.kSize, baseK_);
     l1TilingData_.depthKb_ = l1TilingData_.stepKb_;
 
-    uint64_t singleCoreBSize = GetSingleCoreBFullLoadSize();
+    uint64_t singleCoreBSize = GetSizeWithDataType(baseN_ * inputParams_.kSize, inputParams_.bDtype);
     uint64_t alignedSingleCoreBSize = ops::CeilAlign(singleCoreBSize, L1_ALIGN_SIZE);
     OP_TILING_CHECK(
         leftL1Size_ < alignedSingleCoreBSize,
@@ -241,19 +241,9 @@ bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
         return false);
     uint64_t leftL1SizeAfterFullB = leftL1Size_ - alignedSingleCoreBSize;
     uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
-    OP_TILING_CHECK(
-        baseASize == 0UL,
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid A base size for B full load: %lu.", baseASize),
-        return false);
-
-    l1TilingData_.depthKa_ = GetDepthA1B1(leftL1SizeAfterFullB, baseASize, 1UL);
+    l1TilingData_.depthKa_ = GetDepthA1BfullLoad(leftL1SizeAfterFullB);
     l1TilingData_.stepKa_ =
-        l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
-    if (l1TilingData_.stepKa_ * baseK_ > inputParams_.kSize) {
-        l1TilingData_.stepKa_ = ops::CeilDiv(inputParams_.kSize, baseK_);
-    }
-    l1TilingData_.stepKa_ = std::max(l1TilingData_.stepKa_, 1UL);
-    l1TilingData_.depthKa_ = l1TilingData_.stepKa_ == 1UL ? 1UL : l1TilingData_.stepKa_ * DB_SIZE;
+            l1TilingData_.depthKa_ == 1UL ? l1TilingData_.depthKa_ : l1TilingData_.depthKa_ / DB_SIZE;
     return true;
 }
 
@@ -432,6 +422,36 @@ uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
         stepKbBase = refinedStepKb;
     }
     return stepKbBase * DB_SIZE;
+}
+
+uint64_t L1TilingDataCalculator::GetDepthA1BfullLoad(uint64_t leftSize) const
+{
+    // Align inner axis to 128B.
+    uint64_t stepKaBase = 1UL;
+    if (!inputParams_.transA) {
+        uint64_t singleBaseKSize = GetSizeWithDataType(baseK_, inputParams_.aDtype);
+        if (singleBaseKSize != 0UL && singleBaseKSize < L2_ALIGN_SIZE) {
+            stepKaBase = ops::CeilDiv(L2_ALIGN_SIZE, singleBaseKSize);
+        }
+    }
+
+    uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_ * stepKaBase, inputParams_.aDtype);
+    if (baseASize == 0UL) {
+        return DB_SIZE;
+    }
+    uint64_t stepKaBaseScale = 1UL;
+    if (leftSize >= MTE2_MIN_LOAD_SIZE * DB_SIZE) {
+        stepKaBaseScale = ops::CeilDiv(MTE2_MIN_LOAD_SIZE, baseASize);
+    } else {
+        stepKaBaseScale = ops::CeilDiv(leftSize / DB_SIZE, baseASize);
+    }
+    stepKaBase *= stepKaBaseScale;
+
+    uint64_t refinedStepKa = 2UL;
+    if (stepKaBase == 1UL && inputParams_.kSize > baseK_ && leftSize > baseASize * refinedStepKa) {
+        stepKaBase = refinedStepKa;
+    }
+    return stepKaBase * DB_SIZE;
 }
 
 uint64_t L1TilingDataCalculator::GetScaleFactorBAfullLoad(uint64_t leftSize) const
