@@ -248,9 +248,13 @@ NpuArch GetNpuArch() {
     return static_cast<NpuArch>(npuArchVal);
 }
 
-std::set<NpuArch> supportNpuArchList = {NpuArch::DAV_5102};
-NpuArch curNpuArch = GetNpuArch();
-if (supportNpuArchList.count(curNpuArch) != 0) {
-    IMPL_OP(QuantBatchMatmulV3).OpSelectFormat(QbmmV3OpSelectFormat);
+void enableOpSelectFormat(){
+    std::set<NpuArch> supportNpuArchList = {NpuArch::DAV_5102};
+    NpuArch curNpuArch = GetNpuArch();
+    if (supportNpuArchList.count(curNpuArch) != 0) {
+        IMPL_OP(QuantBatchMatmulV3).OpSelectFormat(QbmmV3OpSelectFormat);
+    }
 }
+
+enableOpSelectFormat();
 } // namespace optiling
