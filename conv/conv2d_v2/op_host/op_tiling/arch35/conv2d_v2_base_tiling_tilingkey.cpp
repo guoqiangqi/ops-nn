@@ -20,6 +20,32 @@ namespace optiling {
 namespace conv_ops_tiling {
 using namespace Conv2DV2Key;
 
+uint64_t Conv2dBaseTiling::GetGroupTypeVal()
+{
+    if (flagInfo_.convGroupType != ConvGroupType::OPT_GROUP_CONV) {
+        return static_cast<uint64_t>(flagInfo_.convGroupType);
+    }
+
+    if (shapeInfo_.ci != attrInfo_.groups) {
+        return CONV_GROUP_TYPE_OPT_GROUP_CONV;
+    }
+
+    uint64_t weightKSize = ConvCeilDiv(optGroupInfo_.enlarge, convOpsConstParams_.k0) *
+                           shapeInfo_.kh * shapeInfo_.kw * convOpsConstParams_.k0;
+    bool kL1FullLoadFlag = weightKSize == tilingData_.get_kBL1() &&
+        weightKSize == tilingData_.get_kAL1();
+    bool nBL1FullloadFlag = tilingData_.get_singleCoreCo() <= tilingData_.get_nBL1();
+    if (flagInfo_.mSplitModeFlag && kL1FullLoadFlag && nBL1FullloadFlag && descInfo_.fMapFormat == ge::FORMAT_NCHW &&
+        !IsWeightNZFormat(descInfo_.weightFormat) &&
+        (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 || descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
+         descInfo_.fMapDtype == ge::DataType::DT_FLOAT) &&
+        numBlocksRes.nDim == 1) {
+        return CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV;
+    }
+
+    return CONV_GROUP_TYPE_OPT_GROUP_CONV;
+}
+
 uint64_t Conv2dBaseTiling::GetSmallWeightVal()
 {
     if (flagInfo_.convGroupType != ConvGroupType::NORMAL_CONV) {
@@ -215,7 +241,8 @@ uint64_t Conv2dBaseTiling::GetFmapCopyMode()
 
 void Conv2dBaseTiling::ReSetTilingKeyPara()
 {
-    if (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV) {
+    if (flagInfo_.convGroupType == ConvGroupType::ORI_GROUP_CONV ||
+        tilingKeyPara_.groupType == CONV_GROUP_TYPE_OPT_SIMPLIFIED_GROUP_CONV) {
         return;
     }
     bool weightTilingResetFlag = tilingKeyPara_.weightTiling == 1 &&
@@ -258,13 +285,13 @@ uint64_t Conv2dBaseTiling::GetNoPad() const
 
 ge::graphStatus Conv2dBaseTiling::SetTilingKey()
 {
+    tilingKeyPara_.groupType = GetGroupTypeVal();
     tilingKeyPara_.fmpTiling = GetFmpTilingVal();
     tilingKeyPara_.weightTiling = GetWeightTilingVal();
     tilingKeyPara_.l1PingPong = GetL1PingPongVal();
     tilingKeyPara_.l0PingPong = GetL0PingPongVal();
     tilingKeyPara_.outputOrder = GetOutputOrderVal();
     tilingKeyPara_.iterOrder = static_cast<uint64_t>(tilingData_.get_iterateMNOrder());
-    tilingKeyPara_.groupType = static_cast<uint64_t>(flagInfo_.convGroupType);
     tilingKeyPara_.enableSmallChannel = static_cast<uint64_t>(flagInfo_.enableC04Flag);
     tilingKeyPara_.weightUbTrans = GetWeightUbTrans();
     tilingKeyPara_.fmapCppyMode = GetFmapCopyMode();
@@ -317,6 +344,22 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
             paramInfo_.nodeType.c_str(), flagInfo_.enableC04Flag);
     OP_LOGD(context_->GetNodeName(), "%s AscendC: tiling key: %lu.",
             paramInfo_.nodeType.c_str(), tilingKey_);
+    OP_LOGD(context_->GetNodeName(),
+        "%s AscendC: tilingKeyPara fmpTiling=%lu weightTiling=%lu l1PingPong=%lu l0PingPong=%lu "
+        "outputOrder=%lu iterOrder=%lu groupType=%lu "
+        "enableSmallChannel=%lu weightUbTrans=%lu fmapCopyMode=%lu "
+        "innerBatch=%lu disContinuous=%lu batchOne=%lu noPad=%lu "
+        "smallWeight=%lu smallKernel=%lu tilingKey=%lu.",
+        paramInfo_.nodeType.c_str(),
+        tilingKeyPara_.fmpTiling, tilingKeyPara_.weightTiling,
+        tilingKeyPara_.l1PingPong, tilingKeyPara_.l0PingPong,
+        tilingKeyPara_.outputOrder, tilingKeyPara_.iterOrder,
+        tilingKeyPara_.groupType, tilingKeyPara_.enableSmallChannel,
+        tilingKeyPara_.weightUbTrans, tilingKeyPara_.fmapCppyMode,
+        tilingKeyPara_.innerBatch, tilingKeyPara_.disContinuous,
+        tilingKeyPara_.batchOne, tilingKeyPara_.noPad,
+        tilingKeyPara_.smallWeight, tilingKeyPara_.smallKernel,
+        tilingKey_);
     return ge::GRAPH_SUCCESS;
 }
 }
