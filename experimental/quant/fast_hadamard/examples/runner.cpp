@@ -167,9 +167,12 @@ static int RunCorrectness(aclrtStream stream) {
 }
 
 static int RunPerf(aclrtStream stream) {
-  // One large shape whose per-tensor data (16384*8192*2 = 256 MB) exceeds L2, so each
-  // iteration streams from HBM (no cache inflation) -> the bandwidth numbers are real.
-  const std::vector<std::pair<int64_t, int64_t>> shapes = {{16384, 8192}};
+  // Sweep N (transform length); batch = 2^27 / N keeps per-tensor data at 256 MB (> L2)
+  // so every shape streams real HBM. Memory-bound (fht/copy -> 1) is governed by N: fewer
+  // log2(N) butterfly stages -> closer to the copy. Small N (64-256) is the QuaRot regime.
+  const std::vector<std::pair<int64_t, int64_t>> shapes = {
+      {2097152, 64}, {1048576, 128}, {524288, 256}, {262144, 512},
+      {131072, 1024}, {65536, 2048}, {32768, 4096}, {16384, 8192}};
   LOG("\n=== bandwidth: FHT variants vs device-to-device copy (warmup=%d, repeats=%d) ===\n", WARMUP, REPEATS);
   LOG("%6s %6s %24s %10s %10s\n", "batch", "N", "op", "us", "GBps");
 
