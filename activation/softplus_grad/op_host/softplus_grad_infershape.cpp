@@ -19,13 +19,29 @@ using namespace ge;
 
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr int64_t IDX_1 = 1;
 
 static ge::graphStatus InferShapeSoftplusGrad(gert::InferShapeContext* context) {
     // get input shapes
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
+    if (xShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    // 校验两输入 Shape 一致性
+    const gert::Shape* featuresShape = context->GetInputShape(IDX_1);
+    if (featuresShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    if (*xShape != *featuresShape) {
+        return ge::GRAPH_FAILED;
+    }
 
     // get output shapes
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
+    if (yShape == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
 
     // 填充输出shape大小
     *yShape = *xShape;

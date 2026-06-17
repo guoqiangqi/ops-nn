@@ -32,6 +32,9 @@ struct SoftplusGradTilingData {
     uint64_t tailbigprocessDataNum_computes;
     uint64_t tailsmallprocessDataNum_computes;
     uint64_t typeLength;
+    uint64_t actualSmallCoreDataNum;
+    uint64_t actualBigCoreDataNum;
+    uint64_t isSmallShape;
 };
 
 #endif  // SOFTPLUS_GRAD_TILING_DATA_H

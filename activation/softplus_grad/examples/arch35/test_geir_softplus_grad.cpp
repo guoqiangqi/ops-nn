@@ -95,17 +95,25 @@ int32_t GenOnesDataFloat32(vector<int64_t> shapes, Tensor &input_tensor, TensorD
     }
     uint32_t data_len = size * 4;
     float *pData = new (std::nothrow) float[size];
+    if (pData == nullptr) {
+        return FAILED;
+    }
     for (size_t i = 0; i < size; ++i) {
         *(pData + i) = value;
     }
     input_tensor = Tensor(input_tensor_desc, (uint8_t *)pData, data_len);
+    delete[] pData;
+    pData = nullptr;
     return SUCCESS;
 }
 
 int32_t WriteDataToFile(string bin_file, uint64_t data_size, uint8_t *inputData)
 {
-    FILE *fp;
-    fp = fopen(bin_file.c_str(), "w");
+    FILE *fp = fopen(bin_file.c_str(), "wb");
+    if (fp == nullptr) {
+        printf("Failed to open file: %s\n", bin_file.c_str());
+        return FAILED;
+    }
     fwrite(inputData, sizeof(uint8_t), data_size, fp);
     fclose(fp);
     return SUCCESS;

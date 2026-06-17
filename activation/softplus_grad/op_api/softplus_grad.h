@@ -13,7 +13,7 @@
 #include "opdev/op_executor.h"
 
 namespace l0op {
-const aclTensor *SoftplusGrad(const aclTensor *grad_output, const aclTensor *input_features, float beta, float threshold,
+const aclTensor *SoftplusGrad(const aclTensor *grad_output, const aclTensor *input_features,
                              aclOpExecutor *executor);
 }
 
