@@ -53,16 +53,15 @@ def main():
         reader = csv.DictReader(f)
         fields = reader.fieldnames or []
         name_col = find_col(fields, "op", "name") or find_col(fields, "name")
-        time_col = (find_col(fields, "aicore", "time") or find_col(fields, "task", "duration") or
-                    find_col(fields, "aiv", "time") or find_col(fields, "duration"))
-        mte2_col = find_col(fields, "mte2")
-        mte3_col = find_col(fields, "mte3")
-        vec_col = find_col(fields, "vec", "ratio") or find_col(fields, "vector")
+        # This is a VectorCore (AI_VECTOR_CORE) op, so read the aiv_* (vector) *ratio*
+        # columns -- not the aic_* (cube, all zero) nor the *_time columns.
+        mte2_col = find_col(fields, "aiv", "mte2", "ratio")  # GM->UB load
+        mte3_col = find_col(fields, "aiv", "mte3", "ratio")  # UB->GM store
+        vec_col = find_col(fields, "aiv", "vec", "ratio")    # compute
         rows = list(reader)
-    # Self-diagnose column mapping (printed once to stderr).
-    if os.environ.get("FHT_PIPE_DEBUG") or not (time_col and mte2_col):
+    if os.environ.get("FHT_PIPE_DEBUG") or not (mte2_col and mte3_col and vec_col):
         sys.stderr.write(f"[cols] csv={csvs[0]}\n[cols] all={fields}\n"
-                         f"[cols] name={name_col} time={time_col} mte2={mte2_col} mte3={mte3_col} vec={vec_col}\n")
+                         f"[cols] name={name_col} mte2={mte2_col} mte3={mte3_col} vec={vec_col}\n")
     if not name_col:
         print(f"[WARN] could not find op-name column in {csvs[0]}; columns={fields}")
         return
@@ -78,16 +77,14 @@ def main():
                 return float(r.get(c, "") or 0.0)
             except ValueError:
                 return 0.0
-        a = agg.setdefault(op, [0.0, 0.0, 0.0, 0.0, 0])
-        a[0] += g(time_col); a[1] += g(mte2_col); a[2] += g(mte3_col); a[3] += g(vec_col); a[4] += 1
+        a = agg.setdefault(op, [0.0, 0.0, 0.0, 0])
+        a[0] += g(mte2_col); a[1] += g(mte3_col); a[2] += g(vec_col); a[3] += 1
 
     for op in ("fast_hadamard", "fast_hadamard_quant", "fast_hadamard_dynamic"):
         if op not in agg:
             continue
-        _, m2, m3, v, c = agg[op]
-        m3 = m3 / c   # MTE3 (UB->GM store) pipe-active fraction
-        v = v / c     # VEC (compute) pipe-active fraction
-        print(f"{batch:>6} {n:>6} {op:>24} {m3*100:>8.1f} {v*100:>8.1f}")
+        m2, m3, v, c = agg[op]
+        print(f"{batch:>6} {n:>6} {op:>24} {m2/c*100:>8.1f} {m3/c*100:>8.1f} {v/c*100:>8.1f}")
 
 
 if __name__ == "__main__":
