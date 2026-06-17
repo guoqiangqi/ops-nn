@@ -15,7 +15,6 @@
 
 #include "swiglu_group_grad_tiling.h"
 #include <algorithm>
-#include <iostream>
 #include <graph/utils/type_utils.h>
 #include "register/op_def_registry.h"
 #include "register/op_impl_registry.h"
@@ -37,24 +36,15 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetPlatformInfo()
         uint64_t ubSizePlatform = 0;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
         ubSize_ = ubSizePlatform;
-        std::cout << "[SwigluGroupGrad Tiling Debug] GetPlatformInfo from platformInfo, coreNumAll="
-                  << coreNumAll_ << ", ubSize=" << ubSize_ << std::endl;
     } else {
         auto compileInfoPtr = tilingContext->GetCompileInfo<SwigluGroupGradCompileInfo>();
-        OP_CHECK_IF(
-            compileInfoPtr == nullptr, OP_LOGE(tilingContext->GetNodeName(), "compileInfoPtr is null"),
-            return ge::GRAPH_FAILED);
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(tilingContext->GetNodeName(), "compileInfoPtr is null"), return ge::GRAPH_FAILED);
         coreNumAll_ = static_cast<int64_t>(compileInfoPtr->coreNum);
         ubSize_ = compileInfoPtr->ubSize;
-        std::cout << "[SwigluGroupGrad Tiling Debug] GetPlatformInfo from compileInfo, coreNumAll="
-                  << coreNumAll_ << ", ubSize=" << ubSize_ << std::endl;
     }
 
     OP_CHECK_IF(coreNumAll_ == 0, OP_LOGE(tilingContext->GetNodeName(), "coreNumAll is 0"), return ge::GRAPH_FAILED);
-
-    OP_LOGD(
-        tilingContext->GetNodeName(), "SwigluGroupGradArch35Tiling GetPlatformInfo: coreNum=%ld, ubSize=%lu",
-        coreNumAll_, ubSize_);
+    OP_LOGD(tilingContext->GetNodeName(), "SwigluGroupGradArch35Tiling GetPlatformInfo: coreNum=%ld, ubSize=%lu", coreNumAll_, ubSize_);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -65,48 +55,9 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcDtype()
     gradYDtype = inputDesc->GetDataType();
 
     if (gradYDtype != ge::DT_BF16 && gradYDtype != ge::DT_FLOAT16 && gradYDtype != ge::DT_FLOAT) {
-        OP_LOGE(
-            tilingContext->GetNodeName(), "grad_y dtype[%s] not supported",
-            ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str());
+        OP_LOGE(tilingContext->GetNodeName(), "grad_y dtype[%s] not supported", ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str());
         return ge::GRAPH_FAILED;
     }
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: grad_y dtype="
-              << ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str()
-              << std::endl;
-
-    auto xDesc = tilingContext->GetInputDesc(X_INDEX);
-    if (xDesc != nullptr) {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: x dtype="
-                  << ge::TypeUtils::DataTypeToSerialString(xDesc->GetDataType()).c_str() << std::endl;
-    } else {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: x desc is null" << std::endl;
-    }
-
-    auto weightDesc = tilingContext->GetInputDesc(WEIGHT_INDEX);
-    if (weightDesc != nullptr) {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: weight dtype="
-                  << ge::TypeUtils::DataTypeToSerialString(weightDesc->GetDataType()).c_str() << std::endl;
-    } else {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: weight desc is null" << std::endl;
-    }
-
-    auto yOriginDesc = tilingContext->GetInputDesc(YORIGIN_INDEX);
-    if (yOriginDesc != nullptr) {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: y_origin dtype="
-                  << ge::TypeUtils::DataTypeToSerialString(yOriginDesc->GetDataType()).c_str() << std::endl;
-    } else {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: y_origin desc is null" << std::endl;
-    }
-
-    auto groupIndexDesc = tilingContext->GetInputDesc(GROUP_INDEX_INDEX);
-    if (groupIndexDesc != nullptr) {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: group_index dtype="
-                  << ge::TypeUtils::DataTypeToSerialString(groupIndexDesc->GetDataType()).c_str() << std::endl;
-    } else {
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcDtype: group_index desc is null" << std::endl;
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -116,21 +67,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, gradYStorageShape);
     const gert::Shape& gradYShape = gradYStorageShape->GetStorageShape();
 
-    std::cout << "[SwigluGroupGrad Tiling Debug] grad_y shape=[";
-    for (int64_t i = 0; i < gradYShape.GetDimNum(); ++i) {
-        std::cout << gradYShape.GetDim(i);
-        if (i + 1 < gradYShape.GetDimNum()) {
-            std::cout << ", ";
-        }
-    }
-    std::cout << "], dimNum=" << gradYShape.GetDimNum() << std::endl;
-
-    OP_CHECK_IF(
-        gradYShape.GetDimNum() != 2,
-        OP_LOGE(
-            tilingContext->GetNodeName(), "grad_y must be 2D (T, H), got %ld dims.", gradYShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
-
+    OP_CHECK_IF(gradYShape.GetDimNum() != 2, OP_LOGE(tilingContext->GetNodeName(), "grad_y must be 2D (T, H), got %ld dims.", gradYShape.GetDimNum()), return ge::GRAPH_FAILED);
     totalRows_ = gradYShape.GetDim(0);
     H_ = gradYShape.GetDim(1);
 
@@ -138,66 +75,12 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CheckShape()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, xStorageShape);
     const gert::Shape& xShape = xStorageShape->GetStorageShape();
 
-    std::cout << "[SwigluGroupGrad Tiling Debug] x shape=[";
-    for (int64_t i = 0; i < xShape.GetDimNum(); ++i) {
-        std::cout << xShape.GetDim(i);
-        if (i + 1 < xShape.GetDimNum()) {
-            std::cout << ", ";
-        }
-    }
-    std::cout << "], dimNum=" << xShape.GetDimNum() << std::endl;
-
-    OP_CHECK_IF(
-        xShape.GetDimNum() != 2,
-        OP_LOGE(tilingContext->GetNodeName(), "x must be 2D (T, 2H), got %ld dims.", xShape.GetDimNum()),
-        return ge::GRAPH_FAILED);
-
+    OP_CHECK_IF(xShape.GetDimNum() != 2, OP_LOGE(tilingContext->GetNodeName(), "x must be 2D (T, 2H), got %ld dims.", xShape.GetDimNum()), return ge::GRAPH_FAILED);
     dim2H_ = xShape.GetDim(1);
 
-    std::cout << "[SwigluGroupGrad Tiling Debug] CheckShape: totalRows=" << totalRows_
-              << ", H=" << H_ << ", dim2H=" << dim2H_
-              << ", expect2H=" << H_ * 2 << std::endl;
-
-    OP_CHECK_IF(
-        xShape.GetDim(0) != totalRows_,
-        OP_LOGE(
-            tilingContext->GetNodeName(), "x.shape[0]=%ld != grad_y.shape[0]=%ld", xShape.GetDim(0), totalRows_),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        dim2H_ != H_ * 2, OP_LOGE(tilingContext->GetNodeName(), "x.shape[1]=%ld != 2*H=%ld", dim2H_, H_ * 2),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(xShape.GetDim(0) != totalRows_, OP_LOGE(tilingContext->GetNodeName(), "x.shape[0]=%ld != grad_y.shape[0]=%ld", xShape.GetDim(0), totalRows_), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(dim2H_ != H_ * 2, OP_LOGE(tilingContext->GetNodeName(), "x.shape[1]=%ld != 2*H=%ld", dim2H_, H_ * 2), return ge::GRAPH_FAILED);
     OP_CHECK_IF(H_ <= 0, OP_LOGE(tilingContext->GetNodeName(), "H=%ld must be > 0", H_), return ge::GRAPH_FAILED);
-
-    auto gradXOut = tilingContext->GetOutputShape(0);
-    if (gradXOut != nullptr) {
-        const gert::Shape& gradXShape = gradXOut->GetStorageShape();
-        std::cout << "[SwigluGroupGrad Tiling Debug] output_grad_x shape=[";
-        for (int64_t i = 0; i < gradXShape.GetDimNum(); ++i) {
-            std::cout << gradXShape.GetDim(i);
-            if (i + 1 < gradXShape.GetDimNum()) {
-                std::cout << ", ";
-            }
-        }
-        std::cout << "], dimNum=" << gradXShape.GetDimNum() << std::endl;
-    } else {
-        std::cout << "[SwigluGroupGrad Tiling Debug] output_grad_x shape is null" << std::endl;
-    }
-
-    auto gradWeightOut = tilingContext->GetOutputShape(1);
-    if (gradWeightOut != nullptr) {
-        const gert::Shape& gradWeightShape = gradWeightOut->GetStorageShape();
-        std::cout << "[SwigluGroupGrad Tiling Debug] output_grad_weight shape=[";
-        for (int64_t i = 0; i < gradWeightShape.GetDimNum(); ++i) {
-            std::cout << gradWeightShape.GetDim(i);
-            if (i + 1 < gradWeightShape.GetDimNum()) {
-                std::cout << ", ";
-            }
-        }
-        std::cout << "], dimNum=" << gradWeightShape.GetDimNum() << std::endl;
-    } else {
-        std::cout << "[SwigluGroupGrad Tiling Debug] output_grad_weight shape is null" << std::endl;
-    }
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -212,80 +95,18 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseOptionalInputs()
     isYOrigin_ = (tilingContext->GetInputShape(YORIGIN_INDEX) != nullptr) ? 1 : 0;
     isGroupIndex_ = (tilingContext->GetInputShape(GROUP_INDEX_INDEX) != nullptr) ? 1 : 0;
 
-    std::cout << "[SwigluGroupGrad Tiling Debug] ParseOptionalInputs: isWeight=" << isWeight_
-              << ", isYOrigin=" << isYOrigin_ << ", isGroupIndex=" << isGroupIndex_ << std::endl;
-
     if (isWeight_ == 1) {
-        auto weightStorageShape = tilingContext->GetInputShape(WEIGHT_INDEX);
-        if (weightStorageShape != nullptr) {
-            const gert::Shape& weightShape = weightStorageShape->GetStorageShape();
-            std::cout << "[SwigluGroupGrad Tiling Debug] weight shape=[";
-            for (int64_t i = 0; i < weightShape.GetDimNum(); ++i) {
-                std::cout << weightShape.GetDim(i);
-                if (i + 1 < weightShape.GetDimNum()) {
-                    std::cout << ", ";
-                }
-            }
-            std::cout << "], dimNum=" << weightShape.GetDimNum() << std::endl;
-        }
-
         auto gradWeightOut = tilingContext->GetOutputShape(1);
-        OP_CHECK_IF(
-            gradWeightOut == nullptr,
-            OP_LOGE(tilingContext->GetNodeName(), "grad_weight must be non-null when weight is present"),
-            return ge::GRAPH_FAILED);
-
-        const gert::Shape& gradWeightShape = gradWeightOut->GetStorageShape();
-        std::cout << "[SwigluGroupGrad Tiling Debug] grad_weight_out shape=[";
-        for (int64_t i = 0; i < gradWeightShape.GetDimNum(); ++i) {
-            std::cout << gradWeightShape.GetDim(i);
-            if (i + 1 < gradWeightShape.GetDimNum()) {
-                std::cout << ", ";
-            }
-        }
-        std::cout << "], dimNum=" << gradWeightShape.GetDimNum() << std::endl;
-    }
-
-    if (isYOrigin_ == 1) {
-        auto yOriginStorageShape = tilingContext->GetInputShape(YORIGIN_INDEX);
-        if (yOriginStorageShape != nullptr) {
-            const gert::Shape& yOriginShape = yOriginStorageShape->GetStorageShape();
-            std::cout << "[SwigluGroupGrad Tiling Debug] y_origin shape=[";
-            for (int64_t i = 0; i < yOriginShape.GetDimNum(); ++i) {
-                std::cout << yOriginShape.GetDim(i);
-                if (i + 1 < yOriginShape.GetDimNum()) {
-                    std::cout << ", ";
-                }
-            }
-            std::cout << "], dimNum=" << yOriginShape.GetDimNum() << std::endl;
-        }
+        OP_CHECK_IF(gradWeightOut == nullptr, OP_LOGE(tilingContext->GetNodeName(), "grad_weight must be non-null when weight is present"), return ge::GRAPH_FAILED);
     }
 
     if (isGroupIndex_ == 1) {
         auto groupIndexStorageShape = tilingContext->GetInputShape(GROUP_INDEX_INDEX);
         OP_CHECK_NULL_WITH_CONTEXT(tilingContext, groupIndexStorageShape);
         const gert::Shape& groupIndexShape = groupIndexStorageShape->GetStorageShape();
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] group_index shape=[";
-        for (int64_t i = 0; i < groupIndexShape.GetDimNum(); ++i) {
-            std::cout << groupIndexShape.GetDim(i);
-            if (i + 1 < groupIndexShape.GetDimNum()) {
-                std::cout << ", ";
-            }
-        }
-        std::cout << "], dimNum=" << groupIndexShape.GetDimNum() << std::endl;
-
-        OP_CHECK_IF(
-            groupIndexShape.GetDimNum() != 1,
-            OP_LOGE(tilingContext->GetNodeName(), "group_index must be 1D, got %ld dims.", groupIndexShape.GetDimNum()),
-            return ge::GRAPH_FAILED);
-
+        OP_CHECK_IF(groupIndexShape.GetDimNum() != 1, OP_LOGE(tilingContext->GetNodeName(), "group_index must be 1D, got %ld dims.", groupIndexShape.GetDimNum()), return ge::GRAPH_FAILED);
         groupIndexG_ = groupIndexShape.GetDim(0);
     }
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] ParseOptionalInputs done: groupIndexG="
-              << groupIndexG_ << std::endl;
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -297,27 +118,20 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseAttrs()
     auto attrs = tilingContext->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
     const float* clampLimitAttr = attrs->GetAttrPointer<float>(CLAMPLIMIT_ATTR_INDEX);
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] ParseAttrs: clampLimitAttr="
-              << (clampLimitAttr == nullptr ? "nullptr" : "not null") << std::endl;
-
     if (clampLimitAttr != nullptr && *clampLimitAttr > 0) {
         hasClamp_ = 1;
         clampLimit_ = *clampLimitAttr;
     }
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] ParseAttrs done: hasClamp=" << hasClamp_
-              << ", clampLimit=" << clampLimit_ << std::endl;
-
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 {
-    int64_t HA = ((H_ + 7) / 8) * 8;
-    int64_t dim2HA = HA * 2;
     constexpr int64_t FP32_ALIGN = 8;
+    constexpr int64_t VL_FP32_ARCH35 = 64;
     constexpr int64_t FP32_BYTES = 4;
+    int64_t HA = ((H_ + VL_FP32_ARCH35 - 1) / VL_FP32_ARCH35) * VL_FP32_ARCH35;
+    int64_t dim2HA = HA * 2;
 
     int64_t dt = 0;
     if (gradYDtype == ge::DT_FLOAT) {
@@ -331,25 +145,10 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     int64_t ubAvailable = static_cast<int64_t>(ubSize_);
     int64_t ubMargin = 8 * 1024;
     int64_t ubUsable = ubAvailable - ubMargin;
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy begin: T=" << totalRows_
-              << ", H=" << H_ << ", HA=" << HA << ", dim2H=" << dim2H_
-              << ", dim2HA=" << dim2HA << ", dtype="
-              << ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str()
-              << ", dt=" << dt << ", coreNumAll=" << coreNumAll_
-              << ", ubAvailable=" << ubAvailable << ", ubMargin=" << ubMargin
-              << ", ubUsableBeforeTopk=" << ubUsable << std::endl;
-
-    OP_CHECK_IF(
-        ubUsable <= 0,
-        OP_LOGE(tilingContext->GetNodeName(), "UB too small: available=%ld, margin=%ld", ubAvailable, ubMargin),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubUsable <= 0, OP_LOGE(tilingContext->GetNodeName(), "UB too small: available=%ld, margin=%ld", ubAvailable, ubMargin), return ge::GRAPH_FAILED);
 
     int64_t veccalcPerRow = (dt < FP32_BYTES) ? (3 * HA * FP32_BYTES) : 0;
     int64_t ioQueuesPerRow = (2 * HA + 2 * dim2HA + dim2HA) * dt;
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy normal before optional: veccalcPerRow="
-              << veccalcPerRow << ", ioQueuesPerRow=" << ioQueuesPerRow << std::endl;
 
     if (isWeight_ && isYOrigin_) {
         if (dt < FP32_BYTES) {
@@ -362,18 +161,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     }
 
     int64_t totalPerRowNormal = veccalcPerRow + ioQueuesPerRow;
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy normal after optional: veccalcPerRow="
-              << veccalcPerRow << ", ioQueuesPerRow=" << ioQueuesPerRow
-              << ", totalPerRowNormal=" << totalPerRowNormal
-              << ", isWeight=" << isWeight_ << ", isYOrigin=" << isYOrigin_ << std::endl;
-
-    OP_CHECK_IF(
-        totalPerRowNormal <= 0,
-        OP_LOGE(tilingContext->GetNodeName(), "totalPerRowNormal is invalid, value=%ld", totalPerRowNormal),
-        return ge::GRAPH_FAILED);
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy: ubUsable=" << ubUsable << std::endl;
+    OP_CHECK_IF(totalPerRowNormal <= 0, OP_LOGE(tilingContext->GetNodeName(), "totalPerRowNormal is invalid, value=%ld", totalPerRowNormal), return ge::GRAPH_FAILED);
 
     int64_t splitHidden = 0;
     int64_t ubChunkH = HA;
@@ -382,7 +170,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 
     if (totalPerRowNormal > ubUsable) {
         splitHidden = 1;
-
         int64_t veccalcBytesPerChunkElement = (dt < FP32_BYTES) ? (3 * FP32_BYTES) : 0;
         if (isWeight_ && isYOrigin_ && dt < FP32_BYTES) {
             veccalcBytesPerChunkElement += FP32_BYTES;
@@ -393,38 +180,26 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         }
 
         int64_t chunkFixedOverhead = 128;
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy splitHidden branch before check: "
-                  << "veccalcBytesPerChunkElement=" << veccalcBytesPerChunkElement
-                  << ", bytesPerChunkElement=" << bytesPerChunkElement
-                  << ", chunkFixedOverhead=" << chunkFixedOverhead
-                  << ", ubUsable=" << ubUsable << std::endl;
-
-        OP_CHECK_IF(
-            bytesPerChunkElement <= 0 || ubUsable <= chunkFixedOverhead,
-            OP_LOGE(
-                tilingContext->GetNodeName(),
-                "invalid chunk ub params, ubUsable=%ld, chunkFixedOverhead=%ld, bytesPerChunkElement=%ld",
-                ubUsable, chunkFixedOverhead, bytesPerChunkElement),
+        OP_CHECK_IF(bytesPerChunkElement <= 0 || ubUsable <= chunkFixedOverhead,
+            OP_LOGE(tilingContext->GetNodeName(), "invalid chunk ub params, ubUsable=%ld, chunkFixedOverhead=%ld, bytesPerChunkElement=%ld", ubUsable, chunkFixedOverhead, bytesPerChunkElement),
             return ge::GRAPH_FAILED);
 
         int64_t rawUbChunkH = (ubUsable - chunkFixedOverhead) / bytesPerChunkElement;
-        ubChunkH = FloorAlign(rawUbChunkH, FP32_ALIGN);
-        if (ubChunkH < FP32_ALIGN) {
-            ubChunkH = FP32_ALIGN;
+        ubChunkH = FloorAlign(rawUbChunkH, VL_FP32_ARCH35);
+        if (ubChunkH < VL_FP32_ARCH35) {
+            ubChunkH = VL_FP32_ARCH35;
         }
         if (ubChunkH > HA) {
             ubChunkH = HA;
         }
-        if (ubChunkH >= FP32_ALIGN) {
-            ubChunkH = FloorAlign(ubChunkH, FP32_ALIGN);
+        if (ubChunkH >= VL_FP32_ARCH35) {
+            ubChunkH = FloorAlign(ubChunkH, VL_FP32_ARCH35);
         }
         if (ubChunkH <= 0) {
-            ubChunkH = FP32_ALIGN;
+            ubChunkH = VL_FP32_ARCH35;
         }
 
         numChunksPerRow = CeilDiv(HA, ubChunkH);
-
         int64_t dwAccumBytes = ((numChunksPerRow * FP32_BYTES + 31) / 32) * 32;
         int64_t weightDwBytes = isWeight_ ? 64 : 0;
         int64_t actualFixedOverhead = dwAccumBytes + weightDwBytes;
@@ -432,9 +207,9 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
             int64_t correctedAvailable = ubUsable - actualFixedOverhead;
             if (correctedAvailable > 0 && bytesPerChunkElement > 0) {
                 int64_t correctedRawUbChunkH = correctedAvailable / bytesPerChunkElement;
-                int64_t correctedUbChunkH = FloorAlign(correctedRawUbChunkH, FP32_ALIGN);
-                if (correctedUbChunkH < FP32_ALIGN) {
-                    correctedUbChunkH = FP32_ALIGN;
+                int64_t correctedUbChunkH = FloorAlign(correctedRawUbChunkH, VL_FP32_ARCH35);
+                if (correctedUbChunkH < VL_FP32_ARCH35) {
+                    correctedUbChunkH = VL_FP32_ARCH35;
                 }
                 if (correctedUbChunkH > HA) {
                     correctedUbChunkH = HA;
@@ -445,32 +220,14 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                 }
             }
         }
-
         blkH = 1;
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy splitHidden branch result: "
-                  << "rawUbChunkH=" << rawUbChunkH
-                  << ", ubChunkH=" << ubChunkH
-                  << ", numChunksPerRow=" << numChunksPerRow
-                  << ", blkH=" << blkH << std::endl;
     } else {
         splitHidden = 0;
         ubChunkH = HA;
         numChunksPerRow = 1;
-
         int64_t rawBlkH = ubUsable / totalPerRowNormal;
         blkH = rawBlkH;
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy normal branch before align: rawBlkH="
-                  << rawBlkH << ", totalRows=" << totalRows_ << std::endl;
-
-        OP_CHECK_IF(
-            blkH <= 0,
-            OP_LOGE(
-                tilingContext->GetNodeName(), "blkH is invalid, ubUsable=%ld, totalPerRowNormal=%ld",
-                ubUsable, totalPerRowNormal),
-            return ge::GRAPH_FAILED);
-
+        OP_CHECK_IF(blkH <= 0, OP_LOGE(tilingContext->GetNodeName(), "blkH is invalid, ubUsable=%ld, totalPerRowNormal=%ld", ubUsable, totalPerRowNormal), return ge::GRAPH_FAILED);
         if (blkH > totalRows_) {
             blkH = totalRows_;
         }
@@ -480,10 +237,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         if (blkH <= 0) {
             blkH = 1;
         }
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy normal branch result: blkH="
-                  << blkH << ", ubChunkH=" << ubChunkH
-                  << ", numChunksPerRow=" << numChunksPerRow << std::endl;
     }
 
     int64_t coreNum = coreNumAll_;
@@ -493,10 +246,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         rFB = 1;
     }
     int64_t usedCoreNum = CeilDiv(totalRows_, rFB);
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy core split: coreNum="
-              << coreNum << ", totalRows=" << totalRows_ << ", blkH=" << blkH
-              << ", blockFactor(rFB)=" << rFB << ", usedCoreNum=" << usedCoreNum << std::endl;
 
     tiling->coreNumAll = coreNum;
     tiling->totalRows = totalRows_;
@@ -509,97 +258,43 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     tiling->numChunksPerRow = numChunksPerRow;
     tiling->blockFactor = rFB;
 
-    constexpr int64_t VL_FP32_ARCH35 = 64;
     bool canUseSimt = (isYOrigin_ == 0);
-    schMode_ = (canUseSimt && ((totalRows_ < coreNumAll_ / 2) || (H_ < VL_FP32_ARCH35 / 2))) ?
-        TPL_SIMT_KERNEL :
-        TPL_REGBASE_KERNEL;
+    schMode_ = (canUseSimt && ((totalRows_ < coreNumAll_ / 2) || (H_ < VL_FP32_ARCH35 / 2))) ? TPL_SIMT_KERNEL : TPL_REGBASE_KERNEL;
 
-    std::cout << "[SwigluGroupGrad Tiling Debug] CalcTilingStrategy schedule select: canUseSimt="
-              << canUseSimt << ", totalRows=" << totalRows_
-              << ", coreNumAll/2=" << coreNumAll_ / 2
-              << ", H=" << H_ << ", VL_FP32_ARCH35/2=" << VL_FP32_ARCH35 / 2
-              << ", schMode=" << schMode_
-              << ((schMode_ == TPL_SIMT_KERNEL) ? " (SIMT)" : " (REGBASE)") << std::endl;
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] TilingData final in CalcTilingStrategy: coreNumAll="
-              << tiling->coreNumAll << ", totalRows=" << tiling->totalRows
-              << ", H=" << tiling->H << ", blkH=" << tiling->blkH
-              << ", splitHidden=" << tiling->splitHidden
-              << ", clampLimit=" << tiling->clampLimit
-              << ", groupIndexG=" << tiling->groupIndexG
-              << ", ubChunkH=" << tiling->ubChunkH
-              << ", numChunksPerRow=" << tiling->numChunksPerRow
-              << ", blockFactor=" << tiling->blockFactor << std::endl;
-
-    OP_LOGD(
-        tilingContext->GetNodeName(),
-        "CalcTilingStrategy: coreNum=%ld, T=%ld, H=%ld, HA=%ld, blkH=%ld, rFB=%ld, usedCores=%ld, "
-        "splitHidden=%ld, ubChunkH=%ld, numChunksPerRow=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, "
-        "hasClamp=%ld, clampLimit=%.2f, schMode=%ld",
-        coreNum, totalRows_, H_, HA, blkH, rFB, usedCoreNum, splitHidden, ubChunkH, numChunksPerRow, isWeight_,
-        isYOrigin_, isGroupIndex_, hasClamp_, clampLimit_, schMode_);
+    OP_LOGD(tilingContext->GetNodeName(),
+        "CalcTilingStrategy: coreNum=%ld, T=%ld, H=%ld, HA=%ld, blkH=%ld, rFB=%ld, usedCores=%ld, splitHidden=%ld, ubChunkH=%ld, numChunksPerRow=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld, hasClamp=%ld, clampLimit=%.2f, schMode=%ld",
+        coreNum, totalRows_, H_, HA, blkH, rFB, usedCoreNum, splitHidden, ubChunkH, numChunksPerRow, isWeight_, isYOrigin_, isGroupIndex_, hasClamp_, clampLimit_, schMode_);
 
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::SetTilingData() const
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] SetTilingData called" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::GetShapeAttrsInfo()
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] GetShapeAttrsInfo begin, node="
-              << tilingContext->GetNodeName() << std::endl;
-
-    OP_CHECK_IF(
-        GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "GetPlatformInfo failed"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        CalcDtype() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CalcDtype failed"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CheckShape failed"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        ParseOptionalInputs() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "ParseOptionalInputs failed"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF(
-        ParseAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "ParseAttrs failed"),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetPlatformInfo() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "GetPlatformInfo failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CalcDtype() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CalcDtype failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(CheckShape() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CheckShape failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ParseOptionalInputs() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "ParseOptionalInputs failed"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ParseAttrs() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "ParseAttrs failed"), return ge::GRAPH_FAILED);
 
     tiling = tilingContext->GetTilingData<SwigluGroupGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SwigluGroupGradTilingData), 0, sizeof(SwigluGroupGradTilingData)) != EOK,
+    OP_CHECK_IF(memset_s(tiling, sizeof(SwigluGroupGradTilingData), 0, sizeof(SwigluGroupGradTilingData)) != EOK,
         OP_LOGE(tilingContext->GetNodeName(), "memset tiling data error"), return ge::GRAPH_FAILED);
-
-    std::cout << "[SwigluGroupGrad Tiling] Platform: coreNum=" << coreNumAll_ << ", ubSize=" << ubSize_
-              << ", T=" << totalRows_ << ", H=" << H_
-              << ", dtype=" << ge::TypeUtils::DataTypeToSerialString(gradYDtype).c_str()
-              << ", clampLimit=" << clampLimit_
-              << ", flags(isWeight=" << isWeight_ << ", isYOrigin=" << isYOrigin_
-              << ", isGroupIndex=" << isGroupIndex_ << ", hasClamp=" << hasClamp_ << ")"
-              << std::endl;
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] GetShapeAttrsInfo done, tiling data memset finished" << std::endl;
-
     return ge::GRAPH_SUCCESS;
 }
 
 bool SwigluGroupGradArch35Tiling::IsCapable()
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] IsCapable called, return true" << std::endl;
     return true;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] DoOpTiling begin: totalRows=" << totalRows_
-              << ", H=" << H_ << std::endl;
-
     if (totalRows_ == 0 || H_ == 0) {
         tiling->coreNumAll = coreNumAll_;
         tiling->totalRows = 0;
@@ -612,41 +307,15 @@ ge::graphStatus SwigluGroupGradArch35Tiling::DoOpTiling()
         tiling->ubChunkH = 0;
         tiling->numChunksPerRow = 0;
         schMode_ = TPL_REGBASE_KERNEL;
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] DoOpTiling zero shape branch: coreNumAll="
-                  << tiling->coreNumAll << ", totalRows=" << tiling->totalRows
-                  << ", H=" << tiling->H << ", blkH=" << tiling->blkH
-                  << ", splitHidden=" << tiling->splitHidden
-                  << ", blockFactor=" << tiling->blockFactor
-                  << ", groupIndexG=" << tiling->groupIndexG
-                  << ", ubChunkH=" << tiling->ubChunkH
-                  << ", numChunksPerRow=" << tiling->numChunksPerRow
-                  << ", schMode=" << schMode_ << std::endl;
-
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(
-        CalcTilingStrategy() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CalcTilingStrategy failed"),
-        return ge::GRAPH_FAILED);
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] DoOpTiling done: coreNumAll="
-              << tiling->coreNumAll << ", totalRows=" << tiling->totalRows
-              << ", H=" << tiling->H << ", blkH=" << tiling->blkH
-              << ", splitHidden=" << tiling->splitHidden
-              << ", clampLimit=" << tiling->clampLimit
-              << ", blockFactor=" << tiling->blockFactor
-              << ", groupIndexG=" << tiling->groupIndexG
-              << ", ubChunkH=" << tiling->ubChunkH
-              << ", numChunksPerRow=" << tiling->numChunksPerRow
-              << ", schMode=" << schMode_ << std::endl;
-
+    OP_CHECK_IF(CalcTilingStrategy() != ge::GRAPH_SUCCESS, OP_LOGE(tilingContext->GetNodeName(), "CalcTilingStrategy failed"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupGradArch35Tiling::DoLibApiTiling()
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] DoLibApiTiling called" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -655,10 +324,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::GetWorkspaceSize()
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = WS_SYS_SIZE;
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] GetWorkspaceSize: workspace[0]="
-              << currentWorkspace[0] << std::endl;
-
     return ge::GRAPH_SUCCESS;
 }
 
@@ -667,17 +332,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
     uint64_t tilingKey = GetTilingKey();
     tilingContext->SetTilingKey(tilingKey);
 
-    std::cout << "[SwigluGroupGrad Tiling] Strategy: schMode=" << schMode_
-              << ((schMode_ == TPL_SIMT_KERNEL) ? " (SIMT)" : " (REGBASE)")
-              << ", blkH=" << tiling->blkH << ", splitHidden=" << tiling->splitHidden
-              << ", ubChunkH=" << tiling->ubChunkH
-              << ", numChunksPerRow=" << tiling->numChunksPerRow
-              << ", tilingKey=" << tilingKey
-              << std::endl;
-
     if (totalRows_ == 0 || H_ == 0) {
         tilingContext->SetBlockDim(1);
-        std::cout << "[SwigluGroupGrad Tiling Debug] PostTiling set blockDim=1 for zero shape" << std::endl;
     } else if (schMode_ == TPL_SIMT_KERNEL) {
         int64_t simtRowsPerCore = CeilDiv(totalRows_, coreNumAll_);
         if (simtRowsPerCore <= 0) {
@@ -688,76 +344,31 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
             simtUsedCoreNum = 1;
         }
         tilingContext->SetBlockDim(simtUsedCoreNum);
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] PostTiling SIMT blockDim: totalRows="
-                  << totalRows_ << ", coreNumAll=" << coreNumAll_
-                  << ", simtRowsPerCore=" << simtRowsPerCore
-                  << ", simtUsedCoreNum=" << simtUsedCoreNum << std::endl;
     } else {
         int64_t usedCoreNum = CeilDiv(totalRows_, tiling->blockFactor);
         if (usedCoreNum <= 0) {
             usedCoreNum = 1;
         }
         tilingContext->SetBlockDim(usedCoreNum);
-
-        std::cout << "[SwigluGroupGrad Tiling Debug] PostTiling REGBASE blockDim: totalRows="
-                  << totalRows_ << ", blockFactor=" << tiling->blockFactor
-                  << ", usedCoreNum=" << usedCoreNum << std::endl;
     }
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] PostTiling final tiling data: coreNumAll="
-              << tiling->coreNumAll << ", totalRows=" << tiling->totalRows
-              << ", H=" << tiling->H << ", blkH=" << tiling->blkH
-              << ", splitHidden=" << tiling->splitHidden
-              << ", clampLimit=" << tiling->clampLimit
-              << ", blockFactor=" << tiling->blockFactor
-              << ", groupIndexG=" << tiling->groupIndexG
-              << ", ubChunkH=" << tiling->ubChunkH
-              << ", numChunksPerRow=" << tiling->numChunksPerRow
-              << ", tilingKey=" << tilingKey
-              << ", flags(isWeight=" << isWeight_
-              << ", isYOrigin=" << isYOrigin_
-              << ", isGroupIndex=" << isGroupIndex_
-              << ", hasClamp=" << hasClamp_ << ")" << std::endl;
-
     return ge::GRAPH_SUCCESS;
 }
 
 uint64_t SwigluGroupGradArch35Tiling::GetTilingKey() const
 {
-    uint64_t key = GET_TPL_TILING_KEY(
-        static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_),
-        static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_),
-        static_cast<uint32_t>(isGroupIndex_));
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] GetTilingKey: key=" << key
-              << ", schMode=" << schMode_
-              << ((schMode_ == TPL_SIMT_KERNEL) ? " (SIMT)" : " (REGBASE)")
-              << ", hasClamp=" << hasClamp_
-              << ", isWeight=" << isWeight_
-              << ", isYOrigin=" << isYOrigin_
-              << ", isGroupIndex=" << isGroupIndex_
-              << std::endl;
-
-    OP_LOGI(tilingContext->GetNodeName(),
-        "GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld",
-        key, schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_);
+    uint64_t key = GET_TPL_TILING_KEY(static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_), static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_), static_cast<uint32_t>(isGroupIndex_));
+    OP_LOGI(tilingContext->GetNodeName(), "GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld", key, schMode_, hasClamp_, isWeight_, isYOrigin_, isGroupIndex_);
     return key;
 }
 
 ge::graphStatus Tiling4SwigluGroupGradArch35(gert::TilingContext* tilingContextGen)
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] Tiling4SwigluGroupGradArch35 called" << std::endl;
     return TilingRegistry::GetInstance().DoTilingImpl(tilingContextGen);
 }
 
 ge::graphStatus TilingPrepare4SwigluGroupGradArch35(gert::TilingParseContext* context)
 {
-    std::cout << "[SwigluGroupGrad Tiling Debug] TilingPrepare4SwigluGroupGradArch35 begin" << std::endl;
-
-    OP_CHECK_IF(context == nullptr,
-        OP_LOGE("SwigluGroupGradTiling", "TilingParse context is null."),
-        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupGradTiling", "TilingParse context is null."), return ge::GRAPH_FAILED);
     auto compileInfo = context->GetCompiledInfo<SwigluGroupGradCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     auto platformInfo = context->GetPlatformInfo();
@@ -765,10 +376,6 @@ ge::graphStatus TilingPrepare4SwigluGroupGradArch35(gert::TilingParseContext* co
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfo->ubSize);
-
-    std::cout << "[SwigluGroupGrad Tiling Debug] TilingPrepare4SwigluGroupGradArch35 done: coreNum="
-              << compileInfo->coreNum << ", ubSize=" << compileInfo->ubSize << std::endl;
-
     return ge::GRAPH_SUCCESS;
 }
 
