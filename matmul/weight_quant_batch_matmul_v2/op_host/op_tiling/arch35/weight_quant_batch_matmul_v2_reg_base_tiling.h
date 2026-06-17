@@ -41,6 +41,7 @@ protected:
     uint64_t GetTilingKey() const override;
     ge::graphStatus GetWorkspaceSize() override;
     void PrintCVTilingData(bool debugLevel) const;
+    int64_t PrintCVTilingDataImpl(bool debugLevel) const;
     ge::graphStatus PostTiling() override;
     const wqbmmv2_tiling::WeightQuantBatchMatmulV2RegBaseTilingDataParams GetTilingData() const
     {
