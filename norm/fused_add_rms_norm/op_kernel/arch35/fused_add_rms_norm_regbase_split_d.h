@@ -33,31 +33,14 @@ constexpr uint32_t SUM_COUNT = 2;
 template <typename T>
 class KernelFusedAddRmsNormRegBaseSplitD {
 public:
-    __aicore__ inline KernelFusedAddRmsNormRegBaseSplitD(TPipe* pipe)
+    __aicore__ inline KernelFusedAddRmsNormRegBaseSplitD(TPipe* pipe) : pPipe(pipe)
     {
-        pPipe = pipe;
     }
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
         const FusedAddRMSNormRegbaseTilingData* tiling)
     {
-        ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
-        numRow = tiling->numRow;
-        numCol = tiling->numCol;
-        blockFactor = tiling->blockFactor;
-        ubFactor = tiling->ubFactor;
-        ubLoop = tiling->ubLoop;
-        rowFactor = tiling->rowFactor;
-        epsilon = tiling->epsilon;
-        colBufferLength = tiling->colBuferLength;
-        avgFactor = tiling->avgFactor;
-        rowWork = (GetBlockIdx() < GetBlockNum() - 1) ? blockFactor : numRow - (GetBlockNum() - 1) * blockFactor;
-        xGm1.SetGlobalBuffer((__gm__ T*)x1 + GetBlockIdx() * blockFactor * numCol, rowWork * numCol);
-        xGm2.SetGlobalBuffer((__gm__ T*)x2 + GetBlockIdx() * blockFactor * numCol, rowWork * numCol);
-        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);
-        yGm.SetGlobalBuffer((__gm__ T*)y + GetBlockIdx() * blockFactor * numCol, rowWork * numCol);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + GetBlockIdx() * blockFactor, blockFactor);
-        xOutGm.SetGlobalBuffer((__gm__ T*)x + GetBlockIdx() * blockFactor * numCol, rowWork * numCol);
+        FUSED_ADD_RMS_NORM_REGBASE_INIT_COMMON(tiling, x1, x2, gamma, y, rstd, x);
         pPipe->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, colBufferLength * sizeof(T));
         pPipe->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, colBufferLength * sizeof(T));
         pPipe->InitBuffer(inQueueGamma, DOUBLE_BUFFER_NUM, colBufferLength * sizeof(T));
@@ -312,5 +295,5 @@ private:
     float avgFactor;
     uint32_t rowWork{1};
 };
-} // namespace FusedAddRmsNorm
-#endif // _FUSED_ADD_RMS_NORM_REGBASE_SPLIT_D_H
+}  // namespace FusedAddRmsNorm
+#endif  // _FUSED_ADD_RMS_NORM_REGBASE_SPLIT_D_H

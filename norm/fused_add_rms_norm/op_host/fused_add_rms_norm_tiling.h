@@ -16,7 +16,6 @@
 #include "util/math_util.h"
 #include "tiling/platform/platform_ascendc.h"
 #include "platform/platform_infos_def.h"
-// #include "tiling_base/tiling_templates_registry.h"
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(FusedAddRMSNormTilingData)
@@ -61,7 +60,7 @@ END_TILING_DATA_DEF;
 struct FusedAddRmsNormCompileInfo {
     uint32_t totalCoreNum = 0;
     uint64_t totalUbSize = 0;
-    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910_95;
+    platform_ascendc::SocVersion socVersion = platform_ascendc::SocVersion::ASCEND910B;
 };
 
 REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm, FusedAddRMSNormTilingData)
@@ -72,6 +71,6 @@ REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_3, FusedAddRMSNormRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_1001, FusedAddRMSNormRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_1002, FusedAddRMSNormRegbaseTilingData)
 REGISTER_TILING_DATA_CLASS(FusedAddRmsNorm_1003, FusedAddRMSNormRegbaseTilingData)
-} // namespace optiling
+}  // namespace optiling
 
-#endif // OPS_BUILT_IN_OP_TILING_RUNTIME_FUSED_ADD_RMS_NORM_H_
+#endif  // OPS_BUILT_IN_OP_TILING_RUNTIME_FUSED_ADD_RMS_NORM_H_

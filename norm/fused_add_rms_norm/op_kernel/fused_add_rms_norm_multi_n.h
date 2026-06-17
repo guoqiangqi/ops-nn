@@ -15,6 +15,7 @@
 #ifndef FUSED_ADD_RMS_NORM_MULTI_N_H_
 #define FUSED_ADD_RMS_NORM_MULTI_N_H_
 #include "../rms_norm/rms_norm_base.h"
+#include "fused_add_rms_norm_common.h"
 
 using namespace AscendC;
 using namespace RmsNorm;
@@ -30,33 +31,7 @@ public:
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
         const FusedAddRMSNormTilingData* tiling)
     {
-        ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
-        this->numRow = tiling->num_row;
-        this->numCol = tiling->num_col;
-        this->numColAlign = tiling->num_col_align;
-        this->blockFactor = tiling->block_factor;
-        this->rowFactor = tiling->row_factor;
-        this->ubFactor = tiling->ub_factor;
-        this->epsilon = tiling->epsilon;
-        this->avgFactor = tiling->avg_factor;
-
-        blockIdx_ = GetBlockIdx();
-        if (blockIdx_ < GetBlockNum() - 1) {
-            this->rowWork = blockFactor;
-            this->rowLoop = tiling->row_loop;
-            this->rowTail = tiling->row_tail;
-        } else if (blockIdx_ == GetBlockNum() - 1) {
-            this->rowWork = tiling->last_block_factor;
-            this->rowLoop = tiling->last_block_row_loop;
-            this->rowTail = tiling->last_block_row_tail;
-        }
-        // get start index for current core, core parallel
-        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);
-        yGm.SetGlobalBuffer((__gm__ T*)y + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_ * blockFactor, blockFactor);
-        xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
+        FUSED_ADD_RMS_NORM_INIT_MULTI_ROW_COMMON(tiling, x1, x2, gamma, y, rstd, x);
 
         // pipe alloc memory to queue, the unit is Bytes
         Ppipe->InitBuffer(inQueueX, DOUBLE_BUFFER_NUM, ubFactor * sizeof(T));
@@ -305,4 +280,4 @@ private:
     uint32_t rowLoop = 1;
     uint32_t rowTail = 0;
 };
-#endif // FUSED_ADD_RMS_NORM_H_
+#endif  // FUSED_ADD_RMS_NORM_H_

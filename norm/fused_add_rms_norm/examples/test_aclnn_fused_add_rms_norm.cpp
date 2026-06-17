@@ -8,17 +8,12 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstdio>
 #include <iostream>
 #include <vector>
+
 #include "acl/acl.h"
 #include "aclnnop/aclnn_fused_add_rms_norm.h"
-
-#define CHECK_RET(cond, return_expr) \
-    do {                             \
-        if (!(cond)) {               \
-            return_expr;             \
-        }                            \
-    } while (0)
 
 #define LOG_PRINT(message, ...)         \
     do {                                \
@@ -27,32 +22,32 @@
 
 int64_t GetShapeSize(const std::vector<int64_t>& shape)
 {
-    int64_t shape_size = 1;
-    for (auto i : shape) {
-        shape_size *= i;
+    int64_t shapeSize = 1;
+    for (auto dim : shape) {
+        shapeSize *= dim;
     }
-    return shape_size;
+    return shapeSize;
 }
 
 int Init(int32_t deviceId, aclrtStream* stream)
 {
-    // 固定写法，资源初始化
     auto ret = aclInit(nullptr);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclInit failed. ERROR: %d\n", ret);
         return ret;
     }
+
     ret = aclrtSetDevice(deviceId);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", ret);
         return ret;
     }
+
     ret = aclrtCreateStream(stream);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", ret);
         return ret;
     }
-
     return 0;
 }
 
@@ -62,27 +57,23 @@ int CreateAclTensor(
     aclTensor** tensor)
 {
     auto size = GetShapeSize(shape) * sizeof(T);
-    // 调用aclrtMalloc申请device侧内存
     auto ret = aclrtMalloc(deviceAddr, size, ACL_MEM_MALLOC_HUGE_FIRST);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclrtMalloc failed. ERROR: %d\n", ret);
         return ret;
     }
 
-    // 调用aclrtMemcpy将host侧数据拷贝到device侧内存上
     ret = aclrtMemcpy(*deviceAddr, size, hostData.data(), size, ACL_MEMCPY_HOST_TO_DEVICE);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", ret);
         return ret;
     }
 
-    // 计算连续tensor的strides
     std::vector<int64_t> strides(shape.size(), 1);
-    for (int64_t i = shape.size() - 2; i >= 0; i--) {
+    for (int64_t i = static_cast<int64_t>(shape.size()) - 2; i >= 0; i--) {
         strides[i] = shape[i + 1] * strides[i + 1];
     }
 
-    // 调用aclCreateTensor接口创建aclTensor
     *tensor = aclCreateTensor(
         shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND, shape.data(), shape.size(),
         *deviceAddr);
@@ -91,76 +82,79 @@ int CreateAclTensor(
 
 int main()
 {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
-    // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
-    aclrtStream stream;
+    aclrtStream stream = nullptr;
     auto ret = Init(deviceId, &stream);
-    // check根据自己的需要处理
     if (ret != 0) {
         LOG_PRINT("Init acl failed. ERROR: %d\n", ret);
         return ret;
     }
-    // 2. 构造输入与输出，需要根据API的接口自定义构造
+
     std::vector<int64_t> xShape = {2, 16};
     std::vector<int64_t> gammaShape = {16};
     std::vector<int64_t> yShape = {2, 16};
     std::vector<int64_t> rstdShape = {2, 1};
+
     void* x1DeviceAddr = nullptr;
     void* x2DeviceAddr = nullptr;
     void* gammaDeviceAddr = nullptr;
     void* yDeviceAddr = nullptr;
     void* rstdDeviceAddr = nullptr;
     void* xDeviceAddr = nullptr;
+    void* workspaceAddr = nullptr;
+
     aclTensor* x1 = nullptr;
     aclTensor* x2 = nullptr;
     aclTensor* gamma = nullptr;
     aclTensor* y = nullptr;
     aclTensor* rstd = nullptr;
     aclTensor* x = nullptr;
+
     std::vector<float> x1HostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7,
                                      0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<float> x2HostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7,
                                      0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
     std::vector<float> gammaHostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
-    std::vector<float> yHostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7,
-                                    0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
-    std::vector<float> rstdHostData = {1, 2};
-    std::vector<float> xHostData = {0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7,
-                                    0, 1, 2, 3, 4, 5, 6, 7, 0, 1, 2, 3, 4, 5, 6, 7};
-    float epsilon = 1e-6;
+    std::vector<float> yHostData(GetShapeSize(yShape), 0);
+    std::vector<float> rstdHostData(GetShapeSize(rstdShape), 0);
+    std::vector<float> xHostData(GetShapeSize(xShape), 0);
 
-    // 创建x1 aclTensor
     ret = CreateAclTensor(x1HostData, xShape, &x1DeviceAddr, aclDataType::ACL_FLOAT, &x1);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建x2 aclTensor
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
     ret = CreateAclTensor(x2HostData, xShape, &x2DeviceAddr, aclDataType::ACL_FLOAT, &x2);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建gamma aclTensor
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
     ret = CreateAclTensor(gammaHostData, gammaShape, &gammaDeviceAddr, aclDataType::ACL_FLOAT, &gamma);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建y aclTensor
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
     ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建rstd aclTensor
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
     ret = CreateAclTensor(rstdHostData, rstdShape, &rstdDeviceAddr, aclDataType::ACL_FLOAT, &rstd);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建x aclTensor
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 3. 调用CANN算子库API，需要修改为具体的API
+    if (ret != ACL_SUCCESS) {
+        return ret;
+    }
+
+    float epsilon = 1e-6F;
     float scale = 0.5F;
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
-    // 调用aclnnFusedAddRmsNorm第一段接口
+    aclOpExecutor* executor = nullptr;
     ret = aclnnFusedAddRmsNormGetWorkspaceSize(
         x1, x2, gamma, epsilon, scale, y, rstd, x, &workspaceSize, &executor);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclnnFusedAddRmsNormGetWorkspaceSize failed. ERROR: %d\n", ret);
         return ret;
     }
-    // 根据第一段接口计算出的workspaceSize申请device内存
-    void* workspaceAddr = nullptr;
+
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
         if (ret != ACL_SUCCESS) {
@@ -168,19 +162,19 @@ int main()
             return ret;
         }
     }
-    // 调用aclnnFusedAddRmsNorm第二段接口
+
     ret = aclnnFusedAddRmsNorm(workspaceAddr, workspaceSize, executor, stream);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclnnFusedAddRmsNorm failed. ERROR: %d\n", ret);
         return ret;
     }
-    // 4. （固定写法）同步等待任务执行结束
+
     ret = aclrtSynchronizeStream(stream);
     if (ret != ACL_SUCCESS) {
         LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret);
         return ret;
     }
-    // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧。
+
     auto size = GetShapeSize(yShape);
     std::vector<float> resultData(size, 0);
     ret = aclrtMemcpy(
@@ -190,19 +184,17 @@ int main()
         LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret);
         return ret;
     }
+
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("y result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    // 6. 释放aclTensor，需要根据具体API的接口定义修改
     aclDestroyTensor(x1);
     aclDestroyTensor(x2);
     aclDestroyTensor(gamma);
     aclDestroyTensor(y);
     aclDestroyTensor(rstd);
     aclDestroyTensor(x);
-
-    // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(x1DeviceAddr);
     aclrtFree(x2DeviceAddr);
     aclrtFree(xDeviceAddr);

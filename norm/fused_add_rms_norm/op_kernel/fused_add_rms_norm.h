@@ -15,6 +15,7 @@
 #ifndef FUSED_ADD_RMS_NORM_H_
 #define FUSED_ADD_RMS_NORM_H_
 #include "../rms_norm/rms_norm_base.h"
+#include "fused_add_rms_norm_common.h"
 
 using namespace AscendC;
 using namespace RmsNorm;
@@ -30,29 +31,8 @@ public:
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, GM_ADDR x,
         const FusedAddRMSNormTilingData* tiling)
     {
-        ASSERT(GetBlockNum() != 0 && "Block dim can not be zero!");
-        this->numRow = tiling->num_row;
-        this->numCol = tiling->num_col;
-        this->blockFactor = tiling->block_factor;
-        this->rowFactor = tiling->row_factor;
-        this->ubFactor = tiling->ub_factor;
-        this->epsilon = tiling->epsilon;
+        FUSED_ADD_RMS_NORM_INIT_ROW_COMMON(tiling, x1, x2, gamma, y, rstd, x);
         this->scale = tiling->scale;
-        this->avgFactor = (numCol != 0) ? (float)1.0 / numCol : 0;
-
-        blockIdx_ = GetBlockIdx();
-        if (blockIdx_ < GetBlockNum() - 1) {
-            this->rowWork = blockFactor;
-        } else if (blockIdx_ == GetBlockNum() - 1) {
-            this->rowWork = numRow - (GetBlockNum() - 1) * blockFactor;
-        }
-        // get start index for current core, core parallel
-        x1Gm.SetGlobalBuffer((__gm__ T*)x1 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        x2Gm.SetGlobalBuffer((__gm__ T*)x2 + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        gammaGm.SetGlobalBuffer((__gm__ T*)gamma, numCol);
-        yGm.SetGlobalBuffer((__gm__ T*)y + blockIdx_ * blockFactor * numCol, rowWork * numCol);
-        rstdGm.SetGlobalBuffer((__gm__ float*)rstd + blockIdx_ * blockFactor, blockFactor);
-        xGm.SetGlobalBuffer((__gm__ T*)x + blockIdx_ * blockFactor * numCol, rowWork * numCol);
 
         // pipe alloc memory to queue, the unit is Bytes
         Ppipe->InitBuffer(inQueueX, BUFFER_NUM, ubFactor * sizeof(T));
@@ -344,4 +324,4 @@ private:
     int32_t blockIdx_;
     uint32_t rowWork = 1;
 };
-#endif // FUSED_ADD_RMS_NORM_H_
+#endif  // FUSED_ADD_RMS_NORM_H_

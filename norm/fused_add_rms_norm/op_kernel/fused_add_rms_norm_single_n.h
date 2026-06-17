@@ -360,4 +360,4 @@ private:
     int32_t blockIdx_;
     uint32_t rowWork = 1;
 };
-#endif // _FUSED_ADD_RMS_NORM_SINGLE_N_H_
+#endif  // _FUSED_ADD_RMS_NORM_SINGLE_N_H_

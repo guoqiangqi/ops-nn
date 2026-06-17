@@ -133,4 +133,4 @@ __aicore__ inline void DataCopyCustom(const U& dstTensor, const R& srcTensor, co
     }
 #endif
 }
-#endif // FUSED_ADD_RMS_NORM_BASE_H_
+#endif  // FUSED_ADD_RMS_NORM_BASE_H_
