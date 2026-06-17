@@ -54,6 +54,14 @@ private:
     float invDstTypeMax_ = 0.0;
     using calcType = typename std::conditional<IsSame<T, half>::value, float, T>::type;
     using calcTypeInt = typename std::conditional<IsSame<T, half>::value, uint32_t, uint16_t>::type;
+    template <const int64_t calcMode>
+    __aicore__ inline void ProcessScaleAndStore(
+        Reg::RegTensor<calcTypeInt>& expMax, Reg::RegTensor<calcTypeInt>& mxScaleInt,
+        Reg::RegTensor<uint16_t>& fp16MxScale, Reg::RegTensor<uint8_t>& mxScale,
+        Reg::RegTensor<calcTypeInt>& maxEle, Reg::RegTensor<calcTypeInt>& subNumForScale,
+        Reg::RegTensor<calcTypeInt>& xMaxReg, Reg::RegTensor<calcTypeInt>& fp4MaxExp,
+        Reg::RegTensor<calcTypeInt>& fp8Nan, Reg::RegTensor<calcTypeInt>& zero,
+        Reg::UnalignReg& u1, int32_t dataLen, __ubuf__ uint8_t* mxScaleAddr);
 };
 
 template <typename T, typename U, const bool ISTAIL>
@@ -277,6 +285,48 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::SplitPreAxisComp
 }
 
 template <typename T, typename U, const bool ISTAIL>
+template <const int64_t calcMode>
+__aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ProcessScaleAndStore(
+    Reg::RegTensor<calcTypeInt>& expMax, Reg::RegTensor<calcTypeInt>& mxScaleInt,
+    Reg::RegTensor<uint16_t>& fp16MxScale, Reg::RegTensor<uint8_t>& mxScale,
+    Reg::RegTensor<calcTypeInt>& maxEle, Reg::RegTensor<calcTypeInt>& subNumForScale,
+    Reg::RegTensor<calcTypeInt>& xMaxReg, Reg::RegTensor<calcTypeInt>& fp4MaxExp,
+    Reg::RegTensor<calcTypeInt>& fp8Nan, Reg::RegTensor<calcTypeInt>& zero,
+    Reg::UnalignReg& u1, int32_t dataLen, __ubuf__ uint8_t* mxScaleAddr)
+{
+    __VEC_SCOPE__
+    {
+        Reg::MaskReg infMask;
+        Reg::MaskReg invalidDataMask;
+        uint32_t pnum = static_cast<uint32_t>(dataLen);
+        Reg::MaskReg p0 = Reg::UpdateMask<calcTypeInt>(pnum);
+        Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMax, maxEle, p0);
+        if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
+            if constexpr (calcMode == MODE_TWO) {
+                Reg::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMax, fp4MaxExp, p0);
+                Reg::Sub(expMax, xMaxReg, subNumForScale, p0);
+                Reg::Select<calcTypeInt>(expMax, zero, expMax, invalidDataMask);
+                Reg::And(expMax, expMax, maxEle, p0);
+            } else {
+                Reg::Compare<calcTypeInt, CMPMODE::LE>(invalidDataMask, expMax, fp4MaxExp, p0);
+                Reg::Select<calcTypeInt>(expMax, fp4MaxExp, expMax, invalidDataMask);
+                Reg::Sub(expMax, expMax, fp4MaxExp, p0);
+            }
+        }
+        Reg::ShiftRights(mxScaleInt, expMax, this->shrNum_, p0);
+        Reg::Select<calcTypeInt>(mxScaleInt, mxScaleInt, fp8Nan, infMask);
+        if constexpr (IsSame<T, half>::value) {
+            Reg::Pack(fp16MxScale, mxScaleInt);
+            Reg::Pack(mxScale, fp16MxScale);
+        } else if constexpr (IsSame<T, bfloat16_t>::value) {
+            Reg::Pack(mxScale, mxScaleInt);
+        }
+        Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, dataLen);
+        Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
+    }
+}
+
+template <typename T, typename U, const bool ISTAIL>
 template <AscendC::RoundMode toBf16RoundMode, AscendC::RoundMode roundMode, const int64_t calcMode>
 __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
     int64_t dataLen, int64_t blockCount, __ubuf__ T* xAddr, __ubuf__ uint8_t* mxScaleAddr, __ubuf__ uint8_t* yAddr)
@@ -352,23 +402,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 // calcMode=2时，前面求数的最大值，处理最大值提取有效指数位
                 Reg::And(expMax, xMaxReg, maxEle, p0);
 
-                Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMax, maxEle, p0);
-                if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
-                    Reg::Compare<calcTypeInt, CMPMODE::LT>(invalidDataMask, expMax, fp4MaxExp, p0);
-                    Reg::Sub(expMax, xMaxReg, subNumForScale, p0);
-                    Reg::Select<calcTypeInt>(expMax, zero, expMax, invalidDataMask);
-                    Reg::And(expMax, expMax, maxEle, p0);
-                }
-                Reg::ShiftRights(mxScaleInt, expMax, this->shrNum_, p0); // 计算scale
-                Reg::Select<calcTypeInt>(mxScaleInt, mxScaleInt, fp8Nan, infMask);
-                if constexpr (IsSame<T, half>::value) {
-                    Reg::Pack(fp16MxScale, mxScaleInt);
-                    Reg::Pack(mxScale, fp16MxScale);
-                } else if constexpr (IsSame<T, bfloat16_t>::value) {
-                    Reg::Pack(mxScale, mxScaleInt);
-                }
-                Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, vfLen);
-                Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
+                ProcessScaleAndStore<calcMode>(expMax, mxScaleInt, fp16MxScale, mxScale,
+                    maxEle, subNumForScale, xMaxReg, fp4MaxExp, fp8Nan, zero, u1,
+                    static_cast<int32_t>(vfLen), mxScaleAddr);
                 // 求1/scale
                 Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMax, bias, p0);
                 Reg::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMax, zero, p0);
@@ -398,23 +434,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 }
                 Reg::And(expMax, xMaxReg, maxEle, p1);
 
-                Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMax, maxEle, p1);
-                if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
-                    Reg::Compare<calcTypeInt, CMPMODE::LE>(invalidDataMask, expMax, fp4MaxExp, p1);
-                    Reg::Sub(expMax, xMaxReg, subNumForScale, p1);
-                    Reg::Select<calcTypeInt>(expMax, zero, expMax, invalidDataMask);
-                    Reg::And(expMax, expMax, maxEle, p1);
-                }
-                Reg::ShiftRights(mxScaleInt, expMax, this->shrNum_, p1);
-                Reg::Select<calcTypeInt>(mxScaleInt, mxScaleInt, fp8Nan, infMask);
-                if constexpr (IsSame<T, half>::value) {
-                    Reg::Pack(fp16MxScale, mxScaleInt);
-                    Reg::Pack(mxScale, fp16MxScale);
-                } else if constexpr (IsSame<T, bfloat16_t>::value) {
-                    Reg::Pack(mxScale, mxScaleInt);
-                }
-                Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, tailVfLen);
-                Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
+                ProcessScaleAndStore<calcMode>(expMax, mxScaleInt, fp16MxScale, mxScale,
+                    maxEle, subNumForScale, xMaxReg, fp4MaxExp, fp8Nan, zero, u1,
+                    static_cast<int32_t>(tailVfLen), mxScaleAddr);
                 // 求1/scale
                 Reg::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMax, zero, p1);
                 Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMax, bias, p1);
@@ -446,22 +468,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                     Reg::And(exp, (Reg::RegTensor<calcTypeInt>&)x, maxEle, p0);
                     Reg::Max(expMax, expMax, exp, p0);
                 }
-                Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMax, maxEle, p0);
-                if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
-                    Reg::Compare<calcTypeInt, CMPMODE::LE>(invalidDataMask, expMax, fp4MaxExp, p0);
-                    Reg::Select<calcTypeInt>(expMax, fp4MaxExp, expMax, invalidDataMask);
-                    Reg::Sub(expMax, expMax, fp4MaxExp, p0);
-                }
-                Reg::ShiftRights(mxScaleInt, expMax, this->shrNum_, p0);
-                Reg::Select<calcTypeInt>(mxScaleInt, mxScaleInt, fp8Nan, infMask);
-                if constexpr (IsSame<T, half>::value) {
-                    Reg::Pack(fp16MxScale, mxScaleInt);
-                    Reg::Pack(mxScale, fp16MxScale);
-                } else if constexpr (IsSame<T, bfloat16_t>::value) {
-                    Reg::Pack(mxScale, mxScaleInt);
-                }
-                Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, vfLen);
-                Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
+                ProcessScaleAndStore<calcMode>(expMax, mxScaleInt, fp16MxScale, mxScale,
+                    maxEle, subNumForScale, xMaxReg, fp4MaxExp, fp8Nan, zero, u1,
+                    static_cast<int32_t>(vfLen), mxScaleAddr);
                 // 求1/scale
                 Reg::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMax, zero, p0);
                 Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMax, bias, p0);
@@ -489,22 +498,9 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                     Reg::And(exp, (Reg::RegTensor<calcTypeInt>&)x, maxEle, p1);
                     Reg::Max(expMax, expMax, exp, p1);
                 }
-                Reg::Compare<calcTypeInt, CMPMODE::NE>(infMask, expMax, maxEle, p1);
-                if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
-                    Reg::Compare<calcTypeInt, CMPMODE::LE>(invalidDataMask, expMax, fp4MaxExp, p1);
-                    Reg::Select<calcTypeInt>(expMax, fp4MaxExp, expMax, invalidDataMask);
-                    Reg::Sub(expMax, expMax, fp4MaxExp, p1);
-                }
-                Reg::ShiftRights(mxScaleInt, expMax, this->shrNum_, p1);
-                Reg::Select<calcTypeInt>(mxScaleInt, mxScaleInt, fp8Nan, infMask);
-                if constexpr (IsSame<T, half>::value) {
-                    Reg::Pack(fp16MxScale, mxScaleInt);
-                    Reg::Pack(mxScale, fp16MxScale);
-                } else if constexpr (IsSame<T, bfloat16_t>::value) {
-                    Reg::Pack(mxScale, mxScaleInt);
-                }
-                Reg::DataCopyUnAlign(mxScaleAddr, mxScale, u1, tailVfLen);
-                Reg::DataCopyUnAlignPost(mxScaleAddr, u1, 0);
+                ProcessScaleAndStore<calcMode>(expMax, mxScaleInt, fp16MxScale, mxScale,
+                    maxEle, subNumForScale, xMaxReg, fp4MaxExp, fp8Nan, zero, u1,
+                    static_cast<int32_t>(tailVfLen), mxScaleAddr);
                 // 求1/scale
                 Reg::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMax, zero, p1);
                 Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMax, bias, p1);
