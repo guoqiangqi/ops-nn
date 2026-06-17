@@ -29,6 +29,7 @@ constexpr uint32_t CORE_RATIO = 2U;
 
 namespace optiling {
 
+constexpr size_t ANTIQUANT_SCALE_INDEX = 2UL;
 constexpr size_t BIAS_INDEX = 6UL;
 constexpr size_t MM_SHAPE_LEN_ND = 2UL;
 constexpr size_t MM_SHAPE_LEN_NZ = 4UL;
@@ -957,7 +958,7 @@ bool CheckCoreNum(const WeightQuantBatchMatmulInfo* inputParams, const gert::Til
     auto aicNum = ascendcPlatform.GetCoreNumAic();
     OP_TILING_CHECK(
         aivNum != CORE_RATIO * aicNum,
-        VECTOR_INNER_ERR_REPORT_TILIING(
+        OP_LOGE(
             inputParams->opName, "aicNum:aivNum should be 1:2, actual aicNum: %u, aivNum: %u.", aicNum, aivNum),
         return false);
 
@@ -968,16 +969,22 @@ bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams, const gert::TilingC
 {
     // check aic and aiv core num
     OP_TILING_CHECK(
-        !CheckCoreNum(inputParams, context), VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Check CoreNum fail."),
+        !CheckCoreNum(inputParams, context), OP_LOGE(inputParams->opName, "Check CoreNum fail."),
         return false);
 
     // not support transposeA and int8 out
     OP_TILING_CHECK(
-        inputParams->transA, VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Only support TransposeA false"),
+        inputParams->transA,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            inputParams->opName, "transpose_x", std::to_string(inputParams->transA).c_str(),
+            "transpose_x must be false"),
         return false);
     OP_TILING_CHECK(
         inputParams->cDtype == ge::DT_INT8,
-        VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "Not support Output dtype int8"), return false);
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams->opName, "y", "INT8",
+            "The dtype of y can not be INT8"),
+        return false);
 
     // A16F8 only support perchannel(include n=1)
     if (std::find(BIT8_WEIGHT_DTYPE_LIST.begin(), BIT8_WEIGHT_DTYPE_LIST.end(), inputParams->bDtype) !=
@@ -985,14 +992,14 @@ bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams, const gert::TilingC
         inputParams->bDtype != ge::DT_INT8) {
         OP_TILING_CHECK(
             inputParams->antiQuantType != QuantType::PER_CHANNEL && inputParams->antiQuantType != QuantType::PER_TENSOR,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "A16F8 only support perchannel"), return false);
+            OP_LOGE(inputParams->opName, "A16F8 only support perchannel"), return false);
     }
     // A16F4 support Mx and pergroup
     if (inputParams->bDtype == ge::DT_FLOAT4_E2M1 ||
         inputParams->bDtype == ge::DT_FLOAT) {
         OP_TILING_CHECK(
             inputParams->antiQuantType == QuantType::PER_TENSOR || inputParams->antiQuantType == QuantType::PER_CHANNEL,
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName, "A16F4 only support Mx and pergroup"), return false);
+            OP_LOGE(inputParams->opName, "A16F4 only support Mx and pergroup"), return false);
     }
 
     if (inputParams->antiQuantType == QuantType::PER_GROUP &&
@@ -1000,10 +1007,9 @@ bool CheckTempLimit(WeightQuantBatchMatmulInfo* inputParams, const gert::TilingC
          inputParams->bDtype == ge::DT_FLOAT)) {
         OP_TILING_CHECK(
             std::find(GROUP_SIZE_LIST.begin(), GROUP_SIZE_LIST.end(), inputParams->groupSize) == GROUP_SIZE_LIST.end(),
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams->opName,
-                                            "In the A16Fp4 pergroup scenario of the DAV3510 , groupsize only "
-                                            "supports 32, 64, 128, 256, but is [%lu]",
-                                            inputParams->groupSize),
+            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+                inputParams->opName, "groupSize", std::to_string(inputParams->groupSize).c_str(),
+                "In the A16Fp4 pergroup scenario of the DAV_3510, groupSize only supports 32, 64, 128, 256"),
             return false);
     }
 
@@ -1055,12 +1061,12 @@ bool CheckNzSupportedScenarios(WeightQuantBatchMatmulInfo* inputParams, NpuArch 
         //     quantization without transA , transB or C8.
         OP_TILING_CHECK(
             !CheckDav3510NzSupported(inputParams),
-            VECTOR_INNER_ERR_REPORT_TILIING(
+            OP_LOGE(
                 inputParams->opName,
                 "WeightNZ supports S4/FP4_E2M1/FP4_E1M2 weights with non-transposed A/B, "
                 "and supports INT8 per-channel quantization with non-transposed A, INT8 per-group quantization with "
                 "non-transposed A/B. WeightNZ cannot support int8 output or per-tensor quantization"),
-            return ge::GRAPH_FAILED);
+            return false);
     } else {
         OP_TILING_CHECK(
             (inputParams->antiQuantType == QuantType::PER_GROUP && inputParams->transA &&
@@ -1069,8 +1075,46 @@ bool CheckNzSupportedScenarios(WeightQuantBatchMatmulInfo* inputParams, NpuArch 
             VECTOR_INNER_ERR_REPORT_TILIING(
                 inputParams->opName,
                 "WeightNZ cannot support per-group with transA int8, cannot support int8 output or per-tensor"),
-            return ge::GRAPH_FAILED);
+            return false);
     }
+    return true;
+}
+
+bool CheckFp8WeightSupported(WeightQuantBatchMatmulInfo* inputParams, gert::TilingContext* context)
+{
+    if (inputParams->bDtype != ge::DT_FLOAT8_E4M3FN && inputParams->bDtype != ge::DT_HIFLOAT8) {
+        return true;
+    }
+    // FP8/HIFLOAT8 weight cannot support transA, int8 output, or weightNz
+    OP_TILING_CHECK(
+        inputParams->transA,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            inputParams->opName, "transpose_x", std::to_string(inputParams->transA).c_str(),
+            "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, transpose_x can not be true"),
+        return false);
+    OP_TILING_CHECK(
+        inputParams->cDtype == ge::DT_INT8,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            inputParams->opName, "y", "INT8",
+            "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, the dtype of y can not be INT8"),
+        return false);
+    OP_TILING_CHECK(
+        inputParams->bFormat == ge::FORMAT_FRACTAL_NZ,
+        OP_LOGE_FOR_INVALID_FORMAT_WITH_REASON(
+            inputParams->opName, "weight", "FRACTAL_NZ",
+            "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, the format of weight can not be FRACTAL_NZ"),
+        return false);
+    // FP8/HIFLOAT8 only support perchannel, not support pertensor/pergroup/MX
+    auto antiQuantScaleShape = context->GetInputShape(ANTIQUANT_SCALE_INDEX);
+    OP_TILING_CHECK(
+        inputParams->antiQuantType == QuantType::PER_GROUP || inputParams->antiQuantType == QuantType::MX ||
+            inputParams->antiQuantType == QuantType::PER_TENSOR,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            inputParams->opName, "antiquantScale, groupSize",
+            Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()) + ", " +
+                std::to_string(inputParams->groupSize),
+            "When the dtype of weight is FP8_E4M3FN or HIFLOAT8, only supports perchannel quantization"),
+        return false);
     return true;
 }
 
@@ -1108,30 +1152,14 @@ ge::graphStatus CheckPara(gert::TilingContext* context, platform_ascendc::SocVer
             VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "WeightNZ cannot be supported in this scenario"),
             return ge::GRAPH_FAILED);
     }
-    if (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
-        inputParams.bDtype == ge::DT_HIFLOAT8) {
-        OP_TILING_CHECK(
-            inputParams.transA || (inputParams.cDtype == ge::DT_INT8) || (inputParams.bFormat == ge::FORMAT_FRACTAL_NZ),
-            VECTOR_INNER_ERR_REPORT_TILIING(
-                inputParams.opName,
-                "Weight FP8_E4M3/HIFLOAT8 input cannot support transA, int8 output or weightNz"),
-            return ge::GRAPH_FAILED);
-        // fp8/hif8 only support perchannel, not support pertensor/pergroup/MX
-        auto antiQuantScaleShape = context->GetInputShape(2);
-        OP_TILING_CHECK(
-            inputParams.antiQuantType == QuantType::PER_GROUP || inputParams.antiQuantType == QuantType::MX ||
-                inputParams.antiQuantType == QuantType::PER_TENSOR,
-            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-                inputParams.opName, "antiquantScale, groupSize",
-                Ops::Base::ToString(antiQuantScaleShape->GetStorageShape()) + ", " +
-                std::to_string(inputParams.groupSize),
-                "Weight FP8_E4M3/HIFLOAT8 only supports perchannel quantization"),
-            return ge::GRAPH_FAILED);
-    }
+    OP_TILING_CHECK(
+        !CheckFp8WeightSupported(&inputParams, context),
+        OP_LOGE(inputParams.opName, "Check FP8 weight supported scenarios failed"),
+        return ge::GRAPH_FAILED);
     if (npuArch == NpuArch::DAV_3510) {
         OP_TILING_CHECK(
             !CheckTempLimit(&inputParams, context),
-            VECTOR_INNER_ERR_REPORT_TILIING(inputParams.opName, "Input cannot meet the condition of this version"),
+            OP_LOGE(inputParams.opName, "Input cannot meet the condition of this version"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
