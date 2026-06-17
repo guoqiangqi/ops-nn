@@ -91,6 +91,11 @@ bool Conv3DDXV2KernelSplitSpecialTiling::CheckSpecialKernelConstraints() const
         return false;
     }
 
+    // No scale in this special path
+    if (hasScaleFlag_) {
+        return false;
+    }
+
     return true;
 }
 
@@ -117,12 +122,14 @@ bool Conv3DDXV2KernelSplitSpecialTiling::TryInitKernelSplitParam()
 
 bool Conv3DDXV2KernelSplitSpecialTiling::CheckBMatrixL1FullLoad() const
 {
+    uint64_t nValue = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(BLOCK_CUBE));
     // B matrix full load: entire Cout*HkWk slice fits in L1
     uint64_t bMatrixSize = static_cast<uint64_t>(dtypeByteL0b_) *
-                           kernelSplitPara_.subSplitHkWkC0 * tilingRunInfo_.nValue;
+                           kernelSplitPara_.subSplitHkWkC0 * runInfo_.dedy_cout1_g * nValue;
     // Must fit with at least one A buffer
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * BLOCK_CUBE *
-                         runInfo_.dedy_w * runInfo_.stride_w * tilingRunInfo_.m0;
+                         runInfo_.dedy_w * runInfo_.stride_w * BLOCK_CUBE;
     return (bMatrixSize + minA1Size) <= platformInfo_.l1_size;
 }
 
@@ -191,8 +198,19 @@ ge::graphStatus Conv3DDXV2KernelSplitSpecialTiling::GetShapeAttrsInfo()
 
     // B matrix full load, not cout full load
     kSCoutFullLoad_ = false;
+    loadB1Condition_ = TPL_KERNEL_SPLIT_SPECIAL;
 
     return ge::GRAPH_SUCCESS;
+}
+
+uint64_t Conv3DDXV2KernelSplitSpecialTiling::GetTilingKey() const
+{
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(
+        loadB2Condition_, kernelSplitMode_, TPL_GROUP_MODE_ORIGIN, true, TPL_KERNEL_SPLIT_SPECIAL);
+    OP_LOGD(context_->GetNodeName(),
+        "KernelSplitSpecial tiling key params: loadB2Condition=%u, loadB1Condition=%u, kernelSplitMode=%u",
+        loadB2Condition_, TPL_KERNEL_SPLIT_SPECIAL, kernelSplitMode_);
+    return tilingKey;
 }
 
 void Conv3DDXV2KernelSplitSpecialTiling::InitBaseMNK(L0TilingParams& l0Params)

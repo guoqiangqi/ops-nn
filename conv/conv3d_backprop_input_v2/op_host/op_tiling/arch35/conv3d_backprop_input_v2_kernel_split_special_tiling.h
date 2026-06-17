@@ -41,6 +41,7 @@ protected:
     bool IsCapable() override;
     ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoLibApiTiling() override;
+    uint64_t GetTilingKey() const override;
     void InitBaseMNK(L0TilingParams& l0Params) override;
     void CalStepK(L1TilingParams& l1Params, const L0TilingParams& l0Params) override;
     void SetTilingCondition(
