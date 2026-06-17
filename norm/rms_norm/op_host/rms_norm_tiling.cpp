@@ -357,11 +357,7 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
     }
 
     numColAlign = CeilDiv(numCol, static_cast<uint64_t>(dataPerBlock)) * dataPerBlock;
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-        RMSNormArch35TilingData arch35TilingData;
-        return TilingArch354RmsNorm(
-            context, numRow, numCol, numCore, ubSize, xDataType, gammaDataType, *epsilon, tiling, arch35TilingData);
-    } else if (curSocVersion == platform_ascendc::SocVersion::ASCEND910) {
+    if (curSocVersion == platform_ascendc::SocVersion::ASCEND910) {
         SocVersion = 1U;
         colAlign = numColAlign == numCol ? 1ULL : 0ULL;
         int64_t ubDataNum = static_cast<int64_t>(ubSize) / static_cast<int64_t>(FLOAT_BYTE_SIZE);
@@ -501,9 +497,6 @@ static ge::graphStatus Tiling4RmsNorm(gert::TilingContext* context)
                                         static_cast<uint32_t>(modeKey);
     if ((curSocVersion == platform_ascendc::SocVersion::ASCEND910) && (modeKey == 0)) {
         tilingKey = tilingKey + xDtypeKey * DTYPE_WEIGHT;
-    }
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-        tilingKey = SocVersion * SOC_WEIGHT + modeKey;
     }
     context->SetTilingKey(tilingKey);
 

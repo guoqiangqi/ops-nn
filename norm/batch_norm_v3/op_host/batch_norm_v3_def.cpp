@@ -292,7 +292,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "batch_norm_v3_apt");
+            .ExtendCfgInfo("opFile.value", "batch_norm_v3");
         this->AICore().AddConfig("ascend950", config_950);
     }
 };

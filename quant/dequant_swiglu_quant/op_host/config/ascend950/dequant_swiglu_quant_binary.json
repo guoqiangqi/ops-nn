@@ -12,8 +12,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -23,8 +22,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -34,8 +32,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -45,8 +42,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -56,8 +52,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -67,8 +62,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -78,8 +72,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -91,8 +84,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -102,20 +94,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -165,8 +156,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -176,8 +166,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -187,8 +176,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -198,8 +186,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -209,8 +196,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -220,8 +206,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -231,8 +216,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -244,8 +228,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -255,20 +238,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -318,8 +300,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -329,8 +310,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -340,8 +320,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -351,8 +330,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -362,8 +340,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -373,8 +350,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -384,8 +360,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -397,8 +372,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -408,20 +382,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -471,8 +444,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -482,8 +454,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -493,8 +464,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -504,8 +474,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -515,8 +484,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -526,8 +494,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -537,8 +504,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -550,8 +516,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -561,20 +526,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -624,8 +588,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -635,8 +598,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -646,8 +608,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -657,8 +618,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -668,8 +628,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -679,8 +638,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -690,8 +648,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -703,8 +660,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -714,20 +670,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -777,8 +732,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -788,8 +742,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -799,8 +752,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -810,8 +762,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -821,8 +772,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -832,8 +782,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -843,8 +792,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -856,8 +804,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -867,20 +814,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -930,8 +876,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -941,8 +886,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -952,8 +896,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -963,8 +906,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -974,8 +916,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -985,8 +926,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -996,8 +936,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -1009,8 +948,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -1020,20 +958,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -1083,8 +1020,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -1094,8 +1030,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -1105,8 +1040,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -1116,8 +1050,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -1127,8 +1060,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -1138,8 +1070,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -1149,8 +1080,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -1162,8 +1092,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -1173,20 +1102,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -1236,8 +1164,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -1247,8 +1174,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -1258,8 +1184,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -1269,8 +1194,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -1280,8 +1204,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -1291,8 +1214,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -1302,8 +1224,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -1315,8 +1236,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -1326,20 +1246,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -1389,8 +1308,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -1400,8 +1318,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -1411,8 +1328,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -1422,8 +1338,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -1433,8 +1348,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -1444,8 +1358,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -1455,8 +1368,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -1468,8 +1380,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -1479,20 +1390,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -1542,8 +1452,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -1553,8 +1462,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -1564,8 +1472,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -1575,8 +1482,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -1586,8 +1492,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -1597,8 +1502,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -1608,8 +1512,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -1621,8 +1524,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -1632,20 +1534,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -1695,8 +1596,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -1706,8 +1606,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -1717,8 +1616,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -1728,8 +1626,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -1739,8 +1636,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -1750,8 +1646,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -1761,8 +1656,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -1774,8 +1668,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -1785,20 +1678,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -1848,8 +1740,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -1859,8 +1750,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -1870,8 +1760,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -1881,8 +1770,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -1892,8 +1780,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -1903,8 +1790,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -1914,8 +1800,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -1927,8 +1812,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -1938,20 +1822,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -2001,8 +1884,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -2012,8 +1894,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -2023,8 +1904,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -2034,8 +1914,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -2045,8 +1924,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -2056,8 +1934,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -2067,8 +1944,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -2080,8 +1956,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -2091,20 +1966,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -2154,8 +2028,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -2165,8 +2038,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -2176,8 +2048,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -2187,8 +2058,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -2198,8 +2068,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -2209,8 +2078,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -2220,8 +2088,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -2233,8 +2100,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -2244,20 +2110,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -2307,8 +2172,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -2318,8 +2182,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -2329,8 +2192,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -2340,8 +2202,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -2351,8 +2212,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -2362,8 +2222,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -2373,8 +2232,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -2386,8 +2244,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -2397,20 +2254,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -2460,8 +2316,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -2471,8 +2326,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -2482,8 +2336,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -2493,8 +2346,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -2504,8 +2356,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -2515,8 +2366,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -2526,8 +2376,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -2539,8 +2388,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -2550,20 +2398,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -2613,8 +2460,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -2624,8 +2470,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -2635,8 +2480,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -2646,8 +2490,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -2657,8 +2500,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -2668,8 +2510,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -2679,8 +2520,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -2692,8 +2532,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -2703,20 +2542,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -2766,8 +2604,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -2777,8 +2614,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -2788,8 +2624,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -2799,8 +2634,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -2810,8 +2644,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -2821,8 +2654,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -2832,8 +2664,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -2845,8 +2676,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -2856,20 +2686,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -2919,8 +2748,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -2930,8 +2758,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -2941,8 +2768,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -2952,8 +2778,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -2963,8 +2788,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -2974,8 +2798,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -2985,8 +2808,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -2998,8 +2820,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -3009,20 +2830,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -3072,8 +2892,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -3083,8 +2902,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -3094,8 +2912,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -3105,8 +2922,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -3116,8 +2932,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -3127,8 +2942,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -3138,8 +2952,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -3151,8 +2964,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -3162,20 +2974,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -3225,8 +3036,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -3236,8 +3046,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -3247,8 +3056,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -3258,8 +3066,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -3269,8 +3076,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -3280,8 +3086,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -3291,8 +3096,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -3304,8 +3108,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -3315,20 +3118,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -3378,8 +3180,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -3389,8 +3190,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -3400,8 +3200,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -3411,8 +3210,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -3422,8 +3220,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -3433,8 +3230,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -3444,8 +3240,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -3457,8 +3252,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -3468,20 +3262,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -3531,8 +3324,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -3542,8 +3334,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -3553,8 +3344,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -3564,8 +3354,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -3575,8 +3364,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -3586,8 +3374,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -3597,8 +3384,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -3610,8 +3396,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -3621,20 +3406,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -3684,8 +3468,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -3695,8 +3478,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -3706,8 +3488,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -3717,8 +3498,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -3728,8 +3508,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -3739,8 +3518,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -3750,8 +3528,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -3763,8 +3540,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -3774,20 +3550,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -3837,8 +3612,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -3848,8 +3622,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -3859,8 +3632,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -3870,8 +3642,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -3881,8 +3652,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -3892,8 +3662,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -3903,8 +3672,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -3916,8 +3684,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -3927,20 +3694,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -3990,8 +3756,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -4001,8 +3766,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -4012,8 +3776,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -4023,8 +3786,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -4034,8 +3796,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -4045,8 +3806,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -4056,8 +3816,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -4069,8 +3828,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -4080,20 +3838,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -4143,8 +3900,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -4154,8 +3910,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -4165,8 +3920,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -4176,8 +3930,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -4187,8 +3940,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -4198,8 +3950,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -4209,8 +3960,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -4222,8 +3972,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -4233,20 +3982,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -4296,8 +4044,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -4307,8 +4054,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -4318,8 +4064,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -4329,8 +4074,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -4340,8 +4084,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -4351,8 +4094,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -4362,8 +4104,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -4375,8 +4116,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -4386,20 +4126,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -4449,8 +4188,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -4460,8 +4198,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -4471,8 +4208,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -4482,8 +4218,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -4493,8 +4228,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -4504,8 +4238,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -4515,8 +4248,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -4528,8 +4260,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -4539,20 +4270,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -4602,8 +4332,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -4613,8 +4342,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -4624,8 +4352,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -4635,8 +4362,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -4646,8 +4372,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -4657,8 +4382,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -4668,8 +4392,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -4681,8 +4404,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -4692,20 +4414,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -4755,8 +4476,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -4766,8 +4486,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -4777,8 +4496,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -4788,8 +4506,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -4799,8 +4516,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -4810,8 +4526,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -4821,8 +4536,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -4834,8 +4548,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -4845,20 +4558,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -4908,8 +4620,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -4919,8 +4630,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -4930,8 +4640,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -4941,8 +4650,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -4952,8 +4660,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -4963,8 +4670,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -4974,8 +4680,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -4987,8 +4692,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -4998,20 +4702,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -5061,8 +4764,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -5072,8 +4774,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -5083,8 +4784,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -5094,8 +4794,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -5105,8 +4804,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -5116,8 +4814,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -5127,8 +4824,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -5140,8 +4836,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -5151,20 +4846,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -5214,8 +4908,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -5225,8 +4918,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -5236,8 +4928,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -5247,8 +4938,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -5258,8 +4948,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -5269,8 +4958,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -5280,8 +4968,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -5293,8 +4980,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -5304,20 +4990,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",
@@ -5367,8 +5052,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight_scale",
@@ -5378,8 +5062,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "activation_scale",
@@ -5389,8 +5072,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "bias",
@@ -5400,8 +5082,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_scale",
@@ -5411,8 +5092,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "quant_offset",
@@ -5422,8 +5102,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "group_index",
@@ -5433,8 +5112,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -5446,8 +5124,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "scale",
@@ -5457,20 +5134,19 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "activate_left",
           "dtype": "bool",
-          "value": null
+          "value": false
         },
         {
           "name": "quant_mode",
           "dtype": "string",
-          "value": null
+          "value": "static"
         },
         {
           "name": "dst_type",

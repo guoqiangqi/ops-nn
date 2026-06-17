@@ -15,7 +15,6 @@
 
 #include <set>
 #include "gelu_quant_tiling_base.h"
-#include "gelu_quant_tiling_arch35.h"
 #include "log/log.h"
 #include "register/tilingdata_base.h"
 #include "register/op_impl_registry.h"
@@ -568,12 +567,6 @@ ge::graphStatus GeluQuantTiling::RunGeluQuantTiling()
 static ge::graphStatus TilingForGeluQuant(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE("GeluQuant", "context should not be nullptr."), return ge::GRAPH_FAILED);
-
-    if (IsRegbaseSocVersion(context)) {
-        geluquantregbase::GeluQuantRegbaseTiling tiling(context);
-        ge::graphStatus status = tiling.RunGeluQuantRegbaseTiling();
-        return status;
-    }
 
     GeluQuantTiling tiling(context);
     auto ret = tiling.RunGeluQuantTiling();

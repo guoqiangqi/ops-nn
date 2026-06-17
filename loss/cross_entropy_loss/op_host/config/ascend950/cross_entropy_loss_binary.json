@@ -2,7 +2,7 @@
   "op_type": "CrossEntropyLoss",
   "op_list": [
     {
-      "bin_filename": "CrossEntropyLoss_bf16_int64_ALL",
+      "bin_filename": "CrossEntropyLoss_bf16_1000",
       "inputs": [
         {
           "name": "input",
@@ -12,8 +12,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target",
@@ -23,8 +22,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -34,8 +32,7 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
@@ -47,8 +44,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "log_prob",
@@ -58,8 +54,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "zloss",
@@ -69,8 +64,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "lse_for_zloss",
@@ -80,162 +74,49 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "reduction",
           "dtype": "string",
-          "value": "ALL"
+          "value": "mean"
         },
         {
           "name": "ignore_index",
           "dtype": "int",
-          "value": null
+          "value": -100
         },
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": null
+          "value": 0.0
         },
         {
           "name": "lse_square_scale_for_zloss",
           "dtype": "float",
-          "value": null
+          "value": 0.0
         },
         {
           "name": "return_zloss",
           "dtype": "bool",
-          "value": null
+          "value": false
         }
       ]
     },
     {
-      "bin_filename": "CrossEntropyLoss_bf16_int32_ALL",
+      "bin_filename": "CrossEntropyLoss_fp32_1001",
       "inputs": [
         {
           "name": "input",
           "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "target",
-          "index": 1,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "weight",
-          "index": 2,
           "dtype": "float32",
           "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "loss",
-          "index": 0,
-          "dtype": "bfloat16",
-          "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "log_prob",
-          "index": 1,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "zloss",
-          "index": 2,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "lse_for_zloss",
-          "index": 3,
-          "dtype": "bfloat16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
-      "attrs": [
-        {
-          "name": "reduction",
-          "dtype": "string",
-          "value": "ALL"
-        },
-        {
-          "name": "ignore_index",
-          "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "label_smoothing",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "lse_square_scale_for_zloss",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "return_zloss",
-          "dtype": "bool",
-          "value": null
-        }
-      ]
-    },
-    {
-      "bin_filename": "CrossEntropyLoss_fp16_int64_ALL",
-      "inputs": [
-        {
-          "name": "input",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target",
@@ -245,8 +126,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -256,86 +136,81 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
         {
           "name": "loss",
           "index": 0,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "log_prob",
           "index": 1,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "zloss",
           "index": 2,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "lse_for_zloss",
           "index": 3,
-          "dtype": "float16",
+          "dtype": "float32",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "reduction",
           "dtype": "string",
-          "value": "ALL"
+          "value": "mean"
         },
         {
           "name": "ignore_index",
           "dtype": "int",
-          "value": null
+          "value": -100
         },
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": null
+          "value": 0.0
         },
         {
           "name": "lse_square_scale_for_zloss",
           "dtype": "float",
-          "value": null
+          "value": 0.0
         },
         {
           "name": "return_zloss",
           "dtype": "bool",
-          "value": null
+          "value": false
         }
       ]
     },
     {
-      "bin_filename": "CrossEntropyLoss_fp16_int32_ALL",
+      "bin_filename": "CrossEntropyLoss_fp16_1002",
       "inputs": [
         {
           "name": "input",
@@ -345,119 +220,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "target",
-          "index": 1,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "weight",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "loss",
-          "index": 0,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "log_prob",
-          "index": 1,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "zloss",
-          "index": 2,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "lse_for_zloss",
-          "index": 3,
-          "dtype": "float16",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
-      "attrs": [
-        {
-          "name": "reduction",
-          "dtype": "string",
-          "value": "ALL"
-        },
-        {
-          "name": "ignore_index",
-          "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "label_smoothing",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "lse_square_scale_for_zloss",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "return_zloss",
-          "dtype": "bool",
-          "value": null
-        }
-      ]
-    },
-    {
-      "bin_filename": "CrossEntropyLoss_fp32_int64_ALL",
-      "inputs": [
-        {
-          "name": "input",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "target",
@@ -467,8 +230,7 @@
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "weight",
@@ -478,192 +240,76 @@
           "paramType": "optional",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "outputs": [
         {
           "name": "loss",
           "index": 0,
-          "dtype": "float32",
+          "dtype": "float16",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "log_prob",
           "index": 1,
-          "dtype": "float32",
+          "dtype": "float16",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "zloss",
           "index": 2,
-          "dtype": "float32",
+          "dtype": "float16",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         },
         {
           "name": "lse_for_zloss",
           "index": 3,
-          "dtype": "float32",
+          "dtype": "float16",
           "format": "ND",
           "paramType": "required",
           "shape": [
             -2
-          ],
-          "format_match_mode": "FormatAgnostic"
+          ]
         }
       ],
       "attrs": [
         {
           "name": "reduction",
           "dtype": "string",
-          "value": "ALL"
+          "value": "mean"
         },
         {
           "name": "ignore_index",
           "dtype": "int",
-          "value": null
+          "value": -100
         },
         {
           "name": "label_smoothing",
           "dtype": "float",
-          "value": null
+          "value": 0.0
         },
         {
           "name": "lse_square_scale_for_zloss",
           "dtype": "float",
-          "value": null
+          "value": 0.0
         },
         {
           "name": "return_zloss",
           "dtype": "bool",
-          "value": null
-        }
-      ]
-    },
-    {
-      "bin_filename": "CrossEntropyLoss_fp32_int32_ALL",
-      "inputs": [
-        {
-          "name": "input",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "target",
-          "index": 1,
-          "dtype": "int32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "weight",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "optional",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
-      "outputs": [
-        {
-          "name": "loss",
-          "index": 0,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "log_prob",
-          "index": 1,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "zloss",
-          "index": 2,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        },
-        {
-          "name": "lse_for_zloss",
-          "index": 3,
-          "dtype": "float32",
-          "format": "ND",
-          "paramType": "required",
-          "shape": [
-            -2
-          ],
-          "format_match_mode": "FormatAgnostic"
-        }
-      ],
-      "attrs": [
-        {
-          "name": "reduction",
-          "dtype": "string",
-          "value": "ALL"
-        },
-        {
-          "name": "ignore_index",
-          "dtype": "int",
-          "value": null
-        },
-        {
-          "name": "label_smoothing",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "lse_square_scale_for_zloss",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "return_zloss",
-          "dtype": "bool",
-          "value": null
+          "value": false
         }
       ]
     }

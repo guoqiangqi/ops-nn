@@ -14,7 +14,6 @@
 #include "dynamic_quant_tiling.h"
 #include "dynamic_quant_tiling_310P.h"
 #include "dynamic_quant_tiling_310P.h"
-#include "dynamic_quant_tiling_arch35.h"
 
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -731,11 +730,6 @@ static ge::graphStatus TilingForDynamicQuant(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
     ge::graphStatus ret = ge::GRAPH_FAILED;
-    if (IsRegbaseSocVersion(context)) {
-        static thread_local DynamicQuantRegbaseTiling tilingRegbase;
-        ret = tilingRegbase.RunFusionKernelTiling(context);
-        return ret;
-    }
     auto platformInfo = context->GetPlatformInfo();
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     switch (ascendcPlatform.GetCurNpuArch()) {

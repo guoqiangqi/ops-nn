@@ -361,5 +361,4 @@ uint64_t ForeachReduceRegbaseTiling::GetTilingKey() const
     }
 }
 
-REGISTER_OPS_TILING_TEMPLATE(ForeachNorm, ForeachReduceRegbaseTiling, 30000);
 } // namespace optiling

@@ -56,7 +56,7 @@ public:
       regbaseCfg.DynamicCompileStaticFlag(true)
               .DynamicRankSupportFlag(true)
               .DynamicShapeSupportFlag(true)
-              .ExtendCfgInfo("opFile.value", "swi_glu_apt");
+               .ExtendCfgInfo("opFile.value", "swi_glu");
       this->AICore().AddConfig("ascend950", regbaseCfg);
     }
 };

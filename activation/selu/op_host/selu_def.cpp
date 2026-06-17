@@ -12,7 +12,7 @@
 
 /**
  * \file selu_def.cpp
- * \brief Selu operator definition (arch35, Ascend950)
+ * \brief Selu operator definition
  *
  * SELU(x) = scale * [max(0, x) + min(0, alpha * (exp(x) - 1))]
  *
@@ -47,15 +47,17 @@ public:
             .AutoContiguous();
         // Note: Selu has no Attr parameters (alpha/scale are fixed constants)
 
-        OpAICoreConfig aiCoreConfig;
-        aiCoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicore_config;
+        aicore_config.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
             .ExtendCfgInfo("opFile.value", "selu");
-        this->AICore().AddConfig("ascend950", aiCoreConfig);
+        this->AICore().AddConfig("ascend910b", aicore_config);
+        this->AICore().AddConfig("ascend910_93", aicore_config);
+        this->AICore().AddConfig("ascend950", aicore_config);
     }
 };
 OP_ADD(Selu);

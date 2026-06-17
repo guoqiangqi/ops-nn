@@ -207,21 +207,6 @@ static ge::graphStatus TilingPrepare4GroupNormSilu(gert::TilingParseContext* con
         compileInfo->is310P = 1;
         compileInfo->totalCoreNum = compileInfo->totalCoreNum + ascendcPlatform.GetCoreNumVector();
     }
-    if (IsRegbaseSocVersion(context)) {
-        compileInfo->isRegbase = 1;
-        uint32_t vectorLength = Ops::Base::GetVRegSize(context);
-        OP_CHECK_IF(
-            (vectorLength <= FLOAT32_BYTES),
-            OP_LOGE(context->GetNodeName(), "vector length is invalid."),
-            return ge::GRAPH_FAILED);
-        compileInfo->vectorLength = vectorLength;
-
-        int32_t blockSize = Ops::Base::GetUbBlockSize(context);
-        OP_CHECK_IF(
-            (blockSize <= 0), OP_LOGE(context->GetNodeName(), "block size is invalid."),
-            return ge::GRAPH_FAILED);
-        compileInfo->blockSizePlatform = blockSize;
-    }
     OP_LOGD(context, "Get total core num:%d", compileInfo->totalCoreNum);
     OP_CHECK_IF(
         (compileInfo->totalCoreNum <= 0),
@@ -455,9 +440,6 @@ static ge::graphStatus Tiling4GroupNormSilu(gert::TilingContext* context)
 {
     OP_LOGD(context, "Start running Tiling4GroupNormSilu.");
     auto compileInfo = context->GetCompileInfo<GroupNormSiluCompileInfo>();
-    if (compileInfo->isRegbase == 1) {
-        return Tiling4GroupNormSiluRegBase(context);
-    }
     // check input && attrs params
     OP_CHECK_IF(
         (CheckInputParams(context) != ge::GRAPH_SUCCESS),
