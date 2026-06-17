@@ -1,0 +1,132 @@
+api: pytorch
+api_type: function_aclnnTopKTopPSampleV2
+version: v2.1
+name: torch.top_k_top_p_sample_v2
+aclnn_name: TopKTopPSampleV2
+dtype_numbers: 30
+generate: ascend_aclnn_top_k_top_p_sample_v2
+extra_numbers: 0
+standard:
+  acc: single_bm
+  perf: not_key
+inputs:
+  - name: logits
+    type: tensor
+    required: true
+    dtypes:
+      values: [ fp16, bf16, fp32 ]
+    ranges:
+      valid:
+        shape: [ [ 1, 64 ], [ 16, 1024 ] ]
+        value: [ -100, 100 ]
+      invalid:
+        shape: [ [ 1, 64 ], [ 16, 1024 ] ]
+        value: [ -100, 100 ]
+  - name: top_k
+    type: tensor
+    required: true
+    dtypes:
+      values: [ int32 ]
+    ranges:
+      valid:
+        shape: [ [ 1, 64 ] ]
+        value: [ 1, 1024 ]
+      invalid:
+        shape: [ [ 1, 64 ] ]
+        value: [ -100, 10000 ]
+  - name: top_p
+    type: tensor
+    required: true
+    dtypes:
+      values: [ fp16, bf16, fp32 ]
+    ranges:
+      valid:
+        shape: [ [ 1, 64 ] ]
+        value: [ 0, 1 ]
+      invalid:
+        shape: [ [ 1, 64 ] ]
+        value: [ -10, 10 ]
+  - name: q
+    type: tensor
+    required: false
+    dtypes:
+      values: [ fp32 ]
+    ranges:
+      valid:
+        shape: [ [ 1, 64 ], [ 16, 1024 ] ]
+        value: [ 1e-8, 100 ]
+      invalid:
+        shape: [ [ 1, 64 ], [ 16, 1024 ] ]
+        value: [ -100, 100 ]
+  - name: min_ps
+    type: tensor
+    required: false
+    dtypes:
+      values: [ fp16, bf16, fp32 ]
+    ranges:
+      valid:
+        shape: [ [ 1, 64 ] ]
+        value: [ 0, 1 ]
+      invalid:
+        shape: [ [ 1, 64 ] ]
+        value: [ -10, 10 ]
+  - name: eps
+    type: scalar
+    required: false
+    dtypes:
+      values: [ fp64 ]
+    ranges:
+      valid:
+        value: [ 1e-10, 1e-5 ]
+      invalid:
+        value: [ -1, 1 ]
+  - name: is_need_logits
+    type: scalar
+    required: false
+    dtypes:
+      values: [ bool ]
+    ranges:
+      valid:
+        value: [ false, true ]
+      invalid:
+        value: [ false, true ]
+  - name: top_k_guess
+    type: scalar
+    required: false
+    dtypes:
+      values: [ int64 ]
+    ranges:
+      valid:
+        value: [ 1, 1024 ]
+      invalid:
+        value: [ -100, 2000 ]
+  - name: ks_max
+    type: scalar
+    required: false
+    dtypes:
+      values: [ int64 ]
+    ranges:
+      valid:
+        value: [ 1, 1024 ]
+      invalid:
+        value: [ -100, 2000 ]
+  - name: input_is_logits
+    type: scalar
+    required: false
+    dtypes:
+      values: [ bool ]
+    ranges:
+      valid:
+        value: [ false, true ]
+      invalid:
+        value: [ false, true ]
+  - name: is_need_sample_result
+    type: scalar
+    required: false
+    dtypes:
+      values: [ bool ]
+    ranges:
+      valid:
+        value: [ false, true ]
+      invalid:
+        value: [ false, true ]

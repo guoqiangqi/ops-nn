@@ -1,0 +1,1509 @@
+[
+    {
+        "id": 0,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4, 32],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [4],
+                "range_values": [5, 5],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4],
+                "range_values": [1.0, 1.0],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp16",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 1,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [8, 64],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [8],
+                "range_values": [10, 10],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [8],
+                "range_values": [0.9, 0.9],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "bf16",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 2,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [2, 16],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [2],
+                "range_values": [8, 8],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [2],
+                "range_values": [0.8, 0.8],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": [2, 16],
+                "range_values": [1e-8, 1],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 3,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4, 128],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [4],
+                "range_values": [32, 32],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4],
+                "range_values": [0.95, 0.95],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp16",
+                "shape": [4],
+                "range_values": [0.1, 0.1],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 4,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [1, 256],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [1],
+                "range_values": [128, 128],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [1],
+                "range_values": [0.9, 0.9],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "bf16",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": false,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 5,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4, 32],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [4],
+                "range_values": [0, 0],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4],
+                "range_values": [0.9, 0.9],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp16",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": true,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 6,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4, 32],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [4],
+                "range_values": [32, 32],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4],
+                "range_values": [1.0, 1.0],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp16",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": true,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 7,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4, 32],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [4],
+                "range_values": [1024, 1024],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [4],
+                "range_values": [0.0, 0.0],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp16",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": true,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 8,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [2, 64],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [2],
+                "range_values": [64, 64],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "bf16",
+                "shape": [2],
+                "range_values": [0.5, 0.5],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "bf16",
+                "shape": [2],
+                "range_values": [1.0, 1.0],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": true,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 9,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [1, 16],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [1],
+                "range_values": [1, 1],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp32",
+                "shape": [1],
+                "range_values": [1.0, 1.0],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": true,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    },
+    {
+        "id": 10,
+        "name": "torch.top_k_top_p_sample_v2",
+        "aclnn_name": "TopKTopPSampleV2",
+        "version": "v2.1",
+        "expected_error_msg": null,
+        "api": "pytorch",
+        "api_type": "function_aclnnTopKTopPSampleV2",
+        "aclnn_api_type": "aclnn_function",
+        "backward": false,
+        "standard": {
+            "acc": "single_bm",
+            "perf": "not_key"
+        },
+        "outputs": null,
+        "inputs": [
+            {
+                "name": "logits",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [64, 1024],
+                "range_values": [-100, 100],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k",
+                "type": "tensor",
+                "required": true,
+                "dtype": "int32",
+                "shape": [64],
+                "range_values": [128, 128],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_p",
+                "type": "tensor",
+                "required": true,
+                "dtype": "fp16",
+                "shape": [64],
+                "range_values": [0.9, 0.9],
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "q",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp32",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "min_ps",
+                "type": "tensor",
+                "required": false,
+                "dtype": "fp16",
+                "shape": null,
+                "range_values": null,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "eps",
+                "type": "scalar",
+                "required": false,
+                "dtype": "fp64",
+                "shape": null,
+                "range_values": 1e-8,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "top_k_guess",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 32,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "ks_max",
+                "type": "scalar",
+                "required": false,
+                "dtype": "int64",
+                "shape": null,
+                "range_values": 1024,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "input_is_logits",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": true,
+                "backward": false,
+                "align_32B": null
+            },
+            {
+                "name": "is_need_sample_result",
+                "type": "scalar",
+                "required": false,
+                "dtype": "bool",
+                "shape": null,
+                "range_values": false,
+                "backward": false,
+                "align_32B": null
+            }
+        ],
+        "acl_json": "",
+        "method_inputs": null,
+        "tensor_input": null,
+        "save_name": null,
+        "uuid": null,
+        "downloaded": false,
+        "is_boundary": true,
+        "xrun_cs_name": null,
+        "xrun_data": null
+    }
+]
