@@ -25,8 +25,6 @@
 #include "op_host/tiling_templates_registry.h"
 #include "../../op_kernel/clamped_swiglu_grad_tiling_key.h"
 
-using ClampedSwigluGradOps::ClampedSwigluGradTilingData;
-
 namespace optiling {
 
 struct ClampedSwigluGradCompileInfo {
