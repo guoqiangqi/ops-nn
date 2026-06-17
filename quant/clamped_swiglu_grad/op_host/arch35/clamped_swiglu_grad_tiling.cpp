@@ -719,10 +719,12 @@ ge::graphStatus ClampedSwigluGradArch35Tiling::PostTiling()
 
 uint64_t ClampedSwigluGradArch35Tiling::GetTilingKey() const
 {
-    uint64_t key = GET_TPL_TILING_KEY(
+    uint32_t dTypeX = static_cast<uint32_t>(dtypeKey_);
+    ASCENDC_TPL_SEL_PARAM(tilingContext, dTypeX,
         static_cast<uint32_t>(schMode_), static_cast<uint32_t>(hasClamp_),
         static_cast<uint32_t>(isWeight_), static_cast<uint32_t>(isYOrigin_),
-        static_cast<uint32_t>(isGroupIndex_), static_cast<uint32_t>(dtypeKey_));
+        static_cast<uint32_t>(isGroupIndex_));
+    uint64_t key = tilingContext->GetTilingKey();
 
     std::cout << "[ClampedSwigluGrad Tiling Debug] GetTilingKey: key=" << key
               << ", schMode=" << schMode_
@@ -771,6 +773,6 @@ IMPL_OP_OPTILING(ClampedSwigluGrad)
     .Tiling(Tiling4ClampedSwigluGradArch35)
     .TilingParse<ClampedSwigluGradCompileInfo>(TilingPrepare4ClampedSwigluGradArch35);
 
-REGISTER_OPS_TILING_TEMPLATE(ClampedSwigluGrad, ClampedSwigluGradArch35Tiling, 10);
+REGISTER_TILING_TEMPLATE("ClampedSwigluGrad", ClampedSwigluGradArch35Tiling, 10);
 
 } // namespace optiling
