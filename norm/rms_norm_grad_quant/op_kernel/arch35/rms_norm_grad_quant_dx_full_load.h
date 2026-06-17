@@ -344,8 +344,8 @@ public:
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
                     MaskReg pregTail = UpdateMask<float>(colsValidLastTwoVL);
                     MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                    Duplicate(srcReg, 0.0f, maskRegAll);
                     DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL));
+                    Duplicate(srcReg, 0.0f, maskRegAll);
                     // 利用shiftleft将非对齐位置补0
                     ShiftLefts(
                         (RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg, static_cast<int16_t>(0),
