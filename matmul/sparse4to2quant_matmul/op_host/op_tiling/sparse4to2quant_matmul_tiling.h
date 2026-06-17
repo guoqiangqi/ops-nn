@@ -120,7 +120,6 @@ protected:
     ge::graphStatus PostTiling() override;
 
     void PrintBasicTiling() const;
-    int64_t DumpBasicTilingToLog() const;
     ge::graphStatus CheckContext();
     bool AnalyzeDtype();
     bool AnalyzeInputs();
