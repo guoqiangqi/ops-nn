@@ -62,11 +62,32 @@ def _from_torch_tensor(tensor, dtype_str):
         return tensor.numpy()
 
 
-def _quantize(norm_bias, scale, zero_point, div_mode):
+def _dst_type_to_dtype_str(dst_type):
+    """
+    Map dst_type integer to dtype string.
+    dst_type=2  → int8 (default)
+    dst_type=34 → hifloat8 (Ascend FP8)
+    dst_type=36 → float8_e4m3fn (standard FP8)
+    """
+    if dst_type == 34:
+        return 'hifloat8'
+    elif dst_type == 36:
+        return 'float8_e4m3fn'
+    else:
+        # Default: dst_type=2 or any other → int8
+        return 'int8'
+
+
+def _quantize(norm_bias, scale, zero_point, div_mode, target_dtype='int8'):
     """
     Quantize norm_bias using scale and zero_point.
-    div_mode=True:  y = round(norm_bias / scale + zero_point), clamp to int8
-    div_mode=False: y = round(norm_bias * scale + zero_point), clamp to int8
+    div_mode=True:  y = round(norm_bias / scale + zero_point)
+    div_mode=False: y = round(norm_bias * scale + zero_point)
+
+    target_dtype controls the output type:
+    - 'int8': clamp to [-128, 127], round, cast to int8
+    - 'hifloat8': round, cast to hifloat8 (no int8 clamping)
+    - 'float8_e4m3fn': round, cast to float8_e4m3fn (no int8 clamping)
     """
     import torch
     if div_mode:
@@ -77,14 +98,27 @@ def _quantize(norm_bias, scale, zero_point, div_mode):
     if zero_point is not None:
         result = result + zero_point
 
-    # Clamp to int8 range [-128, 127]
-    result = torch.clamp(result, -128, 127)
-    return result.to(torch.int8)
+    if target_dtype == 'int8':
+        # Clamp to int8 range [-128, 127]
+        result = torch.clamp(result, -128, 127)
+        return result.to(torch.int8)
+    elif target_dtype == 'hifloat8':
+        # FP8: no int8 clamping, convert to float32 numpy then cast via en_dtypes
+        result_fp32 = result.to(torch.float32).numpy()
+        from en_dtypes import hifloat8
+        return result_fp32.astype(hifloat8)
+    elif target_dtype == 'float8_e4m3fn':
+        # FP8: no int8 clamping, convert to float32 numpy then cast via ml_dtypes
+        result_fp32 = result.to(torch.float32).numpy()
+        from ml_dtypes import float8_e4m3fn
+        return result_fp32.astype(float8_e4m3fn)
+    else:
+        raise ValueError(f"Unsupported target_dtype: {target_dtype}")
 
 
 def add_rms_norm_quant_v2_golden(x1, x2, gamma, scales1, scales2=None,
                                   zero_points1=None, zero_points2=None, bias=None,
-                                  axis=-1, epsilon=1e-6, div_mode=True, **kwargs):
+                                  axis=-1, epsilon=1e-6, div_mode=True, dst_type=2, **kwargs):
     """
     Golden function for add_rms_norm_quant_v2.
 
@@ -152,6 +186,13 @@ def add_rms_norm_quant_v2_golden(x1, x2, gamma, scales1, scales2=None,
     else:
         norm_bias_fp32 = res_out_fp32
 
+    output_dtypes = kwargs.get('output_dtypes', None)
+    y1_dtype_str = _dst_type_to_dtype_str(dst_type)
+    y2_dtype_str = _dst_type_to_dtype_str(dst_type)
+    if output_dtypes is not None and len(output_dtypes) >= 2:
+        y1_dtype_str = str(output_dtypes[0])
+        y2_dtype_str = str(output_dtypes[1])
+
     # Quantize y1
     scales1_t = _to_torch_tensor_auto(scales1).to(torch.float32)
     if zero_points1 is not None:
@@ -159,34 +200,35 @@ def add_rms_norm_quant_v2_golden(x1, x2, gamma, scales1, scales2=None,
     else:
         zp1_t = None
 
-    y1 = _quantize(norm_bias_fp32, scales1_t, zp1_t, div_mode)
+    y1 = _quantize(norm_bias_fp32, scales1_t, zp1_t, div_mode, target_dtype=y1_dtype_str)
 
-    # Quantize y2 (if scales2 exists)
-    if scales2 is not None:
-        scales2_t = _to_torch_tensor_auto(scales2).to(torch.float32)
+    # Quantize y2 only when scales2 or zeroPoints2 is provided (matches kernel: HAS_Y2 = HAS_SCALE2 || HAS_ZEROPOINTS2)
+    # When both are None, the kernel does not compute y2Out — return None so TTK skips this output
+    if scales2 is not None or zero_points2 is not None:
+        if scales2 is not None:
+            scales2_t = _to_torch_tensor_auto(scales2).to(torch.float32)
+        else:
+            scales2_t = scales1_t  # fallback to scales1 when only zeroPoints2 is provided
         if zero_points2 is not None:
             zp2_t = _to_torch_tensor_auto(zero_points2).to(torch.float32)
         else:
             zp2_t = None
-        y2 = _quantize(norm_bias_fp32, scales2_t, zp2_t, div_mode)
+        y2 = _quantize(norm_bias_fp32, scales2_t, zp2_t, div_mode, target_dtype=y2_dtype_str)
     else:
-        # y2 is REQUIRED in def, return zero array (TTK will use loose tolerance)
-        y2 = torch.zeros_like(norm_bias_fp32, dtype=torch.int8)
+        y2 = None
+
+    # _quantize returns numpy for FP8, torch for int8
+    y1_np = y1.numpy() if isinstance(y1, torch.Tensor) else y1
+    y2_np = y2.numpy() if isinstance(y2, torch.Tensor) else y2
 
     # Convert x back to input dtype
     x_out = x_fp32.to(x1_t.dtype)
-
-    # Convert resOut back to input dtype
     res_out = res_out_fp32.to(x1_t.dtype)
 
-    # Convert results to numpy
-    y1_np = y1.numpy()
-    y2_np = y2.numpy()
     x_np = _from_torch_tensor(x_out, dtype_str)
     res_out_np = _from_torch_tensor(res_out, dtype_str)
 
     # Check if resOut is expected by examining output info from kwargs
-    output_dtypes = kwargs.get('output_dtypes', None)
     output_shapes = kwargs.get('output_shapes', None)
     has_res_out = True
     if output_dtypes is not None and len(output_dtypes) < 4:

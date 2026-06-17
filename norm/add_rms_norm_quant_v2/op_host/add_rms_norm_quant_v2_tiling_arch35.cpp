@@ -27,8 +27,12 @@ constexpr uint32_t V2_B32_BLOCK_NUM_CONST = 8;
 constexpr uint32_t V2_BLOCK_SIZE_CONST = 32;
 constexpr uint32_t V2_DOUBLE_BUFFER = 2;
 constexpr uint32_t V2_MULTI_FACTOR_2 = 2;
+constexpr uint32_t V2_CONST_ZERO = 0;
 constexpr uint32_t V2_CONST_ONE = 1;
 constexpr uint32_t V2_CONST_TWO = 2;
+constexpr uint32_t V2_CONST_THREE = 3;
+constexpr uint32_t V2_LEVEL_BUFFER_CNT = 3;
+constexpr uint32_t V2_ONCE_VECTOR_SIZE = 256;
 constexpr uint32_t V2_ALIGN_SPACE = 256;
 constexpr uint32_t V2_FULL_LOAD_R_MAX = 16384;
 
@@ -39,14 +43,91 @@ void AddRmsNormQuantV2RegbaseTiling::CheckResOut()
     tilingParams.hasResOut = (resOutShape != nullptr);
 }
 
+/**
+ * @brief: V2 independent CalUBTotalSize — fully decoupled from V1's CalUBTotalSize.
+ *         Adds resOut buffer (baseNB8Align * xDtypeSize) when hasResOut is true.
+ *         Formula mirrors V1 but is independently maintained:
+ *         totalSize = 3 * baseNReduceAlign * xDtypeSize (x1/x2/xout) +
+ *                     reduceBufLenAlign * sizeof(float) (reduceBuf) +
+ *                     baseNDtypeAlign * xDtypeSize (gamma) +
+ *                     [beta] * baseNDtypeAlign * xDtypeSize +
+ *                     (1 + quantBufCnt) * baseNQuantAlign * quantDtypeSize (scales/zp) +
+ *                     baseNB8Align * sizeof(int8_t) (y1) +
+ *                     [y2] * baseNB8Align * sizeof(int8_t) +
+ *                     [resOut] * baseNB8Align * xDtypeSize +
+ *                     rstd / levelbuf / tempBuf (by tilingType)
+ */
 uint64_t AddRmsNormQuantV2RegbaseTiling::CalUBTotalSizeV2(
     uint64_t baseM, uint64_t baseN, const uint32_t tilingType)
 {
-    return CalUBTotalSize(baseM, baseN, tilingType);
+    std::cout << "[V2-CALUB-INDEPENDENT] === CalUBTotalSizeV2 START (decoupled from V1) ===" << std::endl;
+    std::cout << "[V2-CALUB-INDEPENDENT] baseM=" << baseM << " baseN=" << baseN
+              << " tilingType=" << tilingType << std::endl;
+    std::cout << "[V2-CALUB-INDEPENDENT] hasResOut=" << tilingParams.hasResOut
+              << " hasY2=" << tilingParams.hasY2
+              << " hasBeta=" << tilingParams.hasBeta
+              << " quantBufCnt=" << tilingParams.quantBufCnt << std::endl;
+
+    uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(V2_B32_BLOCK_NUM));
+    uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(V2_BLOCK_SIZE_CONST));
+    uint64_t baseNReduceAlign = Ops::Base::CeilAlign(baseN, tilingParams.xReduceAlignNum);
+    uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
+    uint64_t baseNQuantAlign = Ops::Base::CeilAlign(baseN, tilingParams.quantDtypeAlignNum);
+    uint64_t reduceBufLen = baseNReduceAlign / (V2_MULTI_FACTOR_2 * tilingParams.vecLength);
+    uint64_t reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, static_cast<uint64_t>(V2_B32_BLOCK_NUM));
+
+    std::cout << "[V2-CALUB-INDEPENDENT] baseMB32Align=" << baseMB32Align
+              << " baseNB8Align=" << baseNB8Align
+              << " baseNReduceAlign=" << baseNReduceAlign
+              << " baseNDtypeAlign=" << baseNDtypeAlign
+              << " baseNQuantAlign=" << baseNQuantAlign
+              << " reduceBufLenAlign=" << reduceBufLenAlign << std::endl;
+
+    uint64_t totalSize =
+        V2_CONST_THREE * baseNReduceAlign * tilingParams.xDtypeSize +                                // x1/x2/xout
+        V2_CONST_ONE * reduceBufLenAlign * sizeof(float) +                                            // reduceBuf
+        V2_CONST_ONE * baseNDtypeAlign * tilingParams.xDtypeSize +                                    // gamma
+        (tilingParams.hasBeta ? V2_CONST_ONE : V2_CONST_ZERO) * baseNDtypeAlign * tilingParams.xDtypeSize + // beta
+        (V2_CONST_ONE + tilingParams.quantBufCnt) * baseNQuantAlign * tilingParams.quantDtypeSize +   // scales/zeropoints
+        V2_CONST_ONE * baseNB8Align * sizeof(int8_t);                                                 // y1
+
+    std::cout << "[V2-CALUB-INDEPENDENT] base_totalSize(without y2/resOut/rstd)=" << totalSize << std::endl;
+
+    if (tilingParams.hasY2) {
+        totalSize += V2_CONST_ONE * baseNB8Align * sizeof(int8_t); // y2
+        std::cout << "[V2-CALUB-INDEPENDENT] +y2(" << (baseNB8Align * sizeof(int8_t)) << ") totalSize=" << totalSize << std::endl;
+    }
+
+    // V2 specific: resOut buffer (the key difference from V1)
+    if (tilingParams.hasResOut) {
+        uint64_t resOutBufSize = baseNB8Align * tilingParams.xDtypeSize;
+        totalSize += resOutBufSize;
+        std::cout << "[V2-CALUB-INDEPENDENT] +resOut(" << resOutBufSize << ") totalSize=" << totalSize << std::endl;
+    }
+
+    if (TILING_TYPE_NORMAL == tilingType) {
+        totalSize += V2_CONST_ONE * baseMB32Align * sizeof(float); // rstd
+        std::cout << "[V2-CALUB-INDEPENDENT] +rstd_NORMAL(" << (baseMB32Align * sizeof(float)) << ") totalSize=" << totalSize << std::endl;
+    } else {
+        totalSize += V2_CONST_ONE * V2_B32_BLOCK_NUM * sizeof(float);                 // rstd (reused for split/perf)
+        totalSize += V2_LEVEL_BUFFER_CNT * V2_ONCE_VECTOR_SIZE * sizeof(float);        // levelbuf
+        totalSize += V2_CONST_ONE * tilingParams.vecLength * sizeof(float);             // tempBuf
+        std::cout << "[V2-CALUB-INDEPENDENT] +rstd_split/perf("
+                  << (V2_B32_BLOCK_NUM * sizeof(float))
+                  << " + levelbuf=" << (V2_LEVEL_BUFFER_CNT * V2_ONCE_VECTOR_SIZE * sizeof(float))
+                  << " + tempBuf=" << (tilingParams.vecLength * sizeof(float))
+                  << ") totalSize=" << totalSize << std::endl;
+    }
+
+    std::cout << "[V2-CALUB-INDEPENDENT] FINAL totalSize=" << totalSize << std::endl;
+    std::cout << "[V2-CALUB-INDEPENDENT] maxUbSize=" << tilingParams.maxUbSize << std::endl;
+    std::cout << "[V2-CALUB-INDEPENDENT] === CalUBTotalSizeV2 END ===" << std::endl;
+    return totalSize;
 }
 
 int64_t AddRmsNormQuantV2RegbaseTiling::CalFullLoadBaseMV2(uint64_t baseN, int64_t& tmpPower)
 {
+    std::cout << "[V2-CALFULL-INDEPENDENT] === CalFullLoadBaseMV2 START (decoupled) ===" << std::endl;
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(V2_BLOCK_SIZE_CONST));
     uint64_t baseNDtypeAlign = Ops::Base::CeilAlign(baseN, tilingParams.xDtypeAlignNum);
     tmpPower = std::floor(std::log(baseNDtypeAlign - 1) / std::log(V2_LOG_2));
@@ -55,25 +136,31 @@ int64_t AddRmsNormQuantV2RegbaseTiling::CalFullLoadBaseMV2(uint64_t baseN, int64
         Ops::Base::CeilDiv(tmpPower, static_cast<int64_t>(tilingParams.vecLength)),
         static_cast<int64_t>(V2_BLOCK_SIZE_CONST)) * V2_BLOCK_SIZE_CONST;
     int64_t scalesNum = tilingParams.hasScales2 ? V2_CONST_TWO : V2_CONST_ONE;
-    int64_t zeroPointsNum = (tilingParams.hasZeroPoints1 ? V2_CONST_ONE : 0)
-                           + (tilingParams.hasZeroPoints2 ? V2_CONST_ONE : 0);
-    int64_t betaNum = tilingParams.hasBeta ? V2_CONST_ONE : 0;
+    int64_t zeroPointsNum = (tilingParams.hasZeroPoints1 ? V2_CONST_ONE : V2_CONST_ZERO)
+                           + (tilingParams.hasZeroPoints2 ? V2_CONST_ONE : V2_CONST_ZERO);
+    int64_t betaNum = tilingParams.hasBeta ? V2_CONST_ONE : V2_CONST_ZERO;
     int64_t yNum = tilingParams.hasY2 ? V2_CONST_TWO : V2_CONST_ONE;
 
-    uint64_t effectiveMaxUb = tilingParams.maxUbSize;
-    if (tilingParams.hasResOut) {
-        uint64_t numNB8Align = Ops::Base::CeilAlign(tilingParams.numN, static_cast<uint64_t>(V2_BLOCK_SIZE));
-        effectiveMaxUb += numNB8Align * tilingParams.xDtypeSize;
-    }
+    std::cout << "[V2-CALFULL-INDEPENDENT] baseNB8Align=" << baseNB8Align
+              << " baseNDtypeAlign=" << baseNDtypeAlign
+              << " scalesNum=" << scalesNum
+              << " zeroPointsNum=" << zeroPointsNum
+              << " betaNum=" << betaNum
+              << " yNum=" << yNum
+              << " hasResOut=" << tilingParams.hasResOut << std::endl;
 
+    // V2 uses maxUbSize directly (no subtract/add resOut trick needed — CalUBTotalSizeV2 handles resOut)
     int64_t LastUbSize =
-        effectiveMaxUb - baseNDtypeAlign * tilingParams.xDtypeSize -
+        tilingParams.maxUbSize - baseNDtypeAlign * tilingParams.xDtypeSize -
         betaNum * baseNDtypeAlign * tilingParams.xDtypeSize -
         scalesNum * baseNDtypeAlign * tilingParams.quantDtypeSize -
         zeroPointsNum * baseNDtypeAlign * tilingParams.zeroPointDtypeSize -
         V2_ALIGN_SPACE;
 
-    int64_t mutilBaseM = V2_DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +
+    std::cout << "[V2-CALFULL-INDEPENDENT] LastUbSize=" << LastUbSize
+              << " (maxUbSize=" << tilingParams.maxUbSize << " minus static buffers)" << std::endl;
+
+    int64_t mutilBaseM = V2_DOUBLE_BUFFER * V2_CONST_THREE * baseNDtypeAlign * tilingParams.xDtypeSize +
                          baseNDtypeAlign * sizeof(float) +
                          V2_DOUBLE_BUFFER * yNum * baseNB8Align * ge::GetSizeByDataType(context_->GetOutputDesc(Y1_INDEX)->GetDataType()) +
                          sizeof(float) +
@@ -81,45 +168,74 @@ int64_t AddRmsNormQuantV2RegbaseTiling::CalFullLoadBaseMV2(uint64_t baseN, int64
 
     if (tilingParams.hasResOut) {
         mutilBaseM += V2_DOUBLE_BUFFER * baseNDtypeAlign * tilingParams.xDtypeSize;
+        std::cout << "[V2-CALFULL-INDEPENDENT] +resOut_per_baseM(" << (V2_DOUBLE_BUFFER * baseNDtypeAlign * tilingParams.xDtypeSize) << ")" << std::endl;
     }
 
+    std::cout << "[V2-CALFULL-INDEPENDENT] mutilBaseM=" << mutilBaseM << std::endl;
+
     int64_t fullLoadBaseM = LastUbSize / mutilBaseM;
+    std::cout << "[V2-CALFULL-INDEPENDENT] fullLoadBaseM=" << fullLoadBaseM << std::endl;
+    std::cout << "[V2-CALFULL-INDEPENDENT] === CalFullLoadBaseMV2 END ===" << std::endl;
     return fullLoadBaseM;
 }
 
 ge::graphStatus AddRmsNormQuantV2RegbaseTiling::SetTilingParamsV2()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantV2RegbaseTiling SetTilingParamsV2.");
+    std::cout << "[V2-SETPARAMS-INDEPENDENT] === SetTilingParamsV2 START ===" << std::endl;
+    std::cout << "[V2-SETPARAMS-INDEPENDENT] numM=" << tilingParams.numM
+              << " numN=" << tilingParams.numN
+              << " mPerCore=" << tilingParams.mPerCore
+              << " maxUbSize=" << tilingParams.maxUbSize << std::endl;
     uint64_t tmpUBSize;
     tilingParams.powerLoop = 1;
 
+    // 1. Perf (full load) path
     int64_t tmpPower = 0;
     int64_t fullLoadBaseM = CalFullLoadBaseMV2(tilingParams.numN, tmpPower);
+    std::cout << "[V2-SETPARAMS-INDEPENDENT] Perf path: fullLoadBaseM=" << fullLoadBaseM
+              << " numN=" << tilingParams.numN
+              << " FULL_LOAD_R_MAX=" << V2_FULL_LOAD_R_MAX << std::endl;
     if (fullLoadBaseM >= 1 && tilingParams.numN <= V2_FULL_LOAD_R_MAX) {
         tilingParams.baseN = tilingParams.numN;
         tilingParams.baseM = std::min(fullLoadBaseM, static_cast<int64_t>(tilingParams.mPerCore));
         tilingParams.powerSplit = tmpPower;
         tilingParams.tilingType = TILING_TYPE_PERF;
+        std::cout << "[V2-SETPARAMS-INDEPENDENT] Selected PERF: baseM=" << tilingParams.baseM
+                  << " baseN=" << tilingParams.baseN
+                  << " powerSplit=" << tilingParams.powerSplit << std::endl;
+        std::cout << "[V2-SETPARAMS-INDEPENDENT] === SetTilingParamsV2 END ===" << std::endl;
         return ge::GRAPH_SUCCESS;
     }
 
+    // 2. Normal path
     tmpUBSize = CalUBTotalSizeV2(1, tilingParams.numN, TILING_TYPE_NORMAL);
+    std::cout << "[V2-SETPARAMS-INDEPENDENT] Normal path: tmpUBSize(1,numN)=" << tmpUBSize
+              << " maxUbSize=" << tilingParams.maxUbSize << std::endl;
     if (tmpUBSize <= tilingParams.maxUbSize) {
         tilingParams.baseN = tilingParams.numN;
         uint64_t justNUBSize = CalUBTotalSizeV2(0, tilingParams.baseN, TILING_TYPE_NORMAL);
         uint64_t rstdRemainUBSize = V2_BLOCK_SIZE_CONST;
         uint64_t rstdCount = 1;
         tilingParams.baseM = 1;
+        std::cout << "[V2-SETPARAMS-INDEPENDENT] Normal: justNUBSize=" << justNUBSize
+                  << " rstdRemainUBSize=" << rstdRemainUBSize << std::endl;
         if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
             tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
                                  (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
             tilingParams.baseM = std::min(tilingParams.baseM, tilingParams.mPerCore);
         }
         tilingParams.tilingType = TILING_TYPE_NORMAL;
+        std::cout << "[V2-SETPARAMS-INDEPENDENT] Selected NORMAL: baseM=" << tilingParams.baseM
+                  << " baseN=" << tilingParams.baseN << std::endl;
+        std::cout << "[V2-SETPARAMS-INDEPENDENT] === SetTilingParamsV2 END ===" << std::endl;
         return ge::GRAPH_SUCCESS;
     }
 
+    // 3. SplitReduce path
     tmpUBSize = CalUBTotalSizeV2(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
+    std::cout << "[V2-SETPARAMS-INDEPENDENT] SplitReduce path: tmpUBSize(1,xReduceAlignNum)=" << tmpUBSize
+              << " xReduceAlignNum=" << tilingParams.xReduceAlignNum << std::endl;
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerSize = tilingParams.xReduceAlignNum;
         while (CalUBTotalSizeV2(1, tmpPowerSize * V2_MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
@@ -134,9 +250,15 @@ ge::graphStatus AddRmsNormQuantV2RegbaseTiling::SetTilingParamsV2()
         }
         tilingParams.powerLoop = tmpLoop;
         tilingParams.tilingType = TILING_TYPE_SPILT;
+        std::cout << "[V2-SETPARAMS-INDEPENDENT] Selected SPILT: baseM=" << tilingParams.baseM
+                  << " baseN=" << tilingParams.baseN
+                  << " powerSplit=" << tilingParams.powerSplit
+                  << " powerLoop=" << tilingParams.powerLoop << std::endl;
+        std::cout << "[V2-SETPARAMS-INDEPENDENT] === SetTilingParamsV2 END ===" << std::endl;
         return ge::GRAPH_SUCCESS;
     }
 
+    std::cout << "[V2-SETPARAMS-INDEPENDENT] FAILED: no tiling path found!" << std::endl;
     OP_LOGE(nodeName.c_str(), "Can not find one tiling.");
     return ge::GRAPH_FAILED;
 }
@@ -144,6 +266,7 @@ ge::graphStatus AddRmsNormQuantV2RegbaseTiling::SetTilingParamsV2()
 ge::graphStatus AddRmsNormQuantV2RegbaseTiling::DoOpTiling()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantV2RegbaseTiling DoOpTiling.");
+    std::cout << "[V2-DOOPTILING-INDEPENDENT] === DoOpTiling START (no resOut subtract/add trick) ===" << std::endl;
     if (tilingParams.needGetCompileInfo) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
         tilingParams.totalCoreNum = ascendcPlatform.GetCoreNumAiv();
@@ -151,31 +274,29 @@ ge::graphStatus AddRmsNormQuantV2RegbaseTiling::DoOpTiling()
     }
 
     CheckResOut();
+    std::cout << "[V2-DOOPTILING-INDEPENDENT] hasResOut=" << tilingParams.hasResOut
+              << " maxUbSize=" << tilingParams.maxUbSize << std::endl;
 
     tilingParams.mPerCore = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.totalCoreNum);
     tilingParams.usedCoreNum = Ops::Base::CeilDiv(tilingParams.numM, tilingParams.mPerCore);
     tilingParams.mLastCore = tilingParams.numM - (tilingParams.usedCoreNum - 1) * tilingParams.mPerCore;
 
-    uint64_t resOutBufSize = 0;
-    if (tilingParams.hasResOut) {
-        uint64_t numNB8Align = Ops::Base::CeilAlign(tilingParams.numN, static_cast<uint64_t>(V2_BLOCK_SIZE));
-        resOutBufSize = numNB8Align * tilingParams.xDtypeSize;
-        tilingParams.maxUbSize -= resOutBufSize;
-    }
-
+    // V2 no longer subtracts resOut from maxUbSize — CalUBTotalSizeV2 includes resOut directly
     ge::graphStatus res = SetTilingParamsV2();
     OP_CHECK_IF(ge::GRAPH_SUCCESS != res, , return res);
 
-    if (tilingParams.hasResOut) {
-        tilingParams.maxUbSize += resOutBufSize;
-    }
-
     tilingParams.baseNDtypeAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xDtypeAlignNum);
     tilingParams.baseNQuantAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.quantDtypeAlignNum);
-    tilingParams.baseNB8Align = Ops::Base::CeilAlign(tilingParams.baseN, static_cast<uint64_t>(V2_BLOCK_SIZE));
+    tilingParams.baseNB8Align = Ops::Base::CeilAlign(tilingParams.baseN, static_cast<uint64_t>(V2_BLOCK_SIZE_CONST));
     tilingParams.baseNReduceAlign = Ops::Base::CeilAlign(tilingParams.baseN, tilingParams.xReduceAlignNum);
     uint64_t reduceBufLen = tilingParams.baseNReduceAlign / (2 * tilingParams.vecLength);
     tilingParams.reduceBufLenAlign = Ops::Base::CeilAlign(reduceBufLen, static_cast<uint64_t>(V2_B32_BLOCK_NUM));
+
+    std::cout << "[V2-DOOPTILING-INDEPENDENT] baseN=" << tilingParams.baseN
+              << " baseM=" << tilingParams.baseM
+              << " tilingType=" << tilingParams.tilingType
+              << " usedCoreNum=" << tilingParams.usedCoreNum << std::endl;
+    std::cout << "[V2-DOOPTILING-INDEPENDENT] === DoOpTiling END ===" << std::endl;
 
     if (TILING_TYPE_NORMAL == tilingParams.tilingType) {
         uint64_t tmpPower = std::floor(std::log(tilingParams.baseNReduceAlign) / std::log(2));
