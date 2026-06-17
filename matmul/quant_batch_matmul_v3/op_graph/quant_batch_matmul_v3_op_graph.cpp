@@ -148,6 +148,7 @@ public:
     ge::graphStatus OpSelectFormat(ge::AscendString &result) const;
     using DtFmtSpecList = std::vector<std::array<DtFmtSpec, TensorIdx::END>>;
     DtFmtSpecList GetDtFmtSpecList() const;
+    NpuArch GetNpuArch() const;
 private:
     DtFmtSpecList dtFmtSpecList_;
     std::map<NpuArch, DtFmtSpecList> socWeightNzMap = {{NpuArch::DAV_5102, listWeightNZ},
@@ -172,7 +173,8 @@ QbmmV3OpCheckHelper::DtFmtSpecList QbmmV3OpCheckHelper::GetDtFmtSpecList() const
     return dtFmtSpecList_;
 }
 
-NpuArch QbmmV3OpCheckHelper::GetNpuArch() {
+NpuArch QbmmV3OpCheckHelper::GetNpuArch() const
+{
     char npuArchValStr[NPU_ARCH_VAL_MAX_LEN] = {0};
     if (rtGetSocSpec("version", "NpuArch", npuArchValStr, NPU_ARCH_VAL_MAX_LEN) != 0) {
         OP_LOGW("NO_OP_NAME", "call rtGetSocSpec failed.");
