@@ -327,7 +327,7 @@ uint64_t QBMMV3StreamKTiling::GetBiasMode() const
 
 uint64_t QBMMV3StreamKTiling::GetKernelType() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetKernelType(inputParams_, basicTiling_, false, false, false, false);
+    return TPL_NO_VEC_EPILOGUE_STREAMK_WITH_MMAPI;
 }
 
 uint64_t QBMMV3StreamKTiling::GetTilingKey() const
