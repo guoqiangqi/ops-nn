@@ -11,11 +11,8 @@
 #ifndef SOFTPLUS_GRAD_KERNEL_H
 #define SOFTPLUS_GRAD_KERNEL_H
 
-#include <cmath>
-
 #include "kernel_operator.h"
 #include "softplus_grad_tiling_data.h"
-using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
 constexpr uint32_t BLOCK_SIZE = 512;  // 改为512字节对齐
@@ -24,7 +21,7 @@ template <typename T>
 class KernelSoftplusGrad {
    public:
     __aicore__ inline KernelSoftplusGrad() {}
-    __aicore__ inline void Init(TPipe* pipeIn, GM_ADDR gradOutput, GM_ADDR inputFeatures, GM_ADDR gradInput, GM_ADDR workspace,
+    __aicore__ inline void Init(AscendC::TPipe* pipeIn, GM_ADDR gradOutput, GM_ADDR inputFeatures, GM_ADDR gradInput, GM_ADDR workspace,
                                 const SoftplusGradTilingData& tilingData);
     __aicore__ inline void Process();
 
@@ -34,23 +31,24 @@ class KernelSoftplusGrad {
     __aicore__ inline void Compute(int32_t progress);
 
    private:
-    TPipe* pipe;
-    TQue<QuePosition::VECIN, BUFFER_NUM> gradOutputQueue;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inputFeaturesQueue;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> gradInputQueue;
+    AscendC::TPipe* pipe;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> gradOutputQueue;
+    AscendC::TQue<AscendC::QuePosition::VECIN, BUFFER_NUM> inputFeaturesQueue;
+    AscendC::TQue<AscendC::QuePosition::VECOUT, BUFFER_NUM> gradInputQueue;
 
-    TBuf<QuePosition::VECCALC> mainComputeBuf;
-    TBuf<QuePosition::VECCALC> intermediateBuf;
-    TBuf<QuePosition::VECCALC> maskBuf;
-    TBuf<QuePosition::VECCALC> tempBuf1;
-    TBuf<QuePosition::VECCALC> tempBuf2;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> mainComputeBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> intermediateBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> maskBuf;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> tempBuf1;
+    AscendC::TBuf<AscendC::QuePosition::VECCALC> tempBuf2;
 
-    GlobalTensor<T> gradOutputGm;
-    GlobalTensor<T> inputFeaturesGm;
-    GlobalTensor<T> gradInputGm;
+    AscendC::GlobalTensor<T> gradOutputGm;
+    AscendC::GlobalTensor<T> inputFeaturesGm;
+    AscendC::GlobalTensor<T> gradInputGm;
 
     uint64_t typeLength;
     uint64_t coreDataNum;
+    uint64_t actualCoreDataNum;
     uint64_t tileNum;
     uint64_t tileDataNum;
     uint64_t tailDataNum;
@@ -58,6 +56,7 @@ class KernelSoftplusGrad {
     uint64_t processDataNum_computes;
     uint64_t tailprocessDataNum_computes;
     uint64_t currentProcessDataNumComputes;
+    uint64_t isSmallShape;
 };
 
 extern "C" __global__ __aicore__ void softplus_grad(GM_ADDR gradOutput, GM_ADDR inputFeatures, GM_ADDR gradInput,

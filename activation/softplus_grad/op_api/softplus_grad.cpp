@@ -20,17 +20,16 @@ using namespace op;
 namespace l0op {
 OP_TYPE_REGISTER(SoftplusGrad);
 
-const aclTensor *SoftplusGrad(const aclTensor *grad_output, const aclTensor *input_features, float beta, float threshold,
+const aclTensor *SoftplusGrad(const aclTensor *grad_output, const aclTensor *input_features,
                              aclOpExecutor *executor) {
     // AICORE算子kernel
-    L0_DFX(SoftplusGrad, grad_output, input_features, beta, threshold);
+    L0_DFX(SoftplusGrad, grad_output, input_features);
 
     auto grad_input = executor->AllocTensor(grad_output->GetViewShape(), grad_output->GetDataType());
     CHECK_RET(grad_input != nullptr, nullptr);
 
     // 使用框架宏ADD_TO_LAUNCHER_LIST_AICORE，将AiCore SoftplusGrad算子加入任务队列
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SoftplusGrad, OP_INPUT(grad_output, input_features), OP_OUTPUT(grad_input),
-                                           OP_ATTR(beta, threshold));
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SoftplusGrad, OP_INPUT(grad_output, input_features), OP_OUTPUT(grad_input));
     OP_CHECK(ret == ACLNN_SUCCESS,
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SoftplusGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
