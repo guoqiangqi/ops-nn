@@ -299,7 +299,7 @@ private:
     {
         LocalTensor<L0cT> biasBT(TPosition::C2, 0, Convolution3DBackpropFunc::AlignUp16(curN));
         LocalTensor<biasType> biasL1(TPosition::A1, GetBiasL1OffBytes(), tiling_->singleCoreCin);
-        uint32_t blockCnt = (curN * sizeof(biasType) + ONE_BLK_SIZE - 1) / ONE_BLK_SIZE;
+        uint32_t blockCnt = DivCeil(curN * sizeof(biasType), 64) << 1;
         DataCopyParams dataCopyParams(1, static_cast<uint16_t>(blockCnt), 0, 0);
         DataCopy(biasBT, biasL1, dataCopyParams);
     }
