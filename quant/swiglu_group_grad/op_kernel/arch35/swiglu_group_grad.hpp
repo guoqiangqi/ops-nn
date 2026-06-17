@@ -11,13 +11,6 @@
 /*!
  * \file swiglu_group_grad.hpp
  * \brief SwigluGroupGrad kernel — arch35 Ascend950 (RegBase MicroAPI + __simd_vf__)
- *
- * Template params (ASCENDC_TPL_SEL_PARAM):
- *   inType          — bfloat16_t / half / float
- *   HC (HAS_CLAMP)  — 0/1, compile-time prune of clamp/clip subgraph
- *   HTK (HAS_WEIGHT) — 0/1, w_t broadcast & dw computation
- *   HYO (HAS_Y_ORIGIN) — 0/1, yOrigin input provided; DwAccum uses yOrigin when 1, dy·f·ũ when 0
- *   HAT (HAS_GROUP_INDEX) — 0/1, m_r scalar mask
  */
 
 #ifndef OPP_SWIGLU_GROUP_GRAD_HPP
@@ -263,21 +256,27 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
     int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H, int64_t gmOff)
 {
-    DataCopyParams dyP = {static_cast<uint16_t>(rows), static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
     DataCopyPadParams padP = {false, 0, 0, 0};
-    LocalTensor<inType> dyD = dyQ_.AllocTensor<inType>();
-    DataCopyPad(dyD, gradYGm_[gmOff * H_], dyP, padP);
-    dyQ_.EnQue(dyD);
 
-    DataCopyParams xP = {static_cast<uint16_t>(rows), static_cast<uint16_t>(dim2H_ * sizeof(inType)), 0, 0};
+    LocalTensor<inType> dyD = dyQ_.AllocTensor<inType>();
     LocalTensor<inType> xD = xQ_.AllocTensor<inType>();
-    DataCopyPad(xD, xGm_[gmOff * dim2H_], xP, padP);
+
+    DataCopyParams oneDyP = {1, static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
+    DataCopyParams oneXP = {1, static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
+    for (int64_t r = 0; r < rows; r++) {
+        DataCopyPad(dyD[r * HA_], gradYGm_[(gmOff + r) * H_], oneDyP, padP);
+        DataCopyPad(xD[r * dim2HA_], xGm_[(gmOff + r) * dim2H_], oneXP, padP);
+        DataCopyPad(xD[r * dim2HA_ + HA_], xGm_[(gmOff + r) * dim2H_ + H_], oneXP, padP);
+    }
+    dyQ_.EnQue(dyD);
     xQ_.EnQue(xD);
 
     if constexpr (HTK && HYO) {
-        DataCopyParams yoP = {static_cast<uint16_t>(rows), static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
         LocalTensor<inType> yoD = yOriginQ_.AllocTensor<inType>();
-        DataCopyPad(yoD, yOriginGm_[gmOff * H_], yoP, padP);
+        DataCopyParams oneYoP = {1, static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
+        for (int64_t r = 0; r < rows; r++) {
+            DataCopyPad(yoD[r * HA_], yOriginGm_[(gmOff + r) * H_], oneYoP, padP);
+        }
         yOriginQ_.EnQue(yoD);
     }
 
@@ -288,7 +287,6 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
         weightQ_.EnQue(tkD);
     }
 }
-
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSplit(
     int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H)
@@ -298,9 +296,9 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
     LocalTensor<float> dyF = dyDgBuf_.Get<float>();
     LocalTensor<float> xF = xDxOutBuf_.Get<float>();
 
-    Cast(dyF, dyD, RoundMode::CAST_NONE, rows * H_);
+    Cast(dyF, dyD, RoundMode::CAST_NONE, rows * HA_);
     PipeBarrier<PIPE_V>();
-    Cast(xF, xD, RoundMode::CAST_NONE, rows * dim2H_);
+    Cast(xF, xD, RoundMode::CAST_NONE, rows * dim2HA_);
     PipeBarrier<PIPE_V>();
     dyQ_.FreeTensor(dyD);
     xQ_.FreeTensor(xD);
@@ -308,7 +306,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
     if constexpr (HTK && HYO) {
         LocalTensor<inType> yoD = yOriginQ_.DeQue<inType>();
         LocalTensor<float> yoF = yoBuf_.Get<float>();
-        Cast(yoF, yoD, RoundMode::CAST_NONE, rows * H_);
+        Cast(yoF, yoD, RoundMode::CAST_NONE, rows * HA_);
         PipeBarrier<PIPE_V>();
         yOriginQ_.FreeTensor(yoD);
     }
@@ -318,7 +316,7 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ClampMask(
     MaskReg& cmpMaskOut, RegTensor<float>& vG, float clampLimit, MaskReg& pregMask)
 {
-    CompareScalar<float, CMPMODE::LE>(cmpMaskOut, vG, clampLimit, pregMask);
+    CompareScalar<float, CMPMODE::LT>(cmpMaskOut, vG, clampLimit, pregMask);
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
@@ -333,9 +331,9 @@ __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Clip
     MaskReg& cmpUleOut, MaskReg& cmpNegUleOut, RegTensor<float>& vNegU, RegTensor<float>& vU, float clampLimit,
     MaskReg& pregMask)
 {
-    CompareScalar<float, CMPMODE::LE>(cmpUleOut, vU, clampLimit, pregMask);
+    CompareScalar<float, CMPMODE::LT>(cmpUleOut, vU, clampLimit, pregMask);
     Muls(vNegU, vU, float(-1.0), pregMask);
-    CompareScalar<float, CMPMODE::LE>(cmpNegUleOut, vNegU, clampLimit, pregMask);
+    CompareScalar<float, CMPMODE::LT>(cmpNegUleOut, vNegU, clampLimit, pregMask);
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
@@ -411,19 +409,23 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::DwAccum(
     RegTensor<float>& vDwAccum, RegTensor<float>& vDy, RegTensor<float>& vF, RegTensor<float>& vU, MaskReg& pregMask)
 {
+    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
     RegTensor<float> vTmp;
+    Duplicate(vTmp, float(0.0), pregAll);
     Mul(vTmp, vDy, vF, pregMask);
     Mul(vTmp, vTmp, vU, pregMask);
-    Add(vDwAccum, vDwAccum, vTmp, pregMask);
+    Add(vDwAccum, vDwAccum, vTmp, pregAll);
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __simd_callee__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::DwAccumYOrigin(
     RegTensor<float>& vDwAccum, RegTensor<float>& vDy, RegTensor<float>& vYO, MaskReg& pregMask)
 {
+    MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
     RegTensor<float> vTmp;
+    Duplicate(vTmp, float(0.0), pregAll);
     Mul(vTmp, vDy, vYO, pregMask);
-    Add(vDwAccum, vDwAccum, vTmp, pregMask);
+    Add(vDwAccum, vDwAccum, vTmp, pregAll);
 }
 
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
@@ -458,7 +460,6 @@ __simd_vf__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessR
     RegTensor<float> vFS;
     RegTensor<float> vDg;
     RegTensor<float> vDu;
-
     RegTensor<float> vMg;
     RegTensor<float> vMu;
 
@@ -569,11 +570,14 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyOut(
 {
     dxOutLocal = dxOutQ_.DeQue<inType>();
     DataCopyParams dxP;
-    dxP.blockCount = rows;
-    dxP.blockLen = dim2H_ * sizeof(inType);
+    dxP.blockCount = 1;
+    dxP.blockLen = H_ * sizeof(inType);
     dxP.srcStride = 0;
     dxP.dstStride = 0;
-    DataCopyPad(dxOutGm_[gmOff * dim2H_], dxOutLocal, dxP);
+    for (int64_t r = 0; r < rows; r++) {
+        DataCopyPad(dxOutGm_[(gmOff + r) * dim2H_], dxOutLocal[r * dim2HA_], dxP);
+        DataCopyPad(dxOutGm_[(gmOff + r) * dim2H_ + H_], dxOutLocal[r * dim2HA_ + HA_], dxP);
+    }
     dxOutQ_.FreeTensor(dxOutLocal);
 
     if constexpr (HTK) {
@@ -587,7 +591,6 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyOut(
         dwOutQ_.FreeTensor(dwOutLocal);
     }
 }
-
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::GetMrVal(int64_t rowIdx, int64_t realBs)
 {
@@ -616,7 +619,7 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNormal(int64_t effLen, int64_t realBs)
 {
     int64_t loops = (effLen + ubF_ - 1) / ubF_;
-    uint32_t rowLenU32 = static_cast<uint32_t>(HA_);
+    uint32_t rowLenU32 = static_cast<uint32_t>(H_);
 
     for (int64_t li = 0; li < loops; li++) {
         int64_t off = li * ubF_;
@@ -737,9 +740,14 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             dwAccumAddr = (__ubuf__ float*)dwAccumLocal.GetPhyAddr();
         }
 
+        int64_t validChunkCount = 0;
         for (int64_t c = 0; c < numChunksPerRow_; c++) {
             int64_t chunkOffset = c * ubChunkH_;
-            int64_t chunkCount = (c == numChunksPerRow_ - 1) ? (HA_ - chunkOffset) : ubChunkH_;
+            if (chunkOffset >= H_) {
+                break;
+            }
+            int64_t remainH = H_ - chunkOffset;
+            int64_t chunkCount = (remainH > ubChunkH_) ? ubChunkH_ : remainH;
             uint32_t chunkCountU32 = static_cast<uint32_t>(chunkCount);
 
             CopyInChunk(r, chunkOffset, chunkCount);
@@ -814,6 +822,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             }
 
             CopyOutChunk(r, chunkOffset, chunkCount);
+            validChunkCount++;
         }
 
         if constexpr (HTK) {
@@ -827,13 +836,12 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
             __VEC_SCOPE__
             {
                 RegTensor<float> vregChunks;
-                uint32_t chunkCount = static_cast<uint32_t>(numChunksPerRow_);
+                uint32_t chunkCount = static_cast<uint32_t>(validChunkCount);
                 MaskReg preg = UpdateMask<float>(chunkCount);
                 LoadAlign(vregChunks, dwAccumAddr);
 
                 RegTensor<float> vregResult;
-                MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
-                ReduceSum(vregResult, vregChunks, pregAll);
+                ReduceSum(vregResult, vregChunks, preg);
 
                 UnalignReg uregGW;
                 DataCopyUnAlign<float>(dwOutAddr, vregResult, uregGW, 1);
