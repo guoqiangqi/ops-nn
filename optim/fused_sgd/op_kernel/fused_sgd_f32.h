@@ -124,6 +124,7 @@ __aicore__ inline void FusedSgdF32<T>::Compute(const uint64_t index, const uint6
     }
     PipeSync<AscendC::HardEvent::MTE2_V>();
 
+    // Step 1: 梯度缩放 (grad = grad / grad_scale)，并回写缩放后的梯度
     if (hasGradScale) {
         float invGradScale = 1.0f / gradScaleValue;
         Muls(inLocal[gradsOffset], inLocal[gradsOffset], invGradScale, dataCount);
@@ -131,14 +132,17 @@ __aicore__ inline void FusedSgdF32<T>::Compute(const uint64_t index, const uint6
         DataCopyPad(gmGradsRef[offset], inLocal[gradsOffset], copyParams);
         PipeSync<AscendC::HardEvent::MTE3_V>();
     }
+    // Step 2: 最大化处理 (grad = -grad)，用于最大化目标函数
     if (this->maximize) {
         Muls(inLocal[gradsOffset], inLocal[gradsOffset], -1.0f, dataCount);
     }
+    // Step 3: 权重衰减 (grad = grad + weight_decay * param)
     if (this->weightDecay != 0.0f) {
         Muls(outLocal[gradsOffset], inLocal[paramsOffset], this->weightDecay, dataCount);
         Add(inLocal[gradsOffset], inLocal[gradsOffset], outLocal[gradsOffset], dataCount);
     }
 
+    // Step 4: 动量更新 (SGD with Momentum)
     if (this->useMomentum) {
         if (this->isFirstStep) {
             Muls(outLocal[momentumOffset], inLocal[gradsOffset], 1.0f, dataCount);
@@ -147,9 +151,11 @@ __aicore__ inline void FusedSgdF32<T>::Compute(const uint64_t index, const uint6
             Muls(outLocal[paramsOffset], inLocal[gradsOffset], 1.0f - this->dampening, dataCount);
             Add(outLocal[momentumOffset], outLocal[momentumOffset], outLocal[paramsOffset], dataCount);
         }
+        // 动量写回GM
         PipeSync<AscendC::HardEvent::V_MTE3>();
         DataCopyPad(gmMomentumBufferOut[offset], outLocal[momentumOffset], copyParams);
         PipeSync<AscendC::HardEvent::MTE3_V>();
+        // Nesterov: grad = grad + momentum * buf
         if (this->nesterov) {
             Muls(outLocal[momentumOffset], outLocal[momentumOffset], this->momentum, dataCount);
             Add(inLocal[gradsOffset], outLocal[momentumOffset], inLocal[gradsOffset], dataCount);
@@ -158,6 +164,7 @@ __aicore__ inline void FusedSgdF32<T>::Compute(const uint64_t index, const uint6
         }
     }
 
+    // Step 5: 参数更新 (param = param - lr * grad)，并写回GM
     Muls(outLocal[gradsOffset], inLocal[gradsOffset], this->lr, dataCount);
     Sub(outLocal[paramsOffset], inLocal[paramsOffset], outLocal[gradsOffset], dataCount);
     PipeSync<AscendC::HardEvent::V_MTE3>();

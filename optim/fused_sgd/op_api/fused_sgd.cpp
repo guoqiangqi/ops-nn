@@ -42,7 +42,7 @@ std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*> Fus
     bool isFirstStep,
     aclOpExecutor *executor)
 {
-    L0_DFX(FusedSgd, paramsRef, gradsRef, momentumBufferListOptionalRef, gradScale,
+    L0_DFX(FusedSgd, paramsRef, gradsRef, momentumBufferListOptionalRef, gradScaleOptional,
            weightDecay, momentum, lr, dampening, nesterov, maximize, isFirstStep);
 
     const aclTensorList* momentumBufferListOptionalRefOut = nullptr;
@@ -74,7 +74,7 @@ std::tuple<const aclTensorList*, const aclTensorList*, const aclTensorList*> Fus
     }
 
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(FusedSgd,
-        OP_INPUT(paramsRef, gradsRef, momentumBufferListOptionalRefInput, gradScale),
+        OP_INPUT(paramsRef, gradsRef, momentumBufferListOptionalRefInput, gradScaleOptional),
         OP_OUTPUT(paramsRef, gradsRef, momentumBufferListOptionalRefOut),
         OP_ATTR(weightDecay, momentum, lr, dampening, nesterov, maximize, isFirstStep));
     if (retAicore != ACLNN_SUCCESS) {

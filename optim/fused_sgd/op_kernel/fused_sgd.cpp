@@ -55,6 +55,7 @@ extern "C" __global__ __aicore__ void fused_sgd(
     REGISTER_TILING_DEFAULT(FusedSgdTilingData);
     GET_TILING_DATA_WITH_STRUCT(FusedSgdTilingData, tilingData, tiling);
 
+    // 计算当前核处理的tensor范围 [tensorStart, tensorEnd)
     uint32_t blockIdx = GetBlockIdx();
     uint64_t tensorStart = static_cast<uint64_t>(blockIdx) * tilingData.tensorsPerCore;
     uint64_t tensorEnd = tensorStart + tilingData.tensorsPerCore;

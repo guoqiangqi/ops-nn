@@ -91,12 +91,15 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Init(
         momentumOutList_ = ListTensorDesc(reinterpret_cast<__gm__ void*>(momentum_buffer_list_out));
     }
 
+    // UB Buffer布局: inQue = [原始类型(param+grad+momentum)] + [FP32(param+grad+momentum)]
+    // 前半存原始类型，后半(偏移3*sizeof(T))存Cast后的FP32
     pipe_->InitBuffer(inQue, BUFFER_NUM, this->coreCalcMax * (sizeof(T) + sizeof(float)) * 3);
     pipe_->InitBuffer(outQue, BUFFER_NUM, this->coreCalcMax * sizeof(float) * 3);
 
     paramsOffset = this->coreCalcMax * INDEX_PARAMS;
     gradsOffset = this->coreCalcMax * INDEX_GRADS;
     momentumOffset = this->coreCalcMax * INDEX_MOMENTUM_BUFFER;
+    // FP32区域偏移 = 前半3份原始类型 + 对应的FP32偏移
     paramsOffsetC = this->coreCalcMax * 3 + paramsOffset;
     gradsOffsetC = this->coreCalcMax * 3 + gradsOffset;
     momentumOffsetC = this->coreCalcMax * 3 + momentumOffset;
@@ -135,6 +138,7 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
     Cast(inLocalC[momentumOffset], inLocal[momentumOffset], RoundMode::CAST_NONE, dataCount);
     PipeSync<AscendC::HardEvent::MTE2_V>();
 
+    // Step 1: 梯度缩放，并Cast回原始类型写回
     if (hasGradScale) {
         float invGradScale = 1.0f / gradScaleValue;
         Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], invGradScale, dataCount);
@@ -143,14 +147,17 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
         DataCopyPad(gmGradsRef[offset], inLocal[gradsOffset], copyParams);
         PipeSync<AscendC::HardEvent::MTE3_V>();
     }
+    // Step 2: 最大化处理
     if (this->maximize) {
         Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], -1.0f, dataCount);
     }
+    // Step 3: 权重衰减
     if (this->weightDecay != 0.0f) {
         Muls(outLocal[gradsOffset], inLocalC[paramsOffset], this->weightDecay, dataCount);
         Add(inLocalC[gradsOffset], inLocalC[gradsOffset], outLocal[gradsOffset], dataCount);
     }
 
+    // Step 4: 动量更新 (FP32计算，写回时Cast回原始类型)
     if (this->useMomentum) {
         if (this->isFirstStep) {
             Muls(outLocal[momentumOffset], inLocalC[gradsOffset], 1.0f, dataCount);
@@ -159,10 +166,12 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
             Muls(outLocal[paramsOffset], inLocalC[gradsOffset], 1.0f - this->dampening, dataCount);
             Add(outLocal[momentumOffset], outLocal[momentumOffset], outLocal[paramsOffset], dataCount);
         }
+        // 动量Cast回原始类型并写回GM
         Cast(inLocal[momentumOffset], outLocal[momentumOffset], RoundMode::CAST_RINT, dataCount);
         PipeSync<AscendC::HardEvent::V_MTE3>();
         DataCopyPad(gmMomentumBufferOut[offset], inLocal[momentumOffset], copyParams);
         PipeSync<AscendC::HardEvent::MTE3_V>();
+        // Nesterov: grad = grad + momentum * buf
         if (this->nesterov) {
             Muls(outLocal[momentumOffset], outLocal[momentumOffset], this->momentum, dataCount);
             Add(inLocalC[gradsOffset], outLocal[momentumOffset], inLocalC[gradsOffset], dataCount);
@@ -171,6 +180,7 @@ __aicore__ inline void FusedSgdF16Bf16<T>::Compute(const uint64_t index, const u
         }
     }
 
+    // Step 5: 参数更新 (param = param - lr * grad)，Cast回原始类型写回
     Muls(inLocalC[gradsOffset], inLocalC[gradsOffset], this->lr, dataCount);
     Sub(inLocalC[gradsOffset], inLocalC[paramsOffset], inLocalC[gradsOffset], dataCount);
     Cast(inLocal[paramsOffset], inLocalC[gradsOffset], RoundMode::CAST_RINT, dataCount);
