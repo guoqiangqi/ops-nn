@@ -220,6 +220,9 @@ ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::DoOpTiling()
 {
     runInfo_.iterBatchL1 = iterBatchL1_;
     runInfo_.iterBatchL0 = std::max(std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, iterBatchL1_}), 1UL);
+    runInfo_.bmmRunInfo.broadcastAxisA = broadcastAxisA_;
+    runInfo_.bmmRunInfo.broadcastAxisB = broadcastAxisB_;
+
 
     auto mat2ViewShape = context_->GetInputShape(1)->GetOriginShape();
     if (context_->InputIsView(1) && IsMat2TransposeNonContiguous(mat2ViewShape)) {
@@ -296,26 +299,7 @@ ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::DoOpTiling()
 
 ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetTilingData(TilingResult& tiling) const
 {
-    auto ret = GetTilingDataImpl<BatchMatMulV3IterBatchBroadcastBasicTilingData>(tiling);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    auto tilingDataPtr = static_cast<BatchMatMulV3IterBatchBroadcastBasicTilingData*>(tiling.tilingData);
-    tilingDataPtr->broadcastAxisA = broadcastAxisA_;
-    tilingDataPtr->broadcastAxisB = broadcastAxisB_;
-    tilingDataPtr->aBatchDim0 = static_cast<uint32_t>(batchInfo_->batchA0);
-    tilingDataPtr->aBatchDim1 = static_cast<uint32_t>(batchInfo_->batchA1);
-    tilingDataPtr->aBatchDim2 = static_cast<uint32_t>(batchInfo_->batchA2);
-    tilingDataPtr->aBatchDim3 = static_cast<uint32_t>(batchInfo_->batchA3);
-    tilingDataPtr->bBatchDim0 = static_cast<uint32_t>(batchInfo_->batchB0);
-    tilingDataPtr->bBatchDim1 = static_cast<uint32_t>(batchInfo_->batchB1);
-    tilingDataPtr->bBatchDim2 = static_cast<uint32_t>(batchInfo_->batchB2);
-    tilingDataPtr->bBatchDim3 = static_cast<uint32_t>(batchInfo_->batchB3);
-    tilingDataPtr->cBatchDim0 = static_cast<uint32_t>(batchInfo_->batchC0);
-    tilingDataPtr->cBatchDim1 = static_cast<uint32_t>(batchInfo_->batchC1);
-    tilingDataPtr->cBatchDim2 = static_cast<uint32_t>(batchInfo_->batchC2);
-    tilingDataPtr->cBatchDim3 = static_cast<uint32_t>(batchInfo_->batchC3);
-    return ge::GRAPH_SUCCESS;
+    return GetTilingDataImpl<BatchMatMulV3IterBatchBroadcastBasicTilingData>(tiling);
 }
 
 } // namespace batch_matmul_v3_advanced
