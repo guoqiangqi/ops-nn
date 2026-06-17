@@ -45,17 +45,31 @@ struct TConv3DInputV2Tiling {
     uint32_t dout = 1;
     uint32_t ho = 1;
     uint32_t wo = 1;
+    uint32_t woExpand = 1;
+    
+    uint32_t khDilation = 1;
+    uint32_t kwDilation = 1;
+    uint32_t kdDilation = 1;
+    uint32_t hoExpand = 1;
+    
     uint32_t di = 1;
     uint32_t hi = 1;
     uint32_t wi = 1;
     uint32_t dk = 1;
     uint32_t hk = 1;
     uint32_t wk = 1;
+    uint64_t hkWk = 1;
+    uint64_t dkHkWk = 1;
+    uint64_t hoWo = 1;
+    uint64_t hiWi = 1;
+    uint64_t doHoWo = 1;
+    uint64_t diHiWi = 1;
     uint32_t group = 1;
     uint32_t oriGroup = 1;
     uint32_t strideD = 1;
     uint32_t strideH = 1;
     uint32_t strideW = 1;
+    uint32_t strideHW = 1;
     uint32_t padFront = 1;
     uint32_t padBack = 1;
     uint32_t padUp = 1;

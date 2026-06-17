@@ -206,8 +206,6 @@ template <class Intf>
 __aicore__ inline void InitParamsPart3(Intf *self)
 {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    self->ctx.dstB2Stride_ = 0;
-    self->ctx.startAddrOffset_ = 0;
     self->ctx.headWi_ = 0;
     self->ctx.midHi_ = 0;
     self->ctx.tailWi_ = 0;
@@ -284,12 +282,11 @@ static __aicore__ inline void InitParamsForNormal(Intf *self)
 template <class Intf>
 __aicore__ inline void InitSingleShapeParams(Intf *self)
 {
-    // 初始化为0，避免decache功能开启后全局变量不会初始化为0，出现随机值导致未知问题
     self->ctx.singleShapeDin_ = 0;
     self->ctx.singleShapeM_ = 0;
     self->ctx.singleShapeCin_ = 0;
     self->ctx.singleShapeCout_ = 0;
-    self->ctx.hkWk_ = static_cast<uint64_t>(self->ctx.tiling_->hk) * self->ctx.tiling_->wk;
+    self->ctx.hkWk_ = self->ctx.tiling_->hkWk;
     self->ctx.singleShapeHWk_ = self->ctx.hkWk_;
     if constexpr (Intf::conv3dConfig.loadB1Condition == TPL_GM_TO_L1_NO_HK) {
         self->ctx.singleShapeHWk_ = self->ctx.tiling_->wk;
@@ -317,11 +314,11 @@ __aicore__ inline void InitParams(Intf *self)
         InitParamsForNormal<Intf>(self);
     }
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-    self->ctx.dkHkWk_ = static_cast<uint64_t>(self->ctx.tiling_->dk) * self->ctx.hkWk_;
-    self->ctx.hoWo_ = static_cast<uint64_t>(self->ctx.tiling_->ho) * self->ctx.tiling_->wo;
-    self->ctx.doHoWo_ = self->ctx.tiling_->dout * self->ctx.hoWo_;
-    self->ctx.hiWi_ = static_cast<uint64_t>(self->ctx.tiling_->hi) * self->ctx.tiling_->wi;
-    self->ctx.diHiWi_ = self->ctx.tiling_->di * self->ctx.hiWi_;
+    self->ctx.dkHkWk_ = self->ctx.tiling_->dkHkWk;
+    self->ctx.hoWo_ = self->ctx.tiling_->hoWo;
+    self->ctx.doHoWo_ = self->ctx.tiling_->doHoWo;
+    self->ctx.hiWi_ = self->ctx.tiling_->hiWi;
+    self->ctx.diHiWi_ = self->ctx.tiling_->diHiWi;
     self->ctx.realWoSize_ = self->ctx.tiling_->wo;
     InitFullLoadFlag<Intf>(self);
     InitC04Params<Intf>(self);
@@ -582,7 +579,7 @@ static __aicore__ inline void UpdateCurHoSize(Intf *self)
     uint32_t endHoIdx = 0;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.tiling_->backpropPadUp;
-        endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH);
+        endHoIdx = self->ctx.curHoIdx_ + (hiCal + self->ctx.tiling_->khDilation - 1);
     } else {
         self->ctx.curHoIdx_ = static_cast<int32_t>(curHiIdx) - self->ctx.curBackPropPadUp_;
         endHoIdx = self->ctx.curHoIdx_ + (hiCal + (self->ctx.splitHkList_[self->ctx.splitIndex_] - 1) *
@@ -622,16 +619,15 @@ static __aicore__ inline void UpdateKComputeStatus(Intf *self)
 template <class Intf>
 static __aicore__ inline bool CheckFreeA1ForKernelSplit(Intf* self)
 {
-    // kernel拆分HW场景，如果subpad为负数，需要重新加载A矩阵
     if (self->ctx.tiling_->backpropPadUp == 0) {
-        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
+        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideHW; splitIndex++) {
             if (self->ctx.subPadUpList_[splitIndex] < 0) {
                 return true;
             }
         }
     }
     if (self->ctx.tiling_->backpropPadLeft == 0) {
-        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideW * self->ctx.tiling_->strideH; splitIndex++) {
+        for (int splitIndex = 0; splitIndex < self->ctx.tiling_->strideHW; splitIndex++) {
             if (self->ctx.subPadLeftList_[splitIndex] < 0) {
                 return true;
             }
@@ -672,12 +668,12 @@ static __aicore__ inline void UpdateL1ComputeInfo(Intf *self)
     self->ctx.baseUseM_ =
         (self->ctx.curMIdx_ + 1 == self->ctx.mIter_) ? self->ctx.tailM_ : self->ctx.tiling_->baseM;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_NO_SPLIT_KERNEL) {
-        uint32_t Hd = (self->ctx.tiling_->hk - 1) * self->ctx.tiling_->dilationH + 1;
-        uint32_t Wd = (self->ctx.tiling_->wk - 1) * self->ctx.tiling_->dilationW + 1;
+        uint32_t Hd = self->ctx.tiling_->khDilation;
+        uint32_t Wd = self->ctx.tiling_->kwDilation;
         // load3d指令的padList[3]固定为255
         uint32_t backpropPadDown = self->ctx.tiling_->backpropPadDown > 255 ? self->ctx.tiling_->backpropPadDown : 255;
         uint32_t Hp = self->ctx.hoExpand_ + self->ctx.tiling_->backpropPadUp + backpropPadDown;
-        uint32_t Wp = (self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW + 1 +
+        uint32_t Wp = self->ctx.tiling_->woExpand +
                       self->ctx.tiling_->backpropPadLeft + self->ctx.tiling_->backpropPadRight;
         uint64_t M = (Hp - Hd + 1) * (Wp - Wd + 1);
         if (unlikely(M < self->ctx.baseUseM_) && self->ctx.mIter_ == 1) {

@@ -55,8 +55,8 @@ static __aicore__ inline void CalcSetFmatrixParams(Intf *self, uint32_t fmapH, u
             self->ctx.load3d_.padList[0] = self->ctx.tiling_->backpropPadLeft;
         }
 
-        if (self->ctx.tiling_->backpropPadRight < 0) {
-            uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+if (self->ctx.tiling_->backpropPadRight < 0) {
+            uint32_t woExpand = self->ctx.tiling_->woExpand;
             uint32_t woEnd = DivCeil((woExpand + self->ctx.tiling_->backpropPadRight), self->ctx.tiling_->strideW);
             self->ctx.load3d_.padList[1] = woExpand + self->ctx.tiling_->backpropPadRight - ((woEnd - 1) * self->ctx.tiling_->strideW + 1);
         } else {
@@ -262,15 +262,17 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
     uint64_t &out2A1DstAddrOffset, uint32_t &curCoutIdx, uint32_t kIdx)
 {
     uint32_t strideH = self->ctx.tiling_->strideH;
+    uint32_t effectiveStrideHW = self->ctx.tiling_->strideHW;
     if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
         strideH = 1;
+        effectiveStrideHW = self->ctx.tiling_->strideW;
     }
 
     uint32_t curHoSize = self->ctx.curHoSize_;
     uint32_t curCoutSize = 0;
     CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
     uint32_t loadToA1HLoop = 0;
-    uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+    uint32_t woExpand = self->ctx.tiling_->woExpand;
     bool resetWoExpand = self->ctx.tiling_->backpropPadLeft < 0 || self->ctx.tiling_->backpropPadRight < 0;
     uint32_t woStart = self->ctx.tiling_->backpropPadLeft < 0 ? 
                        DivCeil(abs(self->ctx.tiling_->backpropPadLeft), self->ctx.tiling_->strideW) : 0;
@@ -283,7 +285,7 @@ static __aicore__ inline void CalcLoadToA1Dn2NzParams(Intf *self, Dn2NzParams &d
     }
     CalcOutToA1DstAddr(self, strideH, curHoSize, loadToA1HLoop, out2A1DstAddrOffset, woExpand);
 
-    if (unlikely(self->ctx.tiling_->strideW * strideH > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo || 
+    if (unlikely(effectiveStrideHW > 1 || self->ctx.realWoSize_ != self->ctx.tiling_->wo || 
         resetWoExpand)) {
         dn2NzParams.dnNum = loadToA1HLoop;
         if (resetWoExpand) {
@@ -322,7 +324,7 @@ static __aicore__ inline void CalcLoadToA1Nd2NzParams(Intf *self, Nd2NzParams &n
     }
     CalcCurCoutSizeA1<Intf, false>(self, kIdx, curCoutIdx, curCoutSize);
     uint32_t loadToA1HLoop = 0;
-    uint32_t woExpand = ((self->ctx.tiling_->wo - 1) * self->ctx.tiling_->strideW) + 1;
+    uint32_t woExpand = self->ctx.tiling_->woExpand;
     uint32_t woStart = 0;
     uint32_t woEnd = DivCeil(woExpand, self->ctx.tiling_->strideW);
     bool resetWoExpand = false;
@@ -391,10 +393,12 @@ __aicore__ inline void LoadToA1ForDn2Nz(Intf *self, LocalTensor<typename Intf::S
         CalcLoadToA1Dn2NzParams4KernelSplit<Intf, ksCoutFullLoad>(self, kIdx, dn2NzParams, curDoutIdx, curOriHoIdx, woOffset);
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
+        uint32_t effectiveStrideHW = self->ctx.tiling_->strideHW;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
+            effectiveStrideHW = self->ctx.tiling_->strideW;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+        if (unlikely(effectiveStrideHW > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
         CalcLoadToA1Dn2NzParams<Intf, typename Intf::SrcAT>(self, dn2NzParams, out2A1DstAddrOffset, curCoutIdx, kIdx);
@@ -438,10 +442,12 @@ __aicore__ inline void LoadToA1ForNd2Nz(Intf *self, LocalTensor<typename Intf::S
         CalcLoadToA1Nd2NzParams4KernelSplit(self, nd2NzParams);
     } else {
         uint32_t strideH = self->ctx.tiling_->strideH;
+        uint32_t effectiveStrideHW = self->ctx.tiling_->strideHW;
         if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             strideH = 1;
+            effectiveStrideHW = self->ctx.tiling_->strideW;
         }
-        if (unlikely(self->ctx.tiling_->strideW * strideH > 1)) {
+        if (unlikely(effectiveStrideHW > 1)) {
             InitZeroValue<Intf, typename Intf::SrcAT>(self, useA1Buf, true);
         }
         uint32_t curCoutIdx = 0;
