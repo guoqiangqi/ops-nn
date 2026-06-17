@@ -79,12 +79,14 @@ static void DoThresholdGradV2DTilingCase(std::initializer_list<int64_t>& inputSh
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     kernelHolder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr) << "tiling_parse not registered for " << opType;
     ASSERT_EQ(tilingParseFunc(kernelHolder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
     gert::StorageShape x1Shape = {inputShape1, inputShape1};
     gert::StorageShape x2Shape = {inputShape2, inputShape2};
     gert::StorageShape oShape = {outputShape, outputShape};
     auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr) << "tiling not registered for " << opType;
 
     auto workspaceSizeHoler = gert::ContinuousVector::Create<size_t>(16 * 4096);
     auto wsSize = reinterpret_cast<gert::ContinuousVector*>(workspaceSizeHoler.get());
