@@ -17,6 +17,7 @@
 #define __CLAMPED_SWIGLU_GRAD_TILING_KEY_H__
 
 #include <cstdint>
+#include "graph/c_types.h"
 #include "ascendc/host_api/tiling/template_argument.h"
 
 namespace ClampedSwigluGradOps {
@@ -37,44 +38,33 @@ struct ClampedSwigluGradTilingData {
     int64_t numChunksPerRow;
 };
 
+} // namespace ClampedSwigluGradOps
+
 ASCENDC_TPL_ARGS_DECL(
-    ClampedSwigluGrad, ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST, 0, 1),
-    ASCENDC_TPL_UINT_DECL(hasClamp, 1, ASCENDC_TPL_UI_LIST, 0, 1),
-    ASCENDC_TPL_UINT_DECL(isWeight, 1, ASCENDC_TPL_UI_LIST, 0, 1),
-    ASCENDC_TPL_UINT_DECL(isYOrigin, 1, ASCENDC_TPL_UI_LIST, 0, 1),
-    ASCENDC_TPL_UINT_DECL(isGroupIndex, 1, ASCENDC_TPL_UI_LIST, 0, 1),
-    ASCENDC_TPL_DATATYPE_DECL(DType, C_DT_BF16, C_DT_FLOAT16, C_DT_FLOAT, ASCENDC_TPL_INPUT(0)));
+    ClampedSwigluGrad,
+    ASCENDC_TPL_DTYPE_DECL(schMode, 0, 1),
+    ASCENDC_TPL_BOOL_DECL(hasClamp, 0, 1),
+    ASCENDC_TPL_BOOL_DECL(isWeight, 0, 1),
+    ASCENDC_TPL_BOOL_DECL(isYOrigin, 0, 1),
+    ASCENDC_TPL_BOOL_DECL(isGroupIndex, 0, 1));
 
 ASCENDC_TPL_SEL(
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(hasClamp, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isWeight, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isYOrigin, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isGroupIndex, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_DATATYPE_SEL(DType, C_DT_BF16),
-        ASCENDC_TPL_TILING_STRUCT_SEL(ClampedSwigluGradTilingData)),
+        ASCENDC_TPL_DTYPE_SEL(schMode, 0),
+        ASCENDC_TPL_BOOL_SEL(hasClamp, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(isWeight, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(isYOrigin, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(isGroupIndex, 0, 1)
+    ),
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(hasClamp, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isWeight, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isYOrigin, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isGroupIndex, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_DATATYPE_SEL(DType, C_DT_FLOAT16),
-        ASCENDC_TPL_TILING_STRUCT_SEL(ClampedSwigluGradTilingData)),
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
-        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(hasClamp, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isWeight, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isYOrigin, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_UINT_SEL(isGroupIndex, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_DATATYPE_SEL(DType, C_DT_FLOAT),
-        ASCENDC_TPL_TILING_STRUCT_SEL(ClampedSwigluGradTilingData))
+        ASCENDC_TPL_DTYPE_SEL(schMode, 1),
+        ASCENDC_TPL_BOOL_SEL(hasClamp, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(isWeight, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(isYOrigin, 0, 1),
+        ASCENDC_TPL_BOOL_SEL(isGroupIndex,  0, 1)
+    )
 );
-
-} // namespace ClampedSwigluGradOps
 
 #endif // __CLAMPED_SWIGLU_GRAD_TILING_KEY_H__
