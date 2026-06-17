@@ -341,11 +341,11 @@ public:
                 RegTensor<float> xTailReg;
                 RegTensor<float> xTailRegshiftLeft;
                 RegTensor<float> srcReg;
+                MaskReg pregTail = UpdateMask<float>(colsValidLastTwoVL);
+                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                Duplicate(srcReg, 0.0f, maskRegAll);
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg pregTail = UpdateMask<float>(colsValidLastTwoVL);
-                    MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                     DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastTwoVL));
-                    Duplicate(srcReg, 0.0f, maskRegAll);
                     // 利用shiftleft将非对齐位置补0
                     ShiftLefts(
                         (RegTensor<uint32_t>&)xTailRegshiftLeft, (RegTensor<uint32_t>&)xTailReg, static_cast<int16_t>(0),
@@ -360,9 +360,9 @@ public:
             __VEC_SCOPE__
             {
                 RegTensor<float> srcReg;
+                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
+                Duplicate(srcReg, 0.0f, maskRegAll);
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-                    Duplicate(srcReg, 0.0f, maskRegAll);
                     DataCopy(srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL), srcReg, maskRegAll);
                 }
             }
@@ -374,9 +374,9 @@ public:
             {
                 RegTensor<float> xTailReg;
                 RegTensor<float> xTailRegshiftLeft;
+                MaskReg pregTail = UpdateMask<float>(colsValidLastOneVL);
+                MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                 for (uint16_t r = 0; r < (uint16_t)rows; r++) {
-                    MaskReg pregTail = UpdateMask<float>(colsValidLastOneVL);
-                    MaskReg maskRegAll = CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
                     DataCopy(xTailReg, srcAddr + static_cast<uint32_t>(r * colsAlign2VL_ + colsStartLastOneVL));
                     // 利用shiftleft将非对齐位置补0
                     ShiftLefts(
