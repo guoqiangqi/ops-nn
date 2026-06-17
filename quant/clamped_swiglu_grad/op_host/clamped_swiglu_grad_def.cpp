@@ -80,8 +80,11 @@ public:
         // ── Platform config: only Ascend950 (RegBase path) ───────────────────
         OpAICoreConfig regbaseCfg;
         regbaseCfg.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "clamped_swiglu_grad")
             .ExtendCfgInfo("opInterface.value", "clamped_swiglu_grad");
         this->AICore().AddConfig("ascend950", regbaseCfg);
