@@ -296,18 +296,24 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
     LocalTensor<float> dyF = dyDgBuf_.Get<float>();
     LocalTensor<float> xF = xDxOutBuf_.Get<float>();
 
-    Cast(dyF, dyD, RoundMode::CAST_NONE, rows * HA_);
-    PipeBarrier<PIPE_V>();
-    Cast(xF, xD, RoundMode::CAST_NONE, rows * dim2HA_);
-    PipeBarrier<PIPE_V>();
+    for (int64_t r = 0; r < rows; r++) {
+        Cast(dyF[r * HA_], dyD[r * HA_], RoundMode::CAST_NONE, H_);
+        PipeBarrier<PIPE_V>();
+        Cast(xF[r * dim2HA_], xD[r * dim2HA_], RoundMode::CAST_NONE, H_);
+        PipeBarrier<PIPE_V>();
+        Cast(xF[r * dim2HA_ + HA_], xD[r * dim2HA_ + HA_], RoundMode::CAST_NONE, H_);
+        PipeBarrier<PIPE_V>();
+    }
     dyQ_.FreeTensor(dyD);
     xQ_.FreeTensor(xD);
 
     if constexpr (HTK && HYO) {
         LocalTensor<inType> yoD = yOriginQ_.DeQue<inType>();
         LocalTensor<float> yoF = yoBuf_.Get<float>();
-        Cast(yoF, yoD, RoundMode::CAST_NONE, rows * HA_);
-        PipeBarrier<PIPE_V>();
+        for (int64_t r = 0; r < rows; r++) {
+            Cast(yoF[r * HA_], yoD[r * HA_], RoundMode::CAST_NONE, H_);
+            PipeBarrier<PIPE_V>();
+        }
         yOriginQ_.FreeTensor(yoD);
     }
 }
