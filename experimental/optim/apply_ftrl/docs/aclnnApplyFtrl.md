@@ -304,7 +304,7 @@ aclnnStatus aclnnApplyFtrl(
 | 调用方式 | 调用样例 | 说明 |
 |---------|---------|------|
 | GE 图模式（静态/动态 shape） | [../examples/test_geir_apply_ftrl.cpp](../examples/test_geir_apply_ftrl.cpp) | 通过[算子 IR](../../../../optim/apply_ftrl/op_graph/apply_ftrl_proto.h) 构图下发 `ApplyFtrl`：按 `var → accum → linear → grad → lr → l1 → l2 → lr_power` 串接 8 个 `Data` 输入（scalar 输入 shape `{1}`），`set_attr_use_locking(false)`。运行需先把算子编译安装进 OPP 包：`bash build.sh --pkg --experimental --soc=ascend910b --ops=apply_ftrl` → `bash build.sh --run_example apply_ftrl graph`。 |
-| Kernel 直调（`<<<>>>`，**已在 ascend910b 真实 NPU 验证 PASS**） | [../examples/test_kernel_direct_apply_ftrl.asc](../examples/test_kernel_direct_apply_ftrl.asc) | 直接复用本算子 `op_kernel/apply_ftrl.h` 的 `NsApplyFtrl::ApplyFtrl<T, PAD_TAIL, HAS_L1>` 计算类（与正式构建同一份 kernel 源码），经 CUDA 风格 `<<<>>>` 在真实 NPU 上运行并与 fp64 CPU golden 比对三输出 var/accum/linear。一键编译 + 运行见 [../examples/run.sh](../examples/run.sh)。更完整的多 dtype / 多 shape 真实 NPU 验证见 [../tests/st/npu_kernel_direct/](../tests/st/npu_kernel_direct/)。 |
+| Kernel 直调（`<<<>>>`，**已在 ascend910b 真实 NPU 验证 PASS**） | [../examples/test_kernel_direct_apply_ftrl.asc](../examples/test_kernel_direct_apply_ftrl.asc) | 直接复用本算子 `op_kernel/apply_ftrl.h` 的 `NsApplyFtrl::ApplyFtrl<T, PAD_TAIL, HAS_L1>` 计算类（与正式构建同一份 kernel 源码），经 CUDA 风格 `<<<>>>` 在真实 NPU 上运行并与 fp64 CPU golden 比对三输出 var/accum/linear。一键编译 + 运行见 [../examples/run.sh](../examples/run.sh)。更完整的多 dtype / 多 shape 真实 NPU 验证见 [../tests/st/aclnnApplyFtrl/atk_ApplyFtrl.json](../tests/st/aclnnApplyFtrl/atk_ApplyFtrl.json)。 |
 
 ### 派生 aclnn 两段式调用骨架（本任务新增派生，标准 CANN 未部署）
 

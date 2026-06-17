@@ -41,8 +41,8 @@
 
 namespace optiling {
 
-using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
+using Ops::Base::CeilDiv;
 using Ops::Base::FloorAlign;
 using Ops::Base::FloorDiv;
 using Ops::Base::GetUbBlockSize;
@@ -55,7 +55,7 @@ using Ops::Base::GetUbBlockSize;
 // 16MB SYS_WORKSPACE figure in mainline arch35/baseline tiling does not apply to
 // this ascend910b registry-invoke implementation -- see DESIGN s3.8 / MED-A.)
 constexpr uint32_t USER_WORKSPACE_SIZE = 0U;
-constexpr int64_t TYPE_SIZE_FP32 = 4;  // internal compute dtype is fp32.
+constexpr int64_t TYPE_SIZE_FP32 = 4; // internal compute dtype is fp32.
 // CompareScalar / Select count must be 256B aligned -> 256B / sizeof(fp32) = 64.
 constexpr int64_t kCmpAlignElem = 256 / TYPE_SIZE_FP32;
 // Per-tile target element count (256B aligned: 2048 = 32 * 64).
@@ -116,8 +116,7 @@ static bool ShapeEqual(const gert::Shape& a, const gert::Shape& b)
     return true;
 }
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize,
-                                       int64_t& coreNum)
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -129,8 +128,7 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& totalElements,
-                                    ge::DataType& dataType)
+static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& totalElements, ge::DataType& dataType)
 {
     // Input 0 = var; its shape is canonical (var/accum/linear/grad must match).
     auto inputVar = context->GetInputShape(kIdxVar);
@@ -144,21 +142,20 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context, int64_t& total
 
     const gert::Shape& varShape = inputVar->GetStorageShape();
     // MED-3 defensive check: the four element-wise tensors must share one shape.
-    OP_CHECK_IF(!ShapeEqual(varShape, inputAccum->GetStorageShape()) ||
-                    !ShapeEqual(varShape, inputLinear->GetStorageShape()) ||
-                    !ShapeEqual(varShape, inputGrad->GetStorageShape()),
-                OP_LOGE(context, "ApplyFtrl: var/accum/linear/grad shapes must be identical"),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        !ShapeEqual(varShape, inputAccum->GetStorageShape()) || !ShapeEqual(varShape, inputLinear->GetStorageShape()) ||
+            !ShapeEqual(varShape, inputGrad->GetStorageShape()),
+        OP_LOGE(context, "ApplyFtrl: var/accum/linear/grad shapes must be identical"), return ge::GRAPH_FAILED);
 
     totalElements = EnsureNotScalar(varShape).GetShapeSize();
 
     auto inputDesc = context->GetInputDesc(kIdxVar);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     dataType = inputDesc->GetDataType();
-    OP_CHECK_IF(dataType != ge::DT_BF16 && dataType != ge::DT_FLOAT16 && dataType != ge::DT_FLOAT,
-                OP_LOGE(context, "ApplyFtrl: only bf16/fp16/fp32 supported, got %d",
-                        static_cast<int>(dataType)),
-                return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        dataType != ge::DT_BF16 && dataType != ge::DT_FLOAT16 && dataType != ge::DT_FLOAT,
+        OP_LOGE(context, "ApplyFtrl: only bf16/fp16/fp32 supported, got %d", static_cast<int>(dataType)),
+        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -170,72 +167,63 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ApplyFtrlTilingFunc(gert::TilingContext* context)
+static ge::graphStatus InitTilingData(gert::TilingContext* context, ApplyFtrlTilingData*& tiling)
 {
-    // 1. Platform info.
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    // 2. Shape / dtype info (+ MED-3 shape consistency).
-    int64_t totalElements = 0;
-    ge::DataType dataType = ge::DT_FLOAT16;
-    OP_CHECK_IF(GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeInfo error"), return ge::GRAPH_FAILED);
-
-    // 3. Workspace.
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    // 4. Fill TilingData.
-    ApplyFtrlTilingData* tiling = context->GetTilingData<ApplyFtrlTilingData>();
+    tiling = context->GetTilingData<ApplyFtrlTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(ApplyFtrlTilingData), 0, sizeof(ApplyFtrlTilingData)) != EOK,
-                OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-    tiling->totalElements = totalElements;
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ApplyFtrlTilingData), 0, sizeof(ApplyFtrlTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // Empty tensor: single idle core; pick the simplest binary (PAD_TAIL=0,HAS_L1=1).
-    if (totalElements == 0) {
-        tiling->blockFactor = 0;
-        tiling->ubFactor = 0;
-        context->SetBlockDim(1);
-        uint32_t dTypeVar = static_cast<uint32_t>(dataType);
-        uint32_t padTail = 0U;
-        uint32_t hasL1 = 1U;
-        ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1);
-        return ge::GRAPH_SUCCESS;
+static ge::graphStatus SetApplyFtrlTilingKey(
+    gert::TilingContext* context, int64_t totalElements, int64_t ubBlockSize, ge::DataType dataType)
+{
+    if (ubBlockSize <= 0) {
+        OP_LOGE(context, "invalid ubBlockSize=%ld", ubBlockSize);
+        return ge::GRAPH_FAILED;
     }
 
-    // ubBlockSize = 32B / sizeof(T): fp32 -> 8, bf16/fp16 -> 16 elements.
-    int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
-    OP_CHECK_IF(ubBlockSize <= 0, OP_LOGE(context, "invalid ubBlockSize=%ld", ubBlockSize),
-                return ge::GRAPH_FAILED);
+    uint32_t dTypeVar = static_cast<uint32_t>(dataType);
+    uint32_t padTail = ((totalElements % ubBlockSize) != 0) ? 1U : 0U;
+    uint32_t hasL1 = 1U;
+    ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1);
+    return ge::GRAPH_SUCCESS;
+}
 
+static ge::graphStatus SetEmptyTensorTiling(
+    gert::TilingContext* context, ApplyFtrlTilingData* tiling, ge::DataType dataType)
+{
+    // Empty tensor: single idle core; pick the simplest binary (PAD_TAIL=0,HAS_L1=1).
+    tiling->blockFactor = 0;
+    tiling->ubFactor = 0;
+    context->SetBlockDim(1);
+    return SetApplyFtrlTilingKey(context, 0, 1, dataType);
+}
+
+static int64_t CalcBlockFactor(int64_t totalElements, int64_t coreNum, int64_t ubBlockSize)
+{
     // Multi-core split: ceil-aligned to DMA granularity.
     int64_t blockFactor = CeilAlign(CeilDiv(totalElements, coreNum), ubBlockSize);
     // Adaptive block-dim (PERF): floor blockFactor at MIN_ELEM_PER_CORE (DMA-aligned)
-    // so small/medium shapes use fewer cores and amortise the fixed per-core head
-    // overhead.  This only ever raises blockFactor (lowers usedCoreNum); for large
-    // shapes the plain blockFactor already exceeds the floor -> no change (all cores).
-    // Pure multi-core split decision: no effect on the FTRL math / dtype / outputs.
+    // so small/medium shapes use fewer cores and amortise the fixed per-core head overhead.
     int64_t minBlockFactor = CeilAlign(MIN_ELEM_PER_CORE, ubBlockSize);
-    if (blockFactor < minBlockFactor) {
-        blockFactor = minBlockFactor;
-    }
-    int64_t usedCoreNum = CeilDiv(totalElements, blockFactor);
+    return (blockFactor < minBlockFactor) ? minBlockFactor : blockFactor;
+}
 
+static ge::graphStatus CalcUbFactor(
+    gert::TilingContext* context, uint64_t ubSize, int64_t blockFactor, int64_t& ubFactor)
+{
     // UB split: reserve the 8KB Select tmp first (MED-1), then budget by fp32 slots,
     // and align DOWN to 64 elements (256B, MED-2).
     int64_t usableUb = static_cast<int64_t>(ubSize) - SELECT_TMP_BYTES;
-    OP_CHECK_IF(usableUb <= 0, OP_LOGE(context, "UB too small after reserving Select tmp: %ld",
-                                       usableUb),
-                return ge::GRAPH_FAILED);
-    int64_t ubCapacityElem =
-        FloorAlign(FloorDiv(usableUb / TYPE_SIZE_FP32, UB_FP32_SLOTS), kCmpAlignElem);
+    OP_CHECK_IF(
+        usableUb <= 0, OP_LOGE(context, "UB too small after reserving Select tmp: %ld", usableUb),
+        return ge::GRAPH_FAILED);
+    int64_t ubCapacityElem = FloorAlign(FloorDiv(usableUb / TYPE_SIZE_FP32, UB_FP32_SLOTS), kCmpAlignElem);
 
-    int64_t ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem) ? TILE_ELEM_NUM_TARGET
-                                                               : ubCapacityElem;
+    ubFactor = (TILE_ELEM_NUM_TARGET < ubCapacityElem) ? TILE_ELEM_NUM_TARGET : ubCapacityElem;
     // Cap by per-core workload to avoid over-allocating UB for small shapes.
     if (ubFactor > blockFactor) {
         ubFactor = blockFactor;
@@ -246,19 +234,52 @@ static ge::graphStatus ApplyFtrlTilingFunc(gert::TilingContext* context)
     if (ubFactor < kCmpAlignElem) {
         ubFactor = kCmpAlignElem;
     }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ApplyFtrlTilingFunc(gert::TilingContext* context)
+{
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
+
+    int64_t totalElements = 0;
+    ge::DataType dataType = ge::DT_FLOAT16;
+    OP_CHECK_IF(
+        GetShapeInfo(context, totalElements, dataType) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetShapeInfo error"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
+
+    ApplyFtrlTilingData* tiling = nullptr;
+    OP_CHECK_IF(
+        InitTilingData(context, tiling) != ge::GRAPH_SUCCESS, OP_LOGE(context, "InitTilingData error"),
+        return ge::GRAPH_FAILED);
+    tiling->totalElements = totalElements;
+    if (totalElements == 0) {
+        return SetEmptyTensorTiling(context, tiling, dataType);
+    }
+
+    // ubBlockSize = 32B / sizeof(T): fp32 -> 8, bf16/fp16 -> 16 elements.
+    int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);
+    if (ubBlockSize <= 0) {
+        OP_LOGE(context, "invalid ubBlockSize=%ld", ubBlockSize);
+        return ge::GRAPH_FAILED;
+    }
+
+    int64_t blockFactor = CalcBlockFactor(totalElements, coreNum, ubBlockSize);
+    int64_t ubFactor = 0;
+    OP_CHECK_IF(
+        CalcUbFactor(context, ubSize, blockFactor, ubFactor) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "CalcUbFactor error"), return ge::GRAPH_FAILED);
 
     tiling->blockFactor = blockFactor;
     tiling->ubFactor = ubFactor;
-    context->SetBlockDim(usedCoreNum);
-
-    // 5. TilingKey via ASCENDC_TPL_SEL_PARAM.  PAD_TAIL derived from alignment;
-    //    HAS_L1 forced to 1 (kernel runtime fast-path when l1 == 0).
-    uint32_t dTypeVar = static_cast<uint32_t>(dataType);
-    uint32_t padTail = ((totalElements % ubBlockSize) != 0) ? 1U : 0U;
-    uint32_t hasL1 = 1U;
-    ASCENDC_TPL_SEL_PARAM(context, dTypeVar, padTail, hasL1);
-
-    return ge::GRAPH_SUCCESS;
+    context->SetBlockDim(CeilDiv(totalElements, blockFactor));
+    return SetApplyFtrlTilingKey(context, totalElements, ubBlockSize, dataType);
 }
 
 static ge::graphStatus TilingParseForApplyFtrl([[maybe_unused]] gert::TilingParseContext* context)
@@ -268,8 +289,6 @@ static ge::graphStatus TilingParseForApplyFtrl([[maybe_unused]] gert::TilingPars
 
 struct ApplyFtrlCompileInfo {};
 
-IMPL_OP_OPTILING(ApplyFtrl)
-    .Tiling(ApplyFtrlTilingFunc)
-    .TilingParse<ApplyFtrlCompileInfo>(TilingParseForApplyFtrl);
+IMPL_OP_OPTILING(ApplyFtrl).Tiling(ApplyFtrlTilingFunc).TilingParse<ApplyFtrlCompileInfo>(TilingParseForApplyFtrl);
 
-}  // namespace optiling
+} // namespace optiling
