@@ -144,11 +144,12 @@ def load_rotate_quant():
             ],
             extra_cflags=["-O2", "-std=c++17"],
             verbose=False,
+            is_python_module=False,  # TORCH_LIBRARY-only .so: dlopen for registration, no PyInit_
         )
         return torch.ops.rotate_baseline.rotate_quant
     except Exception as e:  # noqa: BLE001
-        print(f"[WARN] rotate_quant baseline unavailable ({type(e).__name__}); "
-              f"build it with: build.sh --pkg --soc=ascend910b --ops=rotate_quant")
+        print(f"[WARN] rotate_quant baseline unavailable ({type(e).__name__}: {e}); "
+              f"build+install it with: build.sh --pkg --soc=ascend910b --ops=rotate_quant")
         return None
 
 
