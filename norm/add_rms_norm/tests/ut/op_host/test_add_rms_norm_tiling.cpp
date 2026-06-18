@@ -1301,7 +1301,7 @@ TEST_F(AddRmsNormTiling, add_rms_norm_tiling_007)
  	     auto tiling_key = tiling_context->GetTilingKey();
  	     ASSERT_EQ(tiling_key, 30);
  	     // dlog_setlevel(0, 3, 0);
-}
+ 	 }
 
 TEST_F(AddRmsNormTiling, add_rms_norm_tiling_timer_s1_bf16_merge_n)
 {
