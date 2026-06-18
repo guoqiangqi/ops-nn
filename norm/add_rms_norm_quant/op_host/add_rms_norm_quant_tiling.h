@@ -175,6 +175,7 @@ struct AddRmsNormQuantRegbaseTilingParams {
     bool hasZeroPoints1{false};
     bool hasZeroPoints2{false};
     bool hasY2{false};
+    bool hasResOut{false};
     bool hasBeta{false};
     bool needGetCompileInfo{false};
 };
@@ -229,6 +230,8 @@ protected:
     ge::graphStatus PostTiling() override;
     uint64_t GetTilingKey() const override;
 };
+
+ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* context);
 
 } // namespace optiling
 

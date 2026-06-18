@@ -17,6 +17,19 @@
 #include "../add_rms_norm_quant/add_rms_norm_quant_single_n.h"
 using namespace AscendC;
 
+#ifndef DTYPE_SCALES2
+#define DTYPE_SCALES2 float
+#endif
+#ifndef DTYPE_ZERO_POINTS1
+#define DTYPE_ZERO_POINTS1 int32_t
+#endif
+#ifndef DTYPE_ZERO_POINTS2
+#define DTYPE_ZERO_POINTS2 int32_t
+#endif
+#ifndef DTYPE_BIAS
+#define DTYPE_BIAS float16_t
+#endif
+
 #define INIT_AND_PROCESS                                                                                             \
     do {                                                                                                             \
         op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, bias, y1, y2, x, res_out, &tilingData); \
@@ -54,6 +67,33 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
         KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(31011)) {
+        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(1010)) {
+        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(11010)) {
+        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(31010)) {
+        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(1101)) {
+        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, true, false, true> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(11101)) {
+        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, true, false, true> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(31101)) {
+        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, true, false, true> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(2011)) {
+        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(12011)) {
+        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
+        INIT_AND_PROCESS;
+    } else if (TILING_KEY_IS(32011)) {
         KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
         INIT_AND_PROCESS;
     }

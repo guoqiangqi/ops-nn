@@ -469,13 +469,12 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 
 static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, int64_t& mode)
 {
-    if(inputTensor.betaOptional != nullptr && outputTensor.xOut != nullptr && outputTensor.resOut == nullptr) {
-        mode = 1;
-    } else if(outputTensor.xOut == nullptr && outputTensor.resOut != nullptr && inputTensor.betaOptional == nullptr) {
-        mode = 0;
-    } else {
-        CHECK_RET(false, ACLNN_ERR_PARAM_NULLPTR);
-    }
+    // mode仅由beta决定：有beta=1(postRmsNormQuant)，无beta=0(preRmsNormQuant)
+    // beta和resOut是解耦的，可以有任意组合
+    mode = (inputTensor.betaOptional != nullptr) ? 1 : 0;
+
+    // 至少需要一个输出
+    CHECK_RET(outputTensor.xOut != nullptr || outputTensor.resOut != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
     // 1. 检查必选输入/输出是否为空指针
     CHECK_RET(SimpleCheckNotNull(inputTensor, outputTensor),
@@ -556,7 +555,8 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
 {
     if ((GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B) &&
         (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) &&
-        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P)) {
+        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P) &&
+        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950)) {
         return false;
     }
 
@@ -584,13 +584,10 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     bool iszeroPoints1OK = inputTensor.zeroPoints1Optional != nullptr && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDimNum() == 1 && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDim(0) == 1;
-    bool isBetaOk = (inputTensor.betaOptional == nullptr && 
-                     outputTensor.resOut != nullptr && 
-                     outputTensor.xOut == nullptr) || 
-                    (inputTensor.betaOptional != nullptr && 
-                     outputTensor.resOut == nullptr && 
-                     outputTensor.xOut != nullptr
-                    );
+    // beta和resOut解耦，任意组合均合法
+    (void)outputTensor.xOut;
+    (void)outputTensor.resOut;
+    bool isBetaOk = true;
     if (isGammaOk && isScales1OK && iszeroPoints1OK && isBetaOk) {
         return true;
     }
@@ -629,10 +626,8 @@ aclnnStatus aclnnAddRmsNormQuantV2GetWorkspaceSize(
 
     // 参数检查
     AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2InputTensor inputTensorOri = {x1, x2, gamma, betaOptional, scales1, scales2Optional, zeroPoints1Optional, zeroPoints2Optional};
-    AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2OutputTensor outputTensor = {y1Out, y2Out, rmsNormOut, xOut};
-    CHECK_RET(AddRmsNormQuantV2ACLNN::SimpleCheckNotNull(inputTensorOri, outputTensor),
-        ACLNN_ERR_PARAM_NULLPTR);
     AddRmsNormQuantV2ACLNN::SpecialTransform(inputTensorOri, uniqueExecutorForV2.get());
+    AddRmsNormQuantV2ACLNN::AddRmsNormQuantV2OutputTensor outputTensor = {y1Out, y2Out, rmsNormOut, xOut};
    
     // 支持空tensor
     bool anyEmptyTensor = x1->IsEmpty() || gamma->IsEmpty() || y2Out->IsEmpty();
