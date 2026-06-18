@@ -128,11 +128,9 @@ public:
     int64_t usedCoreNumQ;
     int64_t blockFactorQ;                  // AICore核分布可以看成是(corePN, coreQ)两个维度的分布。blockFactorQ表示将Q按照coreQ分核,每个核要处理的大小
     int64_t blockTailQ;
-    int64_t blockFactorUbBufferMask;
     int64_t blockFactorTileNumQ;
     int64_t blockFactorUbFactorQ;          // 核内切分，每次Q搬运的个数
     int64_t blockFactorUbTailQ;
-    int64_t blockTailUbBufferMask;
     int64_t blockTailTileNumQ;
     int64_t blockTailUbFactorQ;
     int64_t blockTailUbTailQ;
