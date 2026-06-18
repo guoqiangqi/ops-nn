@@ -32,14 +32,17 @@ struct L1TilingData {
 enum class L1TilingMode
 {
     DEFAULT = 0,
-    A_L1_FULL_LOAD
+    A_L1_FULL_LOAD,
+    B_L1_FULL_LOAD,
+    MMAD_S8S4
 };
 
 class L1TilingDataCalculator {
 public:
     L1TilingDataCalculator(
         const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-        uint64_t baseN, uint64_t baseK);
+        uint64_t baseN, uint64_t baseK, bool isAFullLoad = false, bool isBFullLoad = false,
+        bool isABFullLoad = false);
     virtual ~L1TilingDataCalculator() = default;
 
     bool Compute(L1TilingMode mode);
@@ -50,11 +53,24 @@ private:
     bool InitLeftL1Size();
     bool ComputeL1TilingDefault();
     bool ComputeL1TilingAL1FullLoad();
+    bool ComputeL1TilingBL1FullLoad();
+    bool ComputeL1TilingMmadS8S4();
     bool CalStepKs();
     bool CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const;
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize) const;
+    uint64_t GetDepthA1BfullLoad(uint64_t leftSize) const;
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize) const;
+    bool CheckL1Size(uint64_t leftL1Size, uint64_t tempStepKa, uint64_t tempStepKb) const;
+    void AdjustStepK(uint64_t leftL1Size, uint64_t& tempStepKa, uint64_t& tempStepKb, bool isStepKa) const;
+    void CarryDataSizePass(uint64_t leftL1Size, uint64_t maxStepK);
+    void BalanceStepKPass(uint64_t leftL1Size);
+    void PostCacheLinePass(uint64_t leftL1Size, uint64_t maxStepK);
+    void L1FullLoadCacheLinePass(uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine);
+    void NONL1FullLoadCacheLinePass(
+        uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine);
+    uint64_t GetSingleCoreAFullLoadSize() const;
+    uint64_t GetSingleCoreBFullLoadSize() const;
 
     const QuantBatchMatmulInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
@@ -62,6 +78,9 @@ private:
     uint64_t baseN_ = 0UL;
     uint64_t baseK_ = 0UL;
     uint64_t leftL1Size_ = 0UL;
+    bool isAFullLoad_ = false;
+    bool isBFullLoad_ = false;
+    bool isABFullLoad_ = false;
     L1TilingData l1TilingData_;
 };
 
