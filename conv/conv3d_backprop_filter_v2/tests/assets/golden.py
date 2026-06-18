@@ -311,16 +311,16 @@ def conv3d_backprop_filter_v2_golden(x, filter_size, out_backprop,
 
     c_out = filter_shape[0]
     if len(filter_shape) == 5:
-        if data_format == NDHWC_FORMAT:
+        if output_format == NDHWC_FORMAT:
             c_in_per_group = filter_shape[4]
             kd = filter_shape[1]
             kh = filter_shape[2]
             kw = filter_shape[3]
-        elif data_format == DHWCN_FORMAT:
-            c_in_per_group = filter_shape[3]
+        elif output_format == DHWCN_FORMAT:
+            c_in_per_group = filter_shape[4]
             kd = filter_shape[1]
             kh = filter_shape[2]
-            kw = filter_shape[4]
+            kw = filter_shape[3]
         else:
             c_in_per_group = filter_shape[1]
             kd = filter_shape[2]
