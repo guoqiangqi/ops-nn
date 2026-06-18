@@ -80,8 +80,8 @@
     <td>ND</td>
   </tr>
   <tr>
-    <td>momentumBufferList</td>
-    <td>输入/输出</td>
+    <td>x</td>
+    <td>输入</td>
     <td>待更新参数对应的动量，对应公式中的v。</td>
     <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
@@ -91,6 +91,13 @@
     <td>输入</td>
     <td>梯度缩放大小，对应公式中的s。</td>
     <td>FLOAT</td>
+    <td>ND</td>
+  </tr>
+  <tr>
+    <td>y</td>
+    <td>输出</td>
+    <td>待更新参数对应的动量，对应公式中的v。</td>
+    <td>BFLOAT16、FLOAT16、FLOAT</td>
     <td>ND</td>
   </tr>
   <tr>
@@ -146,11 +153,11 @@
 
 ## 约束说明
 
-- params、grads、momentumBufferList、grad_scale的数据类型在支持的范围之内。
-- params、grads与momentumBufferList及其中各个tensor具有相同的数据类型。
-- params、grads与momentumBufferList中tensor的shape维度小于等于8，grad_scale的shape为[1]。
-- lr、momentum、weight_decay、dampening的值大于等于0。
-- params、grads与momentumBufferList（momentumBufferList不为空时）中相同索引tensor的shape相同。
+- params、grads、x、gradScale的数据类型在支持的范围之内。
+- params、grads与x及其中各个tensor具有相同的数据类型。
+- params、grads与x中tensor的shape维度小于等于8，gradScale的shape为[1]。
+- lr、momentum、weightDecay、dampening的值大于等于0。
+- params、grads与x（x不为空时）中相同索引tensor的shape相同。
 
 ## 调用说明
 

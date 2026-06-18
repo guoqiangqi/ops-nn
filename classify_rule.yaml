@@ -2024,6 +2024,7 @@ loss-c@ops-nn:
         - ops/ops-nn/optim/apply_adam_w_v2/op_kernel/apply_adam_w_v2_mix_dtype.h
         - ops/ops-nn/optim/apply_adam_w_v2/op_kernel/apply_adam_w_v2.cpp
         - ops/ops-nn/optim/apply_fused_ema_adam/
+        - ops/ops-nn/optim/fused_sgd/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -2091,6 +2092,8 @@ loss-c@ops-nn:
         - ops/ops-nn/optim/apply_adam_w_v2/tests/
         - ops/ops-nn/optim/apply_fused_ema_adam/examples/
         - ops/ops-nn/optim/apply_fused_ema_adam/tests/
+        - ops/ops-nn/optim/fused_sgd/examples/
+        - ops/ops-nn/optim/fused_sgd/tests/
       non_delivery: null
       open_source: null
 

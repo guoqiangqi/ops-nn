@@ -66,26 +66,14 @@ static bool CheckNotNull(
     OP_CHECK_NULL(paramsRef, return false);
     for (uint64_t i = 0; i < paramsRef->Size(); i++) {
         OP_CHECK_NULL((*paramsRef)[i], return false);
-        op::Shape shape = (*paramsRef)[i]->GetViewShape();
-        if (shape.GetDimNum() == 1 && shape.GetDim(0) == 0) {
-            return false;
-        }
     }
     OP_CHECK_NULL(gradsRef, return false);
     for (uint64_t i = 0; i < gradsRef->Size(); i++) {
         OP_CHECK_NULL((*gradsRef)[i], return false);
-        op::Shape shape = (*gradsRef)[i]->GetViewShape();
-        if (shape.GetDimNum() == 1 && shape.GetDim(0) == 0) {
-            return false;
-        }
     }
     if(momentumBufferListOptionalRef != nullptr) {
         for (uint64_t i = 0; i < momentumBufferListOptionalRef->Size(); i++) {
             OP_CHECK_NULL((*momentumBufferListOptionalRef)[i], return false);
-            op::Shape shape = (*momentumBufferListOptionalRef)[i]->GetViewShape();
-            if (shape.GetDimNum() == 1 && shape.GetDim(0) == 0) {
-                return false;
-            }
         }
     }
     return true;
@@ -267,6 +255,9 @@ static const aclTensorList* MakeContiguousTensorList(
 {
     op::FVector<const aclTensor*> contiguousTensors;
     for (uint64_t i = 0; i < tensorList->Size(); i++) {
+        if ((*tensorList)[i]->IsEmpty()) {
+            continue;
+        }
         auto contiguous = l0op::Contiguous((*tensorList)[i], executor);
         CHECK_RET(contiguous != nullptr, nullptr);
         contiguous = FlattenDims(contiguous, executor);
@@ -278,10 +269,13 @@ static const aclTensorList* MakeContiguousTensorList(
 static void ViewCopyTensorList(
     const aclTensorList* src, const aclTensorList* dst, aclOpExecutor* executor)
 {
+    uint64_t cnt = 0;
     for (uint64_t i = 0; i < dst->Size(); i++) {
-        if (!IsContiguous((*dst)[i])) {
-            l0op::ViewCopy((*src)[i], (*dst)[i], executor);
+        if ((*dst)[i]->IsEmpty()) {
+            continue;
         }
+        l0op::ViewCopy((*src)[cnt], (*dst)[i], executor);
+        cnt += 1;
     }
 }
 
@@ -343,7 +337,6 @@ aclnnStatus aclnnFusedSgdGetWorkspaceSize(
     CHECK_RET(paramsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(gradsOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(momentumContiguous == nullptr || momentumOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
 
     ViewCopyTensorList(paramsOut, paramsRef, uniqueExecutor.get());
     ViewCopyTensorList(gradsOut, gradsRef, uniqueExecutor.get());
