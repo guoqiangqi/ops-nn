@@ -305,7 +305,8 @@ uint64_t QuantBatchMatmulV3IterbatchTiling::GetBiasMode() const
 
 uint64_t QuantBatchMatmulV3IterbatchTiling::GetKernelType() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetKernelType(inputParams_, basicTiling_, false, false, false, false);
+    return QuantBatchMatMulV3TilingUtil::GetKernelType(
+        inputParams_, basicTiling_, compileInfo_.npuArch, false, false, false, false);
 }
 
 uint64_t QuantBatchMatmulV3IterbatchTiling::GetTilingKey() const
