@@ -48,6 +48,7 @@
 #endif
 #if QBMMIA_IS_MX
 #if IS_BLAZE
+#include "qbmmia_mx_tensor_api_blaze.h"
 #include "qbmmia_mx_without_batch_tensor_api_blaze.h"
 #else
 #include "qbmmia_mx_basic_api_cmct.h"
@@ -77,7 +78,27 @@ using namespace matmul;
     } while (0)
 #endif
 
-#if QBMMIA_IS_MX
+#if IS_BLAZE && QBMMIA_IS_MX
+#define QBMMIA_MX_BLAZE_DISPATCH(aLayout, bLayout, fullLoadMode)                                  \
+    QbmmiaMxTensorApiKernel<                                                                       \
+        DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, AscendC::Te::NDExtLayoutPtn, fullLoadMode>( \
+        x1, x2, x2_scale, x1_scale, y, &tilingData)
+
+#define QBMMIA_MX_BLAZE_LAYOUT_DISPATCH(fullLoadMode)                                                         \
+    do {                                                                                                      \
+        if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {                                                   \
+            QBMMIA_MX_BLAZE_DISPATCH(AscendC::Te::NDExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, fullLoadMode); \
+        } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {                                            \
+            QBMMIA_MX_BLAZE_DISPATCH(AscendC::Te::NDExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, fullLoadMode); \
+        } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 0) {                                            \
+            QBMMIA_MX_BLAZE_DISPATCH(AscendC::Te::DNExtLayoutPtn, AscendC::Te::NDExtLayoutPtn, fullLoadMode); \
+        } else if constexpr (TPL_ATRANS == 1 && TPL_BTRANS == 1) {                                            \
+            QBMMIA_MX_BLAZE_DISPATCH(AscendC::Te::DNExtLayoutPtn, AscendC::Te::DNExtLayoutPtn, fullLoadMode); \
+        }                                                                                                     \
+    } while (0)
+#endif
+
+#if QBMMIA_IS_MX && !IS_BLAZE
 #define QBMMIA_MX_DISPATCH(aLayout, bLayout, fullLoadMode)                                               \
     QbmmiaMxBasicApiKernel<                                                                              \
         DTYPE_X1, DTYPE_X2, DTYPE_Y, aLayout, bLayout, Cmct::Gemm::layout::RowMajorAlign, fullLoadMode>( \
@@ -112,14 +133,20 @@ __global__ __aicore__ void quant_batch_matmul_inplace_add(
     TPipe tPipe;
     REGISTER_NONE_TILING;
 #if QBMMIA_IS_MX && IS_BLAZE
-    if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
+    if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(
             QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData, tilingData, tiling);
         QBMMIA_MX_WITHOUT_BATCH_LAYOUT_DISPATCH(0);
-    } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
+    } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH) {
         GET_TILING_DATA_WITH_STRUCT(
             QMMIA::QuantBatchMatmulInplaceAddTensorAPIWithoutBatchTilingData, tilingData, tiling);
         QBMMIA_MX_WITHOUT_BATCH_LAYOUT_DISPATCH(Blaze::Gemm::A_FULL_LOAD_MODE);
+    } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
+        GET_TILING_DATA_WITH_STRUCT(QMMIA::QuantBatchMatmulInplaceAddTilingData, tilingData, tiling);
+        QBMMIA_MX_BLAZE_LAYOUT_DISPATCH(0);
+    } else if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
+        GET_TILING_DATA_WITH_STRUCT(QMMIA::QuantBatchMatmulInplaceAddTilingData, tilingData, tiling);
+        QBMMIA_MX_BLAZE_LAYOUT_DISPATCH(Blaze::Gemm::A_FULL_LOAD_MODE);
     }
 #elif QBMMIA_IS_MX
     if constexpr (TPL_KERNEL_TYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) {
