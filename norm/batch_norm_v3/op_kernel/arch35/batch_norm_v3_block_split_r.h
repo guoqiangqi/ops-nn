@@ -108,6 +108,9 @@ public:
         int64_t usedCoreNumAlign = CEIL_ALIGN(usedCoreNum, FP32_BLOCK_ALIGN_SIZE);
         pipe.InitBuffer(countTbuf1, rUbFactorAlign * sizeof(float));
         pipe.InitBuffer(countTbuf2, usedCoreNumAlign * sizeof(float));
+        // 跨核 partial mean/var 各用一个 VECIN 队列,InitBuffer 开 DOUBLE_BUFFER 做跨块预取
+        pipe.InitBuffer(allMeanQueue, DOUBLE_BUFFER, usedCoreNumAlign * tilingData->aUbFactor * sizeof(float));
+        pipe.InitBuffer(allVarQueue, DOUBLE_BUFFER, usedCoreNumAlign * tilingData->aUbFactor * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -156,10 +159,6 @@ public:
             batchRstdQueue.FreeTensor(localVarTensor);
         }
         SyncAll();
-        LocalTensor<float> allMeanTensor = tmpTbuf1.Get<float>();
-        LocalTensor<float> alllVarTensor = tmpTbuf2.Get<float>();
-        event_t eIdMte2ToVec = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>());
-        event_t eIdVecToMte2 = static_cast<event_t>(GetTPipePtr()->AllocEventID<HardEvent::V_MTE2>());
         for (int64_t aUbLoopIdx = 0; aUbLoopIdx < tilingData->aUbLoop; aUbLoopIdx++) {
             currentA = tilingData->aUbFactor;
             currentAAlign = tilingData->aUbFactor;
@@ -168,27 +167,26 @@ public:
                 currentAAlign = CEIL_ALIGN(tilingData->aUbTail, T_BLOCK_ALIGN_SIZE);
             }
             aLoopOffset = aUbLoopIdx * tilingData->aUbFactor;
-            // 反向同步，第2次的搬入需要第1次内存free
-            if (aUbLoopIdx > 0) {
-                WaitFlag<HardEvent::V_MTE2>(eIdVecToMte2);
-            }
-            CopyInAllMeanVarPad(allMeanTensor, alllVarTensor, workspaceGm, aLoopOffset,
+            // 跨核 partial mean/var 走 VECIN 队列搬入,EnQue/DeQue 自动管 MTE2->V 同步(替代手插 flag)
+            LocalTensor<float> allMeanTensor = allMeanQueue.AllocTensor<float>();
+            LocalTensor<float> allVarTensor = allVarQueue.AllocTensor<float>();
+            CopyInAllMeanVarPad(allMeanTensor, allVarTensor, workspaceGm, aLoopOffset,
                 usedCoreNum * tilingData->patternAAlign + aLoopOffset, static_cast<uint32_t>(usedCoreNum),
                 static_cast<uint32_t>(currentAAlign), static_cast<uint32_t>(tilingData->patternAAlign));
-            SetFlag<HardEvent::MTE2_V>(eIdMte2ToVec);
-            WaitFlag<HardEvent::MTE2_V>(eIdMte2ToVec);
+            allMeanQueue.EnQue(allMeanTensor);
+            allVarQueue.EnQue(allVarTensor);
+            allMeanTensor = allMeanQueue.DeQue<float>();
+            allVarTensor = allVarQueue.DeQue<float>();
             LocalTensor<float> batchMeanTensor = batchMeanQueue.AllocTensor<float>();
             LocalTensor<float> batchRstdTensor = batchRstdQueue.AllocTensor<float>();
-            LastFinalizeVF(batchMeanTensor, batchRstdTensor, allMeanTensor, alllVarTensor, countTensor2, tmpTensor,
+            LastFinalizeVF(batchMeanTensor, batchRstdTensor, allMeanTensor, allVarTensor, countTensor2, tmpTensor,
                 static_cast<uint32_t>(currentAAlign), VL_F32, static_cast<uint16_t>(currentA),
                 static_cast<uint16_t>(usedCoreNum), static_cast<uint16_t>(tilingData->lastBinaryAddQuotient),
                 static_cast<uint16_t>(tilingData->lastBinaryAddK),
                 static_cast<uint16_t>(tilingData->lastBinaryAddLast), this->lastNFactor,
                 this->lastNCorrectionFactor);
-            // 反向同步，最后一次循环前，都需要set
-            if (aUbLoopIdx < tilingData->aUbLoop - 1) {
-                SetFlag<HardEvent::V_MTE2>(eIdVecToMte2);
-            }
+            allMeanQueue.FreeTensor(allMeanTensor);
+            allVarQueue.FreeTensor(allVarTensor);
             LocalTensor<T_GAMMA> gammaTensor = gammaQueue.AllocTensor<T_GAMMA>();
             LocalTensor<T_GAMMA> betaTensor = betaQueue.AllocTensor<T_GAMMA>();
             CopyInGammaBetaPad(
@@ -671,6 +669,8 @@ private:
     TQue<QuePosition::VECIN, 1> betaQueue;
     TQue<QuePosition::VECIN, 1> runningMeanInQueue;
     TQue<QuePosition::VECIN, 1> runningVarInQueue;
+    TQue<QuePosition::VECIN, 1> allMeanQueue;
+    TQue<QuePosition::VECIN, 1> allVarQueue;
 
     TQue<QuePosition::VECOUT, 1> yQueue;
     TQue<QuePosition::VECOUT, 1> batchMeanQueue;
