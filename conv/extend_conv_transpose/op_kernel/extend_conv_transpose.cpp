@@ -84,7 +84,8 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
     if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H && loadB1Condition == TPL_KERNEL_SPLIT_SPECIAL) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxKsSpecialBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X,
                                                        DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
-                                                       loadB2Condition, groupConvMode, DTYPE_SCALE, FORMAT_SCALE>);
+                                                       loadB2Condition, kernelSplitMode, groupConvMode,
+                                                     loadB1Condition, false, DTYPE_SCALE, FORMAT_SCALE>);
     } else if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxKsBlock<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X, DTYPE_Y, FORMAT_Y,
                                                      DTYPE_BIAS, FORMAT_BIAS, loadB2Condition, kernelSplitMode, groupConvMode,
