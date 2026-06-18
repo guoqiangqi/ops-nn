@@ -62,7 +62,7 @@ void AdaptiveSlidingWindowPerblockBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::IsCapable()
 {
-    return inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_ND;
+    return IsPerblockBasicApiCapable(inputParams_);
 }
 
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CheckCoreNum() const
