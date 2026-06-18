@@ -23,7 +23,6 @@
 #include "./arch32/conv3d_dw_v2_basic_block.h"
 #include "./arch32/conv3d_backprop_filter_v2_tiling_data.h"
 #include "conv3d_backprop_filter_v2_tiling_key.h"
-
 #endif
 
 using namespace AscendC;
