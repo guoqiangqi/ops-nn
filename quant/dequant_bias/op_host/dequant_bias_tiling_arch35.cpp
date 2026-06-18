@@ -12,6 +12,10 @@
 #include "log/log.h"
 #include "op_host/tiling_util.h"
 #include <securec.h>
+#include "register/op_def_registry.h"
+#include "op_common/log/log.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
 
 using namespace ge;
 
@@ -148,8 +152,9 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
     auto xShape = xShapePtr->GetStorageShape();
     OP_TILING_CHECK(
             xShape.GetDimNum() < 2,
-            VECTOR_INNER_ERR_REPORT_TILIING(context_->GetNodeName(), "Dims of input should be greater than 2."),
+            VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "Dims of input should be greater than 2."),
             return ge::GRAPH_FAILED);
+
     int64_t M = xShape.GetDim(0);
     int64_t N = xShape.GetDim(1);
 
@@ -183,7 +188,8 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
                 OP_LOGE(context, "memset tiling failed"), return ge::GRAPH_FAILED);
 
     CalcBlockSplit(td, M, N, coreNum);
-    CalcUbCut(td, N, static_cast<int64_t>(ubSize), hasActivate, hasBias, biasDtype, outputDtype);
+    CalcUbCut(td, N, static_cast<int64_t>(ubSize), hasActivate, hasBias, biasDtype, outputDtype,
+              blockSize, vectorLength);
 
     context->SetBlockDim(static_cast<uint32_t>(td->numCore));
 
