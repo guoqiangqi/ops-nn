@@ -259,11 +259,17 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
         inputParams_, basicTiling_, isBf16Mix_, isAFullLoad_, isBFullLoad_, isABFullLoad_);
 }
 
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
+{
+    return QuantBatchMatMulV3TilingUtil::GetApiLevel(inputParams_, npuArch);
+}
+
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 {
+    uint64_t kernelType = GetKernelType();
     return GET_TPL_TILING_KEY(
         static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
-        GetKernelType());
+        kernelType, GetApiLevel(compileInfo_.npuArch));
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
