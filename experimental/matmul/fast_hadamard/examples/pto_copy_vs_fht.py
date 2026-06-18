@@ -163,7 +163,6 @@ def hadamard_matrix(n, dev):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--device", type=int, default=0)
     ap.add_argument("--warmup", type=int, default=10)
     ap.add_argument("--repeats", type=int, default=50)
     ap.add_argument("--pool", type=int, default=8, help="distinct buffers, rotated")
@@ -173,8 +172,10 @@ def main():
     ap.add_argument("--hadamard-n", type=int, default=0, help="0 => full N (=n)")
     args = ap.parse_args()
 
-    torch.npu.set_device(args.device)
-    dev = f"npu:{args.device}"
+    # The physical NPU is chosen via ASCEND_RT_VISIBLE_DEVICES (Ascend's CUDA_VISIBLE_DEVICES
+    # analog), which the runtime remaps to logical device 0 -- so no --device flag is needed.
+    torch.npu.set_device(0)
+    dev = "npu:0"
 
     print("Compiling pto traffic_copy.cpp baseline; FHT via torch.ops.ascend_ops_nn ...")
     copy_fn = ju_copy.jit_compile(f"{FH}/fuse_int4_dynamic_quant/traffic_copy.cpp", verbose=False, device=dev)

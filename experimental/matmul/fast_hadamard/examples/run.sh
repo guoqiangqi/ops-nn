@@ -41,4 +41,4 @@ python3 "$OP_ROOT/fast_hadamard_dynamic_quant/tests/test_fast_hadamard_dynamic_q
 # 2. Bandwidth: FHT (torch.ops) vs pto traffic_copy memory ceiling.
 echo ""
 echo "=== bandwidth: copy baseline vs fast_hadamard / dynamic_quant ==="
-python3 pto_copy_vs_fht.py --device 0
+python3 pto_copy_vs_fht.py
