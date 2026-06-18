@@ -63,10 +63,24 @@ inline bool IsTensorapiCapable()
     return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
 }
 
+inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    bool isCubePerTensor =
+        inputParams.isPerTensor &&
+        ((inputParams.aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
+         ((inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+           inputParams.aDtype == ge::DT_HIFLOAT8) &&
+          inputParams.scaleDtype == ge::DT_UINT64));
+    bool isCubePerChannel =
+        inputParams.isPerChannel && (inputParams.scaleDtype == ge::DT_UINT64 ||
+                                     inputParams.scaleDtype == ge::DT_INT64 || inputParams.cDtype == ge::DT_INT32);
+    return (inputParams.isDoubleScale && !inputParams.isPerChannel) || isCubePerTensor || isCubePerChannel;
+}
+
 // WeightNz + Blaze: use low-order BasicAPITilingData; otherwise fall back to Cube ASW high-order tiling.
 inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable() && IsCubeBasicApiCapable(inputParams);
 }
 
 enum class QMMKernelType : uint32_t {
@@ -78,7 +92,9 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI = 5,
     NO_VEC_EPILOGUE_WITH_BMMAPI = 6,
     NO_VEC_EPILOGUE_WITH_BMMAPI_NO_BATCH_OUT = 7,
-    NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8
+    NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8,
+    NO_VEC_EPILOGUE_WITH_MMAPI_WEIGHT_NZ = 9,
+    NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WEIGHT_NZ = 10
 };
 
 class QuantBatchMatMulV3TilingUtil {
