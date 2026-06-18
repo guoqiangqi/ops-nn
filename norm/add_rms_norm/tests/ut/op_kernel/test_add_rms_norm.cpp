@@ -54,11 +54,6 @@ TEST_F(add_rms_norm_test, test_case_10)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -106,11 +101,6 @@ TEST_F(add_rms_norm_test, test_case_20)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -158,11 +148,6 @@ TEST_F(add_rms_norm_test, test_case_30)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -210,11 +195,6 @@ TEST_F(add_rms_norm_test, test_case_11)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -262,11 +242,6 @@ TEST_F(add_rms_norm_test, test_case_21)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -314,11 +289,6 @@ TEST_F(add_rms_norm_test, test_case_21)
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 //     uint32_t blockDim = 2;
-//     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-//     // system("chmod -R 755 ./rms_norm_data/");
-//     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-//     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-//     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -471,11 +441,6 @@ TEST_F(add_rms_norm_test, test_case_14)
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 //     uint32_t blockDim = 25;
-//     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-//     // system("chmod -R 755 ./rms_norm_data/");
-//     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-//     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-//     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -523,11 +488,6 @@ TEST_F(add_rms_norm_test, test_case_14)
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 //     uint32_t blockDim = 25;
-//     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-//     // system("chmod -R 755 ./rms_norm_data/");
-//     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-//     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-//     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -575,11 +535,6 @@ TEST_F(add_rms_norm_test, test_case_13)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -627,11 +582,6 @@ TEST_F(add_rms_norm_test, test_case_13)
 //     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
 //     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 //     uint32_t blockDim = 2;
-//     // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-//     // system("chmod -R 755 ./rms_norm_data/");
-//     // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-//     // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-//     // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
 //     char* path_ = get_current_dir_name();
 //     string path(path_);
@@ -679,11 +629,6 @@ TEST_F(add_rms_norm_test, test_case_33)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -910,11 +855,6 @@ TEST_F(add_rms_norm_test, pre_test_case_0)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -1019,11 +959,6 @@ TEST_F(add_rms_norm_test, pre_test_case_2)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -1125,11 +1060,6 @@ TEST_F(add_rms_norm_test, pre_test_case_4)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -1222,11 +1152,6 @@ TEST_F(add_rms_norm_test, post_test_case_1)
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2 + 2 * 25600 * sizeof(int16_t));
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
     uint32_t blockDim = 2;
-    // system("cp -r ../../../../../../../ops/built-in/tests/ut/fast_op_test/rms_norm/rms_norm_data ./");
-    // system("chmod -R 755 ./rms_norm_data/");
-    // system("cd ./rms_norm_data/ && rm -rf ./*bin");
-    // system("cd ./rms_norm_data/ && python3 gen_data.py 1 80 2560 float16");
-    // system("cd ./rms_norm_data/ && python3 gen_tiling.py case0");
 
     char* path_ = get_current_dir_name();
     string path(path_);
@@ -1253,4 +1178,121 @@ TEST_F(add_rms_norm_test, post_test_case_1)
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
     free(path_);
+}
+
+TEST_F(add_rms_norm_test, test_case_32_timer_s1_bf16_merge_n)
+{
+    // Keep CPU UT block dimension within Ascend910B1 limits while covering the Timer-S1 merge_n tile.
+    constexpr uint32_t numRow = 96;
+    constexpr uint32_t numCol = 1024;
+    size_t inputByteSize = numRow * numCol * sizeof(int16_t);
+    size_t gammaByteSize = numCol * sizeof(int16_t);
+    size_t outputByteSize = inputByteSize;
+    size_t rstdByteSize = numRow * sizeof(float);
+    size_t tiling_data_size = sizeof(AddRMSNormTilingData);
+
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 16;
+
+    AddRMSNormTilingData* tilingDatafromBin = reinterpret_cast<AddRMSNormTilingData*>(tiling);
+
+    tilingDatafromBin->num_row = numRow;
+    tilingDatafromBin->num_col = numCol;
+    tilingDatafromBin->block_factor = 6;
+    tilingDatafromBin->row_factor = 10;
+    tilingDatafromBin->ub_factor = 10240;
+    tilingDatafromBin->epsilon = 1e-6;
+    tilingDatafromBin->avg_factor = 1.0f / numCol;
+    tilingDatafromBin->num_col_align = 1024;
+    tilingDatafromBin->last_block_factor = 6;
+    tilingDatafromBin->row_loop = 1;
+    tilingDatafromBin->last_block_row_loop = 1;
+    tilingDatafromBin->row_tail = 6;
+    tilingDatafromBin->last_block_row_tail = 6;
+    tilingDatafromBin->mul_loop_fp32 = 16;
+    tilingDatafromBin->mul_tail_fp32 = 0;
+    tilingDatafromBin->dst_rep_stride_fp32 = 128;
+    tilingDatafromBin->mul_loop_fp16 = 8;
+    tilingDatafromBin->mul_tail_fp16 = 0;
+    tilingDatafromBin->dst_rep_stride_fp16 = 64;
+    tilingDatafromBin->is_performance = 1;
+
+    ICPU_SET_TILING_KEY(32);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(y);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(x);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
+}
+
+TEST_F(add_rms_norm_test, test_case_32_bf16_merge_n_non_aligned_col)
+{
+    // Keep CPU UT block dimension within Ascend910B1 limits while preserving last-block tail coverage.
+    constexpr uint32_t numRow = 31;
+    constexpr uint32_t numCol = 1000;
+    constexpr uint32_t numColAlign = 1008;
+    size_t inputByteSize = numRow * numCol * sizeof(int16_t);
+    size_t gammaByteSize = numCol * sizeof(int16_t);
+    size_t outputByteSize = inputByteSize;
+    size_t rstdByteSize = numRow * sizeof(float);
+    size_t tiling_data_size = sizeof(AddRMSNormTilingData);
+
+    uint8_t* x1 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* x2 = (uint8_t*)AscendC::GmAlloc(inputByteSize);
+    uint8_t* gamma = (uint8_t*)AscendC::GmAlloc(gammaByteSize);
+    uint8_t* y = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+    uint8_t* rstd = (uint8_t*)AscendC::GmAlloc(rstdByteSize);
+    uint8_t* x = (uint8_t*)AscendC::GmAlloc(outputByteSize);
+    uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 2);
+    uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
+    uint32_t blockDim = 16;
+
+    AddRMSNormTilingData* tilingDatafromBin = reinterpret_cast<AddRMSNormTilingData*>(tiling);
+
+    tilingDatafromBin->num_row = numRow;
+    tilingDatafromBin->num_col = numCol;
+    tilingDatafromBin->block_factor = 2;
+    tilingDatafromBin->row_factor = 10;
+    tilingDatafromBin->ub_factor = 10080;
+    tilingDatafromBin->epsilon = 1e-6;
+    tilingDatafromBin->avg_factor = 1.0f / numCol;
+    tilingDatafromBin->num_col_align = numColAlign;
+    tilingDatafromBin->last_block_factor = 1;
+    tilingDatafromBin->row_loop = 1;
+    tilingDatafromBin->last_block_row_loop = 1;
+    tilingDatafromBin->row_tail = 2;
+    tilingDatafromBin->last_block_row_tail = 1;
+    tilingDatafromBin->mul_loop_fp32 = 15;
+    tilingDatafromBin->mul_tail_fp32 = 48;
+    tilingDatafromBin->dst_rep_stride_fp32 = 126;
+    tilingDatafromBin->mul_loop_fp16 = 7;
+    tilingDatafromBin->mul_tail_fp16 = 112;
+    tilingDatafromBin->dst_rep_stride_fp16 = 63;
+    tilingDatafromBin->is_performance = 1;
+
+    ICPU_SET_TILING_KEY(32);
+    AscendC::SetKernelMode(KernelMode::AIV_MODE);
+    ICPU_RUN_KF(add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
+
+    AscendC::GmFree(x1);
+    AscendC::GmFree(x2);
+    AscendC::GmFree(gamma);
+    AscendC::GmFree(y);
+    AscendC::GmFree(rstd);
+    AscendC::GmFree(x);
+    AscendC::GmFree(workspace);
+    AscendC::GmFree(tiling);
 }
