@@ -84,6 +84,8 @@ protected:
     bool TryKernelSplitHW(uint32_t bestBaseMN);
     bool TryKernelSplitH(uint32_t bestBaseMN);
     void UpdateWorkSpaceSize(L0TilingParams& l0Params);
+    void ShrinkBaseKForKernelSplit(
+    L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
 
     // for kernel split param
     uint32_t kSCoutFullLoad_ = 0;
@@ -109,8 +111,6 @@ private:
     void ShrinkCoutA1B1(
         L1TilingParams& l1Params, L0TilingParams& l0Params, const uint64_t minAl1Size, const uint64_t minBl1Size);
     void UpdateBaseKParams(L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
-    void ShrinkBaseKForKernelSplit(
-        L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
 
     bool CheckBestBlockEnable(uint64_t nValue, uint64_t bestBlockCnt);
     bool CheckShapeConditions();
