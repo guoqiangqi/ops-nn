@@ -154,9 +154,9 @@ QbmmV3OpCheckHelper::QbmmV3OpCheckHelper(const gert::OpCheckContext *context)
 {
     const ge::AscendString weight = "x2";
     if (context != nullptr && context->IsConstInput(weight)) {
-        dtFmtSpecList_ = socWeightNzMap[curNpuArch];
+        dtFmtSpecList_ = listWeightNZ;
     } else {
-        dtFmtSpecList_ = socNormalMap[curNpuArch];
+        dtFmtSpecList_ = listQbmmV3;
     }
 }
 
