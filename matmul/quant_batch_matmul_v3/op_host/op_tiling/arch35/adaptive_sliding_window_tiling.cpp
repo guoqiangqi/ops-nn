@@ -255,7 +255,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetBiasMode() const
 uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
 {
     return QuantBatchMatMulV3TilingUtil::GetKernelType(
-        inputParams_, basicTiling_, isBf16Mix_, isAFullLoad_, isBFullLoad_, isABFullLoad_);
+        inputParams_, basicTiling_, compileInfo_.npuArch, isBf16Mix_, isAFullLoad_, isBFullLoad_, isABFullLoad_);
 }
 
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const

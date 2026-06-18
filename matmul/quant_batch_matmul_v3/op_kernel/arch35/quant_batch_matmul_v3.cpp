@@ -484,7 +484,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     #if IS_BLAZE
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WEIGHT_NZ) { // Kernel Type = 9;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(
                         AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
@@ -499,7 +499,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                         AscendC::Te::DNExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
                 }
             }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WEIGHT_NZ) {
+                // Kernel Type = 10;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(
                         AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn,
@@ -518,7 +519,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                         Blaze::Gemm::A_FULL_LOAD_MODE);
                 }
             }
-    #else
+    #endif
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
                 GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
                 MatMulASWKernel<
@@ -537,7 +538,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                 op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
                 op.Process();
             }
-    #endif
 #endif
 #endif
         }
