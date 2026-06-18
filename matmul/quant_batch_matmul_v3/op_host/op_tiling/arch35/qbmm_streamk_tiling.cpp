@@ -433,11 +433,6 @@ bool QBMMV3StreamKTiling::IsCapable()
         OP_LOGD(inputParams_.opName, "QBMM StreamK only supports MX per-group input.");
         return false;
     }
-    if (inputParams_.aFormat != ge::FORMAT_ND || inputParams_.bFormat != ge::FORMAT_ND ||
-        inputParams_.cFormat != ge::FORMAT_ND) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK only supports ND A/B/C format.");
-        return false;
-    }
     if (compileInfo_.aivNum != compileInfo_.aicNum * DB_SIZE) {
         OP_LOGD(inputParams_.opName, "QBMM StreamK only supports aivNum == aicNum * 2, aiv=%lu aic=%lu.",
                 compileInfo_.aivNum, compileInfo_.aicNum);
