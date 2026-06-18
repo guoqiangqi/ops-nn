@@ -309,14 +309,23 @@ def conv3d_backprop_filter_v2_golden(x, filter_size, out_backprop,
             if output_ori_shapes and len(output_ori_shapes) > 0:
                 filter_shape = tuple(output_ori_shapes[0])
 
-    # filter_size should be 5-element: (C_out, C_in/groups, kD, kH, kW) for NCDHW
-    # or (C_out, kD, kH, kW, C_in/groups) for DHWCN
     c_out = filter_shape[0]
     if len(filter_shape) == 5:
-        c_in_per_group = filter_shape[1]
-        kd = filter_shape[2]
-        kh = filter_shape[3]
-        kw = filter_shape[4]
+        if data_format == NDHWC_FORMAT:
+            c_in_per_group = filter_shape[4]
+            kd = filter_shape[1]
+            kh = filter_shape[2]
+            kw = filter_shape[3]
+        elif data_format == DHWCN_FORMAT:
+            c_in_per_group = filter_shape[3]
+            kd = filter_shape[1]
+            kh = filter_shape[2]
+            kw = filter_shape[4]
+        else:
+            c_in_per_group = filter_shape[1]
+            kd = filter_shape[2]
+            kh = filter_shape[3]
+            kw = filter_shape[4]
     else:
         raise ValueError(f"filter_size must be 5-element tuple/list, got {filter_shape}")
 
