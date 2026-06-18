@@ -338,9 +338,7 @@ private:
             RegTensor<float> tmpMean;
             RegTensor<float> tmpM2;
             RegTensor<float> delta1;
-            RegTensor<float> delta2;
             RegTensor<float> delta3;
-            RegTensor<float> delta4;
             MaskReg mask0;
             uint32_t sreg0 = len;
             for (uint16_t i = 0; i < loopCount; i++) {
@@ -348,19 +346,15 @@ private:
                 LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, i * VL_F32);
                 DataCopy(tmpMean, meanTensorAddr + i * VL_F32);
                 DataCopy(tmpM2, m2TensorAddr + i * VL_F32);
-                // delata1 = x1 - mean
+                // delta1 = x1 - mean
                 Sub(delta1, x1, tmpMean, mask0);
-                // delta2 = delta1 * scale
-                Muls(delta2, delta1, scale, mask0);
-                // mean = mean + delta2
-                Add(tmpMean, tmpMean, delta2, mask0);
+                // mean = mean + delta1 * scale (FMA: 乘加单次舍入,省 Muls+Add 两条为一条 Axpy)
+                Axpy(tmpMean, delta1, scale, mask0);
                 DataCopy(meanTensorAddr + i * VL_F32, tmpMean, mask0);
-                // delta3 = x1 - mean
+                // delta3 = x1 - mean(new)
                 Sub(delta3, x1, tmpMean, mask0);
-                // delta4 = delta1 * delta3
-                Mul(delta4, delta1, delta3, mask0);
-                // M2 = M2 + delta4
-                Add(tmpM2, tmpM2, delta4, mask0);
+                // M2 = M2 + delta1 * delta3 (FMA: 省 Mul+Add 两条为一条 Mula)
+                Mula(tmpM2, delta1, delta3, mask0);
                 DataCopy(m2TensorAddr + i * VL_F32, tmpM2, mask0);
             }
         }
@@ -586,7 +580,6 @@ private:
             RegTensor<float> rstd;
             RegTensor<float> gamma;
             RegTensor<float> beta;
-            RegTensor<float> y;
             MaskReg mask0;
             uint32_t sreg0 = currentA;
             for (uint16_t i = 0; i < numLoop; i++) {
@@ -599,20 +592,21 @@ private:
                     LoadOneTensorForDtypeT(xTensorAddr, x1, mask0, i * VL_F32 + j * currentAAlign);
                     Sub(x1, x1, mean, mask0);
                     Mul(x1, x1, rstd, mask0);
-                    Mul(x1, x1, gamma, mask0);
-                    Add(y, x1, beta, mask0);
+                    // 保持原分组 ((x-mean)*rstd)*gamma+beta,仅把最后的乘加融成一条 FusedMulDstAdd(dst=dst*gamma+beta):
+                    // gamma 仍乘在 (x-mean)*rstd 上,gamma=0 且该值为 inf 时融合乘内部 0*inf 照样得 nan,inf/nan 行为不变
+                    FusedMulDstAdd(x1, gamma, beta, mask0);
                     if constexpr (IsSameType<T, half>::value) {
                         RegTensor<half> yFp16;
-                        Cast<half, float, NormCommon::castTraitB322B16>(yFp16, y, mask0);
+                        Cast<half, float, NormCommon::castTraitB322B16>(yFp16, x1, mask0);
                         DataCopy<half, StoreDist::DIST_PACK_B32>(
                             yTensorAddr + i * VL_F32 + j * currentAAlign, yFp16, mask0);
                     } else if constexpr (IsSameType<T, bfloat16_t>::value) {
                         RegTensor<bfloat16_t> xBf16;
-                        Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, y, mask0);
+                        Cast<bfloat16_t, float, NormCommon::castTraitB322B16>(xBf16, x1, mask0);
                         DataCopy<bfloat16_t, StoreDist::DIST_PACK_B32>(
                             yTensorAddr + i * VL_F32 + j * currentAAlign, xBf16, mask0);
                     } else {
-                        DataCopy(yTensorAddr + i * VL_F32 + j * currentAAlign, y, mask0);
+                        DataCopy(yTensorAddr + i * VL_F32 + j * currentAAlign, x1, mask0);
                     }
                 }
             }
