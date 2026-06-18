@@ -3511,13 +3511,13 @@
   </tr>
   <tr>
     <td>optim</td>
-    <td><a href="../../optim/fusedSgd/README.md">fusedSgd</a></td>
+    <td><a href="../../optim/fused_sgd/README.md">fused_sgd</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>实现fusedSgd融合优化器功能。</td>
+    <td>实现FusedSgd融合优化器功能。</td>
   </tr>
   <tr>
     <td>pooling</td>
