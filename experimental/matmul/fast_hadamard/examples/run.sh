@@ -13,6 +13,9 @@
 # (standard, int4 quant, int4 dynamic quant). Requires the ops installed via:
 #   bash build.sh --pkg --experimental --soc=ascend910b \
 #       --ops=fast_hadamard,fast_hadamard_quant,fast_hadamard_dynamic_quant
+# RunPerf also times the RotateQuant baseline (cube matmul rotate + int8 quant) for
+# an apples-to-apples comparison, so build that non-experimental op into the package too:
+#   bash build.sh --pkg --soc=ascend910b --ops=rotate_quant
 #   ./build_out/cann-ops-nn-custom_linux-aarch64.run
 # Target a free NPU with: ASCEND_RT_VISIBLE_DEVICES=<id> bash run.sh
 

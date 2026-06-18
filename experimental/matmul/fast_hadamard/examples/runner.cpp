@@ -22,6 +22,7 @@
 #include "aclnnop/aclnn_fast_hadamard.h"
 #include "aclnnop/aclnn_fast_hadamard_quant.h"
 #include "aclnnop/aclnn_fast_hadamard_dynamic_quant.h"
+#include "aclnnop/aclnn_rotate_quant.h"  // matmul-based rotate+int8-quant baseline
 
 #define CHECK_RET(cond, expr) do { if (!(cond)) { expr; } } while (0)
 #define LOG(msg, ...) do { printf(msg, ##__VA_ARGS__); } while (0)
@@ -215,9 +216,55 @@ static int RunPerf(aclrtStream stream) {
     double quantUs = TimeUs(stream, [&](int i) { aclnnFastHadamardQuant(wsqA, wsq, execQ[i % POOL], stream); });
     double dynUs = TimeUs(stream, [&](int i) { aclnnFastHadamardDynamicQuant(wsdA, wsd, execD[i % POOL], stream); });
 
+    // Apples-to-apples baseline: RotateQuant does the SAME Hadamard rotation via a
+    // cube matmul (x[batch,n] @ rotation[n,n]) fused with per-row dynamic int8 quant
+    // -- the cube counterpart to fast_hadamard_dynamic's vector-butterfly + int4.
+    // Reuses the x pool; rotation is a constant n x n Hadamard loaded from gen_data.
+    // K=N=n must satisfy RotateQuant's K<=1024 / N>=128, so skip n outside that range.
+    double rotqUs = -1.0;
+    if (n >= 128 && n <= 1024) {
+      std::vector<char> hBytes = ReadBin("input/hadamard_" + std::to_string(n) + ".bin");
+      void* rotDev = nullptr; aclTensor* rot = nullptr;
+      DevTensor(n * n * 2, {n, n}, ACL_FLOAT16, &rotDev, &rot);
+      if (static_cast<int64_t>(hBytes.size()) == n * n * 2) {
+        aclrtMemcpy(rotDev, n * n * 2, hBytes.data(), hBytes.size(), ACL_MEMCPY_HOST_TO_DEVICE);
+      } else {
+        LOG("[WARN] missing input/hadamard_%ld.bin (run gen_data.py); using zeros\n", n);
+        aclrtMemset(rotDev, n * n * 2, 0, n * n * 2);
+      }
+      void* yrDev[POOL]; aclTensor* yr[POOL];   // int8 [batch, n] (full width, not packed)
+      void* srDev[POOL]; aclTensor* sr[POOL];   // float [batch] per-row scale
+      for (int p = 0; p < POOL; ++p) {
+        DevTensor(elems, {batch, n}, ACL_INT8, &yrDev[p], &yr[p]);
+        DevTensor(batch * 4, {batch}, ACL_FLOAT, &srDev[p], &sr[p]);
+      }
+      uint64_t wsr = 0; aclOpExecutor* execR[POOL]; bool ok = true;
+      char roundMode[] = "rint";
+      for (int p = 0; p < POOL; ++p) {
+        auto r = aclnnRotateQuantGetWorkspaceSize(x[p], rot, nullptr, -1, roundMode, 0, 0.0, false,
+                                                  yr[p], sr[p], &wsr, &execR[p]);
+        if (r != ACL_SUCCESS) { LOG("[WARN] RotateQuant GetWs %d (skipping n=%ld)\n", r, n); ok = false; break; }
+        aclSetAclOpExecutorRepeatable(execR[p]);
+      }
+      if (ok) {
+        void* wsrA = MallocWs(wsr);
+        rotqUs = TimeUs(stream, [&](int i) { aclnnRotateQuant(wsrA, wsr, execR[i % POOL], stream); });
+        if (wsrA) aclrtFree(wsrA);
+      }
+      for (int p = 0; p < POOL; ++p) {
+        aclDestroyTensor(yr[p]); aclDestroyTensor(sr[p]);
+        aclrtFree(yrDev[p]); aclrtFree(srDev[p]);
+      }
+      aclDestroyTensor(rot); aclrtFree(rotDev);
+    }
+
     LOG("%6ld %6ld %24s %12.2f\n", batch, n, "fast_hadamard", fhtUs);
     LOG("%6ld %6ld %24s %12.2f\n", batch, n, "fast_hadamard_quant", quantUs);
     LOG("%6ld %6ld %24s %12.2f\n", batch, n, "fast_hadamard_dynamic", dynUs);
+    if (rotqUs >= 0)
+      LOG("%6ld %6ld %24s %12.2f\n", batch, n, "rotate_quant_int8", rotqUs);
+    else
+      LOG("%6ld %6ld %24s %12s\n", batch, n, "rotate_quant_int8", "-");
 
     for (int p = 0; p < POOL; ++p) {
       aclDestroyTensor(x[p]); aclDestroyTensor(y[p]); aclDestroyTensor(yq[p]);

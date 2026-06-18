@@ -27,6 +27,20 @@ HADAMARD_N = N    # dynamic op uses whole-row Hadamard here
 SEED = 0
 
 
+def hadamard_matrix_fp16(n):
+    """Normalized n x n Sylvester-Hadamard matrix (orthonormal rotation).
+
+    Used as the `rotation` input of the RotateQuant apples-to-apples baseline in
+    runner.cpp (matmul-based Hadamard rotate + int8 dynamic quant). Normalizing by
+    1/sqrt(n) makes it the same orthonormal rotation our FHT applies (which folds
+    1/sqrt(N) into the dynamic-quant scale), so the two are comparing the same math.
+    """
+    h = np.array([[1.0]], dtype=np.float32)
+    while h.shape[0] < n:
+        h = np.block([[h, h], [h, -h]])
+    return (h / math.sqrt(n)).astype(np.float16)
+
+
 def hadamard_ref_fp16(x):
     """FHT with the same fp16 stage layout as the kernel (bit-exact reference)."""
     x = x.copy()
@@ -81,6 +95,12 @@ def main():
     packed, scale = dynamic_quant_ref(x, HADAMARD_N)
     packed.tofile("./output/golden_dyn.bin")
     scale.tofile("./output/golden_dyn_scale.bin")
+
+    # Square Hadamard rotation matrices for the RotateQuant baseline timed in
+    # RunPerf (K=N=n). Must cover the RunPerf perf grid and stay within RotateQuant's
+    # K<=1024 / N>=128 limits.
+    for hn in (128, 256, 512, 1024):
+        hadamard_matrix_fp16(hn).tofile(f"./input/hadamard_{hn}.bin")
 
 
 if __name__ == "__main__":
