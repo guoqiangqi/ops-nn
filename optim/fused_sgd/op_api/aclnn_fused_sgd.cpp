@@ -139,30 +139,6 @@ static void CheckOptionalTensorListEmpty(const aclTensorList *&tensorList)
     if (tensorList->Size() == 0) {
         OP_LOGI("momentumBufferListOptionalRef is set nullptr because len(momentumBufferListOptionalRef) is 0.");
         tensorList = nullptr;
-    } else {
-        for (uint64_t i = 0; i < tensorList->Size(); i++) {
-            if ((*tensorList)[i] == nullptr) {
-                OP_LOGI("momentumBufferListOptionalRef is set nullptr because one of tensors in momentumBufferListOptionalRef is nullptr.");
-                tensorList = nullptr;
-                break;
-            }
-            op::Shape shape = (*tensorList)[i]->GetViewShape();
-            if (shape.GetDimNum() < 1 && (*tensorList)[i]->Numel() < 1) {
-                OP_LOGI("momentumBufferListOptionalRef is set nullptr because one of tensors in momentumBufferListOptionalRef has no element.");
-                tensorList = nullptr;
-            } else {
-                for (size_t j = 0; j < shape.GetDimNum(); j++) {
-                    if (shape.GetDim(j) == 0) {
-                        OP_LOGI("momentumBufferListOptionalRef is set nullptr because one of tensors in momentumBufferListOptionalRef has no element.");
-                        tensorList = nullptr;
-                        break;
-                    }
-                }
-            }
-            if (tensorList == nullptr) {
-                break;
-            }
-        }
     }
 }
 
@@ -206,8 +182,21 @@ static bool CheckAttr(
     return true;
 }
 
-static bool CheckShape(const aclTensor *gradScaleOptional) 
+static bool CheckShape(
+    const aclTensorList *paramsRef,
+    const aclTensorList *gradsRef,
+    const aclTensorList *momentumBufferListOptionalRef,
+    const aclTensor *gradScaleOptional) 
 {
+    for (uint64_t i = 0; i < paramsRef->Size(); i++) {
+        op::Shape expectShape = (*paramsRef)[i]->GetViewShape();
+        if((*gradsRef)[i]->GetViewShape() != expectShape || 
+            (momentumBufferListOptionalRef != nullptr && 
+            (*momentumBufferListOptionalRef)[i]->GetViewShape() != expectShape)) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "expects all input tensors with the same shape.");
+            return false;
+        }
+    }
     if (gradScaleOptional != nullptr && !(gradScaleOptional->IsEmpty())) {
         op::Shape shape = gradScaleOptional->GetViewShape();
         if (shape.GetDimNum() != 1 || shape.GetDim(0) != 1) {
@@ -228,7 +217,7 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckNotNull(paramsRef, gradsRef, momentumBufferListOptionalRef), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckTensorListCount(paramsRef, gradsRef, momentumBufferListOptionalRef), ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(paramsRef, gradsRef, momentumBufferListOptionalRef), ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckShape(gradScaleOptional), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(paramsRef, gradsRef, momentumBufferListOptionalRef, gradScaleOptional), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
