@@ -123,23 +123,14 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(
     }
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& inputParams)
+uint64_t QuantBatchMatMulV3TilingUtil::GetWithoutBatch(
+    const QuantBatchMatmulInfo& inputParams, bool isBf16Mix, bool isABFullLoad, NpuArch npuArch)
 {
-    uint64_t biasMode = 0UL;
-    if (!inputParams.hasBias) {
-        biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
-    } else if (inputParams.aDtype == ge::DT_INT8) {
-        biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
-    } else {
-        if (inputParams.biasDtype == ge::DT_FLOAT) {
-            biasMode = static_cast<uint64_t>(BiasMode::EXCLUEDE_FROM_TEMPLATE);
-        } else if (inputParams.biasDtype == ge::DT_BF16) {
-            biasMode = static_cast<uint64_t>(BiasMode::CUBE_BIAS_BF16_TEMPLATE);
-        } else if (inputParams.biasDtype == ge::DT_FLOAT16) {
-            biasMode = static_cast<uint64_t>(BiasMode::CUBE_BIAS_FP16_TEMPLATE);
-        }
-    }
-    return biasMode;
+    (void)inputParams;
+    (void)isBf16Mix;
+    (void)isABFullLoad;
+    (void)npuArch;
+    return static_cast<uint64_t>(WithoutBatchMode::WITH_BATCH);
 }
 
 uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
@@ -173,5 +164,19 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
         kernelType = static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_CUSTOM_MM);
     }
     return kernelType;
+}
+
+uint64_t QuantBatchMatMulV3TilingUtil::GetApiLevel(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch)
+{
+    switch (npuArch) {
+        case NpuArch::DAV_3510:
+            if (IsWeightNzNonMxCubeBasicApiCapable(inputParams)) {
+                return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            }
+            break;
+        default:
+            break;
+    }
+    return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 }

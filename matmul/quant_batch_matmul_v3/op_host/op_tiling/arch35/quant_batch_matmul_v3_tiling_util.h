@@ -48,10 +48,14 @@ struct BasicRunInfoTiling {
     uint32_t iterBatch = 0;
 };
 
-enum class BiasMode : uint32_t {
-    EXCLUEDE_FROM_TEMPLATE = 0,
-    CUBE_BIAS_BF16_TEMPLATE = 1,
-    CUBE_BIAS_FP16_TEMPLATE = 2
+enum class WithoutBatchMode : uint32_t {
+    WITH_BATCH = 0,
+    WITHOUT_BATCH = 1
+};
+
+enum class QMMApiLevel : uint32_t {
+    HIGH_LEVEL = 0,
+    BASIC_LEVEL = 1
 };
 
 // Blaze Tensor API kernel gate; must stay aligned with IS_BLAZE in quant_batch_matmul_v3.cpp.
@@ -63,10 +67,40 @@ inline bool IsTensorapiCapable()
     return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= kMinTensorApiAscDevkitVersion;
 }
 
-// WeightNz + Blaze: use low-order BasicAPITilingData; otherwise fall back to Cube ASW high-order tiling.
-inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
-    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
+    bool isCubePerTensor =
+        inputParams.isPerTensor &&
+        ((inputParams.aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
+         ((inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
+           inputParams.aDtype == ge::DT_HIFLOAT8) &&
+          inputParams.scaleDtype == ge::DT_UINT64));
+    bool isCubePerChannel =
+        inputParams.isPerChannel && (inputParams.scaleDtype == ge::DT_UINT64 ||
+                                     inputParams.scaleDtype == ge::DT_INT64 || inputParams.cDtype == ge::DT_INT32);
+    return (inputParams.isDoubleScale && !inputParams.isPerChannel) || isCubePerTensor || isCubePerChannel;
+}
+
+inline bool IsMxBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    bool isMxfp8 = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
+                   (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams.bDtype == ge::DT_FLOAT8_E5M2) &&
+                   inputParams.isMxPerGroup;
+    bool isMxfp4 = inputParams.isMxPerGroup && inputParams.aDtype == ge::DT_FLOAT4_E2M1 &&
+                   inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    return isMxfp8 || isMxfp4;
+}
+
+inline bool IsNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return IsCubeBasicApiCapable(inputParams) && !IsMxBasicApiCapable(inputParams);
+}
+
+// WeightNz + Blaze: use Basic API-level tiling key with low-order BasicAPITilingData.
+inline bool IsWeightNzNonMxCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable() &&
+           IsNonMxCubeBasicApiCapable(inputParams);
 }
 
 enum class QMMKernelType : uint32_t {
@@ -121,6 +155,8 @@ public:
         const std::vector<int64_t>& dimValueOfMKN);
     static uint64_t GetKernelType(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
-    static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
+    static uint64_t GetApiLevel(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch);
+    static uint64_t GetWithoutBatch(const QuantBatchMatmulInfo& inputParams, bool isBf16Mix, bool isABFullLoad,
+                                    NpuArch npuArch);
 };
 } // namespace optiling

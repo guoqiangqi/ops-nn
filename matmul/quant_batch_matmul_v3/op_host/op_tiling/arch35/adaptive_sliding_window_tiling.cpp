@@ -247,9 +247,9 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetBiasMode() const
+uint64_t AdaptiveSlidingWindowTiling::GetWithoutBatch() const
 {
-    return QuantBatchMatMulV3TilingUtil::GetBiasMode(inputParams_);
+    return QuantBatchMatMulV3TilingUtil::GetWithoutBatch(inputParams_, isBf16Mix_, isABFullLoad_, compileInfo_.npuArch);
 }
 
 uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
@@ -258,11 +258,17 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
         inputParams_, basicTiling_, isBf16Mix_, isAFullLoad_, isBFullLoad_, isABFullLoad_);
 }
 
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
+{
+    return QuantBatchMatMulV3TilingUtil::GetApiLevel(inputParams_, npuArch);
+}
+
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
 {
+    uint64_t kernelType = GetKernelType();
     return GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
-        GetKernelType());
+        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetWithoutBatch(),
+        kernelType, GetApiLevel(compileInfo_.npuArch));
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
