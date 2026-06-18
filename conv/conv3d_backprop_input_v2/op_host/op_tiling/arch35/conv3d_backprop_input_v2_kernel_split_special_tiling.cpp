@@ -26,6 +26,8 @@
 
 namespace {
 constexpr uint32_t SPECIAL_KERNEL_SPLIT_H = 2;
+constexpr uint32_t L0A_SIZE = 65536;
+constexpr uint32_t L0B_SIZE = 65536;
 } // namespace
 
 namespace Ops {
@@ -335,7 +337,7 @@ void Conv3DDXV2KernelSplitSpecialTiling::SetSpecialKernelScalarTiling()
         Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(tilingRunInfo_.n0)));
     uint32_t splitHk = Ops::Base::CeilDiv(dxt.hk, dxt.strideH);
     dxt.kTotal = static_cast<uint32_t>(static_cast<uint64_t>(dxt.coutAlign) * splitHk * dxt.wk);
-    dxt.kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.kTotal), dxt.baseK));
+    dxt.kIter = static_cast<uint32_t>(static_cast<uint64_t>(dxt.kTotal), dxt.baseK);
     uint64_t splitHiWi = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.hi), static_cast<uint64_t>(dxt.strideH)) * dxt.wi;
     dxt.mCnt = Ops::Base::CeilDiv(splitHiWi, dxt.singleCoreM);
     dxt.nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.cin), static_cast<uint64_t>(dxt.singleCoreCin));
