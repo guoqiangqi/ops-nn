@@ -1,0 +1,306 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file apply_adam_with_amsgrad_v2_kernel.h
+ * \brief ApplyAdamWithAmsgradV2 算子 Kernel 类（arch35 / DAV_3510）
+ *
+ * 迭代二全 dtype：fp32 直算，fp16/bf16 走 CopyIn → Cast(T→FP32) → 5 步计算 → Cast(FP32→T) → CopyOut。
+ *   lr_t   = lr * sqrt(1 - beta2_power) / (1 - beta1_power)
+ *   m_t    = beta1 * m + (1 - beta1) * grad
+ *   v_t    = beta2 * v + (1 - beta2) * grad^2
+ *   vhat_t = max(vhat, v_t)
+ *   var_t  = var - lr_t * m_t / (sqrt(vhat_t) + epsilon)   ← epsilon 顺序锁定 sqrt(vhat)+eps
+ *
+ * lr_t 为标量，host 已读 beta1_power/beta2_power/lr，kernel 内计算；m/v/vhat 四状态 in-place 写回。
+ * 中间累加全部 FP32（fp16/bf16 升精度），末端 cast 回 T，承接 numerical_tolerance。
+ */
+#ifndef APPLY_ADAM_WITH_AMSGRAD_V2_KERNEL_H
+#define APPLY_ADAM_WITH_AMSGRAD_V2_KERNEL_H
+
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "apply_adam_with_amsgrad_v2_tiling_data.h"
+#include "apply_adam_with_amsgrad_v2_tiling_key.h"
+
+namespace NsApplyAdamWithAmsgradV2 {
+
+using namespace AscendC;
+
+template <typename T>
+class ApplyAdamWithAmsgradV2 {
+    static constexpr int32_t BUFFER_NUM = 1;  // single_buffer
+    static constexpr bool NEED_CAST = !IsSameType<T, float>::value;  // fp16/bf16 升精度
+
+public:
+    __aicore__ inline ApplyAdamWithAmsgradV2() {}
+
+    __aicore__ inline void Init(GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR vhat, GM_ADDR grad,
+                                GM_ADDR varOut, GM_ADDR mOut, GM_ADDR vOut, GM_ADDR vhatOut,
+                                const ApplyAdamWithAmsgradV2TilingData* td);
+    __aicore__ inline void Process();
+
+private:
+    __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
+    __aicore__ inline void Compute(int64_t currentNum);
+    __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
+
+    TPipe pipe_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inQueVar_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inQueM_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inQueV_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inQueVhat_;
+    TQue<QuePosition::VECIN, BUFFER_NUM> inQueGrad_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueVar_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueM_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueV_;
+    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueVhat_;
+    // FP32 计算缓存：m/v/vhat/var 升精度结果 + 2 临时
+    TBuf<TPosition::VECCALC> fp32VarBuf_;
+    TBuf<TPosition::VECCALC> fp32MBuf_;
+    TBuf<TPosition::VECCALC> fp32VBuf_;
+    TBuf<TPosition::VECCALC> fp32VhatBuf_;
+    TBuf<TPosition::VECCALC> fp32GradBuf_;
+    TBuf<TPosition::VECCALC> tmpBufA_;
+    TBuf<TPosition::VECCALC> tmpBufB_;
+
+    GlobalTensor<T> varGm_;
+    GlobalTensor<T> mGm_;
+    GlobalTensor<T> vGm_;
+    GlobalTensor<T> vhatGm_;
+    GlobalTensor<T> gradGm_;
+    GlobalTensor<T> varOutGm_;
+    GlobalTensor<T> mOutGm_;
+    GlobalTensor<T> vOutGm_;
+    GlobalTensor<T> vhatOutGm_;
+
+    int64_t blockLength_ = 0;
+    int64_t ubLength_ = 0;
+    float beta1_ = 0.0f;
+    float beta2_ = 0.0f;
+    float oneMinusBeta1_ = 0.0f;
+    float oneMinusBeta2_ = 0.0f;
+    float epsilon_ = 0.0f;
+    float lrT_ = 0.0f;  // 预计算 lr_t 标量
+};
+
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::Init(
+    GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR vhat, GM_ADDR grad,
+    GM_ADDR varOut, GM_ADDR mOut, GM_ADDR vOut, GM_ADDR vhatOut,
+    const ApplyAdamWithAmsgradV2TilingData* td)
+{
+    int64_t remainder = td->totalNum - td->blockFactor * AscendC::GetBlockIdx();
+    blockLength_ = (remainder > td->blockFactor) ? td->blockFactor : remainder;
+    if (blockLength_ < 0) {
+        blockLength_ = 0;
+    }
+    ubLength_ = td->ubFactor;
+
+    beta1_ = td->beta1;
+    beta2_ = td->beta2;
+    oneMinusBeta1_ = 1.0f - td->beta1;
+    oneMinusBeta2_ = 1.0f - td->beta2;
+    epsilon_ = td->epsilon;
+    // lr_t = lr * sqrt(1 - beta2_power) / (1 - beta1_power)
+    float denom = 1.0f - td->beta1Power;
+    if (denom == 0.0f) {
+        denom = 1.0f;
+    }
+    lrT_ = td->lr * sqrt(1.0f - td->beta2Power) / denom;
+
+    int64_t offset = td->blockFactor * AscendC::GetBlockIdx();
+    varGm_.SetGlobalBuffer((__gm__ T*)var + offset, blockLength_);
+    mGm_.SetGlobalBuffer((__gm__ T*)m + offset, blockLength_);
+    vGm_.SetGlobalBuffer((__gm__ T*)v + offset, blockLength_);
+    vhatGm_.SetGlobalBuffer((__gm__ T*)vhat + offset, blockLength_);
+    gradGm_.SetGlobalBuffer((__gm__ T*)grad + offset, blockLength_);
+    varOutGm_.SetGlobalBuffer((__gm__ T*)varOut + offset, blockLength_);
+    mOutGm_.SetGlobalBuffer((__gm__ T*)mOut + offset, blockLength_);
+    vOutGm_.SetGlobalBuffer((__gm__ T*)vOut + offset, blockLength_);
+    vhatOutGm_.SetGlobalBuffer((__gm__ T*)vhatOut + offset, blockLength_);
+
+    pipe_.InitBuffer(inQueVar_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(inQueM_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(inQueV_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(inQueVhat_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(inQueGrad_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(outQueVar_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(outQueM_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(outQueV_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(outQueVhat_, BUFFER_NUM, ubLength_ * sizeof(T));
+    pipe_.InitBuffer(fp32VarBuf_, ubLength_ * sizeof(float));
+    pipe_.InitBuffer(fp32MBuf_, ubLength_ * sizeof(float));
+    pipe_.InitBuffer(fp32VBuf_, ubLength_ * sizeof(float));
+    pipe_.InitBuffer(fp32VhatBuf_, ubLength_ * sizeof(float));
+    pipe_.InitBuffer(fp32GradBuf_, ubLength_ * sizeof(float));
+    pipe_.InitBuffer(tmpBufA_, ubLength_ * sizeof(float));
+    pipe_.InitBuffer(tmpBufB_, ubLength_ * sizeof(float));
+}
+
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::CopyIn(int64_t progress, int64_t currentNum)
+{
+    LocalTensor<T> varLocal = inQueVar_.template AllocTensor<T>();
+    LocalTensor<T> mLocal = inQueM_.template AllocTensor<T>();
+    LocalTensor<T> vLocal = inQueV_.template AllocTensor<T>();
+    LocalTensor<T> vhatLocal = inQueVhat_.template AllocTensor<T>();
+    LocalTensor<T> gradLocal = inQueGrad_.template AllocTensor<T>();
+
+    DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    DataCopyPad(varLocal, varGm_[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    DataCopyPad(mLocal, mGm_[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    DataCopyPad(vLocal, vGm_[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    DataCopyPad(vhatLocal, vhatGm_[progress * ubLength_], copyParams, {false, 0, 0, 0});
+    DataCopyPad(gradLocal, gradGm_[progress * ubLength_], copyParams, {false, 0, 0, 0});
+
+    inQueVar_.EnQue(varLocal);
+    inQueM_.EnQue(mLocal);
+    inQueV_.EnQue(vLocal);
+    inQueVhat_.EnQue(vhatLocal);
+    inQueGrad_.EnQue(gradLocal);
+}
+
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::Compute(int64_t currentNum)
+{
+    LocalTensor<T> varIn = inQueVar_.template DeQue<T>();
+    LocalTensor<T> mIn = inQueM_.template DeQue<T>();
+    LocalTensor<T> vIn = inQueV_.template DeQue<T>();
+    LocalTensor<T> vhatIn = inQueVhat_.template DeQue<T>();
+    LocalTensor<T> gradIn = inQueGrad_.template DeQue<T>();
+
+    LocalTensor<T> varOut = outQueVar_.template AllocTensor<T>();
+    LocalTensor<T> mOut = outQueM_.template AllocTensor<T>();
+    LocalTensor<T> vOut = outQueV_.template AllocTensor<T>();
+    LocalTensor<T> vhatOut = outQueVhat_.template AllocTensor<T>();
+
+    // FP32 工作张量：fp16/bf16 经 Cast 升精度；fp32 直接复用输入/输出 buffer 视图
+    LocalTensor<float> varF = fp32VarBuf_.Get<float>();
+    LocalTensor<float> mF = fp32MBuf_.Get<float>();
+    LocalTensor<float> vF = fp32VBuf_.Get<float>();
+    LocalTensor<float> vhatF = fp32VhatBuf_.Get<float>();
+    LocalTensor<float> gradF = fp32GradBuf_.Get<float>();
+    LocalTensor<float> tmpA = tmpBufA_.Get<float>();
+    LocalTensor<float> tmpB = tmpBufB_.Get<float>();
+
+    if constexpr (NEED_CAST) {
+        Cast(varF, varIn, RoundMode::CAST_NONE, currentNum);
+        Cast(mF, mIn, RoundMode::CAST_NONE, currentNum);
+        Cast(vF, vIn, RoundMode::CAST_NONE, currentNum);
+        Cast(vhatF, vhatIn, RoundMode::CAST_NONE, currentNum);
+        Cast(gradF, gradIn, RoundMode::CAST_NONE, currentNum);
+    } else {
+        // fp32：拷贝输入到专用 fp32 计算 buffer（不复用 VECIN 队列视图）。统一 cast/fp32
+        // 走相同结构——输入(VECIN)→fp32Buf 计算→VECOUT 写回，三组 buffer 全程不重叠，
+        // 末核尾块<8(<32B) 不再出现 in-place reinterpret 别名导致的写回丢块。
+        Adds(varF, varIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(mF, mIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(vF, vIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(vhatF, vhatIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(gradF, gradIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+    }
+
+    // m_t = m + (1 - beta1)(grad - m)   （fused，对齐 TF Eigen functor 舍入序）
+    Sub(tmpA, gradF, mF, currentNum);
+    Muls(tmpA, tmpA, oneMinusBeta1_, currentNum);
+    Add(mF, mF, tmpA, currentNum);  // mF 现为 m_t
+
+    // v_t = v + (1 - beta2)(grad^2 - v)   （fused，对齐 TF Eigen functor 舍入序）
+    Mul(tmpA, gradF, gradF, currentNum);
+    Sub(tmpA, tmpA, vF, currentNum);
+    Muls(tmpA, tmpA, oneMinusBeta2_, currentNum);
+    Add(vF, vF, tmpA, currentNum);  // vF 现为 v_t
+
+    // vhat_t = max(vhat, v_t)
+    Max(vhatF, vhatF, vF, currentNum);  // vhatF 现为 vhat_t
+
+    // var_t = var - (lr_t * m_t) / (sqrt(vhat_t) + epsilon)
+    // 先乘 lr_t 再除（canndev TBE 顺序：var_m=m_t·lr_t → /denom），避免 m_t=FLT_MAX 时
+    // m_t/denom 中间溢出 inf；lr_t≈1e-3 先缩小 m_t 量级后再除，对齐 TF/fp64 有限输出。
+    Sqrt(tmpA, vhatF, currentNum);
+    Adds(tmpA, tmpA, epsilon_, currentNum);
+    Muls(tmpB, mF, lrT_, currentNum);
+    Div(tmpB, tmpB, tmpA, currentNum);
+    Sub(varF, varF, tmpB, currentNum);  // varF 现为 var_out
+
+    if constexpr (NEED_CAST) {
+        Cast(varOut, varF, RoundMode::CAST_ROUND, currentNum);
+        Cast(mOut, mF, RoundMode::CAST_ROUND, currentNum);
+        Cast(vOut, vF, RoundMode::CAST_ROUND, currentNum);
+        Cast(vhatOut, vhatF, RoundMode::CAST_ROUND, currentNum);
+    } else {
+        // fp32：结果在专用 fp32 计算 buffer（与 VECIN/VECOUT 全程独立），Adds(+0) 逐元素拷贝
+        // 到 VECOUT，CopyOut 走 DataCopyPad。输入/计算/输出三组 buffer 不重叠，
+        // 末核尾块<8(<32B) 写回正确（W-001 已修复，不再有 in-place reinterpret 别名丢块）。
+        Adds(varOut.template ReinterpretCast<float>(), varF, 0.0f, currentNum);
+        Adds(mOut.template ReinterpretCast<float>(), mF, 0.0f, currentNum);
+        Adds(vOut.template ReinterpretCast<float>(), vF, 0.0f, currentNum);
+        Adds(vhatOut.template ReinterpretCast<float>(), vhatF, 0.0f, currentNum);
+    }
+
+    outQueVar_.template EnQue<T>(varOut);
+    outQueM_.template EnQue<T>(mOut);
+    outQueV_.template EnQue<T>(vOut);
+    outQueVhat_.template EnQue<T>(vhatOut);
+
+    inQueVar_.FreeTensor(varIn);
+    inQueM_.FreeTensor(mIn);
+    inQueV_.FreeTensor(vIn);
+    inQueVhat_.FreeTensor(vhatIn);
+    inQueGrad_.FreeTensor(gradIn);
+}
+
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::CopyOut(int64_t progress, int64_t currentNum)
+{
+    LocalTensor<T> varOut = outQueVar_.template DeQue<T>();
+    LocalTensor<T> mOut = outQueM_.template DeQue<T>();
+    LocalTensor<T> vOut = outQueV_.template DeQue<T>();
+    LocalTensor<T> vhatOut = outQueVhat_.template DeQue<T>();
+
+    DataCopyParams copyParams;
+    copyParams.blockCount = 1;
+    copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
+    copyParams.srcStride = 0;
+    copyParams.dstStride = 0;
+    DataCopyPad(varOutGm_[progress * ubLength_], varOut, copyParams);
+    DataCopyPad(mOutGm_[progress * ubLength_], mOut, copyParams);
+    DataCopyPad(vOutGm_[progress * ubLength_], vOut, copyParams);
+    DataCopyPad(vhatOutGm_[progress * ubLength_], vhatOut, copyParams);
+
+    outQueVar_.FreeTensor(varOut);
+    outQueM_.FreeTensor(mOut);
+    outQueV_.FreeTensor(vOut);
+    outQueVhat_.FreeTensor(vhatOut);
+}
+
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::Process()
+{
+    if (blockLength_ == 0) {
+        return;
+    }
+    int64_t loopCount = (blockLength_ + ubLength_ - 1) / ubLength_;
+    for (int64_t i = 0; i < loopCount; i++) {
+        int64_t currentNum = (i == (loopCount - 1)) ? (blockLength_ - ubLength_ * i) : ubLength_;
+        CopyIn(i, currentNum);
+        Compute(currentNum);
+        CopyOut(i, currentNum);
+    }
+}
+
+} // namespace NsApplyAdamWithAmsgradV2
+
+#endif // APPLY_ADAM_WITH_AMSGRAD_V2_KERNEL_H
