@@ -9,46 +9,57 @@
 */
 
 /*!
- * \file fast_hadamard_quant.cpp
- * \brief Fused fast Hadamard transform + int4 quantization kernel (fp16 -> packed int4).
+ * \file fast_hadamard.cpp
+ * \brief Fused fast Hadamard transform (fp16), out-of-place, exposed as a torch op.
  *
- * The transform/quantize body below is taken verbatim from the pto-ISA reference
- * kernel (pto-kernels fuse_int4_quant/fast_hadamard_quant.cpp). The only changes
- * versus the reference are: the MEMORY_BASE define and ops-nn headers below, and
- * the kernel entry at the bottom (params read from tiling instead of scalar
- * kernel args). pto ISA headers ship in the CANN toolkit.
+ * Ecosystem "最简算子" delivery: a single translation unit that holds the AscendC/pto
+ * device kernel, the host launch, and the torch registration. After the ascend_ops_nn
+ * PyTorch extension is imported, the op is reachable as
+ *     torch.ops.ascend_ops_nn.fast_hadamard(x, out)
+ *
+ * The transform body is the proven pto-ISA kernel from pto-kernels
+ * (examples/jit_cpp/fast_hadamard/standard/fast_hadamard.cpp); the pto ISA headers ship
+ * inside the CANN toolkit (${ASCEND_TOOLKIT_HOME}/include/pto, already on the extension
+ * build's include path). Only the entry/host/registration layer differs from the
+ * standard-aclnn delivery: the kernel is launched directly with <<<>>> on torch_npu's
+ * current stream instead of via the generated aclnn API.
 */
 
-#include "kernel_operator.h"
-#include "fast_hadamard_quant_tiling_data.h"
+#include <ATen/Operators.h>
+#include <torch/all.h>
+#include <torch/library.h>
+#include "acl/acl.h"
+#include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
+#include "torch_npu/csrc/framework/OpCommand.h"
 
-// See fast_hadamard.cpp: pto's AICORE attribute + NPU backend are gated on MEMORY_BASE.
+namespace ascend_ops {
+namespace FastHadamard {
+#include "kernel_operator.h"
+
+// pto's AICORE attribute and its NPU instruction backend are gated on MEMORY_BASE
+// (see pto/common/type.hpp). The pto JIT build passes -DMEMORY_BASE; define it before
+// including pto so device functions stay tagged [aicore] and pull in the a2a3 backend.
 #ifndef MEMORY_BASE
 #define MEMORY_BASE
 #endif
 #include <pto/pto-inst.hpp>
 
-#include "int4_cvt.hpp"
-
 using namespace pto;
 
 #define DIV_ROUNDUP(x, y) (((x) + (y) - 1) / (y))
 
-// Keep some slack below PTO's TMP_UB_OFFSET (184KB) while increasing the
-// batched x tile a bit to improve samples_per_load for smaller block widths.
 constexpr uint32_t X_BUFFER_BYTES = 32 * 1024;
 constexpr uint32_t UB_HALF_BYTES = X_BUFFER_BYTES / 2;
 constexpr uint32_t ELEMENTS_PER_TILE = X_BUFFER_BYTES / sizeof(half);
-constexpr uint32_t Y_BUFFER_BYTES = ELEMENTS_PER_TILE / 2;
 constexpr uint32_t UB_USABLE_BYTES = 184 * 1024;
+
 constexpr unsigned X_PING = 0x00000;
-constexpr unsigned Y_PING = X_PING + X_BUFFER_BYTES + 0x100;
-constexpr unsigned X_PONG = Y_PING + Y_BUFFER_BYTES + 0x100;
-constexpr unsigned Y_PONG = X_PONG + X_BUFFER_BYTES + 0x100;
-constexpr unsigned EVEN_BASE = Y_PONG + Y_BUFFER_BYTES + 0x100;
+constexpr unsigned X_PONG = X_PING + X_BUFFER_BYTES + 0x100;
+constexpr unsigned EVEN_BASE = X_PONG + X_BUFFER_BYTES + 0x100;
 constexpr unsigned ODD_BASE = EVEN_BASE + UB_HALF_BYTES + 0x100;
 static_assert(ODD_BASE + UB_HALF_BYTES <= UB_USABLE_BYTES,
-              "Fused Hadamard+quantize UB layout exceeds usable UB.");
+              "Fast Hadamard UB layout exceeds usable UB.");
 
 #define FAST_HADAMARD_BATCHED_CASES(X) \
   X(64, 6)                             \
@@ -117,9 +128,9 @@ AICORE void runBatchedHadamardInPlace(unsigned x_base, uint32_t sample_count) {
 template <typename InputT>
 AICORE void issueTLoad(__gm__ InputT *x, const TileWork &tile, unsigned x_base,
                        event_t ev) {
-  using InShapeDim5 = pto::Shape<1, 1, 1, 1, ELEMENTS_PER_TILE>;
+  using ShapeDim5 = pto::Shape<1, 1, 1, 1, ELEMENTS_PER_TILE>;
   using StridDim5 = pto::Stride<1, 1, 1, 1, 1>;
-  using InGlobal = pto::GlobalTensor<InputT, InShapeDim5, StridDim5>;
+  using InGlobal = pto::GlobalTensor<InputT, ShapeDim5, StridDim5>;
   using FullTile = Tile<TileType::Vec, InputT, 1, ELEMENTS_PER_TILE,
                         BLayout::RowMajor, -1, -1>;
 
@@ -167,21 +178,19 @@ AICORE bool tryRunBatchedHadamard(unsigned x_base, uint32_t sample_count,
   return false;
 }
 
-template <typename InputT, typename OutputT>
-AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
-                                  __gm__ InputT *group_scales,
-                                  __gm__ InputT *group_offsets,
-                                  uint32_t scale_group_stride,
-                                  uint32_t offset_group_stride, uint32_t batch,
-                                  uint32_t n, uint32_t log2_n,
-                                  uint32_t num_cores, uint32_t vid, float scale,
-                                  uint32_t group_size, float q_offset) {
+template <typename T>
+AICORE void runTFastHadamard(__gm__ T *x, __gm__ T *y, uint32_t batch,
+                             uint32_t n, uint32_t log2_n) {
+#if defined(__DAV_VEC__)
   set_mask_norm();
   set_vector_mask(-1, -1);
 
-  if (n == 0 || (n & 1U) != 0 || n > ELEMENTS_PER_TILE) {
+  if (n == 0 || n > ELEMENTS_PER_TILE) {
     return;
   }
+
+  const uint32_t num_cores = get_block_num() * get_subblockdim();
+  const uint32_t vid = get_block_idx() * get_subblockdim() + get_subblockid();
 
   const uint32_t samples_per_core = DIV_ROUNDUP(batch, num_cores);
   const uint32_t sample_offset = samples_per_core * vid;
@@ -197,22 +206,18 @@ AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
     return;
   }
 
-  using InShapeDim5 = pto::Shape<1, 1, 1, 1, ELEMENTS_PER_TILE>;
-  using OutShapeDim5 = pto::Shape<1, 1, 1, 1, ELEMENTS_PER_TILE / 2>;
+  using ShapeDim5 = pto::Shape<1, 1, 1, 1, ELEMENTS_PER_TILE>;
   using StridDim5 = pto::Stride<1, 1, 1, 1, 1>;
-  using OutGlobal = pto::GlobalTensor<OutputT, OutShapeDim5, StridDim5>;
+  using GlobalData = pto::GlobalTensor<T, ShapeDim5, StridDim5>;
 
-  using FullTile = Tile<TileType::Vec, InputT, 1, ELEMENTS_PER_TILE,
+  using FullTile =
+      Tile<TileType::Vec, T, 1, ELEMENTS_PER_TILE, BLayout::RowMajor, -1, -1>;
+  using HalfTile = Tile<TileType::Vec, T, 1, ELEMENTS_PER_TILE / 2,
                         BLayout::RowMajor, -1, -1>;
-  using HalfTile = Tile<TileType::Vec, InputT, 1, ELEMENTS_PER_TILE / 2,
-                        BLayout::RowMajor, -1, -1>;
-  using QuantTile = Tile<TileType::Vec, OutputT, 1, ELEMENTS_PER_TILE / 2,
-                         BLayout::RowMajor, -1, -1>;
 
   const uint32_t samples_per_load =
-      (n < ELEMENTS_PER_TILE) ? (ELEMENTS_PER_TILE / n) : 1;
+      (n < ELEMENTS_PER_TILE) ? ELEMENTS_PER_TILE / n : 1;
   const uint32_t n_half = n >> 1;
-  const uint32_t packed_n = n >> 1;
 
   set_flag(PIPE_V, PIPE_MTE2, EVENT_ID0);
   set_flag(PIPE_V, PIPE_MTE2, EVENT_ID1);
@@ -237,8 +242,7 @@ AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
 
   while (true) {
     const event_t current_ev = ping ? (event_t)EVENT_ID0 : (event_t)EVENT_ID1;
-    const unsigned current_x_base = ping ? X_PING : X_PONG;
-    const unsigned current_y_base = ping ? Y_PING : Y_PONG;
+    const unsigned x_base = ping ? X_PING : X_PONG;
 
     wait_flag(PIPE_MTE2, PIPE_V, current_ev);
 
@@ -253,24 +257,23 @@ AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
     }
 
     FullTile xBulkTile(1, current_tile.elements);
-    QuantTile yBulkTile(1, current_tile.elements >> 1);
-    TASSIGN(xBulkTile, current_x_base);
-    TASSIGN(yBulkTile, current_y_base);
+    TASSIGN(xBulkTile, x_base);
 
-    OutGlobal yGlobal(y + (current_tile.gm_offset >> 1));
-    TASSIGN(yGlobal, (y + (current_tile.gm_offset >> 1)));
+    // Out-of-place: store the transformed tile to y at the same offset.
+    GlobalData yGlobal(y + current_tile.gm_offset);
+    TASSIGN(yGlobal, (y + current_tile.gm_offset));
 
-    if (!tryRunBatchedHadamard<InputT>(current_x_base,
-                                       current_tile.sample_count, n, log2_n)) {
+    if (!tryRunBatchedHadamard<T>(x_base, current_tile.sample_count, n,
+                                  log2_n)) {
       for (uint32_t s = 0; s < current_tile.sample_count; ++s) {
-        const unsigned row_base = current_x_base + s * n * sizeof(InputT);
+        const unsigned row_base = x_base + s * n * sizeof(T);
 
         FullTile xRowTile(1, n);
         HalfTile xFirstHalf(1, n_half);
         HalfTile xSecondHalf(1, n_half);
         TASSIGN(xRowTile, row_base);
         TASSIGN(xFirstHalf, row_base);
-        TASSIGN(xSecondHalf, row_base + n_half * sizeof(InputT));
+        TASSIGN(xSecondHalf, row_base + n_half * sizeof(T));
 
         for (uint32_t iter_m = 0; iter_m < log2_n; ++iter_m) {
           TGATHER<HalfTile, FullTile, MaskPattern::P0101>(evenTile, xRowTile);
@@ -285,76 +288,14 @@ AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
         }
       }
     }
-    const bool has_group_scales = group_scales != nullptr;
-    const bool has_group_offsets = group_offsets != nullptr;
-    if (!has_group_scales && !has_group_offsets) {
-      // Uniform scale/offset is equivalent for any group_size, so keep the
-      // whole-tile path and overlap the scale/add with the previous store on
-      // the opposite ping-pong buffer before we touch yBulkTile again.
-      TMULS(xBulkTile, xBulkTile, (InputT)scale);
-      pipe_barrier(PIPE_V);
-      if (q_offset != 0.0f) {
-        TADDS(xBulkTile, xBulkTile, (InputT)q_offset);
-        pipe_barrier(PIPE_V);
-      }
-      wait_flag(PIPE_MTE3, PIPE_V, current_ev);
-      fast_hadamard_int4::TCVT_FP16_TO_INT4_PACKED(yBulkTile, xBulkTile,
-                                                   RoundMode::CAST_NONE);
-      pipe_barrier(PIPE_V);
-    } else {
-      wait_flag(PIPE_MTE3, PIPE_V, current_ev);
-      const uint32_t groups_per_row = n / group_size;
-      const uint32_t row_index_base = current_tile.gm_offset / n;
-      const uint32_t packed_group_size = group_size >> 1;
-      for (uint32_t s = 0; s < current_tile.sample_count; ++s) {
-        const uint32_t row_index = row_index_base + s;
-        const unsigned row_x_base = current_x_base + s * n * sizeof(InputT);
-        const unsigned row_y_base =
-            current_y_base + s * packed_n * sizeof(OutputT);
 
-        for (uint32_t g = 0; g < groups_per_row; ++g) {
-          const unsigned group_x_base =
-              row_x_base + g * group_size * sizeof(InputT);
-          const unsigned group_y_base =
-              row_y_base + g * packed_group_size * sizeof(OutputT);
-
-          FullTile xGroupTile(1, group_size);
-          QuantTile yGroupTile(1, packed_group_size);
-          TASSIGN(xGroupTile, group_x_base);
-          TASSIGN(yGroupTile, group_y_base);
-
-          InputT group_scale = (InputT)scale;
-          if (has_group_scales) {
-            const uint32_t scale_index =
-                (scale_group_stride == 0) ? g
-                                          : row_index * scale_group_stride + g;
-            group_scale = group_scales[scale_index];
-          }
-
-          TMULS(xGroupTile, xGroupTile, group_scale);
-          pipe_barrier(PIPE_V);
-          if (has_group_offsets || q_offset != 0.0f) {
-            InputT group_offset = (InputT)q_offset;
-            if (has_group_offsets) {
-              const uint32_t offset_index =
-                  (offset_group_stride == 0)
-                      ? g
-                      : row_index * offset_group_stride + g;
-              group_offset = group_offsets[offset_index];
-            }
-            TADDS(xGroupTile, xGroupTile, group_offset);
-            pipe_barrier(PIPE_V);
-          }
-          fast_hadamard_int4::TCVT_FP16_TO_INT4_PACKED(yGroupTile, xGroupTile,
-                                                       RoundMode::CAST_NONE);
-          pipe_barrier(PIPE_V);
-        }
-      }
-    }
+    wait_flag(PIPE_MTE3, PIPE_V, current_ev);
 
     set_flag(PIPE_V, PIPE_MTE3, current_ev);
     wait_flag(PIPE_V, PIPE_MTE3, current_ev);
-    TSTORE(yGlobal, yBulkTile);
+
+    TSTORE(yGlobal, xBulkTile);
+
     set_flag(PIPE_MTE3, PIPE_V, current_ev);
     set_flag(PIPE_V, PIPE_MTE2, current_ev);
 
@@ -370,21 +311,68 @@ AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
   wait_flag(PIPE_V, PIPE_MTE2, EVENT_ID1);
   wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID0);
   wait_flag(PIPE_MTE3, PIPE_V, EVENT_ID1);
+#endif
 }
 
 }  // namespace
 
-extern "C" __global__ __aicore__ void fast_hadamard_quant(
-    GM_ADDR x, GM_ADDR group_scales, GM_ADDR group_offsets, GM_ADDR y,
-    GM_ADDR workspace, GM_ADDR tiling) {
-  REGISTER_TILING_DEFAULT(FastHadamardQuantTilingData);
-  GET_TILING_DATA_WITH_STRUCT(FastHadamardQuantTilingData, t, tiling);
-#if defined(__DAV_VEC__)
-  const uint32_t num_cores = get_block_num() * get_subblockdim();
-  const uint32_t vid = get_block_idx() * get_subblockdim() + get_subblockid();
-  runTFastHadamardQuant<half, int8_t>(
-      (__gm__ half *)x, (__gm__ int8_t *)y, (__gm__ half *)group_scales,
-      (__gm__ half *)group_offsets, t.scaleGroupStride, t.offsetGroupStride,
-      t.batch, t.n, t.logN, num_cores, vid, t.scale, t.groupSize, t.qOffset);
-#endif
+// ---- Kernel launch entry (<<<>>> takes raw pointers + scalars, like layernorm_stride) ----
+__global__ __aicore__ void FastHadamardKernel(uint8_t *x, uint8_t *y, uint32_t batch,
+                                              uint32_t n, uint32_t logN) {
+  runTFastHadamard<half>((__gm__ half *)x, (__gm__ half *)y, batch, n, logN);
 }
+
+void FastHadamardKernelLaunch(uint32_t blockDim, void *stream, uint8_t *x, uint8_t *y,
+                              uint32_t batch, uint32_t n, uint32_t logN) {
+  FastHadamardKernel<<<blockDim, nullptr, stream>>>(x, y, batch, n, logN);
+}
+
+// ---- Torch op: validates, derives (batch, n, logN), launches on the current stream ----
+constexpr int64_t MAX_HADAMARD_N = 16384;  // matches FAST_HADAMARD_BATCHED_CASES
+constexpr uint32_t AIV_NUM = 40;           // vector cores on Atlas A2 (Ascend910B)
+
+int64_t FastHadamardNpu(torch::Tensor &x, torch::Tensor &y) {
+  TORCH_CHECK(torch_npu::utils::is_npu(x), "x must be on the NPU device");
+  TORCH_CHECK(torch_npu::utils::is_npu(y), "out must be on the NPU device");
+  TORCH_CHECK(x.scalar_type() == at::kHalf, "x dtype must be float16");
+  TORCH_CHECK(y.scalar_type() == at::kHalf, "out dtype must be float16");
+  TORCH_CHECK(x.is_contiguous() && y.is_contiguous(), "x and out must be contiguous");
+  TORCH_CHECK(x.sizes() == y.sizes(), "out must have the same shape as x");
+  TORCH_CHECK(x.dim() >= 1, "x rank must be >= 1");
+
+  const int64_t n = x.size(x.dim() - 1);
+  const int64_t totalElems = x.numel();
+  TORCH_CHECK(n > 1 && n <= MAX_HADAMARD_N, "last dim n=", n, " out of supported range (2, ",
+              MAX_HADAMARD_N, "]");
+  TORCH_CHECK((n & (n - 1)) == 0, "last dim n=", n, " is not a power of two");
+  TORCH_CHECK(totalElems % n == 0, "total elements not divisible by n");
+
+  uint32_t logN = 0;
+  for (int64_t v = n; v > 1; v >>= 1) {
+    ++logN;
+  }
+  const uint32_t batch = static_cast<uint32_t>(totalElems / n);
+  uint32_t blockDim = (batch < AIV_NUM) ? batch : AIV_NUM;
+  if (blockDim == 0) {
+    blockDim = 1;
+  }
+
+  auto stream = c10_npu::getCurrentNPUStream().stream(false);
+  at_npu::native::OpCommand::RunOpApi("fast_hadamard", [=]() -> int {
+    FastHadamardKernelLaunch(blockDim, stream, (uint8_t *)x.data_ptr(), (uint8_t *)y.data_ptr(),
+                             batch, static_cast<uint32_t>(n), logN);
+    return 0;
+  });
+  return 0;
+}
+
+TORCH_LIBRARY_FRAGMENT(EXTENSION_MODULE_NAME, m) {
+  m.def("fast_hadamard(Tensor x, Tensor out) -> int");
+}
+
+TORCH_LIBRARY_IMPL(EXTENSION_MODULE_NAME, PrivateUse1, m) {
+  m.impl("fast_hadamard", FastHadamardNpu);
+}
+
+}  // namespace FastHadamard
+}  // namespace ascend_ops

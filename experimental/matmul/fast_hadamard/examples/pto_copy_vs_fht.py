@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Replicate pto-kernels' timing methodology to compare a pure memory-copy
-baseline against the Fast Hadamard kernels (standard + fused int4 dynamic quant).
+"""Compare a pure memory-copy baseline against our Fast Hadamard ops, called the
+idiomatic way: torch.ops.ascend_ops_nn.fast_hadamard / fast_hadamard_dynamic_quant
+(the ecosystem torch binding), standard + fused int4 dynamic quant.
 
-Self-contained: imports only the pto `jit_util_*` modules (which need
-`jit_util_common`, NOT `bench_common`). Times with NPU events, warmup+repeats,
-and a rotating buffer pool to defeat cross-launch L2 reuse -- exactly like
-examples/.../bench_common.py::benchmark_npu_us.
+The copy baseline is pto-kernels' traffic_copy.cpp (the apples-to-apples vector-path
+memory ceiling), JIT-compiled here. Timing uses NPU events, warmup+repeats, and a
+rotating buffer pool to defeat cross-launch L2 reuse -- mirrors benchmark_npu_us.
 
 Verdict: if copy ~= fht the op is memory-bound (ratio ~1.0); if fht >> copy it
 is compute-bound (ratio grows with log2(N)).
 
-Run on the NPU server container only. Override the pto-kernels location with
+Run on the NPU server container only, AFTER building+installing the ascend_ops_nn
+extension (build.sh --pkg --experimental). Override the pto-kernels location with
 PTO_KERNELS_DIR (default /workspace/pto-kernels).
 """
 import argparse
@@ -21,6 +22,7 @@ import sys
 
 import torch
 import torch_npu  # noqa: F401  (registers the npu backend)
+import ascend_ops_nn  # noqa: F401  (registers torch.ops.ascend_ops_nn.*)
 
 PTO = os.environ.get("PTO_KERNELS_DIR", "/workspace/pto-kernels")
 FH = f"{PTO}/examples/jit_cpp/fast_hadamard"
@@ -36,12 +38,8 @@ def load_mod(path, name):
     return m
 
 
-# Import the three loaders by explicit path (unique names, no collision).
+# Only the copy baseline comes from pto JIT; the FHT ops are our installed torch.ops.
 ju_copy = load_mod(f"{FH}/fuse_int4_dynamic_quant/jit_util_traffic_copy.py", "ju_copy")
-ju_had = load_mod(f"{FH}/standard/jit_util_hadamard.py", "ju_had")
-ju_dyn = load_mod(
-    f"{FH}/fuse_int4_dynamic_quant/jit_util_hadamard_dynamic_quant.py", "ju_dyn"
-)
 
 
 def bench_us(call, warmup, repeats, flush_buf=None):
@@ -70,6 +68,44 @@ def pool(factory, n):
     return [factory() for _ in range(n)]
 
 
+def load_rotate_quant():
+    """JIT-build the bench-only torch binding for the installed aclnnRotateQuant op
+    (the cube-matmul rotate + int8 dynamic-quant baseline). Returns the op callable, or
+    None if rotate_quant was not built into the custom package (skip the comparison)."""
+    from torch.utils.cpp_extension import load
+
+    ascend = os.environ.get("ASCEND_TOOLKIT_HOME") or os.environ.get("ASCEND_HOME_PATH") \
+        or "/usr/local/Ascend/cann"
+    vendor = os.environ.get("CUSTOM_OP_VENDOR", "custom_nn")
+    api = f"{ascend}/opp/vendors/{vendor}/op_api"
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        load(
+            name="rotate_baseline_ext",
+            sources=[os.path.join(here, "rotate_quant_torch_binding.cpp")],
+            extra_include_paths=[f"{ascend}/include", f"{api}/include"],
+            extra_ldflags=[
+                f"-L{ascend}/lib64", "-lascendcl", "-lnnopbase", "-lacl_op_compiler",
+                f"-L{api}/lib", "-lcust_opapi", f"-Wl,-rpath,{api}/lib",
+            ],
+            extra_cflags=["-O2", "-std=c++17"],
+            verbose=False,
+        )
+        return torch.ops.rotate_baseline.rotate_quant
+    except Exception as e:  # noqa: BLE001
+        print(f"[WARN] rotate_quant baseline unavailable ({type(e).__name__}); "
+              f"build it with: build.sh --pkg --soc=ascend910b --ops=rotate_quant")
+        return None
+
+
+def hadamard_matrix(n, dev):
+    """n x n Sylvester (+-1) Hadamard rotation matrix, fp16 on device."""
+    h = torch.ones(1, 1, dtype=torch.float16)
+    while h.shape[0] < n:
+        h = torch.cat([torch.cat([h, h], dim=1), torch.cat([h, -h], dim=1)], dim=0)
+    return h.to(dev)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--device", type=int, default=0)
@@ -85,17 +121,21 @@ def main():
     torch.npu.set_device(args.device)
     dev = f"npu:{args.device}"
 
-    print("Compiling traffic_copy.cpp / fast_hadamard.cpp / fast_hadamard_dynamic_quant.cpp ...")
+    print("Compiling pto traffic_copy.cpp baseline; FHT via torch.ops.ascend_ops_nn ...")
     copy_fn = ju_copy.jit_compile(f"{FH}/fuse_int4_dynamic_quant/traffic_copy.cpp", verbose=False, device=dev)
-    had_fn = ju_had.jit_compile(f"{FH}/standard/fast_hadamard.cpp", verbose=False, device=dev)
-    dyn_fn = ju_dyn.jit_compile(f"{FH}/fuse_int4_dynamic_quant/fast_hadamard_dynamic_quant.cpp", verbose=False, device=dev)
-    print(f"block_dim: copy={copy_fn.block_dim} had={had_fn.block_dim} dyn={dyn_fn.block_dim} "
-          f"(x2 vector cores)\n")
+    fast_hadamard = torch.ops.ascend_ops_nn.fast_hadamard
+    fast_hadamard_dynamic_quant = torch.ops.ascend_ops_nn.fast_hadamard_dynamic_quant
+    # Apples-to-apples baseline for the dynamic op: cube-matmul rotate + int8 dynamic quant.
+    rotate_quant = load_rotate_quant()
+    npu_stream = torch.npu.current_stream().npu_stream
+    print(f"block_dim: copy={copy_fn.block_dim} (x2 vector cores)"
+          f"{'' if rotate_quant else '  [rotate_quant baseline OFF]'}\n")
 
     flush_buf = torch.empty(256 * 1024 * 1024, dtype=torch.int8, device=dev) if args.flush else None
 
     hdr = (f"{'batch':>6} {'N':>6} {'hadN':>5} {'copy_us':>8} {'fht_us':>8} {'dyn_us':>8} "
-           f"{'fht/cp':>7} {'dyn/cp':>7} {'cp_GBs':>8} {'fht_GBs':>8} {'dyn_GBs':>8}")
+           f"{'rotq_us':>8} {'fht/cp':>7} {'dyn/cp':>7} {'dyn/rq':>7} "
+           f"{'cp_GBs':>8} {'fht_GBs':>8} {'dyn_GBs':>8}")
     print(hdr)
     print("-" * len(hdr))
 
@@ -104,10 +144,11 @@ def main():
         hn = n if args.hadamard_n in (0, n) else min(args.hadamard_n, n)
         log2hn = int(math.log2(hn))
         for b in args.batches:
-            # ---- standard FHT: in-place fp16[b,n], reads+writes b*n*2 bytes ----
-            had_pool = pool(lambda: torch.randn(b, n, device=dev, dtype=torch.float16), args.pool)
-            had_eff = 2 * b * n * 2  # read + write fp16
-            had_us = bench_us(lambda i: had_fn(had_pool[i % args.pool], b, n, log2n),
+            # ---- standard FHT (torch.ops): out-of-place fp16[b,n], reads+writes b*n*2 bytes ----
+            had_x = pool(lambda: torch.randn(b, n, device=dev, dtype=torch.float16), args.pool)
+            had_y = pool(lambda: torch.empty(b, n, device=dev, dtype=torch.float16), args.pool)
+            had_eff = 2 * b * n * 2  # read x + write y, fp16
+            had_us = bench_us(lambda i: fast_hadamard(had_x[i % args.pool], had_y[i % args.pool]),
                               args.warmup, args.repeats, flush_buf)
 
             # ---- copy baseline matched to the standard FHT traffic ----
@@ -117,17 +158,31 @@ def main():
             cp_us = bench_us(lambda i: copy_fn(cp_pool[i % args.pool], cp_dst[i % args.pool]),
                              args.warmup, args.repeats, flush_buf)
 
-            # ---- fused FHT + int4 dynamic quant ----
+            # ---- fused FHT + int4 dynamic quant (torch.ops): hn=0 => whole row ----
             dx = pool(lambda: torch.randn(b, n, device=dev, dtype=torch.float16), args.pool)
             dy = pool(lambda: torch.empty(b, n // 2, device=dev, dtype=torch.int8), args.pool)
             ds = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32), args.pool)
+            dyn_hn = 0 if args.hadamard_n in (0, n) else hn
             dyn_eff = b * n * 2 + b * n // 2 + b * 4
             dyn_us = bench_us(
-                lambda i: dyn_fn(dx[i % args.pool], dy[i % args.pool], ds[i % args.pool], b, n, hn, log2hn),
+                lambda i: fast_hadamard_dynamic_quant(dx[i % args.pool], dyn_hn,
+                                                      dy[i % args.pool], ds[i % args.pool]),
                 args.warmup, args.repeats, flush_buf)
 
+            # ---- apples-to-apples baseline: rotate_quant (cube matmul rotate + int8 quant).
+            # RotateQuant requires K=N=n with K<=1024, N>=128 -> only time in that range.
+            rotq_us = -1.0
+            if rotate_quant is not None and 128 <= n <= 1024:
+                rot = hadamard_matrix(n, dev)  # constant [n, n] rotation, shared across the pool
+                rqx = pool(lambda: torch.randn(b, n, device=dev, dtype=torch.float16), args.pool)
+                rotq_us = bench_us(
+                    lambda i: rotate_quant(rqx[i % args.pool], rot, npu_stream),
+                    args.warmup, args.repeats, flush_buf)
+
+            rotq_str = f"{rotq_us:>8.2f}" if rotq_us >= 0 else f"{'-':>8}"
+            dyn_rq = f"{dyn_us / rotq_us:>7.2f}" if rotq_us > 0 else f"{'-':>7}"
             print(f"{b:>6} {n:>6} {hn:>5} {cp_us:>8.2f} {had_us:>8.2f} {dyn_us:>8.2f} "
-                  f"{had_us/cp_us:>7.2f} {dyn_us/cp_us:>7.2f} "
+                  f"{rotq_str} {had_us/cp_us:>7.2f} {dyn_us/cp_us:>7.2f} {dyn_rq} "
                   f"{gbs(had_eff, cp_us):>8.1f} {gbs(had_eff, had_us):>8.1f} {gbs(dyn_eff, dyn_us):>8.1f}")
 
 
