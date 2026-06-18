@@ -31,6 +31,7 @@ constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
 constexpr uint32_t NUM_HALF = 2;
+constexpr uint64_t L2_ALIGN_SIZE = 128;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
