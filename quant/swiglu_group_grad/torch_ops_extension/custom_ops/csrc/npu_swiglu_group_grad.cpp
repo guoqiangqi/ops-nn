@@ -15,7 +15,7 @@
 namespace custom {
 using namespace at_npu::native;
 
-std::tuple<at::Tensor, c10::optional<at::Tensor>> npu_swiglu_group_grad_npu(
+std::tuple<at::Tensor, c10::optional<at::Tensor>> swiglu_group_backward_npu(
     const at::Tensor& grad_y,
     const at::Tensor& x,
     const c10::optional<at::Tensor>& weight,
@@ -50,7 +50,7 @@ std::tuple<at::Tensor, c10::optional<at::Tensor>> npu_swiglu_group_grad_npu(
     return std::make_tuple(grad_x, grad_weight_opt);
 }
 
-std::tuple<at::Tensor, c10::optional<at::Tensor>> npu_swiglu_group_grad_meta(
+std::tuple<at::Tensor, c10::optional<at::Tensor>> swiglu_group_backward_meta(
     const at::Tensor& grad_y,
     const at::Tensor& x,
     const c10::optional<at::Tensor>& weight,
@@ -78,9 +78,9 @@ std::tuple<at::Tensor, c10::optional<at::Tensor>> npu_swiglu_group_grad_meta(
 }  // namespace custom
 
 TORCH_LIBRARY_IMPL(custom, PrivateUse1, m) {
-    m.impl("npu_swiglu_group_grad", &custom::npu_swiglu_group_grad_npu);
+    m.impl("swiglu_group_backward", &custom::swiglu_group_backward_npu);
 }
 
 TORCH_LIBRARY_IMPL(custom, Meta, m) {
-    m.impl("npu_swiglu_group_grad", &custom::npu_swiglu_group_grad_meta);
+    m.impl("swiglu_group_backward", &custom::swiglu_group_backward_meta);
 }

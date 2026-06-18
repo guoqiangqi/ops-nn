@@ -14,7 +14,7 @@ __all__ = list(module for _, module, _ in pkgutil.iter_modules([os.path.dirname(
 
 # import compiled .so library and converter modules
 from . import custom_ops_lib
-from .converter import npu_swiglu_group_grad
+from .converter import swiglu_group_backward
 
 # Ensure that torch and torch_npu has been successfully imported
 import torch

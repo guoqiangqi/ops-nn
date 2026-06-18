@@ -20,7 +20,7 @@ torch_ops_extension/
     │   └── npu_swiglu_group_grad.cpp     # NPU + Meta implementations
     └── converter/                         # GE Converter (torchair graph mode)
         ├── __init__.py                   # Auto-discovery
-        └── npu_swiglu_group_grad.py      # GE IR → SwigluGroupGrad
+        └── swiglu_group_backward.py      # GE IR → SwigluGroupGrad
 ```
 
 ## Prerequisites
@@ -49,17 +49,17 @@ python3 setup.py build_ext
 
 ```python
 import torch
-import custom_ops  # Registers torch.ops.custom.npu_swiglu_group_grad + GE converter
+import custom_ops  # Registers torch.ops.custom.swiglu_group_backward + GE converter
 
 # Eager mode
 grad_y = torch.randn(32, 128, device='npu', dtype=torch.bfloat16)
 x = torch.randn(32, 256, device='npu', dtype=torch.bfloat16)
 
-grad_x, grad_weight = torch.ops.custom.npu_swiglu_group_grad(
+grad_x, grad_weight = torch.ops.custom.swiglu_group_backward(
     grad_y, x, clamp_limit=7.0)
 
 # Also available via torch_npu
-grad_x, grad_weight = torch_npu.npu_swiglu_group_grad(
+grad_x, grad_weight = torch_npu.swiglu_group_backward(
     grad_y, x, weight=None, y_origin=None, clamp_limit=7.0)
 
 # Graph mode (torchair backend)
@@ -67,7 +67,7 @@ import torchair
 
 @torch.compile(backend="torchair")
 def fn(grad_y, x):
-    return torch.ops.custom.npu_swiglu_group_grad(grad_y, x, clamp_limit=7.0)
+    return torch.ops.custom.swiglu_group_backward(grad_y, x, clamp_limit=7.0)
 
 grad_x, grad_weight = fn(grad_y, x)
 torch.npu.synchronize()
@@ -76,7 +76,7 @@ torch.npu.synchronize()
 ## API Reference
 
 ```
-torch.ops.custom.npu_swiglu_group_grad(
+torch.ops.custom.swiglu_group_backward(
     grad_y: Tensor,                    # (T, H), BF16/FP16/FP32
     x: Tensor,                         # (T, 2H), same dtype as grad_y
     *,
@@ -102,20 +102,20 @@ Returns:
    - Schema follows PyTorch custom op convention
 
 3. **Python wrapper** (`custom_ops/__init__.py`):
-   - Imports compiled `.so` library
-   - Mounts to `torch.ops.custom.npu_swiglu_group_grad`
-   - Also mounts to `torch_npu.npu_swiglu_group_grad`
+    - Imports compiled `.so` library
+    - Mounts to `torch.ops.custom.swiglu_group_backward`
+    - Also mounts to `torch_npu.swiglu_group_backward`
 
-4. **GE Converter** (`custom_ops/converter/npu_swiglu_group_grad.py`):
-   - Registered via torchair's auto-discovery
-   - Maps to GE IR `SwigluGroupGrad` (defined in `op_graph/swiglu_group_grad_proto.h`)
+4. **GE Converter** (`custom_ops/converter/swiglu_group_backward.py`):
+    - Registered via torchair's auto-discovery
+    - Maps to GE IR `SwigluGroupGrad` (defined in `op_graph/swiglu_group_grad_proto.h`)
 
 ## Troubleshooting
 
 - **Import error**: Ensure `custom_ops` package is installed (`pip show custom_ops`).
 - **Symbol not found** (`aclnnSwigluGroupGrad`): Ensure ops-nn operator package is installed and in `LD_LIBRARY_PATH`.
 - **Graph mode not working**: Ensure torchair is installed and `import custom_ops` is called before `torch.compile`.
-- **Meta dispatch missing**: Ensure `torch.ops.custom.npu_swiglu_group_grad` is available (check `dir(torch.ops.custom)`).
+- **Meta dispatch missing**: Ensure `torch.ops.custom.swiglu_group_backward` is available (check `dir(torch.ops.custom)`).
 
 ## Comparison with Other Integration Patterns
 

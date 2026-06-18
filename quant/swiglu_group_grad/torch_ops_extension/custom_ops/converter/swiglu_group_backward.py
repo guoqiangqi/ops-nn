@@ -23,8 +23,8 @@ from torchair._ge_concrete_graph.utils import dtype_promote
 from torchair.ge import attr
 
 
-@register_fx_node_ge_converter(torch.ops.custom.npu_swiglu_group_grad.default)
-def convert_npu_swiglu_group_grad(
+@register_fx_node_ge_converter(torch.ops.custom.swiglu_group_backward.default)
+def convert_swiglu_group_backward(
     grad_y: Tensor,
     x: Tensor,
     *,
