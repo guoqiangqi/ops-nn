@@ -21,300 +21,95 @@ np_fp8_e4m3 = ml_dtypes.float8_e4m3fn
 np_fp8_e5m2 = ml_dtypes.float8_e5m2
 np_int4 = ml_dtypes.int4
 
+# 参数命名与算子定义(V3 op index)及V5 API的对应关系:
+#   x1          → 算子入参0 x1 (左矩阵)                → V5: x1
+#   x2          → 算子入参1 x2 (右矩阵)                → V5: x2
+#   scale       → 算子入参2 scale (x2量化scale)         → V5: x2Scale; golden接收的是customize_inputs处理后的deq_scale
+#   offset      → 算子入参3 offset (x2量化offset)       → V5: x2Offset
+#   bias        → 算子入参4 bias                        → V5: bias
+#   pertoken_scale → 算子入参5 pertoken_scale (x1量化scale) → V5: x1Scale
+#   y           → 算子出参0 y (结果)                    → V5: out
+#
+# 内部变量命名遵循V5语义, 与算子入参名存在明显关联:
+#   x2_scale    → 算子入参scale (x2侧量化scale, customize_inputs后为deq_scale)
+#   x1_scale    → 算子入参pertoken_scale (x1侧量化scale)
+#   scale_dtype → 算子入参scale的原始dtype (通过kwargs传入)
+#   y_dtype     → 算子出参y的dtype
+#
+# T-C场景简化说明:
+#   customize_inputs已将UINT64 scale转为float32 deq_scale(含高19位截断, 等价于scale_generate),
+#   且同时提取offset. golden()接收的x2_scale在两种T-C场景下均为float32/bf16,
+#   区别仅在于bias位置: scale_dtype=uint64时bias在×x2Scale前加入(bias前加),
+#   scale_dtype=float32/bf16时bias在×x2Scale后加入(bias后加).
+#   因此T-C-static和T-C-dynamic合并为单个_compute_tc函数, 用bias_before_scale参数控制bias位置.
+
 class QuantBatchMatmulV3Assets:
     """quant_batch_matmul_v3 算子的全部资产（每个都是可选的）"""
 
     def golden(x1, x2, scale, offset=None, bias=None, pertoken_scale=None,
                *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
                group_size: int = 0, **kwargs):
-        output_dtypes = kwargs.get('output_dtypes', ['float32'])
-        out_dtype_str = output_dtypes[0]
-
+        y_dtype = kwargs.get('output_dtypes', ['float32'])[0]
         x1_dtype = _dtype_to_str(x1.dtype)
-        deq_scale_dtype = _dtype_to_str(scale.dtype)
+        x2_dtype = _dtype_to_str(x2.dtype)
+        scale_dtype = kwargs.get('scale_dtype', _dtype_to_str(scale.dtype))
         bias_dtype = _dtype_to_str(bias.dtype) if bias is not None else None
-        deq_scale = scale
-        trans_a = transpose_x1
-        trans_b = transpose_x2
+
+        x2_scale = scale.astype(np.float32) if scale.dtype != np_mx_scale else scale
+        x1_scale = pertoken_scale
 
         group_size_m, group_size_n, group_size_k = _unpack_groupsize(group_size)
 
         quant_mode = _determine_quant_mode(
-            x1_dtype, deq_scale_dtype, pertoken_scale, deq_scale, out_dtype_str)
-        do_scale_gen = _needs_scale_generate(
-            quant_mode, x1_dtype, deq_scale_dtype, deq_scale, bias_dtype)
+            x1_dtype, x2_dtype, x1_scale, x2_scale, scale_dtype, group_size_n)
+        do_scale_gen = _needs_scale_generate(x1_dtype, x2_scale, bias_dtype, scale_dtype)
         is_bias_vec = x1_dtype in ('int8', 'int4') and \
                       bias_dtype is not None and \
                       bias_dtype in ('bfloat16', 'float16', 'float32')
-
-        if quant_mode == "G-G":
-            deq_scale_mx = deq_scale.copy()
-            pertoken_scale_mx = pertoken_scale.copy()
-
-            x1 = x1.astype(np.float32)
-            x2 = x2.astype(np.float32)
-            pertoken_scale_mx = pertoken_scale_mx.astype(np.float32)
-            deq_scale_mx = deq_scale_mx.astype(np.float32)
-
-            if trans_a:
-                x1 = np.swapaxes(x1, -1, -2)
-                pertoken_scale_mx = np.swapaxes(pertoken_scale_mx, -1, -2)
-                if len(pertoken_scale_mx.shape) == 3:
-                    pertoken_scale_mx = pertoken_scale_mx.reshape(
-                        pertoken_scale_mx.shape[0] * pertoken_scale_mx.shape[1],
-                        pertoken_scale_mx.shape[2])
-                pertoken_scale_mx = np.swapaxes(pertoken_scale_mx, -1, -2)
-            else:
-                if len(pertoken_scale_mx.shape) == 3:
-                    pertoken_scale_mx = pertoken_scale_mx.reshape(
-                        pertoken_scale_mx.shape[0],
-                        pertoken_scale_mx.shape[1] * pertoken_scale_mx.shape[2])
-
-            if trans_b:
-                x2 = np.swapaxes(x2, -1, -2)
-                if len(deq_scale_mx.shape) == 3:
-                    deq_scale_mx = deq_scale_mx.reshape(
-                        deq_scale_mx.shape[0] * deq_scale_mx.shape[1],
-                        deq_scale_mx.shape[2])
-                deq_scale_mx = np.swapaxes(deq_scale_mx, -1, -2)
-            else:
-                deq_scale_mx = np.swapaxes(deq_scale_mx, -1, -2)
-                if len(deq_scale_mx.shape) == 3:
-                    deq_scale_mx = deq_scale_mx.reshape(
-                        deq_scale_mx.shape[0] * deq_scale_mx.shape[1],
-                        deq_scale_mx.shape[2])
-
-            k_dim = x1.shape[-1]
-            if _ceil_div(k_dim, 32) % 2 != 0:
-                pertoken_scale_mx = pertoken_scale_mx[:, :-1]
-                deq_scale_mx = deq_scale_mx[:-1, :]
-
-            pertoken_scale_mx_br = np.repeat(pertoken_scale_mx, 32, axis=-1)
-            deq_scale_mx_br = np.repeat(deq_scale_mx, 32, axis=-2)
-
-            x1_dims = len(x1.shape)
-            x2_dims = len(x2.shape)
-            x1_pad_len = pertoken_scale_mx_br.shape[-1] - x1.shape[-1]
-            x2_pad_len = deq_scale_mx_br.shape[-2] - x2.shape[-2]
-            if x1_pad_len > 0:
-                x1 = np.pad(x1,
-                             [(0, 0)] * (x1_dims - 1) + [(0, x1_pad_len)],
-                             mode='constant', constant_values=0)
-            if x2_pad_len > 0:
-                x2 = np.pad(x2,
-                             [(0, 0)] * (x2_dims - 2) + [(0, x2_pad_len)] + [(0, 0)],
-                             mode='constant', constant_values=0)
-
-            x1 = x1 * pertoken_scale_mx_br
-            x2 = x2 * deq_scale_mx_br
-
-        else:
-            x1 = x1.astype(np.float32)
-            x2 = x2.astype(np.float32)
-
-            if trans_a:
-                axes = _gen_axes_for_transpose(len(x1.shape) - 2, [1, 0])
-                x1 = np.transpose(x1, axes)
-            if trans_b:
-                axes = _gen_axes_for_transpose(len(x2.shape) - 2, [1, 0])
-                x2 = np.transpose(x2, axes)
-
-        if quant_mode != "B-B":
-            out = np.matmul(x1, x2)
-
-        if quant_mode != "G-G":
-            deq_scale = deq_scale.astype(np.float32)
+        bias_before_scale = scale_dtype in ("uint64", "int64")
 
         if offset is not None:
             offset = offset.astype(np.float32)
-            if deq_scale.shape[-1] < offset.shape[-1]:
+            if x2_scale.shape[-1] < offset.shape[-1]:
                 offset = offset[0]
 
-        if bias is not None and bias_dtype == "int32":
-            out = out + bias.astype(np.int32)
-
-        # fp8/hif8/int4 PerToken/PerBlock/TwoScale场景中, fp32 bias在反量化前加入;
-        # T-C(int8/int4标准量化)场景中, fp32/bf16 bias在反量化后加入.
-        if quant_mode != "T-C" and not is_bias_vec:
-            if bias is not None and bias_dtype == "float32" and quant_mode != "G-G":
-                out = out + bias.astype(np.float32)
-
-        if quant_mode == "B-B":
-            pertoken_scale_f = pertoken_scale.astype(np.float32)
-
-            if trans_a:
-                axes = _gen_axes_for_transpose(len(pertoken_scale_f.shape) - 2, [1, 0])
-                pertoken_scale_f = np.transpose(pertoken_scale_f, axes)
-            if trans_b:
-                axes = _gen_axes_for_transpose(len(deq_scale.shape) - 2, [1, 0])
-                deq_scale = np.transpose(deq_scale, axes)
-
-            batch_x1 = list(x1.shape[:-2])
-            batch_x2 = list(x2.shape[:-2])
-            batch_ps = list(pertoken_scale_f.shape[:-2])
-            batch_ds = list(deq_scale.shape[:-2])
-
-            all_batches = [b for b in [batch_x1, batch_x2, batch_ps, batch_ds] if b]
-            if not all_batches:
-                batch_out = []
-            else:
-                max_len = max(len(b) for b in all_batches)
-                batch_out = list(all_batches[0])
-                for b in all_batches[1:]:
-                    padded_b = [1] * (max_len - len(b)) + b
-                    padded_out = [1] * (max_len - len(batch_out)) + batch_out
-                    for idx in range(max_len):
-                        padded_out[idx] = max(padded_out[idx], padded_b[idx])
-                    batch_out = padded_out
-
-            if batch_out:
-                if batch_x1 != batch_out:
-                    x1 = np.broadcast_to(x1, batch_out + list(x1.shape[-2:]))
-                if batch_x2 != batch_out:
-                    x2 = np.broadcast_to(x2, batch_out + list(x2.shape[-2:]))
-                if batch_ps != batch_out:
-                    pertoken_scale_f = np.broadcast_to(
-                        pertoken_scale_f, batch_out + list(pertoken_scale_f.shape[-2:]))
-                if batch_ds != batch_out:
-                    deq_scale = np.broadcast_to(
-                        deq_scale, batch_out + list(deq_scale.shape[-2:]))
-
-                batch_all = int(np.prod(batch_out))
-                x1 = x1.reshape([batch_all] + list(x1.shape[-2:]))
-                x2 = x2.reshape([batch_all] + list(x2.shape[-2:]))
-                pertoken_scale_f = pertoken_scale_f.reshape(
-                    [batch_all] + list(pertoken_scale_f.shape[-2:]))
-                deq_scale = deq_scale.reshape(
-                    [batch_all] + list(deq_scale.shape[-2:]))
-
-            m = x1.shape[-2]
-            k = x1.shape[-1]
-            n = x2.shape[-1]
-
-            pertoken_scale_m = np.repeat(pertoken_scale_f, group_size_m, axis=-2)
-            pertoken_scale_m = pertoken_scale_m[..., :m, :]
-            deq_scale_n = np.repeat(deq_scale, group_size_n, axis=-1)
-            deq_scale_n = deq_scale_n[..., :n]
-
-            has_batch = x1.ndim > 2
-            if has_batch:
-                out = np.zeros((batch_all, m, n), dtype=np.float32)
-                for i in range(batch_all):
-                    for k_idx in range(_ceil_div(k, group_size_k)):
-                        k_start = k_idx * group_size_k
-                        k_end = min((k_idx + 1) * group_size_k, k)
-                        pt_col = np.expand_dims(pertoken_scale_m[i, :, k_idx], axis=1)
-                        ds_row = np.expand_dims(deq_scale_n[i, k_idx, :], axis=0)
-                        scale_mul = pt_col * ds_row
-                        out[i] += np.matmul(
-                            x1[i, :, k_start:k_end], x2[i, k_start:k_end, :]) * scale_mul
-            else:
-                out = np.zeros((m, n), dtype=np.float32)
-                for k_idx in range(_ceil_div(k, group_size_k)):
-                    k_start = k_idx * group_size_k
-                    k_end = min((k_idx + 1) * group_size_k, k)
-                    pt_col = np.expand_dims(pertoken_scale_m[:, k_idx], axis=1)
-                    ds_row = np.expand_dims(deq_scale_n[k_idx, :], axis=0)
-                    scale_mul = pt_col * ds_row
-                    out += np.matmul(
-                        x1[:, k_start:k_end], x2[k_start:k_end, :]) * scale_mul
-
-            out = _cast_output_dtype(out, out_dtype_str)
-
-        elif quant_mode == "G-G":
-            if bias is not None:
-                out = _cast_output_dtype(out + bias.astype(np.float32), out_dtype_str)
-            else:
-                out = _cast_output_dtype(out, out_dtype_str)
-
-        elif out_dtype_str == 'int8':
-            out = _f32_2_s9(out * deq_scale)
-            if offset is not None:
-                out = _f32_2_s9(out) + _f32_2_s9(offset)
-            out = np.clip(out, -128, 127).astype(np.int8)
-
-        elif out_dtype_str == 'int32':
-            out = out.astype(np.int32)
-
-        elif out_dtype_str == 'bfloat16':
-            if quant_mode == "K-C":
-                if pertoken_scale.shape[0] == 1 and deq_scale.shape[0] == 1:
-                    two_scale = _scale_generate(pertoken_scale * deq_scale)
-                    two_scale_slice = np.expand_dims(two_scale, axis=1).astype(np.float32)
-                    out = out * two_scale_slice
-                else:
-                    pertoken_slice = np.expand_dims(pertoken_scale, axis=1).astype(np.float32)
-                    out = out * deq_scale * pertoken_slice
-            elif quant_mode == "T-C":
-                if do_scale_gen:
-                    deq_scale = _scale_generate(deq_scale)
-                if deq_scale.ndim == 1:
-                    deq_scale = np.expand_dims(deq_scale, axis=1)
-                out = out * deq_scale
-            else:
-                out = out * deq_scale
-
-            if quant_mode == "T-C" and bias is not None and \
-               bias_dtype in ("bfloat16", "float32"):
-                out = _cast_output_dtype(out + bias.astype(np.float32), out_dtype_str)
-            elif is_bias_vec and bias is not None:
-                out = _cast_output_dtype(out + bias.astype(np.float32), out_dtype_str)
-            else:
-                out = _cast_output_dtype(out, out_dtype_str)
-
-        elif out_dtype_str == 'float16':
-            if quant_mode == "K-C":
-                if pertoken_scale.shape[0] == 1 and deq_scale.shape[0] == 1:
-                    two_scale = _scale_generate(pertoken_scale * deq_scale)
-                    two_scale_slice = np.expand_dims(two_scale, axis=1).astype(np.float32)
-                    out = out * two_scale_slice
-                else:
-                    pertoken_slice = np.expand_dims(pertoken_scale, axis=1).astype(np.float32)
-                    out = out * deq_scale * pertoken_slice
-            elif quant_mode == "T-C":
-                if do_scale_gen:
-                    deq_scale = _scale_generate(deq_scale)
-                if deq_scale.ndim == 1:
-                    deq_scale = np.expand_dims(deq_scale, axis=1)
-                out = out * deq_scale
-            else:
-                out = out * deq_scale
-
-            if is_bias_vec:
-                out = _cast_output_dtype(out + bias.astype(np.float32), out_dtype_str)
-            else:
-                out = _cast_output_dtype(out, out_dtype_str)
-
-        elif out_dtype_str == 'float32':
-            if quant_mode == "K-C":
-                if pertoken_scale.shape[0] == 1 and deq_scale.shape[0] == 1:
-                    two_scale = _scale_generate(pertoken_scale * deq_scale)
-                    two_scale_slice = np.expand_dims(two_scale, axis=1).astype(np.float32)
-                    out = (out * two_scale_slice).astype(np.float32)
-                else:
-                    pertoken_slice = np.expand_dims(pertoken_scale, axis=1).astype(np.float32)
-                    out = (out * deq_scale * pertoken_slice).astype(np.float32)
-            elif quant_mode == "T-C":
-                if do_scale_gen:
-                    deq_scale = _scale_generate(deq_scale)
-                if deq_scale.ndim == 1:
-                    deq_scale = np.expand_dims(deq_scale, axis=1)
-                out = (out * deq_scale).astype(np.float32)
-            else:
-                out = (out * deq_scale).astype(np.float32)
-
+        if quant_mode == "G-G":
+            y = _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
+                            transpose_x1, transpose_x2, y_dtype)
+        elif quant_mode == "B-B":
+            y = _compute_perblock(x1, x2, x2_scale, x1_scale,
+                                  group_size_m, group_size_n, group_size_k,
+                                  transpose_x1, transpose_x2, y_dtype)
         else:
-            out = _cast_output_dtype(out * deq_scale, out_dtype_str)
+            x1 = x1.astype(np.float32)
+            x2 = x2.astype(np.float32)
+            if transpose_x1:
+                x1 = np.transpose(x1, _gen_axes_for_transpose(len(x1.shape) - 2, [1, 0]))
+            if transpose_x2:
+                x2 = np.transpose(x2, _gen_axes_for_transpose(len(x2.shape) - 2, [1, 0]))
+            matmul_out = np.matmul(x1, x2)
 
-        return [out]
+            if y_dtype == 'int8':
+                y = _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype,
+                                     bias_before_scale)
+            elif y_dtype == 'int32':
+                y = _compute_int32(matmul_out, bias, bias_dtype, bias_before_scale)
+            elif quant_mode == "K-C":
+                y = _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
+                                      is_bias_vec, y_dtype)
+            elif quant_mode == "T-C":
+                y = _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
+                                bias_before_scale, do_scale_gen, is_bias_vec, y_dtype)
+            else:
+                y = _cast_output_dtype(matmul_out * x2_scale, y_dtype)
+
+        return [y]
 
     def customize_inputs(x1, x2, scale, offset=None, bias=None, pertoken_scale=None,
                          *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
                          group_size: int = 0, **kwargs):
 
         if scale.dtype == np.uint64:
-            # uint64 scale是硬件内部编码, deq_scale和offset打包在同一个64位值中;
-            # 必须在原始uint64数据上分别提取, 顺序无关但都需原始数据
             deq_scale = _u64_to_deq_scale(scale)
             offset = _u64_to_offset(scale)
         else:
@@ -348,9 +143,358 @@ class QuantBatchMatmulV3Assets:
             "avg_re_rtol": 2.0, "max_re_rtol": 10.0, "rmse_rtol": 2.0,
             "small_value": 0.001, "small_value_atol": 1e-5,
         },
+        "float8_e5m2": {
+            "standard": "BenchmarkCompareStandard",
+            "avg_re_rtol": 2.0, "max_re_rtol": 10.0, "rmse_rtol": 2.0,
+            "small_value": 0.001, "small_value_atol": 1e-5,
+        },
         "int32": {"standard": "BinaryMatch"},
         "int8": {"standard": "IsClose", "rtol": 0, "atol": 1},
     }
+
+
+# ----------------------------------------------------------------------------
+# 量化模式计算函数 — 每种量化类型一个函数, 函数前注释给出计算基础流程
+# ----------------------------------------------------------------------------
+
+def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
+                transpose_x1, transpose_x2, y_dtype):
+    # MX(G-G) 计算流程:
+    # 1. x1/x2转换为float32
+    # 2. 将x1Scale(E8M0)预乘到x1, 将x2Scale(E8M0)预乘到x2 (含transpose对齐和K轴padding)
+    # 3. matmul(x1, x2) → 结果已含scale效果
+    # 4. +bias(FP32 opt)
+    # 5. cast到y_dtype
+    x2_scale_mx = x2_scale.copy().astype(np.float32)
+    x1_scale_mx = x1_scale.copy().astype(np.float32)
+    x1 = x1.astype(np.float32)
+    x2 = x2.astype(np.float32)
+
+    if transpose_x1:
+        x1 = np.swapaxes(x1, -1, -2)
+        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
+        if len(x1_scale_mx.shape) == 3:
+            x1_scale_mx = x1_scale_mx.reshape(
+                x1_scale_mx.shape[0] * x1_scale_mx.shape[1], x1_scale_mx.shape[2])
+        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
+    else:
+        if len(x1_scale_mx.shape) == 3:
+            x1_scale_mx = x1_scale_mx.reshape(
+                x1_scale_mx.shape[0], x1_scale_mx.shape[1] * x1_scale_mx.shape[2])
+
+    if transpose_x2:
+        x2 = np.swapaxes(x2, -1, -2)
+        if len(x2_scale_mx.shape) == 3:
+            x2_scale_mx = x2_scale_mx.reshape(
+                x2_scale_mx.shape[0] * x2_scale_mx.shape[1], x2_scale_mx.shape[2])
+        x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
+    else:
+        x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
+        if len(x2_scale_mx.shape) == 3:
+            x2_scale_mx = x2_scale_mx.reshape(
+                x2_scale_mx.shape[0] * x2_scale_mx.shape[1], x2_scale_mx.shape[2])
+
+    k_dim = x1.shape[-1]
+    if _ceil_div(k_dim, 32) % 2 != 0:
+        x1_scale_mx = x1_scale_mx[:, :-1]
+        x2_scale_mx = x2_scale_mx[:-1, :]
+
+    x1_scale_mx_br = np.repeat(x1_scale_mx, 32, axis=-1)
+    x2_scale_mx_br = np.repeat(x2_scale_mx, 32, axis=-2)
+
+    x1_dims = len(x1.shape)
+    x2_dims = len(x2.shape)
+    x1_pad_len = x1_scale_mx_br.shape[-1] - x1.shape[-1]
+    x2_pad_len = x2_scale_mx_br.shape[-2] - x2.shape[-2]
+    if x1_pad_len > 0:
+        x1 = np.pad(x1, [(0, 0)] * (x1_dims - 1) + [(0, x1_pad_len)],
+                     mode='constant', constant_values=0)
+    if x2_pad_len > 0:
+        x2 = np.pad(x2, [(0, 0)] * (x2_dims - 2) + [(0, x2_pad_len)] + [(0, 0)],
+                     mode='constant', constant_values=0)
+
+    x1 = x1 * x1_scale_mx_br
+    x2 = x2 * x2_scale_mx_br
+
+    y = np.matmul(x1, x2)
+    if bias is not None:
+        y = _cast_output_dtype(y + bias.astype(np.float32), y_dtype)
+    else:
+        y = _cast_output_dtype(y, y_dtype)
+    return y
+
+
+def _compute_perblock(x1, x2, x2_scale, x1_scale,
+                      group_size_m, group_size_n, group_size_k,
+                      transpose_x1, transpose_x2, y_dtype):
+    # B-B(PerBlock) 计算流程:
+    # 1. x1/x2转换为float32
+    # 2. 对x1Scale/x2Scale做transpose对齐x1/x2的行列方向
+    # 3. broadcast对齐batch维度
+    # 4. x1Scale沿M轴repeat(groupSizeM), x2Scale沿N轴repeat(groupSizeN)
+    # 5. 分K轴block级累加: matmul(x1[:,k_start:k_end], x2[k_start:k_end,:]) × (x1Scale[:,k_idx] × x2Scale[k_idx,:])
+    # 6. cast到y_dtype
+    # 注: B-B不支持bias; 仅FP8/HIF8可走PerBlock(INT8/INT4走V4)
+    x1 = x1.astype(np.float32)
+    x2 = x2.astype(np.float32)
+    x1_scale_f = x1_scale.astype(np.float32)
+    x2_scale_f = x2_scale.astype(np.float32)
+
+    if transpose_x1:
+        x1 = np.transpose(x1, _gen_axes_for_transpose(len(x1.shape) - 2, [1, 0]))
+        x1_scale_f = np.transpose(x1_scale_f, _gen_axes_for_transpose(len(x1_scale_f.shape) - 2, [1, 0]))
+    if transpose_x2:
+        x2 = np.transpose(x2, _gen_axes_for_transpose(len(x2.shape) - 2, [1, 0]))
+        x2_scale_f = np.transpose(x2_scale_f, _gen_axes_for_transpose(len(x2_scale_f.shape) - 2, [1, 0]))
+
+    batch_x1 = list(x1.shape[:-2])
+    batch_x2 = list(x2.shape[:-2])
+    batch_ps = list(x1_scale_f.shape[:-2])
+    batch_ds = list(x2_scale_f.shape[:-2])
+
+    all_batches = [b for b in [batch_x1, batch_x2, batch_ps, batch_ds] if b]
+    if not all_batches:
+        batch_out = []
+    else:
+        max_len = max(len(b) for b in all_batches)
+        batch_out = list(all_batches[0])
+        for b in all_batches[1:]:
+            padded_b = [1] * (max_len - len(b)) + b
+            padded_out = [1] * (max_len - len(batch_out)) + batch_out
+            for idx in range(max_len):
+                padded_out[idx] = max(padded_out[idx], padded_b[idx])
+            batch_out = padded_out
+
+    if batch_out:
+        if batch_x1 != batch_out:
+            x1 = np.broadcast_to(x1, batch_out + list(x1.shape[-2:]))
+        if batch_x2 != batch_out:
+            x2 = np.broadcast_to(x2, batch_out + list(x2.shape[-2:]))
+        if batch_ps != batch_out:
+            x1_scale_f = np.broadcast_to(x1_scale_f, batch_out + list(x1_scale_f.shape[-2:]))
+        if batch_ds != batch_out:
+            x2_scale_f = np.broadcast_to(x2_scale_f, batch_out + list(x2_scale_f.shape[-2:]))
+
+        batch_all = int(np.prod(batch_out))
+        x1 = x1.reshape([batch_all] + list(x1.shape[-2:]))
+        x2 = x2.reshape([batch_all] + list(x2.shape[-2:]))
+        x1_scale_f = x1_scale_f.reshape([batch_all] + list(x1_scale_f.shape[-2:]))
+        x2_scale_f = x2_scale_f.reshape([batch_all] + list(x2_scale_f.shape[-2:]))
+
+    m = x1.shape[-2]
+    k = x1.shape[-1]
+    n = x2.shape[-1]
+
+    x1_scale_m = np.repeat(x1_scale_f, group_size_m, axis=-2)
+    x1_scale_m = x1_scale_m[..., :m, :]
+    x2_scale_n = np.repeat(x2_scale_f, group_size_n, axis=-1)
+    x2_scale_n = x2_scale_n[..., :n]
+
+    has_batch = x1.ndim > 2
+    if has_batch:
+        y = np.zeros((batch_all, m, n), dtype=np.float32)
+        for i in range(batch_all):
+            for k_idx in range(_ceil_div(k, group_size_k)):
+                k_start = k_idx * group_size_k
+                k_end = min((k_idx + 1) * group_size_k, k)
+                x1_s_col = np.expand_dims(x1_scale_m[i, :, k_idx], axis=1)
+                x2_s_row = np.expand_dims(x2_scale_n[i, k_idx, :], axis=0)
+                scale_mul = x1_s_col * x2_s_row
+                y[i] += np.matmul(x1[i, :, k_start:k_end], x2[i, k_start:k_end, :]) * scale_mul
+    else:
+        y = np.zeros((m, n), dtype=np.float32)
+        for k_idx in range(_ceil_div(k, group_size_k)):
+            k_start = k_idx * group_size_k
+            k_end = min((k_idx + 1) * group_size_k, k)
+            x1_s_col = np.expand_dims(x1_scale_m[:, k_idx], axis=1)
+            x2_s_row = np.expand_dims(x2_scale_n[k_idx, :], axis=0)
+            scale_mul = x1_s_col * x2_s_row
+            y += np.matmul(x1[:, k_start:k_end], x2[k_start:k_end, :]) * scale_mul
+
+    return _cast_output_dtype(y, y_dtype)
+
+
+def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
+                      is_bias_vec, y_dtype):
+    # K-C(PerToken参与) 计算流程:
+    # 1. bias前加: out = matmul + bias (INT8/INT4硬件在int32域加bias后再转float;
+    #    md公式为matmul×scale×pertoken+bias(bias后加), golden保持bias前加匹配硬件行为)
+    # 2. 判断isDoubleScale: x1Scale.shape=(1,)且x2Scale.shape=(1,)
+    #    → merged_scale = _scale_generate(x1Scale × x2Scale), out × merged_scale
+    #    否则: out = matmul × x2Scale × x1Scale (numpy自动广播, 无需区分K-C/T-C动态/T-T动态)
+    # 3. is_bias_vec时在scale乘法后加bias (INT8/INT4+bf16/fp16/fp32 bias)
+    # 4. cast到y_dtype
+    # 注: 公式统一 out=matmul×x2_scale×x1_scale[+bias], 仅shape不同:
+    #     K-C: x1Scale=(m,) + x2Scale=(n,); T-C动态FP8/HIF8: x1Scale=(m,) + x2Scale=(1,);
+    #     T-T动态(isDoubleScale): x1Scale=(1,) + x2Scale=(1,)
+    out = matmul_out
+    if bias is not None and bias_dtype == "int32":
+        out = out + bias.astype(np.int32)
+    if not is_bias_vec and bias is not None and bias_dtype == "float32":
+        out = out + bias.astype(np.float32)
+
+    if x1_scale.shape[0] == 1 and x2_scale.shape[0] == 1:
+        merged_scale = _scale_generate(x1_scale * x2_scale)
+        merged_scale_slice = np.expand_dims(merged_scale, axis=1).astype(np.float32)
+        out = out * merged_scale_slice
+    else:
+        x1_scale_slice = np.expand_dims(x1_scale, axis=1).astype(np.float32)
+        out = out * x2_scale * x1_scale_slice
+
+    if is_bias_vec and bias is not None:
+        return _cast_output_dtype(out + bias.astype(np.float32), y_dtype)
+    if y_dtype == 'float32':
+        return out.astype(np.float32)
+    return _cast_output_dtype(out, y_dtype)
+
+
+def _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
+                bias_before_scale, do_scale_gen, is_bias_vec, y_dtype):
+    # T-C(PerTensor/PerChannel, x1Scale不参与) 计算流程:
+    # customize_inputs已将UINT64 scale转为float32 deq_scale, 两种T-C子场景合并处理:
+    #   scale_dtype=uint64/int64 → bias_before_scale=True:  bias在×x2Scale前加入 (原T-C-static)
+    #   scale_dtype=float32/bf16 → bias_before_scale=False: bias在×x2Scale后加入 (原T-C-dynamic)
+    #
+    # 计算流程:
+    # 1. 若bias_before_scale=True: +bias (所有bias类型, 反量化前加入)
+    #    若bias_before_scale=False: 不加bias (反量化后加入, 在步骤4处理)
+    # 2. 若do_scale_gen=True(INT8/INT4+单行x2Scale+非bf16/fp32 bias+非uint64 scale): 截断x2Scale高19位
+    #    注: uint64 scale的deq_scale已是截断精度(高19位提取), 即使apply scale_generate也无副作用
+    # 3. x2Scale若1维则expand到2维
+    # 4. out = out × x2Scale
+    # 5. 若bias_before_scale=False: +bias (反量化后加入, 所有bias类型)
+    # 6. is_bias_vec时额外+bf16/fp16/fp32 bias
+    # 7. cast到y_dtype
+    out = matmul_out
+
+    if bias_before_scale:
+        if bias is not None:
+            if bias_dtype == "int32":
+                out = out + bias.astype(np.int32)
+            elif bias_dtype in ("float32", "bfloat16"):
+                out = out + bias.astype(np.float32)
+
+    if do_scale_gen:
+        x2_scale = _scale_generate(x2_scale)
+    if x2_scale.ndim == 1:
+        x2_scale = np.expand_dims(x2_scale, axis=1)
+    out = out * x2_scale
+
+    if not bias_before_scale:
+        if bias is not None:
+            if bias_dtype == "int32":
+                out = out + bias.astype(np.int32)
+            else:
+                out = out + bias.astype(np.float32)
+
+    if is_bias_vec and bias is not None:
+        return _cast_output_dtype(out + bias.astype(np.float32), y_dtype)
+    if y_dtype == 'float32':
+        return out.astype(np.float32)
+    return _cast_output_dtype(out, y_dtype)
+
+
+def _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype,
+                     bias_before_scale):
+    # Requant(y=INT8) 计算流程 — T-C的输出dtype变体:
+    # 1. 若bias_before_scale=True(原T-C-static): +INT32 bias (bias前加, 与正常路径一致)
+    # 2. f32_2_s9(out × x2Scale) — 9bit量化截断
+    # 3. +f32_2_s9(offset) (若有)
+    # 4. clip[-128, 127] → int8
+    # 注: 仅INT8×INT8+UINT64 scale支持requant; bias_before_scale=False时不含bias
+    out = matmul_out
+    if bias_before_scale and bias is not None and bias_dtype == "int32":
+        out = out + bias.astype(np.int32)
+
+    out = _f32_2_s9(out * x2_scale)
+    if offset is not None:
+        out = _f32_2_s9(out) + _f32_2_s9(offset)
+    return np.clip(out, -128, 127).astype(np.int8)
+
+
+def _compute_int32(matmul_out, bias, bias_dtype, bias_before_scale):
+    # 纯整数(y=INT32) 计算流程 — scale不参与计算的输出dtype变体:
+    # 1. +bias (scale不乘, bias前加/后加等价于matmul+bias, 统一在matmul结果上加)
+    # 2. cast到int32
+    # 注: 仅INT8×INT8支持; scale不参与, bias位置不影响最终结果
+    out = matmul_out
+    if bias is not None:
+        if bias_dtype == "int32":
+            out = out + bias.astype(np.int32)
+        else:
+            out = out + bias.astype(np.float32)
+    return out.astype(np.int32)
+
+
+# ----------------------------------------------------------------------------
+# 量化模式判定与辅助函数
+# ----------------------------------------------------------------------------
+
+def _determine_quant_mode(x1_dtype, x2_dtype, x1_scale, x2_scale,
+                          scale_dtype, group_size_n):
+    # 量化模式判定流程对齐op_tiling代码: 双轴(x1+x2)独立判定 → 组合映射
+    # Step1判x2(x2Scale侧): P1(MX)→P2(PerBlock)→P3(PerTensor)→P4(PerChannel)
+    # Step2判x1(x1Scale侧): P0(skip)→P1(MX)→P2(PerBlock)→P3(PERTENSOR/isDoubleScale)→P4(PERTOKEN)
+    # Step3组合映射 → 量化场景名 + 公式
+    # 输出dtype变体(y=INT8/INT32)不影响量化模式判定, 由_compute_requant/_compute_int32处理
+    # T-C不再区分static/dynamic子模式: customize_inputs已将UINT64转为float32 deq_scale,
+    #   bias位置由golden()中bias_before_scale参数控制(scale_dtype=uint64→True, else→False)
+    #
+    # 模式名(与op_tiling代码boolean flags的对应):
+    #   G-G   = isMxPerGroup  (MX_PERGROUP+MX_PERGROUP)
+    #   B-B   = isPerBlock    (PERBLOCK+PERBLOCK, 仅FP8/HIF8)
+    #   K-C   = isPertoken+isPerChannel/isPerTensor (PERTOKEN+PERCHANNEL/PERTENSOR,
+    #           或PERTENSOR+PERTENSOR(isDoubleScale); 公式统一, numpy广播无需区分)
+    #   T-C   = isPerTensor/isPerChannel (DEFAULT+PERTENSOR/PERCHANNEL, bias位置由scale_dtype决定)
+    fp8_hif8 = ("float8_e4m3fn", "float8_e5m2", "hifloat8")
+    fp4_fp8 = ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2")
+
+    # Step1 P1 + Step2 P1: MX — both x1 and x2 must be fp4/fp8
+    # FP8×FP4 mx伪量化已去除: x1和x2必须同属fp4或fp8族
+    if x1_scale is not None and \
+       x1_dtype in fp4_fp8 and x2_dtype in fp4_fp8 and \
+       scale_dtype == "float8_e8m0":
+        return "G-G"
+
+    # Step1 P2 + Step2 P2: PerBlock (B-B) — 仅FP8/HIF8, 不含INT8/INT4
+    # 代码条件: isFp8Hif8Input ∧ scaleDtype==FP32 ∧ scaleShapeLen>1
+    #            ∧ (scaleShapeLen>2 ∨ scaleDim0!=1 ∨ groupSizeN>1)
+    #            isFp8Hif8Input ∧ perTokenScaleDtype==FP32 ∧ pertokenLen>1
+    if x1_scale is not None and \
+       x1_dtype in fp8_hif8 and \
+       scale_dtype == "float32" and \
+       _dtype_to_str(x1_scale.dtype) == "float32" and \
+       x2_scale.ndim > 1 and \
+       (x2_scale.ndim > 2 or x2_scale.shape[0] != 1 or group_size_n > 1) and \
+       x1_scale.shape[0] > 1:
+        return "B-B"
+
+    # Step2 P3-P4: x1Scale参与 — K-C/T-C动态FP8/HIF8/T-T动态(isDoubleScale)
+    # 公式统一: out = matmul × x2Scale × x1Scale [+bias]
+    if x1_scale is not None:
+        return "K-C"
+
+    # Step2 P0: x1Scale不参与(pertoken_scale=null) — T-C
+    # bias位置由scale_dtype决定, 在golden()中通过bias_before_scale传入_compute_tc:
+    #   scale_dtype=uint64/int64 → bias_before_scale=True (原T-C-static, bias前加)
+    #   scale_dtype=float32/bf16  → bias_before_scale=False (原T-C-dynamic, bias后加)
+    return "T-C"
+
+
+def _needs_scale_generate(x1_dtype, x2_scale, bias_dtype, scale_dtype):
+    # 950硬件对int8/int4输入做fixpipe精度截断(scale_generate高19位掩码)
+    # 条件: int8/int4 + 单行x2Scale + bias不是bf16/f32 + x2Scale原始dtype非uint64/int64
+    # uint64/int64的deq_scale已是截断精度(customize_inputs中_u64_to_deq_scale已做0xFFFFE000掩码),
+    # 即使apply scale_generate也无副作用(已是截断值再截断=原值), 但为避免不必要的计算, 仍跳过
+    if x1_dtype not in ("int8", "int4"):
+        return False
+    if scale_dtype in ("uint64", "int64"):
+        return False
+    if x2_scale.shape[0] != 1:
+        return False
+    if bias_dtype in ("bfloat16", "float32"):
+        return False
+    return True
 
 
 def _u64_to_deq_scale(u64_scale):
@@ -395,73 +539,12 @@ def _gen_axes_for_transpose(offset, base):
     return [x for x in range(offset)] + [x + offset for x in base]
 
 
-def _determine_quant_mode(x1_dtype, deq_scale_dtype, pertoken_scale, deq_scale, out_dtype_str):
-    # 量化模式命名遵循量化介绍.md:
-    #   T = PerTensor, C = PerChannel, K = PerToken,
-    #   G = PerGroup, B = PerBlock
-    # 组合简称: T-C = pertensor-perchannel, K-C = pertoken-perchannel,
-    #   G-G = pergroup-pergroup (mxFP), B-B = perblock-perblock
-    #
-    # T-T(pertensor-pertensor)合并到T-C: 计算公式相同(out=matmul×deq_scale),
-    #   仅scale shape不同((1,) vs (N,)), numpy/torch自动广播, 无需区分.
-    # K-T(pertoken-pertensor)合并到K-C: 计算公式相同(out=matmul×deq_scale×pertoken),
-    #   仅pertoken shape不同((1,) vs (M,)), 同理无需区分.
-    #
-    # 优先级从高到低, 互斥:
-    fp8_hif8_int4 = ("float8_e4m3fn", "float8_e5m2", "hifloat8", "int4")
-    fp4_fp8 = ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2")
-
-    if pertoken_scale is not None and \
-       x1_dtype in fp4_fp8 and \
-       deq_scale_dtype == "float8_e8m0":
-        return "G-G"
-
-    if out_dtype_str == 'int8':
-        return "requant"
-
-    if out_dtype_str == 'int32':
-        return "int32"
-
-    if pertoken_scale is not None and \
-       x1_dtype in fp8_hif8_int4 and \
-       deq_scale_dtype == "float32":
-        if deq_scale.shape[0] > 1 and pertoken_scale.shape[0] > 1:
-            return "B-B"
-        if deq_scale.shape[0] == 1 and pertoken_scale.shape[0] == 1:
-            return "K-C"
-
-    if pertoken_scale is not None and \
-       x1_dtype in ("int8",) + fp8_hif8_int4:
-        return "K-C"
-
-    if pertoken_scale is None:
-        return "T-C"
-
-    return "T-C"
-
-
-def _needs_scale_generate(quant_mode, x1_dtype, deq_scale_dtype, deq_scale, bias_dtype):
-    # T-C模式下, 950硬件对int8/int4输入做fixpipe精度截断(scale_generate高19位掩码),
-    # fp8/hif8输入和uint64 scale不做截断.
-    # 条件: T-C + int8/int4 + 非uint64 scale + 单行scale + bias不是bf16/f32
-    if quant_mode != "T-C":
-        return False
-    if x1_dtype not in ("int8", "int4"):
-        return False
-    if deq_scale_dtype in ("uint64", "int64"):
-        return False
-    if deq_scale.shape[0] != 1:
-        return False
-    if bias_dtype in ("bfloat16", "float32"):
-        return False
-    return True
-
-
 def _cast_output_dtype(arr, dtype_name):
     dtype_map = {
         "float16": np.float16, "float32": np.float32, "int32": np.int32,
         "int8": np.int8, "bfloat16": np_bfloat16,
         "hifloat8": np_hif8, "float8_e4m3fn": np_fp8_e4m3,
+        "float8_e5m2": np_fp8_e5m2,
     }
     target = dtype_map.get(dtype_name)
     if target is not None:
@@ -472,7 +555,7 @@ def _cast_output_dtype(arr, dtype_name):
 def _dtype_to_str(dtype):
     dtype_map = {
         np.float16: "float16", np.float32: "float32", np.float64: "float64",
-        np.int8: "int8", np.int32: "int32",
+        np.int8: "int8", np.int32: "int32", np.uint64: "uint64",
         np_bfloat16: "bfloat16", np_int4: "int4",
         np_fp8_e4m3: "float8_e4m3fn", np_fp8_e5m2: "float8_e5m2",
         np_hif8: "hifloat8", np_mx_scale: "float8_e8m0",
@@ -482,11 +565,6 @@ def _dtype_to_str(dtype):
 
 
 def _nz_to_nd(data, ori_shape):
-    # FRACTAL_NZ格式约定(与ttk框架一致): 末4维为 [n1, m1, m0, n0]
-    # perm [1,2,0,3] 将 [n1,m1,m0,n0] 转为 [m1,m0,n1,n0], reshape后 m1*m0=M, n1*n0=K
-    # 注意: 此perm仅对ttk约定[n1,m1,m0,n0]正确; 若数据为Ascend标准约定[n1,m0,m1,n0], perm需改为[2,1,0,3]
-    # ori_shape为必传参数: NZ格式按fractal块存储, 当实际维度不整除块大小时末尾会有padding零,
-    # 必须通过ori_shape裁剪去除padding, 否则padding零会参与golden计算导致结果偏小
     if ori_shape is None:
         raise ValueError("ori_shape is required for NZ→ND conversion to remove fractal padding")
     shape = data.shape
