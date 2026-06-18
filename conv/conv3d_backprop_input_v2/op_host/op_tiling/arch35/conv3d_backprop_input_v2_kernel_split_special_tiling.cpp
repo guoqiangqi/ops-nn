@@ -66,6 +66,10 @@ bool Conv3DDXV2KernelSplitSpecialTiling::CheckSpecialKernelConstraints() const
         return false;
     }
 
+    if (runInfo_.backprop_pad_u < 0 || runInfo_.backprop_pad_l < 0 || runInfo_.backprop_pad_r < 0) {
+        return false;
+    }
+
     // Special kernel only handles H-direction kernel split.
     if (runInfo_.stride_h < 2 || runInfo_.kernel_h < 2 || runInfo_.stride_h > runInfo_.kernel_h) {
         return false;
@@ -120,6 +124,14 @@ bool Conv3DDXV2KernelSplitSpecialTiling::CheckBMatrixL1FullLoad() const
     uint64_t minA1Size = static_cast<uint64_t>(dtypeByteL0a_) * BLOCK_CUBE *
                          runInfo_.dedy_w * runInfo_.stride_w * BLOCK_CUBE;
     return (bMatrixSize + minA1Size) <= platformInfo_.l1_size;
+}
+
+bool Conv3DDXV2KernelSplitSpecialTiling::CheckSpecialL1Size() const
+{
+    const conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    uint64_t a1Bytes = static_cast<uint64_t>(dxt.a1ElemCount) * dtypeByteL0a_;
+    uint64_t b1Bytes = static_cast<uint64_t>(dxt.b1ElemCount) * dtypeByteL0b_;
+    return a1Bytes + b1Bytes <= platformInfo_.l1_size;
 }
 
 bool Conv3DDXV2KernelSplitSpecialTiling::IsCapable()
@@ -252,6 +264,10 @@ ge::graphStatus Conv3DDXV2KernelSplitSpecialTiling::DoLibApiTiling()
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2: KernelSplitSpecial get tiling from repo success.");
         SetSpecialKernelScalarTiling();
+        if (!CheckSpecialL1Size()) {
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "kernel split special params exceed max L1 limit size.");
+            return ge::GRAPH_FAILED;
+        }
         PrintSpecialTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -293,6 +309,10 @@ ge::graphStatus Conv3DDXV2KernelSplitSpecialTiling::DoLibApiTiling()
     // Set tiling data
     Conv3DDXV2KernelSplitTiling::SetTilingData(coreParams, l1Params, l0Params);
     SetSpecialKernelScalarTiling();
+    if (!CheckSpecialL1Size()) {
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "kernel split special params exceed max L1 limit size.");
+        return ge::GRAPH_FAILED;
+    }
     PrintSpecialTilingSummary();
     return ge::GRAPH_SUCCESS;
 }
@@ -323,7 +343,12 @@ void Conv3DDXV2KernelSplitSpecialTiling::SetSpecialKernelScalarTiling()
     dxt.usedCoreNum = std::min(specialTotalCnt, static_cast<uint64_t>(coreNum_));
     dxt.calRound = dxt.usedCoreNum == 0 ? 0 : specialTotalCnt / dxt.usedCoreNum;
     dxt.tailCnt = dxt.usedCoreNum == 0 ? 0 : specialTotalCnt - dxt.calRound * dxt.usedCoreNum;
-    dxt.a1ElemCount = static_cast<uint32_t>(dxt.hoExpand * dxt.woExpand * dxt.coutAlign);
+    uint32_t maxSplitHk = Ops::Base::CeilDiv(dxt.hk, dxt.strideH);
+    uint32_t maxA1Ho = static_cast<uint32_t>(
+        Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.singleCoreM + dxt.wi - 1), static_cast<uint64_t>(dxt.wi)) +
+        maxSplitHk - 1);
+    maxA1Ho = std::min(maxA1Ho, dxt.ho);
+    dxt.a1ElemCount = static_cast<uint32_t>(static_cast<uint64_t>(maxA1Ho) * dxt.woExpand * dxt.coutAlign);
     dxt.b1OffBytes = dxt.a1ElemCount * dtypeByteL0a_;
     dxt.b1ElemCount = static_cast<uint32_t>(static_cast<uint64_t>(splitHk) * dxt.wk * dxt.coutAlign * cinAlign);
     dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;

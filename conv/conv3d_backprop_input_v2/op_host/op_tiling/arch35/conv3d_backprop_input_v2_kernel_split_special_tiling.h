@@ -51,6 +51,7 @@ private:
     bool CheckSpecialKernelConstraints() const;
     bool TryInitKernelSplitParam();
     bool CheckBMatrixL1FullLoad() const;
+    bool CheckSpecialL1Size() const;
     void SetSpecialKernelScalarTiling();
     void PrintSpecialTilingSummary();
 };
