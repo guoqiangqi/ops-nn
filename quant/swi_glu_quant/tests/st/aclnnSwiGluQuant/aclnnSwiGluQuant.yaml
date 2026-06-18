@@ -1,0 +1,113 @@
+api: pytorch
+api_type: function_SwiGluQuant
+version: v2.1
+name: torch_npu.npu_SwiGluQuant
+generate: gdd_SwiGluQuant
+aclnn_name: aclnnSwiGluQuant
+aclnn_api_type: aclnn_swi_glu_quant
+dtype_numbers: 68
+standard:
+  acc: quantize_calculate_standard_v2
+
+inputs:
+  - name: x
+    type: tensor
+    required: true
+    dtypes:
+      values: [ fp32 ,fp16, bf16 ]
+    ranges:
+      valid:
+        values: [ [-2, 2]]
+      invalid:
+        values: [ [-2, 2]]
+
+    shapes:
+      dim_numbers:
+        values: [ 2,3,4,5,6,7,8 ]
+      max_length: 1024000
+
+
+  - name: smoothScalesOptional
+    type: tensor
+    required: true
+    dtypes:
+      values: [ fp32 ]
+    ranges:
+      valid:
+        values: [ [-2, 2]]
+      invalid:
+        values: [ [-2, 2]]
+    shapes:
+      dim_numbers:
+        values: [ 2]
+
+      dim_values:
+        values: [ 8, 16, 21, 256, 320, 384, 7168, 7392, [ 8,1024 ]]
+      max_length: 67108864
+
+  - name: offsetsOptional
+    type: tensor
+    required: true
+    dtypes:
+      values: [ fp32 ]
+    ranges:
+      valid:
+        values: [ [-2, 2]]
+      invalid:
+        values: [ [-2, 2]]
+    shapes:
+      dim_numbers:
+        values: [ 2]
+      dim_values:
+        values: [  8, 16, 21, 256, 320, 384, 7168, 7392, [ 8,1024 ]]
+      max_length: 67108864
+
+  - name: groupIndexOptional
+    type: tensor
+    required: true
+    dtypes:
+      values: [ int32 ]
+    shapes:
+      dim_numbers:
+        values: [ 1 ]
+      dim_values:
+        values: [ [ 1,1024 ] ]
+      max_length: 67108864
+    ranges:
+      valid:
+        values: [ [ 0,10 ] ]
+      invalid:
+        values: [ [ 0,10 ] ]
+
+  - name: activateLeft
+    type: attr
+    required: true
+    dtypes:
+      values: [ bool ]
+    ranges:
+      valid:
+        values: [ true,  false]
+      invalid :
+        values: [ true,  false]
+
+  - name: quantModeOptional
+    type: attr
+    required: true
+    dtypes:
+      values: [ string ]
+    ranges:
+      valid:
+        values: [ "static", "dynamic" ]
+      invalid :
+        values: [ "static", "dynamic" ]
+
+  - name: staticMode
+    type: attr
+    required: false
+    dtypes:
+      values: [ non_param ]
+    ranges:
+      valid:
+        values: [ "per_tensor","per_channel" ]
+      invalid :
+        values: [ "per_tensor","per_channel" ]
