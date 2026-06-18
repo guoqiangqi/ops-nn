@@ -828,19 +828,17 @@ static inline aclnnStatus CheckParamsA8W4Int(const TupleInput &inputTensors, con
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus CheckParams(const QuantMatmulChecker& quantMatmulChecker, bool isA8W4I, bool isA8W4F)
+static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker, bool isA8W4I, bool isA8W4F)
 {
     if (isA8W4I) {
         return CheckParamsA8W4Int(
-            quantMatmulChecker.inputTensors_, quantMatmulChecker.quantTensors_, quantMatmulChecker.boolsTrans_,
-            quantMatmulChecker.out_);
+            qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_, qmmV3Checker.out_);
     }
     if (isA8W4F) {
         return CheckParamsA8W4Float(
-            quantMatmulChecker.inputTensors_, quantMatmulChecker.quantTensors_, quantMatmulChecker.boolsTrans_,
-            quantMatmulChecker.out_);
+            qmmV3Checker.inputTensors_, qmmV3Checker.quantTensors_, qmmV3Checker.boolsTrans_, qmmV3Checker.out_);
     }
-    aclnnStatus ret = quantMatmulChecker.CheckParams();
+    aclnnStatus ret = qmmV3Checker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     OP_LOGD("QuantMatmul check params success.");
     return ACLNN_SUCCESS;
@@ -1074,10 +1072,10 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     }
     int64_t groupSizeReal = groupSize;
     if (!isA8W4) {
-        QuantMatmulChecker quantMatmulChecker(inputTensors, quantTensors, boolsTrans, out, false,
-                                              "aclnnQuantMatmulV5GetWorkspaceSize");
-        quantMatmulChecker.Init();
-        CHECK_RET(quantMatmulChecker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
+        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out, false,
+                                        "aclnnQuantMatmulV5GetWorkspaceSize");
+        qmmV3Checker.Init();
+        CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.",
                 groupSizeReal);
     } else {
@@ -1099,12 +1097,12 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput &inp
     TupleTensor inOutTuple = std::tie(reformatedX1, reformatedX2, out);
     GetDtypeAndTranspose(inOutTuple, dtype, transposeX1, transposeX2);
 
-    QuantMatmulChecker quantMatmulChecker(inputTuple, quantTuple, boolsTrans, out, false,
-                                          "aclnnQuantMatmulV5GetWorkspaceSize");
-    quantMatmulChecker.Init();
+    QuantMatmulChecker qmmV3Checker(inputTuple, quantTuple, boolsTrans, out, false,
+                                    "aclnnQuantMatmulV5GetWorkspaceSize");
+    qmmV3Checker.Init();
     bool isA4W4PergroupNonSymmetric =
-        quantMatmulChecker.IsA4W4PergroupNonSymmetric(groupSizeK) && CheckFormat(inputTensors, quantTensors, out);
-    ret = CheckParams(quantMatmulChecker, isA8W4I, isA8W4F);
+        qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) && CheckFormat(inputTensors, quantTensors, out);
+    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     const aclTensor *matmulRet = nullptr;
