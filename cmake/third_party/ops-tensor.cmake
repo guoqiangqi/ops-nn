@@ -7,12 +7,13 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID 751b32e477e2a71915b3d91ec4a4946403135d3e)
+set(OPTENSOR_TAG_ID bde36ffadf960840853ab782753c2f49b43c54fe)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
+  get_filename_component(TENSOR_API  "${PROJECT_SOURCE_DIR}/../asc-devkit"  REALPATH)
 elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${CANN_3RD_LIB_PATH}/ops-tensor REALPATH)
@@ -45,6 +46,67 @@ elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
   if(NOT CHECKOUT_RESULT EQUAL 0)
     message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
   endif()
+
+  # Check submodule status to determine update strategy
+  execute_process(
+    COMMAND git submodule status
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    OUTPUT_VARIABLE SUBMODULE_STATUS_RAW
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_QUIET
+    RESULT_VARIABLE SUBMODULE_STATUS_RESULT
+  )
+
+  if(SUBMODULE_STATUS_RAW MATCHES "^-")
+    # Submodule not initialized, need full init + update (requires network)
+    message(STATUS "ops-tensor submodule not initialized, performing full init")
+    execute_process(
+      COMMAND git submodule update --init --recursive
+      WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+      TIMEOUT 20
+      RESULT_VARIABLE SUBMODULE_RESULT
+      ERROR_VARIABLE SUBMODULE_ERROR
+      OUTPUT_QUIET
+    )
+    if(NOT SUBMODULE_RESULT EQUAL 0)
+      message(WARNING "ops-tensor Git submodule init failed: ${SUBMODULE_ERROR}")
+    else()
+      message(STATUS "ops-tensor submodule initialized and updated")
+    endif()
+  elseif(SUBMODULE_STATUS_RAW MATCHES "^\\+")
+    # Submodule initialized but at wrong commit, try --no-fetch first (reuse local cache)
+    message(STATUS "ops-tensor submodule at wrong commit, trying local update first")
+    execute_process(
+      COMMAND git submodule update --recursive --no-fetch
+      WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+      RESULT_VARIABLE SUBMODULE_NOFETCH_RESULT
+      ERROR_VARIABLE SUBMODULE_NOFETCH_ERROR
+      OUTPUT_QUIET
+    )
+    if(SUBMODULE_NOFETCH_RESULT EQUAL 0)
+      message(STATUS "ops-tensor submodule updated from local cache")
+    else()
+      # Local cache insufficient, fall back to network fetch
+      message(STATUS "ops-tensor submodule local update failed, fetching from remote")
+      execute_process(
+        COMMAND git submodule update --init --recursive
+        WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+        TIMEOUT 20
+        RESULT_VARIABLE SUBMODULE_RESULT
+        ERROR_VARIABLE SUBMODULE_ERROR
+        OUTPUT_QUIET
+      )
+      if(NOT SUBMODULE_RESULT EQUAL 0)
+        message(WARNING "ops-tensor Git submodule update failed: ${SUBMODULE_ERROR}")
+      else()
+        message(STATUS "ops-tensor submodule updated from remote")
+      endif()
+    endif()
+  else()
+    # Submodule already at correct commit, skip update
+    message(STATUS "ops-tensor submodule already at correct version, skipping update")
+  endif()
+  get_filename_component(TENSOR_API  "${OPTENSOR_SOURCE_PATH}/include/tensor_api"  REALPATH)
 else()
   execute_process(
     COMMAND git remote get-url origin
@@ -57,7 +119,7 @@ else()
     set(OPTENSOR_GIT_URL "git@gitcode.com:cann/ops-tensor.git")
     message(STATUS "[ThirdPartyLib][ops-tensor] using SSH protocol: ${OPTENSOR_GIT_URL}")
   else()
-    set(OPTENSOR_GIT_URL "https://gitcode.com/cann/ops-tensor.git")
+    set(OPTENSOR_GIT_URL "https://gitcode.com/liuyufan0725/ops-tensor.git")
     message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
   endif()
   include(FetchContent)
@@ -73,4 +135,17 @@ else()
 
   set(OPTENSOR_SOURCE_PATH ${CANN_3RD_LIB_PATH}/ops-tensor)
 
+  execute_process(
+    COMMAND git submodule update --init --recursive
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    RESULT_VARIABLE SUBMODULE_RESULT
+    ERROR_VARIABLE SUBMODULE_ERROR
+    OUTPUT_QUIET
+  )
+  if(NOT SUBMODULE_RESULT EQUAL 0)
+    message(FATAL_ERROR "[ThirdPartyLib][ops-tensor] Git submodule update failed: ${SUBMODULE_ERROR}")
+  else()
+    message(STATUS "[ThirdPartyLib][ops-tensor] Git submodule update")
+    get_filename_component(TENSOR_API  "${OPTENSOR_SOURCE_PATH}/include/tensor_api"  REALPATH)
+  endif()
 endif()
