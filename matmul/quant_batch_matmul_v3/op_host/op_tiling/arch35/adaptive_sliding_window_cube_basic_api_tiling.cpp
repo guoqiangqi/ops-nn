@@ -74,20 +74,12 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::IsCapable()
         inputParams_.aDtype = ge::DT_INT8;
         inputParams_.bDtype = ge::DT_INT8;
     }
-    bool isCubePerTensor =
-        inputParams_.isPerTensor &&
-        ((inputParams_.aDtype == ge::DT_INT8 && inputParams_.biasDtype == ge::DT_INT32 && !inputParams_.isPertoken) ||
-         ((inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
-           inputParams_.aDtype == ge::DT_HIFLOAT8) &&
-          inputParams_.scaleDtype == ge::DT_UINT64));
-    bool isCubePerChannel =
-        inputParams_.isPerChannel && (inputParams_.scaleDtype == ge::DT_UINT64 ||
-                                      inputParams_.scaleDtype == ge::DT_INT64 || inputParams_.cDtype == ge::DT_INT32);
+    bool isCubeBasicApiCapable = IsCubeBasicApiCapable(inputParams_);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix();
     bool capable =
         !isFp8OrHif8TTBiasMix &&
-        (((inputParams_.isDoubleScale && !inputParams_.isPerChannel) || isCubePerTensor || isCubePerChannel) &&
-         (inputParams_.bFormat == ge::FORMAT_ND || IsWeightNzCubeBasicApiCapable(inputParams_)));
+        (isCubeBasicApiCapable && (inputParams_.bFormat == ge::FORMAT_ND ||
+                                   IsWeightNzCubeBasicApiCapable(inputParams_)));
     if (!capable && isSupportS4S4_) {
         inputParams_.aDtype = originADtype;
         inputParams_.bDtype = originBDtype;
