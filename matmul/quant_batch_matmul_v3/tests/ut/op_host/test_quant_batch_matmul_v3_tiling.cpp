@@ -844,6 +844,98 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
     }
 }
 
+
+// ========== L2 Cache Disable 验证测试 ==========
+
+// 仿照现有 Prepare 模式，通过 KernelRunContextFaker 构建正确的 Parse 上下文
+TEST_F(TestQuantBatchMatmulV3Tiling, L2CacheDisableDefault)
+{
+    int64_t m = 32, k = 6912, n = 11264;
+    int64_t batchA = 1, batchB = 1, batchC = 1;
+    bool transA = false, transB = false;
+    int64_t groupSize = 0;
+    ge::DataType x1Dtype = ge::DT_INT8, x2Dtype = ge::DT_INT8;
+    ge::DataType scaleDtype = ge::DT_UINT64, biasDtype = ge::DT_INT32, yDtype = ge::DT_FLOAT16;
+
+    // compile info JSON字符串（同现有 Prepare 方法）
+    std::string compileInfoStr = R"({
+        "hardware_info": {
+            "BT_SIZE": 4096, "UB_SIZE": 253952, "L2_SIZE": 134217728,
+            "L1_SIZE": 1048576, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 262144,
+            "CORE_NUM": 24, "cube_core_cnt": 24, "vector_core_cnt": 2,
+            "core_type_list": "CubeCore,VectorCore", "lut_type": "MTE2_QTABLE",
+            "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l12bt": true,
+            "Intrinsic_data_move_l0c2ub": true, "Intrinsic_fix_pipe_l0c2out": true
+        }})";
+
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    // 设置 DAV_RESV (= RESERVED_VERSION) 平台
+    map<string, string> socInfos{{"Short_SoC_version", "RESERVED_VERSION"}};
+    map<string, string> aicoreSpec{{"cube_freq", "1800"}};
+    map<string, string> intrinsics{{"Intrinsic_mmad", "s8s4"}};
+    platformInfo.SetPlatformRes("SoCInfo", socInfos);
+    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    platformInfo.SetPlatformRes("version", socInfos);
+
+    QuantBatchMatmulV3CompileInfo compileInfo;
+    auto kernelHold = gert::KernelRunContextFaker()
+        .KernelIONum(2, 1)
+        .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(&platformInfo)})
+        .Outputs({&compileInfo})
+        .Build();
+
+    gert::StorageShape x1Shape{{batchA, m, k}, {batchA, m, k}};
+    gert::StorageShape x2Shape{{batchB, k, n}, {batchB, k, n}};
+    gert::StorageShape scaleShape{{1, 1}, {1, 1}};
+    gert::StorageShape outputShape{{batchC, m, n}, {batchC, m, n}};
+
+    auto rawTilingData = gert::TilingData::CreateCap(65536);
+    ASSERT_NE(rawTilingData, nullptr);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+
+    std::string opType("QuantBatchMatmulV3");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(5, 1)
+        .IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x1Shape, &x2Shape, &scaleShape, nullptr, nullptr})
+        .OutputShapes({&outputShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                    {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+        .TilingData(rawTilingData.get())
+        .Workspace(workspace)
+        .SetOpType(opType)
+        .Build();
+
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
+    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto tilingCtx = holder.GetContext<gert::TilingContext>();
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_EQ(tilingFunc(tilingCtx), ge::GRAPH_SUCCESS);
+
+    // enable_uncache=0 时（NodeAttrs中有4个public attr，索引5未设置默认为0），l2CacheDisable = L2_CACHE_DEFAULT
+    const auto* tiling = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(
+        tilingCtx->GetRawTilingData()->GetData());
+    EXPECT_EQ(tiling->params.l2CacheDisable, DequantBmm::L2CacheMode::L2_CACHE_DEFAULT);
+}
+
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
     TestMultiThread(kCasesParams310P3.data(), kCasesParams310P3.size(), 3);
