@@ -31,16 +31,27 @@ public:
                                  ge::FORMAT_ND})
             .AutoContiguous();
 
-        OpAICoreConfig aicoreConfig;
-        aicoreConfig.DynamicCompileStaticFlag(true)
+        OpAICoreConfig aicoreConfigOld;
+        aicoreConfigOld.DynamicCompileStaticFlag(true)
+            .DynamicFormatFlag(false)
+            .DynamicRankSupportFlag(true)
+            .DynamicShapeSupportFlag(true)
+            .NeedCheckSupportFlag(false)
+            .PrecisionReduceFlag(true)
+            .ExtendCfgInfo("opFile.value", "relu_apt");
+        this->AICore().AddConfig("ascend950", aicoreConfigOld);
+        this->AICore().AddConfig("mc62cm12a", aicoreConfigOld);
+
+        OpAICoreConfig aicoreConfigNew;
+        aicoreConfigNew.DynamicCompileStaticFlag(true)
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "relu");
-        this->AICore().AddConfig("ascend910b", aicoreConfig);
-        this->AICore().AddConfig("ascend910_93", aicoreConfig);
+        this->AICore().AddConfig("ascend910b", aicoreConfigNew);
+        this->AICore().AddConfig("ascend910_93", aicoreConfigNew);
     }
 };
 
