@@ -844,6 +844,104 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
     }
 }
 
+
+// ========== L2 Cache Disable 验证测试 ==========
+
+// 在 NodeAttrs 后追加私有属性入口：ascendc_op_para_size(idx=4) + enable_uncache(idx=5)
+static void AddL2PrivateAttrs(std::vector<std::pair<std::string, Ops::NN::AnyValue>>& attrs, int64_t enableUncache)
+{
+    // ascendc_op_para_size at index 4 (框架默认值 0)
+    attrs.push_back({"_ascendc_op_para_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)});
+    // enable_uncache at index 5
+    attrs.push_back({"_enable_uncache", Ops::NN::AnyValue::CreateFrom<int64_t>(enableUncache)});
+}
+
+static std::vector<std::pair<std::string, Ops::NN::AnyValue>>
+AddL2AttrAndGet(ge::DataType yDtype, bool transA, bool transB, int64_t groupSize, int64_t enableUncache)
+{
+    std::vector<std::pair<std::string, Ops::NN::AnyValue>> attrs = {
+        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)},
+        {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+        {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+        {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
+    };
+    AddL2PrivateAttrs(attrs, enableUncache);
+    return attrs;
+}
+TEST_F(TestQuantBatchMatmulV3Tiling, L2CacheDisableDefault)
+{
+    // 默认 enable_uncache=0 时，l2CacheDisable 应为 L2_CACHE_DEFAULT
+    gert::StorageShape x1Shape{{32, 6912}, {32, 6912}};
+    gert::StorageShape x2Shape{{6912, 11264}, {6912, 11264}};
+    gert::StorageShape scaleShape{{1, 1}, {1, 1}};
+    gert::StorageShape outputShape{{32, 11264}, {32, 11264}};
+
+    auto rawTilingData = gert::TilingData::CreateCap(65536);
+    ASSERT_NE(rawTilingData, nullptr);
+
+    // platform info - RESERVED (DAV_RESV) to trigger DAV_RESV path
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+    QuantBatchMatmulV3CompileInfo compileInfo;
+    auto kernelHold = gert::KernelRunContextFaker()
+        .KernelIONum(2, 1)
+        .Inputs({nullptr, reinterpret_cast<void*>(&platformInfo)})
+        .Outputs({&compileInfo})
+        .Build();
+
+    std::string opType("QuantBatchMatmulV3");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(5, 1)
+        .IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x1Shape, &x2Shape, &scaleShape, nullptr, nullptr})
+        .OutputShapes({&outputShape})
+        .CompileInfo(&compileInfo)
+        .PlatformInfo(reinterpret_cast<char*>(&platformInfo))
+        .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs(AddL2AttrAndGet(ge::DT_FLOAT16, false, false, 0, 0))
+        .TilingData(rawTilingData.get())
+        .SetOpType(opType)
+        .Build();
+
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    std::string mmad = "s8s4";
+    intrinsics.insert({"Intrinsic_mmad", mmad});
+    platformInfo.SetPlatformRes("SoCInfo", socInfos);
+    platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
+    platformInfo.SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    map<string, string> socVersionInfos{{"Short_SoC_version", "RESERVED_VERSION"}};
+    platformInfo.SetPlatformRes("version", socVersionInfos);
+
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
+    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto tilingCtx = holder.GetContext<gert::TilingContext>();
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_EQ(tilingFunc(tilingCtx), ge::GRAPH_SUCCESS);
+
+    // 读取 tiling data 中的 l2CacheDisable
+    const auto* tiling = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(
+        tilingCtx->GetRawTilingData()->GetData());
+
+    // 默认 enable_uncache=0 时，应为 L2_CACHE_DEFAULT
+    EXPECT_EQ(tiling->params.l2CacheDisable, DequantBmm::L2CacheMode::L2_CACHE_DEFAULT)
+        << "Expected L2_CACHE_DEFAULT when enable_uncache is not set";
+}
+
+// 辅助函数：构建带私有属性的 NodeAttrs
+
+
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
     TestMultiThread(kCasesParams310P3.data(), kCasesParams310P3.size(), 3);
