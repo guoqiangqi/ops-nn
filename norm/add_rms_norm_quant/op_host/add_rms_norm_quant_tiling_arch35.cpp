@@ -600,6 +600,7 @@ int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantRegbaseTiling SetTilingParams.");
+    std::cout << "[V1-REBUILD-MARKER-0618] === REBUILD V1_0618 SET_TILING_PARAMS ===" << std::endl;
     uint64_t tmpUBSize;
     tilingParams.powerLoop = 1;
 

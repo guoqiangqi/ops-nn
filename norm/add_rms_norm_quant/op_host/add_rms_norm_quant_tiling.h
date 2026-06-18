@@ -151,6 +151,8 @@ protected:
     uint64_t GetTilingKey() const override;
 };
 
+ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* context);
+
 } // namespace optiling
 
 #endif // OPS_BUILT_IN_OP_TILING_RUNTIME_ADD_RMS_NORM_QUANT_H_

@@ -266,6 +266,7 @@ ge::graphStatus AddRmsNormQuantV2RegbaseTiling::SetTilingParamsV2()
 ge::graphStatus AddRmsNormQuantV2RegbaseTiling::DoOpTiling()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormQuantV2RegbaseTiling DoOpTiling.");
+    std::cout << "[V2-REBUILD-MARKER-0618] === REBUILD V2_0618 DOOP_TILING ===" << std::endl;
     std::cout << "[V2-DOOPTILING-INDEPENDENT] === DoOpTiling START (no resOut subtract/add trick) ===" << std::endl;
     if (tilingParams.needGetCompileInfo) {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());

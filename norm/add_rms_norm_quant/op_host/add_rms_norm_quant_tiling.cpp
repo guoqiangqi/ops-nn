@@ -243,7 +243,7 @@ static void CalcModeAndUbFactor(
     addRMSNormQuantTilingData.set_ubFactor(ubFactor);
 }
 
-static ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* context)
+ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* context)
 {
     OP_LOGD("Tiling4AddRmsNormQuantNotRegbase", "Enter Tiling4AddRmsNormQuantNotRegbase");
 
