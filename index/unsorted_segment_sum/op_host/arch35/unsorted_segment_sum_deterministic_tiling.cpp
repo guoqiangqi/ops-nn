@@ -164,6 +164,7 @@ void UnsortedSegmentSumDetermTiling::DumpTilingInfo()
     info << "tilingKey: " << GetTilingKey();
     info << ", usedCoreNum: " << usedCoreNum_;
     info << ", inputOuterDim: " << tilingData_.get_inputOuterDim();
+    info << ", outputOuterDim: " << tilingData_.get_outputOuterDim();
     info << ", innerDim: " << tilingData_.get_innerDim();
     info << ", tmpBufferSize: " << tilingData_.get_tmpBufferSize();
     info << ", rowsNumInUB: " << tilingData_.get_rowsNumInUB();
