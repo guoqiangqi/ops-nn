@@ -174,4 +174,18 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     }
     return kernelType;
 }
+
+uint64_t QuantBatchMatMulV3TilingUtil::GetApiLevel(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch)
+{
+    switch (npuArch) {
+        case NpuArch::DAV_3510:
+            if (IsWeightNzNonMxCubeBasicApiCapable(inputParams)) {
+                return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            }
+            break;
+        default:
+            break;
+    }
+    return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
+}
 }
