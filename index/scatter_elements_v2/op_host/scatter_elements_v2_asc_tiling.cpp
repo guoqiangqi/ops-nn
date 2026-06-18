@@ -49,6 +49,9 @@ constexpr int64_t BASE_S_MAX = 256;
 constexpr int64_t UB_MIN_FACTOR = 1024;
 constexpr int64_t SIMT_UB_RES_SIZE = 640;
 constexpr uint32_t MAX_SORT_SPACE = 10240;
+constexpr int64_t BIT_32_LEN = 32;
+constexpr int64_t BIT_64_LEN = 64;
+constexpr uint64_t UINT_64_HIGHEST_BIT_MASK = 1ULL << 63;
 
 static const std::set<ge::DataType> SCAT_ELE_NONE_DTYPE = {ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT64,
                                                            ge::DT_INT32,  ge::DT_INT16,   ge::DT_INT8, ge::DT_UINT8,
@@ -264,12 +267,68 @@ uint64_t ScatterElementsV2AscTiling::GetStride(const std::vector<uint64_t>& shap
     return stride;
 }
 
+uint64_t GetUintDivMagic(uint64_t dividend, uint64_t divisor)
+{
+    uint64_t quotient = 0;
+    uint64_t remainder = dividend;
+    uint64_t borrow = 0;
+
+    for (int64_t i = 0; i < BIT_64_LEN; i++) {
+        quotient <<= 1;
+        borrow = (remainder & UINT_64_HIGHEST_BIT_MASK) > 0 ? 1 : 0;
+        remainder <<= 1;
+
+        if (borrow == 1) {
+            remainder = UINT64_MAX - divisor + 1 + remainder;
+            quotient |= 1;
+        } else if (remainder >= divisor) {
+            remainder -= divisor;
+            quotient |= 1;
+        }
+    }
+
+    return quotient + 1;
+}
+
+void GetUintDivMagicAndShift(uint64_t& magic, uint64_t& shift, uint64_t divisor, bool useUint64Comp)
+{
+    if (divisor == 0) {
+        magic = 1;
+        shift = 1;
+        return;
+    }
+    int64_t pos = BIT_64_LEN - static_cast<int64_t>(__builtin_clzll(divisor));
+    bool isPowerOfTwo = (divisor & (divisor - 1)) == 0;
+    shift = isPowerOfTwo ? static_cast<uint64_t>(pos - 1) : static_cast<uint64_t>(pos);
+
+    if (!useUint64Comp) {
+        magic = (1ULL << BIT_32_LEN) * ((1ULL << shift) - divisor) / divisor + 1;
+        return;
+    }
+
+    uint64_t dividend = 0;
+    if (shift < BIT_64_LEN) {
+        dividend = (1ULL << shift) - divisor;
+    } else {
+        dividend = UINT64_MAX - divisor + 1;
+    }
+    magic = GetUintDivMagic(dividend, divisor);
+}
+
 void ScatterElementsV2AscTiling::ComputeStride()
 {
     for (int16_t i = 0; i < rank_ - 1; ++i) {
         dataStride_[i] = GetStride(dataCurSize_, i + 1);
         indicesStride_[i] = GetStride(indicesCurSize_, i + 1);
         updatesStride_[i] = GetStride(updatesCurSize_, i + 1);
+    }
+}
+
+void ScatterElementsV2AscTiling::ComputeQuickDivParam()
+{
+    bool useUint64Comp = allAxis_ > MAX_INT32_NUM;
+    for (int16_t i = 0; i < rank_ - 1; ++i) {
+        GetUintDivMagicAndShift(quickDivMagic_[i], quickDivShift_[i], indicesStride_[i], useUint64Comp);
     }
 }
 
@@ -334,6 +393,7 @@ ge::graphStatus ScatterElementsV2AscTiling::CheckInputShape()
 
     ComputeShape(dataShape, indicesShape, updatesShape);
     ComputeStride();
+    ComputeQuickDivParam();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -446,6 +506,8 @@ ge::graphStatus ScatterElementsV2AscTiling::DoOpTiling()
     tilingData_.set_dataStride(dataStride_);
     tilingData_.set_indicesStride(indicesStride_);
     tilingData_.set_updatesStride(updatesStride_);
+    tilingData_.set_quickDivMagic(quickDivMagic_);
+    tilingData_.set_quickDivShift(quickDivShift_);
     tilingData_.set_preAxis(preAxis_);
     tilingData_.set_midAxis(midAxis_);
     tilingData_.set_afterAxis(afterAxis_);

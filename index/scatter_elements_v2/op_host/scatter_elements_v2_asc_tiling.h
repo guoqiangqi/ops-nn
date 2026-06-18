@@ -53,6 +53,8 @@ TILING_DATA_FIELD_DEF(int64_t, isDeterministic);
 TILING_DATA_FIELD_DEF(int16_t, rank);
 TILING_DATA_FIELD_DEF(int16_t, dim);
 TILING_DATA_FIELD_DEF(uint32_t, sortSharedBufSize);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, TILING_ARRAY_LEN, quickDivMagic);
+TILING_DATA_FIELD_DEF_ARR(uint64_t, TILING_ARRAY_LEN, quickDivShift);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(ScatterElementsV2_1000001, ScatterElementsV2AscTilingData)
@@ -164,6 +166,7 @@ protected:
     void ComputeShape(const gert::Shape& dataShape, const gert::Shape& indicesShape, const gert::Shape& updatesShape);
     uint64_t GetStride(const std::vector<uint64_t>& shapeList, int16_t start);
     void ComputeStride();
+    void ComputeQuickDivParam();
     void GetCastTypeSize();
     void CombineIndicesAxis();
     uint32_t GetMaxSortTmpBuf(int64_t sortDim);
@@ -201,6 +204,8 @@ private:
     uint64_t dataStride_[TILING_ARRAY_LEN] = {1, 1, 1, 1, 1, 1, 1};
     uint64_t indicesStride_[TILING_ARRAY_LEN] = {1, 1, 1, 1, 1, 1, 1};
     uint64_t updatesStride_[TILING_ARRAY_LEN] = {1, 1, 1, 1, 1, 1, 1};
+    uint64_t quickDivMagic_[TILING_ARRAY_LEN] = {1, 1, 1, 1, 1, 1, 1};
+    uint64_t quickDivShift_[TILING_ARRAY_LEN] = {1, 1, 1, 1, 1, 1, 1};
 
     ge::DataType dtype_ = ge::DT_UNDEFINED;
     ge::DataType indicesDtype_ = ge::DT_UNDEFINED;

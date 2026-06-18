@@ -682,42 +682,20 @@ __aicore__ inline void KernelScatterElementsDeterm<DATA_T, IDX_T, COMP_T, REDU, 
     for (uint32_t i = 0; i < TILING_DATA_UINT64_NUM; i++) {
         TilingUint64Ub.SetValue(i, tilingUint64[i]);
     }
-    if (tilingData_->rank == DIM_2) {
-        GetUintDivMagicAndShift(params.m0, params.shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
-    } else if (tilingData_->rank == DIM_3) {
-        GetUintDivMagicAndShift(params.m0, params.shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
-        GetUintDivMagicAndShift(params.m1, params.shift1, static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
-    } else if (tilingData_->rank == DIM_4) {
-        GetUintDivMagicAndShift(params.m0, params.shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
-        GetUintDivMagicAndShift(params.m1, params.shift1, static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
-        GetUintDivMagicAndShift(params.m2, params.shift2, static_cast<COMP_T>(tilingData_->indicesStride[DIM_2]));
-    } else if (tilingData_->rank == DIM_5) {
-        GetUintDivMagicAndShift(params.m0, params.shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
-        GetUintDivMagicAndShift(params.m1, params.shift1, static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
-        GetUintDivMagicAndShift(params.m2, params.shift2, static_cast<COMP_T>(tilingData_->indicesStride[DIM_2]));
-        GetUintDivMagicAndShift(params.m3, params.shift3, static_cast<COMP_T>(tilingData_->indicesStride[DIM_3]));
-    } else if (tilingData_->rank == DIM_6) {
-        GetUintDivMagicAndShift(params.m0, params.shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
-        GetUintDivMagicAndShift(params.m1, params.shift1, static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
-        GetUintDivMagicAndShift(params.m2, params.shift2, static_cast<COMP_T>(tilingData_->indicesStride[DIM_2]));
-        GetUintDivMagicAndShift(params.m3, params.shift3, static_cast<COMP_T>(tilingData_->indicesStride[DIM_3]));
-        GetUintDivMagicAndShift(params.m4, params.shift4, static_cast<COMP_T>(tilingData_->indicesStride[DIM_4]));
-    } else if (tilingData_->rank == DIM_7) {
-        GetUintDivMagicAndShift(params.m0, params.shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
-        GetUintDivMagicAndShift(params.m1, params.shift1, static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
-        GetUintDivMagicAndShift(params.m2, params.shift2, static_cast<COMP_T>(tilingData_->indicesStride[DIM_2]));
-        GetUintDivMagicAndShift(params.m3, params.shift3, static_cast<COMP_T>(tilingData_->indicesStride[DIM_3]));
-        GetUintDivMagicAndShift(params.m4, params.shift4, static_cast<COMP_T>(tilingData_->indicesStride[DIM_4]));
-        GetUintDivMagicAndShift(params.m5, params.shift5, static_cast<COMP_T>(tilingData_->indicesStride[DIM_5]));
-    } else if (tilingData_->rank == DIM_8) {
-        GetUintDivMagicAndShift(params.m0, params.shift0, static_cast<COMP_T>(tilingData_->indicesStride[0]));
-        GetUintDivMagicAndShift(params.m1, params.shift1, static_cast<COMP_T>(tilingData_->indicesStride[DIM_1]));
-        GetUintDivMagicAndShift(params.m2, params.shift2, static_cast<COMP_T>(tilingData_->indicesStride[DIM_2]));
-        GetUintDivMagicAndShift(params.m3, params.shift3, static_cast<COMP_T>(tilingData_->indicesStride[DIM_3]));
-        GetUintDivMagicAndShift(params.m4, params.shift4, static_cast<COMP_T>(tilingData_->indicesStride[DIM_4]));
-        GetUintDivMagicAndShift(params.m5, params.shift5, static_cast<COMP_T>(tilingData_->indicesStride[DIM_5]));
-        GetUintDivMagicAndShift(params.m6, params.shift6, static_cast<COMP_T>(tilingData_->indicesStride[DIM_6]));
-    }
+    params.m0 = static_cast<COMP_T>(tilingData_->quickDivMagic[0]);
+    params.m1 = static_cast<COMP_T>(tilingData_->quickDivMagic[DIM_1]);
+    params.m2 = static_cast<COMP_T>(tilingData_->quickDivMagic[DIM_2]);
+    params.m3 = static_cast<COMP_T>(tilingData_->quickDivMagic[DIM_3]);
+    params.m4 = static_cast<COMP_T>(tilingData_->quickDivMagic[DIM_4]);
+    params.m5 = static_cast<COMP_T>(tilingData_->quickDivMagic[DIM_5]);
+    params.m6 = static_cast<COMP_T>(tilingData_->quickDivMagic[DIM_6]);
+    params.shift0 = static_cast<COMP_T>(tilingData_->quickDivShift[0]);
+    params.shift1 = static_cast<COMP_T>(tilingData_->quickDivShift[DIM_1]);
+    params.shift2 = static_cast<COMP_T>(tilingData_->quickDivShift[DIM_2]);
+    params.shift3 = static_cast<COMP_T>(tilingData_->quickDivShift[DIM_3]);
+    params.shift4 = static_cast<COMP_T>(tilingData_->quickDivShift[DIM_4]);
+    params.shift5 = static_cast<COMP_T>(tilingData_->quickDivShift[DIM_5]);
+    params.shift6 = static_cast<COMP_T>(tilingData_->quickDivShift[DIM_6]);
     const COMP_T* simtParams = reinterpret_cast<const COMP_T*>(&params);
     for (uint32_t i = 0; i < PARAM_NUM; i++) {
         ParamUb.SetValue(i, simtParams[i]);
