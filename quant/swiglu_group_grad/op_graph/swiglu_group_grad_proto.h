@@ -53,7 +53,7 @@ REG_OP(SwigluGroupGrad)
     .OPTIONAL_INPUT(y_origin, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OUTPUT(grad_x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .OPTIONAL_OUTPUT(grad_weight, TensorType({DT_FLOAT}))
+    .OUTPUT(grad_weight, TensorType({DT_FLOAT}))
     .ATTR(clamp_limit, Float, 0)
     .OP_END_FACTORY_REG(SwigluGroupGrad)
 } // namespace ge
