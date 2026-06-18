@@ -105,8 +105,9 @@ void IndexFillSimdTiling::CalcUBBlock()
     uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
 
     uint64_t perElementBytes = nBuffer * inputData.dtypeSize + sizeof(uint8_t);
+    uint64_t maxAvailableNumel = Ops::Base::FloorAlign((ubSize_ / perElementBytes), oneBlockNum);
 
-    blockFactorUbFactorQ_ = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ / perElementBytes), oneBlockNum);
+    blockFactorUbFactorQ_ = maxAvailableNumel;
     if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
         blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockFactorQ_, TWO), oneBlockNum);
     }
@@ -115,7 +116,7 @@ void IndexFillSimdTiling::CalcUBBlock()
     blockFactorTileNumQ_ = Ops::Base::CeilDiv(blockFactorQ_, blockFactorUbFactorQ_);
     blockFactorUbTailQ_ = blockFactorQ_ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
 
-    blockTailUbFactorQ_ = Ops::Base::FloorAlign(static_cast<int64_t>(ubSize_ / perElementBytes), oneBlockNum);
+    blockTailUbFactorQ_ = maxAvailableNumel;
     if (blockTailUbFactorQ_ * TWO > blockTailQ_) {
         blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockTailQ_, TWO), oneBlockNum);
     }
