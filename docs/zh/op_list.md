@@ -2512,7 +2512,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>实现fusedSgd融合优化器功能。</td>
+    <td>实现FusedSgd融合优化器功能。</td>
   </tr>
   <tr>
     <td>pooling</td>
