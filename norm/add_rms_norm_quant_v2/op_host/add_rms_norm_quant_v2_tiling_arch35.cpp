@@ -313,14 +313,51 @@ ge::graphStatus AddRmsNormQuantV2RegbaseTiling::PostTiling()
 {
     OP_LOGD(nodeName.c_str(), "V2 Tiling usedCoreNum is %lu.", tilingParams.usedCoreNum);
     context_->SetBlockDim(tilingParams.usedCoreNum);
-    tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
+    v2TilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
+    context_->GetRawTilingData()->SetDataSize(v2TilingData.GetDataSize());
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t usrWorkspaceSize = tilingParams.workspaceSize;
     size_t sysWorkSpaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
     currentWorkspace[0] = usrWorkspaceSize + sysWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
+}
+
+void AddRmsNormQuantV2RegbaseTiling::SetTilingData()
+{
+    std::cout << "[V2-SET-TILING] === V2 SetTilingData override START (decoupled) ===" << std::endl;
+    v2TilingData.set_numM(tilingParams.numM);
+    v2TilingData.set_numN(tilingParams.numN);
+    v2TilingData.set_baseM(tilingParams.baseM);
+    v2TilingData.set_baseN(tilingParams.baseN);
+    v2TilingData.set_baseNReduceAlign(tilingParams.baseNReduceAlign);
+    v2TilingData.set_baseNDtypeAlign(tilingParams.baseNDtypeAlign);
+    v2TilingData.set_powerSplit(tilingParams.powerSplit);
+    v2TilingData.set_powerLoop(tilingParams.powerLoop);
+    v2TilingData.set_epsilon(tilingParams.epsilon);
+    v2TilingData.set_avgFactor(tilingParams.avgFactor);
+    v2TilingData.set_mPerCore(tilingParams.mPerCore);
+    v2TilingData.set_mLastCore(tilingParams.mLastCore);
+    v2TilingData.set_divMode(tilingParams.divMode ? 1 : 0);
+
+    // resOutGmAddr removed from tiling data — kernel receives resOut address via GM_ADDR kernel argument,
+    // not from tiling data. HAS_RES_OUT is determined by TILING_KEY/1000 == 2 at compile time.
+    std::cout << "[V2-SET-TILING] hasResOut=" << tilingParams.hasResOut << " (encoded in TILING_KEY)" << std::endl;
+    std::cout << "[V2-SET-TILING] === V2 SetTilingData override END ===" << std::endl;
+}
+
+void AddRmsNormQuantV2RegbaseTiling::PrintTilingData()
+{
+    OP_LOGI(
+        nodeName.c_str(),
+        "V2 TilingData numM: %lu, numN: %lu, baseM: %lu, baseN: %lu, "
+        "baseNDtypeAlign: %lu, baseNReduceAlign: %lu, powerSplit: %lu, powerLoop: %lu, "
+        "mPerCore: %lu, mLastCore: %lu, "
+        "epsilon: %f, avgFactor: %f, divMode: %u.",
+        v2TilingData.get_numM(), v2TilingData.get_numN(), v2TilingData.get_baseM(), v2TilingData.get_baseN(),
+        v2TilingData.get_baseNDtypeAlign(), v2TilingData.get_baseNReduceAlign(), v2TilingData.get_powerSplit(),
+        v2TilingData.get_powerLoop(), v2TilingData.get_mPerCore(), v2TilingData.get_mLastCore(), v2TilingData.get_epsilon(),
+        v2TilingData.get_avgFactor(), v2TilingData.get_divMode());
 }
 
 uint64_t AddRmsNormQuantV2RegbaseTiling::GetTilingKey() const

@@ -15,7 +15,6 @@ struct AddRmsNormQuantV2RegbaseTilingData {
     float avgFactor;
     float epsilon;
     uint32_t divMode;
-    uint64_t resOutGmAddr;  // GM address of resOut output (passed via tiling to avoid kernel arg count mismatch)
 };
 
 #endif

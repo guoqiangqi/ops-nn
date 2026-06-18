@@ -16,8 +16,6 @@
 #include "op_host/tiling_util.h"
 #include "add_rms_norm_quant_tiling.h"
 
-#include "add_rms_norm_quant_tiling_data.h"
-
 namespace optiling {
 using namespace Ops::NN::OpTiling;
 
