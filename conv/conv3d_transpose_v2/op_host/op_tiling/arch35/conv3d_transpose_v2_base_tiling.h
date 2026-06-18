@@ -21,6 +21,7 @@
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_tiling.h"
 #include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_small_shape_tiling.h"
+#include "conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_kernel_split_special_tiling.h"
 #include "conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_arch35_tiling_key.h"
 
 namespace Ops {
@@ -86,6 +87,17 @@ public:
         opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
     }
     ~Conv3DTransposeV2KernelSplitFullLoadTiling() override = default;
+};
+
+class Conv3DTransposeV2KernelSplitSpecialTiling : public Conv3DDXV2KernelSplitSpecialTiling {
+public:
+    explicit Conv3DTransposeV2KernelSplitSpecialTiling(gert::TilingContext* context)
+        : Conv3DDXV2KernelSplitSpecialTiling(context)
+    {
+        Reset();
+        opType_ = optiling::OpTypeV2::kConv3DTransposeV2;
+    }
+    ~Conv3DTransposeV2KernelSplitSpecialTiling() override = default;
 };
 
 } // namespace Conv
