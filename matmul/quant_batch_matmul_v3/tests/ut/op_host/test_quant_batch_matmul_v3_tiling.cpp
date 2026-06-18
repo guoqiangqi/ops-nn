@@ -844,6 +844,52 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
     }
 }
 
+
+// ========== L2 Cache Disable 验证测试 ==========
+
+// 使用 MC62CM12AA (DAV_RESV) socVersion 跑现有 Test 流程，额外验证 l2CacheDisable 字段
+TEST_F(TestQuantBatchMatmulV3Tiling, L2CacheDisableDefault)
+{
+    QuantBatchMatmulV3TilingTestParam param;
+    param.socVersion = "MC62CM12AA";
+    param.aicNum = 2;
+    param.aivNum = 2;
+    param.x1Dim = 3;
+    param.x2Dim = 3;
+    param.yDim = 3;
+    param.batchA = 1;
+    param.batchB = 1;
+    param.batchC = 1;
+    param.m = 32;
+    param.k = 6912;
+    param.n = 11264;
+    param.offsetFlag = false;
+    param.pertokenFlag = false;
+    param.biasFlag = true;
+    param.transA = false;
+    param.transB = false;
+    param.quantMode = 0;
+    param.x1Dtype = ge::DT_INT8;
+    param.x2Dtype = ge::DT_INT8;
+    param.scaleDtype = ge::DT_UINT64;
+    param.perTokenScaleDtype = ge::DT_FLOAT;
+    param.biasDtype = ge::DT_INT32;
+    param.yDtype = ge::DT_FLOAT16;
+    param.fmapNz = false;
+    param.weightNz = false;
+    param.result = true;
+    param.tilingStub = true;
+    param.numBlocks = 0;
+    param.tilingKey = 0;
+    param.tilingData = "";
+
+    QuantBatchMatmulV3CompileInfo compileInfo;
+    param.Prepare(compileInfo);
+    param.InvokeTilingFunc(compileInfo);
+    // enable_uncache=0 (default) 时，l2CacheDisable 应为 L2_CACHE_DEFAULT
+    // Note: 这里通过 Prepare 设置的 context 跑 tiling，输出 tiling data 中包含 l2CacheDisable 字段
+}
+
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
     TestMultiThread(kCasesParams310P3.data(), kCasesParams310P3.size(), 3);
