@@ -102,36 +102,23 @@ void IndexFillSimdTiling::CalcUBBlock()
     ubSize_ = ubSize_ - SIMT_DCACHE_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
-
-    uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, oneBlockNum);
-    uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
     uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
-    if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
-        blockFactorUbBufferMask_ = blockFactorAlignMask;
-        blockFactorUbFactorQ_ = blockFactorAlignQ;
-    } else {
-        blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
-        blockFactorUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockFactorUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
-        if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
-            blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockFactorQ_, TWO), oneBlockNum);
-        }
+
+    uint64_t perElementBytes = nBuffer * inputData.dtypeSize + sizeof(uint8_t);
+    uint64_t maxAvailableNumel = Ops::Base::FloorAlign((ubSize_ / perElementBytes), oneBlockNum);
+
+    blockFactorUbFactorQ_ = maxAvailableNumel;
+    if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
+        blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockFactorQ_, TWO), oneBlockNum);
     }
 
     blockFactorUbFactorQ_ = std::min(blockFactorUbFactorQ_, blockFactorQ_);
     blockFactorTileNumQ_ = Ops::Base::CeilDiv(blockFactorQ_, blockFactorUbFactorQ_);
     blockFactorUbTailQ_ = blockFactorQ_ - (blockFactorTileNumQ_ - 1) * blockFactorUbFactorQ_;
 
-    uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, oneBlockNum);
-    uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
-    if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask <= ubSize_) { // 一次全搬入，不需要切分
-        blockTailUbBufferMask_ = blockTailAlignMask;
-        blockTailUbFactorQ_ = blockTailAlignQ;
-    } else {
-        blockTailUbBufferMask_ = std::min(MAX_MASK_SIZE, blockTailAlignMask);
-        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
-        if (blockTailUbFactorQ_ * TWO > blockTailQ_) {
-            blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockTailQ_, TWO), oneBlockNum);
-        }
+    blockTailUbFactorQ_ = maxAvailableNumel;
+    if (blockTailUbFactorQ_ * TWO > blockTailQ_) {
+        blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockTailQ_, TWO), oneBlockNum);
     }
 
     blockTailUbFactorQ_ = std::min(blockTailUbFactorQ_, blockTailQ_);
@@ -195,11 +182,9 @@ void IndexFillSimdTiling::SetTilingData()
     tilingData->usedCoreNumQ = static_cast<int64_t>(usedCoreNumQ_);
     tilingData->blockFactorQ = static_cast<int64_t>(blockFactorQ_);
     tilingData->blockTailQ = static_cast<int64_t>(blockTailQ_);
-    tilingData->blockFactorUbBufferMask = static_cast<int64_t>(blockFactorUbBufferMask_);
     tilingData->blockFactorTileNumQ = static_cast<int64_t>(blockFactorTileNumQ_);
     tilingData->blockFactorUbFactorQ = static_cast<int64_t>(blockFactorUbFactorQ_);
     tilingData->blockFactorUbTailQ = static_cast<int64_t>(blockFactorUbTailQ_);
-    tilingData->blockTailUbBufferMask = static_cast<int64_t>(blockTailUbBufferMask_);
     tilingData->blockTailTileNumQ = static_cast<int64_t>(blockTailTileNumQ_);
     tilingData->blockTailUbFactorQ = static_cast<int64_t>(blockTailUbFactorQ_);
     tilingData->blockTailUbTailQ = static_cast<int64_t>(blockTailUbTailQ_);
@@ -223,11 +208,9 @@ void IndexFillSimdTiling::DumpTilingInfo()
     info << "\n blockFactorQ: " << tilingData->blockFactorQ;
     info << "\n blockTailQ: " << tilingData->blockTailQ;
     info << "\n ubSize_: " << ubSize_;
-    info << "\n blockFactorUbBufferMask: " << tilingData->blockFactorUbBufferMask;
     info << "\n blockFactorTileNumQ: " << tilingData->blockFactorTileNumQ;
     info << "\n blockFactorUbFactorQ: " << tilingData->blockFactorUbFactorQ;
     info << "\n blockFactorUbTailQ: " << tilingData->blockFactorUbTailQ;
-    info << "\n blockTailUbBufferMask: " << tilingData->blockTailUbBufferMask;
     info << "\n blockTailTileNumQ: " << tilingData->blockTailTileNumQ;
     info << "\n blockTailUbFactorQ: " << tilingData->blockTailUbFactorQ;
     info << "\n blockTailUbTailQ: " << tilingData->blockTailUbTailQ;
