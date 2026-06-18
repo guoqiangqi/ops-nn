@@ -70,7 +70,7 @@ static const std::initializer_list<op::DataType> DTYPE_LIST_HALF = {op::DataType
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor)
@@ -221,7 +221,7 @@ static bool CheckAscendCScenario(
         return true;
     }
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_3510) {
+    if (IsNpuArch3510Series()) {
         return true;
     }
     if ((npuArch != NpuArch::DAV_2201) ||
@@ -396,7 +396,7 @@ const aclTensor* GetBatchMatmulOp(
                                        matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && isBaddbmm &&
                                        (npuArch == NpuArch::DAV_2201);
     if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2) || bmm16In32OutRorA2) {
-        if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
+        if (IsNpuArch3510Series() && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
              (!adjX1 || GetBatchDimAll(selfTransdata) <= 1))) {
             int64_t opImplModeEnumV3 = matmulOpInfo.enableHf32 ? 0x40 : (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
@@ -672,29 +672,6 @@ bool CheckArchIfBatchMatMulToMul(const aclTensor* self, const aclTensor* mat2, b
     return iter(self, mat2, adjX1, adjX2);
 }
 
-static inline int64_t ProcessEqual1Cases(
-    const aclTensor*& selfCast, const aclTensor*& mat2Cast, MmOpInfo& matmulOpInfo, const aclTensor*& bias, bool& adjX1,
-    bool& adjX2, const aclTensor*& selfReshape, const aclTensor*& mat2Reshape, aclOpExecutor* executor, bool& ifKEqual1)
-{
-    ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
-                     CheckArchIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different arch
-    if (ifKEqual1) {
-        aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
-        CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
-        aclnnStatus kEqual1Mat2ToKNRes = IfKEqual1Mat2ToKN(mat2Cast, mat2Reshape, adjX2, executor);
-        CHECK_RET(kEqual1Mat2ToKNRes == ACLNN_SUCCESS, -1);
-        OP_LOGI("Hit MatMul or BatchMatmul k=1 scenario, trans matmul to mul to calculate.");
-    } else {
-        aclnnStatus mEqual1SelfToMKRes =
-            IfMEqual1SelfToMK(selfCast, selfReshape, matmulOpInfo.support_info.self_format, adjX1, executor);
-        CHECK_RET(mEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
-        aclnnStatus nEqual1Mat2ToNKRes =
-            IfNEqual1Mat2ToNK(mat2Cast, mat2Reshape, matmulOpInfo.support_info.mat2_format, adjX2, executor);
-        CHECK_RET(nEqual1Mat2ToNKRes == ACLNN_SUCCESS, -1);
-    }
-    return 0L;
-}
-
 static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
@@ -814,7 +791,7 @@ static aclnnStatus GetBatchMatmulOpInfo(
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "batchmatmulweightnz is unsupported in this npu arch");
@@ -864,6 +841,30 @@ static aclnnStatus CheckBmmOp(
 
 namespace Ops {
 namespace NN {
+int64_t ProcessEqual1Cases(
+    const aclTensor*& selfCast, const aclTensor*& mat2Cast, MmOpInfo& matmulOpInfo, const aclTensor*& bias, bool& adjX1,
+    bool& adjX2, const aclTensor*& selfReshape, const aclTensor*& mat2Reshape, aclOpExecutor* executor,
+    bool& ifKEqual1)
+{
+    ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
+                     CheckArchIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different arch
+    if (ifKEqual1) {
+        aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
+        CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
+        aclnnStatus kEqual1Mat2ToKNRes = IfKEqual1Mat2ToKN(mat2Cast, mat2Reshape, adjX2, executor);
+        CHECK_RET(kEqual1Mat2ToKNRes == ACLNN_SUCCESS, -1);
+        OP_LOGI("Hit MatMul or Batchmatmul k=1 scenario, trans matmul to mul to calculate.");
+    } else {
+        aclnnStatus mEqual1SelfToMKRes =
+            IfMEqual1SelfToMK(selfCast, selfReshape, matmulOpInfo.support_info.self_format, adjX1, executor);
+        CHECK_RET(mEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
+        aclnnStatus nEqual1Mat2ToNKRes =
+            IfNEqual1Mat2ToNK(mat2Cast, mat2Reshape, matmulOpInfo.support_info.mat2_format, adjX2, executor);
+        CHECK_RET(nEqual1Mat2ToNKRes == ACLNN_SUCCESS, -1);
+    }
+    return 0L;
+}
+
 const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
     int8_t cubeMathType, aclOpExecutor* executor, bool isTransposeMat2Contiguous, bool isBaddbmm)
