@@ -48,7 +48,7 @@ private:
 };
 
 const std::string SparseApplyAdadeltaTest::rootPath = "../../../../";
-const std::string SparseApplyAdadeltaTest::dataPath = rootPath + "custom/sparse_apply_adadelta/tests/ut/op_kernel/sparse_apply_adadelta_data";
+const std::string SparseApplyAdadeltaTest::dataPath = rootPath + "optim/sparse_apply_adadelta/tests/ut/op_kernel/sparse_apply_adadelta_data";
 
 // Test case: var=(4,8), grad=(2,8), indices=(2,), int32 indices
 TEST_F(SparseApplyAdadeltaTest, test_case_int32)
@@ -101,10 +101,9 @@ TEST_F(SparseApplyAdadeltaTest, test_case_int32)
     uint8_t* tiling = (uint8_t*)AscendC::GmAlloc(tiling_data_size);
 
     SparseApplyAdadeltaTilingData* tilingDatafromBin = reinterpret_cast<SparseApplyAdadeltaTilingData*>(tiling);
-    tilingDatafromBin->needCoreNum = 1;
-    tilingDatafromBin->N = static_cast<int32_t>(N);
-    tilingDatafromBin->innerSize = D1;
-    tilingDatafromBin->totalElements = N * D1;
+    tilingDatafromBin->K = N;
+    tilingDatafromBin->rowSize = D1;
+    tilingDatafromBin->varTotalSize = D0 * D1;
 
     ICPU_SET_TILING_KEY(0);  // TILING_KEY_IDX_INT32 = 0
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
