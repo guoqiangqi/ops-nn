@@ -49,6 +49,12 @@ constexpr size_t MAX_LEN_SIMPLIFIED_KEY = 256;
 
 uint32_t optionalUbNum_0 = 0;
 uint32_t optionalUbNum_1 = 0;
+constexpr uint32_t MODEKEY_WEIGHT = 10000;
+constexpr uint32_t BIAS_WEIGHT = 1000;
+constexpr uint32_t OUT_SECOND_WEIGHT = 100;
+constexpr uint32_t OUT_THIRD_WEIGHT = 10;
+constexpr uint32_t BIAS_INDEX = 7;
+constexpr uint32_t RESOUT_INDEX = 3;
 
 AddRMSNormQuantTilingData addRMSNormQuantTilingData;
 
@@ -340,4 +346,5 @@ IMPL_OP_OPTILING(AddRmsNormQuant)
     .Tiling(Tiling4AddRmsNormQuant)
     .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant)
     .GenSimplifiedKey(GenSimplifiedKey4AddRmsNormQuant);
+
 } // namespace optiling

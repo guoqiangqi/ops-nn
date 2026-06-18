@@ -24,10 +24,90 @@
 #include "op_host/tiling_base.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "add_rms_norm_quant_tiling_data.h"
 
 
 namespace optiling {
+BEGIN_TILING_DATA_DEF(AddRMSNormQuantTilingData)
+TILING_DATA_FIELD_DEF(uint32_t, numRow);
+TILING_DATA_FIELD_DEF(uint32_t, numCol);
+TILING_DATA_FIELD_DEF(uint32_t, blockFactor);
+TILING_DATA_FIELD_DEF(uint32_t, rowFactor);
+TILING_DATA_FIELD_DEF(uint32_t, ubFactor);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(float, avgFactor);
+TILING_DATA_FIELD_DEF(uint32_t, hasZeroPoints1);
+TILING_DATA_FIELD_DEF(uint32_t, hasBeta);
+TILING_DATA_FIELD_DEF(uint32_t, divMode);
+TILING_DATA_FIELD_DEF(uint32_t, hasScales2);
+TILING_DATA_FIELD_DEF(uint32_t, hasZeroPoints2);
+END_TILING_DATA_DEF;
+
+BEGIN_TILING_DATA_DEF(AddRmsNormQuantRegbaseTilingData)
+TILING_DATA_FIELD_DEF(uint64_t, numM);  //A
+TILING_DATA_FIELD_DEF(uint64_t, numN);  //R
+TILING_DATA_FIELD_DEF(uint64_t, baseM);  //ubfactor ub处理a的大小
+TILING_DATA_FIELD_DEF(uint64_t, baseN);  //全载时=R
+TILING_DATA_FIELD_DEF(uint64_t, baseNReduceAlign);
+TILING_DATA_FIELD_DEF(uint64_t, baseNDtypeAlign);  //R对32B对齐的个数
+TILING_DATA_FIELD_DEF(uint64_t, powerLoop);
+TILING_DATA_FIELD_DEF(uint64_t, powerSplit);  //binaryAdd 二分折叠点
+TILING_DATA_FIELD_DEF(uint64_t, mPerCore); //blockFactor 单核处理a的大小
+TILING_DATA_FIELD_DEF(uint64_t, mLastCore); //blockTail 尾核处理a的大小
+TILING_DATA_FIELD_DEF(float, avgFactor);
+TILING_DATA_FIELD_DEF(float, epsilon);
+TILING_DATA_FIELD_DEF(uint32_t, divMode);  //add divMode
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant, AddRMSNormQuantTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuantV2, AddRMSNormQuantTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1000, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1010, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1020, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1030, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1040, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1050, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1060, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1070, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1100, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1110, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1120, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1130, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1140, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1150, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1160, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1170, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1001, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1011, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1021, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1031, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1041, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1051, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1061, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1071, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1101, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1111, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1121, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1131, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1141, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1151, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1161, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1171, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1002, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1012, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1022, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1032, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1042, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1052, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1062, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1072, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1102, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1112, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1122, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1132, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1142, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1152, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1162, AddRmsNormQuantRegbaseTilingData)
+REGISTER_TILING_DATA_CLASS(AddRmsNormQuant_1172, AddRmsNormQuantRegbaseTilingData)
 constexpr uint32_t TILING_TYPE_NORMAL = 0;
 constexpr uint32_t TILING_TYPE_SPILT = 1;
 constexpr uint32_t TILING_TYPE_PERF = 2;
@@ -95,8 +175,8 @@ struct AddRmsNormQuantRegbaseTilingParams {
     bool hasZeroPoints1{false};
     bool hasZeroPoints2{false};
     bool hasY2{false};
-    bool hasBeta{false};
     bool hasResOut{false};
+    bool hasBeta{false};
     bool needGetCompileInfo{false};
 };
 
@@ -134,8 +214,8 @@ public:
     int64_t CalFullLoadBaseM(uint64_t baseN, int64_t& tmpPower);
     uint64_t CalUsedSize(uint64_t baseM, uint64_t baseNB8Align, uint64_t baseNB32Align, int64_t tmpPower, int64_t firstVcaddLength);
     ge::graphStatus SetTilingParams();
-    virtual void SetTilingData();
-    virtual void PrintTilingData();
+    void SetTilingData();
+    void PrintTilingData();
 
 protected:
     // Order: GetShapeAttrsInfo->GetPlatformInfo->

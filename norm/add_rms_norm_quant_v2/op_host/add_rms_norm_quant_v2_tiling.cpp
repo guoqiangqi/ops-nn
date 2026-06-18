@@ -13,7 +13,6 @@
  * \brief Tiling entry for AddRmsNormQuantV2 — fully independent from V1 (AddRmsNormQuant).
  */
 #include "add_rms_norm_quant_v2_tiling.h"
-#include "norm/add_rms_norm_quant/op_host/add_rms_norm_quant_tiling_data.h"
 #include "op_host/tiling_util.h"
 
 namespace optiling {
