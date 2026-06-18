@@ -61,8 +61,13 @@ bool Conv3DDXV2KernelSplitSpecialTiling::CheckSpecialKernelConstraints() const
         return false;
     }
 
-    // Stride_h >= 2 for kernel split H benefit
-    if (runInfo_.stride_h < 2 || runInfo_.kernel_h < 2) {
+    // No offsetX in this special path.
+    if (runInfo_.offsetX != 0) {
+        return false;
+    }
+
+    // Special kernel only handles H-direction kernel split.
+    if (runInfo_.stride_h < 2 || runInfo_.kernel_h < 2 || runInfo_.stride_h > runInfo_.kernel_h) {
         return false;
     }
 
@@ -73,6 +78,10 @@ bool Conv3DDXV2KernelSplitSpecialTiling::CheckSpecialKernelConstraints() const
 
     // cin and cout >= BLOCK_CUBE
     if (runInfo_.dedx_cin_g < BLOCK_CUBE || runInfo_.dedy_cout_g < BLOCK_CUBE) {
+        return false;
+    }
+
+    if (hasBiasFlag_ || hasScaleFlag_) {
         return false;
     }
 
@@ -242,6 +251,7 @@ ge::graphStatus Conv3DDXV2KernelSplitSpecialTiling::DoLibApiTiling()
     if (isGetTilingFromRepo) {
         OP_LOGD(context_->GetNodeName(),
                 "Conv3DBackpropInputV2: KernelSplitSpecial get tiling from repo success.");
+        SetSpecialKernelScalarTiling();
         PrintSpecialTilingSummary();
         return ge::GRAPH_SUCCESS;
     }
@@ -282,8 +292,45 @@ ge::graphStatus Conv3DDXV2KernelSplitSpecialTiling::DoLibApiTiling()
 
     // Set tiling data
     Conv3DDXV2KernelSplitTiling::SetTilingData(coreParams, l1Params, l0Params);
+    SetSpecialKernelScalarTiling();
     PrintSpecialTilingSummary();
     return ge::GRAPH_SUCCESS;
+}
+
+void Conv3DDXV2KernelSplitSpecialTiling::SetSpecialKernelScalarTiling()
+{
+    conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt = tilingData_.conv3DDxTiling;
+    dxt.al0Pbuffer = DB_ON;
+    dxt.bl0Pbuffer = DB_ON;
+    dxt.hiWi = static_cast<uint64_t>(dxt.hi) * dxt.wi;
+    dxt.diHiWi = static_cast<uint64_t>(dxt.di) * dxt.hiWi;
+    uint64_t hoWo = static_cast<uint64_t>(dxt.ho) * dxt.wo;
+    dxt.doHoWo = static_cast<uint64_t>(dxt.dout) * hoWo;
+    dxt.hoExpand = (static_cast<uint64_t>(dxt.ho) - 1) * dxt.strideH + 1;
+    dxt.woExpand = (static_cast<uint64_t>(dxt.wo) - 1) * dxt.strideW + 1;
+    dxt.hkWk = static_cast<uint64_t>(dxt.hk) * dxt.wk;
+    dxt.coutAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.cout), static_cast<uint64_t>(tilingRunInfo_.k0)));
+    uint32_t cinAlign = static_cast<uint32_t>(
+        Ops::Base::CeilAlign(static_cast<uint64_t>(dxt.singleCoreCin), static_cast<uint64_t>(tilingRunInfo_.n0)));
+    uint32_t splitHk = Ops::Base::CeilDiv(dxt.hk, dxt.strideH);
+    dxt.kTotal = static_cast<uint32_t>(static_cast<uint64_t>(dxt.coutAlign) * splitHk * dxt.wk);
+    dxt.kIter = static_cast<uint32_t>(Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.kTotal), dxt.baseK));
+    uint64_t splitHiWi = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.hi), static_cast<uint64_t>(dxt.strideH)) * dxt.wi;
+    dxt.mCnt = Ops::Base::CeilDiv(splitHiWi, dxt.singleCoreM);
+    dxt.nCnt = Ops::Base::CeilDiv(static_cast<uint64_t>(dxt.cin), static_cast<uint64_t>(dxt.singleCoreCin));
+    uint64_t specialTotalCnt = static_cast<uint64_t>(dxt.strideH) * dxt.batch * dxt.mCnt * dxt.nCnt;
+    dxt.usedCoreNum = std::min(specialTotalCnt, static_cast<uint64_t>(coreNum_));
+    dxt.calRound = dxt.usedCoreNum == 0 ? 0 : specialTotalCnt / dxt.usedCoreNum;
+    dxt.tailCnt = dxt.usedCoreNum == 0 ? 0 : specialTotalCnt - dxt.calRound * dxt.usedCoreNum;
+    dxt.a1ElemCount = static_cast<uint32_t>(dxt.hoExpand * dxt.woExpand * dxt.coutAlign);
+    dxt.b1OffBytes = dxt.a1ElemCount * dtypeByteL0a_;
+    dxt.b1ElemCount = static_cast<uint32_t>(static_cast<uint64_t>(splitHk) * dxt.wk * dxt.coutAlign * cinAlign);
+    dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;
+    dxt.bl0BufBytes = L0B_SIZE / dxt.bl0Pbuffer;
+    dxt.l0Pbuffer = std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer);
+    dxt.reserved = 0;
+    tilingData_.params.coreNum = dxt.usedCoreNum;
 }
 
 void Conv3DDXV2KernelSplitSpecialTiling::PrintSpecialTilingSummary()
