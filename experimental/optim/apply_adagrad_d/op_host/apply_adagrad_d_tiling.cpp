@@ -39,9 +39,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context->GetNodeName(), "coreNum is 0"), return ge::GRAPH_FAILED);
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context->GetNodeName(), "ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -61,7 +61,7 @@ static ge::graphStatus GetShapeInfo(gert::TilingContext* context,
 
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
     if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "ApplyAdagradD: unsupported dtype");
+        OP_LOGE(context->GetNodeName(), "unsupported dtype: %d", static_cast<int32_t>(dataType));
         return ge::GRAPH_FAILED;
     }
 
@@ -90,29 +90,34 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 
 static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
 {
+    if (context == nullptr) {
+        OP_LOGE("ApplyAdagradD", "Tiling context is nullptr");
+        return ge::GRAPH_FAILED;
+    }
+
     // 1. Platform info
     uint64_t ubSize = 0;
     int64_t  coreNum = 0;
     OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
     // 2. Shape / attr info
     int64_t     totalElems  = 0;
     ge::DataType dataType;
     bool        updateSlots = true;
     OP_CHECK_IF(GetShapeInfo(context, totalElems, dataType, updateSlots) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetShapeInfo error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetShapeInfo error"), return ge::GRAPH_FAILED);
 
     // 3. Workspace
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
 
     // Handle empty input
     if (totalElems <= 0) {
         ApplyAdagradDTilingData* tiling = context->GetTilingData<ApplyAdagradDTilingData>();
         OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
         OP_CHECK_IF(memset_s(tiling, sizeof(ApplyAdagradDTilingData), 0, sizeof(ApplyAdagradDTilingData)) != EOK,
-                    OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
+                    OP_LOGE(context->GetNodeName(), "memset tiling data error"), return ge::GRAPH_FAILED);
         context->SetBlockDim(1);
         context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
         return ge::GRAPH_SUCCESS;
@@ -122,14 +127,16 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
     if (typeLength == 0) {
-        OP_LOGE(context, "typeLength is 0");
+        OP_LOGE(context->GetNodeName(), "typeLength is 0, dataType: %d", static_cast<int32_t>(dataType));
         return ge::GRAPH_FAILED;
     }
 
     // tileDataNum: how many T-elements fit in one tile
     uint64_t blockSize = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context));
-    OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(blockSize != UB_BLOCK_BYTES, OP_LOGE(context, "blockSize is not 32B"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(blockSize == 0, OP_LOGE(context->GetNodeName(), "blockSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(blockSize != UB_BLOCK_BYTES,
+                OP_LOGE(context->GetNodeName(), "blockSize is not 32B, blockSize: %lu", blockSize),
+                return ge::GRAPH_FAILED);
 
     // ubSize / (BUFFER_NUM * UB_FACTOR * typeLength), rounded down to UB block boundary
     uint64_t inputBytes        = static_cast<uint64_t>(typeLength);
@@ -173,17 +180,17 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
     OP_CHECK_IF(tileDataNum > int64Max || smallCoreDataNum > int64Max || bigCoreDataNum > int64Max ||
                     smallTailDataNum > int64Max || bigTailDataNum > int64Max ||
                     finalSmallTileNum > int64Max || finalBigTileNum > int64Max || tailBlockNum > int64Max,
-                OP_LOGE(context, "tiling value exceeds int64 range"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "tiling value exceeds int64 range"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(tileDataNum > static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) ||
                     smallCoreDataNum > static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) ||
                     bigCoreDataNum > static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()),
-                OP_LOGE(context, "tiling value exceeds kernel uint32 range"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "tiling value exceeds kernel uint32 range"), return ge::GRAPH_FAILED);
 
     // 5. Write tiling data
     ApplyAdagradDTilingData* tiling = context->GetTilingData<ApplyAdagradDTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ApplyAdagradDTilingData), 0, sizeof(ApplyAdagradDTilingData)) != EOK,
-                OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
+                OP_LOGE(context->GetNodeName(), "memset tiling data error"), return ge::GRAPH_FAILED);
 
     tiling->smallCoreDataNum  = static_cast<int64_t>(smallCoreDataNum);
     tiling->bigCoreDataNum    = static_cast<int64_t>(bigCoreDataNum);
@@ -199,7 +206,7 @@ static ge::graphStatus ApplyAdagradDTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(finalCoreNum);
     context->SetTilingKey(GET_TPL_TILING_KEY(ELEMENTWISE_TPL_SCH_MODE_0));
 
-    OP_LOGI(context, "ApplyAdagradD tiling: coreNum=%u tileDataNum=%llu updateSlots=%d",
+    OP_LOGI(context->GetNodeName(), "ApplyAdagradD tiling: coreNum=%u tileDataNum=%llu updateSlots=%d",
             finalCoreNum, static_cast<unsigned long long>(tileDataNum), (int)updateSlots);
 
     return ge::GRAPH_SUCCESS;
