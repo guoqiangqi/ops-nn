@@ -14,6 +14,8 @@
 #include <securec.h>
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
+#include "error_util.h"
+#include "tiling/tiling_api.h"
 #include "op_common/op_host/util/math_util.h"
 #include "op_common/op_host/util/platform_util.h"
 
