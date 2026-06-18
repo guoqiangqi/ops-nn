@@ -15,9 +15,9 @@
 #pragma once
 
 #if defined(__NPU_ARCH__)
-#include "../../inc/marco.h"
+#include "../../inc/macro.h"
 #else
-#include "../../../../common/inc/op_kernel/marco.h"
+#include "../../../../common/inc/op_kernel/macro.h"
 #endif
 
 #include "ascendc/host_api/tiling/template_argument.h"

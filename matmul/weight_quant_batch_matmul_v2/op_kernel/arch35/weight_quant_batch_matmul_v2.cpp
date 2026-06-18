@@ -14,9 +14,9 @@
  */
 
 #if defined(__NPU_ARCH__)
-#include "../../inc/marco.h"
+#include "../../inc/macro.h"
 #else
-#include "../../../../common/inc/op_kernel/marco.h"
+#include "../../../../common/inc/op_kernel/macro.h"
 #endif
 
 #define ENABLE_L2_CACHE

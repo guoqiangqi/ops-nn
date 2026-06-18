@@ -16,9 +16,9 @@
 #define QUANT_BATCH_MATMUL_V3_BASE_H
 
 #if defined(__NPU_ARCH__)
-#include "../../inc/marco.h"
+#include "../../inc/macro.h"
 #else
-#include "../../../../common/inc/op_kernel/marco.h"
+#include "../../../../common/inc/op_kernel/macro.h"
 #endif
 
 #include <cstdint>
