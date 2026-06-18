@@ -198,8 +198,7 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitHW(
     Intf* self, uint32_t curCinSize, uint32_t curCoutSize, uint64_t out2B1SrcAddrOffset,
     const LocalTensor<typename Intf::SrcBT>& useB1Buf)
 {
-    // DN (cout, cin, dk, hk, wk) -> NZ (cout1, splitHk, splitwk, cin1, cin0, cout0) = (cout1, splithkwk, cin_align,
-    // cout0)
+    // DN (cout, cin, dk, hk, wk) -> NZ (cout1, splitHk, splitwk, cin1, cin0, cout0) = (cout1, splithkwk, cin_align, cout0)
     uint32_t curCin1Cin0Size = AlignUp16(curCinSize);
     if (curCin1Cin0Size != curCinSize) {
         InitZeroValue(self, useB1Buf);
@@ -208,15 +207,16 @@ __aicore__ inline void LoadToB1Dn2NzTransposeForKernelSplitHW(
     uint32_t strideW = self->ctx.tiling_->strideW;
     uint32_t cinOffset = self->ctx.tiling_->cinG;
     out2B1SrcAddrOffset +=
-        self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_ Dn2NzParams dn2NzParams;
+        self->ctx.splitHIndex_ * self->ctx.tiling_->wk + self->ctx.splitWIndex_;
+    Dn2NzParams dn2NzParams;
     dn2NzParams.dnNum = curCinSize;
     dn2NzParams.srcDnMatrixStride = self->ctx.dkHkWk_;
     dn2NzParams.dstNzMatrixStride = 1 << self->ctx.tiling_->c0BitsB;
 
     dn2NzParams.dValue = curCoutSize;
     dn2NzParams.srcDValue = cinOffset * self->ctx.dkHkWk_;
-    // 因为既要切H，又要切W，N维度只能取一个点，相应的目的矩阵的行宽就是curCin1Cin0Size
-    dn2NzParams.dstNzC0Stride = curCin1Cin0Size;
+    dn2NzParams.dstNzC0Stride = self->ctx.splitHkWkList_[self->ctx.splitIndex_] * curCin1Cin0Size;
+    // 因为既要切H，又要切W，N维度只能取一个点
     dn2NzParams.nValue = 1;
     // 只搬运一个点，理论上dstNzNStride没有意义
     dn2NzParams.dstNzNStride = curCin1Cin0Size;
@@ -351,7 +351,7 @@ __aicore__ inline void LoadGmDataToB1ForDn2Nz(
         } else {
             if constexpr (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H) {
                 LoadToB1Dn2NzTransposeForKernelSplitH(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
-            } else if (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_H && !ksCoutFullLoad) {
+            } else if (Intf::conv3dConfig.kernelSplitMode == TPL_SPLIT_KERNEL_HW && !ksCoutFullLoad) {
                 LoadToB1Dn2NzTransposeForKernelSplitHW(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
             } else {
                 LoadToB1Dn2NzTranspose(self, curCinSize, curCoutSize, out2B1SrcAddrOffset, useB1Buf);
