@@ -569,7 +569,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     #if IS_BLAZE
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WEIGHT_NZ) { // Kernel Type = 11;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(
                         AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
@@ -584,7 +584,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                         AscendC::Te::DNExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
                 }
             }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
+            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WEIGHT_NZ) {
+                // Kernel Type = 12;
                 if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
                     QUANT_BMMV3_CUBE_TENSOR_API_IMPL_CLASS(
                         AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn,
@@ -603,7 +604,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                         Blaze::Gemm::A_FULL_LOAD_MODE);
                 }
             }
-    #else
+    #endif
             if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
                 GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
                 MatMulASWKernel<
@@ -622,7 +623,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                 op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
                 op.Process();
             }
-    #endif
 #endif
 #endif
         }
@@ -661,7 +661,8 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 // supportMmadS8S4平台独有模板
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
     if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI ||
+                      TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WEIGHT_NZ) { // Kernel Type = 0/11;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
             MatMulASWKernel<
                 DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
@@ -670,7 +671,9 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
             op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
             op.Process();
         }
-        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) { // Kernel Type = 1;
+        if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI ||
+                      TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WEIGHT_NZ) {
+            // Kernel Type = 1/12;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
             QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<
                 DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
