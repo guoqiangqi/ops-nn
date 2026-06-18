@@ -351,7 +351,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMul(
 - 确定性说明： aclnnTransposeQuantBatchMatMul默认确定性实现。
 
 - <term>Ascend 950PR/Ascend 950DT</term>：
-    - pertoken-perchannel量化场景，K仅支持512，N仅支持128。x1Scale和x2Scale仅支持1维，并且x1Scale要求shape为(M,), x2Scale要求shape为(N,)，group_size仅支持配置为0，其他取值不生效。
+    - pertoken-perchannel量化场景，K仅支持512，N仅支持128。x1Scale和x2Scale仅支持1维，并且x1Scale要求shape为(M,), x2Scale要求shape为(N,)，group_size默认配置为0，其他取值不生效。
     - mx量化场景，K仅支持64的倍数。 x1Scale和x2Scale仅支持4维，并且x1Scale要求shape为(M, B, K/64, 2),当permX2为[0, 1, 2]时，x2Scale要求shape为(B, K/64, N, 2)；当permX2为[0, 2, 1]时，x2Scale要求shape为(B, N, K/64, 2)。group_size的groupSizeM和groupSizeN仅支持0或1，groupSizeK仅支持32。
     - pertensor-perchannel量化场景，仅支持静态量化，x1Scale支持配置为空或(1,)，x2Scale要求shape为(N,)，group_size配置不生效。pertensor-perchannel量化场景当前仅支持静态量化场景，x2Scale需经过[trans_quant_param](../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md)预处理转换为uint64类型。
     - groupSize相关约束：
