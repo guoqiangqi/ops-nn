@@ -36,8 +36,7 @@ __aicore__ inline void BatchMatMulActIterBatchBroadcastKernel(
 
     using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerIterBatchBroadcast<ProblemShape>;
 
-    using DispatchPolicy = Blaze::Gemm::MatmulIterBatchBroadcast<
-        AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>, 0>;
+    using DispatchPolicy = Blaze::Gemm::MatmulIterBatchBroadcast;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<
         DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC, BiasType, LayoutBias>;
 
@@ -84,7 +83,6 @@ __aicore__ inline void BatchMatMulActIterBatchBroadcastKernel(
         static_cast<uint32_t>(tilingData.cBatchDim1),
         static_cast<uint32_t>(tilingData.cBatchDim2),
         static_cast<uint32_t>(tilingData.cBatchDim3),
-        static_cast<uint32_t>(tilingData.biasBatchDimAll),
         static_cast<uint32_t>(tilingData.broadcastAxisA),
         static_cast<uint32_t>(tilingData.broadcastAxisB),
         static_cast<uint32_t>(tilingData.iterBatchL1),
