@@ -15,6 +15,8 @@
 #include "qbmm_streamk_tiling.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <vector>
 
 #include "base_block_calculator.h"
 #include "common/op_host/op_tiling/tiling_type.h"
@@ -39,9 +41,273 @@ constexpr uint32_t L1_TWO_BUFFER = 2U;
 constexpr uint32_t L1_FOUR_BUFFER = 4U;
 constexpr uint32_t SCALER_FACTOR_MIN = 1U;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
+constexpr uint64_t CUBE_BLOCK = 16UL;
+constexpr uint64_t L1_ALIGN_SIZE = 32UL;
+constexpr uint64_t L2_ALIGN_SIZE = 128UL;
+constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
+constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
+constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
+constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 1UL * 1024UL * 1024UL;
+constexpr uint64_t BENEFIT_SYNC_COST_BYTES = 512UL * 1024UL;
+constexpr uint64_t BENEFIT_EXTRA_MARGIN_NUM = 6UL;
+constexpr uint64_t BENEFIT_EXTRA_MARGIN_DEN = 5UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
+
+uint64_t SafeCeilDiv(uint64_t value, uint64_t factor)
+{
+    return factor == 0UL ? 0UL : ops::CeilDiv(value, factor);
+}
+
+uint64_t GetDtypeBytes(ge::DataType dtype)
+{
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+        return 1UL;
+    }
+    return static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+}
+
+uint64_t GetShapeWithDataTypeLocal(uint64_t size, ge::DataType dtype)
+{
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+        return size + size;
+    }
+    uint64_t dtypeSize = GetDtypeBytes(dtype);
+    return dtypeSize == 0UL ? 0UL : size / dtypeSize;
+}
+
+uint64_t GetBenefitBaseMAlign(const optiling::QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.transA ? GetShapeWithDataTypeLocal(L1_ALIGN_SIZE, inputParams.aDtype) : CUBE_BLOCK;
+}
+
+uint64_t GetBenefitBaseNAlign(const optiling::QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.transB ? CUBE_BLOCK : GetShapeWithDataTypeLocal(L1_ALIGN_SIZE, inputParams.bDtype);
+}
+
+uint64_t GetBenefitBaseKAlign(const optiling::QuantBatchMatmulInfo& inputParams)
+{
+    return inputParams.isMxPerGroup ? MXFP_DIVISOR_SIZE : GetShapeWithDataTypeLocal(CUBE_REDUCE_BLOCK,
+                                                                                    inputParams.aDtype);
+}
+
+std::vector<uint64_t> BuildBaseCandidates(uint64_t shape, uint64_t align, uint64_t coreNum)
+{
+    std::vector<uint64_t> bases;
+    if (shape == 0UL || align == 0UL || coreNum == 0UL) {
+        return bases;
+    }
+    uint64_t shapeAlign = ops::CeilAlign(shape, align);
+    auto addBase = [&bases, shapeAlign](uint64_t base) {
+        if (base != 0UL && base <= shapeAlign) {
+            bases.push_back(base);
+        }
+    };
+    addBase(ops::CeilAlign(std::min(shape, BASIC_BLOCK_SIZE_256), align));
+    addBase(align);
+    for (uint64_t tileCnt = 1UL; tileCnt <= coreNum; ++tileCnt) {
+        addBase(ops::CeilAlign(SafeCeilDiv(shape, tileCnt), align));
+    }
+    std::sort(bases.begin(), bases.end());
+    bases.erase(std::unique(bases.begin(), bases.end()), bases.end());
+    return bases;
+}
+
+struct BenefitCandidate {
+    uint64_t baseM = 0UL;
+    uint64_t baseN = 0UL;
+    uint64_t baseK = 0UL;
+    uint64_t mCnt = 0UL;
+    uint64_t nCnt = 0UL;
+    uint64_t mnCnt = 0UL;
+    uint64_t splitK = 1UL;
+    uint64_t mte2Bytes = 0UL;
+};
+
+bool BuildBenefitCandidate(const optiling::QuantBatchMatmulInfo& inputParams,
+                           const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+                           uint64_t baseN, BenefitCandidate& candidate)
+{
+    if (baseM == 0UL || baseN == 0UL || compileInfo.aicNum == 0UL) {
+        return false;
+    }
+    uint64_t baseKAlign = GetBenefitBaseKAlign(inputParams);
+    uint64_t dtypeABytes = GetDtypeBytes(inputParams.aDtype);
+    uint64_t dtypeBBytes = GetDtypeBytes(inputParams.bDtype);
+    uint64_t scaleBytes = GetDtypeBytes(inputParams.scaleDtype);
+    uint64_t pertokenScaleBytes = GetDtypeBytes(inputParams.perTokenScaleDtype);
+    if (baseKAlign == 0UL || dtypeABytes == 0UL || dtypeBBytes == 0UL ||
+        scaleBytes == 0UL || pertokenScaleBytes == 0UL) {
+        return false;
+    }
+
+    uint64_t kValueMax = GetShapeWithDataTypeLocal(compileInfo.l0aSize / DB_SIZE, inputParams.aDtype) /
+                         std::max(baseM, baseN);
+    kValueMax = ops::FloorAlign(kValueMax, baseKAlign);
+    if (kValueMax < baseKAlign) {
+        return false;
+    }
+
+    uint64_t kValueAlign = ops::CeilAlign(inputParams.kSize, baseKAlign);
+    candidate.baseM = baseM;
+    candidate.baseN = baseN;
+    candidate.baseK = std::min(kValueAlign, kValueMax);
+    candidate.mCnt = SafeCeilDiv(inputParams.mSize, baseM);
+    candidate.nCnt = SafeCeilDiv(inputParams.nSize, baseN);
+    candidate.mnCnt = inputParams.batchC * candidate.mCnt * candidate.nCnt;
+
+    uint64_t scaleK = SafeCeilDiv(inputParams.kSize, MX_GROUP_SIZE) * 2UL;
+    uint64_t aDataBytes = candidate.nCnt * inputParams.mSize * inputParams.kSize * dtypeABytes;
+    uint64_t bDataBytes = candidate.mCnt * inputParams.nSize * inputParams.kSize * dtypeBBytes;
+    uint64_t aScaleBytes = candidate.nCnt * inputParams.mSize * scaleK * pertokenScaleBytes;
+    uint64_t bScaleBytes = candidate.mCnt * inputParams.nSize * scaleK * scaleBytes;
+    candidate.mte2Bytes = aDataBytes + bDataBytes + aScaleBytes + bScaleBytes;
+    return candidate.mnCnt != 0UL;
+}
+
+uint64_t EstimateStreamKExtraBytes(const BenefitCandidate& candidate)
+{
+    uint64_t workspaceTileBytes = candidate.baseM * candidate.baseN * DATA_SIZE_L0C;
+    uint64_t workspaceReadWriteBytes = candidate.mnCnt * candidate.splitK * workspaceTileBytes * 2UL;
+    return workspaceReadWriteBytes + BENEFIT_SYNC_COST_BYTES;
+}
+
+struct BenefitGateEval {
+    bool admit = false;
+    const char* reason = "reject";
+    uint64_t aswtBaseM = 0UL;
+    uint64_t aswtBaseN = 0UL;
+    uint64_t aswtMnCnt = 0UL;
+    uint64_t aswtMte2Bytes = 0UL;
+    uint64_t skBaseM = 0UL;
+    uint64_t skBaseN = 0UL;
+    uint64_t skMnCnt = 0UL;
+    uint64_t skSplitK = 1UL;
+    uint64_t skMte2Bytes = 0UL;
+    uint64_t savedMte2Bytes = 0UL;
+    uint64_t extraBytes = 0UL;
+    uint64_t aswtUtilPermille = 0UL;
+    uint64_t skUtilPermille = 0UL;
+};
+
+BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
+                                           const optiling::QuantBatchMatmulV3CompileInfo& compileInfo)
+{
+    BenefitGateEval eval;
+    uint64_t coreNum = compileInfo.aicNum;
+    uint64_t baseMAlign = GetBenefitBaseMAlign(inputParams);
+    uint64_t baseNAlign = GetBenefitBaseNAlign(inputParams);
+    if (coreNum == 0UL || baseMAlign == 0UL || baseNAlign == 0UL) {
+        eval.reason = "invalid_basic_param";
+        return eval;
+    }
+
+    std::vector<uint64_t> baseMCandidates = BuildBaseCandidates(inputParams.mSize, baseMAlign, coreNum);
+    std::vector<uint64_t> baseNCandidates = BuildBaseCandidates(inputParams.nSize, baseNAlign, coreNum);
+    BenefitCandidate bestAswtUtil;
+    BenefitCandidate bestAswtFullMte2;
+    BenefitCandidate bestSkMte2;
+    bool hasAswtUtil = false;
+    bool hasAswtFullMte2 = false;
+    bool hasSkMte2 = false;
+    uint64_t bestAswtUtilSlots = 0UL;
+
+    for (uint64_t baseM : baseMCandidates) {
+        for (uint64_t baseN : baseNCandidates) {
+            BenefitCandidate candidate;
+            if (!BuildBenefitCandidate(inputParams, compileInfo, baseM, baseN, candidate)) {
+                continue;
+            }
+
+            uint64_t utilSlots = std::min(candidate.mnCnt, coreNum);
+            if (!hasAswtUtil || utilSlots > bestAswtUtilSlots ||
+                (utilSlots == bestAswtUtilSlots && candidate.mte2Bytes < bestAswtUtil.mte2Bytes)) {
+                bestAswtUtil = candidate;
+                bestAswtUtilSlots = utilSlots;
+                hasAswtUtil = true;
+            }
+
+            if (candidate.mnCnt >= coreNum &&
+                (!hasAswtFullMte2 || candidate.mte2Bytes < bestAswtFullMte2.mte2Bytes)) {
+                bestAswtFullMte2 = candidate;
+                hasAswtFullMte2 = true;
+            }
+
+            if (candidate.mnCnt < coreNum) {
+                uint64_t splitK = SafeCeilDiv(coreNum, candidate.mnCnt);
+                if (splitK > 1UL && inputParams.kSize >= splitK * GetBenefitBaseKAlign(inputParams)) {
+                    uint64_t skSingleCoreK = ops::CeilAlign(SafeCeilDiv(inputParams.kSize, splitK),
+                                                            GetBenefitBaseKAlign(inputParams));
+                    uint64_t actualSplitK = SafeCeilDiv(inputParams.kSize, skSingleCoreK);
+                    if (candidate.mnCnt * actualSplitK >= coreNum) {
+                        candidate.splitK = actualSplitK;
+                        if (!hasSkMte2 || candidate.mte2Bytes < bestSkMte2.mte2Bytes) {
+                            bestSkMte2 = candidate;
+                            hasSkMte2 = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (!hasAswtUtil) {
+        eval.reason = "no_legal_aswt_candidate";
+        return eval;
+    }
+
+    eval.aswtBaseM = bestAswtUtil.baseM;
+    eval.aswtBaseN = bestAswtUtil.baseN;
+    eval.aswtMnCnt = bestAswtUtil.mnCnt;
+    eval.aswtMte2Bytes = bestAswtUtil.mte2Bytes;
+    eval.aswtUtilPermille = bestAswtUtilSlots * 1000UL / coreNum;
+
+    if (bestAswtUtilSlots < coreNum) {
+        if (!hasSkMte2) {
+            eval.reason = "small_mn_no_sk_fill";
+            return eval;
+        }
+        uint64_t skSlots = std::min(bestSkMte2.mnCnt * bestSkMte2.splitK, coreNum);
+        eval.skBaseM = bestSkMte2.baseM;
+        eval.skBaseN = bestSkMte2.baseN;
+        eval.skMnCnt = bestSkMte2.mnCnt;
+        eval.skSplitK = bestSkMte2.splitK;
+        eval.skMte2Bytes = bestSkMte2.mte2Bytes;
+        eval.extraBytes = EstimateStreamKExtraBytes(bestSkMte2);
+        eval.skUtilPermille = skSlots * 1000UL / coreNum;
+        bool scheduleGainEnough = inputParams.kSize >= BENEFIT_MIN_K_THRESHOLD && skSlots == coreNum;
+        eval.admit = scheduleGainEnough;
+        eval.reason = eval.admit ? "small_mn_core_fill" : "small_mn_extra_cost";
+        return eval;
+    }
+
+    if (!hasAswtFullMte2 || !hasSkMte2) {
+        eval.reason = "mte2_no_full_core_pair";
+        return eval;
+    }
+
+    eval.aswtBaseM = bestAswtFullMte2.baseM;
+    eval.aswtBaseN = bestAswtFullMte2.baseN;
+    eval.aswtMnCnt = bestAswtFullMte2.mnCnt;
+    eval.aswtMte2Bytes = bestAswtFullMte2.mte2Bytes;
+    eval.skBaseM = bestSkMte2.baseM;
+    eval.skBaseN = bestSkMte2.baseN;
+    eval.skMnCnt = bestSkMte2.mnCnt;
+    eval.skSplitK = bestSkMte2.splitK;
+    eval.skMte2Bytes = bestSkMte2.mte2Bytes;
+    eval.extraBytes = EstimateStreamKExtraBytes(bestSkMte2);
+    eval.skUtilPermille = std::min(bestSkMte2.mnCnt * bestSkMte2.splitK, coreNum) * 1000UL / coreNum;
+    eval.savedMte2Bytes = bestAswtFullMte2.mte2Bytes > bestSkMte2.mte2Bytes ?
+                              bestAswtFullMte2.mte2Bytes - bestSkMte2.mte2Bytes :
+                              0UL;
+    uint64_t requiredSavedBytes = eval.extraBytes * BENEFIT_EXTRA_MARGIN_NUM / BENEFIT_EXTRA_MARGIN_DEN +
+                                  BENEFIT_MTE2_MIN_SAVED_BYTES;
+    eval.admit = eval.savedMte2Bytes > requiredSavedBytes;
+    eval.reason = eval.admit ? "mte2_reuse_saving" : "mte2_extra_cost";
+    return eval;
+}
 } // namespace
 
 namespace optiling {
@@ -177,7 +443,44 @@ bool QBMMV3StreamKTiling::IsCapable()
                 compileInfo_.aivNum, compileInfo_.aicNum);
         return false;
     }
-    OP_LOGI(inputParams_.opName, "QBMM StreamK capability gate bypassed for debug: force MX StreamK template after support checks.");
+    BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
+    if (benefitGate.admit) {
+        OP_LOGW(inputParams_.opName,
+                "QBMM_STREAMK_BENEFIT_GATE_ADMIT reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
+                "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
+                "skBaseM=%lu skBaseN=%lu skMnCnt=%lu skSplitK=%lu aswtMte2Bytes=%lu skMte2Bytes=%lu "
+                "savedMte2Bytes=%lu extraBytes=%lu.",
+                benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.transA,
+                inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
+                benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.skBaseM,
+                benefitGate.skBaseN, benefitGate.skMnCnt, benefitGate.skSplitK, benefitGate.aswtMte2Bytes,
+                benefitGate.skMte2Bytes, benefitGate.savedMte2Bytes, benefitGate.extraBytes);
+    } else {
+        OP_LOGW(inputParams_.opName,
+                "QBMM_STREAMK_BENEFIT_GATE_REJECT reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
+                "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
+                "skBaseM=%lu skBaseN=%lu skMnCnt=%lu skSplitK=%lu aswtMte2Bytes=%lu skMte2Bytes=%lu "
+                "savedMte2Bytes=%lu extraBytes=%lu.",
+                benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.transA,
+                inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
+                benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.skBaseM,
+                benefitGate.skBaseN, benefitGate.skMnCnt, benefitGate.skSplitK, benefitGate.aswtMte2Bytes,
+                benefitGate.skMte2Bytes, benefitGate.savedMte2Bytes, benefitGate.extraBytes);
+    }
+    std::fprintf(stderr,
+                 "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
+                 "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
+                 "skBaseM=%lu skBaseN=%lu skMnCnt=%lu skSplitK=%lu aswtMte2Bytes=%lu skMte2Bytes=%lu "
+                 "savedMte2Bytes=%lu extraBytes=%lu\n",
+                 benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams_.mSize,
+                 inputParams_.nSize, inputParams_.kSize, inputParams_.transA, inputParams_.transB,
+                 benefitGate.aswtUtilPermille, benefitGate.skUtilPermille, benefitGate.aswtBaseM,
+                 benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.skBaseM, benefitGate.skBaseN,
+                 benefitGate.skMnCnt, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
+                 benefitGate.savedMte2Bytes, benefitGate.extraBytes);
+    std::fflush(stderr);
+    OP_LOGI(inputParams_.opName,
+            "QBMM StreamK capability gate bypassed for debug: force MX StreamK template after support checks.");
     return true;
 }
 
