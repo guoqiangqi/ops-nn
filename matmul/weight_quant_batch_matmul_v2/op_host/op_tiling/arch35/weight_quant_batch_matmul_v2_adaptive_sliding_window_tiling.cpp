@@ -31,6 +31,7 @@ constexpr uint32_t BASIC_BLOCK_SIZE_128 = 128;
 constexpr uint32_t BASIC_BLOCK_SIZE_256 = 256;
 constexpr uint32_t BASIC_BLOCK_SIZE_512 = 512;
 constexpr uint32_t NUM_HALF = 2;
+constexpr uint64_t L2_ALIGN_SIZE = 128;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint64_t WORKSPACE_SIZE = 16 * 1024 * 1024;
@@ -310,7 +311,7 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
     } else if (rightNotL2Cache) {
         cacheMode = wqbmmv2_tiling::L2CacheMode::B_L2_CACHE_DISABLE;
     }
-    OP_LOGD(matmulInfoPtr_->opName,
+    OP_LOGD(opName_,
         "L2 cache params: flagA:%d, flagB:%d, leftNotL2Cache:%d, rightNotL2Cache:%d, cacheMode:%d.",
         static_cast<int32_t>(flagA), static_cast<int32_t>(flagB), static_cast<int32_t>(leftNotL2Cache),
         static_cast<int32_t>(rightNotL2Cache), static_cast<int32_t>(cacheMode));

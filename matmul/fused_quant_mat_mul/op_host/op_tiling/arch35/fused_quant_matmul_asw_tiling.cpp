@@ -22,7 +22,6 @@
 #include "fused_quant_matmul_checker.h"
 
 using namespace FusedQuantMatMulTilingKey;
-
 namespace {
 
 static constexpr int8_t OUTPUT_INFER_FAIL = static_cast<int8_t>(-1);

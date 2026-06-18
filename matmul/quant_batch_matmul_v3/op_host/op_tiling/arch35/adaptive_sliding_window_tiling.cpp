@@ -400,8 +400,8 @@ bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL
     return !(isBiasInvalid || isScaleInvalid);
 }
 
-DequantBmm::L2CacheMode AdaptiveSlidingWindowTiling::SetDisableL2cache(uint32_t mL1, uint32_t kaL1, uint32_t kbL1,
-                                                                    uint32_t nL1) const
+DequantBmm::L2CacheMode AdaptiveSlidingWindowTiling::SetDisableL2cache(uint64_t mL1, uint64_t kaL1, uint64_t kbL1,
+                                                                    uint64_t nL1) const
 {
     if (!enableL2Disable_) {
         return DequantBmm::L2CacheMode::L2_CACHE_DEFAULT;
