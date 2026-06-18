@@ -38,6 +38,7 @@ protected:
     ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetBatchCoreCnt() const override;
     const void* GetTilingData() const override;
+    uint64_t GetKernelType() const override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;
