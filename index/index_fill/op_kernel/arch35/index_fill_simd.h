@@ -158,7 +158,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::SelectAndCopyOut
     LocalTensor<T> xLocal = xQueue_.DeQue<T>();
     LocalTensor<uint8_t> maskLocal = maskExpandedBuf_.Get<uint8_t>();
     LocalTensor<T> valLocal = valueBuf_.Get<T>();
-    Select(xLocal, maskLocal, valLocal, xLocal, len);
+    Select(xLocal, maskLocal, valLocal, xLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, len);
     SetFlag<HardEvent::V_MTE3>(eventIdVMte3);
     WaitFlag<HardEvent::V_MTE3>(eventIdVMte3);
     DataCopyExtParams params = {1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
