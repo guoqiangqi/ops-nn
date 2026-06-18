@@ -311,8 +311,8 @@ __aicore__ inline void GroupNormGradGFullLoad<T, U>::ComputeMode0Dx(
     float sum2 = 0;
     this->ComputeSum1Sum2(dbetaTensor, dsTensor, gammaTensor, sum1, sum2);
     float s = 1.0f / this->eleNumPerG_;
-    float C2 = (sum2 * mean - sum1) * rstd * rstd * rstd * s;
-    float C3 = -C2 * mean - sum2 * rstd * s;
+    float C2 = (sum2 * mean + (0 - sum1)) * rstd * rstd * rstd * s;
+    float C3 = (0 - C2) * mean + (0 - sum2 * rstd * s);
     if (this->eleNumPerC_ == 1) {
         VFComputeMode0DxOneHw(dxTensor, xTensor, dyTensor, gammaTensor, C2, C3, rstd);
     } else {
