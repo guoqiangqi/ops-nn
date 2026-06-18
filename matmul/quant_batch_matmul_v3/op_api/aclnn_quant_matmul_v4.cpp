@@ -1153,9 +1153,9 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
     int64_t groupSizeReal = groupSize;
     auto& scale = std::get<INDEX_SCALE_IN_MANDTORY_TUPLE>(mandatoryTensors);
     if (isMx(scale)) {
-        QuantMatmulChecker quantMatmulChecker(inputTensors, quantTensors, boolsTrans, out, false, apiName);
-        quantMatmulChecker.Init();
-        CHECK_RET(quantMatmulChecker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
+        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out, false, apiName);
+        qmmV3Checker.Init();
+        CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
     }
     const TupleQuant quantTuples =
@@ -1163,9 +1163,9 @@ static aclnnStatus CheckParamsDAV3510(TupleTensor mandatoryTensors, TupleOptiona
                     x1Offset, std::get<0>(optionalTensors), x1Offset,
                     std::get<INDEX_BIAS_IN_OPTIONAL_TUPLE>(optionalTensors), groupSizeReal, interfaceType);
 
-    QuantMatmulChecker quantMatmulChecker(inputTensors, quantTuples, boolsTrans, out, false, apiName);
-    quantMatmulChecker.Init();
-    return quantMatmulChecker.CheckParams();
+    QuantMatmulChecker qmmV3Checker(inputTensors, quantTuples, boolsTrans, out, false, apiName);
+    qmmV3Checker.Init();
+    return qmmV3Checker.CheckParams();
 }
 
 static bool IsFormatNZ(const aclTensor* tensor) {
