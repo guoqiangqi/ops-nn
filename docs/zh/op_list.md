@@ -3515,7 +3515,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>✓</td>
-    <td>✓</td>
+    <td>✗</td>
     <td>AI Core</td>
     <td>实现FusedSgd融合优化器功能。</td>
   </tr>
