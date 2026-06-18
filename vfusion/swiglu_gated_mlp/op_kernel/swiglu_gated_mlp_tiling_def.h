@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_gated_mlp_tiling.h
+ * \file swiglu_gated_mlp_tiling_def.h
  * \brief SwigluGatedMlp kernel 侧 TilingData 结构定义
  */
 
-#ifndef OPS_OP_KERNEL_SWIGLU_GATED_MLP_TILING_H_
-#define OPS_OP_KERNEL_SWIGLU_GATED_MLP_TILING_H_
+#ifndef OPS_OP_KERNEL_SWIGLU_GATED_MLP_TILING_DEF_H_
+#define OPS_OP_KERNEL_SWIGLU_GATED_MLP_TILING_DEF_H_
 #include "adv_api/kernel_tiling.h"
 
 namespace optiling {

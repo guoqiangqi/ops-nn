@@ -9,7 +9,7 @@
  */
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "swiglu_gated_mlp_tiling.h"
+#include "swiglu_gated_mlp_tiling_def.h"
 #include "swiglu_gated_mlp_impl.hpp"
 using namespace AscendC;
 extern "C" __global__ __aicore__ void swiglu_gated_mlp(GM_ADDR x, GM_ADDR weight, GM_ADDR bias,
