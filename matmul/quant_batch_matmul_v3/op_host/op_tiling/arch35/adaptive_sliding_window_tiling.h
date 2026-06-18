@@ -101,8 +101,9 @@ protected:
     bool IsMxKOdd() const;
     bool IsMxBackwardTrans() const;
     bool IsFp8OrHif8TTFloatBiasMix() const;
-    uint64_t GetBiasMode() const;
+    uint64_t GetWithoutBatch() const;
     virtual uint64_t GetKernelType() const;
+    uint64_t GetApiLevel(NpuArch npuArch) const;
 
     bool IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const;
 

@@ -710,8 +710,13 @@ void QuantBatchMatmulV3TilingTestParam::InvokeTilingFunc(QuantBatchMatmulV3Compi
         }
 
         size_t actualTilingDataSize = tilingContext->GetRawTilingData()->GetDataSize();
-        bool isMxWithoutBatchTilingData = tensorApiCapable && (isMxfp8 || isMxfp4) &&
-            ((tilingKey >> 8U) == 9U || (tilingKey >> 8U) == 10U) &&
+        constexpr uint64_t WITHOUT_BATCH_SHIFT = 4U;
+        constexpr uint64_t KERNEL_TYPE_SHIFT = 8U;
+        constexpr uint64_t TILING_KEY_FIELD_MASK = 0xFU;
+        uint64_t withoutBatch = (tilingKey >> WITHOUT_BATCH_SHIFT) & TILING_KEY_FIELD_MASK;
+        uint64_t kernelType = (tilingKey >> KERNEL_TYPE_SHIFT) & TILING_KEY_FIELD_MASK;
+        bool isMxWithoutBatchTilingData = tensorApiCapable && (isMxfp8 || isMxfp4) && withoutBatch == 1U &&
+            (kernelType == 0U || kernelType == 1U) &&
             actualTilingDataSize == sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData);
         bool isUseBasicApiTilingData =
             actualTilingDataSize == sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
