@@ -37,7 +37,7 @@ static const int64_t REDUCTION_SUM_NUM = 2;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16
 };
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
@@ -128,6 +128,13 @@ aclnnStatus aclnnSoftMarginLossBackwardGetWorkspaceSize(const aclTensor* gradOut
   // 固定写法，参数检查
   auto ret = CheckParams(gradOutput, self, target, out);
   CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+  // reduction 范围校验：仅支持 0=none / 1=mean / 2=sum，越界拒绝防 REDUCTION_STR 越界访问
+  if (reduction < REDUCTION_NONE_NUM || reduction > REDUCTION_SUM_NUM) {
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "reduction value [%ld] is invalid, only support 0(none)/1(mean)/2(sum).",
+            reduction);
+    return ACLNN_ERR_PARAM_INVALID;
+  }
 
   if (self->IsEmpty()) {
     // 根据实际支持情况补充
