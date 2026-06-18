@@ -174,4 +174,15 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     }
     return kernelType;
 }
+
+uint64_t QuantBatchMatMulV3TilingUtil::GetApiLevel(const QuantBatchMatmulInfo& inputParams, uint64_t kernelType)
+{
+    bool isDefaultKernelType = kernelType == static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI) ||
+                               kernelType == static_cast<uint64_t>(
+                                   QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
+    if (isDefaultKernelType && IsWeightNzNonMxCubeBasicApiCapable(inputParams)) {
+        return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+    }
+    return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
+}
 }
