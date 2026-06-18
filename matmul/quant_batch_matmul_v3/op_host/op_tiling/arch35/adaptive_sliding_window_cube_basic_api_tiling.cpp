@@ -117,6 +117,21 @@ const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const
     return &tilingData_;
 }
 
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetKernelType() const
+{
+    uint64_t kernelType = AdaptiveSlidingWindowTiling::GetKernelType();
+    if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ) {
+        return kernelType;
+    }
+    if (kernelType == static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI)) {
+        return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_WEIGHT_NZ);
+    }
+    if (kernelType == static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI)) {
+        return static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WEIGHT_NZ);
+    }
+    return kernelType;
+}
+
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
 {
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
