@@ -15,9 +15,9 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "clamped_swiglu_grad_tiling_key.h"
-#include "clamped_swiglu_grad.hpp"
-#include "clamped_swiglu_grad_simt.h"
+#include "arch35/clamped_swiglu_grad_tiling_key.h"
+#include "arch35/clamped_swiglu_grad.h"
+#include "arch35/clamped_swiglu_grad_simt.h"
 
 using namespace AscendC;
 using namespace ClampedSwigluGradOps;
