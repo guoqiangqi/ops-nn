@@ -12,6 +12,7 @@
 #include "graph/utils/type_utils.h"
 #include "register/op_impl_registry.h"
 #include "tiling/platform/platform_ascendc.h"
+#include "op_common/log/log.h"
 
 namespace optiling {
 static const uint32_t BLOCK_SIZE = 512;
@@ -24,67 +25,64 @@ static ge::graphStatus TilingParseForSoftplusGrad([[maybe_unused]] gert::TilingP
 }
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum) {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetPlatformInfo());
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "SoftplusGrad: coreNum is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "SoftplusGrad: ubSize is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context) {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
 
     size_t usrSize = COMPUTE_ALIGNMENT * 2;
 
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    if (currentWorkspace == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = usrSize;
     return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
-    if (context == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(context == nullptr,
+        OP_LOGE(context, "SoftplusGrad: tiling context is null"),
+        return ge::GRAPH_FAILED);
 
     SoftplusGradTilingData* tiling = context->GetTilingData<SoftplusGradTilingData>();
-    if (tiling == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
 
-    uint64_t ubSize;
-    int64_t coreNum;
-    ge::graphStatus ret = GetPlatformInfo(context, ubSize, coreNum);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SoftplusGrad: GetPlatformInfo failed"),
+        return ge::GRAPH_FAILED);
 
     auto inputDesc0 = context->GetInputDesc(0);
-    if (inputDesc0 == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc0);
     auto inputShape0 = context->GetInputShape(0);
-    if (inputShape0 == nullptr) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputShape0);
 
     auto dataType = inputDesc0->GetDataType();
     uint64_t inputNum = inputShape0->GetStorageShape().GetShapeSize();
+
+    // Empty tensor: set blockDim=0 and return success
     if (inputNum == 0) {
-        return ge::GRAPH_FAILED;
+        context->SetTilingKey(0);
+        context->SetBlockDim(0);
+        if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
+            OP_LOGE(context, "SoftplusGrad: GetWorkspaceSize failed for empty tensor");
+            return ge::GRAPH_FAILED;
+        }
+        return ge::GRAPH_SUCCESS;
     }
 
     uint32_t typeLength = 0;
     (void)ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
-    if (typeLength == 0) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(typeLength == 0,
+        OP_LOGE(context, "SoftplusGrad: GetDataTypeLength failed for dtype %d", static_cast<int>(dataType)),
+        return ge::GRAPH_FAILED);
 
     uint32_t UB_DATA_NUMBER = 0;
     uint32_t computeAlign = 0;
@@ -99,6 +97,7 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
         UB_DATA_NUMBER = 24;
         computeAlign = COMPUTE_ALIGNMENT / 2;
     } else {
+        OP_LOGE(context, "SoftplusGrad: unsupported dtype %d", static_cast<int>(dataType));
         return ge::GRAPH_FAILED;
     }
 
@@ -118,13 +117,12 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     }
 
     // Adjust coreNum to ensure dataPerCore is aligned to computeAlign
-    // This ensures tail tiles are also aligned for vector operations
     uint64_t dataPerCore = inputNum / coreNum;
     while (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
         coreNum -= 1;
         dataPerCore = inputNum / coreNum;
     }
-    
+
     // If still not aligned with multiple cores, use single core
     if (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
         coreNum = 1;
@@ -168,26 +166,23 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     tiling->tailBlockNum = remainderCores;
     tiling->smallprocessDataNum_computes = tileDataNum;
     tiling->bigprocessDataNum_computes = tileDataNum;
-    
+
     // Align tail processDataNum_computes to computeAlign
-    // This ensures vector operations work correctly even when tail is not aligned
-    // CopyIn/CopyOut use actual tailDataNum, Compute uses aligned value
     uint32_t alignedSmallTail = ((smallTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
     uint32_t alignedBigTail = ((bigTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
     tiling->tailsmallprocessDataNum_computes = alignedSmallTail;
     tiling->tailbigprocessDataNum_computes = alignedBigTail;
-    
+
     // Set isSmallShape flag: true if any core's actual data is smaller than computeAlign
-    // This tells the kernel to use DataCopyPad for CopyIn/CopyOut
     uint64_t isSmallShape = 0;
     if (smallActualCoreDataNum < computeAlign || bigActualCoreDataNum < computeAlign) {
         isSmallShape = 1;
     }
     tiling->isSmallShape = isSmallShape;
 
-    if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SoftplusGrad: GetWorkspaceSize failed"),
+        return ge::GRAPH_FAILED);
 
     context->SetTilingKey(0);
     context->SetBlockDim(coreNum);
