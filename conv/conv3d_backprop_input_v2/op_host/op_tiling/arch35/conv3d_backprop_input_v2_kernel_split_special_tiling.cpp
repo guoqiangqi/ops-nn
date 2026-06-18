@@ -61,11 +61,6 @@ bool Conv3DDXV2KernelSplitSpecialTiling::CheckSpecialKernelConstraints() const
         return false;
     }
 
-    // No offsetX
-    if (runInfo_.offsetX != 0) {
-        return false;
-    }
-
     // Stride_h >= 2 for kernel split H benefit
     if (runInfo_.stride_h < 2 || runInfo_.kernel_h < 2) {
         return false;
@@ -78,21 +73,6 @@ bool Conv3DDXV2KernelSplitSpecialTiling::CheckSpecialKernelConstraints() const
 
     // cin and cout >= BLOCK_CUBE
     if (runInfo_.dedx_cin_g < BLOCK_CUBE || runInfo_.dedy_cout_g < BLOCK_CUBE) {
-        return false;
-    }
-
-    // wi >= 32 for kernel split benefit
-    if (runInfo_.dedx_w < 32) {
-        return false;
-    }
-
-    // No bias in this special path
-    if (hasBiasFlag_) {
-        return false;
-    }
-
-    // No scale in this special path
-    if (hasScaleFlag_) {
         return false;
     }
 
