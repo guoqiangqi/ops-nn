@@ -309,19 +309,21 @@ def conv3d_backprop_filter_v2_golden(x, filter_size, out_backprop,
             if output_ori_shapes and len(output_ori_shapes) > 0:
                 filter_shape = tuple(output_ori_shapes[0])
 
-    c_out = filter_shape[0]
     if len(filter_shape) == 5:
         if output_format == NDHWC_FORMAT:
+            c_out = filter_shape[0]
             c_in_per_group = filter_shape[4]
             kd = filter_shape[1]
             kh = filter_shape[2]
             kw = filter_shape[3]
         elif output_format == DHWCN_FORMAT:
-            c_in_per_group = filter_shape[4]
-            kd = filter_shape[1]
-            kh = filter_shape[2]
-            kw = filter_shape[3]
+            c_out = filter_shape[4]
+            c_in_per_group = filter_shape[3]
+            kd = filter_shape[0]
+            kh = filter_shape[1]
+            kw = filter_shape[2]
         else:
+            c_out = filter_shape[0]
             c_in_per_group = filter_shape[1]
             kd = filter_shape[2]
             kh = filter_shape[3]
