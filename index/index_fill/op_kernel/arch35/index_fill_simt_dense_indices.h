@@ -121,22 +121,34 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
         return;
     }
 
-    int64_t offset = 0;
     int64_t loopSize = blockIdx_ < tilingData_->frontCoreNum ? tilingData_->loopsPerFrontCore : tilingData_->loopsPerTailCore;
-    for (int64_t idx = 0; idx < loopSize - 1; idx++) {
-        offset = idx * tilingData_->blockSize;
-        CopyIn(offset, tilingData_->blockSize);
-        CopyOut(offset, tilingData_->blockSize);
+    if (loopSize <= 0) {
+        return;
     }
 
-    // 尾块搬运
-    int64_t dataLen = tilingData_->blockSize;
-    offset = (loopSize - 1) * tilingData_->blockSize;
+    int64_t blockSize = tilingData_->blockSize;
+    int64_t lastDataLen = blockSize;
     if (blockIdx_ == tilingData_->simdUsedCoreNum - 1) {
-        dataLen = tilingData_->tailBlockSize;
+        lastDataLen = tilingData_->tailBlockSize;
     }
-    CopyIn(offset, dataLen);
-    CopyOut(offset, dataLen);
+
+    if (loopSize == 1) {
+        CopyIn(0, lastDataLen);
+        CopyOut(0, lastDataLen);
+        return;
+    }
+
+    CopyIn(0, blockSize);
+
+    for (int64_t idx = 1; idx < loopSize - 1; idx++) {
+        CopyIn(idx * blockSize, blockSize);
+        CopyOut((idx - 1) * blockSize, blockSize);
+    }
+
+    CopyIn((loopSize - 1) * blockSize, lastDataLen);
+    CopyOut((loopSize - 2) * blockSize, blockSize);
+
+    CopyOut((loopSize - 1) * blockSize, lastDataLen);
 }
 
 template <typename T, typename INDEX_TYPE, typename COM_T>
