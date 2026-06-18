@@ -17,3 +17,147 @@
 2026-06-17 10:01:42,909 [DEBUG] [2602924 MP MT] [tbe_interface.py:113]: Using tbe module from /workspace/Ascend/cann-9.1.0/python/site-packages/tbe/__init__.py 
 2026-06-17 10:01:42,918 [DEBUG] [2602924 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /workspace/Ascend/cann-9.1.0/python/site-packages/asc_op_compile_base/__init__.py 
 2026-06-17 10:01:42,919 [DEBUG] [2602924 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 10:43:20,455 [INFO] [2643413 MP MT] [bridge.py:191]: Command: ttk aclnn -i l1002.csv 
+2026-06-17 10:43:20,455 [INFO] [2643413 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 10:43:20,455 [INFO] [2643413 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 10:43:20,457 [DEBUG] [2643413 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 10:43:20,458 [INFO] [2643413 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 10:43:20,458 [DEBUG] [2643413 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 10:43:20,458 [INFO] [2643413 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 10:43:20,458 [INFO] [2643413 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 10:43:20,458 [INFO] [2643413 MP MT] [instance_base.py:233]: Reading testcase file l1002.csv ... 
+2026-06-17 10:43:20,459 [INFO] [2643413 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 10:43:20,459 [INFO] [2643413 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 10:43:20,459 [WARNING] [2643413 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['soc'] 
+2026-06-17 10:43:20,459 [DEBUG] [2643413 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 10:43:20,531 [INFO] [2643413 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 10:43:20,531 [INFO] [2643413 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 10:43:20,532 [INFO] [2643413 MP MT] [tbe_interface.py:115]: Import `tbe` failed. Maybe it has been removed: No module named 'tbe' 
+2026-06-17 10:43:20,532 [INFO] [2643413 MP MT] [tbe_interface.py:177]: Import `asc_op_compile_base` failed. Maybe it is not activated: No module named 'asc_op_compile_base' 
+2026-06-17 10:43:20,532 [DEBUG] [2643413 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 10:43:39,449 [INFO] [2643739 MP MT] [bridge.py:191]: Command: ttk aclnn -i l1002.csv 
+2026-06-17 10:43:39,449 [INFO] [2643739 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 10:43:39,449 [INFO] [2643739 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 10:43:39,451 [DEBUG] [2643739 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 10:43:39,452 [INFO] [2643739 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 10:43:39,453 [DEBUG] [2643739 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 10:43:39,453 [INFO] [2643739 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 10:43:39,453 [INFO] [2643739 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 10:43:39,453 [INFO] [2643739 MP MT] [instance_base.py:233]: Reading testcase file l1002.csv ... 
+2026-06-17 10:43:39,453 [INFO] [2643739 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 10:43:39,453 [INFO] [2643739 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 10:43:39,453 [WARNING] [2643739 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['soc'] 
+2026-06-17 10:43:39,453 [DEBUG] [2643739 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 10:43:39,523 [INFO] [2643739 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 10:43:39,523 [INFO] [2643739 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 10:43:40,110 [DEBUG] [2643739 MP MT] [tbe_interface.py:113]: Using tbe module from /workspace/Ascend/cann-9.1.0/python/site-packages/tbe/__init__.py 
+2026-06-17 10:43:40,118 [DEBUG] [2643739 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /workspace/Ascend/cann-9.1.0/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 10:43:40,119 [DEBUG] [2643739 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 10:43:59,050 [INFO] [2644071 MP MT] [bridge.py:191]: Command: ttk aclnn -i l1002.csv 
+2026-06-17 10:43:59,050 [INFO] [2644071 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 10:43:59,050 [INFO] [2644071 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 10:43:59,053 [DEBUG] [2644071 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 10:43:59,054 [INFO] [2644071 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 10:43:59,054 [DEBUG] [2644071 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 10:43:59,054 [INFO] [2644071 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 10:43:59,054 [INFO] [2644071 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 10:43:59,054 [INFO] [2644071 MP MT] [instance_base.py:233]: Reading testcase file l1002.csv ... 
+2026-06-17 10:43:59,054 [INFO] [2644071 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 10:43:59,054 [INFO] [2644071 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 10:43:59,054 [WARNING] [2644071 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['soc'] 
+2026-06-17 10:43:59,054 [DEBUG] [2644071 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 10:43:59,124 [INFO] [2644071 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 10:43:59,125 [INFO] [2644071 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 10:43:59,714 [DEBUG] [2644071 MP MT] [tbe_interface.py:113]: Using tbe module from /workspace/Ascend/cann-9.1.0/python/site-packages/tbe/__init__.py 
+2026-06-17 10:43:59,722 [DEBUG] [2644071 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /workspace/Ascend/cann-9.1.0/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 10:43:59,723 [DEBUG] [2644071 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 10:44:42,643 [INFO] [2645007 MP MT] [bridge.py:191]: Command: ttk aclnn -i l1002.csv 
+2026-06-17 10:44:42,643 [INFO] [2645007 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 10:44:42,643 [INFO] [2645007 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 10:44:42,645 [DEBUG] [2645007 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 10:44:42,646 [INFO] [2645007 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 10:44:42,646 [DEBUG] [2645007 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 10:44:42,646 [INFO] [2645007 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 10:44:42,646 [INFO] [2645007 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 10:44:42,646 [INFO] [2645007 MP MT] [instance_base.py:233]: Reading testcase file l1002.csv ... 
+2026-06-17 10:44:42,646 [INFO] [2645007 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 10:44:42,646 [INFO] [2645007 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 10:44:42,647 [WARNING] [2645007 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['soc'] 
+2026-06-17 10:44:42,647 [DEBUG] [2645007 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 10:44:42,718 [INFO] [2645007 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 10:44:42,719 [INFO] [2645007 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 10:44:43,327 [DEBUG] [2645007 MP MT] [tbe_interface.py:113]: Using tbe module from /workspace/Ascend/cann-9.1.0/python/site-packages/tbe/__init__.py 
+2026-06-17 10:44:43,336 [DEBUG] [2645007 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /workspace/Ascend/cann-9.1.0/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 10:44:43,336 [DEBUG] [2645007 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 10:49:32,521 [INFO] [2648414 MP MT] [bridge.py:191]: Command: ttk aclnn -i smoke1.csv 
+2026-06-17 10:49:32,522 [INFO] [2648414 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 10:49:32,522 [INFO] [2648414 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 10:49:32,524 [DEBUG] [2648414 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 10:49:32,525 [INFO] [2648414 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 10:49:32,525 [DEBUG] [2648414 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 10:49:32,525 [INFO] [2648414 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 10:49:32,525 [INFO] [2648414 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 10:49:32,525 [INFO] [2648414 MP MT] [instance_base.py:233]: Reading testcase file smoke1.csv ... 
+2026-06-17 10:49:32,525 [INFO] [2648414 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 10:49:32,525 [INFO] [2648414 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 10:49:32,525 [WARNING] [2648414 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['precision', 'precision_status', 'soc'] 
+2026-06-17 10:49:32,526 [DEBUG] [2648414 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 10:49:32,595 [INFO] [2648414 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 10:49:32,595 [INFO] [2648414 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 10:49:33,200 [DEBUG] [2648414 MP MT] [tbe_interface.py:113]: Using tbe module from /workspace/Ascend/cann-9.1.0/python/site-packages/tbe/__init__.py 
+2026-06-17 10:49:33,209 [DEBUG] [2648414 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /workspace/Ascend/cann-9.1.0/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 10:49:33,209 [DEBUG] [2648414 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 10:49:58,323 [INFO] [2649188 MP MT] [bridge.py:191]: Command: ttk aclnn -i smoke1.csv 
+2026-06-17 10:49:58,323 [INFO] [2649188 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 10:49:58,324 [INFO] [2649188 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 10:49:58,326 [DEBUG] [2649188 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 10:49:58,327 [INFO] [2649188 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 10:49:58,327 [DEBUG] [2649188 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 10:49:58,327 [INFO] [2649188 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 10:49:58,327 [INFO] [2649188 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 10:49:58,327 [INFO] [2649188 MP MT] [instance_base.py:233]: Reading testcase file smoke1.csv ... 
+2026-06-17 10:49:58,327 [INFO] [2649188 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 10:49:58,327 [INFO] [2649188 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 10:49:58,327 [WARNING] [2649188 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['precision', 'precision_status', 'soc'] 
+2026-06-17 10:49:58,327 [DEBUG] [2649188 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 10:49:58,398 [INFO] [2649188 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 10:49:58,398 [INFO] [2649188 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 10:49:58,996 [DEBUG] [2649188 MP MT] [tbe_interface.py:113]: Using tbe module from /workspace/Ascend/cann-9.1.0/python/site-packages/tbe/__init__.py 
+2026-06-17 10:49:59,005 [DEBUG] [2649188 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /workspace/Ascend/cann-9.1.0/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 10:49:59,006 [DEBUG] [2649188 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 17:32:58,229 [INFO] [2852666 MP MT] [bridge.py:191]: Command: ttk aclnn -i smoke1.csv 
+2026-06-17 17:32:58,229 [INFO] [2852666 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 17:32:58,229 [INFO] [2852666 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 17:32:58,231 [DEBUG] [2852666 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 17:32:58,232 [INFO] [2852666 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 17:32:58,233 [DEBUG] [2852666 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 17:32:58,233 [INFO] [2852666 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 17:32:58,233 [INFO] [2852666 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 17:32:58,233 [INFO] [2852666 MP MT] [instance_base.py:233]: Reading testcase file smoke1.csv ... 
+2026-06-17 17:32:58,233 [INFO] [2852666 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 17:32:58,233 [INFO] [2852666 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 17:32:58,233 [WARNING] [2852666 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['precision', 'precision_status', 'soc'] 
+2026-06-17 17:32:58,233 [DEBUG] [2852666 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 17:32:58,296 [INFO] [2852666 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 17:32:58,296 [INFO] [2852666 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 17:32:59,266 [DEBUG] [2852666 MP MT] [tbe_interface.py:113]: Using tbe module from /home/developer/Ascend/cann-9.0.0-beta.2/python/site-packages/tbe/__init__.py 
+2026-06-17 17:32:59,276 [DEBUG] [2852666 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /home/developer/Ascend/cann-9.0.0-beta.2/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 17:32:59,277 [DEBUG] [2852666 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 
+2026-06-17 17:33:11,200 [INFO] [2852989 MP MT] [bridge.py:191]: Command: ttk aclnn -i smoke1.csv 
+2026-06-17 17:33:11,200 [INFO] [2852989 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-17 17:33:11,200 [INFO] [2852989 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-17 17:33:11,203 [DEBUG] [2852989 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_chip_info() Success 
+2026-06-17 17:33:11,204 [INFO] [2852989 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_9579 
+2026-06-17 17:33:11,204 [DEBUG] [2852989 MP MT] [dsmi_interface.py:247]: DSMI API Call dsmi_get_device_count() Success 
+2026-06-17 17:33:11,204 [INFO] [2852989 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-17 17:33:11,204 [INFO] [2852989 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-17 17:33:11,204 [INFO] [2852989 MP MT] [instance_base.py:233]: Reading testcase file smoke1.csv ... 
+2026-06-17 17:33:11,204 [INFO] [2852989 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-17 17:33:11,204 [INFO] [2852989 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-17 17:33:11,204 [WARNING] [2852989 TestcaseManager HeaderCheckUnidentifiedHeaders] [testcase_manager.py:307]: Detected unidentified headers and will be ignored: ['precision', 'precision_status', 'soc'] 
+2026-06-17 17:33:11,205 [DEBUG] [2852989 TestcaseManager TestcasePreParsing] [testcase_manager.py:337]: Processed 1 raw testcases 
+2026-06-17 17:33:11,267 [INFO] [2852989 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-17 17:33:11,267 [INFO] [2852989 MP MT] [instance_base.py:240]: Case number: 1 
+2026-06-17 17:33:11,975 [DEBUG] [2852989 MP MT] [tbe_interface.py:113]: Using tbe module from /home/developer/Ascend/cann-9.0.0-beta.2/python/site-packages/tbe/__init__.py 
+2026-06-17 17:33:11,985 [DEBUG] [2852989 MP MT] [tbe_interface.py:175]: Using asc_op_compile_base module from /home/developer/Ascend/cann-9.0.0-beta.2/python/site-packages/asc_op_compile_base/__init__.py 
+2026-06-17 17:33:11,986 [DEBUG] [2852989 MP MT] [tbe_interface.py:261]: Setting soc version to Ascend950PR_9579 for AiCore 

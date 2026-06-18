@@ -210,12 +210,9 @@ __aicore__ inline void SoftMarginLossGradKernel<T, RANK>::Process()
             // xy = x * y → UB2
             AscendC::Mul(buf_[UB2].template Get<float>(), buf_[UB0].template Get<float>(),
                          buf_[UB1].template Get<float>(), count);
-            // Saturate xy into [-88, 88] so Exp never overflows to +inf (target-aligned).
-            // exp(88)≈1.6e38 (≈fp32 max), exp(-88)≈0; sigmoid 1/(1+exp) stays finite.
-            AscendC::Mins(buf_[UB2].template Get<float>(), buf_[UB2].template Get<float>(),
-                          float(88.0), count);
-            AscendC::Maxs(buf_[UB2].template Get<float>(), buf_[UB2].template Get<float>(),
-                          float(-88.0), count);
+            // No clamp: CANN/torch soft_margin_loss_backward = (-y)·sigmoid(-xy)·grad,
+            // computed via 1/(1+exp(xy)) in FP32; extremes overflow→0 or NaN→NaN, aligning
+            // with torch (1/(1+inf)=0, NaN propagates). ±88 clamp was a source-side deviation.
             // exp_xy = exp(xy) → UB3
             AscendC::Exp(buf_[UB3].template Get<float>(), buf_[UB2].template Get<float>(), count);
             // denom = 1 + exp(xy) → UB2
@@ -279,12 +276,8 @@ __aicore__ inline void SoftMarginLossGradKernel<T, RANK>::Process()
             // xy = x * y → UB0(float)
             AscendC::Mul(buf_[UB0].template Get<float>(), buf_[UB2].template Get<float>(),
                          buf_[UB3].template Get<float>(), count);
-            // Saturate xy into [-88, 88] so Exp never overflows to +inf (target-aligned).
-            // exp(88)≈1.6e38 (≈fp32 max), exp(-88)≈0; sigmoid 1/(1+exp) stays finite.
-            AscendC::Mins(buf_[UB0].template Get<float>(), buf_[UB0].template Get<float>(),
-                          float(88.0), count);
-            AscendC::Maxs(buf_[UB0].template Get<float>(), buf_[UB0].template Get<float>(),
-                          float(-88.0), count);
+            // No clamp: match CANN/torch FP32 sigmoid(-xy)=1/(1+exp(xy)); extremes
+            // overflow→0 or NaN→NaN, aligning with torch. ±88 clamp was source-side deviation.
             // exp_xy = exp(xy) → UB0 in-place
             AscendC::Exp(buf_[UB0].template Get<float>(), buf_[UB0].template Get<float>(), count);
             // denom = 1 + exp(xy) → UB2

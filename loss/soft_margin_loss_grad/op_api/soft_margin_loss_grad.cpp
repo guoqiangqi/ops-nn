@@ -23,6 +23,16 @@ OP_TYPE_REGISTER(SoftMarginLossGrad);
 const aclTensor *SoftMarginLossGrad(const aclTensor* gradOutput, const aclTensor *self, const aclTensor *target,
                              const std::string& reduction, aclOpExecutor *executor) {
   L0_DFX(SoftMarginLossGrad, gradOutput, self, target, reduction)
+  // def 声明 Attr("reduction").Int()，tiling 用 GetInt(0) 取值；此处把 L2 传入的字符串映射回 int
+  // (none=0/mean=1/sum=2)，再以 int attr 传递，保证 attr 类型自洽，避免 tiling 从字符串读到垃圾值。
+  int64_t reductionInt = 1;  // 默认 mean
+  if (reduction == "none") {
+    reductionInt = 0;
+  } else if (reduction == "sum") {
+    reductionInt = 2;
+  } else {
+    reductionInt = 1;  // mean
+  }
   op::Shape broadcastShape1;
   op::Shape broadcastShape;
   if (!BroadcastInferShape(gradOutput->GetViewShape(), self->GetViewShape(), broadcastShape1)) {
@@ -40,7 +50,7 @@ const aclTensor *SoftMarginLossGrad(const aclTensor* gradOutput, const aclTensor
   auto out = executor->AllocTensor(broadcastShape, self->GetDataType());
   // OpDef Input 顺序: gradOutput(0), self(1), target(2)；kernel ins[3]={grad_out,x,y}, x=self,y=target
   auto ret = ADD_TO_LAUNCHER_LIST_AICORE(SoftMarginLossGrad, OP_INPUT(gradOutput, self, target), OP_OUTPUT(out),
-                                         OP_ATTR(reduction));
+                                         OP_ATTR(reductionInt));
   OP_CHECK(ret ==  ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SoftMarginLossGradAiCore ADD_TO_LAUNCHER_LIST_AICORE failed."),
     return nullptr);
   return out;

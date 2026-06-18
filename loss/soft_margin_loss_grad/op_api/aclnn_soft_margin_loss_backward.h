@@ -49,7 +49,7 @@ ACLNN_API aclnnStatus aclnnSoftMarginLossBackwardGetWorkspaceSize(const aclTenso
 /**
  * @brief aclnnSoftMarginLossBackward的第二段接口，用于执行计算。
  *
- * 算子功能：均方误差函数的反向传播。
+ * 算子功能：SoftMarginLoss（软间隔损失）函数的反向传播。
  *
  * @param [in] workspace: 在npu device侧申请的workspace内存起址。
  * @param [in] workspace_size: 在npu device侧申请的workspace大小，由第一段接口
