@@ -48,8 +48,32 @@ bool FusedMatMulBatchStreamKTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType != "relu" && !opType.empty()) {
+    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
         return false;
+    }
+    if (opType == "add" || opType == "mul") {
+        if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
+            OP_LOGW(args_.opName, "FusedMatMul BatchStreamK add/mul only supports aivNum == aicNum * 2");
+            return false;
+        }
+        if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
+            OP_LOGW(args_.opName, "FusedMatMul BatchStreamK add/mul only supports ND input format");
+            return false;
+        }
+        auto x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);
+        if (x3Desc == nullptr) {
+            OP_LOGW(args_.opName, "FusedMatMul BatchStreamK add/mul requires x3 input");
+            return false;
+        }
+        if (x3Desc->GetStorageFormat() != ge::FORMAT_ND) {
+            OP_LOGW(args_.opName, "FusedMatMul BatchStreamK add/mul only supports ND x3 format");
+            return false;
+        }
+        const gert::Shape& x3Shape = context_->GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
+        if (x3Shape.GetDimNum() != NUM_THREE || x3Shape[0] != static_cast<int64_t>(args_.batchInfo->batchC)) {
+            OP_LOGW(args_.opName, "FusedMatMul BatchStreamK add/mul only supports non-broadcast x3 [B, M, N]");
+            return false;
+        }
     }
     return BatchMatMulV3BasicStreamKTiling::IsCapable();
 }
