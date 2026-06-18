@@ -1,6 +1,6 @@
 # aclnnGluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/sigmoid)
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/glu_grad)
 
 ## 产品支持情况
 
