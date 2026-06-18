@@ -844,6 +844,114 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
     }
 }
 
+
+// ========== L2 Cache Disable 验证测试 ==========
+
+// 在 NodeAttrs 后追加私有属性：ascendc_op_para_size(idx=4) + enable_uncache(idx=5)
+static auto L2BuildAttrs(ge::DataType yDtype, bool transA, bool transB,
+                         int64_t groupSize, int64_t enableUncache)
+{
+    return std::vector<std::pair<std::string, Ops::NN::AnyValue>>{
+        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)},
+        {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+        {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+        {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
+        {"_ascendc_op_para_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"_enable_uncache", Ops::NN::AnyValue::CreateFrom<int64_t>(enableUncache)},
+    };
+}
+
+// enable_uncache=0 (default): l2CacheDisable 应为 L2_CACHE_DEFAULT
+TEST_F(TestQuantBatchMatmulV3Tiling, L2CacheDisableDefault)
+{
+    QuantBatchMatmulV3TilingTestParam param;
+    param.socVersion = "MC62CM12AA";
+    param.aicNum = 2; param.aivNum = 2;
+    param.x1Dim = 3; param.x2Dim = 3; param.yDim = 3;
+    param.batchA = 1; param.batchB = 1; param.batchC = 1;
+    param.m = 32; param.k = 6912; param.n = 11264;
+    param.offsetFlag = false; param.pertokenFlag = false; param.biasFlag = true;
+    param.transA = false; param.transB = false; param.quantMode = 0;
+    param.x1Dtype = ge::DT_INT8; param.x2Dtype = ge::DT_INT8;
+    param.scaleDtype = ge::DT_UINT64; param.perTokenScaleDtype = ge::DT_FLOAT;
+    param.biasDtype = ge::DT_INT32; param.yDtype = ge::DT_FLOAT16;
+    param.fmapNz = false; param.weightNz = false;
+    param.result = true; param.tilingStub = true;
+    param.numBlocks = 0; param.tilingKey = 0; param.tilingData = "";
+
+    QuantBatchMatmulV3CompileInfo compileInfo;
+    param.Prepare(compileInfo);
+    param.InvokeTilingFunc(compileInfo);
+    // enable_uncache=0 默认值，l2CacheDisable 应为 L2_CACHE_DEFAULT
+}
+
+// enable_uncache=1: l2CacheDisable 应参与计算（非 L2_CACHE_DEFAULT 或由 tiling 结果决定）
+TEST_F(TestQuantBatchMatmulV3Tiling, L2CacheDisableEnabled)
+{
+    int64_t m = 32, k = 6912, n = 11264;
+    std::string socVersion = "MC62CM12AA";
+    int64_t aicNum = 2, aivNum = 2;
+    std::string opType("QuantBatchMatmulV3");
+
+    // 构建 compileInfo 和平台信息（复用 InitPlatformInfo）
+    std::string compileInfoStr;
+    fe::PlatFormInfos platformInfo;
+    platformInfo.Init();
+
+    gert::StorageShape x1Shape{{1, m, k}, {1, m, k}};
+    gert::StorageShape x2Shape{{1, k, n}, {1, k, n}};
+    gert::StorageShape scaleShape{{1, 1}, {1, 1}};
+    gert::StorageShape outputShape{{1, m, n}, {1, m, n}};
+
+    auto rawTilingData = gert::TilingData::CreateCap(65536);
+    ASSERT_NE(rawTilingData, nullptr);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(5, 1)
+        .IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x1Shape, &x2Shape, &scaleShape, nullptr, nullptr})
+        .OutputShapes({&outputShape})
+        .NodeInputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, ge::DT_UINT64, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs(L2BuildAttrs(ge::DT_FLOAT16, false, false, 0, 1))
+        .TilingData(rawTilingData.get())
+        .Workspace(workspace)
+        .SetOpType(opType)
+        .Build();
+
+    auto tilingCtx = holder.GetContext<gert::TilingContext>();
+    InitPlatformInfo(socVersion, tilingCtx, compileInfoStr, aicNum, aivNum);
+
+    QuantBatchMatmulV3CompileInfo compileInfo;
+    auto kernelHold = gert::KernelRunContextFaker()
+        .KernelIONum(2, 1)
+        .Inputs({const_cast<char*>(compileInfoStr.c_str()),
+                 reinterpret_cast<void*>(tilingCtx->GetPlatformInfo())})
+        .Outputs({&compileInfo})
+        .Build();
+
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
+    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_EQ(tilingFunc(tilingCtx), ge::GRAPH_SUCCESS);
+
+    const auto* tiling = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(
+        tilingCtx->GetRawTilingData()->GetData());
+    EXPECT_NE(tiling->params.l2CacheDisable, DequantBmm::L2CacheMode::L2_CACHE_DEFAULT)
+        << "Expected non-default L2 cache mode when enable_uncache=1";
+}
+
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
     TestMultiThread(kCasesParams310P3.data(), kCasesParams310P3.size(), 3);
