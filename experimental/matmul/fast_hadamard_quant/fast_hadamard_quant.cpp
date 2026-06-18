@@ -384,9 +384,9 @@ AICORE void runTFastHadamardQuant(__gm__ InputT *x, __gm__ OutputT *y,
 
 // ---- Kernel launch entry (scalar args; num_cores/vid computed device-side) ----
 __global__ __aicore__ void FastHadamardQuantKernel(
-    uint8_t *x, uint8_t *group_scales, uint8_t *group_offsets, uint8_t *y,
-    uint32_t scaleGroupStride, uint32_t offsetGroupStride, uint32_t batch, uint32_t n,
-    uint32_t logN, float scale, uint32_t groupSize, float qOffset) {
+    __gm__ uint8_t *x, __gm__ uint8_t *group_scales, __gm__ uint8_t *group_offsets,
+    __gm__ uint8_t *y, uint32_t scaleGroupStride, uint32_t offsetGroupStride, uint32_t batch,
+    uint32_t n, uint32_t logN, float scale, uint32_t groupSize, float qOffset) {
 #if defined(__DAV_VEC__)
   const uint32_t num_cores = get_block_num() * get_subblockdim();
   const uint32_t vid = get_block_idx() * get_subblockdim() + get_subblockid();

@@ -317,7 +317,7 @@ AICORE void runTFastHadamard(__gm__ T *x, __gm__ T *y, uint32_t batch,
 }  // namespace
 
 // ---- Kernel launch entry (<<<>>> takes raw pointers + scalars, like layernorm_stride) ----
-__global__ __aicore__ void FastHadamardKernel(uint8_t *x, uint8_t *y, uint32_t batch,
+__global__ __aicore__ void FastHadamardKernel(__gm__ uint8_t *x, __gm__ uint8_t *y, uint32_t batch,
                                               uint32_t n, uint32_t logN) {
   runTFastHadamard<half>((__gm__ half *)x, (__gm__ half *)y, batch, n, logN);
 }

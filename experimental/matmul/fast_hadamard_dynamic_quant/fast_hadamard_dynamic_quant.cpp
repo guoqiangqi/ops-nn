@@ -676,8 +676,8 @@ AICORE void runTFastHadamardDynamicQuant(__gm__ InputT *x, __gm__ OutputT *y,
 }  // namespace
 
 // ---- Kernel launch entry: dispatch on fullN to template the reduce/expand tiles on kFullN ----
-__global__ __aicore__ void FastHadamardDynamicQuantKernel(uint8_t *x, uint8_t *y,
-                                                          uint8_t *row_scales, uint32_t batch,
+__global__ __aicore__ void FastHadamardDynamicQuantKernel(__gm__ uint8_t *x, __gm__ uint8_t *y,
+                                                          __gm__ uint8_t *row_scales, uint32_t batch,
                                                           uint32_t fullN, uint32_t hadamardN,
                                                           uint32_t logHadamardN,
                                                           float invSqrtHadamardN) {
