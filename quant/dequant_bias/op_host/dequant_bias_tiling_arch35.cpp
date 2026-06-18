@@ -205,15 +205,17 @@ static ge::graphStatus DequantBiasTilingFunc(gert::TilingContext* context)
 /* ---- Exported wrapper functions (called from base dequant_bias_tiling.cpp) ---- */
 ge::graphStatus Arch35DequantBiasTilingImpl(gert::TilingContext* context)
 {
-    OP_TILING_CHECK(
-        context == nullptr, OP_LOGE("DequantBias", "TilingParseContext is nullptr."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context == nullptr,
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingParseContext is nullptr."),
+            return ge::GRAPH_FAILED);
     return DequantBiasTilingFunc(context);
 }
 
 ge::graphStatus Arch35DequantBiasTilingParseImpl(gert::TilingParseContext* context)
 {
-    OP_TILING_CHECK(
-        context == nullptr, OP_LOGE("DequantBias", "TilingParseContext is nullptr."), return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(context == nullptr,
+        VECTOR_INNER_ERR_REPORT_TILIING(context->GetNodeName(), "TilingParseContext is nullptr."),
+            return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
