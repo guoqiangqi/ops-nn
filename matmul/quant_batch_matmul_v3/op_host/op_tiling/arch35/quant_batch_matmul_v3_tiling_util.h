@@ -69,21 +69,6 @@ inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParam
     return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
 }
 
-inline bool IsTensorapiCapable()
-{
-    char pkgName[] = "asc-devkit";
-    int32_t versionNum = 0;
-    // asc-devkit 9.1.0版本引入tensor api
-    constexpr int32_t MinTensorApiRuntimeVersion = 90100000;
-    return aclsysGetVersionNum(pkgName, &versionNum) == ACL_SUCCESS && versionNum >= MinTensorApiRuntimeVersion;
-}
-
-// WeightNz + Blaze: use low-order BasicAPITilingData; otherwise fall back to Cube ASW high-order tiling.
-inline bool IsWeightNzCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
-{
-    return inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
-}
-
 enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_WITH_MMAPI = 0,
     NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI = 1,

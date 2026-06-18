@@ -24,6 +24,7 @@
 
 namespace {
 constexpr uint32_t DB_SIZE = 2;
+constexpr uint64_t WINDOW_LEN = 4UL;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
@@ -271,14 +272,14 @@ void AdaptiveSlidingWindowMixBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.stepKa = tilingData_.matmulTiling.stepKa;
     withoutBatchTilingData_.stepKb = tilingData_.matmulTiling.stepKb;
     if (inputParams_.isDoubleScale) {
-        withoutBatchTilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+        withoutBatchTilingData_.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
     } else if (inputParams_.isPertoken) {
-        withoutBatchTilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTOKEN_MODE);
+        withoutBatchTilingData_.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTOKEN_MODE);
     }
     if (inputParams_.isPerTensor) {
-        withoutBatchTilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
+        withoutBatchTilingData_.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERTENSOR_MODE);
     } else if (inputParams_.isPerChannel) {
-        withoutBatchTilingData_.params.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERCHANNEL_MODE);
+        withoutBatchTilingData_.x2QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::PERCHANNEL_MODE);
     }
     withoutBatchTilingData_.nBufferNum = tilingData_.matmulTiling.nBufferNum;
     withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
