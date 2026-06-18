@@ -38,7 +38,7 @@ using Ops::NN::StripEnclosingSquareBrackets;
 using Ops::NN::SwapLastTwoDimValue;
 
 namespace {
-static aclnnStatus CheckNotNull(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
+static aclnnStatus CheckRequiredTensorsNotNull(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
     OP_CHECK_NULL(params.x1, return ACLNN_ERR_PARAM_NULLPTR);
     OP_CHECK_NULL(params.x2, return ACLNN_ERR_PARAM_NULLPTR);
@@ -554,7 +554,7 @@ static aclnnStatus CheckDtype(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddPa
 
 static aclnnStatus CheckParams(const QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params)
 {
-    CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckRequiredTensorsNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckFormat(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckDtype(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     CHECK_RET(CheckShape(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
@@ -681,11 +681,13 @@ static aclnnStatus aclnnQuantBatchMatmulInplaceAddGetWorkspaceSizeCommon(
     QBMMInplaceAdd::QuantBatchMatmulInplaceAddParams& params, aclOpExecutor* executor)
 {
     // torch非连续转连续处理
-    CHECK_RET(CheckNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
-    params.x2Scale = SetTensorToNDFormat(params.x2Scale);
-    params.x1ScaleOptional = SetTensorToNDFormat(params.x1ScaleOptional);
-    CHECK_RET(params.x2Scale != nullptr, ACLNN_ERR_INNER_NULLPTR);
-    CHECK_RET(params.x1ScaleOptional != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    CHECK_RET(CheckRequiredTensorsNotNull(params) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
+    auto x2ScaleNd = SetTensorToNDFormat(params.x2Scale);
+    CHECK_RET(x2ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto x1ScaleNd = SetTensorToNDFormat(params.x1ScaleOptional);
+    CHECK_RET(x1ScaleNd != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    params.x2Scale = x2ScaleNd;
+    params.x1ScaleOptional = x1ScaleNd;
     CHECK_RET(TensorContiguousProcess(params.x1, params.transposeX1, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(TensorContiguousProcess(params.x2, params.transposeX2, executor), ACLNN_ERR_INNER_NULLPTR);
     CHECK_RET(MxScaleContiguousProcess(params.x1ScaleOptional, executor), ACLNN_ERR_INNER_NULLPTR);
