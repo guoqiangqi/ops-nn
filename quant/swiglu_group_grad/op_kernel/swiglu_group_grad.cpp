@@ -15,8 +15,8 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "swiglu_group_grad_tiling_key.h"
-#include "arch35/swiglu_group_grad.hpp"
+#include "arch35/swiglu_group_grad_tiling_key.h"
+#include "arch35/swiglu_group_grad.h"
 #include "arch35/swiglu_group_grad_simt.h"
 
 using namespace AscendC;

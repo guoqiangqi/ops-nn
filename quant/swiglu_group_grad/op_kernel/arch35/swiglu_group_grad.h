@@ -19,7 +19,7 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "op_kernel/platform_util.h"
-#include "../swiglu_group_grad_tiling_key.h"
+#include "swiglu_group_grad_tiling_key.h"
 
 namespace SwigluGroupGradOps {
 using namespace AscendC;

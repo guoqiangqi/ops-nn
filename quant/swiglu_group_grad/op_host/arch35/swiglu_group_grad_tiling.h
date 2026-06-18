@@ -23,7 +23,7 @@
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_base.h"
 #include "op_host/tiling_templates_registry.h"
-#include "../../op_kernel/swiglu_group_grad_tiling_key.h"
+#include "../../op_kernel/arch35/swiglu_group_grad_tiling_key.h"
 
 namespace optiling {
 
