@@ -26,9 +26,10 @@ namespace AscendC {
 constexpr uint64_t CONV3D_DX_KS_SPECIAL_DQ_SCALAR_QF_ONE = 0x37800000;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-    typename biasType, int biasFormat, uint8_t b2Condition, uint8_t groupMode,
-    uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
-    int scaleFormat = FORMAT_MAX>
+    typename biasType, int biasFormat,
+    uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+    uint8_t b1Condition = TPL_GM_TO_L1,
+    bool enableC04Flag = false, typename scaleType = uint64_t, int scaleFormat = FORMAT_MAX>
 class Conv3dDxKsSpecialBlock {
 public:
     using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
