@@ -37,11 +37,9 @@ private:
     uint64_t usedCoreNumPN_;
     uint64_t blockFactorQ_;
     uint64_t blockTailQ_;
-    uint64_t blockFactorUbBufferMask_;
     uint64_t blockFactorTileNumQ_;
     uint64_t blockFactorUbFactorQ_;
     uint64_t blockFactorUbTailQ_;
-    uint64_t blockTailUbBufferMask_;
     uint64_t blockTailTileNumQ_;
     uint64_t blockTailUbFactorQ_;
     uint64_t blockTailUbTailQ_;
