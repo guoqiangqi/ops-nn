@@ -107,9 +107,9 @@ static inline bool CheckDimRange(TupleInput &inputTensors, TupleQuant &quantTens
     return true;
 }
 
-static aclnnStatus CheckParams(const QuantMatmulChecker& quantMatmulChecker)
+static aclnnStatus CheckParams(const QuantMatmulChecker& qmmV3Checker)
 {
-    aclnnStatus ret = quantMatmulChecker.CheckParams();
+    aclnnStatus ret = qmmV3Checker.CheckParams();
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
     OP_LOGD("QuantMatmul check params success.");
     return ACLNN_SUCCESS;
@@ -254,12 +254,12 @@ static aclnnStatus aclnnFusedQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput
     TupleTensor inOutTuple = std::tie(reformatedX1, reformatedX2, out);
     GetDtypeAndTranspose(inOutTuple, dtype, transposeX1, transposeX2);
 
-    QuantMatmulChecker quantMatmulChecker(inputTuple, quantTuple, boolsTrans, out, isWeightNz,
-                                          isWeightNz ? "aclnnFusedQuantMatmulWeightNzGetWorkspaceSize"
-                                                     : "aclnnFusedQuantMatmulGetWorkspaceSize");
-    quantMatmulChecker.Init();
+    QuantMatmulChecker qmmV3Checker(inputTuple, quantTuple, boolsTrans, out, isWeightNz,
+                                    isWeightNz ? "aclnnFusedQuantMatmulWeightNzGetWorkspaceSize"
+                                               : "aclnnFusedQuantMatmulGetWorkspaceSize");
+    qmmV3Checker.Init();
 
-    ret = CheckParams(quantMatmulChecker);
+    ret = CheckParams(qmmV3Checker);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     const aclTensor *matmulRet = nullptr;
