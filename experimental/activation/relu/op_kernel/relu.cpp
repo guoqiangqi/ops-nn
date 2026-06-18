@@ -22,7 +22,7 @@ __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR
         NsRelu::KernelRelu<D_T_X> op;
         op.Init(x, y, &tilingData);
         op.Process();
-    } else if constexpr (std::is_same_v<D_T_X, bfloat16_t>) {
+    } else if constexpr (std::is_same_v<D_T_X, bfloat16_t> || std::is_same_v<D_T_X, int16_t>) {
         NsRelu::KernelReluUpcast<D_T_X, float> op;
         op.Init(x, y, &tilingData);
         op.Process();
@@ -31,7 +31,7 @@ __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR
         op.Init(x, y, &tilingData);
         op.Process();
     } else {
-        NsRelu::KernelReluScalarInt64<D_T_X> op;
+        NsRelu::KernelReluVectorInt64<D_T_X> op;
         op.Init(x, y, &tilingData);
         op.Process();
     }

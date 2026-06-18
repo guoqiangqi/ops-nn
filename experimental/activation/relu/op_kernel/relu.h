@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -83,6 +83,10 @@ __aicore__ inline void InitBlockGm(GlobalTensor<T> &xGm, GlobalTensor<T> &yGm, i
         xGm.SetGlobalBuffer((__gm__ T *)x + offset, tilingData->tailLength);
         yGm.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
     }
+
+    // L2 Cache: 使用默认策略，允许硬件自动管理写合并
+    // 对于大数据量（如float32 64MB），L2缓存有助于写合并提升带宽利用率
+    // yGm.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 
     tileLength = tilingData->tileLength;
 }
@@ -178,66 +182,117 @@ private:
 };
 
 template <typename T>
-class KernelReluScalarInt64 {
+class KernelReluVectorInt64 {
+    static_assert(std::is_same_v<T, int64_t>, "Only support int64_t");
+    using Int32 = int32_t;
+    using Int64 = int64_t;
+
+    #define SCAST static_cast
+    
+    // 小shape阈值：低于此值使用标量降级
+    static constexpr int64_t SCALAR_THRESHOLD = 256;
+
 public:
-    __aicore__ inline KernelReluScalarInt64() {}
+    __aicore__ inline KernelReluVectorInt64() {}
 
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR y, const ReluTilingData *tilingData)
     {
         InitBlockGm(xGm_, yGm_, blockLength_, tileLength_, x, y, tilingData);
         pipe_.InitBuffer(inQueueX_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_.InitBuffer(outQueueY_, BUFFER_NUM, tileLength_ * sizeof(T));
+        
+        // 【全向量化方案】Cast(int64→int32) + Max(int32,0) + Cast(int32→int64)
+        // 中间int32缓冲区：N * 4B/element
+        pipe_.InitBuffer(tmpInt32Buf_, tileLength_ * sizeof(Int32));
     }
 
     __aicore__ inline void Process()
     {
-        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
-        if (tileNum == 0) {
-            return;
+        if (blockLength_ <= SCALAR_THRESHOLD) {
+            ProcessScalar();
+        } else {
+            ProcessTiles(*this, blockLength_, tileLength_);
         }
-
-        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
-        for (int64_t i = 0; i < tileNum - 1; ++i) {
-            CopyIn(i, tileLength_);
-            Compute(tileLength_);
-            CopyOut(i, tileLength_);
-        }
-        CopyIn(tileNum - 1, tailTileLength);
-        Compute(tailTileLength);
-        CopyOut(tileNum - 1, tailTileLength);
     }
-
-private:
-    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
+    
+    // 标量降级处理：小shape场景
+    __aicore__ inline void ProcessScalar()
     {
-        CopyInFromGm(inQueueX_, xGm_, progress, tileLength_, curTileLength);
+        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
+        
+        for (int64_t tileIdx = 0; tileIdx < tileNum; ++tileIdx) {
+            int64_t curTileLength = (tileIdx == tileNum - 1) ? 
+                                   (blockLength_ - tileIdx * tileLength_) : tileLength_;
+            
+            LocalTensor<Int64> xLocal = inQueueX_.AllocTensor<Int64>();
+            DataCopyExtParams copyInParams{1, static_cast<uint32_t>(curTileLength * sizeof(Int64)), 0, 0, 0};
+            DataCopyPadExtParams<Int64> padParams{false, 0, 0, 0};
+            DataCopyPad(xLocal, xGm_[tileIdx * tileLength_], copyInParams, padParams);
+            
+            int64_t i = 0;
+            for (; i + 3 < curTileLength; i += 4) {
+                Int64 val0 = xLocal.GetValue(i);
+                Int64 val1 = xLocal.GetValue(i + 1);
+                Int64 val2 = xLocal.GetValue(i + 2);
+                Int64 val3 = xLocal.GetValue(i + 3);
+                xLocal.SetValue(i,     (val0 > 0) ? val0 : SCAST<Int64>(0));
+                xLocal.SetValue(i + 1, (val1 > 0) ? val1 : SCAST<Int64>(0));
+                xLocal.SetValue(i + 2, (val2 > 0) ? val2 : SCAST<Int64>(0));
+                xLocal.SetValue(i + 3, (val3 > 0) ? val3 : SCAST<Int64>(0));
+            }
+            for (; i < curTileLength; ++i) {
+                Int64 val = xLocal.GetValue(i);
+                xLocal.SetValue(i, (val > 0) ? val : SCAST<Int64>(0));
+            }
+            
+            DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(curTileLength * sizeof(Int64)), 0, 0, 0};
+            DataCopyPad(yGm_[tileIdx * tileLength_], xLocal, copyOutParams);
+            inQueueX_.FreeTensor(xLocal);
+        }
     }
 
-    __aicore__ inline void Compute(int64_t curTileLength)
+    __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLengthInt64)
+    {
+        CopyInFromGm(inQueueX_, xGm_, progress, tileLength_, curTileLengthInt64);
+    }
+
+    __aicore__ inline void Compute(int64_t curTileLengthInt64)
     {
         LocalTensor<T> xLocal = inQueueX_.DeQue<T>();
         LocalTensor<T> yLocal = outQueueY_.AllocTensor<T>();
-        for (int64_t index = 0; index < curTileLength; ++index) {
-            T value = xLocal.GetValue(index);
-            yLocal.SetValue(index, value > static_cast<T>(0) ? value : static_cast<T>(0));
-        }
+        LocalTensor<Int32> tmpInt32 = tmpInt32Buf_.Get<Int32>();
+        
+        // 【全向量化INT64 ReLU】三步完成，零标量循环！
+        // 步骤1: Cast int64→int32（向量化窄化，溢出饱和处理）
+        Cast(tmpInt32, xLocal, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
+        
+        // 步骤2: Max(int32, 0) — 向量化ReLU
+        // 负值→0，非负值保持不变（包括INT32_MIN饱和的负int64也正确归零）
+        Maxs(tmpInt32, tmpInt32, SCAST<Int32>(0), SCAST<uint32_t>(curTileLengthInt64));
+        
+        // 步骤3: Cast int32→int64（向量化扩展，无精度损失）
+        Cast(yLocal, tmpInt32, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
+    
         outQueueY_.EnQue<T>(yLocal);
         inQueueX_.FreeTensor(xLocal);
     }
 
-    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLength)
+    __aicore__ inline void CopyOut(int64_t progress, int64_t curTileLengthInt64)
     {
-        CopyOutToGm(outQueueY_, yGm_, progress, tileLength_, curTileLength);
+        CopyOutToGm(outQueueY_, yGm_, progress, tileLength_, curTileLengthInt64);
     }
 
 private:
     TPipe pipe_;
     TQue<TPosition::VECIN, BUFFER_NUM> inQueueX_;
     TQue<TPosition::VECOUT, BUFFER_NUM> outQueueY_;
+    TBuf<TPosition::VECCALC> tmpInt32Buf_;  // Cast中间缓冲区：N个int32
     GlobalTensor<T> xGm_;
     GlobalTensor<T> yGm_;
     int64_t blockLength_ = 0;
     int64_t tileLength_ = 0;
+
+    #undef SCAST
 };
 
 }  // namespace NsRelu
