@@ -178,7 +178,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>gamma（aclTensor*）</td>
       <td>输入</td>
       <td>表示层归一化中的gamma参数。对应公式中的`gamma`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>数据维度需要和`x1`的最后几维相同。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>shape为[1, x1的后几维]，perTensor模式下shape为[1, x1的最后一维]。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -188,7 +188,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>beta（aclTensor*）</td>
       <td>输入</td>
       <td>对应LayerNorm计算公式中的beta，表示层归一化中的beta参数。对应公式中的`beta`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>shape需要与`gamma`保持一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -198,7 +198,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>biasOptional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，可以传入满足下述约束的aclTensor，或使用nullptr占为表示该可选输入不存在。表示AddLayerNorm中加法计算的输入，将会在算子内做x1 + x2 + biasOptional的计算并对计算结果做层归一化。对应公式中的`biasOptional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>当quantMode = "static"时，shape支持1-8维度。</li><li>当quantMode = "dynamic"时，shape支持2-8维度。</li><li>数据类型需要与`x1`保持一致。</li><li>shape可以和`gamma`/`beta`或`x1`/`x2`一致，perTensor模式下shape与`x1`一致。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -208,7 +208,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>scales1Optional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示第一个被融合的量化计算子中的scale/smooth输入。对应公式中的`scales1Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>shape需要与`gamma`保持一致。</li><li>可选输入参数传入时，数据类型以及取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape可以与`gamma`保持一致或为[1]，perTensor模式下shape为[1]。</li><li>可选输入参数传入时，数据类型以及取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -228,7 +228,7 @@ aclnnStatus aclnnAddLayerNormQuantV2(
       <td>zeroPoints1Optional（aclTensor*）</td>
       <td>输入</td>
       <td>可选输入参数，表示第一个被融合的量化计算子中的zeroPoints输入，仅在quantMode = "static"时有效。对应公式中的`zeroPoints1Optional`。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型和shape需要与`scales1Optional`保持一致。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>shape可以与`gamma`保持一致或为[1]，perTensor模式下shape为[1]。</li><li>可选输入参数传入时，取值约束参见<a href="#约束说明">约束说明</a>。</li></ul></td>
       <td>FLOAT32、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -468,15 +468,15 @@ aclnnStatus aclnnAddLayerNormQuantV2(
 
 - 支持产品约束：
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：
-    - 当前场景仅支持`quantMode`取值为`static`。
-    - 当前场景仅支持`additionalOutput`、`divMode`取值为`true`。
+    - 当前场景仅支持`quantMode`、`additionalOutput`、`divMode`分别取值为`static`、`true`、`false`。
     - 当前场景仅支持`scales2Optional`、`zeroPoints2Optional`为空。
+    - 当前场景仅支持perTensor量化模式，即`scales1Optional`、`zeroPoints1Optional`的shape为[1]，`gamma`、`beta`的shape为[1，x1的最后一维]。
     - 当前场景仅支持`scales1Optional`、`zeroPoints1Optional`数据类型与`x1`保持一致。
 
   - <term>Atlas 推理系列产品</term>：
-    - 当前场景仅支持`quantMode`取值为`static`。
-    - 当前场景仅支持`additionalOutput`、`divMode`取值为`true`。
+    - 当前场景仅支持`quantMode`、`additionalOutput`、`divMode`分别取值为`static`、`true`、`false`。
     - 当前场景仅支持`scales2Optional`、`zeroPoints2Optional`为空。
+    - 当前场景仅支持perTensor量化模式，即`scales1Optional`、`zeroPoints1Optional`的shape为[1]，`gamma`、`beta`的shape为[1，x1的最后一维]。
     - 当前场景仅支持`scales1Optional`、`zeroPoints1Optional`数据类型与`x1`保持一致。
     - 当前场景不支持BFLOAT16类型。
     - 入参`x1`、`x2`的norm轴长度必须大于等于32Bytes。
