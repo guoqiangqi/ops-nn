@@ -1,0 +1,18 @@
+{
+  "op_type": "MaxUnpool3dFused",
+  "op_list": [
+    {
+      "bin_filename": "MaxUnpool3dFused_int16",
+      "inputs": [
+        {"name": "self", "index": 0, "dtype": "int16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"},
+        {"name": "indices", "index": 1, "dtype": "int32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+      ],
+      "attrs": [
+        {"name": "outLen", "dtype": "int", "value": 0, "paramType": "required"}
+      ],
+      "outputs": [
+        {"name": "out", "index": 0, "dtype": "int16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic"}
+      ]
+    }
+  ]
+}

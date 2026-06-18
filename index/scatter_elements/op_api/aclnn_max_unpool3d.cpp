@@ -29,6 +29,26 @@
 #include "op_api/level2_base.h"
 
 using namespace op;
+
+// 纯 NPU 融合散射 launcher（发起自研 aicore 算子 MaxUnpool3dFused：清零+末次写赢散射一次写出，
+// 替代大 case 的 ZerosLike + ScatterElements(AICPU) 回退）。selfI16/out=int16(raw 重解释)、idx=int32。
+namespace l0op {
+OP_TYPE_REGISTER(MaxUnpool3dFused);
+static const aclTensor* LaunchMaxUnpool3dFused(const aclTensor* selfI16, const aclTensor* idxI32,
+                                               int64_t outLen, const aclTensor* outShapeRef,
+                                               aclOpExecutor* executor) {
+  auto out = executor->AllocTensor(outShapeRef->GetViewShape(), op::DataType::DT_INT16,
+                                   outShapeRef->GetViewFormat());
+  CHECK_RET(out != nullptr, nullptr);
+  auto ret = ADD_TO_LAUNCHER_LIST_AICORE(MaxUnpool3dFused, OP_INPUT(selfI16, idxI32),
+                                         OP_OUTPUT(out), OP_ATTR(outLen));
+  OP_CHECK(ret == ACLNN_SUCCESS,
+           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "MaxUnpool3dFused ADD_TO_LAUNCHER_LIST_AICORE failed."),
+           return nullptr);
+  return out;
+}
+}  // namespace l0op
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -249,15 +269,36 @@ aclnnStatus aclnnMaxUnpool3dGetWorkspaceSize(const aclTensor* self, const aclTen
     CHECK_RET(indicesForScatter != nullptr, ACLNN_ERR_INNER_NULLPTR);
   }
 
-  auto zeroOut = l0op::ZerosLike(zerosBase, uniqueExecutor.get());
-  CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
+  // [纯 NPU] 大 bf16 case 走自研融合 aicore 算子（单 kernel 清零+末次写赢散射，省 ZerosLike+RMW、不落 AICPU）。
+  // 小/中 case 仍走原 ZerosLike + ScatterElements 路径（已过验收，不动）。
+  const aclTensor* scatterRes = nullptr;
   static const std::string reductionCurr = "none";
-  auto scatterRes =
-      l0op::ScatterElements(zeroOut, indicesForScatter, selfForScatter, AXIS, reductionCurr, uniqueExecutor.get());
-  CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
-  if (reinterpBf16) {
-    const_cast<aclTensor*>(scatterRes)->SetDataType(op::DataType::DT_BF16);
+  // 融合路径门控：大 case(回退 AICPU) + 2 字节 dtype(fp16/bf16，可 int16 重解释)。注意 harness 实际把
+  // bf16 case 也按 fp16 传入 wrapper，故按 fp16||bf16 判定，不依赖单一 bf16 检测。
+  op::DataType selfDt = self->GetDataType();
+  bool is2Byte = (selfDt == op::DataType::DT_FLOAT16 || selfDt == op::DataType::DT_BF16);
+  bool useFused = scatterIsAicpu && is2Byte;
+  if (useFused) {
+    // self(fp16/bf16) -> int16 重解释（纯 2 字节，位精确无损）；indicesForScatter 已是 int32
+    op::DataType origOutDt = outRefReshape->GetDataType();  // 原输出 dtype（fp16/bf16），结果须恢复成它
+    auto selfI16 = uniqueExecutor.get()->CreateView(selfReshape, selfReshape->GetViewShape(),
+                                                    selfReshape->GetViewOffset());
+    CHECK_RET(selfI16 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const_cast<aclTensor*>(selfI16)->SetDataType(op::DataType::DT_INT16);
+    int64_t outLen = outRefReshape->GetViewShape().GetDim(AXIS);
+    auto fusedOut = l0op::LaunchMaxUnpool3dFused(selfI16, indicesForScatter, outLen, outRefReshape, uniqueExecutor.get());
+    CHECK_RET(fusedOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const_cast<aclTensor*>(fusedOut)->SetDataType(origOutDt);  // int16 -> 原输出 dtype(fp16/bf16)
+    scatterRes = fusedOut;
+  } else {
+    auto zeroOut = l0op::ZerosLike(zerosBase, uniqueExecutor.get());
+    CHECK_RET(zeroOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    scatterRes =
+        l0op::ScatterElements(zeroOut, indicesForScatter, selfForScatter, AXIS, reductionCurr, uniqueExecutor.get());
+    CHECK_RET(scatterRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    if (reinterpBf16) {
+      const_cast<aclTensor*>(scatterRes)->SetDataType(op::DataType::DT_BF16);
+    }
   }
 
   auto outRefReshape2 = l0op::Reshape(scatterRes, outRef->GetViewShape(), uniqueExecutor.get());
