@@ -27,8 +27,8 @@
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
-namespace ascend_ops {
-namespace FastHadamardDynamicQuant {
+// pto's kernel-launch codegen references its types at global scope, so the framework
+// and pto headers must be included globally (NOT nested in the op namespace).
 #include "kernel_operator.h"
 
 // See fast_hadamard.cpp: pto's AICORE attribute + NPU backend are gated on MEMORY_BASE.
@@ -37,9 +37,11 @@ namespace FastHadamardDynamicQuant {
 #endif
 #include <pto/pto-inst.hpp>
 
-#include "int4_cvt.hpp"
-
+namespace ascend_ops {
+namespace FastHadamardDynamicQuant {
 using namespace pto;
+// int4_cvt stays nested so its `namespace fast_hadamard_int4` is per-op isolated.
+#include "int4_cvt.hpp"
 
 #define DIV_ROUNDUP(x, y) (((x) + (y) - 1) / (y))
 

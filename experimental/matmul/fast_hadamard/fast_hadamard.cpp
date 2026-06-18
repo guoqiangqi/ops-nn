@@ -33,8 +33,8 @@
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
-namespace ascend_ops {
-namespace FastHadamard {
+// pto's kernel-launch codegen references its types at global scope, so the framework
+// and pto headers must be included globally (NOT nested in the op namespace).
 #include "kernel_operator.h"
 
 // pto's AICORE attribute and its NPU instruction backend are gated on MEMORY_BASE
@@ -45,6 +45,8 @@ namespace FastHadamard {
 #endif
 #include <pto/pto-inst.hpp>
 
+namespace ascend_ops {
+namespace FastHadamard {
 using namespace pto;
 
 #define DIV_ROUNDUP(x, y) (((x) + (y) - 1) / (y))
