@@ -70,6 +70,10 @@ ge::graphStatus QuantBatchMatmulInplaceAddMXBasicAPITiling::DoLibApiTiling()
 
 uint64_t QuantBatchMatmulInplaceAddMXBasicAPITiling::GetKernelType() const
 {
+    if (IsTensorapiCapable()) {
+        return isAFullLoad_ ? TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH :
+                              TPL_NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH;
+    }
     return isAFullLoad_ ? TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI : TPL_NO_VEC_EPILOGUE_WITH_MMAPI;
 }
 
@@ -103,20 +107,20 @@ void QuantBatchMatmulInplaceAddMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.n = static_cast<uint32_t>(inputParams_.nSize);
     withoutBatchTilingData_.k = static_cast<uint32_t>(inputParams_.kSize);
     withoutBatchTilingData_.scaleKL1 = matmulTiling.scaleKL1;
-    withoutBatchTilingData_.groupSizeM = static_cast<uint32_t>(inputParams_.groupSizeM);
-    withoutBatchTilingData_.groupSizeN = static_cast<uint32_t>(inputParams_.groupSizeN);
-    withoutBatchTilingData_.groupSizeK = static_cast<uint32_t>(inputParams_.groupSizeK);
-    withoutBatchTilingData_.mBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.mBaseTailSplitCnt);
-    withoutBatchTilingData_.nBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.nBaseTailSplitCnt);
-    withoutBatchTilingData_.mTailTile = static_cast<uint16_t>(adaptiveWin_.mTailTile);
-    withoutBatchTilingData_.nTailTile = static_cast<uint16_t>(adaptiveWin_.nTailTile);
-    withoutBatchTilingData_.mTailMain = static_cast<uint16_t>(adaptiveWin_.mTailMain);
-    withoutBatchTilingData_.nTailMain = static_cast<uint16_t>(adaptiveWin_.nTailMain);
     withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
     withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
     withoutBatchTilingData_.stepKa = matmulTiling.stepKa;
     withoutBatchTilingData_.stepKb = matmulTiling.stepKb;
+    withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
+    withoutBatchTilingData_.groupSizeN = static_cast<uint16_t>(inputParams_.groupSizeN);
+    withoutBatchTilingData_.groupSizeK = static_cast<uint16_t>(inputParams_.groupSizeK);
+    withoutBatchTilingData_.mTailTile = static_cast<uint16_t>(adaptiveWin_.mTailTile);
+    withoutBatchTilingData_.nTailTile = static_cast<uint16_t>(adaptiveWin_.nTailTile);
+    withoutBatchTilingData_.mBaseTailSplitCnt = static_cast<uint16_t>(adaptiveWin_.mBaseTailSplitCnt);
+    withoutBatchTilingData_.nBaseTailSplitCnt = static_cast<uint16_t>(adaptiveWin_.nBaseTailSplitCnt);
+    withoutBatchTilingData_.mTailMain = static_cast<uint16_t>(adaptiveWin_.mTailMain);
+    withoutBatchTilingData_.nTailMain = static_cast<uint16_t>(adaptiveWin_.nTailMain);
     withoutBatchTilingData_.x1QuantMode = static_cast<uint8_t>(v3TilingData.params.x1QuantMode);
     withoutBatchTilingData_.x2QuantMode = static_cast<uint8_t>(v3TilingData.params.x2QuantMode);
     withoutBatchTilingData_.isBias = matmulTiling.isBias;
