@@ -141,7 +141,14 @@ static float Fp16ToFloat(uint16_t h)
     uint32_t mant = h & 0x3FFU;
     uint32_t u;
     if (exp == 0U) {  // subnormal / zero
-        u = sign;  // 近似为 0（标量极小值无关算法）
+        if (mant == 0U) {
+            u = sign;  // ±0
+        } else {
+            // fp16 subnormal = mant * 2^-24，不可归零：eps/lr 常落此区，归零会令 lr_t=0 全元素不更新
+            float sub = static_cast<float>(mant) * 5.9604644775390625e-08f;  // 2^-24
+            float f = (sign != 0U) ? -sub : sub;
+            return f;
+        }
     } else if (exp == 0x1FU) {  // inf / nan
         u = sign | 0x7F800000U | (mant << 13);
     } else {
@@ -185,6 +192,49 @@ static float ReadScalarTensor(gert::TilingContext* context, int inputIdx)
     return data[0];
 }
 
+// 标量读取：6 个标量按各自 dtype 解码写入 tiling
+static void ReadScalars(gert::TilingContext* context, ApplyAdamWithAmsgradV2TilingData* tiling)
+{
+    tiling->beta1Power = ReadScalarTensor(context, IDX_BETA1_POWER);
+    tiling->beta2Power = ReadScalarTensor(context, IDX_BETA2_POWER);
+    tiling->lr = ReadScalarTensor(context, IDX_LR);
+    tiling->beta1 = ReadScalarTensor(context, IDX_BETA1);
+    tiling->beta2 = ReadScalarTensor(context, IDX_BETA2);
+    tiling->epsilon = ReadScalarTensor(context, IDX_EPSILON);
+}
+
+// 切分计算：blockFactor（每核元素数）+ ubFactor（每轮 UB 元素数），写回 tiling，返回 usedCoreNum
+static int64_t CalcBlockTiling(gert::TilingContext* context, ApplyAdamWithAmsgradV2TilingData* tiling,
+                               int64_t totalNum, int64_t coreNum, ge::DataType dataType, uint64_t ubSize)
+{
+    tiling->totalNum = totalNum;
+    if (totalNum == 0) {  // 空 tensor
+        tiling->blockFactor = 0;
+        tiling->ubFactor = 0;
+        return 1;
+    }
+
+    int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;  // fp32=4, fp16/bf16=2
+    int64_t bytesPerElem = (dataType == ge::DT_FLOAT) ? FP32_BYTES_PER_ELEM : HALF_BYTES_PER_ELEM;
+    int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);  // 32 字节
+    int64_t alignElems = ubBlockSize / typeSize;  // 对齐元素数（fp32=8, 半=16），与 ubFactor 一致
+
+    tiling->blockFactor = CeilAlign(CeilDiv(totalNum, coreNum), alignElems);
+    int64_t usedCoreNum = Ops::Base::CeilDiv(totalNum, tiling->blockFactor);
+
+    int64_t maxElemsByUb = Ops::Base::FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem);
+    int64_t ubFactor = Ops::Base::FloorAlign(maxElemsByUb, alignElems);
+    if (ubFactor <= 0) {
+        ubFactor = alignElems;
+    }
+    (void)TYPE_SIZE_FP32;
+    if (ubFactor > tiling->blockFactor) {
+        ubFactor = tiling->blockFactor;
+    }
+    tiling->ubFactor = ubFactor;
+    return usedCoreNum;
+}
+
 static ge::graphStatus ApplyAdamWithAmsgradV2TilingFunc(gert::TilingContext* context)
 {
     OP_LOGI(context, "Enter ApplyAdamWithAmsgradV2TilingFunc");
@@ -207,44 +257,10 @@ static ge::graphStatus ApplyAdamWithAmsgradV2TilingFunc(gert::TilingContext* con
                          sizeof(ApplyAdamWithAmsgradV2TilingData)) != EOK,
                 OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
 
-    // 标量读取（ValueDepend(REQUIRED, TILING) 保证 host 可读）
-    tiling->beta1Power = ReadScalarTensor(context, IDX_BETA1_POWER);
-    tiling->beta2Power = ReadScalarTensor(context, IDX_BETA2_POWER);
-    tiling->lr = ReadScalarTensor(context, IDX_LR);
-    tiling->beta1 = ReadScalarTensor(context, IDX_BETA1);
-    tiling->beta2 = ReadScalarTensor(context, IDX_BETA2);
-    tiling->epsilon = ReadScalarTensor(context, IDX_EPSILON);
-
-    // 空 tensor
-    if (totalNum == 0) {
-        tiling->totalNum = 0;
-        tiling->blockFactor = 0;
-        tiling->ubFactor = 0;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
-        return ge::GRAPH_SUCCESS;
-    }
-
-    int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;
-    int64_t bytesPerElem = (dataType == ge::DT_FLOAT) ? FP32_BYTES_PER_ELEM : HALF_BYTES_PER_ELEM;
-    int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);  // 32 字节
-    tiling->totalNum = totalNum;
-    tiling->blockFactor = CeilAlign(CeilDiv(totalNum, coreNum), ubBlockSize);
-    int64_t usedCoreNum = Ops::Base::CeilDiv(totalNum, tiling->blockFactor);
-
-    int64_t maxElemsByUb = Ops::Base::FloorDiv(static_cast<int64_t>(ubSize), bytesPerElem);
-    int64_t ubFactor = Ops::Base::FloorAlign(maxElemsByUb, ubBlockSize / typeSize);
-    if (ubFactor <= 0) {
-        ubFactor = ubBlockSize / typeSize;
-    }
-    (void)TYPE_SIZE_FP32;
-    if (ubFactor > tiling->blockFactor) {
-        ubFactor = tiling->blockFactor;
-    }
-    tiling->ubFactor = ubFactor;
+    ReadScalars(context, tiling);  // 标量读取（ValueDepend(REQUIRED, TILING) 保证 host 可读）
+    int64_t usedCoreNum = CalcBlockTiling(context, tiling, totalNum, coreNum, dataType, ubSize);
 
     context->SetBlockDim(usedCoreNum);
-
     ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
     return ge::GRAPH_SUCCESS;
 }

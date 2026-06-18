@@ -50,6 +50,9 @@ public:
 private:
     __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
     __aicore__ inline void Compute(int64_t currentNum);
+    __aicore__ inline void LoadAndUpcast(int64_t currentNum);
+    __aicore__ inline void ComputeAmsgrad(int64_t currentNum);
+    __aicore__ inline void DowncastAndStore(int64_t currentNum);
     __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
 
     TPipe pipe_;
@@ -89,6 +92,10 @@ private:
     float oneMinusBeta2_ = 0.0f;
     float epsilon_ = 0.0f;
     float lrT_ = 0.0f;  // 预计算 lr_t 标量
+
+    // 单次 Compute 内三段子函数共享的工作张量（成员 buf 视图，无新 buffer）
+    LocalTensor<float> varF_, mF_, vF_, vhatF_, gradF_, tmpA_, tmpB_;  // fp32 计算缓存
+    LocalTensor<T> varOut_, mOut_, vOut_, vhatOut_;                    // VECOUT 4 出
 };
 
 template <typename T>
@@ -172,8 +179,9 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::CopyIn(int64_t progress, int64
     inQueGrad_.EnQue(gradLocal);
 }
 
+// DeQue 5 入 + Alloc 4 出 + Cast/Adds 升精度到 fp32 计算缓存（成员 buf 视图）；随后 5 入释放
 template <typename T>
-__aicore__ inline void ApplyAdamWithAmsgradV2<T>::Compute(int64_t currentNum)
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::LoadAndUpcast(int64_t currentNum)
 {
     LocalTensor<T> varIn = inQueVar_.template DeQue<T>();
     LocalTensor<T> mIn = inQueM_.template DeQue<T>();
@@ -181,85 +189,99 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::Compute(int64_t currentNum)
     LocalTensor<T> vhatIn = inQueVhat_.template DeQue<T>();
     LocalTensor<T> gradIn = inQueGrad_.template DeQue<T>();
 
-    LocalTensor<T> varOut = outQueVar_.template AllocTensor<T>();
-    LocalTensor<T> mOut = outQueM_.template AllocTensor<T>();
-    LocalTensor<T> vOut = outQueV_.template AllocTensor<T>();
-    LocalTensor<T> vhatOut = outQueVhat_.template AllocTensor<T>();
+    varOut_ = outQueVar_.template AllocTensor<T>();
+    mOut_ = outQueM_.template AllocTensor<T>();
+    vOut_ = outQueV_.template AllocTensor<T>();
+    vhatOut_ = outQueVhat_.template AllocTensor<T>();
 
-    // FP32 工作张量：fp16/bf16 经 Cast 升精度；fp32 直接复用输入/输出 buffer 视图
-    LocalTensor<float> varF = fp32VarBuf_.Get<float>();
-    LocalTensor<float> mF = fp32MBuf_.Get<float>();
-    LocalTensor<float> vF = fp32VBuf_.Get<float>();
-    LocalTensor<float> vhatF = fp32VhatBuf_.Get<float>();
-    LocalTensor<float> gradF = fp32GradBuf_.Get<float>();
-    LocalTensor<float> tmpA = tmpBufA_.Get<float>();
-    LocalTensor<float> tmpB = tmpBufB_.Get<float>();
+    varF_ = fp32VarBuf_.Get<float>();
+    mF_ = fp32MBuf_.Get<float>();
+    vF_ = fp32VBuf_.Get<float>();
+    vhatF_ = fp32VhatBuf_.Get<float>();
+    gradF_ = fp32GradBuf_.Get<float>();
+    tmpA_ = tmpBufA_.Get<float>();
+    tmpB_ = tmpBufB_.Get<float>();
 
     if constexpr (NEED_CAST) {
-        Cast(varF, varIn, RoundMode::CAST_NONE, currentNum);
-        Cast(mF, mIn, RoundMode::CAST_NONE, currentNum);
-        Cast(vF, vIn, RoundMode::CAST_NONE, currentNum);
-        Cast(vhatF, vhatIn, RoundMode::CAST_NONE, currentNum);
-        Cast(gradF, gradIn, RoundMode::CAST_NONE, currentNum);
+        Cast(varF_, varIn, RoundMode::CAST_NONE, currentNum);
+        Cast(mF_, mIn, RoundMode::CAST_NONE, currentNum);
+        Cast(vF_, vIn, RoundMode::CAST_NONE, currentNum);
+        Cast(vhatF_, vhatIn, RoundMode::CAST_NONE, currentNum);
+        Cast(gradF_, gradIn, RoundMode::CAST_NONE, currentNum);
     } else {
-        // fp32：拷贝输入到专用 fp32 计算 buffer（不复用 VECIN 队列视图）。统一 cast/fp32
-        // 走相同结构——输入(VECIN)→fp32Buf 计算→VECOUT 写回，三组 buffer 全程不重叠，
+        // fp32：输入(VECIN)→fp32Buf 计算→VECOUT 写回，三组 buffer 全程不重叠，
         // 末核尾块<8(<32B) 不再出现 in-place reinterpret 别名导致的写回丢块。
-        Adds(varF, varIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(mF, mIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(vF, vIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(vhatF, vhatIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(gradF, gradIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(varF_, varIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(mF_, mIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(vF_, vIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(vhatF_, vhatIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+        Adds(gradF_, gradIn.template ReinterpretCast<float>(), 0.0f, currentNum);
     }
-
-    // m_t = m + (1 - beta1)(grad - m)   （fused，对齐 TF Eigen functor 舍入序）
-    Sub(tmpA, gradF, mF, currentNum);
-    Muls(tmpA, tmpA, oneMinusBeta1_, currentNum);
-    Add(mF, mF, tmpA, currentNum);  // mF 现为 m_t
-
-    // v_t = v + (1 - beta2)(grad^2 - v)   （fused，对齐 TF Eigen functor 舍入序）
-    Mul(tmpA, gradF, gradF, currentNum);
-    Sub(tmpA, tmpA, vF, currentNum);
-    Muls(tmpA, tmpA, oneMinusBeta2_, currentNum);
-    Add(vF, vF, tmpA, currentNum);  // vF 现为 v_t
-
-    // vhat_t = max(vhat, v_t)
-    Max(vhatF, vhatF, vF, currentNum);  // vhatF 现为 vhat_t
-
-    // var_t = var - (lr_t * m_t) / (sqrt(vhat_t) + epsilon)
-    // 先乘 lr_t 再除（canndev TBE 顺序：var_m=m_t·lr_t → /denom），避免 m_t=FLT_MAX 时
-    // m_t/denom 中间溢出 inf；lr_t≈1e-3 先缩小 m_t 量级后再除，对齐 TF/fp64 有限输出。
-    Sqrt(tmpA, vhatF, currentNum);
-    Adds(tmpA, tmpA, epsilon_, currentNum);
-    Muls(tmpB, mF, lrT_, currentNum);
-    Div(tmpB, tmpB, tmpA, currentNum);
-    Sub(varF, varF, tmpB, currentNum);  // varF 现为 var_out
-
-    if constexpr (NEED_CAST) {
-        Cast(varOut, varF, RoundMode::CAST_ROUND, currentNum);
-        Cast(mOut, mF, RoundMode::CAST_ROUND, currentNum);
-        Cast(vOut, vF, RoundMode::CAST_ROUND, currentNum);
-        Cast(vhatOut, vhatF, RoundMode::CAST_ROUND, currentNum);
-    } else {
-        // fp32：结果在专用 fp32 计算 buffer（与 VECIN/VECOUT 全程独立），Adds(+0) 逐元素拷贝
-        // 到 VECOUT，CopyOut 走 DataCopyPad。输入/计算/输出三组 buffer 不重叠，
-        // 末核尾块<8(<32B) 写回正确（W-001 已修复，不再有 in-place reinterpret 别名丢块）。
-        Adds(varOut.template ReinterpretCast<float>(), varF, 0.0f, currentNum);
-        Adds(mOut.template ReinterpretCast<float>(), mF, 0.0f, currentNum);
-        Adds(vOut.template ReinterpretCast<float>(), vF, 0.0f, currentNum);
-        Adds(vhatOut.template ReinterpretCast<float>(), vhatF, 0.0f, currentNum);
-    }
-
-    outQueVar_.template EnQue<T>(varOut);
-    outQueM_.template EnQue<T>(mOut);
-    outQueV_.template EnQue<T>(vOut);
-    outQueVhat_.template EnQue<T>(vhatOut);
 
     inQueVar_.FreeTensor(varIn);
     inQueM_.FreeTensor(mIn);
     inQueV_.FreeTensor(vIn);
     inQueVhat_.FreeTensor(vhatIn);
     inQueGrad_.FreeTensor(gradIn);
+}
+
+// 5 步 fp32 数学（逻辑一字不改）：m_t/v_t fused + vhat max + var 先乘 lr_t 后除
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::ComputeAmsgrad(int64_t currentNum)
+{
+    // m_t = m + (1 - beta1)(grad - m)   （fused，对齐 TF Eigen functor 舍入序）
+    Sub(tmpA_, gradF_, mF_, currentNum);
+    Muls(tmpA_, tmpA_, oneMinusBeta1_, currentNum);
+    Add(mF_, mF_, tmpA_, currentNum);  // mF_ 现为 m_t
+
+    // v_t = v + (1 - beta2)(grad^2 - v)   （fused，对齐 TF Eigen functor 舍入序）
+    Mul(tmpA_, gradF_, gradF_, currentNum);
+    Sub(tmpA_, tmpA_, vF_, currentNum);
+    Muls(tmpA_, tmpA_, oneMinusBeta2_, currentNum);
+    Add(vF_, vF_, tmpA_, currentNum);  // vF_ 现为 v_t
+
+    // vhat_t = max(vhat, v_t)
+    Max(vhatF_, vhatF_, vF_, currentNum);  // vhatF_ 现为 vhat_t
+
+    // var_t = var - (lr_t * m_t) / (sqrt(vhat_t) + epsilon)
+    // 先乘 lr_t 再除（canndev TBE 顺序：var_m=m_t·lr_t → /denom），避免 m_t=FLT_MAX 时
+    // m_t/denom 中间溢出 inf；lr_t≈1e-3 先缩小 m_t 量级后再除，对齐 TF/fp64 有限输出。
+    Sqrt(tmpA_, vhatF_, currentNum);
+    Adds(tmpA_, tmpA_, epsilon_, currentNum);
+    Muls(tmpB_, mF_, lrT_, currentNum);
+    Div(tmpB_, tmpB_, tmpA_, currentNum);
+    Sub(varF_, varF_, tmpB_, currentNum);  // varF_ 现为 var_out
+}
+
+// cast/Adds 回 T + EnQue 4 出
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::DowncastAndStore(int64_t currentNum)
+{
+    if constexpr (NEED_CAST) {
+        Cast(varOut_, varF_, RoundMode::CAST_ROUND, currentNum);
+        Cast(mOut_, mF_, RoundMode::CAST_ROUND, currentNum);
+        Cast(vOut_, vF_, RoundMode::CAST_ROUND, currentNum);
+        Cast(vhatOut_, vhatF_, RoundMode::CAST_ROUND, currentNum);
+    } else {
+        // fp32：结果在专用 fp32 计算 buffer，Adds(+0) 逐元素拷贝到 VECOUT，CopyOut 走 DataCopyPad。
+        Adds(varOut_.template ReinterpretCast<float>(), varF_, 0.0f, currentNum);
+        Adds(mOut_.template ReinterpretCast<float>(), mF_, 0.0f, currentNum);
+        Adds(vOut_.template ReinterpretCast<float>(), vF_, 0.0f, currentNum);
+        Adds(vhatOut_.template ReinterpretCast<float>(), vhatF_, 0.0f, currentNum);
+    }
+
+    outQueVar_.template EnQue<T>(varOut_);
+    outQueM_.template EnQue<T>(mOut_);
+    outQueV_.template EnQue<T>(vOut_);
+    outQueVhat_.template EnQue<T>(vhatOut_);
+}
+
+template <typename T>
+__aicore__ inline void ApplyAdamWithAmsgradV2<T>::Compute(int64_t currentNum)
+{
+    LoadAndUpcast(currentNum);
+    ComputeAmsgrad(currentNum);
+    DowncastAndStore(currentNum);
 }
 
 template <typename T>
