@@ -844,6 +844,79 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
     }
 }
 
+
+// ========== L2 Cache Disable 验证测试 ==========
+
+// 复用 InitPlatformInfo 构建 DAV_RESV (MC62CM12AA) 平台，验证 l2CacheDisable 默认值
+TEST_F(TestQuantBatchMatmulV3Tiling, L2CacheDisableDefault)
+{
+    string compileInfoStr;
+    int64_t aicNum = 2, aivNum = 2, m = 32, k = 6912, n = 11264;
+    int64_t batchA = 1, batchB = 1, batchC = 1;
+    bool transA = false, transB = false;
+    int64_t groupSize = 0;
+    ge::DataType x1Dtype = ge::DT_INT8, x2Dtype = ge::DT_INT8;
+    ge::DataType scaleDtype = ge::DT_UINT64, biasDtype = ge::DT_INT32, yDtype = ge::DT_FLOAT16;
+
+    gert::StorageShape x1Shape{{batchA, m, k}, {batchA, m, k}};
+    gert::StorageShape x2Shape{{batchB, k, n}, {batchB, k, n}};
+    gert::StorageShape scaleShape{{1, 1}, {1, 1}};
+    gert::StorageShape outputShape{{batchC, m, n}, {batchC, m, n}};
+
+    auto rawTilingData = gert::TilingData::CreateCap(65536);
+    ASSERT_NE(rawTilingData, nullptr);
+    auto workspaceHolder = gert::ContinuousVector::Create<size_t>(4096);
+    auto workspace = reinterpret_cast<gert::ContinuousVector*>(workspaceHolder.get());
+
+    std::string opType("QuantBatchMatmulV3");
+    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str()), nullptr);
+
+    auto holder = gert::TilingContextFaker()
+        .NodeIoNum(5, 1)
+        .IrInstanceNum({1, 1, 1, 1, 1})
+        .InputShapes({&x1Shape, &x2Shape, &scaleShape, nullptr, nullptr})
+        .OutputShapes({&outputShape})
+        .CompileInfo(nullptr)
+        .PlatformInfo(nullptr)
+        .NodeInputTd(0, x1Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(1, x2Dtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(2, scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(3, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeInputTd(4, biasDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeOutputTd(0, yDtype, ge::FORMAT_ND, ge::FORMAT_ND)
+        .NodeAttrs({{"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)},
+                    {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+                    {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+                    {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)}})
+        .TilingData(rawTilingData.get())
+        .Workspace(workspace)
+        .SetOpType(opType)
+        .Build();
+
+    auto tilingCtx = holder.GetContext<gert::TilingContext>();
+    // MC62CM12AA = DAV_RESV = arch 5102, 触发 L2 disable 路径
+    InitPlatformInfo("MC62CM12AA", tilingCtx, compileInfoStr, aicNum, aivNum);
+
+    QuantBatchMatmulV3CompileInfo compileInfo;
+    auto kernelHold = gert::KernelRunContextFaker()
+        .KernelIONum(2, 1)
+        .Inputs({const_cast<char*>(compileInfoStr.c_str()), reinterpret_cast<void*>(tilingCtx->GetPlatformInfo())})
+        .Outputs({&compileInfo})
+        .Build();
+
+    auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;
+    ASSERT_NE(tilingParseFunc, nullptr);
+    ASSERT_EQ(tilingParseFunc(kernelHold.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
+
+    auto tilingFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling;
+    ASSERT_NE(tilingFunc, nullptr);
+    ASSERT_EQ(tilingFunc(tilingCtx), ge::GRAPH_SUCCESS);
+
+    const auto* tiling = static_cast<const DequantBmm::QuantBatchMatmulV3TilingDataParams*>(
+        tilingCtx->GetRawTilingData()->GetData());
+    EXPECT_EQ(tiling->params.l2CacheDisable, DequantBmm::L2CacheMode::L2_CACHE_DEFAULT);
+}
+
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
     TestMultiThread(kCasesParams310P3.data(), kCasesParams310P3.size(), 3);
