@@ -28,7 +28,9 @@ set(CMAKE_MODULE_PATH
   ${CMAKE_MODULE_PATH}
 )
 
-include(../../cmake/third_party/nlohmann_json.cmake)
+# nlohmann_json is not shipped in cmake/third_party and nothing in this build depends on
+# the json target, so tolerate its absence instead of failing configure (OPTIONAL).
+include(../../cmake/third_party/nlohmann_json.cmake OPTIONAL)
 include(../../cmake/third_party/opbase.cmake)
 include(../../cmake/dependencies.cmake)
 include(../../cmake/torch_extension/python.cmake)

@@ -68,21 +68,75 @@ def pool(factory, n):
     return [factory() for _ in range(n)]
 
 
+# Bench-only torch binding for the installed aclnnRotateQuant op (cube-matmul rotate +
+# int8 dynamic quant). Kept as an inline string -- NOT a .cpp under the op dir -- so the
+# op's add_sources() GLOB_RECURSE *.cpp does not sweep it into the ascend_ops_nn build.
+# The acl stream is passed from Python so this TU links only -lascendcl -lcust_opapi.
+_ROTATE_BINDING_SRC = r"""
+#include <torch/extension.h>
+#include <cstdint>
+#include <tuple>
+#include <vector>
+#include "acl/acl.h"
+#include "aclnnop/aclnn_rotate_quant.h"
+namespace {
+aclTensor* WrapTensor(const at::Tensor& t, aclDataType dt) {
+  std::vector<int64_t> shape(t.sizes().begin(), t.sizes().end());
+  std::vector<int64_t> strides(shape.size(), 1);
+  for (int64_t i = (int64_t)shape.size() - 2; i >= 0; --i) strides[i] = shape[i + 1] * strides[i + 1];
+  return aclCreateTensor(shape.data(), shape.size(), dt, strides.data(), 0, ACL_FORMAT_ND,
+                         shape.data(), shape.size(), const_cast<void*>(t.data_ptr()));
+}
+void* EnsureWs(uint64_t need, void*& buf, uint64_t& cap) {
+  if (need > cap) { if (buf) aclrtFree(buf); aclrtMalloc(&buf, need, ACL_MEM_MALLOC_HUGE_FIRST); cap = need; }
+  return need ? buf : nullptr;
+}
+std::tuple<at::Tensor, at::Tensor> RotateQuant(const at::Tensor& x_in, const at::Tensor& rot_in,
+                                               int64_t stream_ptr) {
+  at::Tensor x = x_in.contiguous(), rot = rot_in.contiguous();
+  auto stream = reinterpret_cast<aclrtStream>(stream_ptr);
+  const int64_t b = x.size(0), n = x.size(1);
+  at::Tensor y = at::empty({b, n}, x.options().dtype(at::kChar));
+  at::Tensor scale = at::empty({b}, x.options().dtype(at::kFloat));
+  aclTensor* xt = WrapTensor(x, ACL_FLOAT16);
+  aclTensor* rt = WrapTensor(rot, ACL_FLOAT16);
+  aclTensor* yt = WrapTensor(y, ACL_INT8);
+  aclTensor* st = WrapTensor(scale, ACL_FLOAT);
+  char roundMode[] = "rint";
+  uint64_t ws = 0; aclOpExecutor* exec = nullptr;
+  aclnnRotateQuantGetWorkspaceSize(xt, rt, nullptr, -1, roundMode, 0, 0.0, false, yt, st, &ws, &exec);
+  static void* buf = nullptr; static uint64_t cap = 0;
+  aclnnRotateQuant(EnsureWs(ws, buf, cap), ws, exec, stream);
+  aclDestroyTensor(xt); aclDestroyTensor(rt); aclDestroyTensor(yt); aclDestroyTensor(st);
+  return std::make_tuple(y, scale);
+}
+}  // namespace
+TORCH_LIBRARY(rotate_baseline, m) {
+  m.def("rotate_quant(Tensor x, Tensor rotation, int stream) -> (Tensor, Tensor)");
+}
+TORCH_LIBRARY_IMPL(rotate_baseline, PrivateUse1, m) { m.impl("rotate_quant", &RotateQuant); }
+"""
+
+
 def load_rotate_quant():
     """JIT-build the bench-only torch binding for the installed aclnnRotateQuant op
     (the cube-matmul rotate + int8 dynamic-quant baseline). Returns the op callable, or
     None if rotate_quant was not built into the custom package (skip the comparison)."""
+    import tempfile
     from torch.utils.cpp_extension import load
 
     ascend = os.environ.get("ASCEND_TOOLKIT_HOME") or os.environ.get("ASCEND_HOME_PATH") \
         or "/usr/local/Ascend/cann"
     vendor = os.environ.get("CUSTOM_OP_VENDOR", "custom_nn")
     api = f"{ascend}/opp/vendors/{vendor}/op_api"
-    here = os.path.dirname(os.path.abspath(__file__))
     try:
+        src_dir = tempfile.mkdtemp(prefix="rotate_baseline_")
+        src = os.path.join(src_dir, "rotate_quant_torch_binding.cpp")
+        with open(src, "w") as f:
+            f.write(_ROTATE_BINDING_SRC)
         load(
             name="rotate_baseline_ext",
-            sources=[os.path.join(here, "rotate_quant_torch_binding.cpp")],
+            sources=[src],
             extra_include_paths=[f"{ascend}/include", f"{api}/include"],
             extra_ldflags=[
                 f"-L{ascend}/lib64", "-lascendcl", "-lnnopbase", "-lacl_op_compiler",
