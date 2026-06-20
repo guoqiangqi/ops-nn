@@ -26,6 +26,7 @@
 #include "quant_batch_matmul_v4_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 
+
 using Ops::NN::MathUtil;
 
 namespace {
@@ -272,7 +273,7 @@ void AdaptiveSlidingWindowTilingV4::CalcTailBasicBlockAfullLoad()
     return;
 }
 
-void AdaptiveSlidingWindowTilingV4::CalcTailBasicBlock()
+void AdaptiveSlidingWindowTilingV4::CalcTailBasicBlock4MmadS8S4()
 {
     if (adaptiveWin_.tailWinBlockCnt == 0UL) {
         return;
@@ -288,36 +289,38 @@ void AdaptiveSlidingWindowTilingV4::CalcTailBasicBlock()
     adaptiveWin_.nTailTile = nTile;
 }
 
-bool AdaptiveSlidingWindowTilingV4::IsCalL1TilingDepth4MmadS8S4() const
+bool AdaptiveSlidingWindowTilingV4::CalL1Tiling()
 {
-    // LUT scenario uses the specialized L1 depth calculation.
-    return true;
-}
+    basicTiling_.usedCoreNum = CalUsedCoreNum();
+    OP_LOGD(inputParams_.opName, "CoreNum: %u", basicTiling_.usedCoreNum);
+    basicTiling_.baseM = adaptiveWin_.baseM;
+    basicTiling_.baseN = adaptiveWin_.baseN;
+    basicTiling_.baseK = adaptiveWin_.baseK;
 
-void AdaptiveSlidingWindowTilingV4::CalL1TilingDepth4MmadS8S4(uint64_t leftL1Size)
-{
-    // LUT 场景采用mm api Norm模板，stepK无意义，默认1
-    basicTiling_.stepKa = 1U;
-    basicTiling_.stepKb = 1U;
+    basicTiling_.stepM = 1U;
+    basicTiling_.stepN = 1U;
+    basicTiling_.singleCoreM = std::min(inputParams_.mSize, static_cast<uint64_t>(basicTiling_.baseM));
+    basicTiling_.singleCoreN = std::min(inputParams_.nSize, static_cast<uint64_t>(basicTiling_.baseN));
+    basicTiling_.singleCoreK = inputParams_.kSize;
 
-    // LUT 场景采用mm api Norm模板，depthA1 depthB1尽可能用满L1空间。分asw和al1full两种情况讨论
-    basicTiling_.depthA1 = 1U;
-    basicTiling_.depthB1 = 1U;
-
-    uint64_t maxDepth = ops::CeilDiv(inputParams_.kSize, static_cast<uint64_t>(basicTiling_.baseK));
-
-    uint64_t oneBaseADataSize =
-        GetSizeWithDataType(static_cast<uint64_t>(basicTiling_.baseM) * basicTiling_.baseK, inputParams_.aDtype);
-    uint64_t oneBaseBDataSize = GetSizeWithDataType(
-        static_cast<uint64_t>(basicTiling_.baseN) * basicTiling_.baseK, inputParams_.bDtype, inputParams_.isLut);
-
-    if (isAFullLoad_) {
-        basicTiling_.depthB1 =
-            std::min(ops::FloorDiv(leftL1Size - singleCoreASizeWithFullLoad_, oneBaseBDataSize), maxDepth);
-    } else {
-        basicTiling_.depthA1 = std::min(ops::FloorDiv(leftL1Size, oneBaseADataSize + oneBaseBDataSize), maxDepth);
-        basicTiling_.depthB1 = basicTiling_.depthA1;
+    basicTiling_.iterateOrder = 0U;
+    basicTiling_.dbL0c =
+        ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize) &&
+         CheckBiasAndScale(basicTiling_.baseN, DB_SIZE)) ?
+            DB_SIZE :
+            1U;
+    L1TilingDataCalculator l1Calculator(
+        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK, isAFullLoad_,
+        isBFullLoad_, isABFullLoad_);
+    if (!l1Calculator.Compute(L1TilingMode::MMAD_S8S4_LUT)) {
+        return false;
     }
+    const L1TilingData& l1TilingData = l1Calculator.GetOutput();
+    basicTiling_.depthA1 = static_cast<uint32_t>(l1TilingData.depthKa_);
+    basicTiling_.depthB1 = static_cast<uint32_t>(l1TilingData.depthKb_);
+    basicTiling_.stepKa = static_cast<uint32_t>(l1TilingData.stepKa_);
+    basicTiling_.stepKb = static_cast<uint32_t>(l1TilingData.stepKb_);
+    return true;
 }
 bool AdaptiveSlidingWindowTilingV4::Is4BitInput(ge::DataType dtype, bool isLut) const
 {
