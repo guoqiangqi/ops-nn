@@ -34,7 +34,8 @@ enum class L1TilingMode
     DEFAULT = 0,
     A_L1_FULL_LOAD,
     B_L1_FULL_LOAD,
-    MMAD_S8S4
+    MMAD_S8S4,      // NpuArch::DAV_RESV ab全载, a全载，b全载和非全载的L1tiling策略
+    MMAD_S8S4_LUT   // NpuArch::DAV_RESV a全载LUT和非全载LUT的L1tiling策略
 };
 
 class L1TilingDataCalculator {
@@ -55,6 +56,7 @@ private:
     bool ComputeL1TilingAL1FullLoad();
     bool ComputeL1TilingBL1FullLoad();
     bool ComputeL1TilingMmadS8S4();
+    bool ComputeL1TilingMmadS8S4LUT();
     bool CalStepKs();
     bool CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const;
