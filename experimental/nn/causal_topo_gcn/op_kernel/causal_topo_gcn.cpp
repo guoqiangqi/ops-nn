@@ -468,15 +468,6 @@ extern "C" __global__ __aicore__ void causal_topo_gcn_fwd(
     GM_ADDR workspace, GM_ADDR tiling) {
 
     CausalTopoGCNFwd op;
-    op.Init(x,
-            w_gcn1, b_gcn1,
-            w_gcn2, b_gcn2,
-            w_gcn3, b_gcn3,
-            w_cls,
-            bn_scale, bn_bias,
-            bn_mean, bn_var,
-            embed,
-            logits,
-            workspace, tiling);
+    op.Init(x,w_gcn1, b_gcn1,w_gcn2, b_gcn2,w_gcn3, b_gcn3,w_cls,bn_scale, bn_bias,bn_mean, bn_var,embed,logits,workspace, tiling);
     op.Process();
 }
