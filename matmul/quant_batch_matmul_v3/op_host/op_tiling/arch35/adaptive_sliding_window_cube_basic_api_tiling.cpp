@@ -124,21 +124,6 @@ const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const
     return &tilingData_;
 }
 
-bool AdaptiveSlidingWindowCubeBasicAPITiling::CalcBasicBlock()
-{
-    BaseBlockMode mode = compileInfo_.npuArch == NpuArch::DAV_RESV ? BaseBlockMode::MMAD_S8S4 : BaseBlockMode::DEFAULT;
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
-    if (!calculator.Compute(mode)) {
-        return false;
-    }
-    const BaseBlockRes& baseBlockRes = calculator.GetOutput();
-    adaptiveWin_.baseM = baseBlockRes.baseM;
-    adaptiveWin_.baseN = baseBlockRes.baseN;
-    adaptiveWin_.baseK = baseBlockRes.baseK;
-    adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
-    return true;
-}
-
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
@@ -165,6 +150,8 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
     } else if (isBFullLoad_) {
         mode = L1TilingMode::B_L1_FULL_LOAD;
     } else if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+        // NpuArch::DAV_RESV L1TilingMode::MMAD_S8S4包含全载和非全载的L1tiling策略，
+        // 但是当前全载场景用L1TilingMode::A_L1_FULL_LOAD和L1TilingMode::B_L1_FULL_LOAD性能更佳
         mode = L1TilingMode::MMAD_S8S4;
     }
     L1TilingDataCalculator l1Calculator(
@@ -271,34 +258,6 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::AnalyseFullLoadInfo()
     isBFullLoad_ = false;
     UpdateAFullLoadStatus();
     UpdateBFullLoadStatus();
-}
-
-void AdaptiveSlidingWindowCubeBasicAPITiling::CalcTailRoundBasicBlockSplit()
-{
-    if (!adaptiveWin_.useTailWinLogic) {
-        return;
-    }
-    if (isAFullLoad_) {
-        CalcTailBasicBlockAfullLoad();
-    } else if (isBFullLoad_) {
-        CalcTailBasicBlockBfullLoad();
-    } else {
-        CalcTailBasicBlock();
-    }
-}
-
-void AdaptiveSlidingWindowCubeBasicAPITiling::CalcTailBasicBlockBfullLoad()
-{
-    adaptiveWin_.nTailTile = 1UL;
-    uint64_t mTile = 1UL;
-    constexpr uint64_t MIN_BASEN_PER_TILE = 16UL;
-    if (adaptiveWin_.tailWinBlockCnt != 0UL) {
-        while (CalUsedCoreNum((mTile + 1UL), adaptiveWin_.nTailTile) <= aicoreParams_.aicNum &&
-               adaptiveWin_.baseM / (mTile + 1UL) >= MIN_BASEN_PER_TILE) {
-            mTile += 1UL;
-        }
-    }
-    adaptiveWin_.mTailTile = mTile;
 }
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::SetTilingData()

@@ -633,6 +633,10 @@ void L1TilingDataCalculator::BalanceStepKPass(uint64_t leftL1Size)
 void L1TilingDataCalculator::L1FullLoadCacheLinePass(
     uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
 {
+    if(aCacheLine == 0 || bCacheLine == 0) {
+        OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
+        return;
+    }
     uint32_t maxStepKWithSmallCase = 4U * DB_SIZE;
     if (ops::CeilDiv(inputParams_.kSize, baseK_) < maxStepKWithSmallCase) {
         return;
@@ -656,6 +660,10 @@ void L1TilingDataCalculator::L1FullLoadCacheLinePass(
 void L1TilingDataCalculator::NONL1FullLoadCacheLinePass(
     uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
 {
+    if(aCacheLine == 0 || bCacheLine == 0) {
+        OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
+        return;
+    }
     bool isEnableA = CACHE_LINE_512B % aCacheLine == 0UL;
     bool isEnableB = CACHE_LINE_512B % bCacheLine == 0UL;
     uint64_t aDataSize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype) * tempStepKa;
