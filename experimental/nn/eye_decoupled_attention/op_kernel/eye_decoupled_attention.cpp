@@ -364,14 +364,6 @@ extern "C" __global__ __aicore__ void EyeDecoupledAttention(
     GM_ADDR workspace, GM_ADDR tiling) {
 
     EyeDecoupledAttentionFwd op;
-    op.Init(x, pos,
-            w_short_qkv, w_short_o,
-            w_long_qkv, w_long_o,
-            w_ffn1, w_ffn2, w_ffn3, w_ffn4,
-            gamma1, beta1,
-            gamma2, beta2,
-            gamma3, beta3,
-            gamma4, beta4,
-            y, workspace, tiling);
+    op.Init(x, pos,w_short_qkv, w_short_o,w_long_qkv, w_long_o,w_ffn1, w_ffn2, w_ffn3, w_ffn4,gamma1, beta1,gamma2, beta2,gamma3, beta3,gamma4, beta4,y, workspace, tiling);
     op.Process();
 }
