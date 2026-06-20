@@ -43,6 +43,21 @@ uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
     }
     return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }
+
+uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype) const
+{
+    // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
+    bool is4BitInput = (dtype == ge::DT_INT2 || dtype == ge::DT_UINT1);
+    bool Is8BitInput = dtype == ge::DT_INT4;
+    
+    if (is4BitInput) {
+        return (shape + 1) >> 1;
+    } else if (Is8BitInput) {
+        return shape;
+    } else {
+        return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+    }
+}
 } // namespace
 
 namespace optiling {
@@ -73,6 +88,8 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
             return ComputeL1TilingBL1FullLoad();
         case L1TilingMode::MMAD_S8S4:
             return ComputeL1TilingMmadS8S4();
+        case L1TilingMode::MMAD_S8S4_LUT:
+            return ComputeL1TilingMmadS8S4LUT();
         case L1TilingMode::DEFAULT:
         default:
             return ComputeL1TilingDefault();
@@ -512,6 +529,31 @@ bool L1TilingDataCalculator::ComputeL1TilingMmadS8S4()
     return true;
 }
 
+bool L1TilingDataCalculator::ComputeL1TilingMmadS8S4LUT()
+{
+    // LUT 场景采用mm api Norm模板，stepK无意义，默认1
+    l1TilingData_.stepKa_ = 1UL;
+    l1TilingData_.stepKb_ = 1UL;
+
+    // LUT 场景采用mm api Norm模板，depthA1 depthB1尽可能用满L1空间。分asw和al1full两种情况讨论
+    l1TilingData_.depthKa_ = 1UL;
+    l1TilingData_.depthKb_ = 1UL;
+
+    uint64_t maxDepth = ops::CeilDiv(inputParams_.kSize, baseK_);
+
+    uint64_t oneBaseADataSize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
+    uint64_t oneBaseBDataSize = GetSizeWithDataTypeLut(baseN_ * baseK_, inputParams_.bDtype);
+
+    if (isAFullLoad_) {
+        l1TilingData_.depthKb_ =
+            std::min(ops::FloorDiv(leftL1Size_ - GetSingleCoreAFullLoadSize(), oneBaseBDataSize), maxDepth);
+    } else {
+        l1TilingData_.depthKa_ = std::min(ops::FloorDiv(leftL1Size_, oneBaseADataSize + oneBaseBDataSize), maxDepth);
+        l1TilingData_.depthKb_ = l1TilingData_.depthKa_;
+    }
+    return true;
+}
+
 uint64_t L1TilingDataCalculator::GetSingleCoreAFullLoadSize() const
 {
     return baseM_ *
@@ -633,6 +675,10 @@ void L1TilingDataCalculator::BalanceStepKPass(uint64_t leftL1Size)
 void L1TilingDataCalculator::L1FullLoadCacheLinePass(
     uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
 {
+    if(aCacheLine == 0 || bCacheLine == 0) {
+        OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
+        return;
+    }
     uint32_t maxStepKWithSmallCase = 4U * DB_SIZE;
     if (ops::CeilDiv(inputParams_.kSize, baseK_) < maxStepKWithSmallCase) {
         return;
@@ -656,6 +702,10 @@ void L1TilingDataCalculator::L1FullLoadCacheLinePass(
 void L1TilingDataCalculator::NONL1FullLoadCacheLinePass(
     uint64_t& tempStepKa, uint64_t& tempStepKb, uint64_t aCacheLine, uint64_t bCacheLine)
 {
+    if(aCacheLine == 0 || bCacheLine == 0) {
+        OP_LOGE(inputParams_.opName, "Invalid aCacheLine or bCacheLine.");
+        return;
+    }
     bool isEnableA = CACHE_LINE_512B % aCacheLine == 0UL;
     bool isEnableB = CACHE_LINE_512B % bCacheLine == 0UL;
     uint64_t aDataSize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype) * tempStepKa;
