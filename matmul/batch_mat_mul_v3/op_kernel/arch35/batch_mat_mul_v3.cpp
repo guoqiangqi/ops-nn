@@ -32,7 +32,7 @@
 #if IS_BLAZE
 #include "batch_mat_mul_v3_asw_broadcast.h"
 #include "../../mat_mul_v3/arch35/mat_mul_pingpong_basic.h"
-#include "batch_mat_mul_v3_iterbatch_broadcast_basicapi_cmct.h"
+#include "batch_mat_mul_v3_iterbatch_broadcast.h"
 #endif
 #endif
 
