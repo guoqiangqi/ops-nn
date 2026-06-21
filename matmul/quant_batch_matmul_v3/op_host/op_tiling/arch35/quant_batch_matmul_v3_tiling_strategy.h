@@ -25,10 +25,10 @@ constexpr int32_t MX_BASIC_API_ASW = 1L;
 constexpr int32_t CUBE_BASIC_API_ASW = 2L;
 constexpr int32_t ITER_BATCH = 3L;
 constexpr int32_t CUBE_ASW = 4L;
-constexpr int32_t MIX_BASIC_API_ASW = 5L;
-constexpr int32_t MIX_ASW = 6L;
-constexpr int32_t PERBLOCK_BASIC_API_ASW = 7L;
-// !todo 调整优先级，不确定新增的是否在PERBLOCK_BASIC_API_ASW前
+constexpr int32_t MIX_ASW = 5L;
+constexpr int32_t PERBLOCK_BASIC_API_ASW = 6L;
+constexpr int32_t MIX_BASIC_API_ASW = 7L;
+
 inline const std::vector<int32_t>& GetQuantBatchMatmulV3Priorities(NpuArch npuArch)
 {
     static const std::vector<int32_t> dav3510Priorities = {

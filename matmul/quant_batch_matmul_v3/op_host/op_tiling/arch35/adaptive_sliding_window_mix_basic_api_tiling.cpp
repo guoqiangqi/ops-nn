@@ -67,7 +67,7 @@ void AdaptiveSlidingWindowMixBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    return !isTilingOut_ && IsTensorapiCapable && inputParams_.batchC == 1UL;
+    return !isTilingOut_ && inputParams_.batchC == 1UL;
 }
 
 bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
@@ -78,7 +78,7 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix();
     bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ ||
                     isFp8OrHif8TTBiasMix) && inputParams_.cDtype != ge::DT_INT32 &&
-                    inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ;
+                    inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
     return capable;
 }
 
