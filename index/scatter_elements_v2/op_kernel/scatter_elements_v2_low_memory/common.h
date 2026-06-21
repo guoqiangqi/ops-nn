@@ -25,6 +25,15 @@ constexpr uint32_t HALF_BYTE_ALIGNMENT = 16;
 constexpr uint32_t BASE_TILE_SIZE = 128;
 constexpr uint32_t HALF_TILE_SIZE = 64;
 
+constexpr uint64_t SCATTER_MODE_NONE = 1;
+constexpr uint64_t SCATTER_MODE_ADD = 2;
+constexpr uint64_t SCATTER_MODE_MUL = 3;
+constexpr uint64_t SCATTER_MODE_MIN = 4;
+constexpr uint64_t SCATTER_MODE_MAX = 5;
+constexpr uint64_t SCATTER_MODE_MEAN = 6;
+constexpr uint64_t SCATTER_MODE_REDUCTION_BEGIN = SCATTER_MODE_ADD;
+constexpr uint64_t SCATTER_MODE_REDUCTION_END = SCATTER_MODE_MEAN;
+
 constexpr uint64_t X_LOCAL_LENGTH = 40000;
 constexpr uint64_t INDICES_LOCAL_LENGTH = 2048;
 constexpr uint64_t BLOCK_SIZE = 32;
