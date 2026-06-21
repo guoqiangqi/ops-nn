@@ -16,7 +16,6 @@
 #define SCATTER_ELEMENTS_V2_H
 #include "kernel_operator.h"
 
-#define IS_CAST_FLOAT (((is_same<T, half>::value) || (is_same<T, bfloat16_t>::value)) && MODE == 2)
 #define IS_CAST_INT (is_same<U, int64_t>::value)
 using namespace AscendC;
 
@@ -37,7 +36,7 @@ constexpr int INT32_OFFSET = 31;
 constexpr uint32_t BUFFER_NUM = 1;
 constexpr uint32_t SMALL_MODE = 1;
 
-template <typename T, typename U, const uint32_t MODE>
+template <typename T, typename U>
 class KernelScatterElementsV2
 {
 public:
@@ -71,6 +70,8 @@ public:
         updatesAlign = tiling_data->updatesAlign;
         inputOnePiece = tiling_data->inputOnePiece;
         modeFlag = tiling_data->modeFlag;
+        mode = tiling_data->mode;
+        includeSelf = tiling_data->includeSelf;
         lastIndicesLoop = tiling_data->lastIndicesLoop;
         lastIndicesEach = tiling_data->lastIndicesEach;
         lastIndicesLast = tiling_data->lastIndicesLast;
@@ -94,11 +95,17 @@ public:
                 pipe->InitBuffer(inQueueIndics, BUFFER_NUM, indicesAlign * sizeof(U));
             }
             pipe->InitBuffer(inQueueUpdates, BUFFER_NUM, updatesAlign * sizeof(T));
-            if constexpr (IS_CAST_FLOAT) {
-                pipe->InitBuffer(calcSelfBuf, inputAlign * sizeof(float));
-                pipe->InitBuffer(calcUpdatesBuf, updatesAlign * sizeof(float));
-                inputTemp = calcSelfBuf.Get<float>();
-                updatesTemp = calcUpdatesBuf.Get<float>();
+            if constexpr (IsCastFloatType()) {
+                if (IsCastFloat()) {
+                    pipe->InitBuffer(calcSelfBuf, inputAlign * sizeof(float));
+                    pipe->InitBuffer(calcUpdatesBuf, updatesAlign * sizeof(float));
+                    inputTemp = calcSelfBuf.Get<float>();
+                    updatesTemp = calcUpdatesBuf.Get<float>();
+                }
+            }
+            if (NeedHitCount()) {
+                pipe->InitBuffer(calcCountBuf, inputAlign * sizeof(int));
+                countLocal = calcCountBuf.Get<int>();
             }
         } else {
             pieceEach = inputEach;
@@ -119,11 +126,17 @@ public:
                 start = coreId * eachNum + (coreId < extraTaskCore ? coreId : extraTaskCore);
             }
 
-            if constexpr (IS_CAST_FLOAT) {
-                pipe->InitBuffer(calcSelfBuf, inputAlign * sizeof(float));
-                pipe->InitBuffer(calcUpdatesBuf, updatesAlign * sizeof(float));
-                inputTemp = calcSelfBuf.Get<float>();
-                updatesTemp = calcUpdatesBuf.Get<float>();
+            if constexpr (IsCastFloatType()) {
+                if (IsCastFloat()) {
+                    pipe->InitBuffer(calcSelfBuf, inputAlign * sizeof(float));
+                    pipe->InitBuffer(calcUpdatesBuf, updatesAlign * sizeof(float));
+                    inputTemp = calcSelfBuf.Get<float>();
+                    updatesTemp = calcUpdatesBuf.Get<float>();
+                }
+            }
+            if (NeedHitCount()) {
+                pipe->InitBuffer(calcCountBuf, inputAlign * sizeof(int));
+                countLocal = calcCountBuf.Get<int>();
             }
 
             pipe->InitBuffer(inQueueSelf, BUFFER_NUM, inputAlign * sizeof(T));
@@ -159,12 +172,56 @@ public:
 
     __aicore__ inline void ScatterSetValue(int k, int kIndex)
     {
-        if constexpr (MODE == 1) {
+        if (mode == 1) {
             inputLocal.SetValue(kIndex, updatesLocal.GetValue(k));
-        } else if constexpr (IS_CAST_FLOAT) {
-            inputTemp.SetValue(kIndex, inputTemp.GetValue(kIndex) + updatesTemp.GetValue(k));
-        } else {
-            inputLocal.SetValue(kIndex, inputLocal.GetValue(kIndex) + updatesLocal.GetValue(k));
+            return;
+        }
+        int hitCount = countLocal.GetValue(kIndex);
+        countLocal.SetValue(kIndex, hitCount + 1);
+        bool useUpdateOnly = includeSelf == 0 && hitCount == 0;
+        if constexpr (IsCastFloatType()) {
+            if (IsCastFloat()) {
+                float inputValue = inputTemp.GetValue(kIndex);
+                float updateValue = updatesTemp.GetValue(k);
+                inputTemp.SetValue(kIndex, ReduceValue<float>(inputValue, updateValue, useUpdateOnly));
+                return;
+            }
+            return;
+        }
+        if constexpr (!IsCastFloatType()) {
+            T inputValue = inputLocal.GetValue(kIndex);
+            T updateValue = updatesLocal.GetValue(k);
+            inputLocal.SetValue(kIndex, ReduceValue<T>(inputValue, updateValue, useUpdateOnly));
+        }
+    }
+
+    __aicore__ inline void InitHitCount(uint64_t count)
+    {
+        if (NeedHitCount()) {
+            for (uint64_t i = 0; i < count; ++i) {
+                countLocal.SetValue(i, 0);
+            }
+        }
+    }
+
+    __aicore__ inline void CalcMeanValue(uint64_t count)
+    {
+        if (mode == 6) {
+            for (uint64_t i = 0; i < count; ++i) {
+                int hitCount = countLocal.GetValue(i);
+                if (hitCount == 0) {
+                    continue;
+                }
+                int divisor = includeSelf != 0 ? hitCount + 1 : hitCount;
+                if constexpr (IsCastFloatType()) {
+                    if (IsCastFloat()) {
+                        inputTemp.SetValue(i, inputTemp.GetValue(i) / static_cast<float>(divisor));
+                        continue;
+                    }
+                } else {
+                    inputLocal.SetValue(i, inputLocal.GetValue(i) / static_cast<T>(divisor));
+                }
+            }
         }
     }
 
@@ -188,15 +245,18 @@ public:
             CopyInIndex(indicesIndex);
             DataCopyPad(updatesLocal, updatesGm[updatesIndex], updatesExtParams, tPadParams);
             DataCopyPad(inputLocal, inputGm[inputIndex], inputExtParams, tPadParams);
-            if constexpr (IS_CAST_FLOAT) {
-                PIPE_MTE2_V();
-                Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
-                Cast(updatesTemp, updatesLocal, RoundMode::CAST_NONE, updatesAlign);
+            if constexpr (IsCastFloatType()) {
+                if (IsCastFloat()) {
+                    PIPE_MTE2_V();
+                    Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
+                    Cast(updatesTemp, updatesLocal, RoundMode::CAST_NONE, updatesAlign);
+                }
             }
             if constexpr (IS_CAST_INT) {
                 PIPE_MTE2_V();
                 Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
             }
+            InitHitCount(inputAlign);
             PipeBarrier<PIPE_ALL>();
             for (uint64_t j = 0; j < currentIndices; ++j) {
                 for (uint64_t k = 0; k < indicesOneTime; ++k) {
@@ -206,9 +266,12 @@ public:
                 }
             }
             PipeBarrier<PIPE_ALL>();
-            if constexpr (IS_CAST_FLOAT) {
+            CalcMeanValue(inputAlign);
+            if constexpr (IsCastFloatType()) {
+                if (IsCastFloat()) {
                 Cast(inputLocal, inputTemp, RoundMode::CAST_RINT, inputAlign);
                 PIPE_V_MTE3();
+                }
             }
             DataCopyPad(inputGm[inputIndex], inputLocal, inputExtParams);
         }
@@ -235,10 +298,13 @@ public:
                 inputExtParams = {(uint16_t)1, static_cast<uint32_t>(currentInput * sizeof(T)), 0, 0, 0};
                 DataCopyPad(inputLocal, inputGm[inputIndex + i * pieceEach], inputExtParams, tPadParams);
 
-                if constexpr (IS_CAST_FLOAT) {
-                    PIPE_MTE2_V();
-                    Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
+                if constexpr (IsCastFloatType()) {
+                    if (IsCastFloat()) {
+                        PIPE_MTE2_V();
+                        Cast(inputTemp, inputLocal, RoundMode::CAST_NONE, inputAlign);
+                    }
                 }
+                InitHitCount(inputAlign);
 
                 for (uint64_t j = 0; j < indicesLoop; ++j) {
                     uint64_t currentIndices = indicesEach;
@@ -254,8 +320,10 @@ public:
                         Cast<int, U>(indices32Local, indicesLocal, RoundMode::CAST_NONE, indicesAlign);
                         PipeBarrier<PIPE_V>();
                     }
-                    if constexpr (IS_CAST_FLOAT) {
-                        Cast(updatesTemp, updatesLocal, RoundMode::CAST_NONE, updatesAlign);
+                    if constexpr (IsCastFloatType()) {
+                        if (IsCastFloat()) {
+                            Cast(updatesTemp, updatesLocal, RoundMode::CAST_NONE, updatesAlign);
+                        }
                     }
                     Adds(
                         indices32Local, indices32Local, static_cast<int>(-i * pieceEach - currentPiece * inputOnePiece),
@@ -270,9 +338,12 @@ public:
                     }
                 }
                 PipeBarrier<PIPE_ALL>();
-                if constexpr (IS_CAST_FLOAT) {
+                CalcMeanValue(inputAlign);
+                if constexpr (IsCastFloatType()) {
+                    if (IsCastFloat()) {
                     Cast(inputLocal, inputTemp, RoundMode::CAST_RINT, inputAlign);
                     PIPE_V_MTE3();
+                    }
                 }
                 DataCopyPad(inputGm[inputIndex + i * pieceEach], inputLocal, inputExtParams);
             }
@@ -309,13 +380,49 @@ public:
     }
 
 private:
+    __aicore__ inline bool NeedHitCount() const
+    {
+        return mode >= 2 && mode <= 6;
+    }
+
+    __aicore__ inline bool IsCastFloat() const
+    {
+        return IsCastFloatType() && NeedHitCount();
+    }
+
+    __aicore__ static constexpr bool IsCastFloatType()
+    {
+        return is_same<T, half>::value || is_same<T, bfloat16_t>::value;
+    }
+
+    template <typename DataType>
+    __aicore__ inline DataType ReduceValue(DataType inputValue, DataType updateValue, bool useUpdateOnly) const
+    {
+        if (useUpdateOnly) {
+            return updateValue;
+        }
+        if (mode == 2 || mode == 6) {
+            return static_cast<DataType>(inputValue + updateValue);
+        }
+        if (mode == 3) {
+            return static_cast<DataType>(inputValue * updateValue);
+        }
+        if (mode == 4) {
+            return inputValue < updateValue ? inputValue : updateValue;
+        }
+        if (mode == 5) {
+            return inputValue > updateValue ? inputValue : updateValue;
+        }
+        return updateValue;
+    }
+
     TPipe* pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueSelf, inQueueIndics, inQueueUpdates;
-    TBuf<QuePosition::VECCALC> calcSelfBuf, calcUpdatesBuf, calcIndices32Buf;
+    TBuf<QuePosition::VECCALC> calcSelfBuf, calcUpdatesBuf, calcIndices32Buf, calcCountBuf;
     GlobalTensor<T> inputGm, updatesGm;
     GlobalTensor<U> indicesGm;
     LocalTensor<float> inputTemp, updatesTemp;
-    LocalTensor<int> indicesTemp, indices32Local;
+    LocalTensor<int> indicesTemp, indices32Local, countLocal;
     LocalTensor<U> indicesLocal;
     LocalTensor<T> inputLocal, updatesLocal;
     DataCopyPadExtParams<uint32_t> padParams;
@@ -325,6 +432,8 @@ private:
     uint32_t coreId;
     uint64_t usedCoreNum;
     uint64_t modeFlag;
+    uint64_t mode;
+    uint64_t includeSelf;
     uint64_t currentNum;
     uint64_t eachNum;
     uint64_t start;
