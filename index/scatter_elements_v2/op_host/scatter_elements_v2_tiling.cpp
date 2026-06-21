@@ -40,7 +40,6 @@ const int NONE = 1;
 const int ADD = 2;
 const int MUL = 3;
 const char* const REDUCTION_NONE = "none";
-const char* const REDUCTION_NONE_DETERMINISTIC = "none_deterministic";
 const int BUFFER_NUM = 1;
 const int HALF_UB = 2;
 
@@ -55,7 +54,7 @@ const int VAR_GROUPS = 64;
 
 static bool IsNoneReduction(const char* reduce)
 {
-    return strcmp(reduce, REDUCTION_NONE) == 0 || strcmp(reduce, REDUCTION_NONE_DETERMINISTIC) == 0;
+    return strcmp(reduce, REDUCTION_NONE) == 0;
 }
 
 const size_t TWO_DIM = 2;
@@ -345,7 +344,6 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     auto indicesShape = tilingContext->GetInputShape(INPUT_1)->GetStorageShape();
     auto updatesShape = tilingContext->GetInputShape(INPUT_2)->GetStorageShape();
     auto inputDimNum = inputShape.GetDimNum();
-    bool forceDeterministic = strcmp(reduce, REDUCTION_NONE_DETERMINISTIC) == 0;
     if (IsNoneReduction(reduce)) {
         tilingKey += OPERATOR_TYPE * NONE;
     } else if (strcmp(reduce, "add") == 0) {
@@ -439,10 +437,6 @@ ge::graphStatus ScatterElementsV2Tiling::Init()
     }
 
     inputOnePiece = inputOneTime;
-    if (forceDeterministic && times < coreNum) {
-        // 确定性路径也使用相同的core拆分策略，避免单core性能瓶颈
-        // 对于MaxUnpool2d等indices唯一场景，不存在data race，多核并行安全
-    }
     if (times < coreNum) {                                          // 一个任务可以分给多个核
         uint32_t need = (inputOneTime + dataAlign - 1) / dataAlign; // 每个核至少处理32个数，每个任务需要多少个核
         eachPiece = coreNum / times;                                // 每个任务可用的核数

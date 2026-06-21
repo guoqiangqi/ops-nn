@@ -579,41 +579,6 @@ const aclTensor* ScatterElements(
     return out;
 }
 
-const aclTensor* ScatterElementsDeterministic(
-    const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
-    const std::string& reduction, aclOpExecutor* executor)
-{
-    L0_DFX(ScatterElementsDeterministic, data, indices, updates, axis, reduction);
-    if (reduction != "none") {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ScatterElementsDeterministic only support reduction none.");
-        return nullptr;
-    }
-
-    auto dataDimSize = static_cast<int64_t>(data->GetViewShape().GetDimNum());
-    axis = axis >= 0 ? axis : axis + dataDimSize;
-    if (dataDimSize > AXIS_LIMIT) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Tensor data dimension size must be in range [0, 8]. Current size is %ld.",
-            dataDimSize);
-    }
-
-    if (UseScatterElementsV2(data, indices, updates, axis, dataDimSize, reduction)) {
-        OP_LOGD("Use deterministic AICORE for ScatterElementsV2.");
-        static const std::string deterministicReduction = "none_deterministic";
-        auto selfOut = const_cast<aclTensor*>(data);
-        auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
-            ScatterElementsV2, OP_INPUT(data, indices, updates), OP_OUTPUT(selfOut),
-            OP_ATTR(axis, deterministicReduction));
-        OP_CHECK(
-            ret == ACLNN_SUCCESS,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ScatterElementsV2 deterministic ADD_TO_LAUNCHER_LIST_AICORE failed."),
-            return nullptr);
-        return selfOut;
-    }
-
-    return ScatterElements(data, indices, updates, axis, reduction, executor);
-}
-
 const aclTensor* ScatterElementsNoTranspose(
     const aclTensor* data, const aclTensor* indices, const aclTensor* updates, int64_t axis,
     const std::string& reduction, aclOpExecutor* executor)
