@@ -464,23 +464,12 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::CopyIn
     int64_t offset, int64_t blockLen, int64_t curkHWAlign, int64_t curkHW, int64_t blockCount, int64_t dFactor)
 {
     LocalTensor<T1> xLocal = inputQue_.AllocTensor<T1>();
-    union {
-    T1 f;
-    uint32_t i;
-    } minValue;
-    if constexpr (IsSameType<T1, half>::value) {
-        minValue.i = FLOAT16_NEG_INF;
-    } else if constexpr (IsSameType<T1, float>::value){
-        minValue.i = FLOAT32_NEG_INF;
-    } else {
-        minValue.i = BFLOAT16_NEG_INF;
-    }
 
     DataCopyPadExtParams<T1> padExtParams;
     padExtParams.isPad = true;
     padExtParams.leftPadding = 0;
     padExtParams.rightPadding = curkHWAlign - curkHW;
-    padExtParams.paddingValue = minValue.f;
+    padExtParams.paddingValue =  AscendC::NumericLimits<T1>::NegativeInfinity();
 
     DataCopyExtParams extParams;
     extParams.blockCount = blockCount;
@@ -669,15 +658,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
     LocalTensor<T1> maxOutLocal = maxUBOutput_.Get<T1>();
     LocalTensor<TINDEX> indexLocal = indexUBOutput_.Get<TINDEX>();
     LocalTensor<T1> xLocal = inputQue_.DeQue<T1>();
-    union {
-        calculateType f;
-        uint32_t i;
-    } minValue;
-    if constexpr (IsSameType<T1, half>::value) {
-        minValue.i = FLOAT16_NEG_INF;
-    } else {
-        minValue.i = FLOAT32_NEG_INF;
-    }
+    calculateType minValue = AscendC::NumericLimits<calculateType>::NegativeInfinity();
     __local_mem__ T1* xLocalAddr = (__local_mem__ T1*)xLocal.GetPhyAddr();
     __local_mem__ T1* dstLocalAddr = (__local_mem__ T1*)maxOutLocal.GetPhyAddr();
     __local_mem__ TINDEX* indexLocalAddr = (__local_mem__ TINDEX*)indexLocal.GetPhyAddr();
@@ -702,7 +683,7 @@ __aicore__ inline void MaxPool3DWithArgmaxV2BigKernelRegbase<T1, TINDEX>::Comput
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<calculateType, MicroAPI::MaskPattern::ALL>();
 
         MicroAPI::Duplicate(resIndex, padIndex);
-        MicroAPI::Duplicate(res, minValue.f);
+        MicroAPI::Duplicate(res, minValue);
         MicroAPI::Arange(index, 0);
         for (uint16_t i = 0; i < repeatTimes; i++) {
             MicroAPI::MaskReg p0 = MicroAPI::UpdateMask<calculateType>(num);

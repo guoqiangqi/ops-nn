@@ -16,15 +16,15 @@
 #ifndef MAX_POOL3D_WITH_ARGMAX_V2_KSIZE_ONE_TILING_H_
 #define MAX_POOL3D_WITH_ARGMAX_V2_KSIZE_ONE_TILING_H_
 
-#include "max_pool3d_with_argmax_v2_tiling_base.h"
+#include "max_pool3d_with_argmax_v2_tiling_base_arch35.h"
 #include "../op_kernel/arch35/max_pool3d_with_argmax_v2_tiling_struct.h"
 
 namespace optiling {
 
-class MaxPool3DWithArgmaxV2KsizeOneTiling : public MaxPool3DWithArgmaxV2BaseTiling {
+class MaxPool3DWithArgmaxV2KsizeOneTiling : public MaxPool3DWithArgmaxV2Arch35BaseTiling {
 public:
     explicit MaxPool3DWithArgmaxV2KsizeOneTiling(gert::TilingContext* context)
-        : MaxPool3DWithArgmaxV2BaseTiling(context)
+        : MaxPool3DWithArgmaxV2Arch35BaseTiling(context)
     {}
 
     ~MaxPool3DWithArgmaxV2KsizeOneTiling() override {}
@@ -37,8 +37,6 @@ private:
     void PrintTilingData() const;
     uint64_t GetTilingKey() const override;
     bool IsCapable() override;
-    ge::graphStatus GetPlatformInfo() override;
-    ge::graphStatus GetShapeAttrsInfo() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;
 
