@@ -454,7 +454,7 @@ __aicore__ inline void CopyOutResOut(
     uint64_t gmOffset, uint64_t numN)
 {
     LocalTensor<T_X> resLocal = outQueueResOut.DeQue<T_X>();
-    RmsNorm::YCopyOutImpl<T_X>(resOutGm, resLocal, gmOffset, numN);
+    RmsNorm::YCopyOutImpl<T_X>(resOutGm[gmOffset], resLocal, 1, numN);
     outQueueResOut.FreeTensor(resLocal);
 }
 

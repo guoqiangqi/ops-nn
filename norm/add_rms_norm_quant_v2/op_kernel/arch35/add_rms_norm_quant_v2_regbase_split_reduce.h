@@ -333,7 +333,7 @@ private:
         SetOverflowMode<T_Y>(oriOverflowMode_);
 
         LocalTensor<T_X> xOutForCopy = outQueueX_.DeQue<T_X>();
-        RmsNorm::YCopyOutImpl<T_X>(xGm_, xOutForCopy, gmOffset, realN);
+        RmsNorm::YCopyOutImpl<T_X>(xGm_[gmOffset], xOutForCopy, 1, realN);
         outQueueX_.FreeTensor(xOutForCopy);
         outQueueX_.FreeTensor(xLocal);
 
