@@ -37,23 +37,6 @@ static constexpr int64_t DOUBLE = 2;
 static constexpr int64_t TRANS_ALIGN = 16;
 static constexpr int64_t INT16_MAX_LIMIT = 32767;
 
-static constexpr int64_t STRIDE_POS = 1;
-static constexpr int64_t NCDHW_DIMS = 5;
-static constexpr int64_t KERNEL_POS = 0;
-static constexpr int64_t CEIL_POS = 4;
-static constexpr int64_t FORMAT_POS = 5;
-static constexpr int64_t DTYPE_POS = 6;
-static constexpr int64_t PADDING_POS = 2;
-static constexpr int64_t DILATION_POS = 3;
-
-static const int64_t MP_MAX_3D_TYPE_INT32 = 3;
-static const int64_t MP_MAX_3D_TYPE_INT64 = 9;
-static const int32_t MP_MAX_3D_DIM_ZERO = 0;
-static const int32_t MP_MAX_3D_DIM_ONE = 1;
-static const int32_t MP_MAX_3D_DIM_TWO = 2;
-static const int32_t MP_MAX_3D_DIM_THREE = 3;
-static const int32_t MP_MAX_3D_DIM_FOUR = 4;
-
 static constexpr int64_t NC_TRANSPOSE_NO_PAD_KEY = 500001;
 // Kernel volume threshold: only enable NC transpose for small kernels
 static constexpr int64_t MAX_KERNEL_VOLUME = 128;
@@ -61,213 +44,6 @@ static constexpr int64_t MAX_KERNEL_VOLUME = 128;
 static constexpr int64_t MIN_NC_FOR_TRANSPOSE = 48 * 64;
 static constexpr int64_t DILATION_THRESHOLD = 1;
 static constexpr int64_t NC_TRANSPOSE_MIN_OUT_SPATIAL = 32;
-
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetPlatformInfo()
-{
-    auto platformPtr = context_->GetPlatformInfo();
-    if (platformPtr == nullptr) {
-        auto compileInfoPtr = static_cast<const MaxPool3DWithArgmaxV2CompileInfo*>(context_->GetCompileInfo());
-        OP_CHECK_IF(compileInfoPtr == nullptr, CUBE_INNER_ERR_REPORT(context_, "compile info is null"),
-                        return ge::GRAPH_FAILED);
-        ubSize = compileInfoPtr->ubSize;
-        coreNum = compileInfoPtr->coreNum;
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformPtr);
-        coreNum = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ubSizePlatform;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatform);
-        ubSize = ubSizePlatform;
-    }
-    OP_CHECK_IF(coreNum == 0, CUBE_INNER_ERR_REPORT(context_, "coreNum is 0"), return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ValidatePlatformAndInput()
-{
-    auto platformInfo = context_->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, platformInfo);
-    if (!Ops::NN::OpTiling::IsRegbaseSocVersion(context_)) {
-        return ge::GRAPH_PARAM_INVALID;
-    }
-
-    auto inputX = context_->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputX);
-    auto inputShape = inputX->GetStorageShape();
-    OP_CHECK_IF(inputShape.GetDimNum() != NCDHW_DIMS,
-                OP_LOGE_FOR_INVALID_SHAPEDIM(context_->GetNodeName(), "x",
-                    std::to_string(inputShape.GetDimNum()).c_str(), std::to_string(NCDHW_DIMS).c_str()),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(inputShape.GetShapeSize() <= 0,
-                OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "x",
-                    std::to_string(inputShape.GetShapeSize()).c_str(), "greater than 0"),
-                return ge::GRAPH_FAILED);
-
-    auto inputDesc = context_->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, inputDesc);
-    dtype = inputDesc->GetDataType();
-    OP_CHECK_IF(dtype != ge::DataType::DT_BF16 && dtype != ge::DataType::DT_FLOAT16 && dtype != ge::DataType::DT_FLOAT,
-                OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "x",
-                    ge::TypeUtils::DataTypeToSerialString(dtype).c_str(),
-                    "BFLOAT16, FLOAT16 or FLOAT32"),
-                return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParseShapeAndFormat()
-{
-    auto inputX = context_->GetInputShape(0);
-    auto inputShape = inputX->GetStorageShape();
-    auto outX = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, outX);
-    auto outShape = outX->GetStorageShape();
-
-    auto runtimeAttrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
-    std::string inputFormatStr("NCDHW");
-    const char* inputFormat = runtimeAttrs->GetAttrPointer<char>(FORMAT_POS);
-    if (inputFormat != nullptr) {
-        inputFormatStr = inputFormat;
-    }
-    if (inputFormatStr != "NCDHW") {
-        return ge::GRAPH_PARAM_INVALID;
-    }
-
-    inputData.inputFormat = ge::Format::FORMAT_NCDHW;
-    inputData.batches = inputShape.GetDim(MP_MAX_3D_DIM_ZERO) * inputShape.GetDim(MP_MAX_3D_DIM_ONE);
-    inputData.nInput = inputShape.GetDim(MP_MAX_3D_DIM_ZERO);
-    inputData.cInput = inputShape.GetDim(MP_MAX_3D_DIM_ONE);
-
-    int d_dim = MP_MAX_3D_DIM_TWO;
-    int h_dim = MP_MAX_3D_DIM_THREE;
-    int w_dim = MP_MAX_3D_DIM_FOUR;
-    inputData.inputShape =
-        array<uint64_t, DHW_DIMS>{uint64_t(inputShape.GetDim(d_dim)), uint64_t(inputShape.GetDim(h_dim)),
-                                  uint64_t(inputShape.GetDim(w_dim))};
-    inputData.outShape =
-        array<uint64_t, DHW_DIMS>{uint64_t(outShape.GetDim(d_dim)), uint64_t(outShape.GetDim(h_dim)),
-                                  uint64_t(outShape.GetDim(w_dim))};
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::GetShapeAttrsInfo()
-{
-    ge::graphStatus ret = ValidatePlatformAndInput();
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    ret = ParseShapeAndFormat();
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    auto runtimeAttrs = context_->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, runtimeAttrs);
-    ret = ParseKernelStrideAttrs(runtimeAttrs);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    ret = ParsePadDilationAttrs(runtimeAttrs);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    ret = ParseCeilModeAndDtype(runtimeAttrs);
-    if (ret != ge::GRAPH_SUCCESS) {
-        return ret;
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParseKernelStrideAttrs(const gert::RuntimeAttrs* runtimeAttrs)
-{
-    int32_t dValue = 0;
-    int32_t hValue = 0;
-    int32_t wValue = 0;
-    const gert::TypedContinuousVector<int64_t>* kernelSize = runtimeAttrs->GetListInt(KERNEL_POS);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, kernelSize);
-    OP_CHECK_IF(
-        kernelSize->GetSize() < 3,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ksize",
-            std::to_string(kernelSize->GetSize()).c_str(),
-            "ksize list size must be greater than or equal to 3"),
-        return ge::GRAPH_FAILED);
-    const int64_t* kData = kernelSize->GetData();
-    OP_CHECK_NULL_WITH_CONTEXT(context_, kData);
-    dValue = *kData;
-    hValue = *(kData + 1);
-    wValue = *(kData + MP_MAX_3D_DIM_TWO);
-    inputData.kernelSize = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
-    OP_CHECK_IF(
-        dValue <= 0 || hValue <= 0 || wValue <= 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "ksize",
-            ("{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
-             std::to_string(wValue) + "}").c_str(),
-            "all values of ksize must be greater than or equal to 1"),
-        return ge::GRAPH_FAILED);
-
-    const gert::TypedContinuousVector<int64_t>* stride = runtimeAttrs->GetListInt(STRIDE_POS);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, stride);
-    dValue = *(stride->GetData());
-    hValue = *(stride->GetData() + 1);
-    wValue = *(stride->GetData() + MP_MAX_3D_DIM_TWO);
-    inputData.stride = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
-    OP_CHECK_IF(
-        dValue <= 0 || hValue <= 0 || wValue <= 0,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "strides",
-            ("{" + std::to_string(dValue) + ", " + std::to_string(hValue) + ", " +
-             std::to_string(wValue) + "}").c_str(),
-            "all values of strides must be greater than or equal to 1"),
-        return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParsePadDilationAttrs(const gert::RuntimeAttrs* runtimeAttrs)
-{
-    int32_t dValue = 0;
-    int32_t hValue = 0;
-    int32_t wValue = 0;
-    const gert::TypedContinuousVector<int64_t>* padding = runtimeAttrs->GetListInt(PADDING_POS);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, padding);
-    dValue = *(padding->GetData());
-    hValue = *(padding->GetData() + 1);
-    wValue = *(padding->GetData() + MP_MAX_3D_DIM_TWO);
-    inputData.pad = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
-
-    inputData.dilation = array<uint64_t, DHW_DIMS>{1, 1, 1};
-    const gert::TypedContinuousVector<int64_t>* dilation = runtimeAttrs->GetListInt(DILATION_POS);
-    if (dilation != nullptr) {
-        dValue = *(dilation->GetData());
-        hValue = *(dilation->GetData() + 1);
-        wValue = *(dilation->GetData() + MP_MAX_3D_DIM_TWO);
-        inputData.dilation = array<uint64_t, DHW_DIMS>{uint64_t(dValue), uint64_t(hValue), uint64_t(wValue)};
-    }
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus MaxPool3DWithArgmaxV2NcTransposeTiling::ParseCeilModeAndDtype(const gert::RuntimeAttrs* runtimeAttrs)
-{
-    int indexdtype = 3;
-    const int* indexDtypePtr = runtimeAttrs->GetAttrPointer<int>(DTYPE_POS);
-    if (indexDtypePtr != nullptr) {
-        indexdtype = *indexDtypePtr;
-    }
-    switch (indexdtype) {
-        case MP_MAX_3D_TYPE_INT64:
-            inputData.indexDtype = ge::DataType::DT_INT64;
-            break;
-        case MP_MAX_3D_TYPE_INT32:
-            inputData.indexDtype = ge::DataType::DT_INT32;
-            break;     
-        default:
-            inputData.indexDtype = ge::DataType::DT_INT32;
-            break;
-    }
-
-    inputData.ceilMode = false;
-    const bool* ceilModePtr = runtimeAttrs->GetAttrPointer<bool>(CEIL_POS);
-    if (ceilModePtr != nullptr) {
-        inputData.ceilMode = *ceilModePtr;
-    }
-    return ge::GRAPH_SUCCESS;
-}
 
 void MaxPool3DWithArgmaxV2NcTransposeTiling::InitializationVars()
 {
@@ -284,7 +60,7 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::InitializationVars()
     baseData_.wInput = inputData.inputShape[W_DIM];
     baseData_.padFront = inputData.pad[D_DIM];
     baseData_.padTop = inputData.pad[H_DIM];
-    baseData_.padLeft = inputData.pad[W_DIM];   
+    baseData_.padLeft = inputData.pad[W_DIM];
     baseData_.dStride = inputData.stride[D_DIM];
     baseData_.hStride = inputData.stride[H_DIM];
     baseData_.wStride = inputData.stride[W_DIM];
@@ -390,10 +166,9 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::DoBufferCalculate()
     splitData_.argmaxBufferSize =
         outputSpatialAligned * ncInnerAligned * std::max(INT32_SIZE, baseData_.indexBytes);
     int64_t kernelVolume = baseData_.dKernel * baseData_.hKernel * baseData_.wKernel;
-    // delta 表：kernel 内只取 kernelVolume * vlIDX_ 个 IDX_T（fp16→int16, float→int32）
     splitData_.deltaIndexBufferSize = kernelVolume * baseData_.vlNumT1 * baseData_.inputBytes;
 
-    // int64 Cast 临时 buffer：仅当 T2=int64 时需要，用于 Cast(int32→int64) 后搬出
+    // int64 Cast buffer: only needed when T2=int64, for Cast(int32->int64) before copy-out
     if (baseData_.indexBytes == INT64_SIZE) {
         splitData_.castBufferSize = outputSpatialAligned * INT64_SIZE;
     } else {
@@ -426,7 +201,7 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::BinarySearch(int64_t start, int64_t
 {
     int64_t bestSplit = 1;
     int64_t left = start;
-    int64_t right = end;  
+    int64_t right = end;
 
     while (left <= right) {
         int64_t midValue = left + (right - left) / DOUBLE;
@@ -544,7 +319,7 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::DoUBTiling()
     // 除0校验：Inner 值必须 > 0
     OP_CHECK_IF(splitData_.wOutputInner <= 0 || splitData_.hOutputInner <= 0 ||
                 splitData_.dOutputInner <= 0 || splitData_.ncInner <= 0,
-        CUBE_INNER_ERR_REPORT(context_, "NcTranspose: invalid inner values after SearchBestTiling, "
+        OP_LOGE(context_->GetNodeName(), "NcTranspose: invalid inner values after SearchBestTiling, "
             "wInner=%ld, hInner=%ld, dInner=%ld, ncInner=%ld",
             splitData_.wOutputInner, splitData_.hOutputInner,
             splitData_.dOutputInner, splitData_.ncInner),
@@ -593,7 +368,7 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SetTilingData()
     tilingData_->hOutputOuter = splitData_.hOutputOuter;
     tilingData_->wOutputInner = splitData_.wOutputInner;
     tilingData_->wOutputTail = splitData_.wOutputTail;
-    tilingData_->wOutputOuter = splitData_.wOutputOuter;    
+    tilingData_->wOutputOuter = splitData_.wOutputOuter;
     tilingData_->dKernel = baseData_.dKernel;
     tilingData_->hKernel = baseData_.hKernel;
     tilingData_->wKernel = baseData_.wKernel;
@@ -605,10 +380,10 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SetTilingData()
     tilingData_->wOutput = baseData_.wOutput;
     tilingData_->ncInner = splitData_.ncInner;
     tilingData_->ncTail = splitData_.ncTail;
-    tilingData_->ncOuter = splitData_.ncOuter; 
+    tilingData_->ncOuter = splitData_.ncOuter;
     tilingData_->padFront = baseData_.padFront;
     tilingData_->padTop = baseData_.padTop;
-    tilingData_->padLeft = baseData_.padLeft;     
+    tilingData_->padLeft = baseData_.padLeft;
     tilingData_->normalCoreProcessNum = splitData_.normalCoreProcessNum;
     tilingData_->tailCoreProcessNum = splitData_.tailCoreProcessNum;
     tilingData_->usedCoreNum = splitData_.usedCoreNum;
@@ -623,7 +398,7 @@ void MaxPool3DWithArgmaxV2NcTransposeTiling::SetTilingData()
     // 传递给 kernel 的除数必须为正
     OP_CHECK_IF(splitData_.dOutputOuter <= 0 || splitData_.hOutputOuter <= 0 ||
                 splitData_.wOutputOuter <= 0,
-        CUBE_INNER_ERR_REPORT(context_, "NcTranspose: outer values must be positive, "
+        OP_LOGE(context_->GetNodeName(), "NcTranspose: outer values must be positive, "
             "dOuter=%ld, hOuter=%ld, wOuter=%ld",
             splitData_.dOutputOuter, splitData_.hOutputOuter, splitData_.wOutputOuter),
         return);
