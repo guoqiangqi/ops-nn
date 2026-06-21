@@ -70,31 +70,11 @@ __aicore__ inline void BatchMatMulActIterBatchBroadcastKernel(
         static_cast<uint8_t>(tilingData.isHf32),
         tilingData.l2CacheDisable};
 
-    typename MatmulKernel::BatchInfo batchInfo = {
-        static_cast<uint32_t>(tilingData.aBatchDim0),
-        static_cast<uint32_t>(tilingData.aBatchDim1),
-        static_cast<uint32_t>(tilingData.aBatchDim2),
-        static_cast<uint32_t>(tilingData.aBatchDim3),
-        static_cast<uint32_t>(tilingData.bBatchDim0),
-        static_cast<uint32_t>(tilingData.bBatchDim1),
-        static_cast<uint32_t>(tilingData.bBatchDim2),
-        static_cast<uint32_t>(tilingData.bBatchDim3),
-        static_cast<uint32_t>(tilingData.cBatchDim0),
-        static_cast<uint32_t>(tilingData.cBatchDim1),
-        static_cast<uint32_t>(tilingData.cBatchDim2),
-        static_cast<uint32_t>(tilingData.cBatchDim3),
-        static_cast<uint32_t>(tilingData.broadcastAxisA),
-        static_cast<uint32_t>(tilingData.broadcastAxisB),
-        static_cast<uint32_t>(tilingData.iterBatchL1),
-        static_cast<uint32_t>(tilingData.iterBatchL0),
-        static_cast<uint32_t>(tilingData.innerBatch)};
-
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, tilingData.b},
         {aGM, bGM, cGM, biasGM},
         {},
-        schParams,
-        batchInfo};
+        schParams};
 
     MatmulKernel mm;
     mm(params);
