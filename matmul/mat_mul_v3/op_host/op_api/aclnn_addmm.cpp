@@ -475,8 +475,7 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     return ACL_SUCCESS;
 }
 
-static bool check16In32OutputWithBias(
-    const aclTensor* bias, const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
+static bool check16In32OutputWithBias(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if (npuArch != NpuArch::DAV_2201) {
@@ -488,7 +487,7 @@ static bool check16In32OutputWithBias(
     if ((dtypeBf16 || dtypeFp16) && outFp32) {
         return false;
     }
-    
+
     return true;
 }
 
