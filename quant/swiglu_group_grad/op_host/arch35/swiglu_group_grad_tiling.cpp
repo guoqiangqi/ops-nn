@@ -314,7 +314,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseAttrs()
 
 ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 {
-    int64_t HA = ((H_ + 7) / 8) * 8;
+    constexpr int64_t VEC_ALIGN = 64;  // Ascend950: 256 bytes / 4 bytes per float = 64 floats
+    int64_t HA = ((H_ + VEC_ALIGN - 1) / VEC_ALIGN) * VEC_ALIGN;
     int64_t dim2HA = HA * 2;
     constexpr int64_t FP32_ALIGN = 8;
     constexpr int64_t FP32_BYTES = 4;
