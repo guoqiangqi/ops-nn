@@ -85,5 +85,7 @@ static ge::graphStatus TilingParseForMultilabelMarginLoss([[maybe_unused]] gert:
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(MultilabelMarginLoss).Tiling(MultilabelMarginLossTilingFunc).TilingParse<MultilabelMarginLossCompileInfo>(TilingParseForMultilabelMarginLoss);
+IMPL_OP_OPTILING(MultilabelMarginLoss)
+    .Tiling(MultilabelMarginLossTilingFunc)
+    .TilingParse<MultilabelMarginLossCompileInfo>(TilingParseForMultilabelMarginLoss);
 } // namespace optiling

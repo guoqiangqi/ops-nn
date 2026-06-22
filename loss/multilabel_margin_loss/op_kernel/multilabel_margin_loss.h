@@ -25,16 +25,16 @@ using namespace AscendC;
 
 constexpr int32_t RED_NONE = 0;
 constexpr int32_t RED_MEAN = 1;
-constexpr int32_t RED_SUM  = 2;
+constexpr int32_t RED_SUM = 2;
 
 template <typename T>
 class KernelMultilabelMarginLoss {
 private:
     TPipe pipe;
 
-    TQue<TPosition::VECIN,  1> inputQueue;
-    TQue<TPosition::VECIN,  1> targetQueue;
-    TQue<TPosition::VECIN,  1> partialsInQueue;
+    TQue<TPosition::VECIN, 1> inputQueue;
+    TQue<TPosition::VECIN, 1> targetQueue;
+    TQue<TPosition::VECIN, 1> partialsInQueue;
     TQue<TPosition::VECOUT, 1> isTargetOutQueue;
     TQue<TPosition::VECOUT, 1> workspaceOutQueue;
     TQue<TPosition::VECOUT, 1> outputQueue;
@@ -68,8 +68,7 @@ private:
 public:
     __aicore__ inline KernelMultilabelMarginLoss() {}
 
-    __aicore__ inline void Init(GM_ADDR input, GM_ADDR target, GM_ADDR y,
-                                GM_ADDR isTarget, GM_ADDR workspace,
+    __aicore__ inline void Init(GM_ADDR input, GM_ADDR target, GM_ADDR y, GM_ADDR isTarget, GM_ADDR workspace,
                                 const MultilabelMarginLossTilingData* tilingData)
     {
         this->N = tilingData->N;
@@ -81,8 +80,7 @@ public:
         this->programId = static_cast<uint32_t>(GetBlockIdx());
 
         this->myRows = basePerCore + (this->programId < pivot ? 1u : 0u);
-        this->myStartRow = this->programId * basePerCore +
-                           (this->programId < pivot ? this->programId : pivot);
+        this->myStartRow = this->programId * basePerCore + (this->programId < pivot ? this->programId : pivot);
 
         InitGlobalBuffers(input, target, y, isTarget, workspace);
         InitLocalBuffers();
@@ -119,13 +117,13 @@ private:
     template <typename U>
     __aicore__ inline uint32_t RowBytes()
     {
-        uint32_t padBytes  = ((C * sizeof(U) + 31u) / 32u) * 32u;
+        uint32_t padBytes = ((C * sizeof(U) + 31u) / 32u) * 32u;
         uint32_t castBytes = ((C + 15u) / 16u) * 16u * sizeof(U);
         return (padBytes > castBytes) ? padBytes : castBytes;
     }
 
-    __aicore__ inline void InitGlobalBuffers(GM_ADDR input, GM_ADDR target, GM_ADDR y,
-                                             GM_ADDR isTarget, GM_ADDR workspace)
+    __aicore__ inline void InitGlobalBuffers(GM_ADDR input, GM_ADDR target, GM_ADDR y, GM_ADDR isTarget,
+                                             GM_ADDR workspace)
     {
         uint64_t outputElems = (reduction == RED_NONE) ? static_cast<uint64_t>(N) : 1ULL;
         uint64_t nc = static_cast<uint64_t>(N) * static_cast<uint64_t>(C);
@@ -139,34 +137,33 @@ private:
     __aicore__ inline void InitLocalBuffers()
     {
         uint32_t inputRowBytes = RowBytes<T>();
-        uint32_t intRowBytes   = RowBytes<int32_t>();
-        uint32_t fRowBytes     = RowBytes<float>();
+        uint32_t intRowBytes = RowBytes<int32_t>();
+        uint32_t fRowBytes = RowBytes<float>();
 
         uint32_t partialsBytes = ((usedCoreNum * sizeof(float) + 31u) / 32u) * 32u;
-        if (partialsBytes < 32u) partialsBytes = 32u;
+        if (partialsBytes < 32u)
+            partialsBytes = 32u;
         uint32_t scalarBytes = 32u;
 
-        pipe.InitBuffer(inputQueue,        1, inputRowBytes);
-        pipe.InitBuffer(targetQueue,       1, intRowBytes);
-        pipe.InitBuffer(partialsInQueue,   1, partialsBytes);
-        pipe.InitBuffer(isTargetOutQueue,  1, intRowBytes);
+        pipe.InitBuffer(inputQueue, 1, inputRowBytes);
+        pipe.InitBuffer(targetQueue, 1, intRowBytes);
+        pipe.InitBuffer(partialsInQueue, 1, partialsBytes);
+        pipe.InitBuffer(isTargetOutQueue, 1, intRowBytes);
         pipe.InitBuffer(workspaceOutQueue, 1, scalarBytes);
-        pipe.InitBuffer(outputQueue,       1, scalarBytes);
+        pipe.InitBuffer(outputQueue, 1, scalarBytes);
 
-        pipe.InitBuffer(xRowBuf,    fRowBytes);
-        pipe.InitBuffer(isPosBuf,   fRowBytes);
+        pipe.InitBuffer(xRowBuf, fRowBytes);
+        pipe.InitBuffer(isPosBuf, fRowBytes);
         pipe.InitBuffer(negMaskBuf, fRowBytes);
-        pipe.InitBuffer(diffBuf,    fRowBytes);
+        pipe.InitBuffer(diffBuf, fRowBytes);
         pipe.InitBuffer(clippedBuf, fRowBytes);
-        pipe.InitBuffer(maskedBuf,  fRowBytes);
-        pipe.InitBuffer(reduceBuf,  fRowBytes);
-        pipe.InitBuffer(workBuf,    fRowBytes);
+        pipe.InitBuffer(maskedBuf, fRowBytes);
+        pipe.InitBuffer(reduceBuf, fRowBytes);
+        pipe.InitBuffer(workBuf, fRowBytes);
         pipe.InitBuffer(outCastBuf, scalarBytes);
     }
 
-    __aicore__ inline void CastInputToFloat(LocalTensor<float>& dst,
-                                            LocalTensor<T>& src,
-                                            uint32_t cnt)
+    __aicore__ inline void CastInputToFloat(LocalTensor<float>& dst, LocalTensor<T>& src, uint32_t cnt)
     {
         if constexpr (std::is_same<T, float>::value) {
             uint32_t cnt8 = ((cnt + 7u) / 8u) * 8u;
@@ -203,14 +200,13 @@ private:
     }
 
     // Copy one row of input and target from GM into local tensors (already DeQue'd).
-    __aicore__ inline void CopyInRow(uint32_t row, uint32_t cnt,
-                                     LocalTensor<T>& xRowIn, LocalTensor<int32_t>& tgtIn)
+    __aicore__ inline void CopyInRow(uint32_t row, uint32_t cnt, LocalTensor<T>& xRowIn, LocalTensor<int32_t>& tgtIn)
     {
         LocalTensor<T> inputLocal = inputQueue.AllocTensor<T>();
         LocalTensor<int32_t> targetLocal = targetQueue.AllocTensor<int32_t>();
 
         uint64_t rowOff = static_cast<uint64_t>(row) * static_cast<uint64_t>(cnt);
-        uint32_t inputBlockLen  = cnt * sizeof(T);
+        uint32_t inputBlockLen = cnt * sizeof(T);
         uint32_t targetBlockLen = cnt * sizeof(int32_t);
 
         DataCopyExtParams cpInExt{1, inputBlockLen, 0, 0, 0};
@@ -224,7 +220,7 @@ private:
         inputQueue.EnQue(inputLocal);
         targetQueue.EnQue(targetLocal);
         xRowIn = inputQueue.DeQue<T>();
-        tgtIn  = targetQueue.DeQue<int32_t>();
+        tgtIn = targetQueue.DeQue<int32_t>();
     }
 
     // Build is_pos / neg_mask from the target row and copy out the is_target row to GM.
@@ -242,8 +238,10 @@ private:
         // tt is the class index; guard against out-of-range labels before using it as offset.
         for (uint32_t t = 0; t < cnt; t++) {
             int32_t tt = tgtIn.GetValue(t);
-            if (tt == -1) break;
-            if (tt < 0 || static_cast<uint32_t>(tt) >= cnt) continue;
+            if (tt == -1)
+                break;
+            if (tt < 0 || static_cast<uint32_t>(tt) >= cnt)
+                continue;
             isPos.SetValue(static_cast<uint32_t>(tt), 1.0f);
             isTargetLocal.SetValue(static_cast<uint32_t>(tt), static_cast<int32_t>(1));
         }
@@ -268,26 +266,27 @@ private:
     }
 
     // Sum, over each positive label j, of sum_k neg_mask[k] * max(0, 1 - xRow[j] + xRow[k]).
-    __aicore__ inline float AccumulateRowLoss(uint32_t cnt, LocalTensor<float>& xRow,
-                                              LocalTensor<float>& isPos, LocalTensor<float>& negMask)
+    __aicore__ inline float AccumulateRowLoss(uint32_t cnt, LocalTensor<float>& xRow, LocalTensor<float>& isPos,
+                                              LocalTensor<float>& negMask)
     {
-        LocalTensor<float> diff      = diffBuf.Get<float>();
-        LocalTensor<float> clipped   = clippedBuf.Get<float>();
-        LocalTensor<float> masked    = maskedBuf.Get<float>();
+        LocalTensor<float> diff = diffBuf.Get<float>();
+        LocalTensor<float> clipped = clippedBuf.Get<float>();
+        LocalTensor<float> masked = maskedBuf.Get<float>();
         LocalTensor<float> reduceTmp = reduceBuf.Get<float>();
-        LocalTensor<float> work      = workBuf.Get<float>();
+        LocalTensor<float> work = workBuf.Get<float>();
 
         // Outer loop over j gated by is_pos[j] == 1.0 (PyTorch semantics; deduplicated by isPos set).
         float rowLoss = 0.0f;
         for (uint32_t j = 0; j < cnt; j++) {
             float gateJ = isPos.GetValue(j);
-            if (gateJ == 0.0f) continue;
+            if (gateJ == 0.0f)
+                continue;
             float xj = xRow.GetValue(j);
 
-            Duplicate(diff, 1.0f - xj, cnt);          // diff[k] = (1 - xj) + xRow[k]
+            Duplicate(diff, 1.0f - xj, cnt); // diff[k] = (1 - xj) + xRow[k]
             Add(diff, diff, xRow, cnt);
-            Maxs(clipped, diff, 0.0f, cnt);           // clipped = max(diff, 0)
-            Mul(masked, clipped, negMask, cnt);       // masked = clipped * neg_mask
+            Maxs(clipped, diff, 0.0f, cnt);     // clipped = max(diff, 0)
+            Mul(masked, clipped, negMask, cnt); // masked = clipped * neg_mask
             ReduceSum<float>(reduceTmp, masked, work, cnt);
 
             // V->S: scalar read of reduceTmp[0] after ReduceSum's V write.
@@ -305,16 +304,15 @@ private:
         LocalTensor<int32_t> tgtIn;
         CopyInRow(row, cnt, xRowIn, tgtIn);
 
-        LocalTensor<float> xRow    = xRowBuf.Get<float>();
-        LocalTensor<float> isPos   = isPosBuf.Get<float>();
+        LocalTensor<float> xRow = xRowBuf.Get<float>();
+        LocalTensor<float> isPos = isPosBuf.Get<float>();
         LocalTensor<float> negMask = negMaskBuf.Get<float>();
 
         CastInputToFloat(xRow, xRowIn, cnt);
         BuildMasks(row, cnt, tgtIn, isPos, negMask);
 
         float rowLoss = AccumulateRowLoss(cnt, xRow, isPos, negMask);
-        rowLoss = (this->C == 0u) ? 0.0f
-                                  : (rowLoss / static_cast<float>(static_cast<int32_t>(this->C)));
+        rowLoss = (this->C == 0u) ? 0.0f : (rowLoss / static_cast<float>(static_cast<int32_t>(this->C)));
 
         inputQueue.FreeTensor(xRowIn);
         targetQueue.FreeTensor(tgtIn);
@@ -354,7 +352,7 @@ private:
         LocalTensor<float> partialsDeq = partialsInQueue.DeQue<float>();
 
         LocalTensor<float> reduceTmp = reduceBuf.Get<float>();
-        LocalTensor<float> work      = workBuf.Get<float>();
+        LocalTensor<float> work = workBuf.Get<float>();
         ReduceSum<float>(reduceTmp, partialsDeq, work, this->usedCoreNum);
 
         PipeBarrier<HardEvent::V_S>();
@@ -362,8 +360,7 @@ private:
 
         float finalVal;
         if (this->reduction == RED_MEAN) {
-            finalVal = (this->N == 0u) ? 0.0f
-                                       : (total / static_cast<float>(static_cast<int32_t>(this->N)));
+            finalVal = (this->N == 0u) ? 0.0f : (total / static_cast<float>(static_cast<int32_t>(this->N)));
         } else {
             finalVal = total;
         }
