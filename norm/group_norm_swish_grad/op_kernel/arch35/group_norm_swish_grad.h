@@ -20,8 +20,7 @@
 using namespace AscendC;
 
 template <typename T, bool isDeterministic>
-class GroupNormSwishGrad
-{
+class GroupNormSwishGrad {
 public:
     __aicore__ inline GroupNormSwishGrad(
         GM_ADDR dy, GM_ADDR mean, GM_ADDR rstd, GM_ADDR x, GM_ADDR gamma, GM_ADDR beta, GM_ADDR dx, GM_ADDR dgamma,
@@ -37,41 +36,27 @@ private:
 
     __aicore__ inline void InitGroupFitUbBuffer();
 
-    static __simd_vf__ inline void SwishGradMulXReduceUnAlignVf(__ubuf__ float* temp1Ptr,
-                                                                 __ubuf__ float* temp2Ptr,
-                                                                 __ubuf__ float* dyNewSumPtr,
-                                                                 __ubuf__ float* xMulDySumPtr,
-                                                                 __ubuf__ float* xPtr,
-                                                                 __ubuf__ float* dyPtr,
-                                                                 __ubuf__ float* gammaPtr,
-                                                                 __ubuf__ float* betaPtr,
-                                                                 uint32_t cGIdx,
-                                                                 float swishScaleValue,
-                                                                 uint32_t calCount);
+    static __simd_vf__ inline void SwishGradMulXReduceUnAlignVf(
+        __ubuf__ float* temp1Ptr, __ubuf__ float* temp2Ptr, __ubuf__ float* dyNewSumPtr, __ubuf__ float* xMulDySumPtr,
+        __ubuf__ float* xPtr, __ubuf__ float* dyPtr, __ubuf__ float* gammaPtr, __ubuf__ float* betaPtr, uint32_t cGIdx,
+        float swishScaleValue, uint32_t calCount);
 
-    __aicore__ inline void SwishGradMulXReduceUnAlignTemplate(const LocalTensor<float>& temp1Local,
-        const LocalTensor<float>& temp2Local, const LocalTensor<float>& dyNewSumLocal,
-        const LocalTensor<float>& xMulDySumLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
-        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint32_t cGIdx,
-        float swishScaleValue,
-        uint32_t calCount);
+    __aicore__ inline void SwishGradMulXReduceUnAlignTemplate(
+        const LocalTensor<float>& temp1Local, const LocalTensor<float>& temp2Local,
+        const LocalTensor<float>& dyNewSumLocal, const LocalTensor<float>& xMulDySumLocal,
+        const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal, const LocalTensor<float>& gammaLocal,
+        const LocalTensor<float>& betaLocal, uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
 
-    static __simd_vf__ inline void SwishDxUnAlignVf(__ubuf__ float* dxPtr,
-                                                    __ubuf__ float* xPtr,
-                                                    __ubuf__ float* dyPtr,
-                                                    __ubuf__ float* gammaPtr,
-                                                    __ubuf__ float* betaPtr,
-                                                    __ubuf__ float* c1Ptr,
-                                                    __ubuf__ float* c2Ptr,
-                                                    __ubuf__ float* meanRstdPtr,
-                                                    uint32_t cGIdx,
-                                                    float swishScaleValue,
-                                                    uint32_t calCount);
+    static __simd_vf__ inline void SwishDxUnAlignVf(
+        __ubuf__ float* dxPtr, __ubuf__ float* xPtr, __ubuf__ float* dyPtr, __ubuf__ float* gammaPtr,
+        __ubuf__ float* betaPtr, __ubuf__ float* c1Ptr, __ubuf__ float* c2Ptr, __ubuf__ float* meanRstdPtr,
+        uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
 
-    __aicore__ inline void SwishDxUnAlignTemplate(const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal,
-        const LocalTensor<float>& dyLocal, const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal,
-        const LocalTensor<float>& c1Local, const LocalTensor<float>& c2Local,
-        const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
+    __aicore__ inline void SwishDxUnAlignTemplate(
+        const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
+        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, const LocalTensor<float>& c1Local,
+        const LocalTensor<float>& c2Local, const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx,
+        float swishScaleValue, uint32_t calCount);
 
     // UB can hold one complete channel HxW, but not the whole group.
     __aicore__ inline void ComputeChannelFitUb(int32_t taskIdx);
@@ -80,11 +65,11 @@ private:
 
     // One channel HxW is split into multiple UB-sized segments.
     __aicore__ inline void CopyInChannelSplitUb(
-        uint32_t offset, uint32_t processNum, const LocalTensor<float>& meanRstdLocal);
+        uint64_t offset, uint32_t processNum, const LocalTensor<float>& meanRstdLocal);
 
-    __aicore__ inline void ComputeDgammaDbetaChannelSplitUb(int32_t iterCGIdx,
-        const LocalTensor<float>& temp1Local, const LocalTensor<float>& temp2Local,
-        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint32_t offset,
+    __aicore__ inline void ComputeDgammaDbetaChannelSplitUb(
+        int32_t iterCGIdx, const LocalTensor<float>& temp1Local, const LocalTensor<float>& temp2Local,
+        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint64_t offset,
         uint32_t processNum);
 
     __aicore__ inline void ComputeChannelSplitUb(int32_t taskIdx);
@@ -100,29 +85,28 @@ private:
 
     __aicore__ inline void CustomDataCopyIn(
         const LocalTensor<float>& inLocal, TQue<QuePosition::VECIN, 1>& inQue, const GlobalTensor<T>& gm,
-        const uint32_t offset, const uint32_t count);
+        const uint64_t offset, const uint32_t count);
 
     __aicore__ inline void CustomDataCopyOut(
-        LocalTensor<float>& outLocal, const uint32_t gmOffset, TQue<QuePosition::VECOUT, 1>& outQue,
+        LocalTensor<float>& outLocal, const uint64_t gmOffset, TQue<QuePosition::VECOUT, 1>& outQue,
         const uint32_t count);
 
     __aicore__ inline void CustomDataCopyOut(
-        LocalTensor<float>& outLocal, const uint32_t ubOffset, const uint32_t gmOffset,
+        LocalTensor<float>& outLocal, const uint32_t ubOffset, const uint64_t gmOffset,
         TQue<QuePosition::VECOUT, 1>& outQue, const uint32_t count);
 
     __aicore__ inline void CustomDataCopyOut(
-        LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint32_t gmOffset,
-        TQue<QuePosition::VECOUT, 1>& outQue,
-        const uint32_t count);
+        LocalTensor<float>& outLocal, GlobalTensor<T>& gmOut, const uint64_t gmOffset,
+        TQue<QuePosition::VECOUT, 1>& outQue, const uint32_t count);
 
     __aicore__ inline void Fp32DgammaDbeta2Gm(
         uint32_t channelIdx, GlobalTensor<float>& dgammaOut, const LocalTensor<float>& dgammaUb,
         GlobalTensor<float>& dbetaOut, const LocalTensor<float>& dbetaUb);
 
     __aicore__ inline void NonFp32DgammaDbeta2Gm(
-        uint32_t channelIdx, GlobalTensor<T>& dgammaOut, const LocalTensor<float>& dgammaUb,
-        GlobalTensor<T>& dbetaOut, const LocalTensor<float>& dbetaUb,
-        TQue<QuePosition::VECOUT, 1>& dgammaOutQue, TQue<QuePosition::VECOUT, 1>& dbetaOutQue);
+        uint32_t channelIdx, GlobalTensor<T>& dgammaOut, const LocalTensor<float>& dgammaUb, GlobalTensor<T>& dbetaOut,
+        const LocalTensor<float>& dbetaUb, TQue<QuePosition::VECOUT, 1>& dgammaOutQue,
+        TQue<QuePosition::VECOUT, 1>& dbetaOutQue);
 
     __aicore__ inline void ModeSelection(
         int32_t taskIdx, const LocalTensor<float>& dgammaUb, const LocalTensor<float>& dbetaUb);
@@ -134,62 +118,42 @@ private:
     __aicore__ inline uint32_t Floor(uint32_t a, uint32_t b);
 
     // AICORE wrappers around VF kernels.
-    static __simd_vf__ inline void MulsAddsVf(__ubuf__ float* src0Ptr,
-                                              __ubuf__ float* meanRstdPtr,
-                                              uint32_t calCount);
+    static __simd_vf__ inline void MulsAddsVf(__ubuf__ float* src0Ptr, __ubuf__ float* meanRstdPtr, uint32_t calCount);
 
     __aicore__ inline void MulsAddsTemplate(
         const LocalTensor<float>& srcLocal, const LocalTensor<float>& meanRstdLocal, int32_t calCount);
 
-    static __simd_vf__ inline void SwishGradMulXReduceVf(__ubuf__ float* temp1Ptr,
-                                                          __ubuf__ float* temp2Ptr,
-                                                          __ubuf__ float* dyNewSumPtr,
-                                                          __ubuf__ float* xMulDySumPtr,
-                                                          __ubuf__ float* xPtr,
-                                                          __ubuf__ float* dyPtr,
-                                                          __ubuf__ float* gammaPtr,
-                                                          __ubuf__ float* betaPtr,
-                                                          uint32_t cGIdx,
-                                                          float swishScaleValue,
-                                                          uint32_t calCount);
+    static __simd_vf__ inline void SwishGradMulXReduceVf(
+        __ubuf__ float* temp1Ptr, __ubuf__ float* temp2Ptr, __ubuf__ float* dyNewSumPtr, __ubuf__ float* xMulDySumPtr,
+        __ubuf__ float* xPtr, __ubuf__ float* dyPtr, __ubuf__ float* gammaPtr, __ubuf__ float* betaPtr, uint32_t cGIdx,
+        float swishScaleValue, uint32_t calCount);
 
-    __aicore__ inline void SwishGradMulXReduceTemplate(const LocalTensor<float>& temp1Local,
-        const LocalTensor<float>& temp2Local, const LocalTensor<float>& dyNewSumLocal,
-        const LocalTensor<float>& xMulDySumLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
-        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, uint32_t cGIdx,
-        float swishScaleValue,
+    __aicore__ inline void SwishGradMulXReduceTemplate(
+        const LocalTensor<float>& temp1Local, const LocalTensor<float>& temp2Local,
+        const LocalTensor<float>& dyNewSumLocal, const LocalTensor<float>& xMulDySumLocal,
+        const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal, const LocalTensor<float>& gammaLocal,
+        const LocalTensor<float>& betaLocal, uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
+
+    static __simd_vf__ inline void SwishDxVf(
+        __ubuf__ float* dxPtr, __ubuf__ float* xPtr, __ubuf__ float* dyPtr, __ubuf__ float* gammaPtr,
+        __ubuf__ float* betaPtr, __ubuf__ float* c1Ptr, __ubuf__ float* c2Ptr, __ubuf__ float* meanRstdPtr,
+        uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
+
+    __aicore__ inline void SwishDxTemplate(
+        const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal, const LocalTensor<float>& dyLocal,
+        const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal, const LocalTensor<float>& c1Local,
+        const LocalTensor<float>& c2Local, const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx,
+        float swishScaleValue, uint32_t calCount);
+
+    static __simd_vf__ inline void DualMulReduceSumVf(
+        __ubuf__ float* src0Ptr, __ubuf__ float* src1Ptr, __ubuf__ float* src2Ptr, float normFactor, uint32_t calCount);
+
+    static __simd_vf__ inline void KahanAccumulateVf(
+        __ubuf__ float* sumPtr, __ubuf__ float* compensationPtr, __ubuf__ float* chunkPtr, uint32_t calCount);
+
+    __aicore__ inline void MulReduceSumTemplate(
+        const LocalTensor<float>& dstLocal1, const LocalTensor<float>& dstLocal2, const LocalTensor<float>& srcLocal,
         uint32_t calCount);
-
-    static __simd_vf__ inline void SwishDxVf(__ubuf__ float* dxPtr,
-                                             __ubuf__ float* xPtr,
-                                             __ubuf__ float* dyPtr,
-                                             __ubuf__ float* gammaPtr,
-                                             __ubuf__ float* betaPtr,
-                                             __ubuf__ float* c1Ptr,
-                                             __ubuf__ float* c2Ptr,
-                                             __ubuf__ float* meanRstdPtr,
-                                             uint32_t cGIdx,
-                                             float swishScaleValue,
-                                             uint32_t calCount);
-
-    __aicore__ inline void SwishDxTemplate(const LocalTensor<float>& dxLocal, const LocalTensor<float>& xLocal,
-        const LocalTensor<float>& dyLocal, const LocalTensor<float>& gammaLocal, const LocalTensor<float>& betaLocal,
-        const LocalTensor<float>& c1Local, const LocalTensor<float>& c2Local,
-        const LocalTensor<float>& meanRstdLocal, uint32_t cGIdx, float swishScaleValue, uint32_t calCount);
-
-    static __simd_vf__ inline void DualMulReduceSumVf(__ubuf__ float* src0Ptr,
-                                             __ubuf__ float* src1Ptr,
-                                             __ubuf__ float* src2Ptr,
-                                             float normFactor,
-                                             uint32_t calCount);
-
-    static __simd_vf__ inline void KahanAccumulateVf(__ubuf__ float* sumPtr,
-                                                     __ubuf__ float* compensationPtr,
-                                                     __ubuf__ float* chunkPtr,
-                                                     uint32_t calCount);
-
-    __aicore__ inline void MulReduceSumTemplate(const LocalTensor<float>& dstLocal1,
-        const LocalTensor<float>& dstLocal2, const LocalTensor<float>& srcLocal, uint32_t calCount);
 
     __aicore__ inline void InitBufferForStage2Cast();
 
@@ -198,18 +162,17 @@ private:
     // Deterministic non-float stage-2 reduction uses both reduce queues and cast buffers.
     __aicore__ inline void InitBufferForStage2ReduceCast();
 
-    __aicore__ inline void CastDgammaDbetaWsp2Gm(uint32_t channelIdx, uint32_t count);
+    __aicore__ inline void CastDgammaDbetaWsp2Gm(uint64_t channelIdx, uint32_t count);
 
     __aicore__ inline void ReduceAxisNWsp2Ub(
-        TQue<QuePosition::VECIN, 1>& vecInQue, const GlobalTensor<float>& workspace, uint32_t workspaceOffset,
+        TQue<QuePosition::VECIN, 1>& vecInQue, const GlobalTensor<float>& workspace, uint64_t workspaceOffset,
         uint32_t repeatTime, uint32_t count, const LocalTensor<float>& sumLocal,
         const LocalTensor<float>& compensationLocal);
 
     __aicore__ inline void ReduceDgammaDbetaWsp2Gm(
-        uint32_t startOffset, uint32_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
+        uint64_t startOffset, uint64_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
 
-    __aicore__ inline void ReduceCastDgammaDbetaWsp2Gm(
-        uint32_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
+    __aicore__ inline void ReduceCastDgammaDbetaWsp2Gm(uint64_t channelIdx, uint32_t count, uint32_t reduceAxisNum);
 
 private:
     // Pipe object
@@ -250,11 +213,11 @@ private:
     uint32_t hxw;
     uint32_t nxg;
     uint32_t cG;
-    uint32_t allEleNum;
+    uint64_t allEleNum;
     // number of calculations on each core
-    uint32_t eleNumPerGroup;
+    uint64_t eleNumPerGroup;
     // number of tiles on each core
-    uint32_t eleNumPerChannel;
+    uint64_t eleNumPerChannel;
     uint32_t taskIdx;
     // number of calculations in each tile
     uint32_t tileLength;
@@ -286,10 +249,10 @@ private:
     const uint32_t maxRepeatTimes = 255;
     const uint32_t comRepeatTimes = 64;
     // Stage-1 UB tiling keys. workspaceStage2TilingKey is reserved for stage-2 buffer selection.
-    const int32_t groupFitUbTilingKey = 0; // Whole group fits in UB.
-    const int32_t channelFitUbTilingKey = 1; // One channel fits in UB.
+    const int32_t groupFitUbTilingKey = 0;      // Whole group fits in UB.
+    const int32_t channelFitUbTilingKey = 1;    // One channel fits in UB.
     const int32_t workspaceStage2TilingKey = 2; // Stage-2 reduction/cast buffer variant.
-    const int32_t channelSplitUbTilingKey = 3; // One channel is split by HxW segments.
+    const int32_t channelSplitUbTilingKey = 3;  // One channel is split by HxW segments.
     const int doubleBuffer = 2;
     const int32_t vectorOnceBytes = 256;
     // sum + compensation + guard. The guard keeps the second issue lane in-bounds when its mask is empty.
@@ -314,8 +277,8 @@ __aicore__ inline GroupNormSwishGrad<T, isDeterministic>::GroupNormSwishGrad(
     this->taskNumPerTailCore = tilingData->task_num_per_tail_core;
     this->tailCore = tilingData->tail_core;
     this->workspaceSize = tilingData->workSpaceSize;
-    this->allEleNum = n * c * hxw;
-    this->eleNumPerGroup = cG * hxw;
+    this->allEleNum = static_cast<uint64_t>(n) * c * hxw;
+    this->eleNumPerGroup = static_cast<uint64_t>(cG) * hxw;
     this->eleNumPerChannel = hxw;
     this->dgammaIsRequire = static_cast<bool>(tilingData->dgamma_is_require);
     this->dbetaIsRequire = static_cast<bool>(tilingData->dbeta_is_require);
@@ -383,9 +346,9 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::Process()
             InitBufferForStage2Cast();
             // Cast workspace values to the output GM type.
             if (curBlockIdx < stage2CoreUsed - 1) {
-                CastDgammaDbetaWsp2Gm(curBlockIdx * castEleNum, castEleNum);
+                CastDgammaDbetaWsp2Gm(static_cast<uint64_t>(curBlockIdx) * castEleNum, castEleNum);
             } else if (curBlockIdx == stage2CoreUsed - 1) {
-                CastDgammaDbetaWsp2Gm(curBlockIdx * castEleNum, tailCastNum);
+                CastDgammaDbetaWsp2Gm(static_cast<uint64_t>(curBlockIdx) * castEleNum, tailCastNum);
             }
         }
     } else if constexpr (isDeterministic && IsSameType<T, float>::value) {
@@ -396,18 +359,22 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::Process()
         InitBufferForStage2Reduce();
         if (curBlockIdx < stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                0, curBlockIdx * castEleNum, castEleNum, DivCeil(DivCeil(n, splitCount), splitCount));
+                0, static_cast<uint64_t>(curBlockIdx) * castEleNum, castEleNum,
+                DivCeil(DivCeil(n, splitCount), splitCount));
         } else if (stage2CoreUsed <= curBlockIdx && curBlockIdx < splitCount * stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                DivCeil(DivCeil(n, splitCount), splitCount) * c, (curBlockIdx % stage2CoreUsed) * castEleNum,
-                castEleNum, (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
+                static_cast<uint64_t>(DivCeil(DivCeil(n, splitCount), splitCount)) * c,
+                static_cast<uint64_t>(curBlockIdx % stage2CoreUsed) * castEleNum, castEleNum,
+                (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
         } else if (curBlockIdx == stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                0, curBlockIdx * castEleNum, tailCastNum, DivCeil(DivCeil(n, splitCount), splitCount));
+                0, static_cast<uint64_t>(curBlockIdx) * castEleNum, tailCastNum,
+                DivCeil(DivCeil(n, splitCount), splitCount));
         } else if (curBlockIdx == splitCount * stage2CoreUsed - 1) {
             ReduceDgammaDbetaWsp2Gm(
-                DivCeil(DivCeil(n, splitCount), splitCount) * c, (curBlockIdx % stage2CoreUsed) * castEleNum,
-                tailCastNum, (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
+                static_cast<uint64_t>(DivCeil(DivCeil(n, splitCount), splitCount)) * c,
+                static_cast<uint64_t>(curBlockIdx % stage2CoreUsed) * castEleNum, tailCastNum,
+                (DivCeil(n, splitCount) - DivCeil(DivCeil(n, splitCount), splitCount)));
         }
     } else if constexpr (isDeterministic && !IsSameType<T, float>::value) {
 #ifndef __CCE_KT_TEST__
@@ -416,9 +383,11 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::Process()
 #endif
         InitBufferForStage2ReduceCast();
         if (curBlockIdx < stage2CoreUsed - 1) {
-            ReduceCastDgammaDbetaWsp2Gm(curBlockIdx * castEleNum, castEleNum, DivCeil(n, splitCount));
+            ReduceCastDgammaDbetaWsp2Gm(
+                static_cast<uint64_t>(curBlockIdx) * castEleNum, castEleNum, DivCeil(n, splitCount));
         } else if (curBlockIdx == stage2CoreUsed - 1) {
-            ReduceCastDgammaDbetaWsp2Gm(curBlockIdx * castEleNum, tailCastNum, DivCeil(n, splitCount));
+            ReduceCastDgammaDbetaWsp2Gm(
+                static_cast<uint64_t>(curBlockIdx) * castEleNum, tailCastNum, DivCeil(n, splitCount));
         }
     }
 }

@@ -16,6 +16,7 @@
 #include <map>
 #include <numeric>
 #include <log/log.h>
+#include "error_util.h"
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
@@ -85,7 +86,7 @@ ge::graphStatus Conv3DDXV2KernelSplitFullLoadTiling::DoLibApiTiling()
         if (Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(l1Params, l0Params)) {
             Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -137,7 +138,6 @@ void Conv3DDXV2KernelSplitFullLoadTiling::ApplyL0CapacityLimit(uint32_t& baseM, 
         std::max(l0abMaxNum / std::max(safeBaseK, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
     baseM = std::min(baseM, maxBaseMByL0a);
     baseN = std::min(baseN, maxBaseNByL0b);
-
     if (static_cast<uint64_t>(baseM) * baseN > l0cMaxNum) {
         uint32_t maxBaseNByL0c =
             std::max(l0cMaxNum / std::max(baseM, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;

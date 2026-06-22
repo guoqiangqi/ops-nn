@@ -16,7 +16,7 @@
 - 接口功能：
   根据输入词频logits、topK/topP采样参数、随机采样权重分布q，进行topK-topP-sample采样计算，输出每个batch的最大词频logitsSelectIdx，以及topK-topP采样后的词频分布logitsTopKPSelect。
 
-  算子包含三个可单独使能，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、指数采样（本文档中Sample所指）。它们可以构成八种计算场景。如下表所示：
+  算子包含三个可单独开启，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、指数采样（本文档中Sample所指）。它们可以构成八种计算场景。如下表所示：
   
   | 计算场景 | TopK采样 | TopP采样 | 指数分布采样 |备注|
   | :-------:| :------:|:-------:|:-------:|:-------:|
@@ -221,7 +221,7 @@ aclnnStatus aclnnTopKTopPSample(
       <tr>
         <td>logits</td>
         <td>输入</td>
-        <td>表示待采样的输入词频，词频索引固定为最后一维, 对应公式`logits`。</td>
+        <td>表示待采样的输入词频，词频索引固定为最后一维,对应公式`logits`。</td>
         <td><ul><li>不支持空tensor。</li></ul></td>
         <td>FLOAT16、BFLOAT16</td>
         <td>ND</td>
@@ -491,7 +491,7 @@ aclnnStatus aclnnTopKTopPSample(
   }
 
   int main() {
-      // 1. （固定写法）device/stream初始化，参考acl API
+      // 1.（固定写法）device/stream初始化，参考acl API
       // 根据自己的实际device填写deviceId
       int32_t deviceId = 0;
       aclrtStream stream;
@@ -563,7 +563,7 @@ aclnnStatus aclnnTopKTopPSample(
       ret = aclnnTopKTopPSample(workspaceAddr, workspaceSize, executor, stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTopKTopPSample failed. ERROR: %d\n", ret); return ret);
 
-      // 4. （固定写法）同步等待任务执行结束
+      // 4.（固定写法）同步等待任务执行结束
       ret = aclrtSynchronizeStream(stream);
       CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

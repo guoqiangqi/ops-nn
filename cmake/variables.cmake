@@ -16,7 +16,7 @@ set(OPHOST_NAME ophost_${PKG_NAME})
 set(OPSTATIC_NAME cann_${PKG_NAME}_static)
 set(OPAPI_NAME opapi_${PKG_NAME})
 set(OPGRAPH_NAME opgraph_${PKG_NAME})
-set(ONNX_PLUGIN_NAME op_${PKG_NAME}_onnx_plugin)
+set(ONNX_PLUGIN_NAME oponnx_plugin_${PKG_NAME})
 set(TF_PLUGIN_NAME optf_plugin_${PKG_NAME})
 set(CUBE_UTILS_PLUGIN_NAME cube_utils_${PKG_NAME}_util)
 set(GRAPH_PLUGIN_NAME graph_plugin_${PKG_NAME})
@@ -153,11 +153,6 @@ set(CMAKE_INSTALL_PREFIX ${CMAKE_SOURCE_DIR}/build_out)
 
 if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
   set(JSON_INCLUDE ${JSON_SOURCE_PATH}/include)
-  if (EXISTS "${PROTOBUF_INCLUDE_DIRS}")
-    set(Protobuf_INCLUDE ${PROTOBUF_INCLUDE_DIRS})
-  else()
-    set(Protobuf_INCLUDE ${PROTOBUF_SRC_DIR}/src)
-  endif()
   if (TARGET host_protoc)
     get_target_property(Protobuf_PROTOC_EXECUTABLE host_protoc IMPORTED_LOCATION)
   else()
@@ -181,6 +176,7 @@ set(OPAPI_INCLUDE
   ${TOP_DIR}/output/${PRODUCT}/aclnnop_resource
   ${OPS_NN_DIR}/common/stub/op_api
   ${ASCEND_AUTOGEN_PATH}/inner
+  ${TOP_DIR}/runtime/include/dfx
 )
 
 set(OP_TILING_INCLUDE
@@ -195,6 +191,7 @@ set(OP_TILING_INCLUDE
   ${OPS_NN_DIR}/common/inc
   ${OPS_NN_DIR}/common/inc/op_host
   ${ASCEND_DIR}/include
+  ${TOP_DIR}/runtime/include/dfx
 )
 
 set(OP_PROTO_INCLUDE
@@ -241,7 +238,6 @@ set(AICPU_DEFINITIONS
 
 set(TF_PLUGIN_INCLUDE
   ${OP_PROTO_INCLUDE} 
-  ${Protobuf_INCLUDE} 
   ${Protobuf_PATH} 
   ${CMAKE_BINARY_DIR}/proto 
   ${JSON_INCLUDE} 
@@ -254,7 +250,6 @@ set(TF_PLUGIN_INCLUDE
 
 set(ONNX_PLUGIN_INCLUDE
   ${OP_PROTO_INCLUDE} 
-  ${Protobuf_INCLUDE} 
   ${Protobuf_PATH} 
   ${CMAKE_BINARY_DIR}/proto 
   ${JSON_INCLUDE} 
