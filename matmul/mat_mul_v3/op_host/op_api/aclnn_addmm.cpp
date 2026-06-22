@@ -535,7 +535,7 @@ public:
         // 执行 Muls: out1 = beta * bias
         // 非inplace接口不能改变输入tensor，isMulsInplace=false
         const aclTensor* biasCastType = bias;
-        if (enable16In32Out) {
+        if (enable16In32Out && bias->GetDataType() != DataType::DT_FLOAT) {
             biasCastType = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
             CHECK_RET(biasCastType != nullptr, ACLNN_ERR_INNER_NULLPTR);
         }
