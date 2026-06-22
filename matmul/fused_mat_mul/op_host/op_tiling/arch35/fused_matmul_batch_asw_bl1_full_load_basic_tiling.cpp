@@ -26,7 +26,7 @@ MM_REGISTER_TILING_TEMPLATE(
 MM_REGISTER_TILING_TEMPLATE(FusedMatMul, FusedMatMulBatchAswBL1FullLoadBasicTiling, DAV_RESV, BL1_FULL_LOAD_BASIC_INHERITED_FROM_BMMV3);
 
 namespace {
-bool IsAddMulNonBroadcastX3Supported(const gert::TilingContext* context, const MatMulV3Args& args)
+bool IsAddMulX3BatchBroadcastSupported(const gert::TilingContext* context, const MatMulV3Args& args)
 {
     auto x3Desc = context->GetOptionalInputDesc(INPUT_X3_IDX);
     if (x3Desc == nullptr) {
@@ -38,9 +38,10 @@ bool IsAddMulNonBroadcastX3Supported(const gert::TilingContext* context, const M
         return false;
     }
     const gert::Shape& x3Shape = context->GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
-    if (x3Shape.GetDimNum() != NUM_THREE || x3Shape[0] != static_cast<int64_t>(args.batchInfo->batchC)) {
+    if (x3Shape.GetDimNum() == NUM_THREE &&
+        x3Shape[0] != 1 && x3Shape[0] != static_cast<int64_t>(args.batchInfo->batchC)) {
         OP_LOGW(
-            args.opName, "FusedMatMul MatmulAct BL1 FullLoad add/mul only supports non-broadcast x3 [B, M, N]");
+            args.opName, "FusedMatMul MatmulAct BL1 FullLoad add/mul only supports x3 batch [B, M, N] or [1, M, N]");
         return false;
     }
     return true;
@@ -67,7 +68,7 @@ bool FusedMatMulBatchAswBL1FullLoadBasicTiling::IsCapable()
             OP_LOGD(args_.opName, "FusedMatMul MatmulAct BL1 FullLoad add/mul only supports ND format");
             return false;
         }
-        if (!IsAddMulNonBroadcastX3Supported(context_, args_)) {
+        if (!IsAddMulX3BatchBroadcastSupported(context_, args_)) {
             return false;
         }
     } else if (opType != "relu" && !opType.empty()) {
