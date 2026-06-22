@@ -58,6 +58,7 @@
 #include "tensor_api/tensor.h"
 #include "qbmm_cube_tensor_api_blaze.h"
 #include "qbmm_mix_tensor_api_blaze.h"
+#include "qbmm_mix_without_batch_tensor_api_blaze.h"
 #if (ORIG_DTYPE_SCALE == DT_FLOAT8_E8M0)
 #include "qbmm_mx_tensor_api_blaze.h"
 #include "qbmm_mx_without_batch_tensor_api_blaze.h"
@@ -216,7 +217,7 @@ constexpr CubeFormat format_y = CubeFormat::ND;
 #define QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(aLayout, bLayout, cLayout, fullLoadMode)                          \
     do {                                                                                                        \
         GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, tiling);      \
-        QbmmMixTensorApiKernel<                                                                                 \
+        QbmmMixWithoutBatchTensorApiKernel<                                                                     \
             DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, cLayout, fullLoadMode>(     \
             x1, x2, scale, bias, pertokenScale, y, &tilingData);                                                \
     } while (0)
@@ -279,63 +280,43 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ && IS_BLAZE
     if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) {
-            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             }
         }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
-            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3BasicAPITilingData, tilingData, tiling);
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
                     AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn,
-                    Blaze::Gemm::A_FULL_LOAD_MODE>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                    Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
+                QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
                     AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn,
-                    Blaze::Gemm::A_FULL_LOAD_MODE>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                    Blaze::Gemm::A_FULL_LOAD_MODE);
             }
         }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH) {
-            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, tiling);
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
-                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(
+                    AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
             }
         }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH) {
-            GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData, tilingData, tiling);
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(
                     AscendC::Te::NDExtLayoutPtn, AscendC::Te::NZLayoutPtn, AscendC::Te::NDExtLayoutPtn,
-                    Blaze::Gemm::A_FULL_LOAD_MODE>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                    Blaze::Gemm::A_FULL_LOAD_MODE);
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
-                QbmmMixTensorApiKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_Y, DTYPE_BIAS,
+                QUANT_BMMV3_MIX_WITHOUT_BATCH_TENSOR_API_IMPL_CLASS(
                     AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn,
-                    Blaze::Gemm::A_FULL_LOAD_MODE>(
-                    x1, x2, scale, bias, pertokenScale, y, &tilingData);
+                    Blaze::Gemm::A_FULL_LOAD_MODE);
             }
         }
     }
