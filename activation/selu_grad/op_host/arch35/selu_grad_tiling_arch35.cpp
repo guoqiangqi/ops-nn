@@ -221,11 +221,10 @@ static void ComputeOneDimTiling(SeluGradTilingData* tiling, int64_t totalElement
 static void ComputeBroadcastUbSplit(SeluGradTilingData* tiling, int64_t bytesPerElem,
                                       int64_t availableUb, int64_t coreNum, int64_t ubBlockSize)
 {
-    // 防止除零（bytesPerElem 由 GetBytesPerElem 返回，恒 > 0，此处显式兜底）
+    // 内维分块：如果 innerSize 太大无法放入 UB，则分块处理
     if (bytesPerElem <= 0) {
         return;
     }
-    // 内维分块：如果 innerSize 太大无法放入 UB，则分块处理
     int64_t maxInnerSize = availableUb / bytesPerElem;
     if (maxInnerSize < 1) {
         return;
