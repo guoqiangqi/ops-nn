@@ -17,7 +17,6 @@
 #include <new>
 #include "error_util.h"
 #include "quant_batch_matmul_v3_checker.h"
-#include "quant_batch_matmul_v3_checker_for_mmads8s4.h"
 
 namespace optiling {
 namespace {
@@ -96,8 +95,6 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(
     switch (compileInfo.npuArch) {
         case NpuArch::DAV_3510:
             return CheckDtypeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams);
-        case NpuArch::DAV_RESV:
-            return CheckDtypeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(context, inputParams);
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckDtype function for current NPU architecture.");
             return false;
@@ -113,9 +110,6 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(
     switch (compileInfo.npuArch) {
         case NpuArch::DAV_3510:
             return CheckShapeWithChecker<QuantBatchMatmulV3Checker>(
-                context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
-        case NpuArch::DAV_RESV:
-            return CheckShapeWithChecker<QuantBatchMatmulV3Checker4MmadS8S4>(
                 context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckShape function for current NPU architecture.");
