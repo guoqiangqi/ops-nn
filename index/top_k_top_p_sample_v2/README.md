@@ -45,9 +45,9 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
   * 根据输入`topK[b]`的数值，本模块的处理策略如下：
 
-  | 参数类型 | ≤0 | 有效域 | 无效域 |
-  | :-------:| :------:|:-------:|:-------:|
-  |`topK[b]`|跳过topK采样|1≤topK≤min(ksMax, 1024, vocSize),执行topK采样|topK>min(ksMax, 1024, vocSize),跳过topK采样,选择全部有效元素|
+    | 参数类型 | ≤0 | 有效域 | 无效域 |
+    | :-------:| :------:|:-------:|:-------:|
+    |`topK[b]`|跳过topK采样|1≤topK≤min(ksMax, 1024, vocSize),执行topK采样|topK>min(ksMax, 1024, vocSize),跳过topK采样,选择全部有效元素|
 
   * 对当前batch分割为若干子段，滚动计算topKValue[b]：
 
@@ -150,9 +150,10 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   minP采样
   * 根据输入`minPs[b]`的数值，本模块的处理策略如下：
 
-  | 参数类型 | ≤0 | 有效域 | 无效域 |
-  | :-------:| :------:|:-------:|:-------:|
-  |`minPs[b]`|跳过minP采样,保留前序结果不变|0<minPs<1,执行minP采样|minPs≥1,仅保留1个最大token|
+    | 参数类型 | ≤0 | 有效域 | 无效域 |
+    | :-------:| :------:|:-------:|:-------:|
+    |`minPs[b]`|跳过minP采样,保留前序结果不变|0<minPs<1,执行minP采样|minPs≥1,仅保留1个最大token|
+
   * 如果min_ps[b]∈(0, 1)，则执行min_p采样：
     $$
     \text{logitsMax}[b] = \text{Max}(\text{logitsSortMasked}[b])
