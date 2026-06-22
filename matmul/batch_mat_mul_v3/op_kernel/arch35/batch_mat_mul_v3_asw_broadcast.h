@@ -61,18 +61,23 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
-         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll}, // shape
-        {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM,
-         tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB},
-        {},              // epilogue args
-        {tilingData.mL1, // block scheduler args
-         tilingData.nL1, tilingData.kL1, static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
+         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll}, // problemShape
+        {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
-         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), tilingData.matMulTilingData.mTailCnt,
-         tilingData.matMulTilingData.nTailCnt, tilingData.matMulTilingData.mBaseTailSplitCnt,
-         tilingData.matMulTilingData.nBaseTailSplitCnt, tilingData.matMulTilingData.mTailMain,
-         tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.isHf32),
-         tilingData.matMulTilingData.l2CacheDisable, tilingData.sliceM, tilingData.srcNdStride, tilingData.innerBatch},
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), tilingData.l1BufferNum,
+         static_cast<uint8_t>(tilingData.matMulTilingData.tCubeTiling.dbL0C)}, // blockMmad args
+        {},                                                                    // blockEpilogue args
+        {tilingData.mL1, tilingData.nL1, tilingData.kL1,                       // blockScheduler args
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), 
+         tilingData.matMulTilingData.mTailCnt, tilingData.matMulTilingData.nTailCnt, 
+         tilingData.matMulTilingData.mBaseTailSplitCnt, tilingData.matMulTilingData.nBaseTailSplitCnt, 
+         tilingData.matMulTilingData.mTailMain, tilingData.matMulTilingData.nTailMain, 
+         static_cast<uint8_t>(tilingData.matMulTilingData.isHf32),
+         tilingData.matMulTilingData.l2CacheDisable, 
+         tilingData.sliceM, tilingData.srcNdStride, tilingData.innerBatch},
         {tilingData.aBatchDim0, tilingData.bBatchDim0, tilingData.aBatchDim1, tilingData.bBatchDim1,
          tilingData.cBatchDim1, tilingData.aBatchDim2, tilingData.bBatchDim2, tilingData.cBatchDim2,
          tilingData.aBatchDim3, tilingData.bBatchDim3, tilingData.cBatchDim3, tilingData.biasBatchDimAll}};
