@@ -28,7 +28,9 @@ constexpr uint64_t DOUBLE_BUFF = 2;
 constexpr uint64_t WORKSPACE_NUM = 2;
 constexpr uint64_t ULONG_BIT_LEN = 64;
 constexpr int64_t R_LOOP_FACTOR = 64;
-constexpr int64_t LIMIT_ADIM_FACTOR = 16;
+// R轴足够长(>LONG_R_FACTOR*coreNum)时即便对手能填满核，切R仍更优。
+// 16 来自Ascend950实测标定:R更短时对手切A的固定开销摊薄后两者基本持平，更长时切R稳定胜出。
+constexpr int64_t LONG_R_FACTOR = 16;
 constexpr uint64_t FLOAT_BYTE_SIZE = sizeof(float);
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TK_BASE = 11000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
@@ -40,8 +42,15 @@ bool BatchNormGradV3TilingRASplitR::IsCapable()
     if (r0Dim != 1 || r1Dim < R_LOOP_FACTOR || r1Dim < aDim) {
         return false;
     }
-    // r1Dim大于8192,并且aDim小于1024范围时，调度到切R轴模版
-    if ((r1Dim > R_LOOP_FACTOR * coreNum * 2) && (aDim < coreNum * LIMIT_ADIM_FACTOR)) {
+    // 对手模板(RA_RECOMPUTE/RA_ALL_LOAD)只切A轴，按其相同公式估可用核数
+    int64_t dtypeSize = (dyDtype == ge::DataType::DT_FLOAT) ? static_cast<int64_t>(FLOAT_BYTE_SIZE)
+                                                            : static_cast<int64_t>(sizeof(uint16_t));
+    // aFactor恒>=blockSize/dtypeSize>=1，无需再判零
+    int64_t aFactor = std::max(Ops::Base::CeilDiv(aDim, static_cast<int64_t>(coreNum)),
+                               static_cast<int64_t>(blockSize) / dtypeSize);
+    int64_t rivalCores = Ops::Base::CeilDiv(aDim, aFactor);
+    // A填不满全核(切R可填满) 或 R足够长(对手不切R必慢) → 调度到切R轴模版
+    if (rivalCores < static_cast<int64_t>(coreNum) || r1Dim > LONG_R_FACTOR * static_cast<int64_t>(coreNum)) {
         return true;
     }
     return false;
