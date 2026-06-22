@@ -288,6 +288,10 @@ ge::graphStatus Tiling4AddRmsNormQuant(gert::TilingContext* context)
 
 ge::graphStatus Tiling4AddRmsNormQuantV2(gert::TilingContext* context)
 {
+    if (IsRegbaseSocVersion(context)) {
+        AddRmsNormQuantRegbaseTiling regbaseTiling(context);
+        return regbaseTiling.DoTiling();
+    }
     OP_CHECK_IF(
         Tiling4AddRmsNormQuantNotRegbase(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "Tiling4AddRmsNormQuantNotRegbase failed."), return ge::GRAPH_FAILED);

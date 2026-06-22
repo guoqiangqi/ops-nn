@@ -110,6 +110,16 @@ void AddRmsNormQuantRegbaseTiling::CheckOptionalInput()
         tilingParams.hasBeta = true;
     }
     tilingParams.hasY2 = tilingParams.hasScales2 || tilingParams.hasZeroPoints2;
+
+    // V2: Check for resOut output (output index 3)
+    // V1 has 3 outputs (y1=0, y2=1, x=2), V2 has 4 outputs (+ resOut=3)
+    const gert::StorageShape* resOutShape = context_->GetOutputShape(3);
+    if (resOutShape != nullptr) {
+        tilingParams.hasResOut = true;
+    } else {
+        tilingParams.hasResOut = false;
+    }
+    std::cout << "[AddRmsNormQuant Tiling] CheckOptionalInput: hasResOut=" << tilingParams.hasResOut << std::endl;
 }
 
 bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
@@ -555,6 +565,9 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
     if (tilingParams.hasY2) {
         totalSize += 1 * baseNB8Align * sizeof(int8_t); // y2
     }
+    if (tilingParams.hasResOut) {
+        totalSize += 1 * baseNReduceAlign * tilingParams.xDtypeSize; // resOut (same dtype as x)
+    }
     if (TILING_TYPE_NORMAL == tilingType) {
         totalSize += 1 * baseMB32Align * sizeof(float); // rstd
     } else {
@@ -586,9 +599,11 @@ int64_t AddRmsNormQuantRegbaseTiling::CalFullLoadBaseM(uint64_t baseN, int64_t& 
         zeroPointsNum * baseNDtypeAlign * tilingParams.zeroPointDtypeSize -    // zeropoints
         ALIGN_SPACE;                                                           // align space
 
+    int64_t resOutNum = tilingParams.hasResOut ? CONST_ONE : CONST_ZERO;
     int64_t mutilBaseM = DOUBLE_BUFFER * 3 * baseNDtypeAlign * tilingParams.xDtypeSize +       // x1/x2/xout
                          baseNDtypeAlign * sizeof(float) +                                     // xoutTmp
                          DOUBLE_BUFFER * yNum * baseNB8Align * yDtypeSize +                    // y
+                         DOUBLE_BUFFER * resOutNum * baseNDtypeAlign * tilingParams.xDtypeSize + // resOut
                          sizeof(float) +                                                       // rstd
                          firstVcaddLength * sizeof(float);                                     // binaryAddTmp
 
@@ -712,6 +727,7 @@ void AddRmsNormQuantRegbaseTiling::SetTilingData()
     tilingData.set_mPerCore(tilingParams.mPerCore);
     tilingData.set_mLastCore(tilingParams.mLastCore);
     tilingData.set_divMode(tilingParams.divMode ? 1 : 0);
+    tilingData.set_hasResOut(tilingParams.hasResOut ? 1 : 0);
 }
 
 void AddRmsNormQuantRegbaseTiling::PrintTilingData()
@@ -721,11 +737,12 @@ void AddRmsNormQuantRegbaseTiling::PrintTilingData()
         "TilingData numM: %lu, numN: %lu, baseM: %lu, baseN: %lu, "
         "baseNDtypeAlign: %lu, baseNReduceAlign: %lu, powerSplit: %lu, powerLoop: %lu, "
         "mPerCore: %lu, mLastCore: %lu, "
-        "epsilon: %f, avgFactor: %f, divMode: %u.",
+        "epsilon: %f, avgFactor: %f, divMode: %u, hasResOut: %u.",
         tilingData.get_numM(), tilingData.get_numN(), tilingData.get_baseM(), tilingData.get_baseN(),
         tilingData.get_baseNDtypeAlign(), tilingData.get_baseNReduceAlign(), tilingData.get_powerSplit(),
         tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(), tilingData.get_epsilon(),
-        tilingData.get_avgFactor(), tilingData.get_divMode());
+        tilingData.get_avgFactor(), tilingData.get_divMode(), tilingData.get_hasResOut());
+    std::cout << "[AddRmsNormQuant Tiling] PrintTilingData: hasResOut=" << tilingData.get_hasResOut() << std::endl;
 }
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::DoLibApiTiling()
@@ -756,7 +773,7 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::PostTiling()
 
 uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TILING_OFFSET_REGBASE;
+    uint64_t tilingKey = tilingParams.hasResOut ? TILING_OFFSET_HAS_RESOUT : TILING_OFFSET_REGBASE;
     tilingKey += tilingParams.tilingType;
     tilingKey +=
         TILING_OFFSET_HAS_QUANT * ((tilingParams.hasZeroPoints1 << ZERO_POINTS1_BIN_OFFSET) |
@@ -764,6 +781,9 @@ uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
     if (tilingParams.hasBeta) {
         tilingKey += TILING_OFFSET_HAS_BETA;
     }
+    std::cout << "[AddRmsNormQuant Tiling] GetTilingKey: hasResOut=" << tilingParams.hasResOut
+              << " hasBeta=" << tilingParams.hasBeta << " tilingType=" << tilingParams.tilingType
+              << " tilingKey=" << tilingKey << std::endl;
     OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
 }
