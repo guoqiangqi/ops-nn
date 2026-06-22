@@ -139,7 +139,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
     }
 
     CopyIn(0, blockSize);
-
     for (int64_t idx = 1; idx < loopSize - 1; idx++) {
         CopyIn(idx * blockSize, blockSize);
         CopyOut((idx - 1) * blockSize, blockSize);
@@ -147,7 +146,6 @@ __aicore__ inline void IndexFillSimtDenseIndicesImpl<T, INDEX_TYPE, COM_T>::Copy
 
     CopyIn((loopSize - 1) * blockSize, lastDataLen);
     CopyOut((loopSize - 2) * blockSize, blockSize);
-
     CopyOut((loopSize - 1) * blockSize, lastDataLen);
 }
 
