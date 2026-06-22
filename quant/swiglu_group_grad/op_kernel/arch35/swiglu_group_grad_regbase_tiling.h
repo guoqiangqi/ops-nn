@@ -20,6 +20,7 @@
 #ifndef _SWIGLU_GROUP_GRAD_TILINGDATA_
 #define _SWIGLU_GROUP_GRAD_TILINGDATA_
 
+#pragma pack(push, 1)
 struct SwigluGroupGradTilingData {
     int64_t coreNumAll;
     int64_t totalRows;
@@ -32,5 +33,6 @@ struct SwigluGroupGradTilingData {
     int64_t ubChunkH;
     int64_t numChunksPerRow;
 };
+#pragma pack(pop)
 
 #endif // _SWIGLU_GROUP_GRAD_TILINGDATA_

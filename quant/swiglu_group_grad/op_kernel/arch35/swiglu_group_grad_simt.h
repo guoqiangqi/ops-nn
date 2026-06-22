@@ -54,9 +54,9 @@ namespace SwigluGroupGradOps {
 using namespace AscendC;
 
 #ifdef __DAV_FPGA__
-constexpr uint32_t SIMT_THREAD_NUM = 512;
+constexpr uint32_t SIMT_THREAD_NUM = 256;
 #else
-constexpr uint32_t SIMT_THREAD_NUM = 1024;
+constexpr uint32_t SIMT_THREAD_NUM = 512;
 #endif
 
 template <typename T>
@@ -273,6 +273,10 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HGI>::Init(
         weightAddr_ = reinterpret_cast<__gm__ float*>(topkWeightOptional);
         yOriginAddr_ = reinterpret_cast<__gm__ inType*>(yOrigin);
         gradWeightAddr_ = reinterpret_cast<__gm__ float*>(dTopWeightsOutOptional);
+    } else {
+        weightAddr_ = reinterpret_cast<__gm__ float*>(dy);
+        yOriginAddr_ = reinterpret_cast<__gm__ inType*>(dy);
+        gradWeightAddr_ = reinterpret_cast<__gm__ float*>(dxOut);
     }
 
     if constexpr (HGI) {
