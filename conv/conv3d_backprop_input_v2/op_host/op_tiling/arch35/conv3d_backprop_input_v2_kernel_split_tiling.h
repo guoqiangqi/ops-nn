@@ -83,6 +83,7 @@ protected:
         uint32_t splitKernelSize4);
     bool TryKernelSplitHW(uint32_t bestBaseMN);
     bool TryKernelSplitH(uint32_t bestBaseMN);
+    bool CheckKernelSplitHEnable(const uint32_t bestBaseMN);
     void UpdateWorkSpaceSize(L0TilingParams& l0Params);
     void ShrinkBaseKForKernelSplit(
     L1TilingParams& l1Params, L0TilingParams& l0Params, uint32_t coutA1, uint32_t coutB1);
@@ -106,7 +107,6 @@ private:
     bool CheckKernelSplitHWEnable(
         bool isEnableKernelSplitFlag2, const int32_t kernelSplitStrideVal, const uint32_t bestBaseMN);
     bool IsBaseShapeFitKernelSplitH(const uint32_t bestBaseMN);
-    bool CheckKernelSplitHEnable(const uint32_t bestBaseMN);
 
     void ShrinkCoutA1B1(
         L1TilingParams& l1Params, L0TilingParams& l0Params, const uint64_t minAl1Size, const uint64_t minBl1Size);

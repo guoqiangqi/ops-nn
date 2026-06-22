@@ -10,42 +10,55 @@
 
 /*!
  * \file conv3d_dx_kernel_split_special_block.h
- * \brief Independent split-H kernel for D=1, group=1, NCDHW I/O, NDHWC filter, B1 full-load case.
+ * \brief Split-H only block scheduler for D=1, group=1, NCDHW I/O and NDHWC filter.
  */
 #ifndef CONV3D_BACKPROP_INPUT_KERNEL_SPLIT_SPECIAL_BLOCK_H
 #define CONV3D_BACKPROP_INPUT_KERNEL_SPLIT_SPECIAL_BLOCK_H
 
-#include "conv3d_backprop_input_v2.h"
 #include "conv3d_bp_input.h"
 #include "basic_api/kernel_basic_intf.h"
 #include "kernel_type.h"
+#include "conv3d_dx_rowc_block.h"
 #include "../../conv3d_backprop_input_v2_arch35_tiling_key.h"
 
 namespace AscendC {
-
-constexpr uint64_t CONV3D_DX_KS_SPECIAL_DQ_SCALAR_QF_ONE = 0x37800000;
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
     typename biasType, int biasFormat, uint8_t b2Condition, uint8_t groupMode,
     uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
     int scaleFormat = FORMAT_MAX>
-class Conv3dDxKsSpecialBlock {
+class Conv3dDxKsSpecialBlock : public Conv3dDxOswBlock<filterType, filterFormat, dedyType, dedyFormat, yType,
+    yFormat, biasType, biasFormat, b2Condition, TPL_SPLIT_KERNEL_H, groupMode, b1Condition, enableC04Flag, scaleType,
+    scaleFormat> {
 public:
-    using L0cT = typename Convolution3DBackprop::GetDstType<dedyType>::Type;
-
     __aicore__ inline Conv3dDxKsSpecialBlock() {}
 
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
         const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
         GM_ADDR scale = nullptr)
     {
-        (void)workSpace;
-        (void)bias;
-        (void)scale;
-        tiling_ = &tilingData->conv3DDxTiling;
-        filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
-        dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
-        yGm_.SetGlobalBuffer((__gm__ yType *)y);
+        if ASCEND_IS_AIV_SHOULD_RETURN {
+            return;
+        }
+
+        InitTilingData(tilingData);
+        this->filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
+        this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
+        this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
+
+        if (unlikely(bias != nullptr)) {
+            this->hasBias_ = true;
+            this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
+        }
+
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
+        }
+        this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
+
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
+        this->dedx_.ctx.l0cOutGm_.SetGlobalBuffer((__gm__ float *)workSpace);
+#endif
     }
 
     __aicore__ inline void Process()
@@ -54,41 +67,90 @@ public:
             return;
         }
 
-        if (GetAicBlockIdx() >= tiling_->usedCoreNum) {
+        if (GetAicBlockIdx() >= this->usedCoreNum_) {
+            this->ProcessForUnUsedCore();
             return;
         }
 
-        CalKernelSplitBlock();
+        CalBasicBlock();
+        this->dedx_.End();
     }
 
-private:
-    const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_ = nullptr;
-    GlobalTensor<filterType> filterGm_;
-    GlobalTensor<dedyType> dedyGm_;
-    GlobalTensor<yType> yGm_;
+protected:
+    int64_t kernelSplitStrideB_ = 0;
+    uint64_t kSTailMCnt_ = 0;
+    uint64_t kSM_ = 0;
+    uint64_t kSTailM_ = 0;
 
-    struct A1LoadInfo {
-        uint32_t hoSize = 0;
-        uint32_t mStartPt = 0;
-        uint8_t padUp = 0;
-    };
-
-    template <typename srcType>
-    __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor)
+    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
     {
-        uint32_t len = tensor.GetSize() * sizeof(srcType);
-        if constexpr (sizeof(srcType) == 1) {
-            InitConstValue(tensor.template ReinterpretCast<uint16_t>(),
-                {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, static_cast<uint16_t>(0)});
+        Conv3dDx<filterType, filterFormat, dedyType, dedyFormat, yType, yFormat, biasType, biasFormat,
+            b2Condition, TPL_SPLIT_KERNEL_H, groupMode, b1Condition, enableC04Flag, scaleType,
+            scaleFormat>::InitTilingData(tilingData);
+        this->dedx_.SetKernelSplitParams(tilingData->conv3DDxKSTiling.kSCoutFullLoad,
+            tilingData->conv3DDxKSTiling.kSUseWorkSpace);
+        this->singleShapeM_ = this->tiling_->singleCoreM;
+        this->singleShapeK_ = static_cast<uint64_t>(this->tiling_->coutG) * this->tiling_->hk * this->tiling_->wk;
+        this->singleShapeN_ = this->tiling_->singleCoreCin;
+        this->singleShapeDin_ = 1;
+        this->enableVecTrans_ = false;
+        CalBasicBlockCnt();
+        InitBasicBlockLoopDirect();
+        this->InitBlockStride();
+    }
+
+    __aicore__ inline void CalBasicBlockCnt()
+    {
+        uint64_t kSCnt = static_cast<uint64_t>(this->tiling_->strideH);
+        this->kSM_ = DivCeil(static_cast<uint64_t>(this->tiling_->hi), this->tiling_->strideH) * this->tiling_->wi;
+        this->mCnt_ = DivCeil(this->kSM_, this->singleShapeM_);
+        this->mCoreTail_ = this->kSM_ - (this->mCnt_ - 1) * this->singleShapeM_;
+
+        uint64_t n = this->tiling_->cinG;
+        this->nCnt_ = DivCeil(n, this->singleShapeN_);
+        this->nCoreTail_ = n - (this->nCnt_ - 1) * this->singleShapeN_;
+
+        this->dinCnt_ = 1;
+        this->dinCoreTail_ = 1;
+        uint64_t k = static_cast<uint64_t>(this->tiling_->cout) * this->tiling_->hk * this->tiling_->wk;
+        this->coutGroupTail_ = k;
+        this->totalCnt_ = kSCnt * static_cast<uint64_t>(this->tiling_->batch) * this->mCnt_ * this->nCnt_;
+
+        uint64_t blockNum = GetBlockNum();
+        this->usedCoreNum_ = this->totalCnt_ < blockNum ? this->totalCnt_ : blockNum;
+        this->calRound_ = this->totalCnt_ / this->usedCoreNum_;
+        this->tailCnt_ = this->totalCnt_ - this->calRound_ * this->usedCoreNum_;
+    }
+
+    __aicore__ inline void InitBasicBlockLoopDirect()
+    {
+        if (this->tiling_->hk / this->tiling_->strideH > 1 || this->mCnt_ > this->nCnt_) {
+            this->loopDirect_ = LOOP_DMN;
         } else {
-            AscendC::InitConstValueParams<srcType> initParams;
-            initParams.repeatTimes = 1;
-            initParams.blockNum = len / ONE_BLK_SIZE;
-            initParams.dstGap = 0;
-            initParams.initValue = static_cast<srcType>(0);
-            InitConstValue(tensor, initParams);
+            this->loopDirect_ = LOOP_DNM;
         }
-        PipeBarrier<PIPE_MTE2>();
+    }
+
+    __aicore__ inline void CalBasicBlockIdx(uint64_t basicBlockIdx)
+    {
+        uint64_t mnCnt = this->mCnt_ * this->nCnt_;
+        uint64_t batchMNCnt = static_cast<uint64_t>(this->tiling_->batch) * mnCnt;
+        this->kSCoreIdx_ = basicBlockIdx / batchMNCnt;
+        basicBlockIdx -= this->kSCoreIdx_ * batchMNCnt;
+        this->batchCoreIdx_ = basicBlockIdx / mnCnt;
+        basicBlockIdx -= this->batchCoreIdx_ * mnCnt;
+        this->dCoreIdx_ = 0;
+
+        if (this->loopDirect_ == LOOP_DMN) {
+            this->mCoreIdx_ = basicBlockIdx / this->nCnt_;
+            basicBlockIdx -= this->mCoreIdx_ * this->nCnt_;
+            this->nCoreIdx_ = basicBlockIdx;
+        } else {
+            this->nCoreIdx_ = basicBlockIdx / this->mCnt_;
+            basicBlockIdx -= this->nCoreIdx_ * this->mCnt_;
+            this->mCoreIdx_ = basicBlockIdx;
+        }
+        this->groupCoreIdx_ = 0;
     }
 
     static __aicore__ inline int32_t CalcSubKernelBackPadUp(
@@ -104,337 +166,107 @@ private:
         return subKernelBackPadUpMax - missPointNum;
     }
 
-    __aicore__ inline void CalKernelSplitBlock()
+    __aicore__ inline void InitKernelSplitStrideB()
+    {
+        kernelSplitStrideB_ = this->tiling_->wk * this->tiling_->cin;
+    }
+
+    __aicore__ inline void CalcBlockKSOffset(int32_t kernelIdx)
+    {
+        uint32_t alignedHoStartIdx = this->curHoStartIdx_ < 0 ? 0 : this->curHoStartIdx_;
+        this->offsetB_ += static_cast<uint64_t>(this->kSCoreIdx_) * kernelSplitStrideB_;
+        this->offsetC_ += static_cast<uint64_t>(kernelIdx) * this->tiling_->wi;
+        this->offsetA_ += static_cast<uint64_t>(alignedHoStartIdx) * this->tiling_->wo;
+    }
+
+    __aicore__ inline void ReCalcMInfo(uint32_t kSTailIdx, uint32_t kernelIdx)
+    {
+        if (kSTailIdx != 0 && kernelIdx >= kSTailIdx) {
+            this->kSTailMCnt_ = DivCeil(this->kSTailM_, this->singleShapeM_);
+            this->mCoreTail_ = this->kSTailM_ - (this->kSTailMCnt_ - 1) * this->singleShapeM_;
+        } else {
+            this->mCoreTail_ = this->kSM_ - (this->mCnt_ - 1) * this->singleShapeM_;
+        }
+    }
+
+    __aicore__ inline void SetIterateParams(uint64_t mCoreUse, uint32_t splitBaseHk, uint32_t baseHkIter,
+        uint32_t splitTailHk, uint32_t kernelIdx)
+    {
+        uint64_t nCoreUse = (this->nCoreIdx_ == (this->nCnt_ - 1)) ? this->nCoreTail_ : this->singleShapeN_;
+        uint32_t curSplitHk = this->kSCoreIdx_ < baseHkIter ? splitBaseHk : splitTailHk;
+        int32_t curBackpropPadUp =
+            CalcSubKernelBackPadUp(this->tiling_->hk, this->tiling_->strideH, this->tiling_->backpropPadUp,
+                this->kSCoreIdx_);
+
+        this->dedx_.SetSingleShapeParams(curSplitHk, curBackpropPadUp);
+        this->dedx_.SetSingleShape(mCoreUse, this->singleShapeK_, nCoreUse, 1);
+        this->dedx_.SetStartIdx(0, this->mCoreIdx_ * this->tiling_->singleCoreM,
+            this->nCoreIdx_ * this->tiling_->singleCoreCin, 0);
+        this->CalBasicBlockOffset();
+        CalcBlockKSOffset(kernelIdx);
+        this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
+        this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
+
+        if (unlikely(this->hasBias_)) {
+            this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
+        }
+
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+            this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
+        }
+    }
+
+    __aicore__ inline void CalBasicBlockCoreForSplitH(uint64_t blockIdx, uint64_t blockNum)
+    {
+        uint32_t splitBaseHk = DivCeil(this->tiling_->hk, this->tiling_->strideH);
+        uint32_t splitTailHk = this->tiling_->hk / this->tiling_->strideH;
+        uint32_t baseHkIter = splitTailHk == splitBaseHk ?
+            this->tiling_->strideH : this->tiling_->hk - splitTailHk * this->tiling_->strideH;
+        uint32_t kernelStartIdx = this->tiling_->padUp % this->tiling_->strideH;
+        kernelStartIdx = kernelStartIdx == 0 ? 0 : this->tiling_->strideH - kernelStartIdx;
+        uint32_t kSTailIdx = this->tiling_->hi - (this->tiling_->hi / this->tiling_->strideH) * this->tiling_->strideH;
+        this->kSTailM_ = (static_cast<uint64_t>(this->tiling_->hi) / this->tiling_->strideH) * this->tiling_->wi;
+
+        bool firstloadbias = false;
+        for (uint64_t j = 0; j < this->calRound_; ++j) {
+            CalBasicBlockIdx(j * blockNum + blockIdx);
+            uint32_t kernelIdx = this->kSCoreIdx_ + kernelStartIdx;
+            if (kernelIdx >= this->tiling_->strideH) {
+                kernelIdx = kernelIdx - (kernelIdx / this->tiling_->strideH) * this->tiling_->strideH;
+            }
+            ReCalcMInfo(kSTailIdx, kernelIdx);
+
+            uint64_t mCoreUse = 0;
+            if (kSTailIdx != 0 && kernelIdx >= kSTailIdx) {
+                if (this->mCoreIdx_ >= this->kSTailMCnt_) {
+                    continue;
+                }
+                mCoreUse = (this->mCoreIdx_ == (this->kSTailMCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+            } else {
+                mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
+            }
+            this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
+
+            if (unlikely(this->hasBias_)) {
+                this->IterateAllForBias(firstloadbias);
+            } else {
+                this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
+            }
+        }
+    }
+
+    __aicore__ inline void CalBasicBlock()
     {
         uint64_t blockIdx = GetAicBlockIdx();
-        uint64_t curRound = tiling_->calRound;
-        if (blockIdx < tiling_->tailCnt) {
-            ++curRound;
+        if (blockIdx < this->tailCnt_) {
+            ++this->calRound_;
         }
 
-        uint64_t basicIdx = blockIdx;
-        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
-        for (uint64_t roundIdx = 0; roundIdx < curRound; ++roundIdx) {
-            uint32_t splitIdx = 0;
-            uint32_t batchIdx = 0;
-            uint32_t mIdx = 0;
-            uint32_t nIdx = 0;
-            CalBasicBlockIdx(basicIdx, splitIdx, batchIdx, mIdx, nIdx);
-            basicIdx += tiling_->usedCoreNum;
-            CalKernelSplitBlockCore(splitIdx, batchIdx, mIdx, nIdx);
-        }
-        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
-    }
+        InitKernelSplitStrideB();
+        CalBasicBlockCoreForSplitH(blockIdx, this->usedCoreNum_);
 
-    __aicore__ inline void CalBasicBlockIdx(
-        uint64_t basicBlockIdx, uint32_t& splitIdx, uint32_t& batchIdx, uint32_t& mIdx, uint32_t& nIdx)
-    {
-        uint64_t mnCnt = tiling_->mCnt * tiling_->nCnt;
-        uint64_t batchMNCnt = static_cast<uint64_t>(tiling_->batch) * mnCnt;
-        splitIdx = basicBlockIdx / batchMNCnt;
-        basicBlockIdx -= static_cast<uint64_t>(splitIdx) * batchMNCnt;
-        batchIdx = basicBlockIdx / mnCnt;
-        basicBlockIdx -= static_cast<uint64_t>(batchIdx) * mnCnt;
-
-        if (tiling_->hk / tiling_->strideH > 1 || tiling_->mCnt > tiling_->nCnt) {
-            mIdx = basicBlockIdx / tiling_->nCnt;
-            basicBlockIdx -= static_cast<uint64_t>(mIdx) * tiling_->nCnt;
-            nIdx = basicBlockIdx;
-        } else {
-            nIdx = basicBlockIdx / tiling_->mCnt;
-            basicBlockIdx -= static_cast<uint64_t>(nIdx) * tiling_->mCnt;
-            mIdx = basicBlockIdx;
-        }
-    }
-
-    __aicore__ inline void CalKernelSplitBlockCore(
-        uint32_t splitIdx, uint32_t batchIdx, uint32_t mIdx, uint32_t nIdx)
-    {
-        uint32_t splitBaseHk = DivCeil(tiling_->hk, tiling_->strideH);
-        uint32_t splitTailHk = tiling_->hk / tiling_->strideH;
-        uint32_t baseHkIter =
-            splitTailHk == splitBaseHk ? tiling_->strideH : tiling_->hk - splitTailHk * tiling_->strideH;
-        uint32_t kernelStartIdx = tiling_->padUp % tiling_->strideH;
-        kernelStartIdx = kernelStartIdx == 0 ? 0 : tiling_->strideH - kernelStartIdx;
-        uint32_t kernelIdx = splitIdx + kernelStartIdx;
-        if (kernelIdx >= tiling_->strideH) {
-            kernelIdx = kernelIdx - (kernelIdx / tiling_->strideH) * tiling_->strideH;
-        }
-
-        uint64_t splitM = DivCeil(static_cast<uint64_t>(tiling_->hi), tiling_->strideH) * tiling_->wi;
-        uint32_t kSTailIdx = tiling_->hi - (tiling_->hi / tiling_->strideH) * tiling_->strideH;
-        if (kSTailIdx != 0 && kernelIdx >= kSTailIdx) {
-            splitM = (static_cast<uint64_t>(tiling_->hi) / tiling_->strideH) * tiling_->wi;
-        }
-        uint64_t mStart = static_cast<uint64_t>(mIdx) * tiling_->singleCoreM;
-        uint64_t nStart = static_cast<uint64_t>(nIdx) * tiling_->singleCoreCin;
-        if (mStart >= splitM || nStart >= tiling_->cin) {
-            return;
-        }
-
-        uint32_t curM = tiling_->singleCoreM;
-        if (mStart + curM > splitM) {
-            curM = splitM - mStart;
-        }
-        uint32_t curN = tiling_->singleCoreCin;
-        if (nStart + curN > tiling_->cin) {
-            curN = tiling_->cin - nStart;
-        }
-        uint32_t curSplitHk = splitIdx < baseHkIter ? splitBaseHk : splitTailHk;
-        uint32_t curMAlign = Convolution3DBackpropFunc::AlignUp16(curM);
-        uint32_t curNAlign = Convolution3DBackpropFunc::AlignUp16(curN);
-        uint32_t curKTotal = Convolution3DBackpropFunc::AlignUp16(tiling_->cout) * curSplitHk * tiling_->wk;
-        int32_t curBackpropPadUp =
-            CalcSubKernelBackPadUp(tiling_->hk, tiling_->strideH, tiling_->backpropPadUp, splitIdx);
-
-        LocalTensor<dedyType> a1(TPosition::A1, 0, tiling_->a1ElemCount);
-        LocalTensor<filterType> b1(TPosition::B1, tiling_->b1OffBytes, tiling_->b1ElemCount);
-        LocalTensor<L0cT> c0(TPosition::CO1, 0, (256 * 1024) / sizeof(L0cT));
-
-        A1LoadInfo a1Info;
-        if (!LoadDedyL1(a1, batchIdx, static_cast<uint32_t>(mStart), curM, curSplitHk, curBackpropPadUp, a1Info)) {
-            return;
-        }
-        LoadWeightL1(b1, splitIdx, curSplitHk, static_cast<uint32_t>(nStart), curN, curNAlign);
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-        SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
-        WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
-        WaitFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
-
-        bool firstMmad = true;
-        for (uint32_t kIter = 0; kIter < tiling_->kIter; ++kIter) {
-            uint32_t kOff = kIter * tiling_->baseK;
-            if (kOff >= curKTotal) {
-                break;
-            }
-            uint32_t curK = tiling_->baseK;
-            if (kOff + curK > curKTotal) {
-                curK = curKTotal - kOff;
-            }
-            uint32_t buf = tiling_->l0Pbuffer == 1 ? 0 : (kIter & 1);
-            event_t eventId = static_cast<event_t>(buf);
-            LocalTensor<dedyType> a0(TPosition::A2, buf * tiling_->al0BufBytes,
-                tiling_->al0BufBytes / sizeof(dedyType));
-            LocalTensor<filterType> b0(TPosition::B2, buf * tiling_->bl0BufBytes,
-                tiling_->bl0BufBytes / sizeof(filterType));
-            WaitFlag<HardEvent::M_MTE1>(eventId);
-            LoadAL0(a0, a1, curMAlign, kOff, curK, curSplitHk, a1Info);
-            LoadBL0(b0, b1, kOff, curK, curNAlign, curSplitHk);
-            SetFlag<HardEvent::MTE1_M>(eventId);
-            WaitFlag<HardEvent::MTE1_M>(eventId);
-            MmadParams params;
-            params.m = curMAlign;
-            params.n = curNAlign;
-            params.k = curK;
-            params.cmatrixInitVal = firstMmad;
-            params.cmatrixSource = false;
-            Mmad(c0, a0, b0, params);
-            firstMmad = false;
-            SetFlag<HardEvent::M_MTE1>(eventId);
-        }
-
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
-        WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
-        SetFlag<HardEvent::M_FIX>(static_cast<event_t>(5));
-        WaitFlag<HardEvent::M_FIX>(static_cast<event_t>(5));
-        CopyOut(c0, batchIdx, kernelIdx, static_cast<uint32_t>(mStart), static_cast<uint32_t>(nStart),
-            curM, curMAlign, curN);
-        SetFlag<HardEvent::FIX_M>(static_cast<event_t>(4));
-    }
-
-    __aicore__ inline bool LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx, uint32_t mStart,
-        uint32_t curM, uint32_t curSplitHk, int32_t curBackpropPadUp, A1LoadInfo& a1Info)
-    {
-        uint32_t curHiIdx = mStart / tiling_->wi;
-        uint32_t curWiIdx = mStart - curHiIdx * tiling_->wi;
-        uint32_t hiCal = DivCeil(curM + curWiIdx, tiling_->wi);
-        int32_t curHoIdx = static_cast<int32_t>(curHiIdx) - curBackpropPadUp;
-        int32_t endHoIdx = curHoIdx + static_cast<int32_t>(hiCal + curSplitHk - 1);
-        if (curHoIdx >= static_cast<int32_t>(tiling_->ho) || endHoIdx <= 0) {
-            return false;
-        }
-        uint32_t realStartHo = curHoIdx < 0 ? 0 : static_cast<uint32_t>(curHoIdx);
-        uint32_t realEndHo = endHoIdx > static_cast<int32_t>(tiling_->ho) ? tiling_->ho : static_cast<uint32_t>(endHoIdx);
-        a1Info.hoSize = realEndHo - realStartHo;
-        a1Info.mStartPt = curWiIdx;
-        a1Info.padUp = curHoIdx < 0 ? static_cast<uint8_t>(-curHoIdx) : 0;
-
-        InitL1ZeroValue(a1);
-        Dn2NzParams params;
-        params.dnNum = a1Info.hoSize;
-        params.nValue = tiling_->wo;
-        params.dValue = tiling_->cout;
-        params.srcDnMatrixStride = tiling_->wo;
-        params.srcDValue = static_cast<uint32_t>(tiling_->doHoWo);
-        params.dstNzC0Stride = static_cast<uint32_t>(a1Info.hoSize * tiling_->woExpand);
-        params.dstNzNStride = tiling_->strideW;
-        params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->woExpand) << tiling_->c0BitsA;
-        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * tiling_->doHoWo +
-            static_cast<uint64_t>(realStartHo) * tiling_->wo;
-        DataCopy(a1, dedyGm_[srcOffset], params);
-        return true;
-    }
-
-    __aicore__ inline void LoadWeightL1(const LocalTensor<filterType>& b1, uint32_t splitIdx, uint32_t curSplitHk,
-        uint32_t nStart, uint32_t curN, uint32_t curNAlign)
-    {
-        InitL1ZeroValue(b1);
-        Dn2NzParams params;
-        params.dnNum = tiling_->wk;
-        params.srcDnMatrixStride = tiling_->cin;
-        params.dstNzMatrixStride = curNAlign << tiling_->c0BitsB;
-        params.dValue = tiling_->cout;
-        params.srcDValue = tiling_->cin * static_cast<uint32_t>(tiling_->hkWk);
-        params.dstNzC0Stride = curSplitHk * tiling_->wk * curNAlign;
-        params.nValue = curN;
-        params.dstNzNStride = 1;
-
-        uint64_t srcBaseOffset = static_cast<uint64_t>(splitIdx) * tiling_->wk * tiling_->cin + nStart;
-        uint64_t srcGmOffset = 0;
-        uint32_t dstB1Offset = 0;
-        for (uint32_t i = 0; i < curSplitHk; ++i) {
-            DataCopy(b1[dstB1Offset], filterGm_[srcBaseOffset + srcGmOffset], params);
-            srcGmOffset += static_cast<uint64_t>(tiling_->wk) * tiling_->cin * tiling_->strideH;
-            dstB1Offset += tiling_->wk * params.dstNzMatrixStride;
-        }
-    }
-
-    __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
-        uint32_t curMAlign, uint32_t kOff, uint32_t curK, uint32_t curSplitHk, const A1LoadInfo& a1Info)
-    {
-        LoadData3DParamsV2<dedyType> params;
-        params.filterW = tiling_->wk;
-        params.filterH = curSplitHk;
-        params.filterSizeW = (tiling_->wk >> 8) & 255;
-        params.filterSizeH = (curSplitHk >> 8) & 255;
-        params.dilationFilterW = tiling_->dilationW;
-        params.dilationFilterH = 1;
-        params.channelSize = tiling_->coutAlign;
-        params.l1H = a1Info.hoSize;
-        params.l1W = static_cast<uint32_t>(tiling_->woExpand);
-        params.padList[0] = static_cast<uint8_t>(tiling_->backpropPadLeft);
-        params.padList[1] = static_cast<uint8_t>(tiling_->backpropPadRight);
-        params.padList[2] = a1Info.padUp;
-        params.padList[3] = 255;
-        params.strideW = 1;
-        params.strideH = 1;
-        params.mStartPt = a1Info.mStartPt;
-        params.mExtension = curMAlign;
-        params.kStartPt = kOff;
-        params.kExtension = curK;
-        params.enTranspose = 0;
-        params.fMatrixCtrl = 0;
-#if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-        LoadDataRepeatParamWithStride repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
-        SetLoadDataRepeatWithStride(repeatParam);
-        LoadDataWithStride(a0, a1, params);
-#else
-        LoadDataRepeatParam repeatParam = {0, 1, 0, static_cast<uint16_t>(DivCeil(curMAlign, 16))};
-        SetLoadDataRepeat(repeatParam);
-        LoadData(a0, a1, params);
-#endif
-    }
-
-    __aicore__ inline void LoadBL0(LocalTensor<filterType>& b0, const LocalTensor<filterType>& b1,
-        uint32_t kOff, uint32_t curK, uint32_t curNAlign, uint32_t curSplitHk)
-    {
-        uint32_t blockBaseN = DivCeil(curNAlign, 16);
-        uint32_t blockSize = tiling_->c0 << 4;
-        LoadData2DParamsV2 params;
-        params.ifTranspose = 0;
-        params.srcStride = -static_cast<int32_t>(blockBaseN);
-        params.mStep = blockBaseN;
-        params.dstStride = blockBaseN;
-        uint32_t splitHkWk = curSplitHk * tiling_->wk;
-        uint32_t kStartPos = kOff >> tiling_->c0BitsB;
-        uint32_t kEndPos = kStartPos + DivCeil(curK, tiling_->c0);
-        uint32_t hwKStartIdx = kStartPos / splitHkWk;
-        uint32_t hwKEndIdx = DivCeil(kEndPos, splitHkWk);
-        uint32_t dstB2Offset = 0;
-        for (uint32_t i = 0; i < hwKEndIdx - hwKStartIdx; ++i) {
-            uint32_t curHWkStart = (hwKStartIdx + i) * splitHkWk;
-            uint32_t curHWkEnd = curHWkStart + splitHkWk;
-            uint32_t kStepStart = curHWkStart < kStartPos ? kStartPos : curHWkStart;
-            uint32_t kStepEnd = curHWkEnd > kEndPos ? kEndPos : curHWkEnd;
-            params.kStep = kStepEnd - kStepStart;
-            params.kStartPosition = curHWkStart;
-            params.mStartPosition = (curHWkEnd - 1 - kStepStart) * blockBaseN;
-            LoadData(b0[dstB2Offset], b1, params);
-            dstB2Offset += (kStepEnd - kStepStart) * blockBaseN * blockSize;
-        }
-    }
-
-    __aicore__ inline void SetFixpipeQuant(FixpipeParamsC310<CO2Layout::COLUMN_MAJOR>& params)
-    {
-        if constexpr (std::is_same<yType, bfloat16_t>::value) {
-            params.quantPre = QuantMode_t::F322BF16;
-        } else if constexpr (std::is_same<yType, half>::value && std::is_same<L0cT, int32_t>::value) {
-            params.quantPre = QuantMode_t::DEQF16;
-            params.deqScalar = CONV3D_DX_KS_SPECIAL_DQ_SCALAR_QF_ONE;
-        } else if constexpr (std::is_same<yType, half>::value) {
-            params.quantPre = QuantMode_t::F322F16;
-        } else if constexpr (std::is_same<yType, int8_t>::value) {
-            params.quantPre = QuantMode_t::REQ8;
-            params.deqScalar = CONV3D_DX_KS_SPECIAL_DQ_SCALAR_QF_ONE;
-        } else {
-            params.quantPre = QuantMode_t::NoQuant;
-        }
-    }
-
-    __aicore__ inline void CopyOut(const LocalTensor<L0cT>& c0, uint32_t batchIdx, uint32_t kernelIdx,
-        uint32_t mStart, uint32_t nStart, uint32_t curM, uint32_t curMAlign, uint32_t curN)
-    {
-        uint32_t curWiPos = tiling_->wi - (mStart % tiling_->wi);
-        uint32_t headWi = (curWiPos == tiling_->wi) ? 0 : curWiPos;
-        if (headWi > curM) {
-            headWi = curM;
-        }
-        uint32_t leftM = curM - headWi;
-        uint32_t midHi = leftM / tiling_->wi;
-        uint32_t tailWi = leftM - midHi * tiling_->wi;
-
-        int64_t skipDstOffset = static_cast<int64_t>(tiling_->wi) * (tiling_->strideH - 1);
-        uint64_t curSkipMSize = (mStart / tiling_->wi) * static_cast<uint64_t>(skipDstOffset);
-        uint64_t dstOffset = static_cast<uint64_t>(batchIdx) * tiling_->cin * tiling_->diHiWi +
-            static_cast<uint64_t>(nStart) * tiling_->diHiWi + static_cast<uint64_t>(kernelIdx) * tiling_->wi +
-            mStart + curSkipMSize;
-        uint64_t srcOffset = 0;
-        uint32_t srcWi = curM < tiling_->wi ? curM : tiling_->wi;
-
-        FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> params;
-        params.params.srcNzC0Stride = 1;
-        params.nSize = curN;
-        params.srcStride = curMAlign;
-        params.dstStride = tiling_->diHiWi;
-        SetFixpipeQuant(params);
-
-        if (headWi != 0) {
-            params.params.dnNum = 1;
-            params.params.srcNzMatrixStride = 0;
-            params.params.dstDnMatrixStride = 0;
-            params.mSize = headWi;
-            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0[srcOffset], params);
-            srcOffset += static_cast<uint64_t>(headWi) * BLOCK_CUBE;
-            dstOffset += headWi + skipDstOffset;
-        }
-
-        if (midHi != 0) {
-            params.params.dnNum = midHi;
-            params.params.srcNzMatrixStride = srcWi;
-            params.params.dstDnMatrixStride = skipDstOffset + tiling_->wi;
-            params.mSize = srcWi;
-            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0[srcOffset], params);
-            srcOffset += static_cast<uint64_t>(midHi) * srcWi * BLOCK_CUBE;
-            dstOffset += static_cast<uint64_t>(midHi) * params.params.dstDnMatrixStride;
-        }
-
-        if (tailWi != 0) {
-            params.params.dnNum = 1;
-            params.params.srcNzMatrixStride = 0;
-            params.params.dstDnMatrixStride = 0;
-            params.mSize = tailWi;
-            Fixpipe<yType, L0cT, CFG_COLUMN_MAJOR>(yGm_[dstOffset], c0[srcOffset], params);
+        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
+            this->dedx_.FreeBiasTensor();
         }
     }
 };
