@@ -145,10 +145,43 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t baseM = 16;
     uint32_t baseN = 16;
     uint32_t baseK = 16;
-    uint32_t innerBatch = 0; // 非连续场景B2内轴
+    uint32_t innerBatch = 0;
     uint32_t batchX3 = 1;
-    uint32_t needNdDma = 0; // x3是否需要broadCast
+    uint32_t needNdDma = 0;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+};
+#pragma pack(pop)
+
+#pragma pack(push, 8)
+struct BatchMatMulV3IterBatchBroadcastBasicTilingData {
+    uint32_t m = 1;
+    uint32_t n = 1;
+    uint32_t k = 1;
+    uint32_t b = 1;
+    uint32_t iterBatchL1 = 1;
+    uint32_t iterBatchL0 = 1;
+    uint32_t isHf32 = 0;
+    uint32_t baseM = 16;
+    uint32_t baseN = 16;
+    uint32_t baseK = 16;
+    uint32_t innerBatch = 0;
+    uint32_t batchX3 = 1;
+    uint32_t needNdDma = 0;
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
+    uint32_t broadcastAxisA = 4;
+    uint32_t broadcastAxisB = 4;
+    uint32_t aBatchDim0 = 1;
+    uint32_t aBatchDim1 = 1;
+    uint32_t aBatchDim2 = 1;
+    uint32_t aBatchDim3 = 1;
+    uint32_t bBatchDim0 = 1;
+    uint32_t bBatchDim1 = 1;
+    uint32_t bBatchDim2 = 1;
+    uint32_t bBatchDim3 = 1;
+    uint32_t cBatchDim0 = 1;
+    uint32_t cBatchDim1 = 1;
+    uint32_t cBatchDim2 = 1;
+    uint32_t cBatchDim3 = 1;
 };
 #pragma pack(pop)
 
