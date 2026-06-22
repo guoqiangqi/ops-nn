@@ -12,11 +12,3 @@
  * \file macro.h
  * \brief
  */
-
-#pragma once
-
-#if (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102))
-#define __FIXED_POINT_ONLY_CUBE_TO_L0C__ 1
-#define __CUBE_S8S4_S4S4__ 1
-#define __LUT_SUPPORT__ 1
-#endif
