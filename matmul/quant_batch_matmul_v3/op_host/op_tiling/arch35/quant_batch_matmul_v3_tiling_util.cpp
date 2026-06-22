@@ -52,29 +52,17 @@ bool CheckShapeWithChecker(
     return res;
 }
 
-bool IsMxFp4Dtype(ge::DataType dtype)
+bool IsMxSplitMPerfCapable(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling&)
 {
-    return dtype == ge::DT_FLOAT4_E2M1;
-}
-
-bool IsMxFp8Dtype(ge::DataType dtype)
-{
-    return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
-}
-
-bool IsMxDataDtype(ge::DataType dtype)
-{
-    return IsMxFp4Dtype(dtype) || IsMxFp8Dtype(dtype);
-}
-
-bool IsMxSplitMPerfCapable(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling)
-{
-    bool isMxInput = inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0;
-    bool isMxFp4 = IsMxFp4Dtype(inputParams.aDtype) || IsMxFp4Dtype(inputParams.bDtype);
-    uint64_t minK = isMxFp4 ? MX_SPLIT_M_PERF_FP4_MIN_K : MX_SPLIT_M_PERF_FP8_MIN_K;
-    (void)basicTiling;
-    return isMxInput && IsTensorapiCapable() && IsMxDataDtype(inputParams.aDtype) &&
-           IsMxDataDtype(inputParams.bDtype) &&
+    bool hasFp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    bool isMxDataInput =
+        (inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
+         inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
+        (inputParams.bDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
+         inputParams.bDtype == ge::DT_FLOAT8_E5M2);
+    uint64_t minK = hasFp4Input ? MX_SPLIT_M_PERF_FP4_MIN_K : MX_SPLIT_M_PERF_FP8_MIN_K;
+    return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
+           isMxDataInput &&
            inputParams.mSize * inputParams.nSize >= MX_SPLIT_M_PERF_MIN_MN && inputParams.kSize >= minK;
 }
 } // namespace
