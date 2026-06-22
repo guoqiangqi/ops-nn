@@ -155,7 +155,7 @@ static float Fp16ToFloat(uint16_t h)
         u = sign | ((exp + 112U) << 23) | (mant << 13);
     }
     float f;
-    std::memcpy(&f, &u, sizeof(f));
+    (void)memcpy_s(&f, sizeof(f), &u, sizeof(u));
     return f;
 }
 
@@ -164,7 +164,7 @@ static float Bf16ToFloat(uint16_t b)
 {
     uint32_t u = static_cast<uint32_t>(b) << 16;
     float f;
-    std::memcpy(&f, &u, sizeof(f));
+    (void)memcpy_s(&f, sizeof(f), &u, sizeof(u));
     return f;
 }
 
