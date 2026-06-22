@@ -714,7 +714,9 @@ check_dependencies() {
     else
       logandprint "[ERROR]: Unsupported version operator '${op}' for ${component}, skipping"
     fi
-  done <<< "${dep_lines}"
+  done <<EOF
+${dep_lines}
+EOF
 
   if [ "${failed}" -eq 0 ]; then
     logandprint "[INFO]: All dependency checks passed."
