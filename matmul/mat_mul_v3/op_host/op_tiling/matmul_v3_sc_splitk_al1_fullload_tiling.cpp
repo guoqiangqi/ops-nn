@@ -147,7 +147,7 @@ bool SelectBaseBlockBTrans(const char *opName, const ScSplitKAl1FullLoadCompileC
     uint64_t nValue, uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t &outBaseN,
     uint64_t &outBaseK)
 {
-    uint64_t alignN = BLOCK_BYTE_SIZE / bDtypeSize;
+    uint64_t alignN = BASIC_ALIGN_32 / bDtypeSize;
     if (alignN == 0UL) {
         return false;
     }
@@ -261,10 +261,40 @@ uint64_t CapStepKaByK(uint64_t stepKa, uint64_t kValue, uint64_t baseK)
     return stepKa >= 1UL ? stepKa : 0UL;
 }
 
-bool TrySelectL1Steps(uint64_t availableL1, uint64_t biasL1Size, uint64_t stepM, uint64_t kValue,
+uint64_t AlignStepKaDown(uint64_t stepKa, uint64_t stepKb)
+{
+    if (stepKb == 0UL) {
+        return 0UL;
+    }
+    return (stepKa / stepKb) * stepKb;
+}
+
+struct L1StepCandidate {
+    uint64_t stepKa = 0;
+    uint64_t stepKb = 0;
+    uint64_t stepN = 0;
+    uint64_t depthA1 = 0;
+    uint64_t depthB1 = 0;
+    uint64_t l1Used = 0;
+};
+
+bool IsBetterL1StepCandidate(const L1StepCandidate &current, const L1StepCandidate &best)
+{
+    if (best.stepKa == 0UL) {
+        return true;
+    }
+    if (current.l1Used > best.l1Used) {
+        return true;
+    }
+    if (current.l1Used == best.l1Used && current.stepKa > best.stepKa) {
+        return true;
+    }
+    return false;
+}
+
+bool TryEvaluateL1StepConfig(uint64_t availableL1, uint64_t biasL1Size, uint64_t stepM, uint64_t kValue,
     uint64_t singleCoreN, uint64_t baseN, uint64_t baseK, uint64_t tryStepN, uint64_t tryStepKb,
-    uint64_t baseBlockA, uint64_t baseBlockB, uint64_t &outStepKa, uint64_t &outStepKb,
-    uint64_t &outStepN, uint64_t &outDepthA1, uint64_t &outDepthB1)
+    uint64_t baseBlockA, uint64_t baseBlockB, L1StepCandidate &candidate)
 {
     if (tryStepN < 1UL || tryStepKb < 1UL || stepM == 0UL || baseN == 0UL || baseBlockA == 0UL ||
         baseBlockB == 0UL) {
@@ -280,15 +310,17 @@ bool TrySelectL1Steps(uint64_t availableL1, uint64_t biasL1Size, uint64_t stepM,
     uint64_t remain = availableL1 - bL1 - biasL1Size;
     uint64_t maxStepKa = remain / (stepM * baseBlockA);
     maxStepKa = CapStepKaByK(maxStepKa, kValue, baseK);
-    if (maxStepKa < tryStepKb) {
+    uint64_t stepKa = AlignStepKaDown(maxStepKa, tryStepKb);
+    if (stepKa < tryStepKb) {
         return false;
     }
-    uint64_t stepKa = tryStepKb;
-    outStepKa = stepKa;
-    outStepKb = tryStepKb;
-    outStepN = tryStepN;
-    outDepthA1 = stepM * stepKa;
-    outDepthB1 = tryStepN * tryStepKb * DB_SIZE;
+
+    candidate.stepKa = stepKa;
+    candidate.stepKb = tryStepKb;
+    candidate.stepN = tryStepN;
+    candidate.depthA1 = stepM * stepKa;
+    candidate.depthB1 = tryStepN * tryStepKb * DB_SIZE;
+    candidate.l1Used = candidate.depthA1 * baseBlockA + candidate.depthB1 * baseBlockB + biasL1Size;
     return true;
 }
 
@@ -323,14 +355,28 @@ bool SelectL1Steps(const char *opName, uint64_t availableL1, uint64_t biasL1Size
             continue;
         }
 
+        L1StepCandidate bestForStepN;
+        L1StepCandidate current;
         for (uint64_t tryStepKb = 1UL; tryStepKb <= stepKbMax; ++tryStepKb) {
-            if (TrySelectL1Steps(availableL1, biasL1Size, stepM, kValue, singleCoreN, baseN, baseK,
-                    tryStepN, tryStepKb, baseBlockA, baseBlockB, stepKa, stepKb, stepN, depthA1, depthB1)) {
-                OP_LOGI(opName,
-                    "ScSplitKAl1FullLoad SelectL1Steps: stepKa=%lu stepKb=%lu stepN=%lu depthA1=%lu depthB1=%lu",
-                    stepKa, stepKb, stepN, depthA1, depthB1);
-                return true;
+            if (!TryEvaluateL1StepConfig(availableL1, biasL1Size, stepM, kValue, singleCoreN, baseN, baseK,
+                    tryStepN, tryStepKb, baseBlockA, baseBlockB, current)) {
+                continue;
             }
+            if (IsBetterL1StepCandidate(current, bestForStepN)) {
+                bestForStepN = current;
+            }
+        }
+
+        if (bestForStepN.stepKa >= 1UL) {
+            stepKa = bestForStepN.stepKa;
+            stepKb = bestForStepN.stepKb;
+            stepN = bestForStepN.stepN;
+            depthA1 = bestForStepN.depthA1;
+            depthB1 = bestForStepN.depthB1;
+            OP_LOGI(opName,
+                "ScSplitKAl1FullLoad SelectL1Steps: stepKa=%lu stepKb=%lu stepN=%lu depthA1=%lu depthB1=%lu l1Used=%lu",
+                stepKa, stepKb, stepN, depthA1, depthB1, bestForStepN.l1Used);
+            return true;
         }
     }
 
@@ -351,10 +397,10 @@ bool AdjustL1Overflow(const char *opName, uint64_t totalL1Size, MatmulV3RunInfo 
 
     OP_LOGI(opName, "ScSplitKAl1FullLoad L1 overflow, adjust stepKa/stepN");
     uint64_t adjustCnt = 0;
-    while (adjustCnt < SC_SPLITK_AL1_FULLLOAD_L1_ADJUST_MAX && stepKa > 1UL && stepKa > stepKb &&
-        totalActualL1Size > totalL1Size) {
+    while (adjustCnt < SC_SPLITK_AL1_FULLLOAD_L1_ADJUST_MAX && stepKa > stepKb && totalActualL1Size > totalL1Size) {
         adjustCnt += 1;
         stepKa -= stepKb;
+        stepKa = AlignStepKaDown(stepKa, stepKb);
         if (stepKa < stepKb) {
             break;
         }
