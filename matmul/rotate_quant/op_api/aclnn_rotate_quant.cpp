@@ -115,7 +115,8 @@ static bool CheckDtypeValid(
     const aclTensor* x, const aclTensor* rotation, const aclTensor* yOut, const aclTensor* scaleOut)
 {
     OP_CHECK(
-        CheckType(x->GetDataType(), GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES)),
+        CheckType(x->GetDataType(), std::initializer_list<op::DataType>(
+            GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES).begin(), GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES).end())),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "x", op::ToString(x->GetDataType()).GetString(),
             FormatString(
@@ -124,7 +125,8 @@ static bool CheckDtypeValid(
                 .c_str()),
         return false);
     OP_CHECK(
-        CheckType(rotation->GetDataType(), GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES)),
+        CheckType(rotation->GetDataType(), std::initializer_list<op::DataType>(
+            GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES).begin(), GetDtypeSupportList(SOC_IN_SUPPORT_DTYPES).end())),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             kOpName, "rotation", op::ToString(rotation->GetDataType()).GetString(),
             FormatString(

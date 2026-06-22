@@ -207,12 +207,12 @@ bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const
     }
     bool enable16In32Out = NeedEnableFp32Output(
         self->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType);
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(mat2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
     if (enable16In32Out) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, DTYPE_SUPPORT_LIST, return false);
     } else {
-        OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
     }
     if (self->GetDataType() != mat2->GetDataType()) {
         OP_LOGE(

@@ -84,13 +84,13 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2,
                 op::ToString(socVersion).GetString());
             return false;
         }
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, OUT_DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
         if (scale != nullptr) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
-            OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SCALE_SUPPORT_LIST, return false);
-            OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SCALE_SUPPORT_LIST, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, x1_SCALE_SUPPORT_LIST, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, x2_SCALE_SUPPORT_LIST, return false);
         }
         if ((x1->GetDataType() != out->GetDataType()) && (npuArch == NpuArch::DAV_2201)) {
              OP_LOGE(
@@ -103,14 +103,14 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2,
     }
 
     // Regular ND format checks
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, x1_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, x2_SUPPORT_LIST, return false);
     if (scale != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SCALE_SUPPORT_LIST, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, x1_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, x2_SCALE_SUPPORT_LIST, return false);
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, OUT_DTYPE_SUPPORT_LIST, return false);
     return true;
 }
 

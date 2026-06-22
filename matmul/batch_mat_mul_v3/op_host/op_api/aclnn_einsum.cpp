@@ -236,14 +236,14 @@ static bool CheckNotNull(const aclTensorList *tensors, aclTensor *output, const 
 static inline bool CheckDtypeValid(const aclTensorList *tensors, const aclTensor* out) {
     const auto& dtypeSupportList = GetDtypeSupportList();
     for (uint64_t i = 0; i < tensors->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_SUPPORT((*tensors)[i], dtypeSupportList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC((*tensors)[i], dtypeSupportList, return false);
         if ((*tensors)[i]->GetStorageFormat() != Format::FORMAT_ND) {
 	    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "format should be ND, but is [%s].",
 	        op::ToString((*tensors)[i]->GetStorageFormat()).GetString());
 	    return false;
 	}
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeSupportList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, dtypeSupportList, return false);
     return true;
 }
 

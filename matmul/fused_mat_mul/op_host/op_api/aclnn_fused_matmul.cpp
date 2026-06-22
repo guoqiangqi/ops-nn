@@ -136,28 +136,28 @@ static bool CheckDtypeValid(
     auto dtypeSupportList =
         IsInSupportedOpTypes(fusedOpType, kSupportedFp32OpTypes) ? DTYPE_SUPPORT_LIST_BUILT_IN : DTYPE_SUPPORT_LIST;
     // 检查x的数据类型是否在fusedmatmul算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(x, dtypeSupportList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x, dtypeSupportList, return false);
     // 检查x2的数据类型是否在fusedmatmul算子的支持列表内
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, dtypeSupportList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, dtypeSupportList, return false);
     // x和x2数据类型必须一样
     OP_CHECK_DTYPE_NOT_MATCH(x2, x->GetDataType(), return false);
     if (IsInSupportedOpTypes(fusedOpType, kSupportedIn16CastOut32OpTypes)) {
         // y fp32 x1=x2=fp16|bf16
         std::initializer_list<op::DataType> yDtypeSupportList{op::DataType::DT_FLOAT};
-        OP_CHECK_DTYPE_NOT_SUPPORT(y, yDtypeSupportList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(y, yDtypeSupportList, return false);
     } else {
         // 检查y的数据类型是否在fusedmatmul算子的支持列表内
-        OP_CHECK_DTYPE_NOT_SUPPORT(y, dtypeSupportList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(y, dtypeSupportList, return false);
         // x和y数据类型必须一样
         OP_CHECK_DTYPE_NOT_MATCH(y, x->GetDataType(), return false);
     }
     if (bias != nullptr) {
         std::initializer_list<op::DataType> biasDtypeSupportList{x->GetDataType(), op::DataType::DT_FLOAT};
-        OP_CHECK_DTYPE_NOT_SUPPORT(bias, biasDtypeSupportList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(bias, biasDtypeSupportList, return false);
     }
     if (x3 != nullptr) {
         // 检查x3的数据类型是否在fusedmatmul算子的支持列表内
-        OP_CHECK_DTYPE_NOT_SUPPORT(x3, dtypeSupportList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x3, dtypeSupportList, return false);
         OP_CHECK_DTYPE_NOT_MATCH(x3, x->GetDataType(), return false);
     }
     return true;
