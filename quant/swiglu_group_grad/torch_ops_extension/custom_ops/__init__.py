@@ -12,13 +12,13 @@ import warnings
 
 __all__ = list(module for _, module, _ in pkgutil.iter_modules([os.path.dirname(__file__)]))
 
+# Ensure torch and torch_npu are imported BEFORE loading *.so (libgomp TLS requires torch loaded first)
+import torch
+import torch_npu
+
 # import compiled .so library and converter modules
 from . import custom_ops_lib
 from .converter import swiglu_group_backward
-
-# Ensure that torch and torch_npu has been successfully imported
-import torch
-import torch_npu
 
 # get torch.ops.custom module and mount to torch_npu
 custom_ops_module = getattr(torch.ops, 'custom', None)
