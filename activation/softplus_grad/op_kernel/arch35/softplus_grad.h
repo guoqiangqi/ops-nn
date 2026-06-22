@@ -152,8 +152,7 @@ __aicore__ inline void KernelSoftplusGrad<T>::CopyIn(int32_t progress) {
         AscendC::DataCopyExtParams dataCopyExtParams;
         AscendC::DataCopyPadExtParams<T> dataCopyPadExtParams;
         dataCopyExtParams.blockCount = 1;
-        uint32_t blockLenBytes = copyLength * sizeof(T);
-        dataCopyExtParams.blockLen = ((blockLenBytes + 31) / 32) * 32;
+        dataCopyExtParams.blockLen = copyLength * sizeof(T);
         AscendC::DataCopyPad(gradOutputLocal, gradOutputGm[offset], dataCopyExtParams, dataCopyPadExtParams);
         AscendC::DataCopyPad(inputFeaturesLocal, inputFeaturesGm[offset], dataCopyExtParams, dataCopyPadExtParams);
     } else {
@@ -175,8 +174,7 @@ __aicore__ inline void KernelSoftplusGrad<T>::CopyOut(int32_t progress) {
     if (copyLength < static_cast<uint32_t>(this->currentProcessDataNumComputes)) {
         AscendC::DataCopyExtParams dataCopyExtParams;
         dataCopyExtParams.blockCount = 1;
-        uint32_t blockLenBytes = copyLength * sizeof(T);
-        dataCopyExtParams.blockLen = ((blockLenBytes + 31) / 32) * 32;
+        dataCopyExtParams.blockLen = copyLength * sizeof(T);
         AscendC::DataCopyPad(gradInputGm[offset], yLocal, dataCopyExtParams);
     } else {
         AscendC::DataCopy(gradInputGm[offset], yLocal, copyLength);
