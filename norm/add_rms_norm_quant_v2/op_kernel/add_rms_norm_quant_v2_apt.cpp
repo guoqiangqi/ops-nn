@@ -13,9 +13,9 @@
  * \brief
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
-#include "arch35/add_rms_norm_quant_regbase.h"
-#include "arch35/add_rms_norm_quant_regbase_perf.h"
-#include "arch35/add_rms_norm_quant_regbase_split_reduce.h"
+#include "../add_rms_norm_quant/arch35/add_rms_norm_quant_regbase.h"
+#include "../add_rms_norm_quant/arch35/add_rms_norm_quant_regbase_perf.h"
+#include "../add_rms_norm_quant/arch35/add_rms_norm_quant_regbase_split_reduce.h"
 #else
 #include "../add_rms_norm_quant/add_rms_norm_quant.h"
 #include "../add_rms_norm_quant/add_rms_norm_quant_split_d.h"
