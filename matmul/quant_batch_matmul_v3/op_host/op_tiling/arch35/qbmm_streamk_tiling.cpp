@@ -47,10 +47,17 @@ constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
+// 收益门槛统一折算成等价字节量，便于把 MTE2 节省、workspace 搬运、
+// reduce 开销和调度风险放在同一个保守阈值里比较。
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 1UL * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_SYNC_COST_BYTES = 512UL * 1024UL;
 constexpr uint64_t BENEFIT_EXTRA_MARGIN_NUM = 6UL;
 constexpr uint64_t BENEFIT_EXTRA_MARGIN_DEN = 5UL;
+// 单个小 MN tile 的 StreamK 需要依赖切 K 来提高核利用率，
+// 实际输入流水开销会高于纯 MTE2 字节复用模型的估计。
+constexpr uint64_t BENEFIT_SMALL_MN_TILE_AREA_THRESHOLD = 64UL * 1024UL;
+constexpr uint64_t BENEFIT_SMALL_MN_INPUT_PENALTY_NUM = 3UL;
+constexpr uint64_t BENEFIT_SMALL_MN_INPUT_PENALTY_DEN = 2UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_STREAMK;
@@ -60,17 +67,29 @@ uint64_t SafeCeilDiv(uint64_t value, uint64_t factor)
     return factor == 0UL ? 0UL : ops::CeilDiv(value, factor);
 }
 
+bool IsPacked4BitDtype(ge::DataType dtype)
+{
+    return dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2;
+}
+
 uint64_t GetDtypeBytes(ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (IsPacked4BitDtype(dtype)) {
+        // 对齐计算无法表达半字节，这里保留 1 字节作为 FP4 的逻辑 dtype size。
         return 1UL;
     }
     return static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
 }
 
+uint64_t GetTensorStorageBytes(uint64_t elementCount, ge::DataType dtype)
+{
+    // 搬运量估算要使用真实存储字节数；packed FP4 是两个元素占 1 字节。
+    return IsPacked4BitDtype(dtype) ? SafeCeilDiv(elementCount, 2UL) : elementCount * GetDtypeBytes(dtype);
+}
+
 uint64_t GetShapeWithDataTypeLocal(uint64_t size, ge::DataType dtype)
 {
-    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+    if (IsPacked4BitDtype(dtype)) {
         return size + size;
     }
     uint64_t dtypeSize = GetDtypeBytes(dtype);
@@ -134,12 +153,12 @@ bool BuildBenefitCandidate(const optiling::QuantBatchMatmulInfo& inputParams,
         return false;
     }
     uint64_t baseKAlign = GetBenefitBaseKAlign(inputParams);
-    uint64_t dtypeABytes = GetDtypeBytes(inputParams.aDtype);
-    uint64_t dtypeBBytes = GetDtypeBytes(inputParams.bDtype);
+    uint64_t aDataBytesPerLoad = GetTensorStorageBytes(inputParams.mSize * inputParams.kSize, inputParams.aDtype);
+    uint64_t bDataBytesPerLoad = GetTensorStorageBytes(inputParams.nSize * inputParams.kSize, inputParams.bDtype);
     uint64_t scaleBytes = GetDtypeBytes(inputParams.scaleDtype);
     uint64_t pertokenScaleBytes = GetDtypeBytes(inputParams.perTokenScaleDtype);
-    if (baseKAlign == 0UL || dtypeABytes == 0UL || dtypeBBytes == 0UL ||
-        scaleBytes == 0UL || pertokenScaleBytes == 0UL) {
+    if (baseKAlign == 0UL || aDataBytesPerLoad == 0UL || bDataBytesPerLoad == 0UL || scaleBytes == 0UL ||
+        pertokenScaleBytes == 0UL) {
         return false;
     }
 
@@ -158,9 +177,11 @@ bool BuildBenefitCandidate(const optiling::QuantBatchMatmulInfo& inputParams,
     candidate.nCnt = SafeCeilDiv(inputParams.nSize, baseN);
     candidate.mnCnt = inputParams.batchC * candidate.mCnt * candidate.nCnt;
 
+    // ASWT/StreamK 候选切块的差异在于 A/B 和 scale 数据被多少个 M/N tile 复用。
+    // A 搬运会随 N tile 数重复，B 搬运会随 M tile 数重复。
     uint64_t scaleK = SafeCeilDiv(inputParams.kSize, MX_GROUP_SIZE) * 2UL;
-    uint64_t aDataBytes = candidate.nCnt * inputParams.mSize * inputParams.kSize * dtypeABytes;
-    uint64_t bDataBytes = candidate.mCnt * inputParams.nSize * inputParams.kSize * dtypeBBytes;
+    uint64_t aDataBytes = candidate.nCnt * aDataBytesPerLoad;
+    uint64_t bDataBytes = candidate.mCnt * bDataBytesPerLoad;
     uint64_t aScaleBytes = candidate.nCnt * inputParams.mSize * scaleK * pertokenScaleBytes;
     uint64_t bScaleBytes = candidate.mCnt * inputParams.nSize * scaleK * scaleBytes;
     candidate.mte2Bytes = aDataBytes + bDataBytes + aScaleBytes + bScaleBytes;
@@ -169,9 +190,34 @@ bool BuildBenefitCandidate(const optiling::QuantBatchMatmulInfo& inputParams,
 
 uint64_t EstimateStreamKExtraBytes(const BenefitCandidate& candidate)
 {
+    // StreamK 会把 split-K 的中间结果落到 workspace，这里先计算写入和读回流量，
+    // 再补充一次等价 reduce 开销，用于表示多个 K 分片合并成一个输出 tile。
     uint64_t workspaceTileBytes = candidate.baseM * candidate.baseN * DATA_SIZE_L0C;
     uint64_t workspaceReadWriteBytes = candidate.mnCnt * candidate.splitK * workspaceTileBytes * 2UL;
-    return workspaceReadWriteBytes + BENEFIT_SYNC_COST_BYTES;
+    uint64_t reduceEqBytes = candidate.mnCnt * (candidate.splitK > 1UL ? candidate.splitK - 1UL : 0UL) * workspaceTileBytes;
+    return workspaceReadWriteBytes + reduceEqBytes + BENEFIT_SYNC_COST_BYTES;
+}
+
+uint64_t EstimateReuseSavingPenaltyBytes(const optiling::QuantBatchMatmulInfo& inputParams,
+                                          const BenefitCandidate& candidate)
+{
+    if (candidate.splitK <= 1UL) {
+        return 0UL;
+    }
+
+    // 这部分覆盖随 split-K 中间结果数量增长的输出侧额外开销。
+    uint64_t outputPenaltyBytes = inputParams.batchC * inputParams.mSize * inputParams.nSize *
+                                  candidate.splitK * DATA_SIZE_L0C;
+
+    uint64_t streamKTileArea = candidate.baseM * candidate.baseN;
+    uint64_t smallMnInputPenaltyBytes = 0UL;
+    if (candidate.mnCnt == 1UL && streamKTileArea < BENEFIT_SMALL_MN_TILE_AREA_THRESHOLD) {
+        // 单个小 MN tile 通常只能通过把 K 切到多个核上来填满核。
+        // 这里增加一个与 StreamK 输入搬运量成比例的风险成本，避免长 K 场景仅凭字节节省被过度放行。
+        smallMnInputPenaltyBytes = candidate.mte2Bytes * BENEFIT_SMALL_MN_INPUT_PENALTY_NUM /
+                                   BENEFIT_SMALL_MN_INPUT_PENALTY_DEN;
+    }
+    return outputPenaltyBytes + smallMnInputPenaltyBytes;
 }
 
 struct BenefitGateEval {
@@ -303,7 +349,8 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
                               bestAswtFullMte2.mte2Bytes - bestSkMte2.mte2Bytes :
                               0UL;
     uint64_t requiredSavedBytes = eval.extraBytes * BENEFIT_EXTRA_MARGIN_NUM / BENEFIT_EXTRA_MARGIN_DEN +
-                                  BENEFIT_MTE2_MIN_SAVED_BYTES;
+                                  BENEFIT_MTE2_MIN_SAVED_BYTES +
+                                  EstimateReuseSavingPenaltyBytes(inputParams, bestSkMte2);
     eval.admit = eval.savedMte2Bytes > requiredSavedBytes;
     eval.reason = eval.admit ? "mte2_reuse_saving" : "mte2_extra_cost";
     return eval;
