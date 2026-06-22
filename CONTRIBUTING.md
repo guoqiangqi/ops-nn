@@ -21,16 +21,15 @@
 
 新建`Requirement|需求建议`类Issue，并阐明新增算子的设计方案。Issue一般需包含以下内容：
 
-- **背景信息** 
-- **价值/作用** 
+- **背景信息**
+- **价值/作用**
 - **设计方案**
 
-请在提交的Issue中评论`/assign @yourself`认领该任务。
+具体操作步骤请参阅：[Issue 操作指南](https://gitcode.com/cann/community/blob/master/contributor/issue-operation.md)。
 
 ### 2. 需求评审
 
-Sig组将指派Committer对您提交的Issue进行评审并反馈修改意见。请在完成修改后，于Issue中@对应Committer。
-
+需求类贡献建议申报SIG议题，并在指定时间上Ops-nn SIG例会评审。 [会议时间&会议链接&议题申请](https://etherpad-cann.meeting.osinfra.cn/p/sig-ops-nn)，
 若需求被接纳，[sig成员](https://gitcode.com/cann/community/blob/master/CANN/sigs/ops-nn/sig-info.yaml)将为您分配合适的算子分类路径（如：`experimental/activation`），请将贡献算子提交至`experimental`对应算子分类目录。
 
 ### 3. PR提交
@@ -41,14 +40,14 @@ Sig组将指派Committer对您提交的Issue进行评审并反馈修改意见。
 ${op_class}                                          # 算子分类
 ├── ${op_name}                                       # 算子名
 │   ├── ${op_name}.cpp                               # 算子Kernel实现文件
-│   └── tests                                        
+│   └── tests
 │   │   ├── test_${op_name}.py                       # 算子测试文件
 │   ├── CMakeLists.txt                               # 算子编译配置文件
 │   ├── README.md                                    # 算子README文档
 ```
 
 PR上库要求：
-
+- 提交 PR 前需完成开发环境准备，并仔细了解项目特定的开发规范和版权声明要求（如涉及开源代码片段引用，请参考片段引用指导），确保您的贡献符合项目标准。具体操作步骤请参阅：[PR 操作指南](https://gitcode.com/cann/community/blob/master/contributor/pull_request_operation.md)。
 - 代码交付件：需提供算子Kernel实现、算子测试文件，开发过程参考[fast_kernel_launch_example](examples/fast_kernel_launch_example/README.md)。
 - 文档交付件：算子README文档为必选，其余文档可视情况提供。文档写作模板和规范参考[文档贡献指南](docs/CONTRIBUTING_DOCS.md)。
 - 精度要求：新贡献算子需满足精度标准，具体请参见[生态算子开源精度标准](https://gitcode.com/cann/opbase/blob/master/docs/zh/ops_precision_standard/experimental_standard.md)。
