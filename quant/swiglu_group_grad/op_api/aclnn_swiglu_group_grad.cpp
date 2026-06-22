@@ -21,6 +21,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include "opdev/make_op_executor.h"
 #include "op_api/aclnn_util.h"
 
 using namespace op;
@@ -28,30 +29,30 @@ using namespace op;
 extern "C" {
 #endif
 
-// ── Supported dtype list ───────────────────────────────────────────────────
-static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {
-    DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16};
-
-// ── Null-pointer checks ────────────────────────────────────────────────────
+// ── CheckNotNull ────────────────────────────────────────────────────────────
 static inline bool CheckNotNull(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* gradXOut, const aclTensor* gradWeightOutOptional,
-    const aclTensor* weightOptional)
+    const aclTensor *gradY, const aclTensor *x, const aclTensor *weightOptional, const aclTensor *yOriginOptional,
+    const aclTensor *groupIndexOptional, const aclScalar *clampLimitOptional, const aclTensor *gradXOut,
+    const aclTensor *gradWeightOutOptional)
 {
     OP_CHECK_NULL(gradY, return false);
     OP_CHECK_NULL(x, return false);
     OP_CHECK_NULL(gradXOut, return false);
 
-    // weightOptional non-null ⇒ gradWeightOutOptional must be non-null
     if (weightOptional != nullptr) {
         OP_CHECK_NULL(gradWeightOutOptional, return false);
     }
     return true;
 }
 
-// ── Dtype checks ───────────────────────────────────────────────────────────
+// ── CheckDtypeValid ─────────────────────────────────────────────────────────
+static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
+
 static inline bool CheckDtypeValid(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, const aclTensor* gradXOut, const aclTensor* gradWeightOutOptional)
+    const aclTensor *gradY, const aclTensor *x, const aclTensor *weightOptional,
+    const aclTensor *yOriginOptional, const aclTensor *groupIndexOptional, const aclTensor *gradXOut,
+    const aclTensor *gradWeightOutOptional)
 {
     OP_CHECK_DTYPE_NOT_SUPPORT(gradY, DTYPE_SUPPORT_LIST, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(x, DTYPE_SUPPORT_LIST, return false);
@@ -59,80 +60,73 @@ static inline bool CheckDtypeValid(
     OP_CHECK_DTYPE_NOT_SAME(gradY, gradXOut, return false);
 
     if (weightOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(weightOptional, DataType::DT_FLOAT, return false);
+        OP_CHECK_DTYPE_NOT_MATCH(weightOptional, op::DataType::DT_FLOAT, return false);
     }
     if (yOriginOptional != nullptr) {
         OP_CHECK_DTYPE_NOT_SAME(gradY, yOriginOptional, return false);
     }
     if (groupIndexOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(groupIndexOptional, DataType::DT_INT64, return false);
+        OP_CHECK_DTYPE_NOT_MATCH(groupIndexOptional, op::DataType::DT_INT64, return false);
     }
     if (gradWeightOutOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(gradWeightOutOptional, DataType::DT_FLOAT, return false);
+        OP_CHECK_DTYPE_NOT_MATCH(gradWeightOutOptional, op::DataType::DT_FLOAT, return false);
     }
     return true;
 }
 
-// ── Shape checks ───────────────────────────────────────────────────────────
+// ── CheckShape ──────────────────────────────────────────────────────────────
 static inline bool CheckShape(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, const aclTensor* gradXOut, const aclTensor* gradWeightOutOptional)
+    const aclTensor *gradY, const aclTensor *x, const aclTensor *weightOptional,
+    const aclTensor *yOriginOptional, const aclTensor *groupIndexOptional, const aclTensor *gradXOut,
+    const aclTensor *gradWeightOutOptional)
 {
     auto gradYShape = gradY->GetViewShape();
-    OP_CHECK_IF(
-        gradYShape.GetDimNum() != 2,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradY must be 2D, got %zu dims.", gradYShape.GetDimNum()),
-        return false);
+    OP_CHECK(gradYShape.GetDimNum() == 2,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradY must be 2D, got %zu dims.", gradYShape.GetDimNum()),
+             return false);
     int64_t T = gradYShape.GetDim(0);
     int64_t H = gradYShape.GetDim(1);
 
     auto xShape = x->GetViewShape();
-    OP_CHECK_IF(
-        xShape.GetDimNum() != 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must be 2D, got %zu dims.", xShape.GetDimNum()),
-        return false);
-    OP_CHECK_IF(
-        xShape.GetDim(0) != T,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x.shape[0]=%ld != gradY.shape[0]=%ld", xShape.GetDim(0), T),
-        return false);
-    OP_CHECK_IF(
-        xShape.GetDim(1) != H * 2,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x.shape[1]=%ld != 2*H=%ld", xShape.GetDim(1), H * 2), return false);
+    OP_CHECK(xShape.GetDimNum() == 2,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must be 2D, got %zu dims.", xShape.GetDimNum()),
+             return false);
+    OP_CHECK(xShape.GetDim(0) == T,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x.shape[0]=%ld != gradY.shape[0]=%ld", xShape.GetDim(0), T),
+             return false);
+    OP_CHECK(xShape.GetDim(1) == H * 2,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x.shape[1]=%ld != 2*H=%ld", xShape.GetDim(1), H * 2),
+             return false);
 
-    OP_CHECK_IF(H <= 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "H=%ld must be > 0", H), return false);
+    OP_CHECK(H > 0,
+             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "H=%ld must be > 0", H),
+             return false);
 
     OP_CHECK_SHAPE_NOT_EQUAL(gradXOut, x, return false);
 
     if (weightOptional != nullptr) {
         auto weightShape = weightOptional->GetViewShape();
-        OP_CHECK_IF(
-            weightShape.GetDimNum() != 2,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional must be 2D, got %zu dims.", weightShape.GetDimNum()),
-            return false);
-        OP_CHECK_IF(
-            weightShape.GetDim(0) != T,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[0]=%ld != T=%ld", weightShape.GetDim(0), T),
-            return false);
-        OP_CHECK_IF(
-            weightShape.GetDim(1) != 1,
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[1]=%ld != 1", weightShape.GetDim(1)), return false);
+        OP_CHECK(weightShape.GetDimNum() == 2,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional must be 2D, got %zu dims.", weightShape.GetDimNum()),
+                 return false);
+        OP_CHECK(weightShape.GetDim(0) == T,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[0]=%ld != T=%ld", weightShape.GetDim(0), T),
+                 return false);
+        OP_CHECK(weightShape.GetDim(1) == 1,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[1]=%ld != 1", weightShape.GetDim(1)),
+                 return false);
 
         if (gradWeightOutOptional != nullptr) {
             auto gWeightShape = gradWeightOutOptional->GetViewShape();
-            OP_CHECK_IF(
-                gWeightShape.GetDimNum() != 2,
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional must be 2D, got %zu dims.",
-                    gWeightShape.GetDimNum()),
-                return false);
-            OP_CHECK_IF(
-                gWeightShape.GetDim(0) != T,
-                OP_LOGE(
-                    ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional.shape[0]=%ld != T=%ld", gWeightShape.GetDim(0), T),
-                return false);
-            OP_CHECK_IF(
-                gWeightShape.GetDim(1) != 1,
-                OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional.shape[1]=%ld != 1", gWeightShape.GetDim(1)),
-                return false);
+            OP_CHECK(gWeightShape.GetDimNum() == 2,
+                     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional must be 2D, got %zu dims.", gWeightShape.GetDimNum()),
+                     return false);
+            OP_CHECK(gWeightShape.GetDim(0) == T,
+                     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional.shape[0]=%ld != T=%ld", gWeightShape.GetDim(0), T),
+                     return false);
+            OP_CHECK(gWeightShape.GetDim(1) == 1,
+                     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional.shape[1]=%ld != 1", gWeightShape.GetDim(1)),
+                     return false);
         }
     }
 
@@ -142,133 +136,104 @@ static inline bool CheckShape(
 
     if (groupIndexOptional != nullptr) {
         auto groupIndexShape = groupIndexOptional->GetViewShape();
-        OP_CHECK_IF(
-            groupIndexShape.GetDimNum() != 1,
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "groupIndexOptional must be 1D, got %zu dims.", groupIndexShape.GetDimNum()),
-            return false);
-        OP_CHECK_IF(
-            groupIndexShape.GetDim(0) < 1,
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "groupIndexOptional must have numel>=1, got %ld.", groupIndexShape.GetDim(0)),
-            return false);
-    }
-
-    return true;
-}
-
-// ── Scalar attribute check ─────────────────────────────────────────────────
-static inline bool CheckClampLimitOptional(const aclScalar* clampLimitOptional)
-{
-    if (clampLimitOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(clampLimitOptional, DataType::DT_FLOAT, return false);
+        OP_CHECK(groupIndexShape.GetDimNum() == 1,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupIndexOptional must be 1D, got %zu dims.", groupIndexShape.GetDimNum()),
+                 return false);
+        OP_CHECK(groupIndexShape.GetDim(0) >= 1,
+                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "groupIndexOptional must have numel>=1, got %ld.", groupIndexShape.GetDim(0)),
+                 return false);
     }
     return true;
 }
 
-// ── Combined parameter validation ──────────────────────────────────────────
+// ── CheckParams ─────────────────────────────────────────────────────────────
 static aclnnStatus CheckParams(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, const aclScalar* clampLimitOptional, const aclTensor* gradXOut,
-    const aclTensor* gradWeightOutOptional)
+    const aclTensor *gradY, const aclTensor *x, const aclTensor *weightOptional,
+    const aclTensor *yOriginOptional, const aclTensor *groupIndexOptional, const aclScalar *clampLimitOptional,
+    const aclTensor *gradXOut, const aclTensor *gradWeightOutOptional)
 {
-    CHECK_RET(CheckNotNull(gradY, x, gradXOut, gradWeightOutOptional, weightOptional), ACLNN_ERR_PARAM_NULLPTR);
-    CHECK_RET(
-        CheckDtypeValid(
-            gradY, x, weightOptional, yOriginOptional, groupIndexOptional, gradXOut, gradWeightOutOptional),
-        ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(
-        CheckShape(gradY, x, weightOptional, yOriginOptional, groupIndexOptional, gradXOut, gradWeightOutOptional),
-        ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckClampLimitOptional(clampLimitOptional), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckNotNull(gradY, x, weightOptional, yOriginOptional, groupIndexOptional,
+                           clampLimitOptional, gradXOut, gradWeightOutOptional),
+              ACLNN_ERR_PARAM_NULLPTR);
+    CHECK_RET(CheckDtypeValid(gradY, x, weightOptional, yOriginOptional, groupIndexOptional,
+                              gradXOut, gradWeightOutOptional),
+              ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(gradY, x, weightOptional, yOriginOptional, groupIndexOptional,
+                         gradXOut, gradWeightOutOptional),
+              ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
-// ── GetWorkspaceSize implementation ─────────────────────────────────────────
 aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
-    const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, const aclScalar* clampLimitOptional, const aclTensor* gradXOut,
-    const aclTensor* gradWeightOutOptional, uint64_t* workspaceSize, aclOpExecutor** executor)
+    const aclTensor *gradY, const aclTensor *x, const aclTensor *weightOptional,
+    const aclTensor *yOriginOptional, const aclTensor *groupIndexOptional,
+    const aclScalar *clampLimitOptional, const aclTensor *gradXOut, const aclTensor *gradWeightOutOptional,
+    uint64_t *workspaceSize, aclOpExecutor **executor)
 {
-    L2_DFX_PHASE_1(
-        aclnnSwigluGroupGrad,
-        DFX_IN(gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimitOptional),
-        DFX_OUT(gradXOut, gradWeightOutOptional));
-
+    L2_DFX_PHASE_1(aclnnSwigluGroupGrad, DFX_IN(gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimitOptional), DFX_OUT(gradXOut, gradWeightOutOptional));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(
-        gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimitOptional, gradXOut,
-        gradWeightOutOptional);
+    auto ret = CheckParams(gradY, x, weightOptional, yOriginOptional, groupIndexOptional,
+                           clampLimitOptional, gradXOut, gradWeightOutOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
-    // Empty tensor handling
     if (gradY->IsEmpty()) {
-        *workspaceSize = 0;
+        *workspaceSize = 0U;
         uniqueExecutor.ReleaseTo(executor);
         return ACLNN_SUCCESS;
     }
 
-    // Extract clamp value from aclScalar
-    float clampLimit = 0.0f;
-    bool hasClamp = false;
-    if (clampLimitOptional != nullptr) {
-        clampLimit = clampLimitOptional->ToFloat();
-        hasClamp = true;
-    }
-
-    // Make inputs contiguous
-    auto contiguousGradOutput = l0op::Contiguous(gradY, uniqueExecutor.get());
-    CHECK_RET(contiguousGradOutput != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    auto contiguousGradY = l0op::Contiguous(gradY, uniqueExecutor.get());
+    CHECK_RET(contiguousGradY != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto contiguousX = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(contiguousX != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // Make optional inputs contiguous when present
-    const aclTensor* contiguousWeight = nullptr;
+    const aclTensor *contiguousWeight = nullptr;
     if (weightOptional != nullptr) {
         contiguousWeight = l0op::Contiguous(weightOptional, uniqueExecutor.get());
         CHECK_RET(contiguousWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    const aclTensor* contiguousYOrigin = nullptr;
+    const aclTensor *contiguousYOrigin = nullptr;
     if (yOriginOptional != nullptr) {
         contiguousYOrigin = l0op::Contiguous(yOriginOptional, uniqueExecutor.get());
         CHECK_RET(contiguousYOrigin != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    const aclTensor* contiguousGroupIndex = nullptr;
+    const aclTensor *contiguousGroupIndex = nullptr;
     if (groupIndexOptional != nullptr) {
         contiguousGroupIndex = l0op::Contiguous(groupIndexOptional, uniqueExecutor.get());
         CHECK_RET(contiguousGroupIndex != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
 
-    // Call kernel via l0op::SwigluGroupGrad
-    auto result = l0op::SwigluGroupGrad(
-        contiguousGradOutput, contiguousX, contiguousWeight, contiguousYOrigin, contiguousGroupIndex, clampLimit,
-        hasClamp, uniqueExecutor.get());
-    CHECK_RET(result[0] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // ViewCopy gradXOut result to user output tensor
-    auto viewCopyGradX = l0op::ViewCopy(result[0], gradXOut, uniqueExecutor.get());
-    CHECK_RET(viewCopyGradX != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-    // ViewCopy gradWeightOutOptional when present
-    if (gradWeightOutOptional != nullptr && weightOptional != nullptr) {
-        CHECK_RET(result[1] != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyGradWeight = l0op::ViewCopy(result[1], gradWeightOutOptional, uniqueExecutor.get());
-        CHECK_RET(viewCopyGradWeight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    float clampLimitValue = 0.0f;
+    if (clampLimitOptional != nullptr) {
+        clampLimitValue = static_cast<float>(clampLimitOptional->ToDouble());
     }
+
+    bool hasClamp = (clampLimitOptional != nullptr);
+
+    auto result = l0op::SwigluGroupGrad(contiguousGradY, contiguousX,
+                                        contiguousWeight, contiguousYOrigin, contiguousGroupIndex,
+                                        clampLimitValue, hasClamp,
+                                        uniqueExecutor.get());
+    
+    if (result[0] == nullptr) {
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "SwigluGroupGrad returned nullptr for gradXOut.");
+        return ACLNN_ERR_INNER_NULLPTR;
+    }
+
+    auto finalResult = l0op::ViewCopy(result[0], gradXOut, uniqueExecutor.get());
+    CHECK_RET(finalResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
 
-// ── Second-stage interface ──────────────────────────────────────────────────
-aclnnStatus aclnnSwigluGroupGrad(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
-{
+aclnnStatus aclnnSwigluGroupGrad(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {
     L2_DFX_PHASE_2(aclnnSwigluGroupGrad);
     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
