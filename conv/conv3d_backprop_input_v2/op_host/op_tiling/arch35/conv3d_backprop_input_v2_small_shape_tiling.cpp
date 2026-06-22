@@ -31,6 +31,14 @@ namespace Conv {
 namespace {
 constexpr uint32_t L0A_SIZE = 65536;
 constexpr uint32_t L0B_SIZE = 65536;
+
+uint64_t CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand)
+{
+    // Include the worst possible start offset within a Wi row.
+    uint64_t hiCount = Ops::Base::CeilDiv(maxM + wi - 1, wi);
+    uint64_t receptiveHo = hiCount + (hk - 1) * dilationH;
+    return std::min(receptiveHo, hoExpand);
+}
 } // namespace
 
 bool Conv3DDXV2SmallShapeTiling::IsSmallKernelL1Valid() const
@@ -45,18 +53,23 @@ bool Conv3DDXV2SmallShapeTiling::IsSmallKernelL1Valid() const
         static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
     uint64_t cinAlign = Ops::Base::CeilAlign(
         static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
-    uint64_t a1Size = hoExpand * woExpand * coutAlign * dtypeByteL0a_;
-    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign * cinAlign *
-                      dtypeByteL0b_;
+    uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    uint64_t maxSingleCoreM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
+    uint64_t maxSingleCoreCin = std::min(cinAlign, static_cast<uint64_t>(MAX_BASE_MN));
+    uint64_t localHoExpand = CalSmallKernelLocalHo(maxSingleCoreM, runInfo_.dedx_w, runInfo_.kernel_h,
+        runInfo_.dilation_h, hoExpand);
+    uint64_t a1Size = localHoExpand * woExpand * coutAlign * dtypeByteL0a_;
+    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign *
+        maxSingleCoreCin * dtypeByteL0b_;
     uint64_t biasSize = 0;
     if (hasBiasFlag_) {
         uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
             ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
-        biasSize = Ops::Base::CeilAlign(cinAlign * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
+        biasSize = Ops::Base::CeilAlign(maxSingleCoreCin * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
     }
     uint64_t scaleSize = 0;
     if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
-        scaleSize = cinAlign * ge::GetSizeByDataType(ge::DT_INT64);
+        scaleSize = maxSingleCoreCin * ge::GetSizeByDataType(ge::DT_INT64);
     }
     uint64_t l1UsedSize = a1Size + b1Size + biasSize + scaleSize;
     OP_LOGD(opName_, "small kernel L1 estimate: a1=%lu, b1=%lu, bias=%lu, scale=%lu, l1=%lu",
@@ -181,7 +194,8 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.usedCoreNum = std::min(smallTotalCnt, static_cast<uint64_t>(coreNum_));
     dxt.calRound = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt / dxt.usedCoreNum;
     dxt.tailCnt = dxt.usedCoreNum == 0 ? 0 : smallTotalCnt - dxt.calRound * dxt.usedCoreNum;
-    dxt.a1ElemCount = static_cast<uint32_t>(dxt.hoExpand * dxt.woExpand * dxt.coutAlign);
+    uint64_t localHoExpand = CalSmallKernelLocalHo(dxt.baseM, dxt.wi, dxt.hk, dxt.dilationH, dxt.hoExpand);
+    dxt.a1ElemCount = static_cast<uint32_t>(localHoExpand * dxt.woExpand * dxt.coutAlign);
     dxt.b1OffBytes = dxt.a1ElemCount * dtypeByteL0a_;
     dxt.b1ElemCount = static_cast<uint32_t>(dxt.hkWk * dxt.coutAlign * smallCinAlign);
     dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;
