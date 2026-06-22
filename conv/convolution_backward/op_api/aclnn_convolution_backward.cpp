@@ -3187,6 +3187,51 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor& inputTensor
     if (!(Ops::NN::AclnnUtil::IsRegbase(curArch))) {
         CHECK_RET(CheckSupportedForConv3dBackpropFilter(inputTensor, outputTensor, params), ACLNN_ERR_PARAM_INVALID);
     }
+
+    // Check if need to swap D and H dimensions for Conv3D backward
+    bool needSwapDH = l0op::NeedSwapDHForConv3DBackward(inputTensor, params);
+    // Apply D-H swap before calculation if needed
+    if (needSwapDH) {
+        ret = ApplySwapDHBeforeCalculation(inputTensor, params, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    }
+
+    if (!params.transposed) {
+        OP_LOGD("Entering CalculateConv3DBackward");
+        ret = CalculateConv3DBackward(inputTensor, outputTensor, params, executor);
+    } else {
+        OP_LOGD("Entering CalculateConv3DTransposeBackward");
+        ret = CalculateConv3DTransposeBackward(inputTensor, outputTensor, params, executor);
+    }
+
+    // Restore original D and H dimensions after calculation if we swapped them
+    if (needSwapDH) {
+        aclnnStatus restoreRet = RestoreDHAfterCalculation(outputTensor, params, executor);
+        CHECK_RET(restoreRet == ACLNN_SUCCESS, restoreRet);
+    }
+
+    return ret;
+}
+
+static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor& inputTensor,
+                                     ConvolutionBackwardResult& outputTensor, ConvolutionBackwardParams& params,
+                                     aclOpExecutor* executor)
+{
+    // 只支持NCDHW格式
+    bool isConv2DTo3D = isConv2dTo3d(inputTensor, params);
+    if (isConv2DTo3D) {
+        OP_LOGD("ConvolutionBackward change 2D to 3D");
+        inputTensor.input = View4Das5D(inputTensor.input, executor);
+        OP_CHECK(inputTensor.input != nullptr, OP_LOGD("input squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
+        inputTensor.gradOutput = View4Das5D(inputTensor.gradOutput, executor);
+        OP_CHECK(inputTensor.gradOutput != nullptr, OP_LOGD("gradOutput squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
+        inputTensor.weight = View4Das5D(inputTensor.weight, executor);
+        OP_CHECK(inputTensor.weight != nullptr, OP_LOGD("weight squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
+        if ((*params.outputMask)[0]) { // 计算dx时
+            outputTensor.gradInput = View4Das5D(outputTensor.gradInput, executor);
+            OP_CHECK(outputTensor.gradInput != nullptr, OP_LOGD("gradInput squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
+        }
+    }
     if ((*params.outputMask)[1]) { // 计算dw时
         outputTensor.gradWeight = View4Das5D(outputTensor.gradWeight, executor);
         OP_CHECK(outputTensor.gradWeight != nullptr, OP_LOGD("gradWeight squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
