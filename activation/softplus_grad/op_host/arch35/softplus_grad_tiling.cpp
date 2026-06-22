@@ -64,6 +64,9 @@ static ge::graphStatus GetDtypeConfig(ge::DataType dataType, uint32_t& ubDataNum
 }
 
 static uint32_t CalcTileDataNum(uint64_t ubSize, uint32_t ubDataNumber, uint32_t typeLength, uint32_t computeAlign) {
+    if (ubDataNumber == 0 || typeLength == 0 || computeAlign == 0) {
+        return computeAlign > 0 ? computeAlign : 1;
+    }
     uint32_t tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
     uint32_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / typeLength;
     tileDataNum = (tileDataNum / computeAlign) * computeAlign;
@@ -74,7 +77,7 @@ static uint32_t CalcTileDataNum(uint64_t ubSize, uint32_t ubDataNumber, uint32_t
 }
 
 static void AdjustCoreNum(uint64_t inputNum, uint32_t tileDataNum, uint32_t computeAlign, int64_t& coreNum) {
-    if (tileDataNum >= inputNum) {
+    if (tileDataNum == 0 || tileDataNum >= inputNum) {
         coreNum = 1;
         return;
     }
@@ -87,6 +90,9 @@ static void AdjustCoreNum(uint64_t inputNum, uint32_t tileDataNum, uint32_t comp
         coreNum = maxCores;
     }
     
+    if (coreNum == 0) {
+        coreNum = 1;
+    }
     uint64_t dataPerCore = inputNum / coreNum;
     while (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
         coreNum -= 1;
@@ -100,6 +106,12 @@ static void AdjustCoreNum(uint64_t inputNum, uint32_t tileDataNum, uint32_t comp
 
 static void CalcTileParams(uint64_t actualCoreDataNum, uint32_t tileDataNum,
                            uint64_t& tileNum, uint32_t& tailDataNum, uint64_t& coreDataNum) {
+    if (tileDataNum == 0) {
+        tileNum = 1;
+        tailDataNum = actualCoreDataNum;
+        coreDataNum = actualCoreDataNum;
+        return;
+    }
     tileNum = actualCoreDataNum / tileDataNum;
     tailDataNum = actualCoreDataNum % tileDataNum;
     if (tailDataNum == 0 && tileNum > 0) {
@@ -110,38 +122,19 @@ static void CalcTileParams(uint64_t actualCoreDataNum, uint32_t tileDataNum,
     coreDataNum = tileNum * tileDataNum;
 }
 
-static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
-    OP_CHECK_IF(context == nullptr,
-        OP_LOGE(context, "SoftplusGrad: tiling context is null"),
-        return ge::GRAPH_FAILED);
-
-    SoftplusGradTilingData* tiling = context->GetTilingData<SoftplusGradTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-
-    uint64_t ubSize = 0;
-    int64_t coreNum = 0;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "SoftplusGrad: GetPlatformInfo failed"),
-        return ge::GRAPH_FAILED);
-
+static ge::graphStatus GetInputInfo(gert::TilingContext* context, ge::DataType& dataType, uint64_t& inputNum) {
     auto inputDesc0 = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc0);
     auto inputShape0 = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputShape0);
+    
+    dataType = inputDesc0->GetDataType();
+    inputNum = inputShape0->GetStorageShape().GetShapeSize();
+    return ge::GRAPH_SUCCESS;
+}
 
-    auto dataType = inputDesc0->GetDataType();
-    uint64_t inputNum = inputShape0->GetStorageShape().GetShapeSize();
-
-    if (inputNum == 0) {
-        context->SetTilingKey(0);
-        context->SetBlockDim(0);
-        OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-            OP_LOGE(context, "SoftplusGrad: GetWorkspaceSize failed for empty tensor"),
-            return ge::GRAPH_FAILED);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    uint32_t typeLength = 0;
+static ge::graphStatus ValidateAndGetTypeLength(gert::TilingContext* context, ge::DataType dataType, 
+                                                 uint32_t& typeLength) {
     ge::graphStatus dtypeRet = ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
     if (dtypeRet != ge::GRAPH_SUCCESS) {
         OP_LOGE(context, "SoftplusGrad: GetDataTypeLength returned error %d for dtype %d",
@@ -150,29 +143,15 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     OP_CHECK_IF(typeLength == 0,
         OP_LOGE(context, "SoftplusGrad: invalid typeLength for dtype %d", static_cast<int>(dataType)),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    uint32_t ubDataNumber = 0;
-    uint32_t computeAlign = 0;
-    OP_CHECK_IF(GetDtypeConfig(dataType, ubDataNumber, computeAlign) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "SoftplusGrad: unsupported dtype %d", static_cast<int>(dataType)),
-        return ge::GRAPH_FAILED);
-
-    uint32_t tileDataNum = CalcTileDataNum(ubSize, ubDataNumber, typeLength, computeAlign);
-    AdjustCoreNum(inputNum, tileDataNum, computeAlign, coreNum);
-
-    uint64_t dataPerCore = inputNum / coreNum;
-    uint64_t remainderCores = inputNum % coreNum;
-    uint64_t smallActualCoreDataNum = dataPerCore;
-    uint64_t bigActualCoreDataNum = (remainderCores > 0) ? (dataPerCore + 1) : dataPerCore;
-
-    uint64_t smallTileNum, smallCoreDataNum;
-    uint32_t smallTailDataNum;
-    CalcTileParams(smallActualCoreDataNum, tileDataNum, smallTileNum, smallTailDataNum, smallCoreDataNum);
-
-    uint64_t bigTileNum, bigCoreDataNum;
-    uint32_t bigTailDataNum;
-    CalcTileParams(bigActualCoreDataNum, tileDataNum, bigTileNum, bigTailDataNum, bigCoreDataNum);
-
+static void SetTilingData(SoftplusGradTilingData* tiling, uint32_t typeLength, uint32_t tileDataNum,
+                          uint64_t smallCoreDataNum, uint64_t bigCoreDataNum,
+                          uint64_t smallActualCoreDataNum, uint64_t bigActualCoreDataNum,
+                          uint32_t smallTailDataNum, uint32_t bigTailDataNum,
+                          uint64_t smallTileNum, uint64_t bigTileNum,
+                          uint64_t remainderCores, uint32_t computeAlign) {
     tiling->typeLength = typeLength;
     tiling->tileDataNum = tileDataNum;
     tiling->smallCoreDataNum = smallCoreDataNum;
@@ -194,6 +173,99 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
 
     uint64_t isSmallShape = (smallActualCoreDataNum < computeAlign || bigActualCoreDataNum < computeAlign) ? 1 : 0;
     tiling->isSmallShape = isSmallShape;
+}
+
+static void CalcCoreDataDistribution(uint64_t inputNum, int64_t coreNum, uint32_t tileDataNum,
+                                     uint64_t& smallActualCoreDataNum, uint64_t& bigActualCoreDataNum,
+                                     uint64_t& smallTileNum, uint32_t& smallTailDataNum, uint64_t& smallCoreDataNum,
+                                     uint64_t& bigTileNum, uint32_t& bigTailDataNum, uint64_t& bigCoreDataNum,
+                                     uint64_t& remainderCores) {
+    uint64_t dataPerCore = inputNum / coreNum;
+    remainderCores = inputNum % coreNum;
+    smallActualCoreDataNum = dataPerCore;
+    bigActualCoreDataNum = (remainderCores > 0) ? (dataPerCore + 1) : dataPerCore;
+
+    CalcTileParams(smallActualCoreDataNum, tileDataNum, smallTileNum, smallTailDataNum, smallCoreDataNum);
+    CalcTileParams(bigActualCoreDataNum, tileDataNum, bigTileNum, bigTailDataNum, bigCoreDataNum);
+}
+
+static ge::graphStatus HandleEmptyTensor(gert::TilingContext* context) {
+    context->SetTilingKey(0);
+    context->SetBlockDim(0);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SoftplusGrad: GetWorkspaceSize failed for empty tensor"),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ValidateAndGetConfig(gert::TilingContext* context, ge::DataType dataType,
+                                           uint32_t& typeLength, uint32_t& ubDataNumber, uint32_t& computeAlign) {
+    if (ValidateAndGetTypeLength(context, dataType, typeLength) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    OP_CHECK_IF(GetDtypeConfig(dataType, ubDataNumber, computeAlign) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SoftplusGrad: unsupported dtype %d", static_cast<int>(dataType)),
+        return ge::GRAPH_FAILED);
+    
+    return ge::GRAPH_SUCCESS;
+}
+
+static void CalcAndSetTilingData(SoftplusGradTilingData* tiling, uint64_t inputNum, int64_t coreNum,
+                                 uint32_t tileDataNum, uint32_t typeLength, uint32_t computeAlign) {
+    uint64_t smallActualCoreDataNum, bigActualCoreDataNum;
+    uint64_t smallTileNum, smallCoreDataNum;
+    uint32_t smallTailDataNum;
+    uint64_t bigTileNum, bigCoreDataNum;
+    uint32_t bigTailDataNum;
+    uint64_t remainderCores;
+    
+    CalcCoreDataDistribution(inputNum, coreNum, tileDataNum,
+                            smallActualCoreDataNum, bigActualCoreDataNum,
+                            smallTileNum, smallTailDataNum, smallCoreDataNum,
+                            bigTileNum, bigTailDataNum, bigCoreDataNum,
+                            remainderCores);
+
+    SetTilingData(tiling, typeLength, tileDataNum, smallCoreDataNum, bigCoreDataNum,
+                  smallActualCoreDataNum, bigActualCoreDataNum, smallTailDataNum, bigTailDataNum,
+                  smallTileNum, bigTileNum, remainderCores, computeAlign);
+}
+
+static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
+    OP_CHECK_IF(context == nullptr,
+        OP_LOGE(context, "SoftplusGrad: tiling context is null"),
+        return ge::GRAPH_FAILED);
+
+    SoftplusGradTilingData* tiling = context->GetTilingData<SoftplusGradTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+
+    uint64_t ubSize = 0;
+    int64_t coreNum = 0;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SoftplusGrad: GetPlatformInfo failed"),
+        return ge::GRAPH_FAILED);
+
+    ge::DataType dataType;
+    uint64_t inputNum;
+    OP_CHECK_IF(GetInputInfo(context, dataType, inputNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SoftplusGrad: GetInputInfo failed"),
+        return ge::GRAPH_FAILED);
+
+    if (inputNum == 0) {
+        return HandleEmptyTensor(context);
+    }
+
+    uint32_t typeLength = 0;
+    uint32_t ubDataNumber = 0;
+    uint32_t computeAlign = 0;
+    if (ValidateAndGetConfig(context, dataType, typeLength, ubDataNumber, computeAlign) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+
+    uint32_t tileDataNum = CalcTileDataNum(ubSize, ubDataNumber, typeLength, computeAlign);
+    AdjustCoreNum(inputNum, tileDataNum, computeAlign, coreNum);
+
+    CalcAndSetTilingData(tiling, inputNum, coreNum, tileDataNum, typeLength, computeAlign);
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "SoftplusGrad: GetWorkspaceSize failed"),
