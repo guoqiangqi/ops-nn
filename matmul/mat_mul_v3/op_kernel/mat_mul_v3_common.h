@@ -15,11 +15,7 @@
 #ifndef __OP_KERNEL_MATMUL_V3_COMMON_H__
 #define __OP_KERNEL_MATMUL_V3_COMMON_H__
 
-#if defined(__NPU_ARCH__)
 #include "../../inc/macro.h"
-#else
-#include "../../../../common/inc/op_kernel/macro.h"
-#endif
 
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"

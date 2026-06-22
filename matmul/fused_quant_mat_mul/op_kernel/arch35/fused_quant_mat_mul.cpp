@@ -13,12 +13,7 @@
  * \brief
  */
 
-#if defined(__NPU_ARCH__)
 #include "../../inc/macro.h"
-#else
-#include "../../../../common/inc/op_kernel/macro.h"
-#endif
-
 #include "../fused_quant_mat_mul_swiglu.h"
 #include "../../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_abl1_full_load.h"
 #include "../../quant_batch_matmul_v3/arch35/qbmm_cube_on_the_fly_al1_full_load.h"
