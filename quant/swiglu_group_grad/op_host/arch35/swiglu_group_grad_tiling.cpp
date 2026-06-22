@@ -359,7 +359,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
         ioQueuesPerRow += HA * dt;
     }
     if (isWeight_) {
-        ioQueuesPerRow += 2 * FP32_BYTES;
+        ioQueuesPerRow += 2 * VEC_ALIGN * FP32_BYTES;
     }
 
     int64_t totalPerRowNormal = veccalcPerRow + ioQueuesPerRow;
