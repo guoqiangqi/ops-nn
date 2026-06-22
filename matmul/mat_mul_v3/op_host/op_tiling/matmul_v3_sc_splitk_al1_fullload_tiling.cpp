@@ -26,7 +26,6 @@ namespace matmul_v3 {
 namespace {
 
 constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_L1_RPC_RESERVE = 256UL;
-constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_TARGET_BASE_K = 64UL;
 constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K = BASIC_ALIGN_16;
 constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_L1_ADJUST_MAX = 3UL;
 
@@ -98,28 +97,44 @@ NStripSplitInfo CalcNStripSplitInfo(uint64_t nValue, uint64_t baseN, uint64_t ai
 }
 
 bool TryFitBaseBlock(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM, uint64_t tryBaseN,
-    uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t &outBaseK)
+    uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c)
 {
     if (tryBaseN > CalcMaxBaseNForL0C(compile.l0CSize, baseM, dbL0c)) {
         return false;
     }
-    uint64_t maxBaseK = CalcMaxBaseKForL0Db(compile.l0ASize, compile.l0BSize, baseM, tryBaseN,
-        aDtypeSize, bDtypeSize);
-    if (maxBaseK < SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K) {
+    if (!IsL0CFit(baseM, tryBaseN, compile.l0CSize, dbL0c)) {
         return false;
     }
-    uint64_t tryBaseK = std::min(SC_SPLITK_AL1_FULLLOAD_TARGET_BASE_K, maxBaseK);
-    for (; tryBaseK >= SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K; tryBaseK -= BASIC_ALIGN_16) {
-        if (IsL0CubeBlockFit(baseM, tryBaseN, tryBaseK, compile.l0ASize, compile.l0BSize,
-                aDtypeSize, bDtypeSize) && IsL0CFit(baseM, tryBaseN, compile.l0CSize, dbL0c)) {
-            outBaseK = tryBaseK;
-            return true;
-        }
-        if (tryBaseK == SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K) {
-            break;
-        }
+    uint64_t maxBaseK = CalcMaxBaseKForL0Db(compile.l0ASize, compile.l0BSize, baseM, tryBaseN,
+        aDtypeSize, bDtypeSize);
+    return maxBaseK >= SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K;
+}
+
+uint64_t SelectOptimalBaseK(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM, uint64_t baseN,
+    uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c)
+{
+    if (!IsL0CFit(baseM, baseN, compile.l0CSize, dbL0c)) {
+        return 0UL;
     }
-    return false;
+    uint64_t maxBaseK = CalcMaxBaseKForL0Db(compile.l0ASize, compile.l0BSize, baseM, baseN,
+        aDtypeSize, bDtypeSize);
+    if (maxBaseK < SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K) {
+        return 0UL;
+    }
+    if (!IsL0CubeBlockFit(baseM, baseN, maxBaseK, compile.l0ASize, compile.l0BSize, aDtypeSize, bDtypeSize)) {
+        for (uint64_t tryBaseK = maxBaseK - BASIC_ALIGN_16; tryBaseK >= SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K;
+            tryBaseK -= BASIC_ALIGN_16) {
+            if (IsL0CubeBlockFit(baseM, baseN, tryBaseK, compile.l0ASize, compile.l0BSize,
+                    aDtypeSize, bDtypeSize)) {
+                return tryBaseK;
+            }
+            if (tryBaseK == SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K) {
+                break;
+            }
+        }
+        return 0UL;
+    }
+    return maxBaseK;
 }
 
 bool IsNStripLoadBalanced(const NStripSplitInfo &splitInfo)
@@ -132,15 +147,18 @@ bool IsNStripLoadBalanced(const NStripSplitInfo &splitInfo)
 
 bool TrySelectBaseBlockWithBaseN(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM,
     uint64_t nValue, uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t tryBaseN,
-    uint64_t &outBaseN, uint64_t &outBaseK)
+    uint64_t &outBaseN)
 {
-    uint64_t tryBaseK = 0UL;
-    if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c, tryBaseK)) {
+    if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c)) {
         return false;
     }
     outBaseN = tryBaseN;
-    outBaseK = tryBaseK;
     return true;
+}
+
+bool IsPerfectNStripSplit(const NStripSplitInfo &splitInfo)
+{
+    return splitInfo.nCnt == splitInfo.usedCoreNum;
 }
 
 bool IsBetterBTransBaseN(uint64_t tryBaseN, const NStripSplitInfo &splitInfo, uint64_t bestBaseN,
@@ -158,10 +176,35 @@ bool IsBetterBTransBaseN(uint64_t tryBaseN, const NStripSplitInfo &splitInfo, ui
     return false;
 }
 
+bool IsBetterBNdBaseN(uint64_t tryBaseN, const NStripSplitInfo &splitInfo, uint64_t bestBaseN,
+    const NStripSplitInfo &bestSplitInfo)
+{
+    if (bestBaseN == 0UL) {
+        return true;
+    }
+    const bool curPerfect = IsPerfectNStripSplit(splitInfo);
+    const bool bestPerfect = IsPerfectNStripSplit(bestSplitInfo);
+    if (curPerfect != bestPerfect) {
+        return curPerfect;
+    }
+    if (splitInfo.usedCoreNum != bestSplitInfo.usedCoreNum) {
+        return splitInfo.usedCoreNum > bestSplitInfo.usedCoreNum;
+    }
+    if (!curPerfect) {
+        uint64_t curSpread = splitInfo.headCoreNum - splitInfo.tailCoreNum;
+        uint64_t bestSpread = bestSplitInfo.headCoreNum - bestSplitInfo.tailCoreNum;
+        if (curSpread != bestSpread) {
+            return curSpread < bestSpread;
+        }
+    }
+    return tryBaseN > bestBaseN;
+}
+
 bool SelectBaseBlockBTrans(const char *opName, const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM,
     uint64_t nValue, uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t &outBaseN,
     uint64_t &outBaseK)
 {
+    (void)outBaseK;
     uint64_t alignN = BASIC_ALIGN_32 / bDtypeSize;
     if (alignN == 0UL) {
         return false;
@@ -173,41 +216,37 @@ bool SelectBaseBlockBTrans(const char *opName, const ScSplitKAl1FullLoadCompileC
     }
 
     uint64_t bestBaseN = 0UL;
-    uint64_t bestBaseK = 0UL;
     NStripSplitInfo bestSplitInfo;
     for (uint64_t tryBaseN = alignN; tryBaseN <= maxBaseN; tryBaseN += alignN) {
         NStripSplitInfo splitInfo = CalcNStripSplitInfo(nValue, tryBaseN, compile.aicNum);
         if (!IsNStripLoadBalanced(splitInfo)) {
             continue;
         }
-        uint64_t tryBaseK = 0UL;
-        if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c, tryBaseK)) {
+        if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c)) {
             continue;
         }
         if (IsBetterBTransBaseN(tryBaseN, splitInfo, bestBaseN, bestSplitInfo)) {
             bestBaseN = tryBaseN;
-            bestBaseK = tryBaseK;
             bestSplitInfo = splitInfo;
         }
     }
 
     if (bestBaseN >= alignN) {
         outBaseN = bestBaseN;
-        outBaseK = bestBaseK;
         OP_LOGI(opName,
-            "ScSplitKAl1FullLoad bTrans baseN=%lu baseK=%lu nCnt=%lu usedCore=%lu head=%lu tail=%lu",
-            outBaseN, outBaseK, bestSplitInfo.nCnt, bestSplitInfo.usedCoreNum, bestSplitInfo.headCoreNum,
+            "ScSplitKAl1FullLoad bTrans baseN=%lu nCnt=%lu usedCore=%lu head=%lu tail=%lu",
+            outBaseN, bestSplitInfo.nCnt, bestSplitInfo.usedCoreNum, bestSplitInfo.headCoreNum,
             bestSplitInfo.tailCoreNum);
         return true;
     }
 
     for (uint64_t tryBaseN = maxBaseN; tryBaseN >= alignN; tryBaseN -= alignN) {
         if (TrySelectBaseBlockWithBaseN(compile, baseM, nValue, aDtypeSize, bDtypeSize, dbL0c, tryBaseN,
-                outBaseN, outBaseK)) {
+                outBaseN)) {
             NStripSplitInfo splitInfo = CalcNStripSplitInfo(nValue, tryBaseN, compile.aicNum);
             OP_LOGI(opName,
-                "ScSplitKAl1FullLoad bTrans fallback baseN=%lu baseK=%lu nCnt=%lu usedCore=%lu",
-                outBaseN, outBaseK, splitInfo.nCnt, splitInfo.usedCoreNum);
+                "ScSplitKAl1FullLoad bTrans fallback baseN=%lu nCnt=%lu usedCore=%lu",
+                outBaseN, splitInfo.nCnt, splitInfo.usedCoreNum);
             return true;
         }
     }
@@ -218,9 +257,12 @@ bool SelectBaseBlockBNd(const char *opName, const ScSplitKAl1FullLoadCompileCtx 
     uint64_t nValue, uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t &outBaseN,
     uint64_t &outBaseK, bool &promotedLarge)
 {
+    (void)outBaseK;
     promotedLarge = false;
     uint64_t maxBaseNByL0C = CalcMaxBaseNForL0C(compile.l0CSize, baseM, dbL0c);
 
+    uint64_t bestBaseN = 0UL;
+    NStripSplitInfo bestSplitInfo;
     for (size_t i = 0; i < kNdInnerAxisBaseNCandidateCnt; ++i) {
         uint64_t tryBaseN = kNdInnerAxisBaseNCandidates[i];
         if (tryBaseN > maxBaseNByL0C) {
@@ -230,15 +272,23 @@ bool SelectBaseBlockBNd(const char *opName, const ScSplitKAl1FullLoadCompileCtx 
         if (!IsNStripLoadBalanced(splitInfo)) {
             continue;
         }
-        if (TrySelectBaseBlockWithBaseN(compile, baseM, nValue, aDtypeSize, bDtypeSize, dbL0c, tryBaseN,
-                outBaseN, outBaseK)) {
-            promotedLarge = (tryBaseN >= 384UL);
-            OP_LOGI(opName,
-                "ScSplitKAl1FullLoad nd inner-axis baseN=%lu baseK=%lu nCnt=%lu usedCore=%lu head=%lu tail=%lu",
-                outBaseN, outBaseK, splitInfo.nCnt, splitInfo.usedCoreNum, splitInfo.headCoreNum,
-                splitInfo.tailCoreNum);
-            return true;
+        if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c)) {
+            continue;
         }
+        if (IsBetterBNdBaseN(tryBaseN, splitInfo, bestBaseN, bestSplitInfo)) {
+            bestBaseN = tryBaseN;
+            bestSplitInfo = splitInfo;
+        }
+    }
+
+    if (bestBaseN != 0UL) {
+        outBaseN = bestBaseN;
+        promotedLarge = (outBaseN >= 384UL);
+        OP_LOGI(opName,
+            "ScSplitKAl1FullLoad nd inner-axis baseN=%lu nCnt=%lu usedCore=%lu head=%lu tail=%lu perfect=%d",
+            outBaseN, bestSplitInfo.nCnt, bestSplitInfo.usedCoreNum, bestSplitInfo.headCoreNum,
+            bestSplitInfo.tailCoreNum, static_cast<int>(IsPerfectNStripSplit(bestSplitInfo)));
+        return true;
     }
 
     for (size_t i = 0; i < kNdInnerAxisBaseNCandidateCnt; ++i) {
@@ -247,9 +297,8 @@ bool SelectBaseBlockBNd(const char *opName, const ScSplitKAl1FullLoadCompileCtx 
             continue;
         }
         if (TrySelectBaseBlockWithBaseN(compile, baseM, nValue, aDtypeSize, bDtypeSize, dbL0c, tryBaseN,
-                outBaseN, outBaseK)) {
-            OP_LOGI(opName, "ScSplitKAl1FullLoad nd inner-axis fallback baseN=%lu baseK=%lu",
-                outBaseN, outBaseK);
+                outBaseN)) {
+            OP_LOGI(opName, "ScSplitKAl1FullLoad nd inner-axis fallback baseN=%lu", outBaseN);
             return true;
         }
     }
@@ -471,6 +520,15 @@ bool MatmulV3ScSplitKAl1FullLoadTiling::DoTiling(const char *opName, const Matmu
         return false;
     }
     (void)promotedLarge;
+
+    uint64_t optimalBaseK = SelectOptimalBaseK(compile, runInfo.baseM, runInfo.baseN, aDtypeSize, bDtypeSize,
+        runInfo.dbL0c);
+    if (optimalBaseK == 0UL) {
+        OP_LOGI(opName, "ScSplitKAl1FullLoad SelectOptimalBaseK failed, baseM=%lu baseN=%lu",
+            runInfo.baseM, runInfo.baseN);
+        return false;
+    }
+    runInfo.baseK = optimalBaseK;
 
     uint64_t baseBlockASize = runInfo.baseM * runInfo.baseK * aDtypeSize;
     uint64_t baseBlockBSize = runInfo.baseN * runInfo.baseK * bDtypeSize;
