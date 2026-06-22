@@ -41,6 +41,7 @@ namespace ge {
 * Support MxFP8/MxFP4(OCP Microscaling Formats (Mx) Specification , count 0) or MxFP8(nvidia-cuBLAS , count 1) or MxFP4(Dynamic Dtype Range , count 2).
 * @li dst_type_max: An optional Float.Max_dtype takes the maximum value of the quant_data_type, or the provided value.Defaults to 0.
 * Only support in FP4_E2M1 mode, with a valid range of 6.0 to 12.0. 
+* @li max_low_bound: An optional Float, indicates the maximum value limit for scale calculation. Defaults to 0. Only support when scale_alg=1.
 
 * @par Outputs:
 * @li y: Quantized output tensor. It has the same shape and rank as input x.
@@ -76,6 +77,7 @@ REG_OP(DynamicMxQuant)
     .ATTR(blocksize, Int, 32)
     .ATTR(scale_alg, Int, 0)
     .ATTR(dst_type_max, Float, 0.0)
+    .ATTR(max_low_bound, Float, 0.0)
     .OP_END_FACTORY_REG(DynamicMxQuant)
 } // namespace ge
 
