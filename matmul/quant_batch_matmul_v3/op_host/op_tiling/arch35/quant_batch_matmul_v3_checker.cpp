@@ -406,14 +406,22 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Hifloat8() const
     bool isPertileFloatScale = hasPerTokenScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
                                inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
 
+    if (hasPerTokenScale) {
+        OP_TILING_CHECK(
+            !(inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.perTokenScaleDtype == ge::DT_FLOAT),
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+                inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
+                "when the format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, "
+                "the dtype of scale must be FLOAT"),
+            return false);
+        return true;
+    }
     OP_TILING_CHECK(
         !(isStaticX2Scale || isPertileFloatScale),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "pertokenScale, scale",
             FormatString(
-                "%s, %s",
-                hasPerTokenScale ?
-                    ge::TypeUtils::DataTypeToSerialString(inputParams_.perTokenScaleDtype).c_str() : "null",
+                "null, %s",
                 ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str()).c_str(),
             "when the format of x2 is FRACTAL_NZ and input dtype is HIFLOAT8, pertokenScale and scale must both "
             "be FLOAT, or pertokenScale must be null and scale must be UINT64/INT64"),
@@ -453,12 +461,11 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Fp8E4M3() const
     bool is64BitScale = inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64;
     bool isStaticX2Scale = !hasPerTokenScale && is64BitScale;
     bool isMxScale = hasPerTokenScale && isE8M0ScalePair;
-    // FP8-Pretile WeightNz(only for FLOAT8_E4M3FN): scale and pertokenScale are all FLOAT
-    bool isPertileFloatScale = hasPerTokenScale && inputParams_.scaleDtype == ge::DT_FLOAT &&
-                               inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
+    bool isFloatScale = hasPerTokenScale &&
+        inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
 
     OP_TILING_CHECK(
-        !(isMxScale || isStaticX2Scale || isPertileFloatScale),
+        !(isMxScale || isFloatScale || isStaticX2Scale),
         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
             inputParams_.opName, "pertokenScale, scale",
             FormatString("%s, %s",
