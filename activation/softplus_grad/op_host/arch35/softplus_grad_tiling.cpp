@@ -77,7 +77,7 @@ static uint32_t CalcTileDataNum(uint64_t ubSize, uint32_t ubDataNumber, uint32_t
 }
 
 static void AdjustCoreNum(uint64_t inputNum, uint32_t tileDataNum, uint32_t computeAlign, int64_t& coreNum) {
-    if (tileDataNum == 0 || tileDataNum >= inputNum) {
+    if (computeAlign == 0 || tileDataNum == 0 || tileDataNum >= inputNum) {
         coreNum = 1;
         return;
     }
@@ -166,6 +166,9 @@ static void SetTilingData(SoftplusGradTilingData* tiling, uint32_t typeLength, u
     tiling->smallprocessDataNum_computes = tileDataNum;
     tiling->bigprocessDataNum_computes = tileDataNum;
 
+    if (computeAlign == 0) {
+        return;
+    }
     uint32_t alignedSmallTail = ((smallTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
     uint32_t alignedBigTail = ((bigTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
     tiling->tailsmallprocessDataNum_computes = alignedSmallTail;
@@ -180,6 +183,9 @@ static void CalcCoreDataDistribution(uint64_t inputNum, int64_t coreNum, uint32_
                                      uint64_t& smallTileNum, uint32_t& smallTailDataNum, uint64_t& smallCoreDataNum,
                                      uint64_t& bigTileNum, uint32_t& bigTailDataNum, uint64_t& bigCoreDataNum,
                                      uint64_t& remainderCores) {
+    if (coreNum == 0) {
+        coreNum = 1;
+    }
     uint64_t dataPerCore = inputNum / coreNum;
     remainderCores = inputNum % coreNum;
     smallActualCoreDataNum = dataPerCore;
