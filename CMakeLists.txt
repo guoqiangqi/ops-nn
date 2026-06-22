@@ -12,16 +12,23 @@ cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
 set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
 include(cmake/third_party/fetch_cann_cmake.cmake)
+set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ${RULE_LAUNCH})
+set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ${RULE_LAUNCH})
 
 project(${PKG_NAME} VERSION 1.0.0)
 
 set(CMAKE_C_FLAGS_RELEASE "")
 set(CMAKE_CXX_FLAGS_RELEASE "")
 
-find_program(CCACHE_PROGRAM ccache)
-if(CCACHE_PROGRAM)
-  set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
-  set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+option(ENABLE_CCACHE "Enable ccache" ON)
+message(STATUS "Enable ccache ${ENABLE_CCACHE}")
+if(ENABLE_CCACHE)
+  message(STATUS "Enable ccache")
+  find_program(CCACHE_PROGRAM ccache)
+  if(CCACHE_PROGRAM)
+    set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+    set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+  endif()
 endif()
 
 if(PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
@@ -81,7 +88,7 @@ set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
 set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90;kirin9030"
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62;kirinx90;kirin9030"
     CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"

@@ -22,52 +22,6 @@
 
 namespace optiling {
 
-static ge::graphStatus Tiling4ForeachAbsTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ABS_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachCopyTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_COPY_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachSignTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SIGN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachAcosTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ACOS_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachAddListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ADD_LIST_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachAddScalarTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
@@ -78,8 +32,13 @@ static ge::graphStatus Tiling4ForeachAddScalarListTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* context)
+// addcmul_list / addcdiv_list 共用：ascend950 走 regbase 模板（ForeachRegbaseTilingTernaryScalarList）；
+// A2/A3 保持原 ForeachCommonTiling 完全不变。
+static ge::graphStatus Tiling4ForeachAddcPointwiseList(gert::TilingContext* context)
 {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
+    }
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(FOREACH_POINTWISE_LIST_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
@@ -87,94 +46,19 @@ static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* cont
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachAddcdivScalarTiling(gert::TilingContext* context)
+static ge::graphStatus Tiling4ForeachAddcdivListTiling(gert::TilingContext* context)
 {
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POINTWISE_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachAddcdivScalarListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POINTWISE_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
+    return Tiling4ForeachAddcPointwiseList(context);
 }
 
 static ge::graphStatus Tiling4ForeachAddcmulListTiling(gert::TilingContext* context)
 {
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POINTWISE_LIST_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
+    return Tiling4ForeachAddcPointwiseList(context);
 }
 
 static ge::graphStatus Tiling4ForeachAddcmulScalarTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
-}
-
-static ge::graphStatus Tiling4ForeachAddcmulScalarListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POINTWISE_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachAsinTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ASIN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-/* migrated to arch22/foreach_atan_tiling_arch22.cpp
-static ge::graphStatus Tiling4ForeachAtanTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ATAN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachCosTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_COS_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-*/
-
-/* migrated to arch22/foreach_cosh_tiling_arch22.cpp
-static ge::graphStatus Tiling4ForeachCoshTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_COSH_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-*/
-
-static ge::graphStatus Tiling4ForeachDivListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(BINARY_LIST_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
 }
 
 static ge::graphStatus Tiling4ForeachDivScalarTiling(gert::TilingContext* context)
@@ -187,72 +71,9 @@ static ge::graphStatus Tiling4ForeachDivScalarListTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachErfcTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ERFC_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachExpm1Tiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(ZERO_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachLerpListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_LERP_LIST_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachLerpScalarTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
-}
-
-static ge::graphStatus Tiling4ForeachLogTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_LOG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachLog1pTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_LOG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachLog2Tiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_LOG2_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachLog10Tiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_LOG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
 }
 
 static ge::graphStatus Tiling4ForeachMulScalarTiling(gert::TilingContext* context)
@@ -263,15 +84,6 @@ static ge::graphStatus Tiling4ForeachMulScalarTiling(gert::TilingContext* contex
 static ge::graphStatus Tiling4ForeachMulScalarListTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
-}
-
-static ge::graphStatus Tiling4ForeachNegTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_NEG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
 }
 
 static ge::graphStatus Tiling4ForeachPowListTiling(gert::TilingContext* context)
@@ -301,81 +113,9 @@ static ge::graphStatus Tiling4ForeachPowScalarListTiling(gert::TilingContext* co
     return tilingObject.RunBigKernelTiling();
 }
 
-static ge::graphStatus Tiling4ForeachReciprocalTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(SOLO_NEG_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachRoundOffNumberTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_ROUND_OFF_NUM_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigScalarKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachSigmoidTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SIGMOID_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachSinTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SIN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachSinhTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SINH_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachSqrtTiling(gert::TilingContext* context)
 {
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
-}
-
-static ge::graphStatus Tiling4ForeachSubScalarListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_SUB_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachTanTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_TAN_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachTanhTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_TANH_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
 }
 
 static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* context)
@@ -386,32 +126,6 @@ static ge::graphStatus Tiling4ForeachZeroInplaceTiling(gert::TilingContext* cont
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
-{
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContext* context)
-{
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
-
-    auto compileInfoPtr = context->GetCompiledInfo<ForeachCompileInfo>();
-    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();
-    compileInfoPtr->aivCoreNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfoPtr->aicCoreNum = ascendcPlatform.GetCoreNumAic();
-    compileInfoPtr->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0ASize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
-    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus ForeachBaseClass::GetPlatformInfo()
@@ -466,25 +180,31 @@ REGISTER_OPS_TILING_TEMPLATE(ForeachDivScalarList, ForeachDivScalarListMembaseTi
 REGISTER_OPS_TILING_TEMPLATE(ForeachMulScalarList, ForeachMulScalarListMembaseTiling, 10000);
 REGISTER_OPS_TILING_TEMPLATE(ForeachSqrt, ForeachSqrtMembaseTiling, 10000);
 
-IMPL_OP_OPTILING(ForeachAbs)
-    .Tiling(Tiling4ForeachAbsTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+static ge::graphStatus TilingPrepare4ForeachTiling([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
 
-IMPL_OP_OPTILING(ForeachCopy)
-    .Tiling(Tiling4ForeachCopyTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+static ge::graphStatus TilingPrepare4ForeachScalarTiling(gert::TilingParseContext* context)
+{
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "platformInfoPtr is null"), return ge::GRAPH_FAILED);
 
-IMPL_OP_OPTILING(ForeachSign)
-    .Tiling(Tiling4ForeachSignTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+    auto compileInfoPtr = context->GetCompiledInfo<ForeachCompileInfo>();
+    OP_CHECK_IF(platformInfoPtr == nullptr, OP_LOGE(context, "compileInfoPtr is null"), return ge::GRAPH_FAILED);
 
-IMPL_OP_OPTILING(ForeachAcos)
-    .Tiling(Tiling4ForeachAcosTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachAddList)
-    .Tiling(Tiling4ForeachAddListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    compileInfoPtr->coreNum = ascendcPlatform.GetCoreNum();
+    compileInfoPtr->aivCoreNum = ascendcPlatform.GetCoreNumAiv();
+    compileInfoPtr->aicCoreNum = ascendcPlatform.GetCoreNumAic();
+    compileInfoPtr->sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, compileInfoPtr->ubSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L1, compileInfoPtr->l1Size);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_A, compileInfoPtr->l0ASize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_B, compileInfoPtr->l0BSize);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::L0_C, compileInfoPtr->l0CSize);
+    return ge::GRAPH_SUCCESS;
+}
 
 IMPL_OP_OPTILING(ForeachAddScalar)
     .Tiling(Tiling4ForeachAddScalarTiling)
@@ -498,14 +218,6 @@ IMPL_OP_OPTILING(ForeachAddcdivList)
     .Tiling(Tiling4ForeachAddcdivListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachAddcdivScalar)
-    .Tiling(Tiling4ForeachAddcdivScalarTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
-
-IMPL_OP_OPTILING(ForeachAddcdivScalarList)
-    .Tiling(Tiling4ForeachAddcdivScalarListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachAddcmulList)
     .Tiling(Tiling4ForeachAddcmulListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
@@ -513,34 +225,6 @@ IMPL_OP_OPTILING(ForeachAddcmulList)
 IMPL_OP_OPTILING(ForeachAddcmulScalar)
     .Tiling(Tiling4ForeachAddcmulScalarTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
-
-IMPL_OP_OPTILING(ForeachAddcmulScalarList)
-    .Tiling(Tiling4ForeachAddcmulScalarListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachAsin)
-    .Tiling(Tiling4ForeachAsinTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-/* migrated to arch22/foreach_atan_tiling_arch22.cpp
-IMPL_OP_OPTILING(ForeachAtan)
-    .Tiling(Tiling4ForeachAtanTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachCos)
-    .Tiling(Tiling4ForeachCosTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-*/
-
-/* migrated to arch22/foreach_cosh_tiling_arch22.cpp
-IMPL_OP_OPTILING(ForeachCosh)
-    .Tiling(Tiling4ForeachCoshTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-*/
-
-IMPL_OP_OPTILING(ForeachDivList)
-    .Tiling(Tiling4ForeachDivListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachDivScalar)
     .Tiling(Tiling4ForeachDivScalarTiling)
@@ -550,48 +234,48 @@ IMPL_OP_OPTILING(ForeachDivScalarList)
     .Tiling(Tiling4ForeachDivScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachErfc)
-    .Tiling(Tiling4ForeachErfcTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachExpm1)
-    .Tiling(Tiling4ForeachExpm1Tiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachLerpList)
-    .Tiling(Tiling4ForeachLerpListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachLerpScalar)
     .Tiling(Tiling4ForeachLerpScalarTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachLog)
-    .Tiling(Tiling4ForeachLogTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachLog1p)
-    .Tiling(Tiling4ForeachLog1pTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachLog2)
-    .Tiling(Tiling4ForeachLog2Tiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachLog10)
-    .Tiling(Tiling4ForeachLog10Tiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachMulScalar)
     .Tiling(Tiling4ForeachMulScalarTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
 
-IMPL_OP_OPTILING(ForeachMulScalarList)
-    .Tiling(Tiling4ForeachMulScalarListTiling)
+IMPL_OP_OPTILING(ForeachMulScalarInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachSubScalarInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachMulListInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachNeg)
-    .Tiling(Tiling4ForeachNegTiling)
+IMPL_OP_OPTILING(ForeachDivListInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachAddListInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachSubListInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
+
+IMPL_OP_OPTILING(ForeachACosInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachLogInplace)
+    .Tiling(Tiling4ForeachMulScalarTiling)
+    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
+
+IMPL_OP_OPTILING(ForeachMulScalarList)
+    .Tiling(Tiling4ForeachMulScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachPowList)
@@ -606,40 +290,8 @@ IMPL_OP_OPTILING(ForeachPowScalarList)
     .Tiling(Tiling4ForeachPowScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachReciprocal)
-    .Tiling(Tiling4ForeachReciprocalTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachRoundOffNumber)
-    .Tiling(Tiling4ForeachRoundOffNumberTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachScalarTiling);
-
-IMPL_OP_OPTILING(ForeachSigmoid)
-    .Tiling(Tiling4ForeachSigmoidTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachSin)
-    .Tiling(Tiling4ForeachSinTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachSinh)
-    .Tiling(Tiling4ForeachSinhTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachSqrt)
     .Tiling(Tiling4ForeachSqrtTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachSubScalarList)
-    .Tiling(Tiling4ForeachSubScalarListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachTan)
-    .Tiling(Tiling4ForeachTanTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachTanh)
-    .Tiling(Tiling4ForeachTanhTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachZeroInplace)

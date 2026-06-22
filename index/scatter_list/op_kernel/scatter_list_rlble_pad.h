@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -189,10 +189,10 @@ __aicore__ inline void ScatterListRLBLEPad<T1, T2>::CopyOutPad(
             alignCount = copyCountAlign - m_tilingData.updatesOneBlock;
             tailCount = copyCount - alignCount;
             DataCopy(varGm[dstGmOffset], updatesUb, alignCount);
-            DataCopyParams copyParams{1, static_cast<uint16_t>(tailCount * sizeof(T1)), 0, 0};
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(tailCount * sizeof(T1)), 0, 0, 0};
             DataCopyPad(varGm[dstGmOffset + alignCount], updatesUb[alignCount], copyParams);
         } else {
-            DataCopyParams copyParams{1, static_cast<uint16_t>(copyCount * sizeof(T1)), 0, 0};
+            DataCopyExtParams copyParams{1, static_cast<uint32_t>(copyCount * sizeof(T1)), 0, 0, 0};
             DataCopyPad(varGm[dstGmOffset], updatesUb, copyParams);
         }
     } else {

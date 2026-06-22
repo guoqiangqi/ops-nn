@@ -17,6 +17,7 @@
 #include <map>
 #include <numeric>
 #include <log/log.h>
+#include "error_util.h"
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
@@ -529,7 +530,7 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::DoLibApiTiling()
             // 重新设置核间切分数据，只允许调小baseMN
             SetSingleCoreInfo(coreParams, l0Params);
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -602,6 +603,17 @@ void Conv3DDXV2KernelSplitTiling::InitBaseMNK(L0TilingParams& l0Params)
     }
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
+}
+
+void Conv3DDXV2KernelSplitTiling::UpdateL0CBufferMode(L0TilingParams& l0Params)
+{
+    // 在baseM*baseN*DB_ON等于L0c大小时，切H场景有偶现的aic问题，经测试关掉db性能无影响
+    l0Params.cl0Pbuffer = DB_OFF;
+    uint32_t usedL0cSize = l0Params.baseM * l0Params.baseN * ge::GetSizeByDataType(ge::DT_FLOAT) * DB_ON;
+    if (usedL0cSize < platformInfo_.l0_c_size ||
+        (kernelSplitMode_ == KERNEL_SPLIT_HW && usedL0cSize == platformInfo_.l0_c_size)) {
+        l0Params.cl0Pbuffer = DB_ON;
+    }
 }
 
 void Conv3DDXV2KernelSplitTiling::EqualL1MatchStepMNK(L1TilingParams& l1Params, const L0TilingParams& l0Params)

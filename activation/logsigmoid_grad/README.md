@@ -5,11 +5,11 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |    √     |
-|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
-|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     ×    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     ×    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
-|  <term>Atlas 推理系列产品</term>    |     √    |
-|  <term>Atlas 训练系列产品</term>    |     √    |
+|  <term>Atlas 推理系列产品</term>    |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     ×    |
 
 ## 功能说明
 
@@ -29,15 +29,12 @@
 
 - **参数说明：**
 
-  <table style="undefined;table-layout: fixed; width: 1497px"><colgroup>
-  <col style="width: 271px">
-  <col style="width: 115px">
-  <col style="width: 247px">
+  <table style="undefined;table-layout: fixed; width: 800px"><colgroup>
+  <col style="width: 110px">
+  <col style="width: 130px">
   <col style="width: 300px">
-  <col style="width: 177px">
-  <col style="width: 104px">
-  <col style="width: 138px">
-  <col style="width: 145px">
+  <col style="width: 180px">
+  <col style="width: 80px">
   </colgroup>
   <thead>
     <tr>

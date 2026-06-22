@@ -26,6 +26,9 @@ bool CheckCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 // 校验针对mm算子 tensor的dtype，cubeMathType的值是否符合预期
 bool CheckCubeMathTypeForMm(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 
+// 校验针对addmm算子的输入shape检验其是否需要广播，是否可以广播需要预先校验
+bool CheckAddmmTensorShapeNeedBroadcast(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self);
+
 // 校验针对Addmm算子的cubeMathType和平台是否符合预期
 bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* self,
     const aclTensor* out, int8_t cubeMathType);
@@ -45,10 +48,16 @@ op::DataType CalcPromoteTypeCubeMathTypeNew(const op::DataType cubeTensorPromote
 // 根据promoteType + cubeMathType 判断是否要走HF32分支
 bool NeedCubeGoHF32(const op::DataType cubeTensorPromoteType, int8_t cubeMathType);
 
+// 判断当前ARCH是否为DAV_3510或后续兼容版本，后续新增兼容ARCH在此函数内追加
+inline bool IsNpuArch3510Series() {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    return (npuArch == NpuArch::DAV_3510);
+}
+
 // 检查针对x芯片，cube算子是否支持FP32
 inline bool IsCubeSupportFp32() {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510) && (npuArch != NpuArch::DAV_3002)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series() && (npuArch != NpuArch::DAV_3002)) {
         return false;
     }
     return true;
@@ -57,7 +66,7 @@ inline bool IsCubeSupportFp32() {
 // 检查针对x芯片，cube算子是否支持HF32
 inline bool IsCubeSupportHf32() {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510) && (npuArch != NpuArch::DAV_3002)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series() && (npuArch != NpuArch::DAV_3002)) {
         return false;
     }
     return true;

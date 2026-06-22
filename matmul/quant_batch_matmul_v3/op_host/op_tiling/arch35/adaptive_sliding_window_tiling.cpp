@@ -48,7 +48,7 @@ constexpr uint32_t SCALER_FACTOR_N_BIT = 24;
 constexpr uint32_t VEC_CORE_GROUP_NUM = 2;
 
 constexpr uint64_t WINDOW_LEN = 4;                // Sliding-window length used by outer-axis tail merging.
-constexpr uint64_t MTE2_CACHELINE_SIZE = 256;     // MTE2 cacheline size in bytes.
+constexpr uint64_t MTE2_ADDRESS_ALIGN_SIZE = 128; // MTE2 address alignment size in bytes.
 constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
 
 struct AswPlatformInfoCache {
@@ -115,6 +115,36 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
             return ge::GRAPH_FAILED);
     }
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+}
+
+ge::graphStatus AdaptiveSlidingWindowTiling::CheckContext()
+{
+    auto x1Shape = context_->GetInputShape(GetX1Idx());
+    auto x1Desc = context_->GetInputDesc(GetX1Idx());
+    auto x2Shape = context_->GetInputShape(GetX2Idx());
+    auto x2Desc = context_->GetInputDesc(GetX2Idx());
+    auto scaleShape = context_->GetInputShape(GetScaleIdx());
+    auto scaleDesc = context_->GetInputDesc(GetScaleIdx());
+    auto outputShape = context_->GetOutputShape(0);
+    auto outputDesc = context_->GetOutputDesc(0);
+    auto attrs = context_->GetAttrs();
+    OP_TILING_CHECK(attrs == nullptr,
+                    CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetAttrs() failed!"),
+                    return ge::GRAPH_FAILED);
+    auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
+
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Desc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, scaleDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputShape);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, dtypeAttr);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
+    return ge::GRAPH_SUCCESS;
 }
 
 void AdaptiveSlidingWindowTiling::LoadBalanceDataReset()
@@ -247,6 +277,11 @@ ge::graphStatus AdaptiveSlidingWindowTiling::PostTiling()
         tilingDataSize_ % sizeof(uint64_t) != 0UL,
         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Tiling data size[%zu] is not aligned to 8.", tilingDataSize_),
         return ge::GRAPH_FAILED);
+    OP_TILING_CHECK(
+        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+                              context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
     errno_t ret = memcpy_s(
         context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(), GetTilingData(),
         tilingDataSize_);
@@ -316,7 +351,8 @@ void AdaptiveSlidingWindowTiling::SetBf16Compat()
                      inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0) &&
                     inputParams_.isPerTensor && inputParams_.aDtype == ge::DT_INT8 && inputParams_.hasBias &&
                     (inputParams_.biasDtype == ge::DT_FLOAT || inputParams_.biasDtype == ge::DT_BF16);
-    isBf16Mix_ = (isMix || isCompat) && (inputParams_.cDtype != ge::DT_INT32);
+    bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix();
+    isBf16Mix_ = (isMix || isCompat || isFp8OrHif8TTBiasMix) && (inputParams_.cDtype != ge::DT_INT32);
 }
 
 bool AdaptiveSlidingWindowTiling::IsMxKOdd() const
@@ -328,6 +364,18 @@ bool AdaptiveSlidingWindowTiling::IsMxKOdd() const
 bool AdaptiveSlidingWindowTiling::IsMxBackwardTrans() const
 {
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && (inputParams_.transA || !inputParams_.transB);
+}
+
+bool AdaptiveSlidingWindowTiling::IsFp8OrHif8TTFloatBiasMix() const
+{
+    bool isFp8OrHif8Input = inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
+                            inputParams_.aDtype == ge::DT_FLOAT8_E5M2 ||
+                            inputParams_.aDtype == ge::DT_HIFLOAT8;
+    bool isPertensorDoubleScale =
+        inputParams_.isDoubleScale && inputParams_.isPerTensor && !inputParams_.isPerChannel;
+    bool isFp32Scale = inputParams_.scaleDtype == ge::DT_FLOAT && inputParams_.perTokenScaleDtype == ge::DT_FLOAT;
+    bool hasFp32Bias = inputParams_.hasBias && inputParams_.biasDtype == ge::DT_FLOAT;
+    return isFp8OrHif8Input && isPertensorDoubleScale && isFp32Scale && hasFp32Bias;
 }
 
 bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const
@@ -611,7 +659,8 @@ bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
         (inputParams_.kSize < BASIC_BLOCK_SIZE_1024 ||
          (inputParams_.kSize == BASIC_BLOCK_SIZE_1024 &&
           adaptiveWin_.nBlockCnt >= 8)); // With enough N tiles, imbalance impact is negligible.
-    bool isInnerAxisAlign = GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype) % MTE2_CACHELINE_SIZE == 0UL;
+    bool isInnerAxisAlign =
+        GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype) % MTE2_ADDRESS_ALIGN_SIZE == 0UL;
     if (mBaseTail > 0UL && !inputParams_.transA &&
         (isInnerAxisAlign || (inputParams_.mSize >= LOAD_BALANCE_THRESHOLD && !isMxfp4))) {
         GetOuterMAxisTailCnt(adaptiveWin_.mBaseTailSplitCnt, adaptiveWin_.mTailMain);

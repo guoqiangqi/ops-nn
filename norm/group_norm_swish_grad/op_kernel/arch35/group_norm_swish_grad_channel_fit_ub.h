@@ -64,16 +64,17 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
 {
     LocalTensor<float> temp1Local = outQueueDbeta.AllocTensor<float>();
     LocalTensor<float> temp2Local = outQueueDgamma.AllocTensor<float>();
-    uint32_t baseOffset = taskIdx * this->eleNumPerGroup;
-    uint32_t onceProcessEleNum = this->eleNumPerChannel;
+    uint64_t baseOffset = static_cast<uint64_t>(taskIdx) * this->eleNumPerGroup;
+    uint32_t onceProcessEleNum = static_cast<uint32_t>(this->eleNumPerChannel);
     uint32_t channelIdx = (taskIdx % this->g) * this->cG;
 
     LocalTensor<float> dyLocal;
     LocalTensor<float> xLocal;
     LocalTensor<float> tempHxwLocal;
     LocalTensor<float> meanRstdLocal = inTbufMeanRstd.Get<float>(meanRstdAlignedFloatEleCount);
-    LocalTensor<float> dyNew = outTbufDyNew.Get<float>(this->eleNumPerChannel);
-    LocalTensor<float> dswishRes = outTbufDswish.Get<float>(this->eleNumPerChannel);
+    uint32_t hxwAlignedEleNum = Ceil(this->eleNumPerChannel, tPerBlock);
+    LocalTensor<float> dyNew = outTbufDyNew.Get<float>(hxwAlignedEleNum);
+    LocalTensor<float> dswishRes = outTbufDswish.Get<float>(hxwAlignedEleNum);
     LocalTensor<float> gammaLocal = inQueueGamma.AllocTensor<float>();
     LocalTensor<float> betaLocal = inQueueBeta.AllocTensor<float>();
     Duplicate(temp1Local, 0.0f, this->cG);
@@ -84,14 +85,15 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
     CustomDataCopyIn(betaLocal, inQueueBetaT, betaGm, channelIdx, this->cG);
     float swishScaleValue = this->swishScale;
     for (int32_t cGIdx = 0; cGIdx < this->cG; cGIdx++) {
-        uint32_t offset = baseOffset + cGIdx * this->eleNumPerChannel;
+        uint64_t offset = baseOffset + static_cast<uint64_t>(cGIdx) * this->eleNumPerChannel;
         xLocal = inQueueX.AllocTensor<float>();
         dyLocal = inQueueDy.AllocTensor<float>();
         CustomDataCopyIn(xLocal, inQueueXT, xGm, offset, onceProcessEleNum);
         CustomDataCopyIn(dyLocal, inQueueDyT, dyGm, offset, onceProcessEleNum);
         MulsAddsTemplate(xLocal, meanRstdLocal, this->eleNumPerChannel);
-        SwishGradMulXReduceTemplate(temp1Local, temp2Local, dyNew, dswishRes, xLocal, dyLocal,
-            gammaLocal, betaLocal, static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
+        SwishGradMulXReduceTemplate(
+            temp1Local, temp2Local, dyNew, dswishRes, xLocal, dyLocal, gammaLocal, betaLocal,
+            static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
         inQueueX.FreeTensor(xLocal);
         inQueueDy.FreeTensor(dyLocal);
     }
@@ -101,15 +103,16 @@ __aicore__ inline void GroupNormSwishGrad<T, isDeterministic>::ComputeChannelFit
     ModeSelection(taskIdx, temp2Local, temp1Local);
     MulReduceSumTemplate(temp1Local, temp2Local, gammaLocal, cG);
     for (int32_t cGIdx = 0; cGIdx < this->cG; cGIdx++) {
-        uint32_t offset = baseOffset + cGIdx * this->eleNumPerChannel;
+        uint64_t offset = baseOffset + static_cast<uint64_t>(cGIdx) * this->eleNumPerChannel;
         xLocal = inQueueX.AllocTensor<float>();
         dyLocal = inQueueDy.AllocTensor<float>();
         tempHxwLocal = tempQueueHxw.AllocTensor<float>();
         CustomDataCopyIn(xLocal, inQueueXT, xGm, offset, onceProcessEleNum);
         CustomDataCopyIn(dyLocal, inQueueDyT, dyGm, offset, onceProcessEleNum);
         MulsAddsTemplate(xLocal, meanRstdLocal, this->eleNumPerChannel);
-        SwishDxTemplate(tempHxwLocal, xLocal, dyLocal, gammaLocal, betaLocal, temp1Local, temp2Local,
-            meanRstdLocal, static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
+        SwishDxTemplate(
+            tempHxwLocal, xLocal, dyLocal, gammaLocal, betaLocal, temp1Local, temp2Local, meanRstdLocal,
+            static_cast<uint32_t>(cGIdx), swishScaleValue, this->eleNumPerChannel);
         inQueueX.FreeTensor(xLocal);
         inQueueDy.FreeTensor(dyLocal);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));

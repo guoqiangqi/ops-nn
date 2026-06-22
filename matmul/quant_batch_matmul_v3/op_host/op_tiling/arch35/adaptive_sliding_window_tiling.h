@@ -69,6 +69,7 @@ public:
 
 protected:
     void Reset();
+    ge::graphStatus CheckContext() override;
     ge::graphStatus CalcUbTiling() override;
     virtual uint64_t GetBatchCoreCnt() const;
     virtual const void* GetTilingData() const;
@@ -99,6 +100,7 @@ protected:
     uint32_t CalUsedCoreNum(uint32_t mTile, uint32_t nTile);
     bool IsMxKOdd() const;
     bool IsMxBackwardTrans() const;
+    bool IsFp8OrHif8TTFloatBiasMix() const;
     uint64_t GetBiasMode() const;
     virtual uint64_t GetKernelType() const;
 
