@@ -26,6 +26,8 @@ using namespace ge;
 
 namespace ops {
 
+constexpr int64_t MAX_SUPPORTED_RANK = 8;
+
 static bool NumpyBroadcastShape(const gert::Shape& gradShape, const gert::Shape& outShape,
                                  gert::Shape& yShape)
 {
@@ -33,7 +35,7 @@ static bool NumpyBroadcastShape(const gert::Shape& gradShape, const gert::Shape&
     int64_t outRank = static_cast<int64_t>(outShape.GetDimNum());
     int64_t maxRank = (gradRank > outRank) ? gradRank : outRank;
 
-    if (maxRank > 8) {
+    if (maxRank > MAX_SUPPORTED_RANK) {
         return false;
     }
 

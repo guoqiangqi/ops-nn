@@ -39,9 +39,9 @@ namespace ge {
 * @li Compatible with the Pytorch operator selu_backward.
 */
 REG_OP(SeluGrad)
-    .INPUT(gradients, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT32, DT_INT8, DT_UINT8}))
-    .INPUT(outputs, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT32, DT_INT8, DT_UINT8}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT32, DT_INT8, DT_UINT8}))
+    .INPUT(gradients, TensorType::RealNumberType())
+    .INPUT(outputs, TensorType::RealNumberType())
+    .OUTPUT(y, TensorType::RealNumberType())
     .OP_END_FACTORY_REG(SeluGrad)
 } // namespace ge
 #endif // SELU_GRAD_PROTO_H_
