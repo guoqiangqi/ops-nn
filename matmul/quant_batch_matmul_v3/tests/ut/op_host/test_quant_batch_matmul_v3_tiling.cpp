@@ -85,6 +85,7 @@ public:
     uint64_t tilingKey;
     std::string tilingData;
     bool tilingStub; // 是否tililg打桩，只给kernel的用例，此时tiling ut里不校验tiling出参
+    int64_t enableUncache = 0;
 };
 
 
@@ -300,6 +301,19 @@ static std::vector<QuantBatchMatmulV3TilingTestParam> GetParams(const std::strin
     }
 
     return params;
+}
+
+static auto L2BuildWithDefault(ge::DataType yDtype, bool transA, bool transB,
+                         int64_t groupSize, int64_t enableUncache)
+{
+    return std::vector<std::pair<std::string, Ops::NN::AnyValue>>{
+        {"dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(yDtype)},
+        {"transpose_x1", Ops::NN::AnyValue::CreateFrom<bool>(transA)},
+        {"transpose_x2", Ops::NN::AnyValue::CreateFrom<bool>(transB)},
+        {"group_size", Ops::NN::AnyValue::CreateFrom<int64_t>(groupSize)},
+        {"_ascendc_op_para_size", Ops::NN::AnyValue::CreateFrom<int64_t>(0)},
+        {"_enable_uncache", Ops::NN::AnyValue::CreateFrom<int64_t>(enableUncache)},
+    };
 }
 
 void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &compileInfo) const
@@ -843,6 +857,9 @@ static void TestMultiThreadSeparate(const QuantBatchMatmulV3TilingTestParam *par
         threadsInvoke[idx].join();
     }
 }
+
+
+// L2 Cache Disable helper (L2BuildAttrs available for future test cases)
 
 TEST_F(TestQuantBatchMatmulV3Tiling, multiThread310P3)
 {
