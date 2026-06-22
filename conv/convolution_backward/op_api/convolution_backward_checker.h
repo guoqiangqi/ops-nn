@@ -206,6 +206,15 @@ bool CheckConvChannelAndGroup();
 
 bool CheckConvShapePlus();
 
+bool CheckConv3DTransposedShape(const op::Shape &inputShape, const op::Shape &weightShape,
+                                const op::Shape &gradOutShape);
+bool CheckConv3DNonTransposedShape(const op::Shape &inputShape, const op::Shape &weightShape,
+                                   const op::Shape &gradOutShape);
+bool CheckConv1DTransposedShape(const op::Shape &inputShape, const op::Shape &weightShape,
+                                const op::Shape &gradOutShape);
+bool CheckConv2DTransposedShape(const op::Shape &inputShape, const op::Shape &weightShape,
+                                const op::Shape &gradOutShape);
+
 inline bool CheckNotNull();
 
 aclnnStatus CheckParamsFor8Bit();
