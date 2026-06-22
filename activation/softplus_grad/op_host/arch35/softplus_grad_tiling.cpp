@@ -45,6 +45,69 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context) {
     return ge::GRAPH_SUCCESS;
 }
 
+static ge::graphStatus GetDtypeConfig(ge::DataType dataType, uint32_t& ubDataNumber, uint32_t& computeAlign) {
+    if (dataType == ge::DT_FLOAT16) {
+        ubDataNumber = 24;
+        computeAlign = COMPUTE_ALIGNMENT / 2;
+    } else if (dataType == ge::DT_FLOAT) {
+        ubDataNumber = 13;
+        computeAlign = COMPUTE_ALIGNMENT / 4;
+    } else if (dataType == ge::DT_BF16) {
+        ubDataNumber = 24;
+        computeAlign = COMPUTE_ALIGNMENT / 2;
+    } else {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static uint32_t CalcTileDataNum(uint64_t ubSize, uint32_t ubDataNumber, uint32_t typeLength, uint32_t computeAlign) {
+    uint32_t tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
+    uint32_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / typeLength;
+    tileDataNum = (tileDataNum / computeAlign) * computeAlign;
+    if (tileDataNum == 0) {
+        tileDataNum = computeAlign;
+    }
+    return tileDataNum;
+}
+
+static void AdjustCoreNum(uint64_t inputNum, uint32_t tileDataNum, uint32_t computeAlign, int64_t& coreNum) {
+    if (tileDataNum >= inputNum) {
+        coreNum = 1;
+        return;
+    }
+    
+    int64_t maxCores = static_cast<int64_t>(inputNum / tileDataNum);
+    if (maxCores < 1) {
+        maxCores = 1;
+    }
+    if (coreNum > maxCores) {
+        coreNum = maxCores;
+    }
+    
+    uint64_t dataPerCore = inputNum / coreNum;
+    while (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
+        coreNum -= 1;
+        dataPerCore = inputNum / coreNum;
+    }
+    
+    if (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
+        coreNum = 1;
+    }
+}
+
+static void CalcTileParams(uint64_t actualCoreDataNum, uint32_t tileDataNum,
+                           uint32_t& tileNum, uint32_t& tailDataNum, uint32_t& coreDataNum) {
+    tileNum = actualCoreDataNum / tileDataNum;
+    tailDataNum = actualCoreDataNum % tileDataNum;
+    if (tailDataNum == 0 && tileNum > 0) {
+        tailDataNum = tileDataNum;
+        tileNum -= 1;
+    }
+    tileNum += 1;
+    coreDataNum = tileNum * tileDataNum;
+}
+
 static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     OP_CHECK_IF(context == nullptr,
         OP_LOGE(context, "SoftplusGrad: tiling context is null"),
@@ -67,14 +130,12 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     auto dataType = inputDesc0->GetDataType();
     uint64_t inputNum = inputShape0->GetStorageShape().GetShapeSize();
 
-    // Empty tensor: set blockDim=0 and return success
     if (inputNum == 0) {
         context->SetTilingKey(0);
         context->SetBlockDim(0);
-        if (GetWorkspaceSize(context) != ge::GRAPH_SUCCESS) {
-            OP_LOGE(context, "SoftplusGrad: GetWorkspaceSize failed for empty tensor");
-            return ge::GRAPH_FAILED;
-        }
+        OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+            OP_LOGE(context, "SoftplusGrad: GetWorkspaceSize failed for empty tensor"),
+            return ge::GRAPH_FAILED);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -84,74 +145,25 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
         OP_LOGE(context, "SoftplusGrad: GetDataTypeLength failed for dtype %d", static_cast<int>(dataType)),
         return ge::GRAPH_FAILED);
 
-    uint32_t UB_DATA_NUMBER = 0;
+    uint32_t ubDataNumber = 0;
     uint32_t computeAlign = 0;
+    OP_CHECK_IF(GetDtypeConfig(dataType, ubDataNumber, computeAlign) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SoftplusGrad: unsupported dtype %d", static_cast<int>(dataType)),
+        return ge::GRAPH_FAILED);
 
-    if (dataType == ge::DT_FLOAT16) {
-        UB_DATA_NUMBER = 24;
-        computeAlign = COMPUTE_ALIGNMENT / 2;
-    } else if (dataType == ge::DT_FLOAT) {
-        UB_DATA_NUMBER = 13;
-        computeAlign = COMPUTE_ALIGNMENT / 4;
-    } else if (dataType == ge::DT_BF16) {
-        UB_DATA_NUMBER = 24;
-        computeAlign = COMPUTE_ALIGNMENT / 2;
-    } else {
-        OP_LOGE(context, "SoftplusGrad: unsupported dtype %d", static_cast<int>(dataType));
-        return ge::GRAPH_FAILED;
-    }
+    uint32_t tileDataNum = CalcTileDataNum(ubSize, ubDataNumber, typeLength, computeAlign);
+    AdjustCoreNum(inputNum, tileDataNum, computeAlign, coreNum);
 
-    uint32_t tileBlockNum = (ubSize / BLOCK_SIZE) / UB_DATA_NUMBER;
-    uint32_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / typeLength;
-    tileDataNum = (tileDataNum / computeAlign) * computeAlign;
-    if (tileDataNum == 0) {
-        tileDataNum = computeAlign;
-    }
-
-    if (tileDataNum >= inputNum) {
-        coreNum = 1;
-    } else {
-        int64_t maxCores = static_cast<int64_t>(inputNum / tileDataNum);
-        if (maxCores < 1) maxCores = 1;
-        if (coreNum > maxCores) coreNum = maxCores;
-    }
-
-    // Adjust coreNum to ensure dataPerCore is aligned to computeAlign
     uint64_t dataPerCore = inputNum / coreNum;
-    while (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
-        coreNum -= 1;
-        dataPerCore = inputNum / coreNum;
-    }
-
-    // If still not aligned with multiple cores, use single core
-    if (coreNum > 1 && (dataPerCore % computeAlign != 0)) {
-        coreNum = 1;
-        dataPerCore = inputNum;
-    }
-
     uint64_t remainderCores = inputNum % coreNum;
-
     uint64_t smallActualCoreDataNum = dataPerCore;
     uint64_t bigActualCoreDataNum = (remainderCores > 0) ? (dataPerCore + 1) : dataPerCore;
 
-    uint32_t smallTileNum = smallActualCoreDataNum / tileDataNum;
-    uint32_t smallTailDataNum = smallActualCoreDataNum % tileDataNum;
-    if (smallTailDataNum == 0 && smallTileNum > 0) {
-        smallTailDataNum = tileDataNum;
-        smallTileNum -= 1;
-    }
-    uint32_t finalSmallTileNum = smallTileNum + 1;
+    uint32_t smallTileNum, smallTailDataNum, smallCoreDataNum;
+    CalcTileParams(smallActualCoreDataNum, tileDataNum, smallTileNum, smallTailDataNum, smallCoreDataNum);
 
-    uint32_t bigTileNum = bigActualCoreDataNum / tileDataNum;
-    uint32_t bigTailDataNum = bigActualCoreDataNum % tileDataNum;
-    if (bigTailDataNum == 0 && bigTileNum > 0) {
-        bigTailDataNum = tileDataNum;
-        bigTileNum -= 1;
-    }
-    uint32_t finalBigTileNum = bigTileNum + 1;
-
-    uint32_t smallCoreDataNum = finalSmallTileNum * tileDataNum;
-    uint32_t bigCoreDataNum = finalBigTileNum * tileDataNum;
+    uint32_t bigTileNum, bigTailDataNum, bigCoreDataNum;
+    CalcTileParams(bigActualCoreDataNum, tileDataNum, bigTileNum, bigTailDataNum, bigCoreDataNum);
 
     tiling->typeLength = typeLength;
     tiling->tileDataNum = tileDataNum;
@@ -161,23 +173,18 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     tiling->actualBigCoreDataNum = bigActualCoreDataNum;
     tiling->smallTailDataNum = smallTailDataNum;
     tiling->bigTailDataNum = bigTailDataNum;
-    tiling->finalSmallTileNum = finalSmallTileNum;
-    tiling->finalBigTileNum = finalBigTileNum;
+    tiling->finalSmallTileNum = smallTileNum;
+    tiling->finalBigTileNum = bigTileNum;
     tiling->tailBlockNum = remainderCores;
     tiling->smallprocessDataNum_computes = tileDataNum;
     tiling->bigprocessDataNum_computes = tileDataNum;
 
-    // Align tail processDataNum_computes to computeAlign
     uint32_t alignedSmallTail = ((smallTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
     uint32_t alignedBigTail = ((bigTailDataNum + computeAlign - 1) / computeAlign) * computeAlign;
     tiling->tailsmallprocessDataNum_computes = alignedSmallTail;
     tiling->tailbigprocessDataNum_computes = alignedBigTail;
 
-    // Set isSmallShape flag: true if any core's actual data is smaller than computeAlign
-    uint64_t isSmallShape = 0;
-    if (smallActualCoreDataNum < computeAlign || bigActualCoreDataNum < computeAlign) {
-        isSmallShape = 1;
-    }
+    uint64_t isSmallShape = (smallActualCoreDataNum < computeAlign || bigActualCoreDataNum < computeAlign) ? 1 : 0;
     tiling->isSmallShape = isSmallShape;
 
     OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
