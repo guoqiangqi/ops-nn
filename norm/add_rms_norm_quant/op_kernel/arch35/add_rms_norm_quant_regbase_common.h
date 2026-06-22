@@ -80,12 +80,13 @@ __aicore__ inline void SetQuantGlobalBuffers(
     GlobalTensor<T_X>& x1Gm, GlobalTensor<T_X>& x2Gm, GlobalTensor<T_X>& gammaGm, GlobalTensor<T_X>& betaGm,
     GlobalTensor<T_SCALES>& scales1Gm, GlobalTensor<T_SCALES>& scales2Gm,
     GlobalTensor<T_ZEROPOINTS>& zeroPoints1Gm, GlobalTensor<T_ZEROPOINTS>& zeroPoints2Gm,
-    GlobalTensor<T_Y>& y1Gm, GlobalTensor<T_Y>& y2Gm, GlobalTensor<T_X>& xGm,
+    GlobalTensor<T_Y>& y1Gm, GlobalTensor<T_Y>& y2Gm, GlobalTensor<T_X>& xGm, GlobalTensor<T_X>& resOutGm,
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2,
-    GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x,
+    GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
     uint64_t blockIdx, uint64_t mPerCore, uint64_t mCore, uint64_t numN)
 {
     constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
+    constexpr bool HAS_RESOUT = ((TILING_KEY / 1000) == 2);
     constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
@@ -103,6 +104,9 @@ __aicore__ inline void SetQuantGlobalBuffers(
     y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
     y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
     xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
+    if constexpr (HAS_RESOUT) {
+        resOutGm.SetGlobalBuffer((__gm__ T_X*)res_out + gmOffset, gmLen);
+    }
     if constexpr (HAS_SCALE2) {
         scales2Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN);
     }
@@ -121,11 +125,13 @@ __aicore__ inline void InitQuantPipeBuffers(
     TQue<QuePosition::VECIN, 1>& inQueueBeta, TQue<QuePosition::VECIN, 1>& inQueueScales1,
     TQue<QuePosition::VECIN, 1>& inQueueScales2, TQue<QuePosition::VECIN, 1>& inQueueZeroPoints1,
     TQue<QuePosition::VECIN, 1>& inQueueZeroPoints2, TQue<QuePosition::VECOUT, 1>& outQueueY1,
-    TQue<QuePosition::VECOUT, 1>& outQueueY2, TBuf<TPosition::VECCALC>& rstdBuf,
+    TQue<QuePosition::VECOUT, 1>& outQueueY2, TQue<QuePosition::VECOUT, 1>& outQueueResOut,
+    TBuf<TPosition::VECCALC>& rstdBuf,
     TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
     uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
 {
     constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
+    constexpr bool HAS_RESOUT = ((TILING_KEY / 1000) == 2);
     constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
     constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
     constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
@@ -154,6 +160,9 @@ __aicore__ inline void InitQuantPipeBuffers(
     }
     if constexpr (HAS_Y2) {
         pipe->InitBuffer(outQueueY2, 1, baseNB8Align * sizeof(T_Y));
+    }
+    if constexpr (HAS_RESOUT) {
+        pipe->InitBuffer(outQueueResOut, 1, baseNReduceAlign * sizeof(T_X));
     }
     pipe->InitBuffer(rstdBuf, ubFactorRstd * sizeof(float));
     pipe->InitBuffer(reduceBuf, reduceBufAlign * sizeof(float));
@@ -318,6 +327,57 @@ __aicore__ inline void ComputeY(
                     Cast<T_Y, float, castTraitFp322Hifp8>(yReg, xRegFp32, maskReg);
                 }
                 DataCopy<T_Y, StoreDist::DIST_PACK4_B32>(yAddr + i * V_LENGTH, yReg, maskReg);
+            }
+        }
+    }
+}
+
+template <typename T_X>
+__aicore__ inline void ComputeResOut(
+    LocalTensor<T_X>& resOutLocal, LocalTensor<T_X>& xOutLocal, LocalTensor<float>& rstdLocal,
+    LocalTensor<T_X>& gammaLocal, uint32_t rstdOffset, uint32_t count)
+{
+    uint32_t sreg = (uint32_t)count;
+    uint16_t repeatTimes = CeilDivision(count, V_LENGTH);
+
+    __local_mem__ T_X* xAddr = (__ubuf__ T_X*)xOutLocal.GetPhyAddr();
+    __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+    __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
+    __local_mem__ T_X* resOutAddr = (__ubuf__ T_X*)resOutLocal.GetPhyAddr();
+
+    if constexpr (IsSameType<T_X, float>::value) {
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg, rstdReg, gammaReg;
+            MaskReg maskReg;
+            DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+            for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+                maskReg = UpdateMask<float>(sreg);
+                DataCopy(xReg, xAddr + i * V_LENGTH);
+                DataCopy(gammaReg, gammaAddr + i * V_LENGTH);
+                Mul(xReg, xReg, rstdReg, maskReg);
+                Mul(xReg, xReg, gammaReg, maskReg);
+                DataCopy(resOutAddr + i * V_LENGTH, xReg, maskReg);
+            }
+        }
+    } else {
+        __VEC_SCOPE__
+        {
+            RegTensor<T_X> xReg, gammaReg;
+            RegTensor<float> rstdReg, xRegFp32, gammaRegFp32;
+            RegTensor<T_X> resOutReg;
+            MaskReg maskReg;
+            DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
+            for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
+                maskReg = UpdateMask<float>(sreg);
+                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * V_LENGTH);
+                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(gammaReg, gammaAddr + i * V_LENGTH);
+                Cast<float, T_X, NormCommon::castTraitB162B32>(xRegFp32, xReg, maskReg);
+                Cast<float, T_X, NormCommon::castTraitB162B32>(gammaRegFp32, gammaReg, maskReg);
+                Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
+                Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
+                Cast<T_X, float, NormCommon::castTraitB322B16>(resOutReg, xRegFp32, maskReg);
+                DataCopy<T_X, StoreDist::DIST_PACK4_B32>(resOutAddr + i * V_LENGTH, resOutReg, maskReg);
             }
         }
     }

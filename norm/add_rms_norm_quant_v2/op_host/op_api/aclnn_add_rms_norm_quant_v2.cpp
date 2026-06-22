@@ -469,12 +469,10 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 
 static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, int64_t& mode)
 {
-    if(inputTensor.betaOptional != nullptr && outputTensor.xOut != nullptr && outputTensor.resOut == nullptr) {
+    if (inputTensor.betaOptional != nullptr) {
         mode = 1;
-    } else if(outputTensor.xOut == nullptr && outputTensor.resOut != nullptr && inputTensor.betaOptional == nullptr) {
-        mode = 0;
     } else {
-        CHECK_RET(false, ACLNN_ERR_PARAM_NULLPTR);
+        mode = 0;
     }
 
     // 1. 检查必选输入/输出是否为空指针
@@ -556,7 +554,8 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
 {
     if ((GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B) &&
         (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) &&
-        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P)) {
+        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND310P) &&
+        (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND950)) {
         return false;
     }
 
@@ -566,9 +565,8 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
         return false;
     }
 
-    if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 && inputTensor.betaOptional == nullptr &&
-            outputTensor.resOut == nullptr) {
-        OP_LOGD("Go addRmsNormQuantV1 because gamma/beta/rmsNormOut are not supported.");
+    if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1) {
+        OP_LOGD("Go addRmsNormQuantV1 because gamma shape is [1].");
         return false;
     }
     bool isGammaOk = ((
@@ -584,13 +582,7 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     bool iszeroPoints1OK = inputTensor.zeroPoints1Optional != nullptr && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDimNum() == 1 && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDim(0) == 1;
-    bool isBetaOk = (inputTensor.betaOptional == nullptr && 
-                     outputTensor.resOut != nullptr && 
-                     outputTensor.xOut == nullptr) || 
-                    (inputTensor.betaOptional != nullptr && 
-                     outputTensor.resOut == nullptr && 
-                     outputTensor.xOut != nullptr
-                    );
+    bool isBetaOk = true;
     if (isGammaOk && isScales1OK && iszeroPoints1OK && isBetaOk) {
         return true;
     }
