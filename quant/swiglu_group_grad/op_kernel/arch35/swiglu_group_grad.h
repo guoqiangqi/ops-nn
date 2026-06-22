@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file swiglu_group_grad.hpp
+ * \file swiglu_group_grad.h
  * \brief SwigluGroupGrad kernel — arch35 Ascend950 (RegBase MicroAPI + __simd_vf__)
  */
 
