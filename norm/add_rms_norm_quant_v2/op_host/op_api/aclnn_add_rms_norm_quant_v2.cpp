@@ -585,6 +585,15 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
         return false;
     }
 
+    // 910B/910_93/310P: gamma=[1]时回退V1
+    if (!IsSocVersion950()) {
+        if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 && inputTensor.betaOptional == nullptr &&
+                outputTensor.resOut == nullptr) {
+            OP_LOGD("Go addRmsNormQuantV1 because gamma/beta/rmsNormOut are not supported.");
+            return false;
+        }
+    }
+
     bool isGammaOk = ((
         inputTensor.gamma->GetViewShape().GetDimNum() == DIM_TWO && 
         inputTensor.gamma->GetViewShape().GetDim(0) == 1 && 
