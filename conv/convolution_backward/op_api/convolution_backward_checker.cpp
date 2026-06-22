@@ -656,6 +656,17 @@ bool ConvolutionBackwardChecker::CheckConvShape()
     return true;
 }
 
+static bool CheckShapeDimMatch(const op::Shape& shape1, const op::Shape& shape2, int64_t dimIdx1, int64_t dimIdx2,
+                               const char* name1, const char* name2, const char* reason)
+{
+    OP_CHECK(shape1.GetDim(dimIdx1) == shape2.GetDim(dimIdx2),
+             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+                 ACLNN_CONVOLUTION_BACKWARD_NAME, FormatString("%s[%ld], %s[%ld]", name1, dimIdx1, name2, dimIdx2),
+                 FormatString("%ld, %ld", shape1.GetDim(dimIdx1), shape2.GetDim(dimIdx2)), reason),
+             return false);
+    return true;
+}
+
 bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
 {
     op::Shape inputShape = params_.transposed ? inputTensor_.gradOutput->GetViewShape() :
@@ -675,14 +686,10 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
         op::Format weightFormat = inputTensor_.weight->GetStorageFormat();
         GetChannleIndex(weightShape, weightFormat, weightCinIdx);
     }
-    OP_CHECK(gradOutShape.GetDim(gradOutputChannelIdx) ==
-                 weightShape.GetDim(weightCoutIdx), // 0: NCHW, the order of N(out_channel)
-             OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                 ACLNN_CONVOLUTION_BACKWARD_NAME,
-                 FormatString("gradOutShape[%ld], weight[%ld]", gradOutputChannelIdx, weightCoutIdx),
-                 FormatString("%ld, %ld", gradOutShape.GetDim(gradOutputChannelIdx), weightShape.GetDim(weightCoutIdx)),
-                 "the shape dim of [gradOutShape[1], weight[0]] must be the same."),
-             return false);
+    if (!CheckShapeDimMatch(gradOutShape, weightShape, gradOutputChannelIdx, weightCoutIdx, "gradOutShape", "weight",
+                            "the shape dim of [gradOutShape[1], weight[0]] must be the same.")) {
+        return false;
+    }
 
     bool channelCheck = weightShape.GetDim(weightCinIdx) == 0 ||
                         inputShape.GetDim(inputChannelIdx) % weightShape.GetDim(weightCinIdx) != 0;
