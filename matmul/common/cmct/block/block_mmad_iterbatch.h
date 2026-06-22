@@ -15,12 +15,7 @@
 
 #pragma once
 
-#if defined(__NPU_ARCH__)
 #include "../../inc/macro.h"
-#else
-#include "../../../../common/inc/op_kernel/macro.h"
-#endif
-
 #include "./block_mmad.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
@@ -306,7 +301,7 @@ public:
         }
     }
 
-    __aicore__ inline void CopyOutForPoint(
+    __aicore__ inline void CopyOutForFixedPoint(
         const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
         const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
@@ -367,7 +362,7 @@ public:
         const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
-        CopyOutForPoint(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
+        CopyOutForFixedPoint(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
 #else
         CopyOutForOther(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
 #endif
