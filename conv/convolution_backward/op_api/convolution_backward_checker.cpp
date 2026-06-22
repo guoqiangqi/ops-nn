@@ -749,13 +749,12 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
              return false);
 
     int32_t groups = inputShape.GetDim(inputChannelIdx) / weightShape.GetDim(weightCinIdx);
-    if (!CheckShapeDimsMatch(inputChannelIdx, weightCinIdx,
-        inputShape.GetDim(inputChannelIdx), weightShape.GetDim(weightCinIdx),
-        "inputShape", "weight",
+    bool groupCheck = groups == params_.groups;
+    OP_CHECK(groupCheck, OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
+        FormatString("inputShape[%ld], weight[%ld]", inputChannelIdx, weightCinIdx),
+        FormatString("%ld,%ld", inputShape.GetDim(inputChannelIdx), weightShape.GetDim(weightCinIdx)),
         FormatString("The shape dim of inputShape[%ld] must be equal to (the shape dim of weight[%ld] times the value of groups)",
-        inputChannelIdx, weightCinIdx).c_str())) {
-        return false;
-    }
+        inputChannelIdx, weightCinIdx)), return false);
 
     if (inputShape.GetDim(inputChannelIdx) == params_.groups && (!Ops::NN::AclnnUtil::IsRegbase())) {
         if (!CheckGroupsValidation(gradOutShape, inputShape, inputChannelIdx, params_.groups)) {
