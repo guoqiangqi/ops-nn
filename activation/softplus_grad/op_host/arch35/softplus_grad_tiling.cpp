@@ -35,7 +35,9 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& u
 }
 
 static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context) {
-    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    if (context == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
 
     size_t usrSize = COMPUTE_ALIGNMENT * 2;
 
@@ -97,7 +99,7 @@ static void AdjustCoreNum(uint64_t inputNum, uint32_t tileDataNum, uint32_t comp
 }
 
 static void CalcTileParams(uint64_t actualCoreDataNum, uint32_t tileDataNum,
-                           uint32_t& tileNum, uint32_t& tailDataNum, uint32_t& coreDataNum) {
+                           uint64_t& tileNum, uint32_t& tailDataNum, uint64_t& coreDataNum) {
     tileNum = actualCoreDataNum / tileDataNum;
     tailDataNum = actualCoreDataNum % tileDataNum;
     if (tailDataNum == 0 && tileNum > 0) {
@@ -140,9 +142,13 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     }
 
     uint32_t typeLength = 0;
-    (void)ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
+    ge::graphStatus dtypeRet = ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
+    if (dtypeRet != ge::GRAPH_SUCCESS) {
+        OP_LOGE(context, "SoftplusGrad: GetDataTypeLength returned error %d for dtype %d",
+                static_cast<int>(dtypeRet), static_cast<int>(dataType));
+    }
     OP_CHECK_IF(typeLength == 0,
-        OP_LOGE(context, "SoftplusGrad: GetDataTypeLength failed for dtype %d", static_cast<int>(dataType)),
+        OP_LOGE(context, "SoftplusGrad: invalid typeLength for dtype %d", static_cast<int>(dataType)),
         return ge::GRAPH_FAILED);
 
     uint32_t ubDataNumber = 0;
@@ -159,10 +165,12 @@ static ge::graphStatus SoftplusGradTilingFunc(gert::TilingContext* context) {
     uint64_t smallActualCoreDataNum = dataPerCore;
     uint64_t bigActualCoreDataNum = (remainderCores > 0) ? (dataPerCore + 1) : dataPerCore;
 
-    uint32_t smallTileNum, smallTailDataNum, smallCoreDataNum;
+    uint64_t smallTileNum, smallCoreDataNum;
+    uint32_t smallTailDataNum;
     CalcTileParams(smallActualCoreDataNum, tileDataNum, smallTileNum, smallTailDataNum, smallCoreDataNum);
 
-    uint32_t bigTileNum, bigTailDataNum, bigCoreDataNum;
+    uint64_t bigTileNum, bigCoreDataNum;
+    uint32_t bigTailDataNum;
     CalcTileParams(bigActualCoreDataNum, tileDataNum, bigTileNum, bigTailDataNum, bigCoreDataNum);
 
     tiling->typeLength = typeLength;
