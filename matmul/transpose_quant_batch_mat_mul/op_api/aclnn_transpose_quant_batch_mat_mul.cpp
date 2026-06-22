@@ -581,7 +581,7 @@ inline static aclnnStatus CheckParams(
     // 不支持x1Format、 outFormat、 x1scaleFormat、 x2scaleFormat为NZ
     if (ge::GetPrimaryFormat(x1->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ ||
         ge::GetPrimaryFormat(out->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ ||
-        ge::GetPrimaryFormat(x1Scale->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ ||
+        (ge::GetPrimaryFormat(x1Scale != nullptr && x1Scale->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) ||
         ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
             OP_NAME, "x1, out, x1Scale, x2Scale",
