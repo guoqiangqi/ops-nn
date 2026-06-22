@@ -14,7 +14,8 @@
 #include "multilabel_margin_loss.h"
 
 template <uint32_t schMode>
-__global__ __aicore__ void multilabel_margin_loss(GM_ADDR input, GM_ADDR target, GM_ADDR y, GM_ADDR is_target, GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void multilabel_margin_loss(GM_ADDR input, GM_ADDR target, GM_ADDR y, GM_ADDR is_target,
+                                                  GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(MultilabelMarginLossTilingData);
     GET_TILING_DATA_WITH_STRUCT(MultilabelMarginLossTilingData, tilingData, tiling);
