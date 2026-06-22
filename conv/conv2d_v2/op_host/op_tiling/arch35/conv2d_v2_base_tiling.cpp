@@ -290,6 +290,9 @@ ge::graphStatus Conv2dBaseTiling::GetNodeType()
     paramInfo_.nodeType = nodeType;
     flagInfo_.quantFlag = isQuantConv2D(nodeType);
     flagInfo_.extendConvFlag = isExtendConv2D(nodeType);
+    std::cout << "mdc GetNodeType 293 nodeType " << nodeType << std::endl;
+    std::cout << "mdc GetNodeType 294 flagInfo_.quantFlag " << flagInfo_.quantFlag << std::endl;
+    std::cout << "mdc GetNodeType 295 flagInfo_.extendConvFlag " << flagInfo_.extendConvFlag << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
