@@ -10,7 +10,7 @@
 
 /*!
  * \file swiglu_group_grad.h
- * \brief SwigluGroupGrad kernel — arch35 Ascend950 (RegBase MicroAPI + __simd_vf__)
+ * \brief SwigluGroupGrad kernel — arch35 Ascend950 (RegBase MicroAPI + __simd_vf__, non-scalar DataCopyExt pad32elem)
  */
 
 #ifndef OPP_SWIGLU_GROUP_GRAD_H
@@ -198,8 +198,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
         int64_t dxBytes = c2H * dt;
         int64_t dyFBytes = cH * FP32_BYTES;
         int64_t xFBytes = c2H * FP32_BYTES;
-        int64_t wtBytes = AlignUp((blkHA_ - 1) * FP32_BYTES + VL_FP32 * FP32_BYTES, 32);
-        int64_t dwBytes = AlignUp((blkHA_ - 1) * FP32_BYTES + VL_FP32 * FP32_BYTES, 32);
+        int64_t wtBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
+        int64_t dwBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
 
         pipe_.InitBuffer(dyQ_, 2, dyBytes);
         pipe_.InitBuffer(xQ_, 2, xBytes);
@@ -273,36 +273,39 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
     int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H, int64_t gmOff)
 {
-    uint8_t rightPad = static_cast<uint8_t>((HA_ - H_) * sizeof(inType));
-    DataCopyPadParams padP = {true, 0, rightPad, 0};
+    uint32_t rowBytes = static_cast<uint32_t>(H_ * sizeof(inType));
+    uint32_t rowPadBytes = AlignUp(rowBytes, 32) - rowBytes;
+    uint8_t rightPad = static_cast<uint8_t>(rowPadBytes / sizeof(inType));
+    DataCopyExtParams oneP = {1, rowBytes, 0, 0, 0};
+    DataCopyPadExtParams<inType> padP = {true, 0, rightPad, static_cast<inType>(0)};
 
     LocalTensor<inType> dyD = dyQ_.AllocTensor<inType>();
     LocalTensor<inType> xD = xQ_.AllocTensor<inType>();
 
-    DataCopyParams oneDyP = {1, static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
-    DataCopyParams oneXP = {1, static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
     for (int64_t r = 0; r < rows; r++) {
-        DataCopyPad(dyD[r * HA_], gradYGm_[(gmOff + r) * H_], oneDyP, padP);
-        DataCopyPad(xD[r * dim2HA_], xGm_[(gmOff + r) * dim2H_], oneXP, padP);
-        DataCopyPad(xD[r * dim2HA_ + HA_], xGm_[(gmOff + r) * dim2H_ + H_], oneXP, padP);
+        DataCopyPad(dyD[r * HA_], gradYGm_[(gmOff + r) * H_], oneP, padP);
+        DataCopyPad(xD[r * dim2HA_], xGm_[(gmOff + r) * dim2H_], oneP, padP);
+        DataCopyPad(xD[r * dim2HA_ + HA_], xGm_[(gmOff + r) * dim2H_ + H_], oneP, padP);
     }
     dyQ_.EnQue(dyD);
     xQ_.EnQue(xD);
 
     if constexpr (HTK && HYO) {
         LocalTensor<inType> yoD = yOriginQ_.AllocTensor<inType>();
-        DataCopyParams oneYoP = {1, static_cast<uint16_t>(H_ * sizeof(inType)), 0, 0};
         for (int64_t r = 0; r < rows; r++) {
-            DataCopyPad(yoD[r * HA_], yOriginGm_[(gmOff + r) * H_], oneYoP, padP);
+            DataCopyPad(yoD[r * HA_], yOriginGm_[(gmOff + r) * H_], oneP, padP);
         }
         yOriginQ_.EnQue(yoD);
     }
 
     if constexpr (HTK) {
-        DataCopyPadParams noPad = {false, 0, 0, 0};
-        DataCopyParams tkP = {1, static_cast<uint16_t>(rows * FP32_BYTES), 0, 0};
+        uint32_t weightBytes = static_cast<uint32_t>(rows * FP32_BYTES);
+        uint32_t weightPadBytes = AlignUp(weightBytes, 32) - weightBytes;
+        uint8_t weightRightPad = static_cast<uint8_t>(weightPadBytes / FP32_BYTES);
+        DataCopyExtParams tkP = {1, weightBytes, 0, 0, 0};
+        DataCopyPadExtParams<float> tkPadP = {true, 0, weightRightPad, 0.0f};
         LocalTensor<float> tkD = weightQ_.AllocTensor<float>();
-        DataCopyPad(tkD, weightGm_[gmOff], tkP, noPad);
+        DataCopyPad(tkD, weightGm_[gmOff], tkP, tkPadP);
         weightQ_.EnQue(tkD);
     }
 }
@@ -316,9 +319,14 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
     LocalTensor<float> dyF = dyDgBuf_.Get<float>();
     LocalTensor<float> xF = xDxOutBuf_.Get<float>();
 
-    Cast(dyF, dyD, RoundMode::CAST_NONE, rows * HA_);
+    for (int64_t r = 0; r < rows; r++) {
+        Cast(dyF[r * HA_], dyD[r * HA_], RoundMode::CAST_NONE, H_);
+    }
     PipeBarrier<PIPE_V>();
-    Cast(xF, xD, RoundMode::CAST_NONE, rows * dim2HA_);
+    for (int64_t r = 0; r < rows; r++) {
+        Cast(xF[r * dim2HA_], xD[r * dim2HA_], RoundMode::CAST_NONE, H_);
+        Cast(xF[r * dim2HA_ + HA_], xD[r * dim2HA_ + HA_], RoundMode::CAST_NONE, H_);
+    }
     PipeBarrier<PIPE_V>();
     dyQ_.FreeTensor(dyD);
     xQ_.FreeTensor(xD);
@@ -326,7 +334,9 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSp
     if constexpr (HTK && HYO) {
         LocalTensor<inType> yoD = yOriginQ_.DeQue<inType>();
         LocalTensor<float> yoF = yoBuf_.Get<float>();
-        Cast(yoF, yoD, RoundMode::CAST_NONE, rows * HA_);
+        for (int64_t r = 0; r < rows; r++) {
+            Cast(yoF[r * HA_], yoD[r * HA_], RoundMode::CAST_NONE, H_);
+        }
         PipeBarrier<PIPE_V>();
         yOriginQ_.FreeTensor(yoD);
     }
@@ -589,11 +599,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyOut(
     LocalTensor<inType>& dxOutLocal, int64_t rows, int64_t gmOff)
 {
     dxOutLocal = dxOutQ_.DeQue<inType>();
-    DataCopyParams dxP;
-    dxP.blockCount = 1;
-    dxP.blockLen = H_ * sizeof(inType);
-    dxP.srcStride = 0;
-    dxP.dstStride = 0;
+    DataCopyExtParams dxP = {1, static_cast<uint32_t>(H_ * sizeof(inType)), 0, 0, 0};
     for (int64_t r = 0; r < rows; r++) {
         DataCopyPad(dxOutGm_[(gmOff + r) * dim2H_], dxOutLocal[r * dim2HA_], dxP);
         DataCopyPad(dxOutGm_[(gmOff + r) * dim2H_ + H_], dxOutLocal[r * dim2HA_ + HA_], dxP);
@@ -602,11 +608,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyOut(
 
     if constexpr (HTK) {
         LocalTensor<float> dwOutLocal = dwOutQ_.DeQue<float>();
-        DataCopyParams dwP;
-        dwP.blockCount = 1;
-        dwP.blockLen = rows * FP32_BYTES;
-        dwP.srcStride = 0;
-        dwP.dstStride = 0;
+        DataCopyExtParams dwP = {1, static_cast<uint32_t>(rows * FP32_BYTES), 0, 0, 0};
         DataCopyPad(gradWeightOutGm_[gmOff], dwOutLocal, dwP);
         dwOutQ_.FreeTensor(dwOutLocal);
     }
@@ -741,7 +743,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessChunk(int64_t effLen, int64_t realBs)
 {
-    DataCopyPadParams padP = {false, 0, 0, 0};
+    DataCopyPadExtParams<float> padP = {false, 0, 0, 0.0f};
 
     for (int64_t r = bOff_; r < bOff_ + effLen; r++) {
         float mrVal = GetMrVal(r, realBs);
@@ -749,7 +751,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
         LocalTensor<float> tkF;
         __ubuf__ float* tkAddr = nullptr;
         if constexpr (HTK) {
-            DataCopyParams tkP = {1, static_cast<uint16_t>(FP32_BYTES), 0, 0};
+            DataCopyExtParams tkP = {1, static_cast<uint32_t>(FP32_BYTES), 0, 0, 0};
             tkF = weightQ_.AllocTensor<float>();
             DataCopyPad(tkF, weightGm_[r], tkP, padP);
             weightQ_.EnQue(tkF);
@@ -884,11 +886,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 
             dwOutQ_.EnQue(dwOutLocal);
             LocalTensor<float> dwOutFinal = dwOutQ_.DeQue<float>();
-            DataCopyParams dwP;
-            dwP.blockCount = 1;
-            dwP.blockLen = FP32_BYTES;
-            dwP.srcStride = 0;
-            dwP.dstStride = 0;
+            DataCopyExtParams dwP = {1, static_cast<uint32_t>(FP32_BYTES), 0, 0, 0};
             DataCopyPad(gradWeightOutGm_[r], dwOutFinal, dwP);
             dwOutQ_.FreeTensor(dwOutFinal);
         }
@@ -903,26 +901,24 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyInChu
     if (chunkCountA > ubChunkH_) {
         chunkCountA = ubChunkH_;
     }
-    uint8_t rightPad = static_cast<uint8_t>((chunkCountA - chunkCount) * sizeof(inType));
-    DataCopyPadParams padP = {true, 0, rightPad, 0};
-    uint16_t chunkBytes = static_cast<uint16_t>(chunkCount * sizeof(inType));
+    uint32_t chunkBytes = static_cast<uint32_t>(chunkCount * sizeof(inType));
+    uint32_t chunkPadBytes = AlignUp(chunkBytes, 32) - chunkBytes;
+    uint8_t rightPad = static_cast<uint8_t>(chunkPadBytes / sizeof(inType));
+    DataCopyExtParams copyP = {1, chunkBytes, 0, 0, 0};
+    DataCopyPadExtParams<inType> padP = {true, 0, rightPad, static_cast<inType>(0)};
 
     LocalTensor<inType> dyD = dyQ_.AllocTensor<inType>();
-    DataCopyParams dyP = {1, chunkBytes, 0, 0};
-    DataCopyPad(dyD, gradYGm_[r * H_ + chunkOffset], dyP, padP);
+    DataCopyPad(dyD, gradYGm_[r * H_ + chunkOffset], copyP, padP);
     dyQ_.EnQue(dyD);
 
     LocalTensor<inType> xD = xQ_.AllocTensor<inType>();
-    DataCopyParams gP = {1, chunkBytes, 0, 0};
-    DataCopyPad(xD, xGm_[r * dim2H_ + chunkOffset], gP, padP);
-    DataCopyParams uP = {1, chunkBytes, 0, 0};
-    DataCopyPad(xD[ubChunkH_], xGm_[r * dim2H_ + H_ + chunkOffset], uP, padP);
+    DataCopyPad(xD, xGm_[r * dim2H_ + chunkOffset], copyP, padP);
+    DataCopyPad(xD[ubChunkH_], xGm_[r * dim2H_ + H_ + chunkOffset], copyP, padP);
     xQ_.EnQue(xD);
 
     if constexpr (HTK && HYO) {
         LocalTensor<inType> yoD = yOriginQ_.AllocTensor<inType>();
-        DataCopyParams yoP = {1, chunkBytes, 0, 0};
-        DataCopyPad(yoD, yOriginGm_[r * H_ + chunkOffset], yoP, padP);
+        DataCopyPad(yoD, yOriginGm_[r * H_ + chunkOffset], copyP, padP);
         yOriginQ_.EnQue(yoD);
     }
 }
@@ -931,13 +927,11 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyOutChunk(
     int64_t r, int64_t chunkOffset, int64_t chunkCount)
 {
-    uint16_t chunkBytes = static_cast<uint16_t>(chunkCount * sizeof(inType));
+    DataCopyExtParams copyP = {1, static_cast<uint32_t>(chunkCount * sizeof(inType)), 0, 0, 0};
 
     LocalTensor<inType> dxOutLocal = dxOutQ_.DeQue<inType>();
-    DataCopyParams dgP = {1, chunkBytes, 0, 0};
-    DataCopyPad(dxOutGm_[r * dim2H_ + chunkOffset], dxOutLocal, dgP);
-    DataCopyParams duP = {1, chunkBytes, 0, 0};
-    DataCopyPad(dxOutGm_[r * dim2H_ + H_ + chunkOffset], dxOutLocal[ubChunkH_], duP);
+    DataCopyPad(dxOutGm_[r * dim2H_ + chunkOffset], dxOutLocal, copyP);
+    DataCopyPad(dxOutGm_[r * dim2H_ + H_ + chunkOffset], dxOutLocal[ubChunkH_], copyP);
     dxOutQ_.FreeTensor(dxOutLocal);
 }
 
