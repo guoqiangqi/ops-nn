@@ -2955,6 +2955,38 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
   return ret;
 }
 
+static aclnnStatus ExpandConv2DParamsTo3D(ConvolutionBackwardParams &params, aclOpExecutor *executor)
+{
+  // 兼容 ConvTranspose1d stride（可能是1维）
+  int64_t stride0 = params.stride->Size() >= 1 ? (*params.stride)[0] : 1;
+  int64_t stride1 = params.stride->Size() >= 2 ? (*params.stride)[1] : stride0;
+  FVector<int64_t> newStrides = {1, stride0, stride1};
+  // 兼容 ConvTranspose1d dilation（可能是1维）
+  int64_t dilation0 = params.dilation->Size() >= 1 ? (*params.dilation)[0] : 1;
+  int64_t dilation1 = params.dilation->Size() >= 2 ? (*params.dilation)[1] : dilation0;
+  FVector<int64_t> newDilation = {1, dilation0, dilation1};
+  FVector<int64_t> newPad {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
+  if (params.padding->Size() == 4) {
+    newPad = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
+  }
+  params.stride = executor->AllocIntArray(newStrides.data(), newStrides.size());
+  OP_CHECK(params.stride != nullptr, OP_LOGD("newStrides alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+  params.dilation = executor->AllocIntArray(newDilation.data(), newDilation.size());
+  OP_CHECK(params.dilation != nullptr, OP_LOGD("newDilation alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+  params.padding = executor->AllocIntArray(newPad.data(), newPad.size());
+  OP_CHECK(params.padding != nullptr, OP_LOGD("newPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+  // 兼容 ConvTranspose1d/2d output_padding（可能是1维/2维）
+  // 1D: output_padding[0] → W维度，H维度为0
+  // 2D: output_padding[0] → H维度，output_padding[1] → W维度
+  // 扩展为5D格式 {N, C, D, H, W} = {0, 0, 0, H_pad, W_pad}
+  int64_t outputPadH = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[0] : 0;
+  int64_t outputPadW = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[params.outputPadding->Size() - 1] : 0;
+  FVector<int64_t> newOutputPad = {0, 0, 0, outputPadH, outputPadW};
+  params.outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
+  OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+  return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor &inputTensor,
                                      ConvolutionBackwardResult &outputTensor,
                                      ConvolutionBackwardParams &params,
@@ -2978,34 +3010,8 @@ static aclnnStatus CalculateConv2DBp(ConvolutionBackwardInputTensor &inputTensor
       outputTensor.gradWeight = View4Das5D(outputTensor.gradWeight, executor);
       OP_CHECK(outputTensor.gradWeight != nullptr, OP_LOGD("gradWeight squeeze failed."), return ACLNN_ERR_INNER_NULLPTR);
     }
-    // 兼容 ConvTranspose1d stride（可能是1维）
-    int64_t stride0 = params.stride->Size() >= 1 ? (*params.stride)[0] : 1;
-    int64_t stride1 = params.stride->Size() >= 2 ? (*params.stride)[1] : stride0; // 1维时复制
-    FVector<int64_t> newStrides = {1, stride0, stride1};
-    // 兼容 ConvTranspose1d dilation（可能是1维）
-    int64_t dilation0 = params.dilation->Size() >= 1 ? (*params.dilation)[0] : 1;
-    int64_t dilation1 = params.dilation->Size() >= 2 ? (*params.dilation)[1] : dilation0; // 1维时复制
-    FVector<int64_t> newDilation = {1, dilation0, dilation1};
-    FVector<int64_t> newPad {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
-    if (params.padding->Size() == 4) { // padding为4维, [up, down, left, right]
-      newPad = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
-    }
-    params.stride = executor->AllocIntArray(newStrides.data(), newStrides.size());
-    OP_CHECK(params.stride != nullptr, OP_LOGD("newStrides alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-    params.dilation = executor->AllocIntArray(newDilation.data(), newDilation.size()); // conv3D Dilation dim = 5;
-    OP_CHECK(params.dilation != nullptr, OP_LOGD("newDilation alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-    params.padding = executor->AllocIntArray(newPad.data(), newPad.size()); // conv3D Pad dim = 6;
-    // 兼容 ConvTranspose1d/2d output_padding（可能是1维/2维）
-    // 1D: output_padding[0] → W维度，H维度为0
-    // 2D: output_padding[0] → H维度，output_padding[1] → W维度
-    // 扩展为5D格式 {N, C, D, H, W} = {0, 0, 0, H_pad, W_pad}
-    int64_t outputPadH = params.outputPadding->Size() >= 2 ? (*params.outputPadding)[0] : 0; // 2D时H维度
-    int64_t outputPadW = params.outputPadding->Size() >= 1 ? (*params.outputPadding)[params.outputPadding->Size() - 1] : 0; // 最后一个元素为W维度
-    FVector<int64_t> newOutputPad = {0, 0, 0, outputPadH, outputPadW};
-    params.outputPadding = executor->AllocIntArray(newOutputPad.data(), newOutputPad.size());
-    OP_CHECK(params.outputPadding != nullptr, OP_LOGD("newOutputPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
-
-    OP_CHECK(params.padding!= nullptr, OP_LOGD("newPad alloc failed."), return ACLNN_ERR_INNER_NULLPTR);
+    auto paramRet = ExpandConv2DParamsTo3D(params, executor);
+    CHECK_RET(paramRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
 
     auto ret = CalculateConv3DBp(inputTensor, outputTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
