@@ -4,7 +4,7 @@
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
@@ -13,8 +13,8 @@
  * \brief SwigluGroupGrad kernel — arch35 Ascend950 (RegBase MicroAPI + __simd_vf__)
  */
 
-#ifndef OPP_SWIGLU_GROUP_GRAD_HPP
-#define OPP_SWIGLU_GROUP_GRAD_HPP
+#ifndef OPP_SWIGLU_GROUP_GRAD_H
+#define OPP_SWIGLU_GROUP_GRAD_H
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
@@ -193,45 +193,60 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
     if (splitHidden_ == 0) {
         int64_t cH = blkHA_ * HA_;
         int64_t c2H = blkHA_ * dim2HA_;
+        int64_t dyBytes = cH * dt;
+        int64_t xBytes = c2H * dt;
+        int64_t dxBytes = c2H * dt;
+        int64_t dyFBytes = cH * FP32_BYTES;
+        int64_t xFBytes = c2H * FP32_BYTES;
+        int64_t wtBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
+        int64_t dwBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
 
-        pipe_.InitBuffer(dyQ_, 2, cH * dt);
-        pipe_.InitBuffer(xQ_, 2, c2H * dt);
-        pipe_.InitBuffer(dxOutQ_, 1, c2H * dt);
+        pipe_.InitBuffer(dyQ_, 2, dyBytes);
+        pipe_.InitBuffer(xQ_, 2, xBytes);
+        pipe_.InitBuffer(dxOutQ_, 1, dxBytes);
         if constexpr (!IsSameType<inType, float>::value) {
-            pipe_.InitBuffer(dyDgBuf_, cH * FP32_BYTES);
-            pipe_.InitBuffer(xDxOutBuf_, c2H * FP32_BYTES);
+            pipe_.InitBuffer(dyDgBuf_, dyFBytes);
+            pipe_.InitBuffer(xDxOutBuf_, xFBytes);
         }
         if constexpr (HTK && HYO) {
             pipe_.InitBuffer(yOriginQ_, 1, cH * dt);
             if constexpr (!IsSameType<inType, float>::value) {
-                pipe_.InitBuffer(yoBuf_, cH * FP32_BYTES);
+                pipe_.InitBuffer(yoBuf_, dyFBytes);
             }
         }
         if constexpr (HTK) {
-            pipe_.InitBuffer(weightQ_, 1, AlignUp(blkHA_ * VL_FP32 * FP32_BYTES, 32));
-            pipe_.InitBuffer(dwOutQ_, 1, AlignUp(blkHA_ * VL_FP32 * FP32_BYTES, 32));
+            pipe_.InitBuffer(weightQ_, 1, wtBytes);
+            pipe_.InitBuffer(dwOutQ_, 1, dwBytes);
         }
     } else {
         int64_t chunkH = ubChunkH_;
         int64_t chunk2H = 2 * ubChunkH_;
+        int64_t dyBytes = chunkH * dt;
+        int64_t xBytes = chunk2H * dt;
+        int64_t dxBytes = chunk2H * dt;
+        int64_t dyFBytes = chunkH * FP32_BYTES;
+        int64_t xFBytes = chunk2H * FP32_BYTES;
+        int64_t dwAccumBytes = AlignUp(AlignUp(numChunksPerRow_, VEC_ALIGN) * FP32_BYTES, 32);
+        int64_t wtBytes = AlignUp(1, FP32_ALIGN) * FP32_BYTES;
+        int64_t dwBytes = AlignUp(1, FP32_ALIGN) * FP32_BYTES;
 
-        pipe_.InitBuffer(dyQ_, 1, chunkH * dt);
-        pipe_.InitBuffer(xQ_, 1, chunk2H * dt);
-        pipe_.InitBuffer(dxOutQ_, 1, chunk2H * dt);
+        pipe_.InitBuffer(dyQ_, 1, dyBytes);
+        pipe_.InitBuffer(xQ_, 1, xBytes);
+        pipe_.InitBuffer(dxOutQ_, 1, dxBytes);
         if constexpr (!IsSameType<inType, float>::value) {
-            pipe_.InitBuffer(dyDgBuf_, chunkH * FP32_BYTES);
-            pipe_.InitBuffer(xDxOutBuf_, chunk2H * FP32_BYTES);
+            pipe_.InitBuffer(dyDgBuf_, dyFBytes);
+            pipe_.InitBuffer(xDxOutBuf_, xFBytes);
         }
         if constexpr (HTK && HYO) {
-            pipe_.InitBuffer(yOriginQ_, 1, chunkH * dt);
+            pipe_.InitBuffer(yOriginQ_, 1, dyBytes);
             if constexpr (!IsSameType<inType, float>::value) {
-                pipe_.InitBuffer(yoBuf_, chunkH * FP32_BYTES);
+                pipe_.InitBuffer(yoBuf_, dyFBytes);
             }
         }
-        pipe_.InitBuffer(dwAccumBuf_, AlignUp(numChunksPerRow_ * FP32_BYTES, 32));
+        pipe_.InitBuffer(dwAccumBuf_, dwAccumBytes);
         if constexpr (HTK) {
-            pipe_.InitBuffer(weightQ_, 1, AlignUp(1, FP32_ALIGN) * FP32_BYTES);
-            pipe_.InitBuffer(dwOutQ_, 1, AlignUp(1, FP32_ALIGN) * FP32_BYTES);
+            pipe_.InitBuffer(weightQ_, 1, wtBytes);
+            pipe_.InitBuffer(dwOutQ_, 1, dwBytes);
         }
     }
 }
@@ -243,7 +258,8 @@ __aicore__ inline int64_t SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::B0_Com
     if constexpr (HAT) {
         realBs = 0;
         for (int64_t g = 0; g < td_->groupIndexG; g++) {
-            realBs += groupIndexGm_.GetValue(g);
+            int64_t cur = groupIndexGm_.GetValue(g);
+            realBs += cur;
         }
         if (realBs > td_->totalRows)
             realBs = td_->totalRows;
@@ -290,6 +306,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
         weightQ_.EnQue(tkD);
     }
 }
+
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CastAndSplit(
     int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H)
@@ -594,6 +611,7 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyOut(
         dwOutQ_.FreeTensor(dwOutLocal);
     }
 }
+
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT>
 __aicore__ inline float SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::GetMrVal(int64_t rowIdx, int64_t realBs)
 {
@@ -608,8 +626,9 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Process()
 
     int64_t realBs = B0_ComputeRealBs();
     int64_t effEnd = (bOff_ + bLen_ < realBs) ? (bOff_ + bLen_) : realBs;
-    if (bOff_ >= effEnd)
+    if (bOff_ >= effEnd) {
         return;
+    }
 
     if (splitHidden_ == 0) {
         ProcessNormal(effEnd - bOff_, realBs);
@@ -663,10 +682,11 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
 
             PipeBarrier<PIPE_V>();
             for (int64_t r = 0; r < rows; r++) {
+                int64_t globalRow = gmOff + r;
                 ProcessRowVf(
                     dyAddr + r * HA_, xAddr + r * dim2HA_, xAddr + r * dim2HA_ + HA_, tkAddr ? tkAddr + r : nullptr,
                     dxOutAddr + r * dim2HA_, dxOutAddr + r * dim2HA_ + HA_, dwOutAddr ? dwOutAddr + r : nullptr,
-                    yoAddr ? yoAddr + r * HA_ : nullptr, c_, GetMrVal(gmOff + r, realBs), rowLenU32);
+                    yoAddr ? yoAddr + r * HA_ : nullptr, c_, GetMrVal(globalRow, realBs), rowLenU32);
             }
             PipeBarrier<PIPE_V>();
             dyQ_.FreeTensor(dyD);
@@ -689,11 +709,12 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessNo
 
             PipeBarrier<PIPE_V>();
             for (int64_t r = 0; r < rows; r++) {
+                int64_t globalRow = gmOff + r;
                 ProcessRowVf(
                     dyDgAddr + r * HA_, xDxOutAddr + r * dim2HA_, xDxOutAddr + r * dim2HA_ + HA_,
                     tkAddr ? tkAddr + r : nullptr, dyDgAddr + r * HA_, xDxOutAddr + r * dim2HA_ + HA_,
                     dwOutAddr ? dwOutAddr + r : nullptr, yoAddr ? yoAddr + r * HA_ : nullptr, c_,
-                    GetMrVal(gmOff + r, realBs), rowLenU32);
+                    GetMrVal(globalRow, realBs), rowLenU32);
             }
             PipeBarrier<PIPE_V>();
 
@@ -838,13 +859,24 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::ProcessCh
 
             __VEC_SCOPE__
             {
-                RegTensor<float> vregChunks;
-                uint32_t chunkCount = static_cast<uint32_t>(validChunkCount);
-                MaskReg preg = UpdateMask<float>(chunkCount);
-                LoadAlign(vregChunks, dwAccumAddr);
-
+                MaskReg pregAll = CreateMask<float, MaskPattern::ALL>();
+                MaskReg pregVL1 = CreateMask<float, MaskPattern::VL1>();
                 RegTensor<float> vregResult;
-                ReduceSum(vregResult, vregChunks, preg);
+                Duplicate(vregResult, float(0.0), pregAll);
+
+                uint32_t remainChunks = static_cast<uint32_t>(validChunkCount);
+                uint32_t chunkOffset = 0;
+                while (remainChunks > 0) {
+                    uint32_t curCount = (remainChunks > VL_FP32) ? VL_FP32 : remainChunks;
+                    MaskReg preg = UpdateMask<float>(curCount);
+                    RegTensor<float> vregChunks;
+                    LoadAlign(vregChunks, dwAccumAddr + chunkOffset);
+                    RegTensor<float> vregPart;
+                    ReduceSum(vregPart, vregChunks, preg);
+                    Add(vregResult, vregResult, vregPart, pregVL1);
+                    chunkOffset += VL_FP32;
+                    remainChunks -= curCount;
+                }
 
                 UnalignReg uregGW;
                 DataCopyUnAlign<float>(dwOutAddr, vregResult, uregGW, 1);
@@ -867,7 +899,12 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyInChunk(
     int64_t r, int64_t chunkOffset, int64_t chunkCount)
 {
-    DataCopyPadParams padP = {false, 0, 0, 0};
+    int64_t chunkCountA = AlignUp(chunkCount, VEC_ALIGN);
+    if (chunkCountA > ubChunkH_) {
+        chunkCountA = ubChunkH_;
+    }
+    uint8_t rightPad = static_cast<uint8_t>((chunkCountA - chunkCount) * sizeof(inType));
+    DataCopyPadParams padP = {true, 0, rightPad, 0};
     uint16_t chunkBytes = static_cast<uint16_t>(chunkCount * sizeof(inType));
 
     LocalTensor<inType> dyD = dyQ_.AllocTensor<inType>();
@@ -905,4 +942,4 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyOutCh
 }
 
 } // namespace SwigluGroupGradOps
-#endif // OPP_SWIGLU_GROUP_GRAD_HPP
+#endif // OPP_SWIGLU_GROUP_GRAD_H
