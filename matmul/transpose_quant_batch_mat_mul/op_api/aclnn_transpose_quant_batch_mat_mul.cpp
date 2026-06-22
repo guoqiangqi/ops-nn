@@ -578,17 +578,19 @@ inline static aclnnStatus CheckParams(
     if (ge::GetPrimaryFormat(x2->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
         CHECK_RET(CheckWeightNz(x2, isMxFp), ACLNN_ERR_PARAM_INVALID);
     }
-    // 不支持x1Format、 outFormat为NZ
+    // 不支持x1Format、 outFormat、 x1scaleFormat、 x2scaleFormat为NZ
     if (ge::GetPrimaryFormat(x1->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ ||
-        ge::GetPrimaryFormat(out->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
+        ge::GetPrimaryFormat(out->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ ||
+        ge::GetPrimaryFormat(x1Scale->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ ||
+        ge::GetPrimaryFormat(x2Scale->GetStorageFormat()) == Format::FORMAT_FRACTAL_NZ) {
         OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
-            OP_NAME, "x1, out",
-            Ops::NN::FormatString(
-                "%s, %s",
-                op::ToString(x1->GetStorageFormat()).GetString(),
-                op::ToString(out->GetStorageFormat()).GetString())
+            OP_NAME, "x1, out, x1Scale, x2Scale",
+            Ops::NN::FormatString("%s, %s, %s, %s", op::ToString(x1->GetStorageFormat()).GetString(),
+                                  op::ToString(out->GetStorageFormat()).GetString(),
+                                  op::ToString(x1Scale->GetStorageFormat()).GetString(),
+                                  op::ToString(x2Scale->GetStorageFormat()).GetString())
                 .c_str(),
-            Ops::NN::FormatString("The formats of %s cannot be %s", "x1, out", "FRACTAL_NZ").c_str());
+            Ops::NN::FormatString("The formats of %s cannot be %s", "x1, out, x1Scale, x2Scale", "FRACTAL_NZ").c_str());
         return ACLNN_ERR_PARAM_INVALID;
     }
     // MxFp8场景groupSize判断
