@@ -23,8 +23,10 @@ namespace AddRmsNormQuant {
 
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbasePerf {
-#define HAS_BETA (((TILING_KEY % 1000)/100) == 1)
-#define INPUT_KEY ((TILING_KEY % 100) / 10)
+#define HAS_RES_OUT ((TILING_KEY / 1000) == 2)
+#define BASE_KEY (TILING_KEY % 1000)
+#define HAS_BETA ((BASE_KEY / 100) == 1)
+#define INPUT_KEY ((BASE_KEY % 100) / 10)
 #define HAS_ZEROPOINTS1 ((INPUT_KEY >> 2) % 2 == 1)
 #define HAS_SCALE2 ((INPUT_KEY >> 1) % 2 == 1)
 #define HAS_ZEROPOINTS2 (INPUT_KEY % 2 == 1)
@@ -37,7 +39,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const AddRmsNormQuantRegbaseTilingData* tilingData)
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR resOut, const AddRmsNormQuantRegbaseTilingData* tilingData)
     {
         numM = tilingData->numM;
         numN = tilingData->numN;
@@ -69,7 +71,7 @@ public:
         oriOverflowMode = GetOverflowMode<T_Y>();
 
         CalBlockTail();
-        InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x);
+        InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x, resOut);
     }
 
     __aicore__ inline void CalBlockTail()
@@ -81,7 +83,7 @@ public:
 
     __aicore__ inline void InitBuffer(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR resOut)
     {
         uint64_t gmOffset = blockIdx * mPerCore * numN;
         uint64_t gmLen = mCore * numN;
@@ -113,6 +115,9 @@ public:
         if constexpr (HAS_Y2) {
             y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
         }
+        if constexpr (HAS_RES_OUT) {
+            resOutGm.SetGlobalBuffer((__gm__ T_X*)resOut + gmOffset, gmLen);
+        }
 
         pipe_->InitBuffer(inQueueX1, DOUBLE_BUFFER_NUM, baseM * xGammaAlign * sizeof(T_X));
         pipe_->InitBuffer(inQueueX2, DOUBLE_BUFFER_NUM, baseM * xGammaAlign * sizeof(T_X));
@@ -130,6 +135,10 @@ public:
         // reduceTmpBuffer
         int64_t reduceTmpBufferSize = baseM * CeilDiv(CeilDiv(powerSplit, static_cast<int64_t>(vectorLenB32)), static_cast<int64_t>(blockSizeB32)) * blockSizeB32;
         pipe_->InitBuffer(reduceTmpBuf, reduceTmpBufferSize);
+        if constexpr (HAS_RES_OUT) {
+            int64_t resQueueSize = baseM * xGammaAlign * sizeof(T_X);
+            pipe_->InitBuffer(outQueueResOut, DOUBLE_BUFFER_NUM, resQueueSize);
+        }
     }
 
     __aicore__ inline void Process()
@@ -166,6 +175,7 @@ public:
                 static_cast<uint32_t>(powerSplit), static_cast<uint32_t>(B32_BLOCK_NUM));
             NormCommon::ComputeRstdNewtonRaphson<true, true>(
                 reduceTmpLocal, rstdLocal, realM, epsilon, avgFactor, V_LENGTH);
+            PipeBarrier<PIPE_V>();
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
@@ -178,11 +188,22 @@ public:
             CalculateQuant(xOutTmpLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,y1Local,y2Local,realM,baseN,xGammaAlign,scalesAlign,zeroPointsAlign,yAlign);
             SetOverflowMode<T_Y>(oriOverflowMode);
 
+            // 4. Compute res_out = x * rstd * gamma (NO beta) AFTER quantization
+            if constexpr (HAS_RES_OUT) {
+                PipeBarrier<PIPE_V>();
+                LocalTensor<T_X> resLocal = outQueueResOut.AllocTensor<T_X>();
+                CalculateResOut(resLocal, xOutTmpLocal, rstdLocal, gammaLocal, realM, baseN, xGammaAlign);
+                outQueueResOut.EnQue<T_X>(resLocal);
+            }
+
             outQueueY1.EnQue<T_Y>(y1Local);
             if constexpr (HAS_Y2) {
                 outQueueY2.EnQue<T_Y>(y2Local);
             }
             CopyOutY(gmOffset, realM);
+            if constexpr (HAS_RES_OUT) {
+                CopyOutResOutPerf(gmOffset, realM);
+            }
         }
         inQueueOther.FreeTensor(otherLocal);
     }
@@ -295,6 +316,10 @@ __aicore__ inline void LoadTensorForDtypeTIn(
         RegTensor<T_IN> xIn;
         DataCopy<int32_t, LoadDist::DIST_NORM>(xIn, src + offset);
         Cast<float, T_IN, castTraitInt322Fp32>(dst, xIn, preg);
+    } else if constexpr (IsSameType<T_IN, bfloat16_t>::value) {
+        RegTensor<T_IN> xIn;
+        DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
+        Cast<float, T_IN, castTraitB162B32>(dst, xIn, preg);
     } else {
         RegTensor<T_IN> xIn;
         DataCopy<T_IN, LoadDist::DIST_UNPACK_B16>(xIn, src + offset);
@@ -363,6 +388,62 @@ __aicore__ inline void StoreTensorForDtypeTOut(
             DataCopyPad(y2Gm[offset], y2Local, copyParams);
             outQueueY2.FreeTensor(y2Local);
         }
+    }
+
+    __aicore__ inline void CalculateResOut(
+        LocalTensor<T_X> resLocal, LocalTensor<float> xLocal, LocalTensor<float> rstdLocal,
+        LocalTensor<T_X> gammaLocal, int64_t realM, int64_t baseN, int64_t xGammaAlign)
+    {
+        uint16_t loopsA = static_cast<uint16_t>(realM);
+        uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(baseN), vectorLenB32));
+        uint32_t sregR = static_cast<uint16_t>(baseN);
+        uint32_t sregxGammaAlign = static_cast<uint16_t>(xGammaAlign);
+        __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
+        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
+        __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
+        __local_mem__ T_X* resAddr = (__ubuf__ T_X*)resLocal.GetPhyAddr();
+
+        __VEC_SCOPE__
+        {
+            RegTensor<float> xReg, rstdReg, gammaReg, mul1Reg, mul2Reg;
+            RegTensor<T_X> resReg;
+            MaskReg pregCurLoop;
+            for (uint16_t i = 0; i < loopsA; i++) {
+                uint32_t sregElewiseNum = baseN;
+                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
+                for (uint16_t j = 0; j < loopsR; j++) {
+                    pregCurLoop = UpdateMask<float>(sregElewiseNum);
+                    uint32_t xOffset = i * sregxGammaAlign + j * vectorLenB32;
+                    LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, xOffset);
+                    Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
+                    LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
+                    Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
+                    if constexpr (IsSameType<T_X, float>::value) {
+                        DataCopy<float, StoreDist::DIST_NORM>(resAddr + xOffset, mul2Reg, pregCurLoop);
+                    } else if constexpr (IsSameType<T_X, half>::value) {
+                        Cast<T_X, float, castTraitFp322Fp16>(resReg, mul2Reg, pregCurLoop);
+                        DataCopy<T_X, StoreDist::DIST_PACK_B32>(resAddr + xOffset, resReg, pregCurLoop);
+                    } else {
+                        Cast<T_X, float, castTraitFp322Bf16>(resReg, mul2Reg, pregCurLoop);
+                        DataCopy<T_X, StoreDist::DIST_PACK_B32>(resAddr + xOffset, resReg, pregCurLoop);
+                    }
+                }
+            }
+        }
+    }
+
+    __aicore__ inline void CopyOutResOutPerf(uint64_t offset, uint32_t realM)
+    {
+        LocalTensor<T_X> resLocal = outQueueResOut.DeQue<T_X>();
+        DataCopyExtParams copyParams{
+            static_cast<uint16_t>(realM),                // blockCount
+            static_cast<uint32_t>(baseN * sizeof(T_X)), // blockLen
+            static_cast<uint32_t>(0),                    // srcStride
+            static_cast<uint32_t>(0),                    // dstStride
+            0                                            // rsv
+        };
+        DataCopyPad(resOutGm[offset], resLocal, copyParams);
+        outQueueResOut.FreeTensor(resLocal);
     }
 
     __aicore__ inline void CalculateXAdd(
@@ -499,6 +580,7 @@ private:
     GlobalTensor<T_X> gammaGm;
     GlobalTensor<T_X> betaGm;
     GlobalTensor<T_X> xGm;
+    GlobalTensor<T_X> resOutGm;
     GlobalTensor<T_SCALES> scales1Gm, scales2Gm;
     GlobalTensor<T_ZEROPOINTS> zeroPoints1Gm, zeroPoints2Gm;
     GlobalTensor<T_Y> y1Gm;
@@ -512,6 +594,7 @@ private:
     TQue<QuePosition::VECOUT, 1> outQueueY1;
     TQue<QuePosition::VECOUT, 1> outQueueY2;
     TQue<QuePosition::VECOUT, 1> outQueueX;
+    TQue<QuePosition::VECOUT, 2> outQueueResOut;
     TBuf<TPosition::VECCALC> rstdBuf;
     TBuf<TPosition::VECCALC> reduceTmpBuf;
     TBuf<TPosition::VECCALC> xOutTmpBuf;

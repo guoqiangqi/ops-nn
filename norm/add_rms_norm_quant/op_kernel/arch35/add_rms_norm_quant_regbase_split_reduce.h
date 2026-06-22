@@ -21,8 +21,10 @@ namespace AddRmsNormQuant {
 
 template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
 class KernelAddRmsNormQuantRegbaseSpiltReduce {
-#define HAS_BETA (((TILING_KEY % 1000)/100) == 1)
-#define INPUT_KEY ((TILING_KEY % 100) / 10)
+#define HAS_RES_OUT ((TILING_KEY / 1000) == 2)
+#define BASE_KEY (TILING_KEY % 1000)
+#define HAS_BETA ((BASE_KEY / 100) == 1)
+#define INPUT_KEY ((BASE_KEY % 100) / 10)
 #define HAS_ZEROPOINTS1 ((INPUT_KEY >> 2) % 2 == 1)
 #define HAS_SCALE2 ((INPUT_KEY >> 1) % 2 == 1)
 #define HAS_ZEROPOINTS2 (INPUT_KEY % 2 == 1)
@@ -35,7 +37,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, const AddRmsNormQuantRegbaseTilingData* tilingData)
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR resOut, const AddRmsNormQuantRegbaseTilingData* tilingData)
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
@@ -56,7 +58,7 @@ public:
         oriOverflowMode_ = GetOverflowMode<T_Y>();
 
         CalBlockTail();
-        InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x);
+        InitBuffer(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x, resOut);
     }
 
     __aicore__ inline void CalBlockTail()
@@ -73,33 +75,36 @@ public:
 
     __aicore__ inline void SetGlobalBuffers(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, 
-        GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
+        GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR resOut)
     {
-        SetQuantGlobalBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
+        SetQuantGlobalBuffersV2<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
             x1Gm_, x2Gm_, gammaGm_, betaGm_, scales1Gm_, scales2Gm_, zeroPoints1Gm_, zeroPoints2Gm_,
-            y1Gm_, y2Gm_, xGm_, x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x,
+            y1Gm_, y2Gm_, xGm_, resOutGm_,
+            x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x, resOut,
             blockIdx_, mPerCore_, mCore_, numN_);
-    }
-
-    __aicore__ inline void InitPipeBuffers()
-    {
-        InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
-            pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
-            inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_,
-            rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_);
-    
-        pipe_->InitBuffer(level1Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
-        pipe_->InitBuffer(level2Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
-        pipe_->InitBuffer(level3Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
-        pipe_->InitBuffer(tempBuf_, V_LENGTH * sizeof(float));
     }
 
     __aicore__ inline void InitBuffer(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
-        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x)
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR resOut)
     {
-        SetGlobalBuffers(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x);
-        InitPipeBuffers();
+        SetGlobalBuffers(x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x, resOut);
+        if constexpr (HAS_RES_OUT) {
+            InitQuantPipeBuffersV2<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
+                pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
+                inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_,
+                outQueueResOut_,
+                rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, baseM_, reduceBufAlign_);
+        } else {
+            InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
+                pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
+                inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_,
+                rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, baseN_, reduceBufAlign_);
+        }
+        pipe_->InitBuffer(level1Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
+        pipe_->InitBuffer(level2Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
+        pipe_->InitBuffer(level3Buf_, RmsNorm::ONCE_VECTOR_SIZE * sizeof(float));
+        pipe_->InitBuffer(tempBuf_, V_LENGTH * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -150,6 +155,9 @@ public:
                 CopyOutY(y1Gm_, outQueueY1_, gmOffset, realN);
                 if constexpr (HAS_Y2) {
                     CopyOutY(y2Gm_, outQueueY2_, gmOffset, realN);
+                }
+                if constexpr (HAS_RES_OUT) {
+                    CopyOutResOut<T_X>(resOutGm_, outQueueResOut_, gmOffset, realN);
                 }
 
                 inQueueGamma_.FreeTensor(gammaLocal);
@@ -308,6 +316,14 @@ private:
         uint64_t mIdx, uint64_t nIdx)
     {
         LocalTensor<T_X> x1Local = inQueueX1_.DeQue<T_X>();
+
+        // 4. Compute res_out = x * rstd * gamma (NO beta) AFTER quantization
+        if constexpr (HAS_RES_OUT) {
+            LocalTensor<T_X> resOutLocal = outQueueResOut_.AllocTensor<T_X>();
+            ComputeResOut<T_X>(resOutLocal, x1Local, rstdLocal, gammaLocal, mIdx, baseNDtypeAlign_);
+            outQueueResOut_.EnQue<T_X>(resOutLocal);
+        }
+
         LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
         LocalTensor<T_Y> y2Local;
         if constexpr (HAS_Y2) {
@@ -350,10 +366,12 @@ private:
     GlobalTensor<T_SCALES> scales1Gm_, scales2Gm_;
     GlobalTensor<T_ZEROPOINTS> zeroPoints1Gm_, zeroPoints2Gm_;
     GlobalTensor<T_Y> y1Gm_, y2Gm_;
+    GlobalTensor<T_X> resOutGm_;
     // UB Buffer
     TQue<QuePosition::VECIN, 1> inQueueX1_, inQueueX2_, inQueueGamma_, inQueueBeta_;
     TQue<QuePosition::VECIN, 1> inQueueScales1_, inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_;
     TQue<QuePosition::VECOUT, 1> outQueueY1_, outQueueY2_, outQueueX_;
+    TQue<QuePosition::VECOUT, 1> outQueueResOut_;
     TBuf<TPosition::VECCALC> rstdBuf_;
     TBuf<TPosition::VECCALC> reduceBuf_;
     TBuf<TPosition::VECCALC> level1Buf_;
