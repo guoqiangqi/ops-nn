@@ -234,7 +234,9 @@ __global__ __aicore__ void batch_mat_mul_v3(
          BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_B)) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBroadcastBasicTilingData, tilingData, tilingGM);
         BatchMatMulActIterBatchBroadcastKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS,
-            layoutA, layoutB, layoutC>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
+            layoutA, layoutB, layoutC,
+            (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_A),
+            (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_B)>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
 #else
         BMMV3_IMPL_CLASS_COMMON_TRNAS(
             aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulAswBlock,
