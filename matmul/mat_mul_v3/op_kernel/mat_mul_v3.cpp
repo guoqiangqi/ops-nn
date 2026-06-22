@@ -348,6 +348,6 @@ __global__ __aicore__ void mat_mul_v3(
     //     MMV3_IMPL(
     //         MatMulUnAlignedKernelDeterministicSplitK, CubeFormat::NZ, FIXPIPE_OPT_SELECT::VEC_NZ2ND_UNALIGNOUT
     //     );
-    }
+    // }
 #endif
 }
