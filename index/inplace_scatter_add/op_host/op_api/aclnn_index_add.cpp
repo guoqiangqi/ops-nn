@@ -242,7 +242,7 @@ static bool inplaceScatterAddSupport(const aclTensor * self, int64_t dim, const 
   }
 
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-  if (curArch != NpuArch::DAV_2201) {
+  if (curArch != NpuArch::DAV_2201 && !Ops::NN::AclnnUtil::IsRegbase()) {
       OP_LOGD("InplaceScatterAdd Op not support this Soc Version!");
       return false;
   }
