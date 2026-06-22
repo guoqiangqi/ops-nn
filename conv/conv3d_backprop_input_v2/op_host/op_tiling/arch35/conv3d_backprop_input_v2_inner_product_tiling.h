@@ -18,7 +18,7 @@
 #include <register/tilingdata_base.h>
 #include <tiling/tiling_api.h>
 #include "op_host/tiling_base.h"
-#include "conv3d_backprop_input_v2_base_tiling.h"
+#include "conv3d_backprop_input_v2_base_tiling_arch35.h"
 #include "conv3d_backprop_input_v2_common.h"
 #include "../common/conv_backprop_input_tuning_tiling.h"
 
@@ -83,6 +83,7 @@ protected:
     virtual void SetTilingCondition(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     virtual bool ShrinkBaseMN(L1TilingParams& l1Params, L0TilingParams& l0Params);
+    virtual void UpdateL0CBufferMode(L0TilingParams& l0Params);
     void SetCommonTilingData(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     void AlignCout1(uint32_t& cout1A, uint32_t& cout1B, bool adaptFP32);
@@ -100,6 +101,10 @@ protected:
 
 private:
     bool CheckC04Enable();
+    bool CheckBasicSplitKCondition();
+
+    void SetSplitKRunInfo(uint32_t hkWk, uint32_t coutThreshold, uint32_t coutSegmentCount);
+
     bool CheckVecTrans16bitPlus(const CoreTilingParams& coreParams, const L0TilingParams& l0Params);
     bool CheckVecTransEnable(
         const CoreTilingParams& coreParams, const L1TilingParams& l1Params, const L0TilingParams& l0Params);
@@ -113,7 +118,6 @@ private:
     void AdjustBaseMNCommon(L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo, uint32_t& baseM, uint32_t& baseN, uint32_t& baseK);
     void AdjustBaseKForSplitK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo);
     uint32_t CalculateOptimalBaseK(uint32_t baseM, uint32_t baseN, const L0TilingParams& l0Params, const TilingRunInfo& tilingRunInfo);
-    void UpdateL0CBufferMode(L0TilingParams& l0Params);
     uint32_t GetLoadB1Condition();
     uint32_t GetLoadB2Condition(const L1TilingParams& l1Params, const L0TilingParams& l0Params);
     uint32_t GetLoadB2ConditionByFormatAndKernel(const L0TilingParams& l0Params);

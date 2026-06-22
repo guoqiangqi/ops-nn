@@ -6,7 +6,7 @@
 
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
-|  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Ascend 950PR/Ascend 950DT</term>   |     ×    |
 |  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
 |  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
 |  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
@@ -105,7 +105,7 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>scale（aclTensor*）</td>
       <td>输入</td>
       <td>反量化中的scale值。对应公式中的scale。</td>
-      <td><ul><li>不支持空Tensor；</li><li>scale的维数必须与x相同，或者是1维；</li><li>如果x是1维，scale的形状必须是[1]或与x相同；</li><li>如果scale是1维，其大小必须是1、x[-1]或x[-2]；</li><li>如果scale是多维，最多只能有一个非1的维度，且这个非1的维度只能是-1或-2轴；</li><li>当输入x为INT32类型且反量化轴为尾轴时，scale的尾轴需要等于x尾轴大小的8倍；</li><li>当x的类型为HIFLOAT8、FLOAT8_E4M3、FLOAT8_E5M2时，scale只支持FLOAT32。</li></ul></td>
+      <td><ul><li>不支持空Tensor；</li><li>scale的维度数必须与x相同，或者是1维；</li><li>如果x是1维，scale的形状必须是[1]或与x相同；</li><li>如果scale是1维，其大小必须是1、x[-1]或x[-2]；</li><li>如果scale是多维，最多只能有一个非1的维度，且这个非1的维度只能是-1或-2轴；</li><li>当输入x为INT32类型且反量化轴为尾轴时，scale的尾轴需要等于x尾轴大小的8倍；</li><li>当x的类型为HIFLOAT8、FLOAT8_E4M3、FLOAT8_E5M2时，scale只支持FLOAT32。</li></ul></td>
       <td>FLOAT32、BFLOAT16</td>
       <td>ND</td>
       <td>1-8</td>
@@ -209,8 +209,8 @@ aclnnStatus aclnnAscendAntiQuant(
       <td>传入的x、scale、y是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="4">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="4">161002</td>
+      <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="5">161002</td>
       <td>x、scale、offset、y的数据类型或数据格式不在支持的范围之内。</td>
     </tr>
     <tr>
@@ -218,7 +218,10 @@ aclnnStatus aclnnAscendAntiQuant(
     </tr>
     <tr>
       <td>x的数据类型为INT4时，x的反量化轴大小不是偶数。</td>
-      </tr>
+    </tr>
+    <tr>
+      <td>x的数据类型为INT4时，x为非连续Tensor。</td>
+    </tr>
     <tr>
       <td>x的数据类型为INT32时，y的反量化轴不是x的反量化轴大小的8倍，或者x与y的其他轴大小不一致。</td>
     </tr>
@@ -269,6 +272,7 @@ aclnnStatus aclnnAscendAntiQuant(
 
 ## 约束说明
 
+- 当输入x的数据类型为INT4时，x不支持非连续Tensor。
 - 确定性计算：
   - aclnnAscendAntiQuant默认确定性实现。
 

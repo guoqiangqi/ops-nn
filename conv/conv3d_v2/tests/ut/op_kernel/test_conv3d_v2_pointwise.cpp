@@ -23,6 +23,7 @@
 #include "tikicpulib.h"
 #include "conv3d_v2_tiling_def.h"
 #include "data_utils.h"
+#include "kernel_ut_data_helper.h"
 
 #ifndef CONV_KERNEL
 #include "../../../op_kernel/conv3d_v2.cpp"
@@ -102,7 +103,7 @@ void CallSimpleKernel(
     size_t inputByteSize = VectorReduceMul(inputShapeNew) * BF16_SIZE;
     size_t weightByteSize = VectorReduceMul(weightShapeNew) * BF16_SIZE;
     size_t outputByteSize = VectorReduceMul(outputShapeNew) * BF16_SIZE;
-    size_t tilingDataSize = sizeof(Ops::NN::Conv3dV2::Conv3DRunInfo);
+    size_t tilingDataSize = sizeof(Ops::NN::Conv3dV2::Conv3DV2TilingData);
 
     uint8_t* input = (uint8_t*)AscendC::GmAlloc(inputByteSize);
     uint8_t* weight = (uint8_t*)AscendC::GmAlloc(weightByteSize);
@@ -112,8 +113,7 @@ void CallSimpleKernel(
 
     memset(workspace, 0, 16 * 1024 * 1024);
 
-    char* path_ = get_current_dir_name();
-    std::string path(path_);
+    std::string path = kernel_ut::GetTestWorkDir();
 
     Ops::NN::Conv3dV2::Conv3DV2TilingData* tilingDataFromBin = reinterpret_cast<Ops::NN::Conv3dV2::Conv3DV2TilingData*>(tiling);
 
@@ -133,11 +133,13 @@ void CallSimpleKernel(
     tilingDataFromBin->convRunInfo.doDim = doDim;
     tilingDataFromBin->convRunInfo.mDim = mDim;
     tilingDataFromBin->convRunInfo.nDim = nDim;
+    tilingDataFromBin->convRunInfo.hasBias = false;
+    tilingDataFromBin->convRunInfo.groups = 1;
     tilingDataFromBin->convRunInfo.strideH = stride[1];
-    tilingDataFromBin->convRunInfo.dilationH = dilation[1];
     tilingDataFromBin->convRunInfo.strideW = stride[2];
-    tilingDataFromBin->convRunInfo.dilationW = dilation[2];
     tilingDataFromBin->convRunInfo.strideD = stride[0];
+    tilingDataFromBin->convRunInfo.dilationH = dilation[1];
+    tilingDataFromBin->convRunInfo.dilationW = dilation[2];
     tilingDataFromBin->convRunInfo.dilationD = dilation[0];
     tilingDataFromBin->convRunInfo.padHead = pad[0];
     tilingDataFromBin->convRunInfo.padTail = pad[1];
@@ -145,7 +147,9 @@ void CallSimpleKernel(
     tilingDataFromBin->convRunInfo.padBottom = pad[3];
     tilingDataFromBin->convRunInfo.padLeft = pad[4];
     tilingDataFromBin->convRunInfo.padRight = pad[5];
-    tilingDataFromBin->convRunInfo.hasBias = false;
+    tilingDataFromBin->convRunInfo.cinOpt = inputShapeNew[1];
+    tilingDataFromBin->convRunInfo.coutOpt = outputShapeNew[1];
+    tilingDataFromBin->convRunInfo.groupOpt = 1;
 
     tilingDataFromBin->convApiTiling.groups = 1;
     tilingDataFromBin->convApiTiling.orgDo = outputShapeNew[2];
@@ -226,7 +230,6 @@ void CallSimpleKernel(
     AscendC::GmFree(output);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
-    free(path_);
 }
 
 TEST_F(KernelConv3DV2PointWise_test, test_conv3dv2_base)

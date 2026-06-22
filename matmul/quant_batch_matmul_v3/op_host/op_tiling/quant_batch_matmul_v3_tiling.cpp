@@ -18,25 +18,25 @@
 #include <map>
 #include <numeric>
 
+#include "arch35/adaptive_sliding_window_tiling.h"
+#include "arch35/quant_batch_matmul_v3_tiling_strategy.h"
 #include "op_host/tiling_templates_registry.h"
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "register/op_impl_registry.h"
-#include "arch35/adaptive_sliding_window_tiling.h"
-#include "arch35/adaptive_sliding_window_basic_api_tiling.h"
-#include "arch35/quant_batch_matmul_v3_iterbatch_tiling.h"
 #include "arch20/pp_matmul_int8_tiling.h"
 #include "error_util.h"
 #include "platform/platform_infos_def.h"
 #include "../../op_kernel/quant_batch_matmul_v3_tiling_key.h"
 #include "platform_util.h"
-#include "quant_batch_matmul_v3_tiling_arch20.h"
+#include "arch20/quant_batch_matmul_v3_tiling_arch20.h"
 
 
 using AscendC::BLOCK_CUBE;    // uint32_t 16
 using AscendC::ONE_BLK_SIZE;  // uint32_t 32
 using Ops::NN::Optiling::TilingRegistry;
+using Ops::NN::Optiling::TilingRegistryArch;
 using Ops::NN::CheckSupportConditionQbmm;
 using Ops::NN::GenTiling;
 using Ops::NN::TilingPrepareForOpCache;
@@ -481,7 +481,7 @@ bool QuantBatchMatmulV3Tiling::CheckDimValue(const gert::Shape & scaleShape, con
         auto pertoken = pertokenShape->GetStorageShape();
         OP_TILING_CHECK(static_cast<uint64_t>(pertoken.GetDim(0)) != inputParams_.mSize,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "The pertoken shape should be equal to m[%lu] but atcual is [%ld]",
+                                              "The pertoken shape should be equal to m[%lu] but actual is [%ld]",
                                               inputParams_.mSize, pertoken.GetDim(0)), return false);
     }
     if (inputParams_.aDtype == ge::DT_INT4) {
@@ -489,7 +489,7 @@ bool QuantBatchMatmulV3Tiling::CheckDimValue(const gert::Shape & scaleShape, con
         OP_TILING_CHECK(x1Inner < 0 || x1Inner % 2 != 0 || x2Inner < 0 || x2Inner % 2 != 0,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "if input dtype is int4, \
                                               last axis of input x1 and x2 has to be a positive even number, \
-                                              but atcually last axis of x1 is [%ld], last axis of x2 is [%ld].",
+                                              but actually last axis of x1 is [%ld], last axis of x2 is [%ld].",
                                               x1Inner, x2Inner), return false);
     }
     return true;
@@ -543,21 +543,23 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, ui
     int64_t mul = 1;
     int64_t mulBound = 1;
     const char* dimName = shapeIdx == X1_INDEX ? "x1" : "x2";
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
-
-        OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
-                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                              "Last dimension of %s should not be larger than 65535 but atcual is %ld. \
-                                               If user is using the graph mode to call the method, please enable \
-                                               the QuantBatchMatmulV3TransposeFusionPass.",
-                                              dimName, curDim),
-                        return false);
-
+        if (npuArch != NpuArch::DAV_2201) {
+            OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
+                            CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                                "Last dimension of %s should not be larger than 65535 \
+                                                but actual is %ld. If user is using the graph mode to call the method, \
+                                                please enable the QuantBatchMatmulV3TransposeFusionPass.",
+                                                dimName, curDim),
+                            return false);
+        }
         OP_TILING_CHECK(curDim <= 0 || curDim > static_cast<int64_t>(INT32_MAX),
                         CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                               "Shape must be within the range [1, %d], \
-but atcual %zu dimension of %s is %ld.",
+                                              but actual %zu dimension of %s is %ld.",
                                               INT32_MAX, i, dimName, curDim),
                         return false);
 
@@ -1233,10 +1235,11 @@ int32_t QuantBatchMatmulV3Tiling::CalcND2NZSpace() const {
 
 void QuantBatchMatmulV3Tiling::PrintTilingData()
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
+    OP_LOGD(inputParams_.opName, "%ld", PrintTilingDataImpl());
+}
 
+int64_t QuantBatchMatmulV3Tiling::PrintTilingDataImpl()
+{
     auto &tiling = tilingData_.matmulTiling;
     std::stringstream ss;
     ss << " usedCoreNum: " << tiling.usedCoreNum << " M: " << tiling.M << " N: " << tiling.N
@@ -1254,14 +1257,16 @@ void QuantBatchMatmulV3Tiling::PrintTilingData()
        << " usedUBSize: " << tiling.shareUbSize << " batchM: " << tiling.batchM
        << " batchN: " << tiling.batchN << " singleBatchM: " << tiling.singleBatchM
        << " singleBatchN: " << tiling.singleBatchN;
+    return 0;
 }
 
 void QuantBatchMatmulV3Tiling::PrintTbeTiling()
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
+    OP_LOGD(inputParams_.opName, "%ld", PrintTbeTilingImpl());
+}
 
+int64_t QuantBatchMatmulV3Tiling::PrintTbeTilingImpl()
+{
     optiling::CacheTilingData &tiling = tbeTiling_;
     std::stringstream ss;
     ss << "tiling_id: " << tiling.tiling_id << " n_cub: " << tiling.n_cub << " db_cub: " << tiling.db_cub
@@ -1289,14 +1294,16 @@ void QuantBatchMatmulV3Tiling::PrintTbeTiling()
        << " al1_full_load: " << tiling.al1_full_load << " bl1_full_load: " << tiling.bl1_full_load
        << " hf32_flag: " << tiling.hf32_flag << " zero_flag: " << tiling.zero_flag
        << " datatype_bf16: " << tiling.datatype_bf16 << " deq_scale_var: " << tiling.deq_scale_var;
+    return 0;
 }
 
 void QuantBatchMatmulV3Tiling::PrintTilingParams() const
 {
-    if (CheckLogLevel(OP, DLOG_DEBUG) != 1) {
-        return;
-    }
+    OPS_LOG_D(inputParams_.opName, "%ld", PrintTilingParamsImpl());
+}
 
+int64_t QuantBatchMatmulV3Tiling::PrintTilingParamsImpl() const
+{
     QuantBatchMatmulV3Params& params = tilingData_.params;
     std::stringstream ss;
     ss << " batchA: " << params.batchA << " batchB: " << params.batchB << " batchC: " << params.batchC
@@ -1307,6 +1314,7 @@ void QuantBatchMatmulV3Tiling::PrintTilingParams() const
         << " realSingleCoreN: " << params.realSingleCoreN << " biasDtype: " << params.biasDtype
         << " ubSize: " << params.ubSize;
     OPS_LOG_D(inputParams_.opName, "QuantBatchMatmulV3Params params: %s", ss.str().c_str());
+    return 0;
 }
 
 void QuantBatchMatmulV3Tiling::SpiltSingleCore(int32_t &singleCoreM, int32_t &singleCoreN)
@@ -1517,22 +1525,19 @@ bool QuantBatchMatmulV3Tiling::NeedAtomiClean() const {
 
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", PpMatmulInt8Tiling, 1);
 REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3Tiling, 2);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", QuantBatchMatmulV3IterbatchTiling, 3);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowBasicAPITiling, 4);
-REGISTER_TILING_TEMPLATE("QuantBatchMatmulV3", AdaptiveSlidingWindowTiling, 5);
 
-static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext *context)
+static ge::graphStatus QuantBatchMatmulV3TilingFunc(gert::TilingContext* context)
 {
     OP_LOGE_IF(context == nullptr, ge::GRAPH_FAILED, "QuantBatchMatmulV3", "TilingContext is null!");
     auto compileInfoPtr = context->GetCompileInfo<QuantBatchMatmulV3CompileInfo>();
-     if (compileInfoPtr->supportMmadS8S4) {
-        vector<int32_t> registerList = {3, 5};
-        OP_LOGD("NO_OP_NAME", "Platform support mmad_s8s4.");
-        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
-    } else if (compileInfoPtr->supportL12BtBf16) {
-        std::vector<int32_t> registerList = {4, 5};
-        OP_LOGD("NO_OP_NAME", "Adaptive sliding window tiling process.");
-        return TilingRegistry::GetInstance().DoTilingImpl(context, registerList);
+    OP_LOGE_IF(
+        compileInfoPtr == nullptr, ge::GRAPH_FAILED, context->GetNodeName(), "The compileInfoPtr is null!");
+    auto npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : compileInfoPtr->npuArch;
+    if (PlatformUtil::IsAdvancedArch(npuArch)) {
+        ResetQuantBatchMatmulV3InputParams();
+        ResetAdaptiveSlidingWindowPlatformInfoCache();
+        const auto& priorities = strategy::GetQuantBatchMatmulV3Priorities(npuArch);
+        return TilingRegistryArch::GetInstance().DoTilingImpl(context, priorities, static_cast<int32_t>(npuArch));
     } else if (IsSocVersionArch20Pertoken(context)) {
         return QuantBatchMatmulPertokenArch20(context).DoTiling();
     } else {
@@ -1564,6 +1569,7 @@ static ge::graphStatus TilingParseForQuantBatchMatmulV3(gert::TilingParseContext
     compileInfoPtr->supportL12BtBf16 = (platformRes.find("bf16") != std::string::npos);
     platformInfoPtr->GetPlatformRes("AICoreintrinsicDtypeMap", "Intrinsic_mmad", platformRes);
     compileInfoPtr->supportMmadS8S4 = (platformRes.find("s8s4") != std::string::npos);
+    compileInfoPtr->npuArch = compileInfoPtr->supportMmadS8S4 ? NpuArch::DAV_RESV : ascendcPlatform.GetCurNpuArch();
     platformInfoPtr->GetPlatformRes("version", "SoC_version", compileInfoPtr->socVersionStr);
     if(!TilingPrepareForOpCache(context)){
         return ge::GRAPH_FAILED;

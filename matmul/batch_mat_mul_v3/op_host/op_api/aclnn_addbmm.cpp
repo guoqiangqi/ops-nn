@@ -72,7 +72,7 @@ static inline bool CheckAddbmmOutputNotNull(const aclTensor* out)
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static inline bool CheckDtypeValid(
@@ -243,6 +243,7 @@ static const aclTensor* SelfMulsBetaProcess(const aclTensor* self, const aclScal
     const aclTensor* selfContiguous = l0op::Contiguous(self, executor);
     // self为bf16时cast为fp32保证精度
     if (self != nullptr && self->GetDataType() == op::DataType::DT_BF16) {
+        OP_CHECK_NULL(selfContiguous, return nullptr);
         selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, executor);
     }
     OP_CHECK_NULL(selfContiguous, return nullptr);
@@ -489,6 +490,9 @@ aclnnStatus aclnnAddbmmGetWorkspaceSize(
     const aclScalar* alpha, aclTensor* out, int8_t cubeMathType, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(aclnnAddbmm, DFX_IN(self, batch1, batch2, beta, alpha, cubeMathType), DFX_OUT(out));
+
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     // 参数检查
     auto ret = CheckInputParams(self, batch1, batch2, beta, alpha, out, cubeMathType);

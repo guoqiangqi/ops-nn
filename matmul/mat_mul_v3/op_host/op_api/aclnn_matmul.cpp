@@ -65,15 +65,7 @@ inline static bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, co
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
-}
-
-static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{
-    bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
-    bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
-    auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
-    return CheckCubeMathTypeForMm(promoteType, cubeMathType);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static bool CheckWeightNzDtype(const aclTensor* self, const aclTensor* mat2)
@@ -198,21 +190,6 @@ static bool CheckShapeValid(const aclTensor* self, const aclTensor* mat2)
     return true;
 }
 
-inline static aclnnStatus CheckParam(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
-{
-    // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(self, mat2, out), ACLNN_ERR_PARAM_NULLPTR);
-    // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
-    CHECK_RET(CheckWeightNzDtypeValid(self, mat2, out, cubeMathType), ACLNN_ERR_PARAM_INVALID);
-    // 3. 检查Shape是否支持
-    CHECK_RET(CheckShapeValid(self, mat2), ACLNN_ERR_PARAM_INVALID);
-    // 4. 检查cubeMathType
-    CHECK_RET(CheckMathType(self, mat2, cubeMathType), ACLNN_ERR_PARAM_INVALID);
-
-    return ACLNN_SUCCESS;
-}
-
 static bool CheckFormat(
     const aclTensor* selfTensor, [[maybe_unused]] const aclTensor* mat2Tensor, const aclTensor* outTensor)
 {
@@ -223,7 +200,7 @@ static bool CheckFormat(
     if (noSupportFormat) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            " The 'self' or 'out' tensor currently not supports NZ format");
+            " The 'self' or 'out' tensor currently does not support NZ format");
         return false;
     }
     return true;
@@ -304,7 +281,8 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
 {
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    bool isSupportNpuArch = ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510));
+    bool isSupportNpuArch =
+        ((npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_2002) || IsNpuArch3510Series());
     if (!isSupportNpuArch) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Weight NZ is unsupported by the current SOC version [%s].",
@@ -336,7 +314,7 @@ bool CheckWeightNzShapeValid(const aclTensor* self, const aclTensor* mat2)
     op::Shape mat2Shape = mat2->GetViewShape();
     if (mat2Shape.GetDim(0) == 1 || mat2Shape.GetDim(1) == 1) { // 不支持N=1 or K = 1
         OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Not support mat2 n = 1 or k = 1 when foramt is FRACTAL_NZ, mat2: %s",
+            ACLNN_ERR_PARAM_INVALID, "Not supported mat2 n = 1 or k = 1 when format is FRACTAL_NZ, mat2: %s",
             op::ToString(mat2Shape).GetString());
         return false;
     }
@@ -460,7 +438,7 @@ static const aclTensor* BuildMatMulWeightNzGraph(
     if (!CheckWeightNzStorageShape(weightNzShape, mat2->GetStorageShape())) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "mat2'format only support NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
+            "mat2's format only supports NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
         return nullptr;
     }
 
@@ -477,14 +455,6 @@ static const aclTensor* BuildMatMulWeightNzGraph(
     CHECK_RET(matReshape != nullptr, nullptr);
 
     return matReshape;
-}
-
-static inline const aclTensor* BuildBatchMatmulGraph(
-    const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType, aclOpExecutor* executor)
-{
-    auto matmulOut = ExecBmmOp(self, mat2, out, cubeMathType, executor);
-    CHECK_RET(matmulOut != nullptr, nullptr);
-    return matmulOut;
 }
 
 // ===========================================================================================
@@ -770,44 +740,6 @@ public:
     };
 
     ~MatMulDimNumBothGe3Graph() override = default;
-};
-
-class MatMulWeightNzGraph : public Ops::NN::MatmulGraphImpl{
-public:
-    using MatmulGraphImpl::MatmulGraphImpl;
-
-    aclnnStatus Impl() override{
-        // adpat for weightNz transpose scene
-        bool transposeX2 = GetTransposeAttrValue(matB);
-        // swap last two dims value
-        if (transposeX2) {
-            const_cast<aclTensor *>(matB)->SetViewShape(SwapLastTwoDimValue(matB->GetViewShape()));
-        }
-        // Check storage shape Nz shape
-        op::Shape weightNzShape = GetWeightNzShape(matB, transposeX2);
-        if (!CheckWeightNzStorageShape(weightNzShape, matB->GetStorageShape())) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "mat2'format only support NZ, but now mat2's format is not NZ, please convert the input format to NZ.");
-            return ACLNN_ERR_PARAM_INVALID;
-        }
-
-        // Set Nz format
-        matB = SetTensorToNZFormat(matB, weightNzShape, executor);
-        CHECK_RET(matB != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 执行 Matmul: out = matA @ matB
-        const aclTensor* out = MatmulCommonProcess(matA, matB, nullptr, output, cubeMathType, opInfo, executor, transposeX2);
-        CHECK_RET(out != nullptr, ACLNN_ERR_INNER_NULLPTR);
-
-        convOut = out;
-        return ACLNN_SUCCESS;
-    };
-
-    aclnnStatus PostProcess() override{
-        return CommonPostProcessWithReshape();
-    };
-
-    ~MatMulWeightNzGraph() override = default;
 };
 
 // 创建Matmul计算图

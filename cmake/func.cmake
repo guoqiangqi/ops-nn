@@ -175,7 +175,9 @@ function(add_opapi_modules)
     set(ENABLE_DLOPEN_LEGACY OFF)
     if (BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG AND NOT ENABLE_STATIC)
       if(NOT UT_TEST_ALL AND NOT OP_API_UT)  # ut场景下LegacyCommonMgr要打桩，通过环境变量查找legacy so
-        target_sources(${OPHOST_NAME}_opapi_obj PRIVATE ${OPS_NN_DIR}/common/src/legacy_common_manager.cpp)
+        set(LEGACY_COMMON_MANAGER_SRC ${OPS_NN_DIR}/common/src/legacy_common_manager.cpp)
+        target_sources(${OPHOST_NAME}_opapi_obj PRIVATE ${LEGACY_COMMON_MANAGER_SRC})
+        set_source_files_properties(${LEGACY_COMMON_MANAGER_SRC} PROPERTIES COMPILE_OPTIONS "-UOP_LOG_LIBOPAPI_ONLY")
       endif()
       set(ENABLE_DLOPEN_LEGACY ON)
     endif()
@@ -187,7 +189,7 @@ function(add_opapi_modules)
             ${opapi_ut_depends_inc}
             ${OPAPI_INCLUDE})
     target_include_directories(${OPHOST_NAME}_opapi_obj PRIVATE ${OPAPI_INCLUDE})
-    target_compile_options(${OPHOST_NAME}_opapi_obj PRIVATE -Dgoogle=ascend_private -DACLNN_LOG_FMT_CHECK)
+    target_compile_options(${OPHOST_NAME}_opapi_obj PRIVATE -Dgoogle=ascend_private -DACLNN_LOG_FMT_CHECK -DOP_LOG_LIBOPAPI_ONLY)
     target_compile_definitions(${OPHOST_NAME}_opapi_obj PRIVATE
                                LOG_CPP
                                $<$<BOOL:${ENABLE_DLOPEN_LEGACY}>:NN_ENABLE_DLOPEN_LEGACY>
@@ -196,6 +198,7 @@ function(add_opapi_modules)
       ${OPHOST_NAME}_opapi_obj
       PUBLIC $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
       PRIVATE $<BUILD_INTERFACE:adump_headers> $<BUILD_INTERFACE:dlog_headers>
+              $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
       )
   endif()
 endfunction()
@@ -268,7 +271,7 @@ function(add_aicpu_cust_kernel_modules target_name)
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx17>>
               $<BUILD_INTERFACE:dlog_headers>
               -Wl,--no-whole-archive
-              Eigen3::EigenNn
+              Eigen3::Eigen
       )
     if(NOT PREPROCESS_ONLY)
       if (NOT ${target_name} IN_LIST AICPU_CUST_OBJ_TARGETS)
@@ -279,7 +282,7 @@ function(add_aicpu_cust_kernel_modules target_name)
 endfunction()
 
 # Compiles aicpu source as OBJECT for host side (x86).
-# Collects into AICPU_HOST_OBJ_TARGETS; linking into libnn_constant_folding_ops.so
+# Collects into AICPU_HOST_OBJ_TARGETS; linking into libopconstant_folding_nn.so
 # is done in symbol.cmake gen_aicpu_const_symbol().
 function(add_aicpu_host_kernel_modules host_target_name)
   message(STATUS "add_aicpu_host_kernel_modules for ${host_target_name}")
@@ -303,7 +306,7 @@ function(add_aicpu_host_kernel_modules host_target_name)
       ${host_target_name}
       PRIVATE $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx14,intf_pub_cxx14>>
               $<BUILD_INTERFACE:dlog_headers>
-              Eigen3::EigenNn
+              Eigen3::Eigen
     )
     
     get_property(_host_targets GLOBAL PROPERTY AICPU_HOST_OBJ_TARGETS)
@@ -808,7 +811,7 @@ endfunction()
 # convert short socVersion to long socVersion
 ###################################################################################################
 function(map_compute_unit compute_unit compute_unit_long)
-    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "mc62cm12a")
+    set(compute_unit_keys "ascend910b" "ascend310p" "ascend910_93" "ascend950" "ascend350" "mc62")
     set(compute_unit_values "ascend910b1" "ascend310p1" "ascend910_9391" "ascend950pr_9599" "ascend350_355e" "mc62cm12aa")
     list(FIND compute_unit_keys ${compute_unit} index)
     if(NOT index EQUAL -1)
@@ -880,7 +883,7 @@ function(protobuf_generate_external comp c_var h_var)
       COMMAND ${CMAKE_COMMAND} -E make_directory "${proto_output_path}"
       COMMAND ${CMAKE_COMMAND} -E echo "generate proto cpp_out ${comp} by ${abs_file}"
       COMMAND ${Protobuf_PROTOC_EXECUTABLE} -I${file_dir} ${extra_option} --cpp_out=${proto_output_path} ${abs_file}
-      DEPENDS ${abs_file} ascend_protobuf_build_nn json
+      DEPENDS ${abs_file} host_protoc json
       COMMENT "Running C++ protocol buffer compiler on ${file}" VERBATIM)
 
   endforeach()
@@ -914,7 +917,7 @@ function(add_onnx_plugin_modules)
       CXX_STANDARD_REQUIRED ON
       CXX_EXTENSIONS OFF
     )
-    target_include_directories(${ONNX_PLUGIN_NAME}_obj PRIVATE ${OP_PROTO_INCLUDE} ${Protobuf_INCLUDE} ${Protobuf_PATH} ${CMAKE_BINARY_DIR}/proto ${ONNX_PLUGIN_COMMON_INCLUDE} ${JSON_INCLUDE} ${ABSL_SOURCE_DIR})
+    target_include_directories(${ONNX_PLUGIN_NAME}_obj PRIVATE ${ONNX_PLUGIN_INCLUDE})
     target_compile_definitions(${ONNX_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="ONNX_PLUGIN" LOG_CPP)
 
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
@@ -934,6 +937,7 @@ function(add_onnx_plugin_modules)
               $<BUILD_INTERFACE:dlog_headers>
               $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
               $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+              ascend_protobuf_static
       )
   endif()
 endfunction()
@@ -996,6 +1000,7 @@ function(add_cube_utils_plugin_modules)
         $<BUILD_INTERFACE:$<IF:$<BOOL:${ENABLE_TEST}>,intf_llt_pub_asan_cxx17,intf_pub_cxx14>>
         $<BUILD_INTERFACE:dlog_headers>
         eager_style_graph_builder_base
+        acl_rt
     )
   endif()
 endfunction()
@@ -1060,6 +1065,7 @@ function(init_tf_plugin_modules)
             $<BUILD_INTERFACE:dlog_headers>
             $<$<TARGET_EXISTS:opbase_util_objs>:$<TARGET_OBJECTS:opbase_util_objs>>
             $<$<TARGET_EXISTS:opbase_infer_objs>:$<TARGET_OBJECTS:opbase_infer_objs>>
+            ascend_protobuf_static
   )
 endfunction()
 

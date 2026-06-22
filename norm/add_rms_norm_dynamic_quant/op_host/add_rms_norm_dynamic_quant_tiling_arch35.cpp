@@ -31,10 +31,13 @@ constexpr uint64_t X_INDEX = 2;
 constexpr uint64_t SCALE1_INDEX = 3;
 constexpr uint64_t SCALE2_INDEX = 4;
 constexpr uint64_t EPS_ATTR_INDEX = 0;
-constexpr uint64_t DST_TYPE__ATTR_INDEX = 2;
-
 constexpr uint32_t LOG_2 = 2;
 constexpr uint32_t NUM_TWO = 2;
+constexpr uint32_t CONST_TWO = 2;
+constexpr uint32_t CONST_FOUR = 4;
+constexpr uint32_t CONST_EIGHT = 8;
+constexpr uint32_t CONST_SIXTEEN = 16;
+constexpr uint32_t CONST_THIRTY_TWO = 32;
 constexpr uint32_t MAX_DIM_CNT = 8;
 constexpr uint32_t WORKSPACE_COUNT = 3;
 constexpr uint32_t B32_BLOCK_NUM = 8;
@@ -45,7 +48,6 @@ constexpr uint32_t DEFAULT_SYS_WORKSPACE = 16 * 1024 * 1024;
 
 constexpr uint32_t LEVEL_BUFFER_CNT = 3;
 constexpr uint32_t MULTI_FACTOR_2 = 2;
-constexpr uint32_t SMOOTH_SCALE1_BIN_OFFSET = 1;
 constexpr uint32_t FULL_LOAD_R_MAX = 16384;
 constexpr uint32_t ALIGN_SPACE = 1 * 1024;
 constexpr uint32_t DOUBLE_BUFFER = 2;
@@ -325,7 +327,7 @@ bool AddRmsNormDynamicQuantRegbaseTiling::IsCapable()
  * @return Bytes of UBSize
  */
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUBTotalSize(
-    uint64_t baseM, uint64_t baseN, const uint32_t tilingType = TILING_TYPE_NORMAL)
+    uint64_t baseM, uint64_t baseN, const uint32_t tilingType)
 {
     uint64_t baseMB32Align = Ops::Base::CeilAlign(baseM, static_cast<uint64_t>(B32_BLOCK_NUM));
     uint64_t baseNB8Align = Ops::Base::CeilAlign(baseN, static_cast<uint64_t>(BLOCK_SIZE));
@@ -435,13 +437,32 @@ uint64_t AddRmsNormDynamicQuantRegbaseTiling::CalUsedSize(
     return totalSize;
 }
 
+static uint64_t GetSingleRowPowerSplit(uint64_t n)
+{
+    n |= n >> 1;
+    n |= n >> CONST_TWO;
+    n |= n >> CONST_FOUR;
+    n |= n >> CONST_EIGHT;
+    n |= n >> CONST_SIXTEEN;
+    n |= n >> CONST_THIRTY_TWO;
+    return (n + 1) >> 1;
+}
+
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
 {
     OP_LOGD(nodeName.c_str(), "Enter AddRmsNormDynamicQuantRegbaseTiling SetTilingParams.");
-    uint64_t tmpUBSize;
     tilingParams.powerLoop = 1;
 
-    // 1. 全载模版切分修改 全载选择条件修改为新UB buffer分配方式 perf
+    if (TryPerfTiling() || TryNormTiling() || TrySingleRowTiling() || TrySplitTiling()) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    OP_LOGE(nodeName.c_str(), "Can not find one tiling.");
+    return ge::GRAPH_FAILED;
+}
+
+bool AddRmsNormDynamicQuantRegbaseTiling::TryPerfTiling()
+{
     int64_t tmpPower = 0;
     int64_t fullLoadBaseM = CalFullLoadBaseM(tilingParams.numN, tmpPower);
     if (fullLoadBaseM >= 1 && tilingParams.numN <= FULL_LOAD_R_MAX) {
@@ -449,55 +470,67 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::SetTilingParams()
         tilingParams.baseM = std::min(fullLoadBaseM, static_cast<int64_t>(tilingParams.mPerCore));
         tilingParams.powerSplit = tmpPower;
         tilingParams.tilingType = TILING_TYPE_PERF;
-        return ge::GRAPH_SUCCESS;
+        return true;
     }
+    return false;
+}
 
-    // 2.全载性能模版未覆盖到的部分走原来的模版
-    tmpUBSize = CalUBTotalSize(1, tilingParams.numN);
+bool AddRmsNormDynamicQuantRegbaseTiling::TryNormTiling()
+{
+    uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.numN, TILING_TYPE_NORMAL);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         tilingParams.baseN = tilingParams.numN;
-        uint64_t justNUBSize = CalUBTotalSize(0, tilingParams.baseN);
+        uint64_t justNUBSize = CalUBTotalSize(0, tilingParams.baseN, TILING_TYPE_NORMAL);
         uint64_t rstdCount = tilingParams.hasY2Scale2 ? 3 : 2; // rstd/scale1/scale2
         uint64_t rstdRemainUBSize = rstdCount * BLOCK_SIZE;
-        // Note: CalUBTotalSize(M, N) can be see as:
-        //       CalUBTotalSize(M, N) = rstdCount*AlignB32(M) + b*Align1(N) + c*M*Align2(N)
-        //       CalUBTotalSize(1, N) = rstdCount*BLOCK_SIZE + b*Align1(N) + c*Align2(N)
-        //       CalUBTotalSize(0, N) = b*Align1(N)
-        // Note:
-        //       rstdCount*M*sizeof(float) + b*Align1(N) + c*M*Align2(N) ~= UBSize - rstdCount*BLOCK_SIZE
-        //       baseM ~= (UBSize - rstdCount*BLOCK_SIZE - b*Align1(N)) / (c*Align2(N) + rstdCount*sizeof(float))
-        //       baseM ~= (UBSize - rstdCount*BLOCK_SIZE - CalUBTotalSize(1, N)) /
-        //                (CalUBTotalSize(1, N) - rstdCount*BLOCK_SIZE - CalUBTotalSize(0, N) + rstdCount*sizeof(float))
         tilingParams.baseM = 1;
         if (rstdRemainUBSize + justNUBSize <= tilingParams.maxUbSize) {
             tilingParams.baseM = (tilingParams.maxUbSize - rstdRemainUBSize - justNUBSize) /
                                  (tmpUBSize - rstdRemainUBSize - justNUBSize + rstdCount * sizeof(float));
         }
         tilingParams.tilingType = TILING_TYPE_NORMAL;
-        return ge::GRAPH_SUCCESS;
+        return true;
     }
+    return false;
+}
 
-    // 3. Cut n
-    tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
+bool AddRmsNormDynamicQuantRegbaseTiling::TrySingleRowTiling()
+{
+    auto yDataType = context_->GetOutputDesc(Y1_INDEX)->GetDataType();
+    uint64_t yDtypeSize = GetSizeByDataType(yDataType);
+    uint64_t outputAlign = (yDtypeSize > 0) ? (BLOCK_SIZE / yDtypeSize) : 32;
+    uint64_t D_aligned = Ops::Base::CeilAlign(tilingParams.numN, outputAlign);
+    uint64_t singleRowUbSize = 16 * D_aligned + 1024;
+    if (singleRowUbSize <= tilingParams.maxUbSize) {
+        tilingParams.baseN = tilingParams.numN;
+        tilingParams.baseM = 1;
+        tilingParams.tilingType = TILING_TYPE_SINGLE_ROW;
+        tilingParams.powerSplit = GetSingleRowPowerSplit(tilingParams.numN);
+        return true;
+    }
+    return false;
+}
+
+bool AddRmsNormDynamicQuantRegbaseTiling::TrySplitTiling()
+{
+    uint64_t tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerCutN = tilingParams.xReduceAlignNum;
         while (CalUBTotalSize(1, tmpPowerCutN * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
             tmpPowerCutN *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPowerCutN;
-        uint64_t tmpLoop = 1;
-        while (tmpLoop * MULTI_FACTOR_2 * tilingParams.powerSplit <= tilingParams.numN) {
-            tmpLoop *= MULTI_FACTOR_2;
+        uint64_t curLoop = 1;
+        while (curLoop * MULTI_FACTOR_2 * tilingParams.powerSplit <= tilingParams.numN) {
+            curLoop *= MULTI_FACTOR_2;
         }
-        tilingParams.powerLoop = tmpLoop;
+        tilingParams.powerLoop = curLoop;
         tilingParams.baseM = 1;
         tilingParams.baseN = tilingParams.powerSplit;
         tilingParams.tilingType = TILING_TYPE_SPILT;
-        return ge::GRAPH_SUCCESS;
+        return true;
     }
-
-    OP_LOGE(nodeName.c_str(), "Can not find one tiling.");
-    return ge::GRAPH_FAILED;
+    return false;
 }
 
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoOpTiling()
@@ -545,8 +578,11 @@ void AddRmsNormDynamicQuantRegbaseTiling::SetTilingData()
     tilingData.set_powerLoop(tilingParams.powerLoop);
     tilingData.set_mPerCore(tilingParams.mPerCore);
     tilingData.set_mLastCore(tilingParams.mLastCore);
-    tilingData.set_epsilon(tilingParams.epsilon);
     tilingData.set_avgFactor(tilingParams.avgFactor);
+    tilingData.set_epsilon(tilingParams.epsilon);
+    tilingData.set_hasSmoothScale1(static_cast<uint32_t>(tilingParams.hasSmoothScale1));
+    tilingData.set_hasSmoothScale2(static_cast<uint32_t>(tilingParams.hasSmoothScale2));
+    tilingData.set_hasBeta(static_cast<uint32_t>(tilingParams.hasBeta));
 }
 
 void AddRmsNormDynamicQuantRegbaseTiling::PrintTilingData()
@@ -555,12 +591,13 @@ void AddRmsNormDynamicQuantRegbaseTiling::PrintTilingData()
         nodeName.c_str(),
         "TilingData numM: %lu, numN: %lu, baseM: %lu, baseN: %lu, "
         "baseNDtypeAlign: %lu, baseNReduceAlign: %lu, powerSplit: %lu, powerLoop: %lu, "
-        "mPerCore: %lu, mLastCore: %lu"
-        "epsilon: %f, avgFactor: %f.",
+        "mPerCore: %lu, mLastCore: %lu, "
+        "hasS1: %u, hasS2: %u, hasBeta: %u, epsilon: %f, avgFactor: %f.",
         tilingData.get_numM(), tilingData.get_numN(), tilingData.get_baseM(), tilingData.get_baseN(),
         tilingData.get_baseNDtypeAlign(), tilingData.get_baseNReduceAlign(), tilingData.get_powerSplit(),
-        tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(), tilingData.get_epsilon(),
-        tilingData.get_avgFactor());
+        tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(),
+        tilingData.get_hasSmoothScale1(), tilingData.get_hasSmoothScale2(), tilingData.get_hasBeta(),
+        tilingData.get_epsilon(), tilingData.get_avgFactor());
 }
 
 ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::DoLibApiTiling()
@@ -594,13 +631,7 @@ ge::graphStatus AddRmsNormDynamicQuantRegbaseTiling::PostTiling()
 
 uint64_t AddRmsNormDynamicQuantRegbaseTiling::GetTilingKey() const
 {
-    uint64_t tilingKey = TILING_OFFSET_REGBASE;
-    tilingKey += TILING_OFFSET_HAS_QUANT *
-                 ((tilingParams.hasSmoothScale1 << SMOOTH_SCALE1_BIN_OFFSET) | tilingParams.hasSmoothScale2);
-    if(tilingParams.hasBeta){
-        tilingKey += TILING_HAS_BETA;
-    }
-    tilingKey += tilingParams.tilingType;
+    uint64_t tilingKey = TILING_OFFSET_REGBASE + tilingParams.tilingType;
     if (!tilingParams.needRun) {
         tilingKey = TILING_KEY_UNRUN;
     }

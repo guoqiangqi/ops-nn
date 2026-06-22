@@ -138,9 +138,9 @@ function(add_ops_impl_target)
   #此处调用ascendc_impl_build.py目的是为了生成experimental算子的py文件
   add_custom_command(OUTPUT ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND mkdir -m 700 -p ${OPIMPL_OUT_DIR}/dynamic
-    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py 
-             \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\" 
-             ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH} 
+    COMMAND ${ASCEND_PYTHON_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/util/ascendc_impl_build.py
+             \"\" \"${OPIMPL_OPS_BATCH}\" \"${OPIMPL_OPS_ITERATE}\"
+             ${OPIMPL_IMPL_DIR} ${OPIMPL_OUT_DIR}/dynamic ${ASCEND_AUTOGEN_PATH}
              --opsinfo-dir ${OPIMPL_OPS_INFO_DIR} ${OPIMPL_OPS_INFO_DIR}/inner ${OPIMPL_OPS_INFO_DIR}/exc
     COMMAND rm -rf ${OPIMPL_OUT_DIR}/.impl_timestamp
     COMMAND touch ${OPIMPL_OUT_DIR}/.impl_timestamp
@@ -349,7 +349,7 @@ function(prepare_compile_from_config)
   if(CCACHE_PROGRAM)
     list(APPEND _ASCENDC_ENV_VAR export ASCENDC_CCACHE_EXECUTABLE=${CCACHE_PROGRAM} &&)
   endif()
-
+  message(STATUS "_ASCENDC_ENV_VAR: ${_ASCENDC_ENV_VAR}")
   if(EXISTS ${CONFCMP_BINARY_JSON})
     # copy binary config file to tbe/config
     binary_config_copy(
@@ -534,6 +534,10 @@ function(gen_ops_info_and_python)
   add_custom_target(common_copy
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/matmul/common/cmct/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+    COMMAND cp -r ${BLAZE}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
+    COMMAND cp -r ${TENSOR_API}/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/conv/common/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/common
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
     COMMAND cp -r ${PROJECT_SOURCE_DIR}/common/inc/op_kernel/* ${CMAKE_BINARY_DIR}/tbe/ascendc/inc
@@ -543,6 +547,14 @@ function(gen_ops_info_and_python)
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/cmct/
       DESTINATION ${IMPL_INSTALL_DIR}/common/cmct
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/blaze/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/blaze
+    )
+    install(
+      DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/tensor_api/
+      DESTINATION ${IMPL_INSTALL_DIR}/common/tensor_api
     )
     install(
       DIRECTORY ${CMAKE_BINARY_DIR}/tbe/ascendc/common/arch35/
@@ -559,7 +571,7 @@ function(gen_ops_info_and_python)
   string(JOIN "/" auto_sync_str ${auto_sync_list})
   string(JOIN "/" options_str ${option_list})
   if(NOT auto_sync_str)
-    set(auto_synfc_str "auto_sync")
+    set(auto_sync_str "auto_sync")
   endif()
   if(NOT options_str)
     set(options_str "options")

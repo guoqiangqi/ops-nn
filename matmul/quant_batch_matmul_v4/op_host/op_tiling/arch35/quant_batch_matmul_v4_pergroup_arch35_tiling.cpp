@@ -71,6 +71,11 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::CalcDequantTiling(
 
 ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
 {
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+    OP_TILING_CHECK(context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
+        CUBE_INNER_ERR_REPORT(inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
+            context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
+        return ge::GRAPH_FAILED);
     isUbQuant_ = true;
     InitCompileInfo();
     SetTransAttr(trans_);
@@ -108,9 +113,8 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::DoOpTiling()
     stepK = std::max(1U, stepK);
     basicTiling_.stepKa = stepK;
     basicTiling_.stepKb = stepK;
-    OP_LOGD(
-        inputParams_.opName, "arch35 int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", inputParams_.groupSizeK, stepK,
-        l1Size);
+    OP_LOGD(inputParams_.opName, "arch35 int8 tiling: groupSizeK=%u, stepK=%u, l1Size=%u", 
+        inputParams_.groupSizeK, stepK, l1Size);
 
     basicTiling_.baseK = inputParams_.groupSizeK;
     QuantBatchMatmulV3BasicTiling::DoL2CacheTiling();
@@ -145,11 +149,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::CheckContext()
     auto outputShape = context_->GetOutputShape(Y_OUTPUT_IDX);
     auto outputDesc = context_->GetOutputDesc(Y_OUTPUT_IDX);
     auto attrs = context_->GetAttrs();
-
-    OP_TILING_CHECK(
-        attrs == nullptr, VECTOR_INNER_ERR_REPORT_TILIING(inputParams_.opName, "Function context_.GetAttrs() failed!"),
-        return ge::GRAPH_FAILED);
-
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Desc);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x2Shape);
@@ -158,12 +158,6 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::CheckContext()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, outputDesc);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
     OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
-    OP_TILING_CHECK(
-        context_->GetRawTilingData()->GetCapacity() < tilingDataSize_,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "context tiling data capacity %zu < actual tiling data size %zu.",
-            context_->GetRawTilingData()->GetCapacity(), tilingDataSize_),
-        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -178,7 +172,7 @@ ge::graphStatus QuantBatchMatmulV4PergroupArch35Tiling::GetShapeAttrsInfo()
     OPS_LOG_D(inputParams_.opName, "TilingContext: %s", Ops::NN::DebugTilingContext(context_).c_str());
 
     if (CheckContext() != ge::GRAPH_SUCCESS) {
-        CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid context.");
+        OP_LOGE(inputParams_.opName, "Invalid context.");
         return ge::GRAPH_FAILED;
     }
 

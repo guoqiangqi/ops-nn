@@ -31,9 +31,6 @@
 using namespace Ops::NN;
 using namespace op;
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
-    op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-
 namespace{
     inline bool CheckNotNull(const aclTensor* self, const aclTensor* vec, const aclTensor* out)
     {
@@ -106,6 +103,9 @@ aclnnStatus aclnnMvGetWorkspaceSize(
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
+
+    // 路由cubeMathType4到cubeMathType0, 该接口不支持cubeMathType=4的场景
+    cubeMathType = routeCubeMathType4ToCubeMathType0DAV_2201(cubeMathType);
 
     auto ret = CheckInputParams(self, vec, out, cubeMathType);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);

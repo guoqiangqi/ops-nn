@@ -22,8 +22,11 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
+#include "log/log.h"
 
 #include "aclnn_kernels/reshape.h"
+#include "matmul/common/op_host/log_format_util.h"
+#include "matmul/common/op_host/op_api/batch_matmul_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 
@@ -36,13 +39,15 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
+static constexpr size_t DIM_LEN_MAX_RELU = 6;
 
-static const std::vector<const char*> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf", 
+static const std::vector<const char*> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf",
     "gelu_tanh", "relu"};
 static const std::vector<const char*> kSupportedBiasOpTypes = {"", "16cast32", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedFp32OpTypes = {"", "relu", "add", "mul"};
 static const std::vector<const char*> kSupportedX3OpTypes = {"add", "mul"};
 static const std::vector<const char*> kSupportedIn16CastOut32OpTypes = {"16cast32"};
+static const std::vector<const char*> kSupportedEmptyTensorOpTypes = {"", "relu", "gelu_erf", "gelu_tanh", "add", "mul"};
 
 bool IsInSupportedOpTypes(const char* fusedOpType, const std::vector<const char*>& types) {
     if (fusedOpType == nullptr) {
@@ -87,12 +92,12 @@ bool CheckNotNull(
 }
 
 static inline bool CheckMathType(const aclTensor* self, const aclTensor* mat2, int8_t cubeMathType)
-{   
+{
     bool selfFloat = self->GetDataType() == DataType::DT_FLOAT;
     bool mat2Float = mat2->GetDataType() == DataType::DT_FLOAT;
     auto promoteType = selfFloat || mat2Float ? DataType::DT_FLOAT : self->GetDataType();
     if (cubeMathType != USE_HF32 && promoteType == DataType::DT_FLOAT) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul is only supported bf16/fp16/hf32, do not surrport fp32.");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "fusedmatmul is only supported bf16/fp16/hf32, does not support fp32.");
         return false;
     }
     return CheckCubeMathTypeForMm(promoteType, cubeMathType);
@@ -104,20 +109,20 @@ static bool CheckFormat(
 {
     if (x->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ || x2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ ||
         y->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format not support NZ");
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
         return false;
     }
 
     if (bias != nullptr) {
         if (bias->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format not support NZ");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
             return false;
         }
     }
 
     if (x3 != nullptr) {
         if (x3->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format not support NZ");
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format does not support NZ");
             return false;
         }
     }
@@ -158,14 +163,49 @@ static bool CheckDtypeValid(
     return true;
 }
 
-static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const aclTensor* y)
+static bool CheckNoBroadcastBatchShape(const aclTensor* x, const aclTensor* x2, const aclTensor* y)
 {
-    // check x dims number is 2 or 3(bmm)
-    OP_CHECK_MAX_DIM(x, DIM_LEN_MAX, return false);
+    const auto& xShape = x->GetViewShape();
+    const auto& x2Shape = x2->GetViewShape();
+    const auto& yShape = y->GetViewShape();
+    size_t batchDimNum = xShape.GetDimNum() - DIM_LEN_MIN;
+    for (size_t i = 0; i < batchDimNum; ++i) {
+        if (xShape[i] != x2Shape[i] || xShape[i] != yShape[i]) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "relu or empty op type only supports no-broadcast batch shape, but x batch dim[%zu] is %ld, "
+                "x2 batch dim[%zu] is %ld, y batch dim[%zu] is %ld.",
+                i, xShape[i], i, x2Shape[i], i, yShape[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool CheckGeluBatchShape(const aclTensor* x)
+{
+    const auto& xShape = x->GetViewShape();
+    if (xShape.GetDimNum() == DIM_LEN_MIN) {
+        return true;
+    }
+    OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+        "aclnnFusedMatmul", "x1", FormatString("%zuD", xShape.GetDimNum()).c_str(),
+        FormatString("The shape dim of %s must be %zuD for gelu op type", "x1", DIM_LEN_MIN).c_str());
+    return false;
+}
+
+static inline bool CheckShape(
+    const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
+{
+    bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
+    bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
+    size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
+    // check x dims number
+    OP_CHECK_MAX_DIM(x, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x, DIM_LEN_MIN, return false);
 
-    // check x2 dims number is 2 or 3(bmm)
-    OP_CHECK_MAX_DIM(x2, DIM_LEN_MAX, return false);
+    // check x2 dims number
+    OP_CHECK_MAX_DIM(x2, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
 
     // check dimensions of x and x2 must be same
@@ -181,9 +221,16 @@ static inline bool CheckShape(const aclTensor* x, const aclTensor* x2, const acl
     if (y->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
-            "x dimension and x2 dimension should be the same, but x dimension is %d, y dimension is %d.",
+            "x dimension and y dimension should be the same, but x dimension is %d, y dimension is %d.",
             x->GetViewShape().GetDimNum(), y->GetViewShape().GetDimNum());
         return false;
+    }
+
+    if (isReluOrEmpty) {
+        CHECK_RET(CheckNoBroadcastBatchShape(x, x2, y), false);
+    }
+    if (isGelu) {
+        CHECK_RET(CheckGeluBatchShape(x), false);
     }
 
     if (x3 != nullptr) {
@@ -219,9 +266,9 @@ static aclnnStatus CheckParams(
     CHECK_RET(CheckFusedOpType(fusedOpType), ACLNN_ERR_PARAM_INVALID);
     // 1. 检查参数是否为空指针
     CHECK_RET(CheckNotNull(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_NULLPTR);
-    
+
     // 2. 检查A和B是否为2维，且是否满足matmul shape MN 与传入的x3 shape Mn相同
-    CHECK_RET(CheckShape(x, x2, x3, y), ACLNN_ERR_PARAM_INVALID);
+    CHECK_RET(CheckShape(x, x2, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
 
     // 3. 检查输入的数据类型是否在支持的数据类型之内
     CHECK_RET(CheckDtypeValid(x, x2, bias, x3, fusedOpType, y), ACLNN_ERR_PARAM_INVALID);
@@ -253,8 +300,9 @@ static const aclTensor* BuildFusedMatMulGraph(
     const aclTensor* x, const aclTensor* x2, const aclTensor* bias, const aclTensor* x3, const aclTensor* y,
     const char* fusedOpType, int8_t cubeMathType, aclOpExecutor* executor)
 {
-    // 空tensor 处理
-    if (x->IsEmpty() || x2->IsEmpty()) {
+    // 空tensor 处理，对于非16Cast32放开空tensor
+    bool allowEmptyTensor = IsInSupportedOpTypes(fusedOpType, kSupportedEmptyTensorOpTypes);
+    if (!allowEmptyTensor && (x->IsEmpty() || x2->IsEmpty())) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "fused matmul is not supported empty tensor handle");
         return nullptr;
     }
@@ -280,10 +328,27 @@ static const aclTensor* BuildFusedMatMulGraph(
         contiguousBias = ContiguousBias(x, bias, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
     }
+    // Reuse MatMul/BMM handling for k/m/n == 1 reshape and transpose normalization.
+    auto selfReshapeOutput = selfCastOut;
+    auto mat2ReshapeOutput = mat2CastOut;
+    bool ifKEqual1 = false;
+    if (x->GetViewShape().GetDimNum() > DIM_LEN_MIN) {
+        CHECK_RET(
+            ProcessEqual1Cases(
+                selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, mmOpInfo.shapeInfo.transposeX1,
+                mmOpInfo.shapeInfo.transposeX2, selfReshapeOutput, mat2ReshapeOutput, executor, ifKEqual1) != -1,
+            nullptr);
+    } else {
+        CHECK_RET(
+            ProcessSpecialCases(
+                selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput, mat2ReshapeOutput, executor,
+                ifKEqual1) != -1,
+            nullptr);
+    }
     // 全部转成ND
-    selfCastOut = l0op::ReFormat(selfCastOut, op::Format::FORMAT_ND);
+    selfCastOut = l0op::ReFormat(selfReshapeOutput, op::Format::FORMAT_ND);
     CHECK_RET(selfCastOut != nullptr, nullptr);
-    mat2CastOut = l0op::ReFormat(mat2CastOut, op::Format::FORMAT_ND);
+    mat2CastOut = l0op::ReFormat(mat2ReshapeOutput, op::Format::FORMAT_ND);
     CHECK_RET(mat2CastOut != nullptr, nullptr);
     // x3非连续转连续
     auto contiguousX3 = x3;

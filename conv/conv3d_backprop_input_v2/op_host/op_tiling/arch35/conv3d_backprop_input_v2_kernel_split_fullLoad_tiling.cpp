@@ -16,11 +16,12 @@
 #include <map>
 #include <numeric>
 #include <log/log.h>
+#include "error_util.h"
 #include <util/math_util.h>
 #include <register/op_impl_registry.h>
 #include <graph/utils/type_utils.h>
 #include "op_host/tiling_templates_registry.h"
-#include "conv/common/op_host/op_tiling/platform_util.h"
+#include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv3d_backprop_input_v2_kernel_split_fullLoad_tiling.h"
 
 namespace Ops {
@@ -44,6 +45,12 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
     }
 
     if (!kSCoutFullLoad_) { // cout全载场景，直接进入全载模板
+        return false;
+    }
+
+    // Cout>256时会导致baseM/N过小，性能劣化明显, 需要走正常Kernel Split模板和重置kSCoutFullLoad_标志
+    if (static_cast<uint32_t>(runInfo_.dedy_cout_g) > BASIC_BLOCK_SIZE_256) {
+        kSCoutFullLoad_ = false;
         return false;
     }
 
@@ -79,7 +86,7 @@ ge::graphStatus Conv3DDXV2KernelSplitFullLoadTiling::DoLibApiTiling()
         if (Conv3DDXV2KernelSplitTiling::IsL1ParamsValid(l1Params, l0Params)) {
             Conv3DDXV2KernelSplitTiling::SetSingleCoreInfo(coreParams, l0Params); // 重新设置核间切分数据
         } else {
-            OP_LOGE(context_, "params exceed max L1 limit size");
+            CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "params exceed max L1 limit size.");
             return ge::GRAPH_FAILED;
         }
     }
@@ -109,9 +116,33 @@ void Conv3DDXV2KernelSplitFullLoadTiling::InitBaseMNK(L0TilingParams& l0Params)
 
     l0Params.baseM = BASIC_BLOCK_SIZE_256;
     l0Params.baseN = BASIC_BLOCK_SIZE_256;
-    l0Params.baseK = BASIC_BLOCK_SIZE_128 / dtypeByteL0b_;
+    // kernel加载要求baseK至少能容纳一个HkWkC0
+    uint32_t coutAligned = static_cast<uint32_t>(kernelSplitPara_.subSplitHkWkC0);
+    l0Params.baseK = std::max(BASIC_BLOCK_SIZE_128 / dtypeByteL0b_, coutAligned);
 
     AdjustBaseMNK(l0Params, tilingRunInfo_);
+}
+
+void Conv3DDXV2KernelSplitFullLoadTiling::ApplyL0CapacityLimit(uint32_t& baseM, uint32_t& baseN, uint32_t& baseK,
+                                                               uint32_t l0abMaxNum, uint32_t l0cMaxNum)
+{
+    uint64_t coutAlignedClamped = std::min(kernelSplitPara_.subSplitHkWkC0, tilingRunInfo_.kValue);
+    baseK = std::max(baseK, static_cast<uint32_t>(coutAlignedClamped));
+
+    // 保证基本块大小不超过L0A/L0B/L0C的大小
+    uint32_t safeBaseK = std::max(baseK, tilingRunInfo_.k0);
+    safeBaseK = (safeBaseK <= 0) ? tilingRunInfo_.k0 : safeBaseK;
+    uint32_t maxBaseMByL0a =
+        std::max(l0abMaxNum / std::max(safeBaseK, ONE_U32) / tilingRunInfo_.m0, ONE_U32) * tilingRunInfo_.m0;
+    uint32_t maxBaseNByL0b =
+        std::max(l0abMaxNum / std::max(safeBaseK, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+    baseM = std::min(baseM, maxBaseMByL0a);
+    baseN = std::min(baseN, maxBaseNByL0b);
+    if (static_cast<uint64_t>(baseM) * baseN > l0cMaxNum) {
+        uint32_t maxBaseNByL0c =
+            std::max(l0cMaxNum / std::max(baseM, ONE_U32) / tilingRunInfo_.n0, ONE_U32) * tilingRunInfo_.n0;
+        baseN = std::min(baseN, maxBaseNByL0c);
+    }
 }
 
 void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params, const TilingRunInfo tilingRunInfo)
@@ -160,6 +191,8 @@ void Conv3DDXV2KernelSplitFullLoadTiling::AdjustBaseMNK(L0TilingParams& l0Params
         }
         maxBaseK = std::max(maxBaseK - tilingRunInfo_.k0, static_cast<uint32_t>(tilingRunInfo_.k0));
     }
+
+    ApplyL0CapacityLimit(baseM, baseN, baseK, l0abMaxNum, l0cMaxNum);
 
     l0Params.baseK = baseK;
     l0Params.baseM = baseM;

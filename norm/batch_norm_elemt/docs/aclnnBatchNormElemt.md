@@ -27,6 +27,12 @@
   \frac{1}{S} = \frac{1}{\sqrt{Var(x) + eps}}
   $$
 
+  其中：
+  
+  - E[x]表示x的均值。
+  - Var(x)表示x的方差。
+  - S表示x的标准差。
+
 ## 函数原型
 
 每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnBatchNormElemtGetWorkspaceSize”接口获取入参并根据流程计算所需workspace大小，再调用“aclnnBatchNormElemt”接口执行计算。
@@ -209,7 +215,7 @@ aclnnStatus aclnnBatchNormElemt(
       <td>不支持input C轴为0的空Tensor。</td>
     </tr>
     <tr>
-      <td>weight/bias/mean/invstd 维度不为一维，或者shape不等于input C轴的长度。</td>
+      <td>weight/bias/mean/invstd维度不为一维，或者shape不等于input C轴的长度。</td>
     </tr>
     <tr>
       <td>input和output的数据格式不一致。</td>

@@ -27,8 +27,9 @@ public:
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR gamma, GM_ADDR y, GM_ADDR rstd, const RMSNormTilingData* tiling)
     {
         ASSERT(GetBlockNum() != 0 && "block dim can not be zero!");
-        numRow = tiling->num_row;
+        is_gemma = tiling->is_gemma;
         numCol = tiling->num_col;
+        numRow = tiling->num_row;
         blockFactor = tiling->block_factor;
         ubFactor = tiling->ub_factor;
         ubLoop = tiling->ub_loop;
@@ -179,8 +180,10 @@ private:
 
             ComputeSum(level1Local, tempLocal, level1, SUM_COUNT);
         }
-        level1 += 1;
-        ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
+        if (tail > 0) {
+            level1 += 1;
+            ComputeMultiLevelReduce(level1Local, level2Local, level3Local, level1, level2, level3);
+        }
         loop += 1;
         // stage3: 处理主块逻辑
         for (uint32_t repeat = 0; repeat < masterLoop; repeat++) {
@@ -204,7 +207,7 @@ private:
             LocalTensor<DX> xLocal = inQueueX.DeQue<DX>();
             LocalTensor<DX> yLocal = outQueueY.AllocTensor<DX>();
             uint32_t calCount = CeilAlign((uint64_t)(calColNum * sizeof(DX)), ALIGN_512_FACTOR) / sizeof(DX);
-            ComputeLatterY<DX, DG>(xLocal, gammaLocal, yLocal, rstdLocal, row, calCount);
+            ComputeLatterY<DX, DG>(xLocal, gammaLocal, yLocal, rstdLocal, row, calCount, is_gemma);
             inQueueX.FreeTensor(xLocal);
             outQueueY.EnQue<DX>(yLocal);
             CopyOutY(rowRepeat * rowFactor + row, colRepeat, calColNum);
@@ -254,6 +257,7 @@ private:
     float avgFactor;
     uint32_t rowWork{1};
     uint32_t workLocalLen{0};
+    uint8_t is_gemma = 0;
 };
 } // namespace RmsNorm
 #endif // OPS_BUILT_IN_TBE_IMPL_ASCENDC_RMS_NORM_REGBASE_SPLIT_D_H

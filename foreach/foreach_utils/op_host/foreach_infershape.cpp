@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -237,6 +237,38 @@ IMPL_OP_INFERSHAPE(ForeachTanh)
     .InferDataType(ops::InferDataType4ForeachCommon);
 
 IMPL_OP_INFERSHAPE(ForeachZeroInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachMulScalarInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachSubScalarInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachMulListInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachDivListInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachAddListInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachSubListInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachACosInplace)
+    .InferShape(ops::InferShape4ForeachInplace)
+    .InferDataType(ops::InferDataType4ForeachInplace);
+
+IMPL_OP_INFERSHAPE(ForeachLogInplace)
     .InferShape(ops::InferShape4ForeachInplace)
     .InferDataType(ops::InferDataType4ForeachInplace);
 

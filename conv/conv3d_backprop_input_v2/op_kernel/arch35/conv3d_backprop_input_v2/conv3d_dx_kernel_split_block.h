@@ -53,12 +53,12 @@ public:
         this->dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
         this->yGm_.SetGlobalBuffer((__gm__ yType *)y);
 
-        if (bias != nullptr) {
+        if (unlikely(bias != nullptr)) {
             this->hasBias_ = true;
             this->biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
 
-        if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
         }
         this->dedx_.Init(&(tilingData->conv3DDxTiling), this->hasBias_);
@@ -271,11 +271,11 @@ protected:
         this->dedx_.SetOutBackprop(this->dedyGm_[this->offsetA_]);
         this->dedx_.SetWeight(this->filterGm_[this->offsetB_]);
 
-        if (this->hasBias_) {
+        if (unlikely(this->hasBias_)) {
             this->dedx_.SetBias(this->biasGm_[this->offsetBias_]);
         }
 
-        if constexpr (GetScaleFormat<filterType>(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
+        if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
             this->dedx_.SetScale(this->scaleGm_[this->offsetScale_]);
         }
     }
@@ -311,14 +311,12 @@ protected:
                 mCoreUse = (this->mCoreIdx_ == (this->mCnt_ - 1)) ? this->mCoreTail_ : this->singleShapeM_;
             }
             this->SetIterateParams(mCoreUse, splitBaseHk, baseHkIter, splitTailHk, kernelIdx);
-            this->dedx_.SetFullLoadFlag(this->tiling_->enableFullLoad);
-            this->CalcBiasFullLoadFlag();
-            this->freeBiasFlag_ = this->fullLoadBiasFlag_ && firstloadbias;
-            this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, this->fullLoadBiasFlag_, this->freeBiasFlag_);  // 1 means atomic add
-            if (this->fullLoadBiasFlag_) {
-                firstloadbias = true;
+
+            if (unlikely(this->hasBias_)) {
+                this->IterateAllForBias(firstloadbias);
+            } else {
+                this->dedx_.IterateAll(this->yGm_[this->offsetC_], 0, false, false);
             }
-            this->fullLoadBiasFlag_ = false;
         }
     }
 
@@ -342,7 +340,9 @@ protected:
         }
         // Release bias after full load.
         // Note: Currently only the bias full-load scenario exists.
-        this->dedx_.FreeBiasTensor();
+        if (unlikely(this->tiling_->isBiasFullLoad && this->hasBias_)) {
+            this->dedx_.FreeBiasTensor();
+        }
     }
 };
 }

@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -64,12 +64,14 @@ constexpr size_t VALID_BIAS_MAX_DIM = 2;
 constexpr uint64_t VEC_INNER_AXIS_ALIGN_UINT = 128UL;
 constexpr uint64_t MAX_SHAPE_DIM = 0x7fffffffUL;
 constexpr uint64_t MIN_GROUP_SIZE = 32UL;
+constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr int32_t BASIC_PRIORITY = 1;
 constexpr uint64_t INT4_DTYPE_PARAM = 2;
 constexpr uint32_t WORKSPACE_SIZE = 16777216; // 16 * 1024 * 1024
 constexpr int32_t DB_BUFFER = 2;
 constexpr int32_t EXTRA_GROUP_NUM = 2;
 constexpr uint64_t K_ALIGN_SIZE = 32;
+constexpr uint64_t K_ALIGN_SIZE_MX = 8;
 constexpr uint64_t N_ALIGN_SIZE = 8;
 
 constexpr int64_t B64_BITS = 64;
@@ -185,6 +187,7 @@ protected:
     void Reset();
     void InitCompileInfo();
     ge::graphStatus CheckContext() const;
+    ge::graphStatus CheckInputParams() const;
     bool AnalyzeDtype();
     bool AnalyzeBiasDtype(const gert::CompileTimeTensorDesc *biasDesc);
     bool AnalyzeX1scaleDtype(const gert::CompileTimeTensorDesc *x1ScaleDesc);
@@ -200,6 +203,7 @@ protected:
     bool AnalyzeInputs();
     bool AnalyzeX2ScalePerGroupShape(const gert::StorageShape *x2ScaleShape);
     bool AnalyzeShapeSize(const gert::StorageShape *x1Shape, const gert::StorageShape *x2Shape);
+    bool ValidateShapeDimensions();
     bool AnalyzeBiasShape(const gert::StorageShape *biasShape);
     bool AnalyzeX1ScaleShape(const gert::StorageShape *x1ScaleShape);
     bool AnalyzeX2ScaleShape(const gert::StorageShape *x2ScaleShape);
@@ -208,6 +212,7 @@ protected:
                               const gert::StorageShape *antiQuantOffsetShape) = 0;
     virtual bool CalcUBSize(uint64_t vecSingleN, uint64_t vecSingleK) const = 0;
     void PrintTilingData(bool debugLevel);
+    int64_t DumpTilingDataToLog(bool debugLevel);
     virtual void PrintMatMulTiling() const;
     virtual bool GetTilingFromCache();
 
@@ -282,6 +287,7 @@ protected:
     uint64_t GetGroupNumBub(uint64_t kDimSzie) const;
     uint64_t GetBubSize(uint64_t bubN, uint64_t bubD, bool isWeightNz) const;
     void PrintCVTilingData(const bool debugLevel) const;
+    int64_t DumpCVTilingDataToLog(const bool debugLevel) const;
     ge::graphStatus PostTiling() override;
     bool CheckCoreNum() const override;
 

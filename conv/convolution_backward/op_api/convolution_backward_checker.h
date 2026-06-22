@@ -22,7 +22,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/transdata.h"
 #include "../../convolution_forward/op_host/op_api/convolution.h"
-#include "pooling/avg_pool3_d_grad/op_api/dilation.h"
+#include "op_api/dilation.h"
 #include "level0/fill.h"
 #include "level0/reduce_sum_op.h"
 #include "level0/squeeze.h"
@@ -97,7 +97,7 @@ const int64_t INDEX_ZERO = 0;
 const int64_t INDEX_ONE = 1;
 const int64_t INDEX_TWO = 2;
 const int64_t INDEX_THREE = 3;
-static size_t DIM_FOUR = 4;
+constexpr size_t DIM_FOUR = 4;
 static std::map<ge::Format, std::string> g_formatToStrTab = {
     {ge::FORMAT_NCHW, "NCHW"},
     {ge::FORMAT_NHWC, "NHWC"},

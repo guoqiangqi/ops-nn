@@ -17,35 +17,35 @@
 
 - 计算公式：
   
-  1.先对输入x进行LayerNorm归一化处理：
+  1. 先对输入x进行LayerNorm归一化处理：
   
-    $$
-    LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weight + bias
-    $$
+     $$
+     LayerNorm(x) = {{x-E(x)}\over\sqrt {Var(x)+epsilon}} * weight + bias
+     $$
 
-  2.再通过自适应参数scale和shift来调整归一化结果：
+  2. 再通过自适应参数scale和shift来调整归一化结果：
   
-    $$
-    y = LayerNorm(x) * (1 + scale) + shift
-    $$
+     $$
+     y = LayerNorm(x) * (1 + scale) + shift
+     $$
 
-  3.若smooth_scales不为空，则：
+  3. 若smooth_scales不为空，则：
   
-    $$
-    y = y \cdot smooth_scales
-    $$
+     $$
+     y = y \cdot smooth_scales
+     $$
 
-  4.然后对y计算最大绝对值并除以$(FP8\_MAX / HIF8\_MAX / INT8\_MAX)$以计算需量化为FLOAT8/HIF8/INT8格式的量化因子：
+  4. 然后对y计算最大绝对值并除以$(FP8\_MAX / HIF8\_MAX / INT8\_MAX)$以计算需量化为FLOAT8/HIF8/INT8格式的量化因子：
   
-    $$
-    quant_scale = row\_max(abs(y)) / (FP8\_MAX / HIF8\_MAX / INT8\_MAX)
-    $$
+     $$
+     quant_scale = row\_max(abs(y)) / (FP8\_MAX / HIF8\_MAX / INT8\_MAX)
+     $$
 
-  5.最后y除以量化因子再四舍五入得到量化输出：
+  5. 最后y除以量化因子再四舍五入得到量化输出：
   
-    $$
-    out = round(y / quant_scale)
-    $$
+     $$
+     out = round(y / quant_scale)
+     $$
 
   其中，E(x)表示输入的均值，Var(x)表示输入的方差，row_max代表每行求最大值。
 
@@ -112,7 +112,7 @@
     <tr>
       <td>epsilon</td>
       <td>可选属性</td>
-      <td><ul><li>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</li><li>默认值为1e-5f。</li></ul></td>
+      <td><ul><li>表示添加到分母中的值，以确保数值稳定。对应公式中的`epsilon`。</li><li>默认值为1e-5。</li></ul></td>
       <td>FLOAT32</td>
       <td>-</td>
     </tr>

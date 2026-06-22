@@ -70,7 +70,7 @@ static const std::initializer_list<op::DataType> DTYPE_LIST_HALF = {op::DataType
 static inline bool CheckNpuArchIsSupportBf16(void)
 {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    return (npuArch == NpuArch::DAV_2201) || (npuArch == NpuArch::DAV_3510);
+    return (npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series();
 }
 
 static const aclTensor* ProcessEmptyTensor(const aclTensor* self, const aclTensor* mat2, aclOpExecutor* executor)
@@ -221,7 +221,7 @@ static bool CheckAscendCScenario(
         return true;
     }
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_3510) {
+    if (IsNpuArch3510Series()) {
         return true;
     }
     if ((npuArch != NpuArch::DAV_2201) ||
@@ -239,6 +239,19 @@ static bool CheckAscendCScenario(
     if (bias != nullptr) {
         OP_LOGI("Batch_mat_mul_v3 case does not support bias yet.");
         return false;
+    }
+
+    // vector kernel scenario: effective N dim of x2 is 1
+    // 当nDim = 1时，触发vector kernel场景
+    size_t x2DimNum = x2->GetViewShape().GetDimNum();
+    int64_t nDim = x2->GetViewShape().GetDim(x2DimNum - 2);
+    size_t x1DimNum = x1->GetViewShape().GetDimNum();
+    int64_t mDim = x1->GetViewShape().GetDim(x1DimNum - 2);
+    int64_t kDim = x1->GetViewShape().GetDim(x1DimNum - 1);
+    int64_t MAX_MK_DIM = 8;
+    if (npuArch == NpuArch::DAV_2201 && adjX2 == 1 && nDim == 1 && mDim <= MAX_MK_DIM && kDim <= MAX_MK_DIM) {
+        OP_LOGI("Hit batch_mat_mul_v3 vector kernel scenario: effective N dimension is 1.");
+        return true;
     }
 
     return Ops::NN::BmmCheckHitV3Shape(x1, x2, bias, adjX1, adjX2, mmOpInfo.support_info.self_format,
@@ -386,28 +399,27 @@ const aclTensor* GetBatchMatmulOp(
 {
     auto bmmOpOut = selfTransdata;
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
+    bool enable16In32Out = NeedEnableFp32Output(
         matmulOpInfo.support_info.self_dtype, matmulOpInfo.support_info.mat2_dtype,
         matmulOpInfo.support_info.output_dtype, KEEP_DTYPE, bias);
-    if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2)) {
-        if ((npuArch == NpuArch::DAV_3510) && // 1.多维*2维(左非转置)2.多维*多维batch为1
+    bool isNdNd = matmulOpInfo.support_info.self_format == ge::FORMAT_ND &&
+                  matmulOpInfo.support_info.mat2_format == ge::FORMAT_ND;
+    bool bmm16In32OutRorA2 = npuArch == NpuArch::DAV_2201 && enable16In32Out && isNdNd;
+    bool enable2201Baddbmm16In32Out = (matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
+                                       matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) && isBaddbmm &&
+                                       (npuArch == NpuArch::DAV_2201);
+    if (CheckAscendCScenario(selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2) || bmm16In32OutRorA2) {
+        if (IsNpuArch3510Series() && // 1.多维*2维(左非转置)2.多维*多维batch为1
             (GetBatchDimAll(mat2Transdata) <= 1 &&
              (!adjX1 || GetBatchDimAll(selfTransdata) <= 1))) {
             int64_t opImplModeEnumV3 = matmulOpInfo.enableHf32 ? 0x40 : (matmulOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
             return TransBmm2Mm(
                 selfTransdata, mat2Transdata, bias, opImplModeEnumV3, adjX1, adjX2, offsetX,
-                enable3510Fp32Output, executor);
+                enable16In32Out, executor);
         }
         OP_LOGI("Hit batch_mat_mul_v3 scenario.");
-        if ((matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
-            matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) &&
-            isBaddbmm &&
-            (npuArch == NpuArch::DAV_2201)) {
+        if (enable16In32Out || enable2201Baddbmm16In32Out) {
             OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out scenario.");
-            bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
-                selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
-        } else if (enable3510Fp32Output) {
-            OP_LOGI("Hit batch_mat_mul_v3 fp16/bf16 in - fp32 out 3510 scenario.");
             bmmOpOut = l0op::BatchMatMulV3NdFp16Bf162Fp32(
                 selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.enableHf32, executor);
         } else {
@@ -418,8 +430,9 @@ const aclTensor* GetBatchMatmulOp(
         return bmmOpOut;
     }
     // 输入是FP16的场景
-    if (matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16) {
-        if (matmulOpInfo.support_info.output_dtype == op::DataType::DT_FLOAT16) {
+    if (matmulOpInfo.support_info.self_dtype == op::DataType::DT_FLOAT16 ||
+        matmulOpInfo.support_info.self_dtype == op::DataType::DT_BF16) {
+        if (matmulOpInfo.support_info.output_dtype != op::DataType::DT_FLOAT) {
             // 输入是FP16, 输出是FP16的场景
             if (matmulOpInfo.support_info.self_format == op::Format::FORMAT_ND) {
                 bmmOpOut = l0op::BatchMatMulNd(
@@ -443,7 +456,7 @@ const aclTensor* GetBatchMatmulOp(
             }
         }
     } else {
-        // 输入是FP32/BF16,输出是FP32/BF16的场景
+        // 输入是FP32,输出是FP32/BF16的场景
         bmmOpOut = l0op::BatchMatMulNd(
             selfTransdata, mat2Transdata, bias, nullptr, adjX1, adjX2, offsetX, matmulOpInfo.opImplModeEnum, executor);
     }
@@ -501,7 +514,7 @@ bool CheckTransNonContiguousShapeSupport(const aclTensor* self, const aclTensor*
             iterBatchL1);                                              // calculate one of the core load max batch
         double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch; // calculate fb rate of batch
         if (balanceRateOfBatch < defaultBalanceOfBatch) {              // balance of batch lower than 0.8
-            OP_LOGI("FormulteBalanceRate lower than 0.8, unable to enter in bmm iterbatch module.");
+            OP_LOGI("FormulateBalanceRate lower than 0.8, unable to enter in bmm iterbatch module.");
             return false;
         }
     }
@@ -672,29 +685,6 @@ bool CheckArchIfBatchMatMulToMul(const aclTensor* self, const aclTensor* mat2, b
     return iter(self, mat2, adjX1, adjX2);
 }
 
-static inline int64_t ProcessEqual1Cases(
-    const aclTensor*& selfCast, const aclTensor*& mat2Cast, MmOpInfo& matmulOpInfo, const aclTensor*& bias, bool& adjX1,
-    bool& adjX2, const aclTensor*& selfReshape, const aclTensor*& mat2Reshape, aclOpExecutor* executor, bool& ifKEqual1)
-{
-    ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
-                     CheckArchIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different arch
-    if (ifKEqual1) {
-        aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
-        CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
-        aclnnStatus kEqual1Mat2ToKNRes = IfKEqual1Mat2ToKN(mat2Cast, mat2Reshape, adjX2, executor);
-        CHECK_RET(kEqual1Mat2ToKNRes == ACLNN_SUCCESS, -1);
-        OP_LOGI("Hit MatMul or BatchMatmul k=1 scenario, trans matmul to mul to calculate.");
-    } else {
-        aclnnStatus mEqual1SelfToMKRes =
-            IfMEqual1SelfToMK(selfCast, selfReshape, matmulOpInfo.support_info.self_format, adjX1, executor);
-        CHECK_RET(mEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
-        aclnnStatus nEqual1Mat2ToNKRes =
-            IfNEqual1Mat2ToNK(mat2Cast, mat2Reshape, matmulOpInfo.support_info.mat2_format, adjX2, executor);
-        CHECK_RET(nEqual1Mat2ToNKRes == ACLNN_SUCCESS, -1);
-    }
-    return 0L;
-}
-
 static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
     OP_CHECK_NULL(self, return false);
@@ -814,17 +804,17 @@ static aclnnStatus GetBatchMatmulOpInfo(
 bool CheckDtypeValidWeightNz(const aclTensor* self, const aclTensor* mat2, const aclTensor* out, int8_t cubeMathType)
 {
     auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if ((npuArch != NpuArch::DAV_2201) && (npuArch != NpuArch::DAV_3510)) {
+    if ((npuArch != NpuArch::DAV_2201) && !IsNpuArch3510Series()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
             "batchmatmulweightnz is unsupported in this npu arch");
         return false;
     }
-    bool enable3510Fp32Output = NeedEnable3510Fp32Output(
+    bool enable16In32Out = NeedEnableFp32Output(
         self->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType);
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(mat2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
-    if (enable3510Fp32Output) {
+    if (enable16In32Out) {
         OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST, return false);
     } else {
         OP_CHECK_DTYPE_NOT_SUPPORT(out, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
@@ -864,6 +854,30 @@ static aclnnStatus CheckBmmOp(
 
 namespace Ops {
 namespace NN {
+int64_t ProcessEqual1Cases(
+    const aclTensor*& selfCast, const aclTensor*& mat2Cast, MmOpInfo& matmulOpInfo, const aclTensor*& bias, bool& adjX1,
+    bool& adjX2, const aclTensor*& selfReshape, const aclTensor*& mat2Reshape, aclOpExecutor* executor,
+    bool& ifKEqual1)
+{
+    ifKEqual1 = IfKEqual1(selfCast, matmulOpInfo, adjX1, bias) &&
+                     CheckArchIfBatchMatMulToMul(selfCast, mat2Cast, adjX1, adjX2); // distincted by different arch
+    if (ifKEqual1) {
+        aclnnStatus kEqual1SelfToMKRes = IfKEqual1Mat2ToKN(selfCast, selfReshape, adjX1, executor);
+        CHECK_RET(kEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
+        aclnnStatus kEqual1Mat2ToKNRes = IfKEqual1Mat2ToKN(mat2Cast, mat2Reshape, adjX2, executor);
+        CHECK_RET(kEqual1Mat2ToKNRes == ACLNN_SUCCESS, -1);
+        OP_LOGI("Hit MatMul or Batchmatmul k=1 scenario, trans matmul to mul to calculate.");
+    } else {
+        aclnnStatus mEqual1SelfToMKRes =
+            IfMEqual1SelfToMK(selfCast, selfReshape, matmulOpInfo.support_info.self_format, adjX1, executor);
+        CHECK_RET(mEqual1SelfToMKRes == ACLNN_SUCCESS, -1);
+        aclnnStatus nEqual1Mat2ToNKRes =
+            IfNEqual1Mat2ToNK(mat2Cast, mat2Reshape, matmulOpInfo.support_info.mat2_format, adjX2, executor);
+        CHECK_RET(nEqual1Mat2ToNKRes == ACLNN_SUCCESS, -1);
+    }
+    return 0L;
+}
+
 const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     const aclTensor* self, const aclTensor* mat2, const aclTensor* bias, const aclTensor* out, bool adjX1, bool adjX2,
     int8_t cubeMathType, aclOpExecutor* executor, bool isTransposeMat2Contiguous, bool isBaddbmm)
@@ -909,11 +923,22 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrs(
     }
 
     const aclTensor* bmmOpOut = nullptr;
+    bool enable16In32Out = NeedEnableFp32Output(
+        self->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType, bias);
+    auto selfCastfp32 = selfTransdata;
+    auto mat2Castfp32 = mat2Transdata;
     if (isTransposeMat2Contiguous) {
         bmmOpOut = GetBatchMatmulOp(
             selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
     } else if (ifKEqual1) {
-        bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
+        if (enable16In32Out) {
+            // 16in32out场景下升精度处理
+            selfCastfp32 = l0op::Cast(selfTransdata, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(selfCastfp32 != nullptr, nullptr);
+            mat2Castfp32 = l0op::Cast(mat2Transdata, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(mat2Castfp32 != nullptr, nullptr);
+        }
+        bmmOpOut = l0op::Mul(selfCastfp32, mat2Castfp32, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(
             selfTransdata, mat2Transdata, bias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);
@@ -1213,8 +1238,19 @@ const aclTensor* ExecBatchMatmulOpWithBiasAndAttrsV2(
     }
 
     const aclTensor* bmmOpOut = nullptr;
+    bool enable16In32Out = NeedEnableFp32Output(
+        self->GetDataType(), mat2->GetDataType(), out->GetDataType(), cubeMathType, bias);
+    auto selfCastfp32 = selfTransdata;
+    auto mat2Castfp32 = mat2Transdata;
     if (ifKEqual1) {
-        bmmOpOut = l0op::Mul(selfTransdata, mat2Transdata, executor);
+        if (enable16In32Out) {
+            // 16in32out场景下升精度处理
+            selfCastfp32 = l0op::Cast(selfTransdata, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(selfCastfp32 != nullptr, nullptr);
+            mat2Castfp32 = l0op::Cast(mat2Transdata, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(mat2Castfp32 != nullptr, nullptr);
+        }
+        bmmOpOut = l0op::Mul(selfCastfp32, mat2Castfp32, executor);
     } else {
         bmmOpOut = GetBatchMatmulOp(
             selfTransdata, mat2Transdata, contiguousBias, matmulOpInfo, adjX1, adjX2, 0, executor, isBaddbmm);

@@ -10,18 +10,25 @@
 
 cmake_minimum_required(VERSION 3.16)
 set(PKG_NAME nn)
-set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/build/third_party CACHE STRING "cann third party lib path")
-include(cmake/fetch_cann_cmake.cmake)
+set(CANN_3RD_LIB_PATH ${CMAKE_CURRENT_SOURCE_DIR}/third_party CACHE STRING "cann third party lib path")
+include(cmake/third_party/fetch_cann_cmake.cmake)
+set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ${RULE_LAUNCH})
+set_property(GLOBAL PROPERTY RULE_LAUNCH_LINK ${RULE_LAUNCH})
 
 project(${PKG_NAME} VERSION 1.0.0)
 
 set(CMAKE_C_FLAGS_RELEASE "")
 set(CMAKE_CXX_FLAGS_RELEASE "")
 
-find_program(CCACHE_PROGRAM ccache)
-if(CCACHE_PROGRAM)
-  set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
-  set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+option(ENABLE_CCACHE "Enable ccache" ON)
+message(STATUS "Enable ccache ${ENABLE_CCACHE}")
+if(ENABLE_CCACHE)
+  message(STATUS "Enable ccache")
+  find_program(CCACHE_PROGRAM ccache)
+  if(CCACHE_PROGRAM)
+    set(CMAKE_C_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+    set(CMAKE_CXX_COMPILER_LAUNCHER ${CCACHE_PROGRAM})
+  endif()
 endif()
 
 if(PROJECT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
@@ -81,7 +88,7 @@ set(ASCEND_COMPUTE_UNIT
     "ascend910b"
     CACHE STRING "soc that need to be compiled")
 set(ASCEND_ALL_COMPUTE_UNIT
-    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62cm12a;kirinx90;kirin9030"
+    "ascend310p;ascend910;ascend910b;ascend910_93;ascend950;ascend350;ascend031;ascend035;ascend310b;ascend910_55;mc62;kirinx90;kirin9030"
     CACHE STRING "all soc list")
 set(VENDOR_NAME
     "custom"
@@ -103,17 +110,18 @@ set(CMAKE_CXX_STANDARD
     17
     CACHE STRING "c++17 is needed for this project")
 include(cmake/third_party/opbase.cmake) # 放在dependencies.cmake前面
+include(cmake/third_party/ops-tensor.cmake)
 if(DOWNLOAD_OPS_TEST_KIT)
   include(cmake/third_party/ops_test_kit.cmake)
 endif()
 include(cmake/dependencies.cmake)
-include(cmake/third_party/nlohmann_json.cmake)
-include(cmake/third_party/abseil-cpp.cmake)
-include(cmake/third_party/ascend_protobuf.cmake)
+add_cann_third_party(json)
+add_cann_third_party(abseil-cpp)
+add_cann_third_party(protobuf)
 include(cmake/variables.cmake)
 include(cmake/func.cmake)
 include(cmake/opbuild.cmake)
-include(cmake/third_party/eigen.cmake)
+add_cann_third_party(eigen)
 include(cmake/intf_pub_linux.cmake)
 include(cmake/modules/Finddlog.cmake)
 include(version.cmake)
@@ -130,9 +138,9 @@ add_cann_version_info_targets()
 
 if(ENABLE_TEST)
   # ut common dependencies
+  add_cann_third_party(gtest)
   include(cmake/intf_pub_llt_gccnative.cmake)
   include(cmake/ut.cmake)
-  include(cmake/third_party/gtest.cmake)
 
   # op host ut
   if(UT_TEST_ALL OR OP_HOST_UT)
@@ -206,7 +214,3 @@ if(ENABLE_PACKAGE)
     pack_built_in()
   endif()
 endif()
-
-install(DIRECTORY ${OPS_CMCT}/
-        DESTINATION ${IMPL_INSTALL_DIR}/common/cmct/
-)
