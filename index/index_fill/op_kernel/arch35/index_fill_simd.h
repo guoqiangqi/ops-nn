@@ -203,7 +203,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         uint8_t maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(nIdx));
         SetFlag<HardEvent::S_V>(eventIdSV);
         WaitFlag<HardEvent::S_V>(eventIdSV);
-
         Duplicate(valLocal, fillValue, ubFactorQ);
         Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
 
@@ -217,7 +216,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         }
 
         CopyInX(dstOffset, ubFactorQ);
-
         for (int64_t i = 1; i < tileNumQ - 1; i++) {
             CopyInX(dstOffset + i * ubFactorQ, ubFactorQ);
             SelectAndCopyOut(dstOffset + (i - 1) * ubFactorQ, ubFactorQ, eventIdVMte3);
@@ -251,7 +249,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             uint8_t maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(nIdx));
             SetFlag<HardEvent::S_V>(eventIdSV);
             WaitFlag<HardEvent::S_V>(eventIdSV);
-
             Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
 
             if (tileNumQ <= 0) {
@@ -264,7 +261,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             }
 
             CopyInX(dstOffset, ubFactorQ);
-
             for (int64_t i = 1; i < tileNumQ - 1; i++) {
                 CopyInX(dstOffset + i * ubFactorQ, ubFactorQ);
                 SelectAndCopyOut(dstOffset + (i - 1) * ubFactorQ, ubFactorQ, eventIdVMte3);
