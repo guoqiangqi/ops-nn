@@ -240,8 +240,46 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         int64_t ubFactorQ = tilingData_.blockFactorUbFactorQ;
         int64_t ubFactorTailQ = tilingData_.blockFactorUbTailQ;
 
+        if (tileNumQ <= 0) {
+            return;
+        }
+
+        uint64_t rows = endIdx - startIdx;
+        if (rows <= 0) {
+            return;
+        }
+
         Duplicate(valLocal, fillValue, ubFactorQ);
 
+        if (tileNumQ == 1) {
+            // 开启跨行double buff流水优化
+            uint64_t firstNIdx = startIdx % tilingData_.n;
+            uint64_t firstDstOffset = startIdx * tilingData_.q;
+            uint8_t maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(firstNIdx));
+            SetFlag<HardEvent::S_V>(eventIdSV);
+            WaitFlag<HardEvent::S_V>(eventIdSV);
+            Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
+
+            CopyInX(firstDstOffset, ubFactorTailQ);
+            for (uint64_t idx = startIdx + 1; idx < endIdx; idx++) {
+                uint64_t dstOffset = idx * tilingData_.q;
+                uint64_t prevDstOffset = (idx - 1) * tilingData_.q;
+
+                CopyInX(dstOffset, ubFactorTailQ);
+                SelectAndCopyOut(prevDstOffset, ubFactorTailQ, eventIdVMte3);
+
+                uint64_t nIdx = idx % tilingData_.n;
+                maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(nIdx));
+                SetFlag<HardEvent::S_V>(eventIdSV);
+                WaitFlag<HardEvent::S_V>(eventIdSV);
+                Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
+            }
+
+            SelectAndCopyOut((endIdx - 1) * tilingData_.q, ubFactorTailQ, eventIdVMte3);
+            return;
+        }
+
+        // 开启行内double buffer流水优化
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
@@ -250,15 +288,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             SetFlag<HardEvent::S_V>(eventIdSV);
             WaitFlag<HardEvent::S_V>(eventIdSV);
             Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
-
-            if (tileNumQ <= 0) {
-                continue;
-            }
-            if (tileNumQ == 1) {
-                CopyInX(dstOffset, ubFactorTailQ);
-                SelectAndCopyOut(dstOffset, ubFactorTailQ, eventIdVMte3);
-                continue;
-            }
 
             CopyInX(dstOffset, ubFactorQ);
             for (int64_t i = 1; i < tileNumQ - 1; i++) {
