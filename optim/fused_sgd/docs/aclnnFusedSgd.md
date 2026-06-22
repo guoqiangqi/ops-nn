@@ -107,41 +107,41 @@ aclnnStatus aclnnFusedSgd(
         <td>paramsRef</td>
         <td>输入/输出</td>
         <td>更新参数。</td>
-        <td>-</td>
+        <td>不支持空Tensor。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>小于等于8维</td>
-        <td>支持</td>
+        <td>√</td>
       </tr>
         <tr>
         <td>gradsRef</td>
         <td>输入/输出</td>
         <td>更新梯度</td>
-        <td>-</td>
+        <td>不支持空Tensor。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>小于等于8维</td>
-        <td>支持</td>
+        <td>√</td>
       </tr>
          <tr>
         <td>momentumBufferListOptionalRef</td>
         <td>输入/输出</td>
         <td>更新动量</td>
-        <td>-</td>
+        <td>支持空Tensor。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>小于等于8维</td>
-        <td>支持</td>
+        <td>√</td>
       </tr>
           <tr>
         <td>gradScaleOptional</td>
         <td>输入</td>
         <td>梯度缩放值</td>
-        <td>-</td>
+        <td>支持空Tensor。</td>
         <td>BFLOAT16、FLOAT16、FLOAT32</td>
         <td>ND</td>
         <td>shape等于[1]</td>
-        <td>支持</td>
+        <td>√</td>
       </tr>
       <tr>
         <td>weightDecay</td>
@@ -267,14 +267,15 @@ aclnnStatus aclnnFusedSgd(
               <li>paramsRef、gradsRef与momentumBufferListOptionalRef中tensor的shape维度小于等于8，grad_scale的shape不为[1]。</li>
   			 <li>paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中相同索引tensor的shape不同。</li>
           <li>paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中有空指针。</li>
-  	      <li>lr、momentum、weight_decay、dampening的值小于0。</li>
+  	      <li>lr、momentum、weightDecay、dampening的值小于0。</li>
+          <li>gradScale等于0。</li>
               </ul></td>
       </tr>
   </tbody>
     </table>
     </div>
 
-## aclnnRoiPoolingGradWithArgMax
+## aclnnFusedSgd
 
 * ​**参数说明**​：
 
@@ -324,7 +325,8 @@ aclnnStatus aclnnFusedSgd(
 3. paramsRef、gradsRef与momentumBufferListOptionalRef中tensor的shape维度小于等于8，grad_scale的shape为[1]。
 4. paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中相同索引tensor的shape相同。
 5. paramsRef、gradsRef与momentumBufferListOptionalRef（momentumBufferListOptionalRef不为空时）中不能有空指针。
-6. lr、momentum、weight_decay、dampening的值大于等于0。
+6. lr、momentum、weightDecay、dampening的值大于等于0。
+7. gradScale不等于0。
 
 ## 调用示例
 
