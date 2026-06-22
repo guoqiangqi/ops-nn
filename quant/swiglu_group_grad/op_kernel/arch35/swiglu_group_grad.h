@@ -257,7 +257,7 @@ template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HAT
 __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::CopyIn(
     int64_t rows, int64_t rowsA, int64_t cH, int64_t c2H, int64_t gmOff)
 {
-    uint8_t rightPad = static_cast<uint8_t>(HA_ - H_);
+    uint8_t rightPad = static_cast<uint8_t>((HA_ - H_) * sizeof(inType));
     DataCopyPadParams padP = {true, 0, rightPad, 0};
 
     LocalTensor<inType> dyD = dyQ_.AllocTensor<inType>();
