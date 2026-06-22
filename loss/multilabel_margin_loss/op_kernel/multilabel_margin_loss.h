@@ -226,23 +226,24 @@ private:
     }
 
     // Build is_pos / neg_mask from the target row and copy out the is_target row to GM.
-    __aicore__ inline void BuildMasks(uint32_t row, uint32_t cnt,
-                                      LocalTensor<float>& xRow, LocalTensor<int32_t>& tgtIn,
+    __aicore__ inline void BuildMasks(uint32_t row, uint32_t cnt, LocalTensor<int32_t>& tgtIn,
                                       LocalTensor<float>& isPos, LocalTensor<float>& negMask)
     {
         Duplicate(isPos, 0.0f, cnt);
         LocalTensor<int32_t> isTargetLocal = isTargetOutQueue.AllocTensor<int32_t>();
         Duplicate(isTargetLocal, static_cast<int32_t>(0), cnt);
 
-        // V->S: scalar GetValue/SetValue below depends on Duplicate to isPos and Cast to xRow.
+        // V->S: scalar GetValue/SetValue below depends on Duplicate to isPos.
         PipeBarrier<HardEvent::V_S>();
 
         // Walk target with -1 sentinel break (PyTorch MultiLabelMarginLoss semantics).
+        // tt is the class index; guard against out-of-range labels before using it as offset.
         for (uint32_t t = 0; t < cnt; t++) {
             int32_t tt = tgtIn.GetValue(t);
             if (tt == -1) break;
+            if (tt < 0 || static_cast<uint32_t>(tt) >= cnt) continue;
             isPos.SetValue(static_cast<uint32_t>(tt), 1.0f);
-            isTargetLocal.SetValue(t, static_cast<int32_t>(1));
+            isTargetLocal.SetValue(static_cast<uint32_t>(tt), static_cast<int32_t>(1));
         }
 
         // CopyOut is_target row to GM (every reduction mode).
@@ -307,7 +308,7 @@ private:
         LocalTensor<float> negMask = negMaskBuf.Get<float>();
 
         CastInputToFloat(xRow, xRowIn, cnt);
-        BuildMasks(row, cnt, xRow, tgtIn, isPos, negMask);
+        BuildMasks(row, cnt, tgtIn, isPos, negMask);
 
         float rowLoss = AccumulateRowLoss(cnt, xRow, isPos, negMask);
         rowLoss = (this->C == 0u) ? 0.0f

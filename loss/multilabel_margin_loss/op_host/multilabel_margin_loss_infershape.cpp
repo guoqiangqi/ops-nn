@@ -27,7 +27,20 @@ static ge::graphStatus InferShapeMultilabelMarginLoss(gert::InferShapeContext* c
     gert::Shape* is_target_shape = context->GetOutputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, is_target_shape);
 
-    y_shape->SetDimNum(0);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* reductionPtr = attrs->GetAttrPointer<int64_t>(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, reductionPtr);
+
+    // reduction == none (0): per-sample loss, output 1D (N) for a 2D (N, C) input,
+    // scalar for a 1D (C) input. reduction == mean/sum: scalar.
+    constexpr int64_t REDUCTION_NONE = 0;
+    if (*reductionPtr == REDUCTION_NONE && x1_shape->GetDimNum() >= 2) {
+        y_shape->SetDimNum(1);
+        y_shape->SetDim(0, x1_shape->GetDim(0));
+    } else {
+        y_shape->SetDimNum(0);
+    }
 
     *is_target_shape = *x1_shape;
     return GRAPH_SUCCESS;

@@ -27,6 +27,7 @@ static ge::graphStatus MultilabelMarginLossTilingFunc(gert::TilingContext* conte
     MultilabelMarginLossTilingData tiling;
 
     const gert::StorageShape* x1_shape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
     uint32_t N = 1;
     uint32_t C = 1;
     int dimNum = x1_shape->GetStorageShape().GetDimNum();
@@ -53,14 +54,9 @@ static ge::graphStatus MultilabelMarginLossTilingFunc(gert::TilingContext* conte
         coreNum = 1;
     }
 
-    if (N == 0) {
-        N = 1;
-    }
-
-    uint32_t usedCoreNum = (N < coreNum) ? N : coreNum;
-    if (usedCoreNum == 0) {
-        usedCoreNum = 1;
-    }
+    // Empty batch (N == 0): keep N == 0 so the kernel processes zero rows; use a single
+    // block for a valid grid. Do NOT fake N = 1, which would read an unallocated phantom row.
+    uint32_t usedCoreNum = (N == 0) ? 1u : ((N < coreNum) ? N : coreNum);
     context->SetBlockDim(usedCoreNum);
 
     uint32_t basePerCore = N / usedCoreNum;
