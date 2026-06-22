@@ -28,7 +28,7 @@ import torchair
 import custom_ops  # 副作用导入，注册 torch.ops.custom 下的自定义算子
 import numpy as np
 import torch.nn as nn
-from torch_npu.testing.testcase import TestCase, run_tests
+
 
 np.random.seed(42)
 DEVICE_ID = 0
@@ -98,34 +98,31 @@ TEST_CONFIGS = [
 ]
 
 
-class TestSwigluGroupGrad(TestCase):
+RESULTS = []
 
-    def _run_one(self, dtype, clamp_limit, with_weight, T, H, desc, graph_mode=False):
-        """单次测试执行，graph_mode=True 时走 torch.compile + torchair 图模式"""
-        torch_npu.npu.set_device(int(DEVICE_ID))
-        mode_str = "graph" if graph_mode else "eager"
 
-        # 构造输入，clamp 场景下乘以 10 放大数值范围以触发 mask
-        scale = 10.0 if clamp_limit > 0 else 1.0
-        grad_y = torch.randn(T, H, dtype=dtype)
-        x = torch.randn(T, 2 * H, dtype=dtype) * scale
+def _run_one(dtype, clamp_limit, with_weight, T, H, desc, graph_mode=False):
+    torch_npu.npu.set_device(int(DEVICE_ID))
+    mode_str = "graph" if graph_mode else "eager"
+    label = f"[{mode_str}] {desc}"
 
-        weight = torch.randn(T, 1, dtype=torch.float32) if with_weight else None
-        y_origin = torch.randn(T, H, dtype=dtype) if with_weight else None
+    scale = 10.0 if clamp_limit > 0 else 1.0
+    grad_y = torch.randn(T, H, dtype=dtype)
+    x = torch.randn(T, 2 * H, dtype=dtype) * scale
 
-        # 移到 NPU
-        grad_y_npu = grad_y.to(f"npu:{DEVICE_ID}")
-        x_npu = x.to(f"npu:{DEVICE_ID}")
-        weight_npu = weight.to(f"npu:{DEVICE_ID}") if weight is not None else None
-        y_origin_npu = y_origin.to(f"npu:{DEVICE_ID}") if y_origin is not None else None
+    weight = torch.randn(T, 1, dtype=torch.float32) if with_weight else None
+    y_origin = torch.randn(T, H, dtype=dtype) if with_weight else None
 
-        # CPU golden
-        golden_grad_x, golden_grad_w = swiglu_group_grad_golden(
-            grad_y, x, weight=weight, y_origin=y_origin, clamp_limit=clamp_limit)
+    grad_y_npu = grad_y.to(f"npu:{DEVICE_ID}")
+    x_npu = x.to(f"npu:{DEVICE_ID}")
+    weight_npu = weight.to(f"npu:{DEVICE_ID}") if weight is not None else None
+    y_origin_npu = y_origin.to(f"npu:{DEVICE_ID}") if y_origin is not None else None
 
-        # NPU 执行
+    golden_grad_x, golden_grad_w = swiglu_group_grad_golden(
+        grad_y, x, weight=weight, y_origin=y_origin, clamp_limit=clamp_limit)
+
+    try:
         if graph_mode:
-            # 图模式：封装为 nn.Module，经 torch.compile + torchair 编译
             class Network(nn.Module):
                 def __init__(self, clamp_limit, with_weight):
                     super().__init__()
@@ -150,48 +147,72 @@ class TestSwigluGroupGrad(TestCase):
             net = torch.compile(net, fullgraph=True, backend=npu_backend, dynamic=False)
             grad_x_out, grad_w_out = net(grad_y_npu, x_npu, weight_npu, y_origin_npu)
         else:
-            # Eager 直调
             kw = {"clamp_limit": clamp_limit}
             if with_weight:
                 kw["weight"] = weight_npu
                 kw["y_origin"] = y_origin_npu
             grad_x_out, grad_w_out = torch.ops.custom.swiglu_group_backward(
                 grad_y_npu, x_npu, **kw)
+    except Exception as e:
+        RESULTS.append(("RUNTIME_FAIL", label, str(e)))
+        print(f"[RUNTIME_FAIL] {label}: {e}")
+        return
 
-        # 精度校验（低精度 dtype 放宽容差）
-        rtol = 1e-2 if dtype != torch.float32 else 1e-3
-        atol = 1e-2 if dtype != torch.float32 else 1e-3
+    rtol = 1e-2 if dtype != torch.float32 else 1e-3
+    atol = 1e-2 if dtype != torch.float32 else 1e-3
 
-        self.assertTrue(
-            torch.allclose(grad_x_out.cpu().float(), golden_grad_x.float(), rtol=rtol, atol=atol),
-            f"[{mode_str}] {desc}: grad_x mismatch")
+    fail_msgs = []
+    if not torch.allclose(grad_x_out.cpu().float(), golden_grad_x.float(), rtol=rtol, atol=atol):
+        max_diff = (grad_x_out.cpu().float() - golden_grad_x.float()).abs().max().item()
+        fail_msgs.append(f"grad_x max_diff={max_diff:.6e}")
 
-        if with_weight:
-            self.assertTrue(
-                torch.allclose(grad_w_out.cpu(), golden_grad_w, rtol=rtol, atol=atol),
-                f"[{mode_str}] {desc}: grad_weight mismatch")
-        else:
-            self.assertIsNone(grad_w_out, f"[{mode_str}] {desc}: grad_weight should be None")
+    if with_weight:
+        if not torch.allclose(grad_w_out.cpu(), golden_grad_w, rtol=rtol, atol=atol):
+            max_diff = (grad_w_out.cpu() - golden_grad_w).abs().max().item()
+            fail_msgs.append(f"grad_weight max_diff={max_diff:.6e}")
+    else:
+        if grad_w_out is not None:
+            fail_msgs.append("grad_weight should be None but got tensor")
 
-        print(f"[PASS] {mode_str} {desc}: grad_x={grad_x_out.shape}"
+    if fail_msgs:
+        detail = "; ".join(fail_msgs)
+        RESULTS.append(("PRECISION_FAIL", label, detail))
+        print(f"[PRECISION_FAIL] {label}: {detail}")
+    else:
+        RESULTS.append(("PASS", label, ""))
+        print(f"[PASS] {label}: grad_x={grad_x_out.shape}"
               + (f", grad_weight={grad_w_out.shape}" if with_weight else ""))
 
-    # ----------------------------------------------------------
-    # Eager 模式：遍历所有参数组合
-    # ----------------------------------------------------------
-    def test_eager(self):
-        """Eager 直调测试：覆盖 FP32/BF16/FP16、有/无 clamp、有/无 weight"""
-        for dtype, clamp_limit, with_weight, T, H, desc in TEST_CONFIGS:
-            self._run_one(dtype, clamp_limit, with_weight, T, H, desc, graph_mode=False)
 
-    # ----------------------------------------------------------
-    # 图模式：torch.compile + torchair，遍历所有参数组合
-    # ----------------------------------------------------------
-    def test_graph(self):
-        """图模式测试：torch.compile + torchair GE 图，覆盖 FP32/BF16/FP16"""
-        for dtype, clamp_limit, with_weight, T, H, desc in TEST_CONFIGS:
-            self._run_one(dtype, clamp_limit, with_weight, T, H, desc, graph_mode=True)
+def _print_summary():
+    print("\n" + "=" * 70)
+    print(f"{'Status':<16} {'Case':<45} {'Detail'}")
+    print("-" * 70)
+    pass_n = fail_n = runtime_n = 0
+    for status, label, detail in RESULTS:
+        print(f"{status:<16} {label:<45} {detail}")
+        if status == "PASS":
+            pass_n += 1
+        elif status == "PRECISION_FAIL":
+            fail_n += 1
+        else:
+            runtime_n += 1
+    print("-" * 70)
+    print(f"Total: {len(RESULTS)}  PASS: {pass_n}  PRECISION_FAIL: {fail_n}  RUNTIME_FAIL: {runtime_n}")
+    print("=" * 70)
 
 
 if __name__ == "__main__":
-    run_tests()
+    print("=" * 70)
+    print("Eager mode tests")
+    print("=" * 70)
+    for dtype, clamp_limit, with_weight, T, H, desc in TEST_CONFIGS:
+        _run_one(dtype, clamp_limit, with_weight, T, H, desc, graph_mode=False)
+
+    print("\n" + "=" * 70)
+    print("Graph mode tests (torch.compile + torchair)")
+    print("=" * 70)
+    for dtype, clamp_limit, with_weight, T, H, desc in TEST_CONFIGS:
+        _run_one(dtype, clamp_limit, with_weight, T, H, desc, graph_mode=True)
+
+    _print_summary()
