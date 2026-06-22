@@ -15,7 +15,11 @@
 
 #pragma once
 
-#include "../../../../common/inc/op_kernel/marco.h"
+#if defined(__NPU_ARCH__)
+#include "../../inc/macro.h"
+#else
+#include "../../../../common/inc/op_kernel/macro.h"
+#endif
 
 #include "../quant_batch_matmul_v3_base.h"
 #include "qbmm_api_utils.h"
