@@ -198,8 +198,8 @@ __aicore__ inline void SwigluGroupGradBase<inType, HC, HTK, HYO, HAT>::Init(
         int64_t dxBytes = c2H * dt;
         int64_t dyFBytes = cH * FP32_BYTES;
         int64_t xFBytes = c2H * FP32_BYTES;
-        int64_t wtBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
-        int64_t dwBytes = AlignUp(blkHA_ * FP32_BYTES, 32);
+        int64_t wtBytes = AlignUp((blkHA_ - 1) * FP32_BYTES + VL_FP32 * FP32_BYTES, 32);
+        int64_t dwBytes = AlignUp((blkHA_ - 1) * FP32_BYTES + VL_FP32 * FP32_BYTES, 32);
 
         pipe_.InitBuffer(dyQ_, 2, dyBytes);
         pipe_.InitBuffer(xQ_, 2, xBytes);

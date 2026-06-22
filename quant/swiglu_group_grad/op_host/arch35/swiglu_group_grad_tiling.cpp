@@ -253,8 +253,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
                 yOriginBytes += rows * HA * FP32_BYTES_HOST;
             }
         }
-        int64_t weightBytes = isWeight_ ? AlignUpHost(rows * FP32_BYTES_HOST, 32) : 0;
-        int64_t dwOutBytes = isWeight_ ? AlignUpHost(rows * FP32_BYTES_HOST, 32) : 0;
+        int64_t weightBytes = isWeight_ ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
+        int64_t dwOutBytes = isWeight_ ? AlignUpHost((rows - 1) * FP32_BYTES_HOST + VEC_ALIGN_HOST * FP32_BYTES_HOST, 32) : 0;
         return dyQBytes + xQBytes + dxOutQBytes + veccalcBytes + yOriginBytes + weightBytes + dwOutBytes;
     };
 
