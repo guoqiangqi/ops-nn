@@ -371,18 +371,26 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList *ind
 
 static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* indices) {
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
+  int64_t selfDimNum = static_cast<int64_t>(selfRef->GetViewShape().GetDimNum());
   for (int64_t i = 0; i < indicesSize; i++) {
     const aclTensor* curIndex = (*indices)[i];
     if (curIndex != nullptr && curIndex->GetViewShape().GetShapeSize() != 0 &&
         curIndex->GetDataType() == op::DataType::DT_BOOL) {
       int64_t indexDimNum = static_cast<int64_t>(curIndex->GetViewShape().GetDimNum());
+      if (i + indexDimNum > selfDimNum) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "The bool mask at indices[%ld] has %ld dimensions, "
+                "but only %ld dimensions remain in selfRef (total %ld).",
+                i, indexDimNum, selfDimNum - i, selfDimNum);
+        return false;
+      }
       for (int64_t j = 0; j < indexDimNum; j++) {
         int64_t srcIdx = i + j;
         if (curIndex->GetViewShape().GetDim(j) != selfRef->GetViewShape().GetDim(srcIdx)) {
           OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                  "The shape of the bool mask at index %ld (size %ld) does not match "
+                  "The shape of the bool mask at indices[%ld] dim %ld (size %ld) does not match "
                   "the shape of the indexed tensor at dimension %ld (size %ld).",
-                  j, curIndex->GetViewShape().GetDim(j), srcIdx, selfRef->GetViewShape().GetDim(srcIdx));
+                  i, j, curIndex->GetViewShape().GetDim(j), srcIdx, selfRef->GetViewShape().GetDim(srcIdx));
           return false;
         }
       }
