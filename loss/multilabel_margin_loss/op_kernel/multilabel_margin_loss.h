@@ -210,12 +210,14 @@ private:
         LocalTensor<int32_t> targetLocal = targetQueue.AllocTensor<int32_t>();
 
         uint64_t rowOff = static_cast<uint64_t>(row) * static_cast<uint64_t>(cnt);
+        uint32_t inputBlockLen  = cnt * sizeof(T);
+        uint32_t targetBlockLen = cnt * sizeof(int32_t);
 
-        DataCopyExtParams cpInExt{1, cnt * sizeof(T), 0, 0, 0};
+        DataCopyExtParams cpInExt{1, inputBlockLen, 0, 0, 0};
         DataCopyPadExtParams<T> padInExt{false, 0, 0, 0};
         DataCopyPad(inputLocal, inputGm[rowOff], cpInExt, padInExt);
 
-        DataCopyExtParams cpTgtExt{1, cnt * sizeof(int32_t), 0, 0, 0};
+        DataCopyExtParams cpTgtExt{1, targetBlockLen, 0, 0, 0};
         DataCopyPadExtParams<int32_t> padTgtExt{false, 0, 0, 0};
         DataCopyPad(targetLocal, targetGm[rowOff], cpTgtExt, padTgtExt);
 
