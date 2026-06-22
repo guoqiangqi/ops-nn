@@ -45,6 +45,7 @@ int64_t Conv3dTilingAlgorithm::Process()
         return INVALID_VALUE;
     }
     GetVecTiling();
+
     // set pb res
     SetPBufferFlag();
     return VALID_VALUE;

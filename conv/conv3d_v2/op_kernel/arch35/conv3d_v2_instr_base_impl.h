@@ -70,6 +70,7 @@ public:
         } else {
             InitConstValueParams<typename Intf::FmapT> initConstValueParams;
             initConstValueParams.repeatTimes = 1;
+
             initConstValueParams.blockNum = padTailSize / Intf::k0;
             InitConstValue<typename Intf::FmapT>(self_->ctx.al1[aL1Pos], initConstValueParams);
         }

@@ -43,6 +43,7 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
             std::max(aL1Size, bL1Size) * DB_SIZE * NUM_TWO > compileInfo.l1Size) {
             break;
         }
+
         bool condNoRes = resKL1 == 0;
         bool condKAlign256B = curKL1 % (BASIC_BLOCK_K_256_BYTE / args.aDtypeSize) == 0;
         bool condKAlign =
@@ -52,6 +53,7 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
             resKL1 = curKL1;
             singleMteSize = std::max(aL1Size, bL1Size);
         }
+
     }
     runInfo.stepKa = resKL1 / runInfo.baseK;
     runInfo.stepKb = resKL1 / runInfo.baseK;
@@ -75,6 +77,7 @@ void CalL1Tiling310P(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args 
         runInfo.depthA1 = 6UL;  // 6为经验值
         runInfo.depthB1 = 6UL;  // 6为经验值
     }
+
     runInfo.stepKa = runInfo.depthA1 / DB_SIZE;
     runInfo.stepKb = runInfo.depthB1 / DB_SIZE;
     if ((args.aFormat == ge::FORMAT_FRACTAL_NZ) && (args.bFormat == ge::FORMAT_FRACTAL_NZ)) {
@@ -120,6 +123,7 @@ void ResetBaseDefault(const MatmulV3CompileInfo &compileInfo, const MatMulV3Args
     runInfo.singleCoreN = runInfo.baseN;
     runInfo.mBaseTailSplitCnt = INIT_SPLIT_CNT;
     runInfo.nBaseTailSplitCnt = INIT_SPLIT_CNT;
+
     runInfo.tailInfo.mTailMain = INIT_SPLIT_VALUE;
     runInfo.tailInfo.nTailMain = INIT_SPLIT_VALUE;
 }

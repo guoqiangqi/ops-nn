@@ -26,6 +26,7 @@ ge::graphStatus Conv3dBaseTilingV2::ParseFmapShape()
             std::to_string(CONV3D_DIM_SIZE_LIMIT).c_str());
         return ge::GRAPH_FAILED;
     }
+
     oriShapeAttrInfo_.oriFmapN = fMapShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.FMAP_PARAM_IDX][IDX_LIST_N_IDX]);
     oriShapeAttrInfo_.oriFmapC = fMapShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.FMAP_PARAM_IDX][IDX_LIST_C_IDX]);
     oriShapeAttrInfo_.oriFmapD = fMapShape.GetDim(paramInfo_.paramsIdxVec[paramInfo_.FMAP_PARAM_IDX][IDX_LIST_D_IDX]);
