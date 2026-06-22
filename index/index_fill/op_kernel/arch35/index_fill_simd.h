@@ -223,7 +223,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 
         CopyInX(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ);
         SelectAndCopyOut(dstOffset + (tileNumQ - 2) * ubFactorQ, ubFactorQ, eventIdVMte3);
-
         SelectAndCopyOut(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ, eventIdVMte3);
     } else {
         uint64_t startIdx = 0;
@@ -297,7 +296,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 
             CopyInX(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ);
             SelectAndCopyOut(dstOffset + (tileNumQ - 2) * ubFactorQ, ubFactorQ, eventIdVMte3);
-
             SelectAndCopyOut(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ, eventIdVMte3);
         }
     }
