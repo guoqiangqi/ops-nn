@@ -14,12 +14,7 @@
  */
 #pragma once
 
-#if defined(__NPU_ARCH__)
 #include "../../inc/macro.h"
-#else
-#include "../../../../common/inc/op_kernel/macro.h"
-#endif
-
 #include <type_traits>
 #include "../utils/common_utils.h"
 #include "../utils/integral_constant.h"

@@ -13,11 +13,7 @@
  * \brief
  */
 
-#if defined(__NPU_ARCH__)
 #include "../../inc/macro.h"
-#else
-#include "../../../../common/inc/op_kernel/macro.h"
-#endif
 
 #define K_MAX_SHAPE_DIM 0
 #if ASC_DEVKIT_MAJOR >= 9
