@@ -26,9 +26,10 @@ using namespace Ops::Base;
 #define TPL_FP32 3
 #define TPL_INT8 4
 #define TPL_UINT8 5
-#define TPL_INT32 6
-#define TPL_INT64 7
-#define TPL_DEFAULT 8
+#define TPL_INT16 6
+#define TPL_INT32 7
+#define TPL_INT64 8
+#define TPL_DEFAULT 9
 
 #define TPL_SCH_MODE_0 0
 #define TPL_SCH_MODE_1 1

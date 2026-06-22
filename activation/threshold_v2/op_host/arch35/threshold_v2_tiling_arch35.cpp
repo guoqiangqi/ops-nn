@@ -40,7 +40,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
 
     auto IsSupportedDtype = [](ge::DataType dtype) -> bool {
         return dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16 || dtype == ge::DT_INT8 || dtype == ge::DT_UINT8 ||
-               dtype == ge::DT_INT32 || dtype == ge::DT_FLOAT || dtype == ge::DT_INT64;
+               dtype == ge::DT_INT16 || dtype == ge::DT_INT32 || dtype == ge::DT_FLOAT || dtype == ge::DT_INT64;
     };
 
     auto inputDesc = tilingContext->GetInputDesc(0);
@@ -129,8 +129,8 @@ ge::graphStatus ThresholdTiling::RunTiling()
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
 
     static const std::unordered_map<ge::DataType, int> dtypeToTplMap = {
-        {ge::DT_FLOAT16, TPL_FP16}, {ge::DT_BF16, TPL_BF16}, {ge::DT_FLOAT, TPL_FP32},
-        {ge::DT_INT8, TPL_INT8}, {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}
+        {ge::DT_FLOAT16, TPL_FP16}, {ge::DT_BF16, TPL_BF16}, {ge::DT_FLOAT, TPL_FP32}, {ge::DT_INT8, TPL_INT8},
+        {ge::DT_UINT8, TPL_UINT8}, {ge::DT_INT16, TPL_INT16}, {ge::DT_INT32, TPL_INT32}, {ge::DT_INT64, TPL_INT64}
     };
     dType = GetOrDefault(dtypeToTplMap, this->inputDtype, TPL_DEFAULT);
     ge::graphStatus res = ge::GRAPH_FAILED;
@@ -149,6 +149,9 @@ ge::graphStatus ThresholdTiling::RunTiling()
     } else if (dType == TPL_UINT8) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<uint8_t>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<uint8_t>::OpDag>(*tiling);
+    } else if (dType == TPL_INT16) {
+        res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int16_t>::OpDag>(*tiling)
+            : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int16_t>::OpDag>(*tiling);
     } else if (dType == TPL_INT32) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int32_t>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int32_t>::OpDag>(*tiling);
