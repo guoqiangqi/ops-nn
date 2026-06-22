@@ -115,7 +115,8 @@ inline static bool CheckDtypeValid(
     int32_t dtype)
 {
     if (!IsMicroScaling(x1Scale, x2Scale)) {
-        if (!CheckType(x1->GetDataType(), x1_SUPPORT_LIST_FP8)) {
+        if (!CheckType(x1->GetDataType(), std::initializer_list<DataType>(
+            x1_SUPPORT_LIST_FP8.begin(), x1_SUPPORT_LIST_FP8.end()))) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
                 Ops::NN::FormatString(
@@ -123,7 +124,8 @@ inline static bool CheckDtypeValid(
                     .c_str());
             return false;
         }
-        if (!CheckType(x2->GetDataType(), x2_SUPPORT_LIST_FP8)) {
+        if (!CheckType(x2->GetDataType(), std::initializer_list<DataType>(
+            x2_SUPPORT_LIST_FP8.begin(), x2_SUPPORT_LIST_FP8.end()))) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
                 Ops::NN::FormatString(
@@ -132,7 +134,8 @@ inline static bool CheckDtypeValid(
             return false;
         }
     } else {
-        if (!CheckType(x1->GetDataType(), x1_SUPPORT_LIST_MXFP8)) {
+        if (!CheckType(x1->GetDataType(), std::initializer_list<DataType>(
+            x1_SUPPORT_LIST_MXFP8.begin(), x1_SUPPORT_LIST_MXFP8.end()))) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x1", op::ToString(x1->GetDataType()).GetString(),
                 Ops::NN::FormatString(
@@ -140,7 +143,8 @@ inline static bool CheckDtypeValid(
                     .c_str());
             return false;
         }
-        if (!CheckType(x2->GetDataType(), x2_SUPPORT_LIST_MXFP8)) {
+        if (!CheckType(x2->GetDataType(), std::initializer_list<DataType>(
+            x2_SUPPORT_LIST_MXFP8.begin(), x2_SUPPORT_LIST_MXFP8.end()))) {
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
                 OP_NAME, "x2", op::ToString(x2->GetDataType()).GetString(),
                 Ops::NN::FormatString(
@@ -149,7 +153,8 @@ inline static bool CheckDtypeValid(
             return false;
         }
     }
-    if (!CheckType(x1Scale->GetDataType(), x1_SCALE_SUPPORT_LIST)) {
+    if (!CheckType(x1Scale->GetDataType(), std::initializer_list<DataType>(
+            x1_SCALE_SUPPORT_LIST.begin(), x1_SCALE_SUPPORT_LIST.end()))) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "x1Scale", op::ToString(x1Scale->GetDataType()).GetString(),
             Ops::NN::FormatString(
@@ -157,7 +162,8 @@ inline static bool CheckDtypeValid(
                 .c_str());
         return false;
     }
-    if (!CheckType(x2Scale->GetDataType(), x2_SCALE_SUPPORT_LIST)) {
+    if (!CheckType(x2Scale->GetDataType(), std::initializer_list<DataType>(
+            x2_SCALE_SUPPORT_LIST.begin(), x2_SCALE_SUPPORT_LIST.end()))) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "x2Scale", op::ToString(x2Scale->GetDataType()).GetString(),
             Ops::NN::FormatString(
@@ -166,7 +172,8 @@ inline static bool CheckDtypeValid(
         return false;
     }
     // Only support FP16 and BF16
-    if (!CheckType(out->GetDataType(), OUT_DTYPE_SUPPORT_LIST)) {
+    if (!CheckType(out->GetDataType(), std::initializer_list<DataType>(
+            OUT_DTYPE_SUPPORT_LIST.begin(), OUT_DTYPE_SUPPORT_LIST.end()))) {
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
             OP_NAME, "out", op::ToString(out->GetDataType()).GetString(),
             Ops::NN::FormatString(
