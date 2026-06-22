@@ -20,9 +20,10 @@
 #include <tiling/platform/platform_ascendc.h>
 #include "platform/soc_spec.h"
 #include "quant_batch_matmul_v3_compile_info.h"
+#include <vector>
 
 namespace optiling {
-const std::initializer_list<NpuArch> AdvancedArch = {NpuArch::DAV_3510, NpuArch::DAV_RESV};
+inline const std::vector<NpuArch> AdvancedArch = {NpuArch::DAV_3510, NpuArch::DAV_RESV};
 
 class PlatformUtil {
   public:

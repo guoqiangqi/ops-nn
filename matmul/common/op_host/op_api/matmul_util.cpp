@@ -33,6 +33,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_api/matmul.h"
+#include <vector>
 
 using namespace std;
 using namespace op;
@@ -83,10 +84,10 @@ using StrideIndexPairs = op::FVector<std::pair<int64_t, std::pair<int64_t, int64
 static const std::set<std::vector<int>> transposeNeed = {{2, 0, 1}, {0, 3, 1, 2}};
 static const std::set<std::vector<int>> transposeNoNeed = {{1, 0, 2}, {0, 2, 1, 3}};
 
-static const std::initializer_list<op::DataType> V100_DTYPE_SUPPORT = {DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> V100_DTYPE_SUPPORT = {DataType::DT_FLOAT16, DataType::DT_BF16};
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16};
 
 static const std::map<op::DataType, uint64_t> ALIGN_UNIT_MAP = {
@@ -2454,9 +2455,9 @@ aclnnStatus Dav2201MatMulRule::PromoteDtype(
     return ACLNN_SUCCESS;
 }
 
-std::initializer_list<op::DataType> Dav2201MatMulRule::GetSupportedDTypes()
+const std::vector<op::DataType>& Dav2201MatMulRule::GetSupportedDTypes()
 {
-    static constexpr std::initializer_list<op::DataType> dtypeSupportList = {
+    static const std::vector<op::DataType> dtypeSupportList = {
         op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
     return dtypeSupportList;
 }
@@ -2605,9 +2606,9 @@ aclnnStatus DefaultMatMulRule::PromoteDtype(
     return ACLNN_SUCCESS;
 }
 
-std::initializer_list<op::DataType> DefaultMatMulRule::GetSupportedDTypes()
+const std::vector<op::DataType>& DefaultMatMulRule::GetSupportedDTypes()
 {
-    static constexpr std::initializer_list<op::DataType> dtypeSupportList = {
+    static const std::vector<op::DataType> dtypeSupportList = {
         op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
     return dtypeSupportList;
 }

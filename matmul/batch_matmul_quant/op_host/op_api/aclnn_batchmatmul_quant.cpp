@@ -24,15 +24,17 @@
 #include "aclnn_kernels/transdata.h"
 #include "level0/unsqueeze.h"
 #include "batchmatmulquant.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
+#include <vector>
 
 using namespace std;
 using namespace op;
 namespace {
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> QUANTPARAM_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> QUANTPARAM_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
+inline const std::vector<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
 
 inline static FVector<int64_t> GetShape(const aclTensor* tensor)
 {

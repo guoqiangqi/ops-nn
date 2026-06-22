@@ -16,6 +16,7 @@
 #include "opdev/op_executor.h"
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
 #include "aclnn_convert_weight_to_int4_pack.h"
 
 using namespace op;
@@ -60,9 +61,9 @@ const std::unordered_map<uint32_t, uint32_t> FP32_BIT_TO_FP4_E2M1 = {
     {0xC0C00000, 0b1111}, // -6.0
 };
 
-static const std::initializer_list<DataType> WEIGHT_DTYPE_SUPPORT_LIST = { DataType::DT_INT32,
+inline const std::vector<DataType> WEIGHT_DTYPE_SUPPORT_LIST = { DataType::DT_INT32,
                                                                            DataType::DT_FLOAT };
-static const std::initializer_list<DataType> WEIGHTINT4PACK_DTYPE_SUPPORT_LIST = {DataType::DT_INT4,
+inline const std::vector<DataType> WEIGHTINT4PACK_DTYPE_SUPPORT_LIST = {DataType::DT_INT4,
                                                                                   DataType::DT_INT32,
                                                                                   DataType::DT_FLOAT4_E2M1,
                                                                                   DataType::DT_FLOAT};

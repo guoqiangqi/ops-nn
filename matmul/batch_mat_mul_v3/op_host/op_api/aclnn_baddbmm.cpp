@@ -30,6 +30,7 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/batch_matmul_util.h"
+#include <vector>
 
 using namespace Ops::NN;
 using namespace op;
@@ -58,9 +59,9 @@ static inline bool CheckOutputNotNull(const aclTensor* out)
 }
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
+inline const std::vector<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
+inline const std::vector<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static inline bool CheckSocVersionIsSupportBf16(void)

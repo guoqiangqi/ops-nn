@@ -28,6 +28,7 @@
 #include "aclnn_quant_matmul_v5.h"
 #include "quant_matmul_common_check.h"
 #include "log/log.h"
+#include <vector>
 
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
@@ -53,16 +54,16 @@ static const int64_t SUPPORTED_N_ALIGN_NUM = 8;
 static const uint64_t GROUP_M_OFFSET = 32;
 static const uint64_t GROUP_N_OFFSET = 16;
 static const uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
-static const std::initializer_list<op::DataType> EIGHT_BIT_INT_INPUT_LIST = {op::DataType::DT_INT8};
-static const std::initializer_list<op::DataType> FOUR_BIT_INT_INPUT_LIST = {op::DataType::DT_INT4};
-static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
+inline const std::vector<op::DataType> EIGHT_BIT_INT_INPUT_LIST = {op::DataType::DT_INT8};
+inline const std::vector<op::DataType> FOUR_BIT_INT_INPUT_LIST = {op::DataType::DT_INT4};
+inline const std::vector<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
                                                                                op::DataType::DT_FLOAT8_E5M2};
-static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1};
-static const std::initializer_list<op::DataType> Y_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
+inline const std::vector<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1};
+inline const std::vector<op::DataType> Y_SUPPORT_LIST = {op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
+inline const std::vector<op::DataType> X1_SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT};
+inline const std::vector<op::DataType> X2_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
+inline const std::vector<op::DataType> Y_OFFSET_SUPPORT_LIST = {op::DataType::DT_FLOAT};
 
 static constexpr const char* kOpName = "aclnnQuantMatmulV5GetWorkspaceSize";
 

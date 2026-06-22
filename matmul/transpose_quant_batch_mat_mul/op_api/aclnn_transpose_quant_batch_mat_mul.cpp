@@ -32,25 +32,26 @@
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/math_util.h"
+#include <vector>
 
 using namespace std;
 using namespace op;
 using namespace Ops::NN;
 
-static const std::initializer_list<op::DataType> X1_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
+inline const std::vector<op::DataType> X1_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
                                                                         DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> X2_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
+inline const std::vector<op::DataType> X2_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT8_E5M2,
                                                                         DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> X_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
-static const std::initializer_list<op::DataType> X_SUPPORT_LIST_HIFP8 = {DataType::DT_HIFLOAT8};
-static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> X1_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
-static const std::initializer_list<op::DataType> X2_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIFP8 = {DataType::DT_FLOAT16,
+inline const std::vector<op::DataType> X_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E4M3FN};
+inline const std::vector<op::DataType> X_SUPPORT_LIST_HIFP8 = {DataType::DT_HIFLOAT8};
+inline const std::vector<op::DataType> X1_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
+inline const std::vector<op::DataType> X2_SCALE_SUPPORT_LIST_FP8 = {DataType::DT_FLOAT};
+inline const std::vector<op::DataType> X1_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
+inline const std::vector<op::DataType> X2_SCALE_SUPPORT_LIST_HIFP8 = {DataType::DT_UINT64};
+inline const std::vector<op::DataType> X1_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
+inline const std::vector<op::DataType> X2_SCALE_SUPPORT_LIST_MXFP8 = {DataType::DT_FLOAT8_E8M0};
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST_HIFP8 = {DataType::DT_FLOAT16,
                                                                                  DataType::DT_BF16,
                                                                                  DataType::DT_HIFLOAT8};
 static constexpr size_t EXPECTED_DIM = 3;

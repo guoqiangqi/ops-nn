@@ -21,8 +21,9 @@
 #include "platform/platform_infos_def.h"
 #include "op_host/tiling_base.h"
 #include "error_util.h"
+#include <vector>
 namespace optiling {
-const std::initializer_list<NpuArch> AdvancedNpuArch = {
+inline const std::vector<NpuArch> AdvancedNpuArch = {
     NpuArch::DAV_3510,
     NpuArch::DAV_RESV};  // supportMmadS8S4平台
 

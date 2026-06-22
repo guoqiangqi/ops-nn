@@ -11,23 +11,24 @@
 #include "aclnn_kernels/contiguous.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/platform.h"
+#include <vector>
 using namespace op;
 
 namespace Ops {
 namespace NN {
 
 // 910B额外支持BF16，其余只支持FP16 + FP32
-static const std::initializer_list<DataType> V100_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
-static const std::initializer_list<DataType> V200_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> V100_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
+inline const std::vector<DataType> V200_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
 namespace {
-static const std::initializer_list<DataType> DAV_3510_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> DAV_3510_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_HIFLOAT8};
-static const std::initializer_list<DataType> DAV_3510_CONVBP_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> DAV_3510_CONVBP_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_HIFLOAT8, DataType::DT_FLOAT8_E4M3FN};
 } // namespace
 // 根据dtype进行初步拦截，后续需要再和cubemathtype + 芯片再进行一次拦截
-const std::initializer_list<DataType>& GetDtypeSupportListBySocVersion()
+const std::vector<DataType>& GetDtypeSupportListBySocVersion()
 {
     if (IsNpuArch3510Series()) {
         return DAV_3510_DTYPE_SUPPORT_LIST;
@@ -35,7 +36,7 @@ const std::initializer_list<DataType>& GetDtypeSupportListBySocVersion()
     return (IsCubeSupportFp32()) ? V200_DTYPE_SUPPORT_LIST : V100_DTYPE_SUPPORT_LIST;
 }
 
-const std::initializer_list<DataType>& GetDtypeSupportListBySocVersion4ConvBackward(bool transposed)
+const std::vector<DataType>& GetDtypeSupportListBySocVersion4ConvBackward(bool transposed)
 {
     if (IsNpuArch3510Series()) {
         return transposed ? DAV_3510_DTYPE_SUPPORT_LIST : DAV_3510_CONVBP_DTYPE_SUPPORT_LIST;

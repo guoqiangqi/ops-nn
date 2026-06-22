@@ -32,15 +32,15 @@ struct FusedLinearOnlineMaxSumTilingTestParam {
     ge::DataType fp_dtype = DT_FLOAT16;
     ge::DataType int_dtype = DT_INT32;
 
-    std::initializer_list<int64_t> input_shape;
-    std::initializer_list<int64_t> weight_shape;
-    std::initializer_list<int64_t> target_shape;
-    std::initializer_list<int64_t> logits_max_local_out_shape;
-    std::initializer_list<int64_t> sum_exp_logits_local_out_shape;
-    std::initializer_list<int64_t> predicted_logits_local_out_shape;
-    std::initializer_list<int64_t> target_mask_out_shape;
-    std::initializer_list<int64_t> masked_target_out_shape;
-    std::initializer_list<int64_t> vocab_parallel_logits_out_optional_shape;
+    std::vector<int64_t> input_shape;
+    std::vector<int64_t> weight_shape;
+    std::vector<int64_t> target_shape;
+    std::vector<int64_t> logits_max_local_out_shape;
+    std::vector<int64_t> sum_exp_logits_local_out_shape;
+    std::vector<int64_t> predicted_logits_local_out_shape;
+    std::vector<int64_t> target_mask_out_shape;
+    std::vector<int64_t> masked_target_out_shape;
+    std::vector<int64_t> vocab_parallel_logits_out_optional_shape;
     int64_t vocab_start_index;
     int64_t vocab_end_index;
     bool vocab_parallel_logits_out_flag;

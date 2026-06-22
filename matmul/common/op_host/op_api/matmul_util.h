@@ -9,9 +9,36 @@
  */
 #pragma once
 
+#include <algorithm>
+#include <sstream>
+#include <vector>
 #include "aclnn/aclnn_base.h"
 #include "opdev/common_types.h"
+#include "opdev/data_type_utils.h"
 #include "opdev/platform.h"
+
+template <typename T>
+inline bool CheckType(const T &value, const std::vector<T> &list)
+{
+    return std::find(list.begin(), list.end(), value) != list.end();
+}
+
+namespace op {
+template <typename T>
+inline String ToString(const std::vector<T> &list)
+{
+    std::ostringstream oss;
+    oss << "[";
+    for (size_t i = 0; i < list.size(); ++i) {
+        if (i > 0) {
+            oss << ", ";
+        }
+        oss << ToString(list[i]).GetString();
+    }
+    oss << "]";
+    return String(oss.str().c_str());
+}
+} // namespace op
 
 #define DEPRECATED_API_WARN_ONCE(oldApiName, deprecatedDate, newApiName)                 \
     do {                                                                                 \
@@ -309,7 +336,7 @@ public:
         struct MmOpInfo& mmOpInfo, bool isFusion = false) = 0;
 
     // 获取支持的类型列表
-    virtual std::initializer_list<op::DataType> GetSupportedDTypes() = 0;
+    virtual const std::vector<op::DataType>& GetSupportedDTypes() = 0;
 
     // 初步推导后的类型及兼容记录
     struct PromoteResult {
@@ -369,7 +396,7 @@ public:
         const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
         struct MmOpInfo& mmOpInfo, bool isFusion = false) override;
 
-    std::initializer_list<op::DataType> GetSupportedDTypes() override;
+    const std::vector<op::DataType>& GetSupportedDTypes() override;
 
 private:
 
@@ -394,7 +421,7 @@ public:
         const aclTensor* matA, const aclTensor* matB, const aclTensor* bias, const aclTensor* out, int8_t cubeMathType,
         struct MmOpInfo& mmOpInfo, bool isFusion = false) override;
 
-    std::initializer_list<op::DataType> GetSupportedDTypes() override;
+    const std::vector<op::DataType>& GetSupportedDTypes() override;
 
 private:
 

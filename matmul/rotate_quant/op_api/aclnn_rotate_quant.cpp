@@ -26,6 +26,8 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/contiguous.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
+#include <vector>
 
 using namespace op;
 using namespace Ops::NN;
@@ -47,32 +49,32 @@ constexpr uint32_t MIN_ROT_DIM_NUM = 2;
 constexpr uint32_t MAX_ROT_DIM_NUM = 3;
 constexpr int64_t MX_SCALE_CEIL_NUM = 64;
 
-static const std::initializer_list<op::DataType> EMPTY_LIST = {};
+inline const std::vector<op::DataType> EMPTY_LIST = {};
 
-static const std::initializer_list<op::DataType> IN_DTYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> IN_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT16};
 
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_INT = {
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST_INT = {
     op::DataType::DT_INT32, op::DataType::DT_INT8};
 
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_MX = {
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST_MX = {
     op::DataType::DT_FLOAT4_E2M1, op::DataType::DT_FLOAT8_E4M3FN, op::DataType::DT_FLOAT8_E5M2};
 
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_INT = {op::DataType::DT_FLOAT};
+inline const std::vector<op::DataType> SCALE_DTYPE_SUPPORT_LIST_INT = {op::DataType::DT_FLOAT};
 
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST_MX = {op::DataType::DT_FLOAT8_E8M0};
+inline const std::vector<op::DataType> SCALE_DTYPE_SUPPORT_LIST_MX = {op::DataType::DT_FLOAT8_E8M0};
 
-static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
+static const std::map<NpuArch, const std::vector<op::DataType>*> SOC_IN_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &IN_DTYPE_SUPPORT_LIST}, {NpuArch::DAV_3510, &IN_DTYPE_SUPPORT_LIST}};
 
-static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
+static const std::map<NpuArch, const std::vector<op::DataType>*> SOC_OUT_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &OUT_DTYPE_SUPPORT_LIST_INT}, {NpuArch::DAV_3510, &OUT_DTYPE_SUPPORT_LIST_MX}};
 
-static const std::map<NpuArch, const std::initializer_list<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
+static const std::map<NpuArch, const std::vector<op::DataType>*> SOC_SCALE_SUPPORT_DTYPES = {
     {NpuArch::DAV_2201, &SCALE_DTYPE_SUPPORT_LIST_INT}, {NpuArch::DAV_3510, &SCALE_DTYPE_SUPPORT_LIST_MX}};
 
-static const std::initializer_list<op::DataType>& GetDtypeSupportList(
-    const std::map<NpuArch, const std::initializer_list<op::DataType>*>& socSupportDtypes)
+static const std::vector<op::DataType>& GetDtypeSupportList(
+    const std::map<NpuArch, const std::vector<op::DataType>*>& socSupportDtypes)
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
     auto found = socSupportDtypes.find(curArch);

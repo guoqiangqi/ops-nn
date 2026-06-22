@@ -25,6 +25,7 @@
 #include "op_host/tiling_key.h"
 #include "register/op_impl_registry.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include <vector>
 
 namespace {
 using namespace optiling;
@@ -45,7 +46,7 @@ const std::unordered_map<NpuArch, std::array<std::vector<std::string>, 2>> NpuAr
     {NpuArch::DAV_RESV,
      std::array<std::vector<std::string>, 2>{std::vector<std::string>{"relu"}, std::vector<std::string>{}}}};
 
-const std::initializer_list<std::string> FusedOpTypeSupportF32 = {"", "relu", "add", "mul"};
+inline const std::vector<std::string> FusedOpTypeSupportF32 = {"", "relu", "add", "mul"};
 
 const std::vector<std::vector<ge::DataType>> DavidDtypeSupportListB16 = {
     // x1,              x2,             bias,              x3,           y

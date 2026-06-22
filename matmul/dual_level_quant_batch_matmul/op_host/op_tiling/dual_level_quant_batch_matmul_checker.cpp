@@ -131,7 +131,7 @@ bool CheckDtypes(
     return true;
 }
 
-std::string ToShapeString(std::initializer_list<uint64_t> shape)
+std::string ToShapeString(const std::vector<uint64_t> &shape)
 {
     std::string shapeStr("[");
     const char* sep = "";
@@ -146,7 +146,7 @@ std::string ToShapeString(std::initializer_list<uint64_t> shape)
 
 bool CheckInputShape(
     gert::TilingContext* context, const char* variableName, const gert::Shape& shape,
-    std::initializer_list<uint64_t> expectedShape)
+    const std::vector<uint64_t> &expectedShape)
 {
     auto shapeLen = shape.GetDimNum();
     OP_TILING_CHECK(

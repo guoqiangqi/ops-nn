@@ -30,6 +30,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "util/math_util.h"
 #include "quant_matmul_checker.h"
+#include <vector>
 
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
@@ -99,23 +100,23 @@ static constexpr int64_t MAX_SHAPE_SIZE_A8W4_INT = 29576;
 static constexpr int64_t PPMATMUL_PRIORITY_M = 1024;
 static constexpr int64_t NO_BATCH_DIM_SUM = 2;
 
-static const std::initializer_list<op::DataType> IN_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
+inline const std::vector<op::DataType> IN_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
                                                                          op::DataType::DT_INT8};
-static const std::initializer_list<op::DataType> INT4_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
+inline const std::vector<op::DataType> INT4_TYPE_SUPPORT_LIST = {op::DataType::DT_INT4,
                                                                          op::DataType::DT_INT32};
-static const std::initializer_list<op::DataType> OUT_TYPE_SUPPORT_LIST = {op::DataType::DT_INT8,
+inline const std::vector<op::DataType> OUT_TYPE_SUPPORT_LIST = {op::DataType::DT_INT8,
                                                                           op::DataType::DT_FLOAT16,
                                                                           op::DataType::DT_BF16,
                                                                           op::DataType::DT_INT32};
-static const std::initializer_list<op::DataType> SCALE_TYPE_SUPPORT_LIST = {op::DataType::DT_UINT64,
+inline const std::vector<op::DataType> SCALE_TYPE_SUPPORT_LIST = {op::DataType::DT_UINT64,
                                                                             op::DataType::DT_BF16,
                                                                             op::DataType::DT_INT64,
                                                                             op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> BIAS_TYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
+inline const std::vector<op::DataType> BIAS_TYPE_SUPPORT_LIST = {op::DataType::DT_INT32,
                                                                            op::DataType::DT_BF16,
                                                                            op::DataType::DT_FLOAT16,
                                                                            op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
+inline const std::vector<op::DataType> Y_SCALE_SUPPORT_LIST = {op::DataType::DT_UINT64};
 
 static inline bool isA8W4Float(const aclTensor* x1, const aclTensor* x2)
 {

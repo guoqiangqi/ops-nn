@@ -25,6 +25,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "log/log.h"
+#include <vector>
 
 using namespace op;
 using Ops::NN::IsTransposeLastTwoDims;
@@ -69,31 +70,31 @@ const uint64_t INPUT_DIM_WITHOUT_BATCH = 2;
 
 static constexpr const char* kOpName = "aclnnWeightQuantBatchMatmulV2GetWorkspaceSize";
 
-static const std::initializer_list<DataType> ASCEND910B_AQSCALE_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> ASCEND910B_AQSCALE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_UINT64, DataType::DT_INT64};
-static const std::initializer_list<DataType> ASCEND910B_X_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> ASCEND910B_X_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<DataType> ASCEND310P_X_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<DataType> ASCEND910B_WEIGHT_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> ASCEND310P_X_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<DataType> ASCEND910B_WEIGHT_DTYPE_SUPPORT_LIST = {
     DataType::DT_INT8, DataType::DT_INT4};
-static const std::initializer_list<DataType> DAV3510_WEIGHT_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> DAV3510_WEIGHT_DTYPE_SUPPORT_LIST = {
     DataType::DT_INT8,          DataType::DT_INT4,
     DataType::DT_FLOAT8_E4M3FN, DataType::DT_HIFLOAT8, DataType::DT_FLOAT4_E2M1};
-static const std::initializer_list<DataType> DAV3510_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> DAV3510_ANTIQUANT_SCALE_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_FLOAT8_E8M0};
-static const std::initializer_list<DataType> ASCEND310P_WEIGHT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<DataType> ASCEND910B_Y_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> ASCEND310P_WEIGHT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<DataType> ASCEND910B_Y_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_INT8};
-static const std::initializer_list<DataType> DAV3510_Y_DTYPE_SUPPORT_LIST = {
+inline const std::vector<DataType> DAV3510_Y_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<DataType> ASCEND310P_Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<DataType> EMPTY_LIST = {};
+inline const std::vector<DataType> ASCEND310P_Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<DataType> EMPTY_LIST = {};
 static const std::vector<uint64_t> DIM_RANGE_WITHOUT_BATCH = {INPUT_DIM_MIN_VALUE, INPUT_DIM_MAX_VALUE};
 static const std::vector<uint64_t> DIM_RANGE_WITH_BATCH = {INPUT_DIM_MIN_VALUE, INPUT_DIM_MAX_VALUE_BATCH};
 static const std::vector<uint64_t> DIM_RANGE_OPTIONAL_INPUT = {
     OPTIONAL_INPUT_DIM_MIN_VALUE, OPTIONAL_INPUT_DIM_MAX_VALUE};
 static const std::vector<uint64_t> BIAS_DIM_RANGE_OPTIONAL_INPUT = {1, INPUT_DIM_MAX_VALUE_BATCH};
-static inline const std::initializer_list<DataType>& GetAntiQuantScaleDtypeSupportList()
+static inline const std::vector<DataType>& GetAntiQuantScaleDtypeSupportList()
 {
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
@@ -111,7 +112,7 @@ static inline const std::initializer_list<DataType>& GetAntiQuantScaleDtypeSuppo
     }
 }
 
-static inline const std::initializer_list<DataType>& GetXDtypeSupportList()
+static inline const std::vector<DataType>& GetXDtypeSupportList()
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -128,7 +129,7 @@ static inline const std::initializer_list<DataType>& GetXDtypeSupportList()
     }
 }
 
-static inline const std::initializer_list<DataType>& GetYDtypeSupportList()
+static inline const std::vector<DataType>& GetYDtypeSupportList()
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();
@@ -146,7 +147,7 @@ static inline const std::initializer_list<DataType>& GetYDtypeSupportList()
     }
 }
 
-static inline const std::initializer_list<DataType>& GetWeightDtypeSupportList()
+static inline const std::vector<DataType>& GetWeightDtypeSupportList()
 {
     NpuArch npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     SocVersion socVersion = GetCurrentPlatformInfo().GetSocVersion();

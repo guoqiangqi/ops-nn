@@ -108,12 +108,12 @@ struct TilingTestParam {
   bool trans_b;
   int32_t offset_x;
   int64_t opImplMode; // 0x40 for hf32, 0x4 for enable_force_grp_acc_for_fp32.
-  std::initializer_list<int64_t> x1_shape;
-  std::initializer_list<int64_t> x2_shape;
-  std::initializer_list<int64_t> y_shape;
-  std::initializer_list<int64_t> x1_orishape;
-  std::initializer_list<int64_t> x2_orishape;
-  std::initializer_list<int64_t> y_orishape;
+  std::vector<int64_t> x1_shape;
+  std::vector<int64_t> x2_shape;
+  std::vector<int64_t> y_shape;
+  std::vector<int64_t> x1_orishape;
+  std::vector<int64_t> x2_orishape;
+  std::vector<int64_t> y_orishape;
 
   bool private_attr;
   int32_t input_size;
@@ -127,15 +127,15 @@ struct TilingTestParam {
   ge::DataType input_dtype = DT_FLOAT16;
   ge::DataType y_dtype = DT_FLOAT16;
 
-  std::initializer_list<int64_t> perm_x1;
-  std::initializer_list<int64_t> perm_x2;
-  std::initializer_list<int64_t> perm_y;
+  std::vector<int64_t> perm_x1;
+  std::vector<int64_t> perm_x2;
+  std::vector<int64_t> perm_y;
 
   bool has_bias = false;
   ge::Format bias_format = ge::FORMAT_ND;
   ge::Format bias_ori_format = ge::FORMAT_ND;
-  std::initializer_list<int64_t> bias_shape;
-  std::initializer_list<int64_t> bias_orishape;
+  std::vector<int64_t> bias_shape;
+  std::vector<int64_t> bias_orishape;
   ge::DataType bias_dtype = DT_FLOAT16;
 };
 

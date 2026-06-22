@@ -13,6 +13,7 @@
 #include "op_api/op_api_def.h"
 #include "opdev/common_types.h"
 #include "opdev/platform.h"
+#include <vector>
 
 namespace Ops {
 namespace NN {
@@ -34,8 +35,8 @@ bool CheckCubeMathTypeForAddMm(const aclTensor* mat1, const aclTensor* mat2, con
     const aclTensor* out, int8_t cubeMathType);
 
 // 返回芯片对应支持的数据类型
-const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion();
-const std::initializer_list<op::DataType>& GetDtypeSupportListBySocVersion4ConvBackward(bool transposed);
+const std::vector<op::DataType>& GetDtypeSupportListBySocVersion();
+const std::vector<op::DataType>& GetDtypeSupportListBySocVersion4ConvBackward(bool transposed);
 
 // 根据promote type + cubemathtype的组合算出最终算子应用的dtype
 op::DataType CalcPromoteTypeCubemathtype(const op::DataType cubeTensorPromoteType, int8_t cubeMathType);

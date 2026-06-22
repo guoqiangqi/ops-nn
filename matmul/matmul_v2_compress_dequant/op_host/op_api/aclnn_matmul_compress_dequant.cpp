@@ -29,6 +29,8 @@
 #include "aclnn_kernels/contiguous.h"
 
 #include "aclnn/aclnn_base.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
+#include <vector>
 
 using namespace op;
 #ifdef __cplusplus
@@ -38,10 +40,10 @@ extern "C" {
 #define K_DIMENSION_INDEX 2
 #define DEQUANT_SCALE_ALIGN_SIZE 16
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
-static const std::initializer_list<op::DataType> DEQ_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
+inline const std::vector<op::DataType> DEQ_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
 
 static const std::string ALG_WEIGHT_UNZIP = "weight_unzip";
 static const std::string ALG_UNKNOWN = "unknown";

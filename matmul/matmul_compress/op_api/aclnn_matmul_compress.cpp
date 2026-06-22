@@ -19,14 +19,15 @@
 #include "opdev/op_log.h"
 #include "opdev/make_op_executor.h"
 #include "aclnn_kernels/transdata.h"
+#include <vector>
 
 using namespace op;
 namespace {
-static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> COMPRESSINDEX_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> X1_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> X2_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
+inline const std::vector<op::DataType> COMPRESSINDEX_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
 
 inline static bool CheckNotNull(const aclTensor* x, const aclTensor* weight, const aclTensor* bias,
                                 const aclTensor* compressIndex, const aclTensor *out)

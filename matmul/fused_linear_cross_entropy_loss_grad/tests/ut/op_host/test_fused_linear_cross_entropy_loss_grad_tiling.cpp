@@ -33,11 +33,11 @@ class FusedLinearCrossEntropyLossGradTiling : public testing::Test {
 };
 
 void TilingTest(std::string opName, bool isMemFriendly,  // false: high-perf, true: mem
-                std::initializer_list<int64_t>& input, std::initializer_list<int64_t>& weight,
-                std::initializer_list<int64_t>& softmax, std::initializer_list<int64_t>& target_mask,
-                std::initializer_list<int64_t>& masked_target, std::initializer_list<int64_t>& grad_output,
-                std::initializer_list<int64_t>& logits_max, std::initializer_list<int64_t>& sum_exp_logits,
-                std::initializer_list<int64_t>& grad_input, std::initializer_list<int64_t>& grad_weight,
+                std::vector<int64_t>& input, std::vector<int64_t>& weight,
+                std::vector<int64_t>& softmax, std::vector<int64_t>& target_mask,
+                std::vector<int64_t>& masked_target, std::vector<int64_t>& grad_output,
+                std::vector<int64_t>& logits_max, std::vector<int64_t>& sum_exp_logits,
+                std::vector<int64_t>& grad_input, std::vector<int64_t>& grad_weight,
                 ge::DataType dataTypeFp, ge::DataType dataTypeInt, ge::DataType dataTypeBool,
                 const ge::graphStatus status) {
     std::string op_type(opName);
@@ -132,17 +132,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 4096;
     int64_t v = 19392;
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest(
@@ -156,17 +156,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 4096;
     int64_t v = 19392;
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest(
@@ -180,17 +180,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 32768;
     int64_t h = 4096;
     int64_t v = 19392;
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest(
@@ -204,17 +204,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 77568;
     int64_t h = 4096;
     int64_t v = 19392;
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_FAILED;
     TilingTest(
@@ -228,17 +228,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 4096;
     int64_t v = 100;
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_FAILED;
     TilingTest(
@@ -252,17 +252,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 4096;
     int64_t v = 77568;
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_FAILED;
     TilingTest(
@@ -276,17 +276,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 77568;
     int64_t v = 19392;
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_FAILED;
     TilingTest(
@@ -300,17 +300,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 4096;
     int64_t v = 32768;  // 196608->24572
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> softmax = {bt, v};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> softmax = {bt, v};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_FAILED;
     TilingTest(
@@ -324,17 +324,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 4096;
     int64_t v = 19392;
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
-    std::initializer_list<int64_t> softmax = {bt, v};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> softmax = {bt, v};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest(
@@ -348,17 +348,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 4096;
     int64_t v = 19392;
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
-    std::initializer_list<int64_t> softmax = {bt, v};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> softmax = {bt, v};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest(
@@ -372,17 +372,17 @@ TEST_F(FusedLinearCrossEntropyLossGradTiling, fused_linear_cross_entropy_loss_gr
     int64_t bt = 8192;
     int64_t h = 65535;
     int64_t v = 19392;
-    std::initializer_list<int64_t> grad_output = {bt};
-    std::initializer_list<int64_t> input = {bt, h};
-    std::initializer_list<int64_t> weight = {v, h};
-    std::initializer_list<int64_t> target_mask = {bt};
-    std::initializer_list<int64_t> masked_target = {bt};
-    std::initializer_list<int64_t> logits_max = {bt};
-    std::initializer_list<int64_t> sum_exp_logits = {bt};
-    std::initializer_list<int64_t> softmax = {bt, v};
+    std::vector<int64_t> grad_output = {bt};
+    std::vector<int64_t> input = {bt, h};
+    std::vector<int64_t> weight = {v, h};
+    std::vector<int64_t> target_mask = {bt};
+    std::vector<int64_t> masked_target = {bt};
+    std::vector<int64_t> logits_max = {bt};
+    std::vector<int64_t> sum_exp_logits = {bt};
+    std::vector<int64_t> softmax = {bt, v};
 
-    std::initializer_list<int64_t> grad_input = {bt, h};
-    std::initializer_list<int64_t> grad_weight = {v, h};
+    std::vector<int64_t> grad_input = {bt, h};
+    std::vector<int64_t> grad_weight = {v, h};
 
     const ge::graphStatus status = ge::GRAPH_SUCCESS;
     TilingTest(

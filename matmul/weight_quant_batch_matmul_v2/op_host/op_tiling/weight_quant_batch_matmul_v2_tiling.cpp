@@ -19,6 +19,7 @@
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_tiling/debug_tiling.h"
 #include "platform/platform_infos_def.h"
+#include <vector>
 
 using Ops::NN::TilingPrepareForOpCache;
 
@@ -45,12 +46,12 @@ constexpr int32_t IDX_K_HIGH = 3;
 constexpr int32_t IDX_N_LOW = 4;
 constexpr int32_t IDX_N_HIGH = 5;
 constexpr int32_t IDX_B_LOW = 6;
-static const std::initializer_list<ge::DataType> WEIGHT_DTYPE_LIST = {
+inline const std::vector<ge::DataType> WEIGHT_DTYPE_LIST = {
     ge::DT_INT32, ge::DT_INT8,        ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8,
     ge::DT_INT4,  ge::DT_FLOAT4_E2M1, ge::DT_FLOAT};
-static const std::initializer_list<ge::DataType> BIT8_WEIGHT_DTYPE_LIST = {
+inline const std::vector<ge::DataType> BIT8_WEIGHT_DTYPE_LIST = {
     ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_HIFLOAT8};
-static const std::initializer_list<uint64_t> GROUP_SIZE_LIST = {32, 64, 128, 256};
+inline const std::vector<uint64_t> GROUP_SIZE_LIST = {32, 64, 128, 256};
 
 void GetDtype(WeightQuantBatchMatmulInfo& matmulInfo, const gert::TilingContext* context)
 {

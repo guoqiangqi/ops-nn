@@ -32,20 +32,21 @@
 
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/batch_matmul_util.h"
+#include <vector>
 
 using namespace std;
 using namespace op;
 #ifdef __cplusplus
 extern "C" {
 #endif
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<op::DataType> DIAG_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> MULADD_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> DEQSCALE_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> DEQOFFSET_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> x2_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<op::DataType> DIAG_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
+inline const std::vector<op::DataType> MULADD_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> DEQSCALE_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
+inline const std::vector<op::DataType> DEQOFFSET_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
 static const int64_t M_THRESHOLD = 64;
 static const int64_t SUPPORT_DIMS = 2;
 

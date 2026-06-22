@@ -15,6 +15,8 @@
 #include "quant_matmul_checker.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
+#include <vector>
 
 using namespace op;
 using namespace ge;
@@ -70,36 +72,36 @@ const std::map<int64_t, std::string> X2SCALE_NAME{{3, "scale"}, {4, "scale"}, {5
 
 const std::map<int64_t, std::string> X2OFFSET_NAME{{3, "offset"}, {4, "offset"}, {5, "x2Offset(offset)"}};
 
-static const std::initializer_list<op::DataType> X1_X2_L0C2OUT_PERTOKEN_SUPPORT_LIST = {op::DataType::DT_INT4,
+inline const std::vector<op::DataType> X1_X2_L0C2OUT_PERTOKEN_SUPPORT_LIST = {op::DataType::DT_INT4,
                                                                                         op::DataType::DT_INT8};
-static const std::initializer_list<op::DataType> UINT64_X2_SCALE_TYPE_SUPPORT_LIST = {op::DataType::DT_UINT64,
+inline const std::vector<op::DataType> UINT64_X2_SCALE_TYPE_SUPPORT_LIST = {op::DataType::DT_UINT64,
                                                                                       op::DataType::DT_INT64};
-static const std::initializer_list<op::DataType> X2_INT8_X2_SCALE_TYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> X2_INT8_X2_SCALE_TYPE_SUPPORT_LIST = {
     op::DataType::DT_UINT64, op::DataType::DT_INT64, op::DataType::DT_FLOAT, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> INT8_OUT_TYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> INT8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_INT8, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_INT32};
-static const std::initializer_list<op::DataType> HIF8_OUT_TYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> HIF8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> FP8_OUT_TYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> FP8_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> PERTOKEN_FP16_OUT_BIAS_SUPPORT_LIST = {
+inline const std::vector<op::DataType> PERTOKEN_FP16_OUT_BIAS_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_X2SCALE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> PERTOKEN_BF16_OUT_X2SCALE_SUPPORT_LIST = {
     op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> PERTOKEN_BF16_OUT_BIAS_SUPPORT_LIST = {
+inline const std::vector<op::DataType> PERTOKEN_BF16_OUT_BIAS_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> PERTOKEN_OUT_TYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
+inline const std::vector<op::DataType> PERTOKEN_OUT_TYPE_SUPPORT_LIST = {op::DataType::DT_FLOAT16,
                                                                                    op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> BF16_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+inline const std::vector<op::DataType> BF16_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
                                                                                   op::DataType::DT_BF16};                                                                              
-static const std::initializer_list<op::DataType> BIAS_TYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> BIAS_TYPE_SUPPORT_LIST = {
     op::DataType::DT_INT32, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> FP8_AND_HIF8_COMMON_OUT_TYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> FP8_AND_HIF8_COMMON_OUT_TYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1};
-static const std::initializer_list<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
+inline const std::vector<op::DataType> FOUR_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT4_E2M1};
+inline const std::vector<op::DataType> EIGHT_BIT_FLOAT_INPUT_LIST = {op::DataType::DT_FLOAT8_E4M3FN,
                                                                                op::DataType::DT_FLOAT8_E5M2};
-static const std::initializer_list<op::DataType> INT32_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
+inline const std::vector<op::DataType> INT32_OUT_X2SCALE_SUPPORT_LIST = {op::DataType::DT_FLOAT,
  	                                                                               op::DataType::DT_BF16};
 static inline std::string GetInputName(const std::map<int64_t, std::string> &inputNameMap, int64_t interfaceType)
 {
@@ -113,7 +115,7 @@ static inline std::string GetInputName(const std::map<int64_t, std::string> &inp
 
 static inline bool OpCheckDtypeNotSupport(int64_t interfaceType, const std::map<int64_t, std::string> &inputNameMap,
                                           const aclTensor *tensor,
-                                          const std::initializer_list<op::DataType> &supportList)
+                                          const std::vector<op::DataType>&supportList)
 {
     if (!CheckType(tensor->GetDataType(), supportList)) {
         const auto inputName = GetInputName(inputNameMap, interfaceType);

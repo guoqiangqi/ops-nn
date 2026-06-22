@@ -34,6 +34,7 @@
 #include "quantBatchmatmul.h"
 
 #include "matmul/common/op_host/op_api/matmul_util.h"
+#include <vector>
 
 using namespace Ops::NN;
 using namespace op;
@@ -47,10 +48,10 @@ static constexpr int INDEX_X1 = 0;
 static constexpr int INDEX_X2 = 1;
 static constexpr int INDEX_BIAS = 2;
 
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
-static const std::initializer_list<op::DataType> DEQSCALE_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<op::DataType> BIAS_DTYPE_SUPPORT_LIST = {DataType::DT_INT32};
+inline const std::vector<op::DataType> DEQSCALE_DTYPE_SUPPORT_LIST = {DataType::DT_UINT64};
+inline const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16};
 static const size_t X1_X2_MIN_SUPPORT_DIMS_NUMS = 2;
 static const size_t X1_X2_MAX_SUPPORT_DIMS_NUM = 3;
 static const size_t BIAS_DEQSCALE_SUPPORT_DIMS_NUM = 1;

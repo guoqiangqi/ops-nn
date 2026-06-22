@@ -23,6 +23,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "log/log.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include <vector>
 
 using namespace op;
 using Ops::NN::SwapLastTwoDimValue;
@@ -58,11 +59,11 @@ const int64_t SECOND_LAST_DIM = 2;
 
 static constexpr const char* kOpName = "aclnnDualLevelQuantMatmulWeightNz";
 
-static const std::initializer_list<DataType> X1_X2_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT4_E2M1};
-static const std::initializer_list<DataType> X1_X2_INPUT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
-static const std::initializer_list<DataType> L0_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
-static const std::initializer_list<DataType> L1_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0};
-static const std::initializer_list<DataType> Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
+inline const std::vector<DataType> X1_X2_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT4_E2M1};
+inline const std::vector<DataType> X1_X2_INPUT_DTYPE_SUPPORT_LIST = {DataType::DT_INT8};
+inline const std::vector<DataType> L0_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
+inline const std::vector<DataType> L1_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0};
+inline const std::vector<DataType> Y_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
 static const std::vector<uint64_t> DIM_RANGE_ONLY_TWO_DIM = {TWO_DIM_VALUE, TWO_DIM_VALUE};
 static const std::vector<uint64_t> DIM_RANGE_ONLY_THREE_DIM = {THREE_DIM_VALUE, THREE_DIM_VALUE};
 static const std::vector<uint64_t> DIM_RANGE_OPTIONAL_INPUT = {ONE_DIM_VALUE, TWO_DIM_VALUE};

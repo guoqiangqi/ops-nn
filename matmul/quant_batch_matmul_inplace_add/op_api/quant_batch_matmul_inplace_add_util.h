@@ -11,6 +11,7 @@
 #ifndef OP_API_INC_QUANT_BATCH_MATMUL_INPLACE_ADD_UTIL_H
 #define OP_API_INC_QUANT_BATCH_MATMUL_INPLACE_ADD_UTIL_H
 #include "opdev/common_types.h"
+#include <vector>
 
 namespace QBMMInplaceAdd {
 using namespace op;
@@ -26,13 +27,13 @@ struct QuantBatchMatmulInplaceAddParams {
     int64_t groupSize = 0L;
 };
 
-static const std::initializer_list<op::DataType> X1_DTYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> X1_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_HIFLOAT8};
-static const std::initializer_list<op::DataType> X2_DTYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> X2_DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT8_E4M3FN, DataType::DT_FLOAT8_E5M2, DataType::DT_HIFLOAT8};
-static const std::initializer_list<op::DataType> X1_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0, DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> X2_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0, DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> YREF_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
+inline const std::vector<op::DataType> X1_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0, DataType::DT_FLOAT};
+inline const std::vector<op::DataType> X2_SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT8_E8M0, DataType::DT_FLOAT};
+inline const std::vector<op::DataType> YREF_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
 
 constexpr uint32_t MX_X1_DIM = 2U;
 constexpr uint32_t MX_X2_DIM = 2U;

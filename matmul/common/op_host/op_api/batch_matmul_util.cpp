@@ -36,6 +36,7 @@
 #include "opdev/make_op_executor.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/op_api/fusedmatmul.h"
+#include <vector>
 
 using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
@@ -59,13 +60,13 @@ static const uint64_t MIN_BATCH_L0 = 4;
 static const uint32_t SOC_SPEC_INFO_LEN = 32;
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> DTYPE_LIST_HALF = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+inline const std::vector<op::DataType> DTYPE_LIST_HALF = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static inline bool CheckNpuArchIsSupportBf16(void)
 {

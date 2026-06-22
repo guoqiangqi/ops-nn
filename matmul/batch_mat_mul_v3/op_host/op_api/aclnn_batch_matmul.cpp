@@ -33,6 +33,7 @@
 #include "opdev/shape_utils.h"
 #include "opdev/tensor_view_utils.h"
 #include "util/math_util.h"
+#include <vector>
 
 using Ops::Base::CeilDiv;
 using Ops::Base::CeilAlign;
@@ -67,13 +68,13 @@ static const int32_t PENULTIMATE_DIM = 2;
 static const int32_t LAST_DIM = 1;
 static const uint32_t SOC_SPEC_INFO_LEN = 32;
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {
     op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
+inline const std::vector<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> DTYPE_LIST_HALF = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+inline const std::vector<op::DataType> DTYPE_LIST_HALF = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
 static inline bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {

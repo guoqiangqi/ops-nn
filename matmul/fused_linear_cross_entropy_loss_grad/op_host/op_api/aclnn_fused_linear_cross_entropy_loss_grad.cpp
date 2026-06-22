@@ -28,6 +28,8 @@
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
 #include "opdev/op_errno.h"
+#include "matmul/common/op_host/op_api/matmul_util.h"
+#include <vector>
 
 using namespace op;
 #ifdef __cplusplus
@@ -47,10 +49,10 @@ static constexpr size_t DIM_NUM_ONE = 1;
 static constexpr int64_t SIZE_8 = 8;
 static constexpr int64_t SIZE_128 = 128;
 
-static const std::initializer_list<op::DataType> FLOAT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
-static const std::initializer_list<op::DataType> HALF_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> INT_DTYPE_SUPPORT_LIST = {DataType::DT_INT32, DataType::DT_INT64};
-static const std::initializer_list<op::DataType> BOOL_DTYPE_SUPPORT_LIST = {DataType::DT_BOOL, DataType::DT_UINT8};
+inline const std::vector<op::DataType> FLOAT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT};
+inline const std::vector<op::DataType> HALF_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT16, DataType::DT_BF16};
+inline const std::vector<op::DataType> INT_DTYPE_SUPPORT_LIST = {DataType::DT_INT32, DataType::DT_INT64};
+inline const std::vector<op::DataType> BOOL_DTYPE_SUPPORT_LIST = {DataType::DT_BOOL, DataType::DT_UINT8};
 
 namespace {
 struct FusedLinearCrossEntropyLossGradInputs {
