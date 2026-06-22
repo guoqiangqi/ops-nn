@@ -214,6 +214,7 @@ private:
     uint16_t subNumForScale_{0};
     uint32_t invDtypeMax_{0};
     float invDstTypeMax_{0};
+    float maxLowBound_{0.0f};
 };
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
@@ -280,6 +281,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
     nextOutRowOffset_ = nextInRowOffset_;
     // Determine target data type maximum exponent
     invDstTypeMax_ = tilingData->invDstTypeMax;
+    maxLowBound_ = tilingData->maxLowBound;
 
     if constexpr (IsSame<DTYPE_Y, fp8_e4m3fn_t>::value) {
         dtypeYMaxExp_ = FP8_E4M3_MAX_EXP;
@@ -793,6 +795,7 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
     Reg::RegTensor<uint32_t>& mxScaleAdd1U32, Reg::RegTensor<uint16_t>& mxScale)
 {
     if constexpr (calcMode == MODE_ONE) {
+        Reg::Maxs((Reg::RegTensor<float>&)absMaxU32, (Reg::RegTensor<float>&)absMaxU32, maxLowBound_, auxRegs.p1);
         Reg::Mul(
             (Reg::RegTensor<float>&)absMaxU32, (Reg::RegTensor<float>&)absMaxU32,
             (Reg::RegTensor<float>&)auxRegs.invMax, auxRegs.p1);
