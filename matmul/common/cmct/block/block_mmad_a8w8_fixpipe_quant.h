@@ -414,13 +414,13 @@ private:
         AscendC::LoadData(l0aLocal, al1Local, loadDataParams);
         if constexpr (transA) {
             if ((m1 & 1) != 0) {
-                PipeBarrier<PIPE_MTE1>();
+                //PipeBarrier<PIPE_MTE1>();
                 uint64_t loadTimes =
                     Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(curKL0, BLOCK_CUBE), B8_MIN_STEP);
                 for (uint16_t i = 1; i < loadTimes; i++) {
                     loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(l0Iter * baseK_, BLOCK_CUBE);
                     AscendC::LoadData(l0aLocal[i * m1 * BLOCK_CUBE * C0_SIZE], al1Local, loadDataParams);
-                    PipeBarrier<PIPE_MTE1>();
+                    //PipeBarrier<PIPE_MTE1>();
                 }
             }
         }
@@ -456,14 +456,14 @@ private:
         }
         AscendC::LoadData(l0bLocal, bl1Local, loadDataParams);
         if constexpr (!transB) {
-            if ((n1 & 1) != 0) {
-                PipeBarrier<PIPE_MTE1>();
+            if ((i & 1) != 0) {
+                //PipeBarrier<PIPE_MTE1>();
                 uint64_t loadTimes =
                     Cmct::Gemm::CeilDiv(Cmct::Gemm::CeilDiv(curKL0, BLOCK_CUBE), B8_MIN_STEP);
                 for (uint16_t i = 1; i < loadTimes; i++) {
                     loadDataParams.mStartPosition = B8_MIN_STEP * i + Cmct::Gemm::CeilDiv(l0Iter * baseK_, BLOCK_CUBE);
                     AscendC::LoadData(l0bLocal[i * n1 * AscendC::BLOCK_CUBE * C0_SIZE], bl1Local, loadDataParams);
-                    PipeBarrier<PIPE_MTE1>();
+                    //PipeBarrier<PIPE_MTE1>();
                 }
             }
         }
