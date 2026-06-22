@@ -70,8 +70,9 @@ bool FusedMatMulBatchStreamKTiling::IsCapable()
             return false;
         }
         const gert::Shape& x3Shape = context_->GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
-        if (x3Shape.GetDimNum() != NUM_THREE || x3Shape[0] != static_cast<int64_t>(args_.batchInfo->batchC)) {
-            OP_LOGW(args_.opName, "FusedMatMul BatchStreamK add/mul only supports non-broadcast x3 [B, M, N]");
+        if (x3Shape.GetDimNum() == NUM_THREE &&
+            x3Shape[0] != 1 && x3Shape[0] != static_cast<int64_t>(args_.batchInfo->batchC)) {
+            OP_LOGW(args_.opName, "FusedMatMul BatchStreamK add/mul only supports x3 batch [B, M, N] or [1, M, N]");
             return false;
         }
     }

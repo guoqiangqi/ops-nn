@@ -629,7 +629,7 @@ __global__ __aicore__ void fused_mat_mul(
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                            tilingData.batchDimAll, x3GM);
+                            tilingData.batchDimAll, x3GM, tilingData.batchX3);
                     } else {
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatMulStreamKActKernel<
@@ -644,7 +644,7 @@ __global__ __aicore__ void fused_mat_mul(
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                            tilingData.batchDimAll, x3GM);
+                            tilingData.batchDimAll, x3GM, tilingData.batchX3);
                     } else {
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatMulStreamKActKernel<
@@ -760,7 +760,7 @@ __global__ __aicore__ void fused_mat_mul(
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                            tilingData.batchDimAll, x3GM);
+                            tilingData.batchDimAll, x3GM, tilingData.batchX3);
                     } else {
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatMulStreamKActKernel<
@@ -775,7 +775,7 @@ __global__ __aicore__ void fused_mat_mul(
                             DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
                             MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>(
                             x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData.matMulTilingData,
-                            tilingData.batchDimAll, x3GM);
+                            tilingData.batchDimAll, x3GM, tilingData.batchX3);
                     } else {
                         GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                         MatMulStreamKActKernel<
