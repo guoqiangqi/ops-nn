@@ -143,6 +143,21 @@ bool TrySelectBaseBlockWithBaseN(const ScSplitKAl1FullLoadCompileCtx &compile, u
     return true;
 }
 
+bool IsBetterBTransBaseN(uint64_t tryBaseN, const NStripSplitInfo &splitInfo, uint64_t bestBaseN,
+    const NStripSplitInfo &bestSplitInfo)
+{
+    if (bestBaseN == 0UL) {
+        return true;
+    }
+    if (splitInfo.usedCoreNum > bestSplitInfo.usedCoreNum) {
+        return true;
+    }
+    if (splitInfo.usedCoreNum == bestSplitInfo.usedCoreNum && tryBaseN < bestBaseN) {
+        return true;
+    }
+    return false;
+}
+
 bool SelectBaseBlockBTrans(const char *opName, const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM,
     uint64_t nValue, uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t &outBaseN,
     uint64_t &outBaseK)
@@ -157,23 +172,33 @@ bool SelectBaseBlockBTrans(const char *opName, const ScSplitKAl1FullLoadCompileC
         return false;
     }
 
-    for (uint64_t targetCores = compile.aicNum; targetCores >= 1UL; --targetCores) {
-        uint64_t tryBaseN = ops::CeilAlign(MathUtil::CeilDivision(nValue, targetCores), alignN);
-        if (tryBaseN > maxBaseN || tryBaseN < alignN) {
-            continue;
-        }
+    uint64_t bestBaseN = 0UL;
+    uint64_t bestBaseK = 0UL;
+    NStripSplitInfo bestSplitInfo;
+    for (uint64_t tryBaseN = alignN; tryBaseN <= maxBaseN; tryBaseN += alignN) {
         NStripSplitInfo splitInfo = CalcNStripSplitInfo(nValue, tryBaseN, compile.aicNum);
         if (!IsNStripLoadBalanced(splitInfo)) {
             continue;
         }
-        if (TrySelectBaseBlockWithBaseN(compile, baseM, nValue, aDtypeSize, bDtypeSize, dbL0c, tryBaseN,
-                outBaseN, outBaseK)) {
-            OP_LOGI(opName,
-                "ScSplitKAl1FullLoad bTrans baseN=%lu baseK=%lu nCnt=%lu usedCore=%lu head=%lu tail=%lu",
-                outBaseN, outBaseK, splitInfo.nCnt, splitInfo.usedCoreNum, splitInfo.headCoreNum,
-                splitInfo.tailCoreNum);
-            return true;
+        uint64_t tryBaseK = 0UL;
+        if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c, tryBaseK)) {
+            continue;
         }
+        if (IsBetterBTransBaseN(tryBaseN, splitInfo, bestBaseN, bestSplitInfo)) {
+            bestBaseN = tryBaseN;
+            bestBaseK = tryBaseK;
+            bestSplitInfo = splitInfo;
+        }
+    }
+
+    if (bestBaseN >= alignN) {
+        outBaseN = bestBaseN;
+        outBaseK = bestBaseK;
+        OP_LOGI(opName,
+            "ScSplitKAl1FullLoad bTrans baseN=%lu baseK=%lu nCnt=%lu usedCore=%lu head=%lu tail=%lu",
+            outBaseN, outBaseK, bestSplitInfo.nCnt, bestSplitInfo.usedCoreNum, bestSplitInfo.headCoreNum,
+            bestSplitInfo.tailCoreNum);
+        return true;
     }
 
     for (uint64_t tryBaseN = maxBaseN; tryBaseN >= alignN; tryBaseN -= alignN) {
@@ -275,7 +300,8 @@ struct L1StepCandidate {
     uint64_t stepN = 0;
     uint64_t depthA1 = 0;
     uint64_t depthB1 = 0;
-    uint64_t l1Used = 0;
+    uint64_t bL1 = 0;
+    uint64_t aL1 = 0;
 };
 
 bool IsBetterL1StepCandidate(const L1StepCandidate &current, const L1StepCandidate &best)
@@ -283,10 +309,10 @@ bool IsBetterL1StepCandidate(const L1StepCandidate &current, const L1StepCandida
     if (best.stepKa == 0UL) {
         return true;
     }
-    if (current.l1Used > best.l1Used) {
+    if (current.bL1 > best.bL1) {
         return true;
     }
-    if (current.l1Used == best.l1Used && current.stepKa > best.stepKa) {
+    if (current.bL1 == best.bL1 && current.stepKa > best.stepKa) {
         return true;
     }
     return false;
@@ -320,7 +346,8 @@ bool TryEvaluateL1StepConfig(uint64_t availableL1, uint64_t biasL1Size, uint64_t
     candidate.stepN = tryStepN;
     candidate.depthA1 = stepM * stepKa;
     candidate.depthB1 = tryStepN * tryStepKb * DB_SIZE;
-    candidate.l1Used = candidate.depthA1 * baseBlockA + candidate.depthB1 * baseBlockB + biasL1Size;
+    candidate.bL1 = bL1;
+    candidate.aL1 = candidate.depthA1 * baseBlockA;
     return true;
 }
 
@@ -374,8 +401,9 @@ bool SelectL1Steps(const char *opName, uint64_t availableL1, uint64_t biasL1Size
             depthA1 = bestForStepN.depthA1;
             depthB1 = bestForStepN.depthB1;
             OP_LOGI(opName,
-                "ScSplitKAl1FullLoad SelectL1Steps: stepKa=%lu stepKb=%lu stepN=%lu depthA1=%lu depthB1=%lu l1Used=%lu",
-                stepKa, stepKb, stepN, depthA1, depthB1, bestForStepN.l1Used);
+                "ScSplitKAl1FullLoad SelectL1Steps: stepKa=%lu stepKb=%lu stepN=%lu depthA1=%lu depthB1=%lu "
+                "aL1=%lu bL1=%lu",
+                stepKa, stepKb, stepN, depthA1, depthB1, bestForStepN.aL1, bestForStepN.bL1);
             return true;
         }
     }
