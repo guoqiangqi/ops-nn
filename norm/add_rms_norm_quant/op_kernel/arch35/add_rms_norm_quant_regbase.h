@@ -206,10 +206,11 @@ private:
         inQueueX2_.FreeTensor(x2Local);
         outQueueX_.EnQue<T_X>(xOutLocal);
 
+        LocalTensor<T_X> resOutLocal;
+        __local_mem__ T_X* resOutAddr = nullptr;
         if constexpr (HAS_RESOUT) {
-            LocalTensor<T_X> resOutLocal = outQueueResOut_.AllocTensor<T_X>();
-            ComputeResOut<T_X>(resOutLocal, xOutLocal, rstdLocal, gammaLocal, mInnerIdx, baseNDtypeAlign_);
-            outQueueResOut_.EnQue<T_X>(resOutLocal);
+            resOutLocal = outQueueResOut_.AllocTensor<T_X>();
+            resOutAddr = (__ubuf__ T_X*)resOutLocal.GetPhyAddr();
         }
 
         LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
@@ -220,15 +221,15 @@ private:
 
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true>(
-                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_);
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true, HAS_RESOUT>(
+                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true>(
                     y2Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
             }
         } else {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false>(
-                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_);
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false, HAS_RESOUT>(
+                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false>(
                     y2Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
@@ -237,6 +238,9 @@ private:
         SetOverflowMode<T_Y>(oriOverflowMode_);
         CopyOutX(xGm_, outQueueX_, gmOffset, numN_);
 
+        if constexpr (HAS_RESOUT) {
+            outQueueResOut_.EnQue<T_X>(resOutLocal);
+        }
         outQueueY1_.EnQue<T_Y>(y1Local);
         if constexpr (HAS_Y2) {
             outQueueY2_.EnQue<T_Y>(y2Local);

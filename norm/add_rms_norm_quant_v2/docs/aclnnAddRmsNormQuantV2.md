@@ -290,7 +290,7 @@ aclnnStatus aclnnAddRmsNormQuantV2(
       - 可选参数`zeroPoints1Optional`、`zeroPoints2Optional`仅支持INT32、BFLOAT16。
       - 可选参数`betaOptional`仅支持FLOAT16、BFLOAT16。
       - 出参`y1Out`、`y2Out`仅支持INT8。
-      - 出参`rmsNormOut`仅支持FLOAT16、BFLOAT16。
+      - 出参`rmsNormOut`不支持，需传入空指针。
     - 入参`divMode`仅支持True。
 
   - <term>Atlas 推理系列产品</term>：
@@ -388,8 +388,6 @@ aclnnStatus aclnnAddRmsNormQuantV2(
 ## 约束说明
 
 - 参数`x1`、`x2`、`gamma`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`、`betaOptional`、`y1Out`、`y2Out`、`xOut`、`rmsNormOut`的shape中每一维大小都不大于INT32的最大值2147483647。
-
-- <term>Ascend 950PR/Ascend 950DT</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`betaOptional`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的数据个数不能小于32。
 
 - <term>Atlas 推理系列产品</term>：`x1`、`x2`需要norm的维度数据个数不能小于32。`gamma`、`betaOptional`、`scales1`、`scales2Optional`、`zeroPoints1Optional`、`zeroPoints2Optional`的数据个数不能小于32。
 

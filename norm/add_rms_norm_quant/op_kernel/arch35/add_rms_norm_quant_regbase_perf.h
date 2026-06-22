@@ -181,17 +181,21 @@ public:
                 y2Local = outQueueY2.AllocTensor<T_Y>();
             }
 
+            LocalTensor<T_X> resOutLocal;
+            __local_mem__ T_X* resOutAddr = nullptr;
             if constexpr (HAS_RESOUT) {
-                LocalTensor<T_X> resOutLocal = outQueueResOut.AllocTensor<T_X>();
-                CalculateResOut(xOutTmpLocal, rstdLocal, gammaLocal, resOutLocal, realM, baseN, xGammaAlign);
-                outQueueResOut.EnQue<T_X>(resOutLocal);
+                resOutLocal = outQueueResOut.AllocTensor<T_X>();
+                resOutAddr = (__ubuf__ T_X*)resOutLocal.GetPhyAddr();
             }
 
             // 3. Quant
             SetOverflowMode<T_Y>(0);
-            CalculateQuant(xOutTmpLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,y1Local,y2Local,realM,baseN,xGammaAlign,scalesAlign,zeroPointsAlign,yAlign);
+            CalculateQuant(xOutTmpLocal,rstdLocal,gammaLocal,betaLocal,scales1Local,scales2Local,zeroPoints1Local,zeroPoints2Local,y1Local,y2Local,realM,baseN,xGammaAlign,scalesAlign,zeroPointsAlign,yAlign,resOutAddr);
             SetOverflowMode<T_Y>(oriOverflowMode);
 
+            if constexpr (HAS_RESOUT) {
+                outQueueResOut.EnQue<T_X>(resOutLocal);
+            }
             outQueueY1.EnQue<T_Y>(y1Local);
             if constexpr (HAS_Y2) {
                 outQueueY2.EnQue<T_Y>(y2Local);
@@ -431,7 +435,8 @@ __aicore__ inline void StoreTensorForDtypeTOut(
         LocalTensor<T_ZEROPOINTS> zeroPoints1Local, LocalTensor<T_ZEROPOINTS> zeroPoints2Local,
         LocalTensor<T_Y> y1Local, LocalTensor<T_Y> y2Local,
         int64_t realM, int64_t baseN, int64_t xGammaAlign, int64_t scalesAlign,
-        int64_t zeroPointsAlign, int64_t yAlign)
+        int64_t zeroPointsAlign, int64_t yAlign,
+        __local_mem__ T_X* resOutAddr = nullptr)
     {
         uint16_t loopsA = static_cast<uint16_t>(realM);
         uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(baseN), vectorLenB32));
@@ -482,6 +487,9 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                     Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
                     LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
                     Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
+                    if constexpr (HAS_RESOUT) {
+                        StoreTensorForDtypeTOut<T_X>(resOutAddr, mul2Reg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
+                    }
                     if constexpr (HAS_BETA) {
                         LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
                         Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
@@ -517,37 +525,6 @@ __aicore__ inline void StoreTensorForDtypeTOut(
                         }
                         StoreTensorForDtypeTOut(y2Addr, scales2ResultReg, pregCurLoop, (i * sregyAlign + j * vectorLenB32));
                     }
-                }
-            }
-        }
-    }
-
-    __aicore__ inline void CalculateResOut(LocalTensor<float> xLocal, LocalTensor<float> rstdLocal,
-        LocalTensor<T_X> gammaLocal, LocalTensor<T_X> resOutLocal,
-        int64_t realM, int64_t baseN, int64_t xGammaAlign)
-    {
-        uint16_t loopsA = static_cast<uint16_t>(realM);
-        uint16_t loopsR = static_cast<uint16_t>(CeilDiv(static_cast<uint32_t>(baseN), vectorLenB32));
-        uint32_t sregR = static_cast<uint16_t>(baseN);
-        uint32_t sregxGammaAlign = static_cast<uint16_t>(xGammaAlign);
-        __local_mem__ float* xAddr = (__ubuf__ float*)xLocal.GetPhyAddr();
-        __local_mem__ float* rstdAddr = (__ubuf__ float*)rstdLocal.GetPhyAddr();
-        __local_mem__ T_X* gammaAddr = (__ubuf__ T_X*)gammaLocal.GetPhyAddr();
-        __local_mem__ T_X* resOutAddr = (__ubuf__ T_X*)resOutLocal.GetPhyAddr();
-
-        __VEC_SCOPE__
-        {
-            RegTensor<float> xReg, rstdReg, gammaReg, mul1Reg, mul2Reg;
-            for (uint16_t i = 0; i < loopsA; i++) {
-                uint32_t sregElewiseNum = baseN;
-                DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + i);
-                for (uint16_t j = 0; j < loopsR; j++) {
-                    MaskReg pregCurLoop = UpdateMask<float>(sregElewiseNum);
-                    LoadTensorForDtypeTIn(xAddr, xReg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
-                    Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
-                    LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
-                    Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                    StoreTensorForDtypeTOut<T_X>(resOutAddr, mul2Reg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
                 }
             }
         }

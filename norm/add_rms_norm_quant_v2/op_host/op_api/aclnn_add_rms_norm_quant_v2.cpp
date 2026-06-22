@@ -292,6 +292,14 @@ static bool IsSocVersion910BC_310P()
     return false;
 }
 
+static bool IsSocVersion950()
+{
+    if (op::GetCurrentPlatformInfo().GetSocVersion() == op::SocVersion::ASCEND950) {
+        return true;
+    }
+    return false;
+}
+
 static inline bool CheckShapeGammaX(const aclTensor* x1, const aclTensor* gamma) {
     const auto& xShape = x1->GetViewShape();
     const auto& gammaShape = gamma->GetViewShape();
@@ -469,10 +477,22 @@ static bool CheckShapeDimV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNor
 
 static aclnnStatus CheckParamsV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, int64_t& mode)
 {
-    if (inputTensor.betaOptional != nullptr) {
-        mode = 1;
+    if (IsSocVersion950()) {
+        // 950: beta and resOut are independent, mode only depends on beta
+        if (inputTensor.betaOptional != nullptr) {
+            mode = 1;
+        } else {
+            mode = 0;
+        }
     } else {
-        mode = 0;
+        // 910B/910_93/310P: beta and resOut are mutually exclusive
+        if(inputTensor.betaOptional != nullptr && outputTensor.xOut != nullptr && outputTensor.resOut == nullptr) {
+            mode = 1;
+        } else if(outputTensor.xOut == nullptr && outputTensor.resOut != nullptr && inputTensor.betaOptional == nullptr) {
+            mode = 0;
+        } else {
+            CHECK_RET(false, ACLNN_ERR_PARAM_NULLPTR);
+        }
     }
 
     // 1. 检查必选输入/输出是否为空指针
@@ -578,7 +598,18 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     bool iszeroPoints1OK = inputTensor.zeroPoints1Optional != nullptr && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDimNum() == 1 && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDim(0) == 1;
-    if (isGammaOk && isScales1OK && iszeroPoints1OK) {
+    bool isBetaOk;
+    if (IsSocVersion950()) {
+        isBetaOk = true;
+    } else {
+        isBetaOk = (inputTensor.betaOptional == nullptr && 
+                     outputTensor.resOut != nullptr && 
+                     outputTensor.xOut == nullptr) || 
+                    (inputTensor.betaOptional != nullptr && 
+                     outputTensor.resOut == nullptr && 
+                     outputTensor.xOut != nullptr);
+    }
+    if (isGammaOk && isScales1OK && iszeroPoints1OK && isBetaOk) {
         return true;
     }
     return false;

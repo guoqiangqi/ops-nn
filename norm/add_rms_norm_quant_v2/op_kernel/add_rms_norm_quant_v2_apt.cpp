@@ -12,19 +12,11 @@
  * \file add_rms_norm_quant_v2_apt.cpp
  * \brief
  */
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
 #include "../add_rms_norm_quant/arch35/add_rms_norm_quant_regbase.h"
 #include "../add_rms_norm_quant/arch35/add_rms_norm_quant_regbase_perf.h"
 #include "../add_rms_norm_quant/arch35/add_rms_norm_quant_regbase_split_reduce.h"
-#else
-#include "../add_rms_norm_quant/add_rms_norm_quant.h"
-#include "../add_rms_norm_quant/add_rms_norm_quant_split_d.h"
-#include "../add_rms_norm_quant/add_rms_norm_quant_single_n.h"
-#endif
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
 using namespace AddRmsNormQuant;
-#endif
 using namespace AscendC;
 
 #ifndef DTYPE_ZERO_POINTS2
@@ -35,26 +27,17 @@ using namespace AscendC;
 #define DTYPE_ZERO_POINTS1 DTYPE_ZERO_POINTS2
 #endif
 
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
 #define INIT_AND_PROCESS_REGBASE                                                                         \
     do {                                                                                                 \
         op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, bias, y1, y2, x, res_out, tilingData); \
         op.Process();                                                                                    \
     } while (0)
-#else
-#define INIT_AND_PROCESS_V2                                                                              \
-    do {                                                                                                 \
-        op.Init(x1, x2, gamma, scales1, scales2, zero_points1, zero_points2, bias, y1, y2, x, res_out, &tilingData); \
-        op.Process();                                                                                    \
-    } while (0)
-#endif
 
 extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zero_points1, GM_ADDR zero_points2,
     GM_ADDR bias, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out, GM_ADDR workspace, GM_ADDR tiling)
 {
     TPipe pipe;
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
     const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
@@ -394,35 +377,4 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
             INIT_AND_PROCESS_REGBASE;
         }
     #endif
-#else
-    GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(10)) {
-        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(10010)) {
-        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(30010)) {
-        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, false> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(101)) {
-        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, true, false, true> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(10101)) {
-        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, true, false, true> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(30101)) {
-        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, true, false, true> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(1011)) {
-        KernelAddRmsNormQuant<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(11011)) {
-        KernelAddRmsNormQuantSplitD<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    } else if (TILING_KEY_IS(31011)) {
-        KernelAddRmsNormQuantSingleN<DTYPE_X1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, false, true, true> op(&pipe);
-        INIT_AND_PROCESS_V2;
-    }
-#endif
 }

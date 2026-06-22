@@ -319,17 +319,24 @@ private:
             y2Local = outQueueY2_.AllocTensor<T_Y>();
         }
 
+        LocalTensor<T_X> resOutLocal;
+        __local_mem__ T_X* resOutAddr = nullptr;
+        if constexpr (HAS_RESOUT) {
+            resOutLocal = outQueueResOut_.AllocTensor<T_X>();
+            resOutAddr = (__ubuf__ T_X*)resOutLocal.GetPhyAddr();
+        }
+
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true, HAS_RESOUT>(
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_, resOutAddr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true>(
                     y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
             }
         } else {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_);
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false, HAS_RESOUT>(
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mIdx, baseNDtypeAlign_, resOutAddr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false>(
                     y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mIdx, baseNDtypeAlign_);
@@ -338,8 +345,6 @@ private:
         SetOverflowMode<T_Y>(oriOverflowMode_);
 
         if constexpr (HAS_RESOUT) {
-            LocalTensor<T_X> resOutLocal = outQueueResOut_.AllocTensor<T_X>();
-            ComputeResOut<T_X>(resOutLocal, x1Local, rstdLocal, gammaLocal, mIdx, baseNDtypeAlign_);
             outQueueResOut_.EnQue<T_X>(resOutLocal);
         }
 
