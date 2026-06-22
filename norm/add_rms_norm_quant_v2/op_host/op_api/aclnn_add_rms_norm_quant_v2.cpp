@@ -565,10 +565,6 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
         return false;
     }
 
-    if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1) {
-        OP_LOGD("Go addRmsNormQuantV1 because gamma shape is [1].");
-        return false;
-    }
     bool isGammaOk = ((
         inputTensor.gamma->GetViewShape().GetDimNum() == DIM_TWO && 
         inputTensor.gamma->GetViewShape().GetDim(0) == 1 && 
@@ -582,8 +578,7 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
     bool iszeroPoints1OK = inputTensor.zeroPoints1Optional != nullptr && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDimNum() == 1 && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDim(0) == 1;
-    bool isBetaOk = true;
-    if (isGammaOk && isScales1OK && iszeroPoints1OK && isBetaOk) {
+    if (isGammaOk && isScales1OK && iszeroPoints1OK) {
         return true;
     }
     return false;
