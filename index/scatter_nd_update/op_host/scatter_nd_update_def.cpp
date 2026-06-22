@@ -73,8 +73,7 @@ class ScatterNdUpdate : public OpDef {
       .DynamicRankSupportFlag(true)
       .DynamicShapeSupportFlag(true)
       .NeedCheckSupportFlag(false)
-      .PrecisionReduceFlag(true)
-      .ExtendCfgInfo("opFile.value", "scatter_nd_update_apt");
+      .PrecisionReduceFlag(true);
     this->AICore().AddConfig("ascend950", aicore_config);
 
     OpAICoreConfig aicoreConfigArch32;
@@ -127,8 +126,7 @@ class ScatterNdUpdate : public OpDef {
       .DynamicRankSupportFlag(true)
       .DynamicShapeSupportFlag(true)
       .NeedCheckSupportFlag(false)
-      .PrecisionReduceFlag(true)
-      .ExtendCfgInfo("opFile.value", "scatter_nd_update");
+      .PrecisionReduceFlag(true);
     this->AICore().AddConfig("ascend910b", aicoreConfigArch32);
     this->AICore().AddConfig("ascend910_93", aicoreConfigArch32);
   }

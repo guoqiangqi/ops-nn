@@ -46,8 +46,7 @@ public:
             .DynamicFormatFlag(false)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "scatter_div");
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };

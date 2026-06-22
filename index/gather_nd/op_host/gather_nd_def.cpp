@@ -60,8 +60,7 @@ class GatherNd : public OpDef {
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
         .NeedCheckSupportFlag(false)
-        .PrecisionReduceFlag(true)
-        .ExtendCfgInfo("opFile.value", "gather_nd_apt");
+        .PrecisionReduceFlag(true);
     this->AICore().AddConfig("ascend950", aicore_config);
   }
 };

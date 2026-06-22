@@ -76,8 +76,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "masked_scatter_with_position");
+            .PrecisionReduceFlag(true);
 
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }

@@ -109,8 +109,7 @@ class SortedSparseSegmentMeanGrad : public OpDef {
       .DynamicRankSupportFlag(true)
       .DynamicShapeSupportFlag(true)
       .NeedCheckSupportFlag(false)
-      .PrecisionReduceFlag(true)
-      .ExtendCfgInfo("opFile.value", "sorted_sparse_segment_mean_grad_apt");
+      .PrecisionReduceFlag(true);
     this->AICore().AddConfig("ascend950", aicore_config);
   }
 };

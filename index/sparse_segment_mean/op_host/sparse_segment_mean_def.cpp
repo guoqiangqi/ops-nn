@@ -56,8 +56,7 @@ class SparseSegmentMean : public OpDef {
       .DynamicRankSupportFlag(true)
       .DynamicShapeSupportFlag(true)
       .NeedCheckSupportFlag(false)
-      .PrecisionReduceFlag(true)
-      .ExtendCfgInfo("opFile.value", "sparse_segment_mean_apt");
+      .PrecisionReduceFlag(true);
     this->AICore().AddConfig("ascend950", aicore_config);
   }
 };

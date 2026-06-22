@@ -47,9 +47,8 @@ class BroadcastGradientArgs : public OpDef {
         .DynamicFormatFlag(false)
         .DynamicRankSupportFlag(true)
         .DynamicShapeSupportFlag(true)
-        .NeedCheckSupportFlag(false)
-        .ExtendCfgInfo("opFile.value", "broadcast_gradient_args_apt");
-    this->AICore().AddConfig("ascend950",  aicoreConfig);
+        .NeedCheckSupportFlag(false);
+        this->AICore().AddConfig("ascend950",  aicoreConfig);
   }
 };
 
