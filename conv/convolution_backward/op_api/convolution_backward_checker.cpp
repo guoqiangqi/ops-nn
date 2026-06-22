@@ -691,6 +691,25 @@ static bool CheckShapeDimsMatch(int64_t dim1, int64_t dim2, int64_t val1, int64_
     return true;
 }
 
+static bool CheckGroupsValidation(const op::Shape& gradOutShape, const op::Shape& inputShape,
+                                  int64_t inputChannelIdx, int64_t groups)
+{
+    auto outChannel = gradOutShape.GetDim(inputChannelIdx);
+    OP_CHECK(outChannel >= groups, OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
+        FormatString("gradOutShape[%ld], inputShape[%ld]", inputChannelIdx, inputChannelIdx),
+        FormatString("%ld,%ld", gradOutShape.GetDim(inputChannelIdx), inputShape.GetDim(inputChannelIdx)),
+        FormatString("the shape dim of gradOutShape[%ld] must be greater than or equal to the value of groups,"
+        "when the shape dim of inputShape[%ld] == the value of groups", inputChannelIdx, inputChannelIdx)), return false);
+
+    OP_CHECK(gradOutShape.GetDim(inputChannelIdx) % groups == 0,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME,
+        FormatString("gradOutShape[%ld], inputShape[%ld]", inputChannelIdx, inputChannelIdx),
+        FormatString("%ld,%ld", gradOutShape.GetDim(inputChannelIdx), inputShape.GetDim(inputChannelIdx)),
+        FormatString("the shape dim of gradOutShape[%ld] must be divisible by the value of groups,"
+        "when the shape dim of inputShape[%ld] equals to the value of groups", inputChannelIdx, inputChannelIdx)), return false);
+    return true;
+}
+
 bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
 {
     op::Shape inputShape = params_.transposed ? inputTensor_.gradOutput->GetViewShape() :
@@ -739,27 +758,9 @@ bool ConvolutionBackwardChecker::CheckConvChannelAndGroup()
     }
 
     if (inputShape.GetDim(inputChannelIdx) == params_.groups && (!Ops::NN::AclnnUtil::IsRegbase())) {
-        auto outChannel = gradOutShape.GetDim(inputChannelIdx);
-        OP_CHECK(
-            outChannel >= params_.groups,
-            OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                ACLNN_CONVOLUTION_BACKWARD_NAME,
-                FormatString("gradOutShape[%ld], inputShape[%ld]", inputChannelIdx, inputChannelIdx),
-                FormatString("%ld,%ld", gradOutShape.GetDim(inputChannelIdx), inputShape.GetDim(inputChannelIdx)),
-                FormatString("the shape dim of gradOutShape[%ld] must be greater than or equal to the value of groups,"
-                             "when the shape dim of inputShape[%ld] == the value of groups",
-                             inputChannelIdx, inputChannelIdx)),
-            return false);
-
-        OP_CHECK(gradOutShape.GetDim(inputChannelIdx) % params_.groups == 0,
-                 OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-                     ACLNN_CONVOLUTION_BACKWARD_NAME,
-                     FormatString("gradOutShape[%ld], inputShape[%ld]", inputChannelIdx, inputChannelIdx),
-                     FormatString("%ld,%ld", gradOutShape.GetDim(inputChannelIdx), inputShape.GetDim(inputChannelIdx)),
-                     FormatString("the shape dim of gradOutShape[%ld] must be divisible by the value of groups,"
-                                  "when the shape dim of inputShape[%ld] equals to the value of groups",
-                                  inputChannelIdx, inputChannelIdx)),
-                 return false);
+        if (!CheckGroupsValidation(gradOutShape, inputShape, inputChannelIdx, params_.groups)) {
+            return false;
+        }
     }
 
     return true;
