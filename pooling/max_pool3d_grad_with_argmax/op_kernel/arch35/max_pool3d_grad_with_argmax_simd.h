@@ -26,7 +26,6 @@ using namespace AscendC;
 using Pool3D::FastDivImpl;
 constexpr uint32_t BUFFER_NUM = 2;
 constexpr int64_t DOUBLE = 2;
-constexpr uint32_t HELP_BUFFER = 2048;
 
 constexpr uint32_t INDEX_TWO = 2;
 constexpr uint32_t INDEX_THREE = 3;
