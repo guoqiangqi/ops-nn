@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS", BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -16,6 +16,7 @@
 #include "adaptive_avg_pool2d_grad_nchw_small_kernel_tiling.h"
 #include <algorithm>
 #include <sstream>
+#include <vector>
 
 namespace optiling {
 using namespace AdaptiveAvgPool2dGradOp;
@@ -28,6 +29,51 @@ constexpr int64_t WINSIZE_THRESHOLD = 16;
 constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
 constexpr int64_t LIMIT = 1;
+
+namespace {
+void AddCandidate(std::vector<int64_t>& values, int64_t value, int64_t limit)
+{
+    if (value >= LIMIT && value <= limit) {
+        values.emplace_back(value);
+    }
+}
+
+void NormalizeCandidates(std::vector<int64_t>& values)
+{
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+}
+
+std::vector<int64_t> BuildInnerCandidates(int64_t total, int64_t coreNum, int64_t alignBase)
+{
+    std::vector<int64_t> values;
+    AddCandidate(values, LIMIT, total);
+    AddCandidate(values, total, total);
+
+    const int64_t outerLimit = std::min<int64_t>(total, std::max<int64_t>(coreNum * 16, 64));
+    for (int64_t outer = 1; outer <= outerLimit; ++outer) {
+        const int64_t inner = Ops::Base::CeilDiv(total, outer);
+        AddCandidate(values, inner, total);
+        AddCandidate(values, inner - 1, total);
+        AddCandidate(values, inner + 1, total);
+    }
+
+    for (int64_t inner = LIMIT; inner <= total; inner <<= 1) {
+        AddCandidate(values, inner, total);
+        AddCandidate(values, inner + 1, total);
+        AddCandidate(values, Ops::Base::CeilDiv(total, Ops::Base::CeilDiv(total, inner)), total);
+    }
+
+    if (alignBase > LIMIT) {
+        for (int64_t inner = alignBase; inner <= total; inner += alignBase) {
+            AddCandidate(values, inner, total);
+        }
+    }
+
+    NormalizeCandidates(values);
+    return values;
+}
+} // namespace
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::InitializationVars()
 {
@@ -95,6 +141,22 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBufferCalculate()
 bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
 {
     InitializationVars();
+
+    const bool preferSimtInputAsGradY =
+        gradInputH > gradOutputH &&
+        gradInputW <= gradOutputW &&
+        gradInputW <= 4 &&
+        (gradInputH >= gradOutputH * 4 || gradOutputH <= 64);
+
+    const bool preferSimtOutputAsGradY =
+        gradOutputH > gradInputH &&
+        gradOutputW <= gradInputW &&
+        gradOutputW <= 4 &&
+        (gradOutputH >= gradInputH * 4 || gradInputH <= 64);
+
+    if (preferSimtInputAsGradY || preferSimtOutputAsGradY) {
+        return false;
+    }
 
     kernelH = Ops::Base::CeilDiv(gradOutputH, gradInputH);
     kernelW = Ops::Base::CeilDiv(gradOutputW, gradInputW);
@@ -185,6 +247,72 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::SplitUnalignHW()
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::SearchBestTiling()
 {
+    splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+
+    const int64_t alignBase = baseData.maxDataNumInOneBlock;
+    const std::vector<int64_t> hCandidates = BuildInnerCandidates(gradOutputH, baseData.totalCoreNum, LIMIT);
+    const std::vector<int64_t> wCandidates = BuildInnerCandidates(gradOutputW, baseData.totalCoreNum, alignBase);
+
+    int64_t bestH = LIMIT;
+    int64_t bestW = LIMIT;
+    int64_t bestScore = -1;
+    int64_t bestUb = -1;
+    int64_t bestBlockNum = 0;
+
+    for (int64_t hInner : hCandidates) {
+        for (int64_t wInner : wCandidates) {
+            splitData.hOutputInner = hInner;
+            splitData.wOutputInner = wInner;
+            DoBufferCalculate();
+
+            if (splitData.totalBufferSize > baseData.availableUb) {
+                continue;
+            }
+
+            const int64_t hOuter = Ops::Base::CeilDiv(gradOutputH, hInner);
+            const int64_t wOuter = Ops::Base::CeilDiv(gradOutputW, wInner);
+            const int64_t highOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
+            const int64_t blockNum = hOuter * wOuter * highOuter;
+
+            if (blockNum < baseData.coreUsedForBestPerformance) {
+                continue;
+            }
+
+            const int64_t wOutputAligned = Ops::Base::CeilAlign(wInner, baseData.maxDataNumInOneBlock);
+            const int64_t hInputInner = Ops::Base::CeilDiv(hInner * gradInputH, gradOutputH) + 1;
+            const int64_t wInputInner = Ops::Base::CeilDiv(wInner * gradInputW, gradOutputW) + 1;
+            const int64_t wInputAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+            const int64_t usefulOut = hInner * wInner;
+            const int64_t paddedOut = hInner * wOutputAligned;
+            const int64_t usefulIn = hInputInner * wInputInner;
+            const int64_t paddedIn = hInputInner * wInputAligned;
+            const int64_t outEff = paddedOut == 0 ? 0 : usefulOut * 1024 / paddedOut;
+            const int64_t inEff = paddedIn == 0 ? 0 : usefulIn * 1024 / paddedIn;
+            const int64_t ubUse = splitData.totalBufferSize * 1024 / baseData.availableUb;
+            const int64_t targetBlock = baseData.coreUsedForBestPerformance * 4;
+            const int64_t blockPenalty = blockNum > targetBlock ? (blockNum - targetBlock) : 0;
+            const int64_t score = ubUse * 4096 + outEff * 64 + inEff * 32 + usefulOut * 8 -
+                blockPenalty * 16 + (wInner == gradOutputW ? 2048 : 0);
+
+            if (score > bestScore ||
+                (score == bestScore && splitData.totalBufferSize > bestUb) ||
+                (score == bestScore && splitData.totalBufferSize == bestUb && blockNum < bestBlockNum)) {
+                bestScore = score;
+                bestUb = splitData.totalBufferSize;
+                bestBlockNum = blockNum;
+                bestH = hInner;
+                bestW = wInner;
+            }
+        }
+    }
+
+    if (bestScore >= 0) {
+        splitData.hOutputInner = bestH;
+        splitData.wOutputInner = bestW;
+        DoBufferCalculate();
+        return;
+    }
+
     if (TrySplitNC()) {
         return;
     }
