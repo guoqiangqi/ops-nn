@@ -88,7 +88,7 @@ public:
         ubOffset += stageSize_;
         
         if constexpr (needUpcast) {
-            castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn_>();;
+            castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn>();;
             ubOffset += stageSize_;  // MmDataTypeIn 元素数 = stageSize_
             // if (GetBlockIdx() == 0) {
             //     printf("=================== npu hign \n");
@@ -127,10 +127,10 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
-            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(X3Type));
+            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(MmDataTypeIn));
             uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(X3Type));
             uint32_t dstSrtide =
-                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(X3Type) / UB_ALIGN_SIZE) : 0;
+                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(MmDataTypeIn) / UB_ALIGN_SIZE) : 0;
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
             AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
             // x3Gm -> x3local
@@ -158,6 +158,9 @@ public:
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+        
+        printf("================= matmul result =============\n");
+        DumpTensor(nputLocal_, 0, stageSize);
 
         if constexpr (needUpcast) {
             // 升精度：先把 X3Type 的 x3 cast 成 MmDataTypeIn，再做高精度加法
@@ -168,6 +171,10 @@ public:
             // yLocal + x3Local -> outputLocal
             AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
         }
+
+        printf("================= matmul add result in fusion =============\n");
+        DumpTensor(nputLocal_, 0, stageSize);
+
         AscendC::PipeBarrier<PIPE_V>();
     }
 
