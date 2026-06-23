@@ -273,6 +273,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
     withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
+    withoutBatchTilingData_.mmadM = static_cast<uint16_t>(basicTiling_.baseM / 2);
+    withoutBatchTilingData_.mmadN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.stepKa = tilingData_.matmulTiling.stepKa;
     withoutBatchTilingData_.stepKb = tilingData_.matmulTiling.stepKb;
     withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
