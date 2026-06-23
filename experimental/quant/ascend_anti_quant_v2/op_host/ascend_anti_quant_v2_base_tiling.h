@@ -90,7 +90,6 @@ private:
     ge::DataType yDtype_{ge::DT_UNDEFINED};
     ge::DataType scaleDtype_{ge::DT_UNDEFINED};
     bool hasOffset_{true};
-    bool useDoubleCut{false};
     int16_t sqrtMode_ = 0;
     int32_t dstType_ = 0;
 
