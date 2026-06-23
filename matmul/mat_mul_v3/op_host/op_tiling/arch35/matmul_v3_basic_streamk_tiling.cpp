@@ -142,10 +142,11 @@ MatMulV3L0C2Out MatMulV3BasicStreamKTiling::GetL0C2OutFlag() const
 bool MatMulV3BasicStreamKTiling::IsCapable()
 {
        // Batch一致性控制，注意当getdeterministiclevel接口异常时，为int32_max，拒绝切k
+    OP_LOGI(args_.opName, 
+            "Skip StreamK strategy due to deterministic_level=%d (>1) for batch consistency",
+            context_->GetDeterministicLevel());
     if (context_->GetDeterministic() == 1 && context_->GetDeterministicLevel() > 1) {
-        OP_LOGI(args_.opName, 
-                "Skip StreamK strategy due to deterministic_level=%d (>1) for batch consistency",
-                context_->GetDeterministicLevel());
+        
         return false;
     }
     
