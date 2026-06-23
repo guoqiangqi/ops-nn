@@ -173,7 +173,7 @@ public:
         }
 
         printf("================= matmul add result in fusion =============\n");
-        DumpTensor(nputLocal_, 0, stageSize);
+        DumpTensor(inputLocal_, 0, stageSize);
 
         AscendC::PipeBarrier<PIPE_V>();
     }
