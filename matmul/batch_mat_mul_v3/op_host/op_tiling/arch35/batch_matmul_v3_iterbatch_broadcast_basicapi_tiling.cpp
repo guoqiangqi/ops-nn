@@ -188,6 +188,23 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
     uint64_t preCoreBatch = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
     iterBatchL1_ = std::min(iterBatchL1_, preCoreBatch);
 
+    uint64_t bcContiguityLimit = UINT64_MAX;
+    if (broadcastAxisA_ < 4 && broadcastAxisA_ != 3) {
+        if (broadcastAxisA_ == 0) bcContiguityLimit = batchInfo_->batchA1 * batchInfo_->batchA2 * batchInfo_->batchA3;
+        else if (broadcastAxisA_ == 1) bcContiguityLimit = batchInfo_->batchA2 * batchInfo_->batchA3;
+        else bcContiguityLimit = batchInfo_->batchA3;
+    } else if (broadcastAxisB_ < 4 && broadcastAxisB_ != 3) {
+        if (broadcastAxisB_ == 0) bcContiguityLimit = batchInfo_->batchB1 * batchInfo_->batchB2 * batchInfo_->batchB3;
+        else if (broadcastAxisB_ == 1) bcContiguityLimit = batchInfo_->batchB2 * batchInfo_->batchB3;
+        else bcContiguityLimit = batchInfo_->batchB3;
+    }
+    iterBatchL1_ = std::min(iterBatchL1_, bcContiguityLimit);
+
+    if (iterBatchL1_ < 2UL) {
+        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
+        return false;
+    }
+
     constexpr uint64_t mmadCount = 8UL;
     constexpr uint64_t fullCopySize = 64 * 1024UL;
     if (mmadCount * (sizeAOneBatch + sizeBOneBatch) > fullCopySize) {
