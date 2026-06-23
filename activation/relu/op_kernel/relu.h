@@ -84,9 +84,6 @@ __aicore__ inline void InitBlockGm(GlobalTensor<T> &xGm, GlobalTensor<T> &yGm, i
         yGm.SetGlobalBuffer((__gm__ T *)y + offset, tilingData->tailLength);
     }
 
-    // L2 Cache: 使用默认策略，允许硬件自动管理写合并
-    // 对于大数据量（如float32 64MB），L2缓存有助于写合并提升带宽利用率
-    // yGm.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
 
     tileLength = tilingData->tileLength;
 }
