@@ -235,6 +235,7 @@ private:
 
 private:
     TPipe pipe;
+    static constexpr DivConfig divConfig = {DivAlgo::PRECISION_0ULP_FTZ_FALSE};
     constexpr static uint16_t SYNC_AIV_ONLY_ALL = 14;
     constexpr static int64_t WORKSPACE_NUM = 1;
     int64_t nLength;
