@@ -1,0 +1,95 @@
+{
+  "operator": "GlobalLpPool",
+  "platform": {
+    "npu_arch": "DAV_3510",
+    "soc_version": "ASCEND950",
+    "chip_model": "Ascend950PR",
+    "core_count": 28,
+    "ub_size": 253952
+  },
+  "verification": {
+    "status": "pass",
+    "auto_fixes": [],
+    "gaps_found": 0,
+    "gaps_resolved": 0
+  },
+  "tiling": {
+    "entry_function": "GlobalLpPoolTilingFunc::ComputeTiling",
+    "file_list": [
+      {
+        "path": "op_host/arch35/global_lp_pool_tiling_arch35.cpp",
+        "priority": "P0",
+        "symbols": ["GlobalLpPoolTilingFunc::ComputeTiling", "IMPL_OP_OPTILING(GlobalLpPool).Tiling(GlobalLpPoolTilingFunc::ComputeTiling)"],
+        "read_strategy": "function_level"
+      },
+      {
+        "path": "op_host/arch35/global_lp_pool_tiling_arch35.h",
+        "priority": "P1",
+        "symbols": ["GlobalLpPoolTilingFunc"],
+        "read_strategy": "full"
+      },
+      {
+        "path": "op_kernel/arch35/global_lp_pool_tiling_data.h",
+        "priority": "P1",
+        "symbols": ["GlobalLpPoolTilingData"],
+        "read_strategy": "full"
+      },
+      {
+        "path": "op_kernel/arch35/global_lp_pool_tiling_key.h",
+        "priority": "P1",
+        "symbols": ["ASCENDC_TPL_ARGS_DECL", "ASCENDC_TPL_SEL"],
+        "read_strategy": "full"
+      }
+    ],
+    "excluded": [
+      {
+        "path": "op_host/global_lp_pool_def.cpp",
+        "reason": "算子注册/定义文件，不包含 tiling 逻辑"
+      },
+      {
+        "path": "op_host/global_lp_pool_infershape.cpp",
+        "reason": "shape 推导文件，不包含 tiling 逻辑"
+      },
+      {
+        "path": "op_kernel/global_lp_pool_apt.cpp",
+        "reason": "kernel 侧入口文件（含 REGISTER_TILING_DEFAULT），不包含 host 侧 tiling 分支逻辑"
+      },
+      {
+        "path": "op_host/config/ascend950/global_lp_pool.json",
+        "reason": "编译配置，不包含 tiling 逻辑"
+      },
+      {
+        "path": "op_host/config/ascend950/global_lp_pool_binary.json",
+        "reason": "编译配置，不包含 tiling 逻辑"
+      }
+    ]
+  },
+  "kernel": {
+    "total_key_count": 0,
+    "file_list": [
+      {
+        "path": "op_kernel/global_lp_pool_apt.cpp",
+        "priority": "P0",
+        "pattern": "F",
+        "key_count": 0,
+        "arch_constraint": "arch35",
+        "dtype_constraint": ""
+      },
+      {
+        "path": "op_kernel/arch35/global_lp_pool_kernel.h",
+        "priority": "P0",
+        "pattern": "F",
+        "key_count": 0,
+        "arch_constraint": "arch35",
+        "dtype_constraint": ""
+      }
+    ],
+    "excluded": []
+  },
+  "notes": [
+    "该算子使用 Pattern F（无 TILING_KEY_IS 显式 dispatch），通过 ASCENDC_TPL_SEL 机制完成模板参数选择，kernel 入口 global_lp_pool<bool isEmptyTensor, bool isTailR> 由框架按模板参数映射调度",
+    "所有文件位于 arch35 路径下，与目标平台 arch_dir(arch35) 一致，无 platform_inactive 排除",
+    "未发现 #if __NPU_ARCH__ / ASCEND_VERSION / __CCE_AICORE__ 条件编译，无平台条件分支",
+    "core_count 取 Ascend950PR PCIE 子型号典型值(28 CubeCore)；若实际为 Server 子型号(32 CubeCore)需调整"
+  ]
+}

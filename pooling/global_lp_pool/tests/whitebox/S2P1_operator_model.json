@@ -1,0 +1,208 @@
+{
+  "op_name": "GlobalLpPool",
+  "platform": "Ascend950PR (DAV_3510, arch35, core_count=28, ub_size=248KB)",
+  "shape_mapping": {
+    "dtype": {
+      "param": "dtype",
+      "values": [
+        "float16",
+        "bfloat16",
+        "float32"
+      ]
+    },
+    "shape_params": {
+      "A": {
+        "role": "leading_product",
+        "type": "int",
+        "default": 128,
+        "group_defaults": {
+          "empty_A": 0
+        },
+        "values": [
+          1,
+          16,
+          256,
+          4096,
+          65536
+        ]
+      },
+      "R": {
+        "role": "trailing_size",
+        "type": "int",
+        "default": 128,
+        "group_defaults": {
+          "empty_R": 0
+        },
+        "values": [
+          0,
+          1,
+          2,
+          6,
+          17,
+          97,
+          100,
+          256,
+          1024,
+          65536
+        ]
+      }
+    },
+    "ndim": {
+      "source": "random",
+      "range": [
+        4,
+        5
+      ]
+    },
+    "inputs": {
+      "x": {
+        "rule": "decompose",
+        "decompose": {
+          "leading": {
+            "param": "A",
+            "strategy": "balanced"
+          },
+          "trailing": [
+            {
+              "param": "R",
+              "strategy": "balanced"
+            }
+          ],
+          "parts_expr": "2"
+        }
+      }
+    },
+    "outputs": {
+      "y": {
+        "rule": "derived",
+        "derived": {
+          "expr": "x.shape[:2] + (1,) * (x_ndim - 2)"
+        }
+      }
+    },
+    "attrs": {
+      "p": {
+        "param": "p",
+        "type": "float",
+        "coerce": "float"
+      }
+    }
+  },
+  "inputs": [
+    {
+      "name": "x",
+      "dtype": {
+        "values": [
+          "float16",
+          "bfloat16",
+          "float32"
+        ]
+      },
+      "rank": {
+        "min": 4,
+        "max": 5
+      },
+      "shape": {
+        "constraints": [
+          "4D format: NCHW (batch, channels, height, width)",
+          "5D format: NCD0D1D2 (5D NC-formatted tensor)",
+          "Dynamic shape via -2 in config shape field",
+          "Fused axis: A = N*C (batch-channel product), R = H*W (4D) or D0*D1*D2 (5D)",
+          "Empty tensor supported: A=0 (EMPTY_A) or R=0 with A>0 (EMPTY_R)"
+        ]
+      }
+    }
+  ],
+  "attributes": [
+    {
+      "name": "p",
+      "type": "float",
+      "range": "(0.0, +inf) any positive float; special fast paths for p=1.0, p=2.0, p=3.0",
+      "default": 2.0,
+      "source": "op_graph/global_lp_pool_proto.h:41",
+      "sampling_hint": "log_uniform"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "y",
+      "dtype": {
+        "sync_with": "x"
+      },
+      "shape": {
+        "rule": "derived",
+        "expr": "same rank as x; dims[0]=x.shape[0](N), dims[1]=x.shape[1](C); dims[2..rank-1]=1",
+        "source": "op_host/global_lp_pool_infershape.cpp:39-47"
+      }
+    }
+  ],
+  "caller_options": [
+    {
+      "name": "dtype",
+      "type": "string",
+      "values": [
+        "float16",
+        "bfloat16",
+        "float32"
+      ],
+      "derivation_rule": "From input tensor x dtype",
+      "param_usage": "Controls which kernel binary variant is selected (GlobalLpPool_fp16_hp, GlobalLpPool_bf16_hp, GlobalLpPool_fp32_hp)"
+    },
+    {
+      "name": "isEmptyTensor",
+      "type": "bool",
+      "values": [
+        "false",
+        "true"
+      ],
+      "derivation_rule": "From input shape: A=N*C=0 -> EMPTY_A; R=0 with A>0 -> EMPTY_R",
+      "param_usage": "Determines tiling key bit0; enables empty tensor handling path"
+    },
+    {
+      "name": "isTailR",
+      "type": "bool",
+      "values": [
+        "true"
+      ],
+      "derivation_rule": "Always true for this op (AR reduction pattern, R is tail axis)",
+      "param_usage": "Determines tiling key bit1; always 1 for GlobalLpPool"
+    }
+  ],
+  "torch_npu_api_exposure": {
+    "status": "unavailable",
+    "unavailable_reason": "torch_npu import/query failed: /opt/buildtools/python-3.12.9/lib/python3.12/lib-dynload/_ctypes.cpython-312-x86_64-linux-gnu.so: undefined symbol: _PyErr_SetLocaleString",
+    "torch_npu_functions": [],
+    "mapping_note": null,
+    "torch_npu_inputs": [],
+    "torch_npu_outputs": [],
+    "param_gaps": [
+      {
+        "aclnn_param": "x",
+        "torch_npu_status": "absent",
+        "fixed_value": null,
+        "blocked_values": [
+          "unknown"
+        ],
+        "blocked_desc": "torch_npu unavailable; cannot verify Python API exposure for input tensor x"
+      },
+      {
+        "aclnn_param": "p",
+        "torch_npu_status": "absent",
+        "fixed_value": null,
+        "blocked_values": [
+          "unknown"
+        ],
+        "blocked_desc": "torch_npu unavailable; cannot verify Python API exposure for attribute p"
+      },
+      {
+        "aclnn_param": "y",
+        "torch_npu_status": "absent",
+        "fixed_value": null,
+        "blocked_values": [
+          "unknown"
+        ],
+        "blocked_desc": "torch_npu unavailable; cannot verify Python API exposure for output tensor y"
+      }
+    ]
+  }
+}

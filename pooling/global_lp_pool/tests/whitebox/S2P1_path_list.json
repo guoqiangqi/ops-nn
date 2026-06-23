@@ -1,0 +1,417 @@
+{
+  "op_name": "GlobalLpPool",
+  "platform": "Ascend950PR (DAV_3510, arch35)",
+  "groups": ["empty_A", "empty_R", "normal_AR_p1", "normal_AR_p2", "normal_AR_p_general"],
+  "paths": [
+    {
+      "id": "P1",
+      "name": "EMPTY_A_x_shape",
+      "conditions": [
+        {"var": "x_A", "op": "==", "value": 0}
+      ],
+      "input_variables": ["x_shape", "x_dtype"],
+      "caller_options": [],
+      "internal_variables": ["isEmptyA", "A", "usedCoreNum"],
+      "key_instructions": ["kernel return (no-op)"],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:161,442,527 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:97",
+      "reachability": "reachable",
+      "group": "empty_A"
+    },
+    {
+      "id": "P2",
+      "name": "EMPTY_R_x_shape",
+      "conditions": [
+        {"var": "x_A", "op": ">", "value": 0},
+        {"var": "x_R", "op": "==", "value": 0}
+      ],
+      "input_variables": ["x_shape", "x_dtype"],
+      "caller_options": [],
+      "internal_variables": ["isEmptyR", "A", "R", "aUbFactor", "aUbFactorAlign", "aSplitChunkCnt", "aBigCoreLoopCnt", "aSmallCoreLoopCnt", "aBigCoreCnt", "usedCoreNum", "postReduceUbSize", "cacheLevelStride"],
+      "key_instructions": ["Duplicate<D_T>(0.0f)", "DataCopyPad (CopyOutFn)"],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:165,461-497,527 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:99-119",
+      "reachability": "reachable",
+      "group": "empty_R"
+    },
+    {
+      "id": "P3",
+      "name": "Normal_AR_p1.0_dtype_float",
+      "conditions": [
+        {"var": "x_A", "op": ">", "value": 0},
+        {"var": "x_R", "op": ">", "value": 0},
+        {"var": "p", "op": "==", "value": 1.0},
+        {"var": "x_dtype", "op": "==", "value": "DT_FLOAT"}
+      ],
+      "input_variables": ["x_shape", "x_dtype", "p"],
+      "caller_options": [],
+      "internal_variables": ["A", "R", "aUbFactor", "aUbFactorAlign", "rUbFactor", "rUbFactorAlign", "aSplitChunkCnt", "rLoopCntTotal", "aBigCoreCnt", "aSmallCoreLoopCnt", "aBigCoreLoopCnt", "usedCoreNum", "bisectionPos", "bisectionTail", "treeDepth", "cacheLevelStride"],
+      "key_instructions": [
+        "Reg::Abs (PreElewiseVf, p==1.0)",
+        "Reg::Cast + Reg::StoreAlign or Reg::StoreAlign (PostElewiseVf, invP==1.0, kNeedCast=false)",
+        "DataCopy (PreElewiseVf, kNeedCast=false)",
+        "ReduceSum<float, AR>",
+        "DoCachingVf (binary cache tree)",
+        "ZeroRowTailVf",
+        "CopyInChunk (DataCopyPad)",
+        "CopyOutFn (DataCopyPad)"
+      ],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:539-574 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:121-134,178-248,261-306,321-332,433-451",
+      "reachability": "reachable",
+      "group": "normal_AR_p1"
+    },
+    {
+      "id": "P4",
+      "name": "Normal_AR_p1.0_dtype_half_bf16",
+      "conditions": [
+        {"var": "x_A", "op": ">", "value": 0},
+        {"var": "x_R", "op": ">", "value": 0},
+        {"var": "p", "op": "==", "value": 1.0},
+        {"var": "x_dtype", "op": "in", "value": ["DT_FLOAT16", "DT_BF16"]}
+      ],
+      "input_variables": ["x_shape", "x_dtype", "p"],
+      "caller_options": [],
+      "internal_variables": ["A", "R", "aUbFactor", "aUbFactorAlign", "rUbFactor", "rUbFactorAlign", "aSplitChunkCnt", "rLoopCntTotal", "aBigCoreCnt", "aSmallCoreLoopCnt", "aBigCoreLoopCnt", "usedCoreNum", "bisectionPos", "bisectionTail", "treeDepth", "cacheLevelStride"],
+      "key_instructions": [
+        "Reg::Abs (PreElewiseVf, p==1.0)",
+        "Reg::Cast<float, D_T, DIST_UNPACK_B16> (PreElewiseVf, kNeedCast=true)",
+        "Reg::Cast<D_T, float, DIST_PACK_B32> (PostElewiseVf, kNeedCast=true)",
+        "ReduceSum<float, AR>",
+        "DoCachingVf (binary cache tree)",
+        "ZeroRowTailVf",
+        "CopyInChunk (DataCopyPad)",
+        "CopyOutFn (DataCopyPad)"
+      ],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:539-574 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:121-134,178-248,261-306,321-332,433-451",
+      "reachability": "reachable",
+      "group": "normal_AR_p1"
+    },
+    {
+      "id": "P5",
+      "name": "Normal_AR_p2.0_dtype_float",
+      "conditions": [
+        {"var": "x_A", "op": ">", "value": 0},
+        {"var": "x_R", "op": ">", "value": 0},
+        {"var": "p", "op": "==", "value": 2.0},
+        {"var": "x_dtype", "op": "==", "value": "DT_FLOAT"}
+      ],
+      "input_variables": ["x_shape", "x_dtype", "p"],
+      "caller_options": [],
+      "internal_variables": ["A", "R", "aUbFactor", "aUbFactorAlign", "rUbFactor", "rUbFactorAlign", "aSplitChunkCnt", "rLoopCntTotal", "aBigCoreCnt", "aSmallCoreLoopCnt", "aBigCoreLoopCnt", "usedCoreNum", "bisectionPos", "bisectionTail", "treeDepth", "cacheLevelStride"],
+      "key_instructions": [
+        "Reg::Mul(vx, vx) (PreElewiseVf, p==2.0)",
+        "Reg::Sqrt (PostElewiseVf, invP==0.5)",
+        "DataCopy (PreElewiseVf, kNeedCast=false)",
+        "ReduceSum<float, AR>",
+        "DoCachingVf (binary cache tree)",
+        "ZeroRowTailVf",
+        "CopyInChunk (DataCopyPad)",
+        "CopyOutFn (DataCopyPad)"
+      ],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:539-574 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:121-134,178-248,261-306,334-345,453-472",
+      "reachability": "reachable",
+      "group": "normal_AR_p2"
+    },
+    {
+      "id": "P6",
+      "name": "Normal_AR_p2.0_dtype_half_bf16",
+      "conditions": [
+        {"var": "x_A", "op": ">", "value": 0},
+        {"var": "x_R", "op": ">", "value": 0},
+        {"var": "p", "op": "==", "value": 2.0},
+        {"var": "x_dtype", "op": "in", "value": ["DT_FLOAT16", "DT_BF16"]}
+      ],
+      "input_variables": ["x_shape", "x_dtype", "p"],
+      "caller_options": [],
+      "internal_variables": ["A", "R", "aUbFactor", "aUbFactorAlign", "rUbFactor", "rUbFactorAlign", "aSplitChunkCnt", "rLoopCntTotal", "aBigCoreCnt", "aSmallCoreLoopCnt", "aBigCoreLoopCnt", "usedCoreNum", "bisectionPos", "bisectionTail", "treeDepth", "cacheLevelStride"],
+      "key_instructions": [
+        "Reg::Mul(vx, vx) (PreElewiseVf, p==2.0)",
+        "Reg::Sqrt (PostElewiseVf, invP==0.5)",
+        "Reg::Cast<float, D_T, DIST_UNPACK_B16> (PreElewiseVf, kNeedCast=true)",
+        "Reg::Cast<D_T, float, DIST_PACK_B32> (PostElewiseVf, kNeedCast=true)",
+        "ReduceSum<float, AR>",
+        "DoCachingVf (binary cache tree)",
+        "ZeroRowTailVf",
+        "CopyInChunk (DataCopyPad)",
+        "CopyOutFn (DataCopyPad)"
+      ],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:539-574 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:121-134,178-248,261-306,334-345,453-472",
+      "reachability": "reachable",
+      "group": "normal_AR_p2"
+    },
+    {
+      "id": "P7",
+      "name": "Normal_AR_p_general_dtype_float",
+      "conditions": [
+        {"var": "x_A", "op": ">", "value": 0},
+        {"var": "x_R", "op": ">", "value": 0},
+        {"var": "p", "op": "!=", "value": 1.0},
+        {"var": "p", "op": "!=", "value": 2.0},
+        {"var": "x_dtype", "op": "==", "value": "DT_FLOAT"}
+      ],
+      "input_variables": ["x_shape", "x_dtype", "p"],
+      "caller_options": [],
+      "internal_variables": ["A", "R", "aUbFactor", "aUbFactorAlign", "rUbFactor", "rUbFactorAlign", "aSplitChunkCnt", "rLoopCntTotal", "aBigCoreCnt", "aSmallCoreLoopCnt", "aBigCoreLoopCnt", "usedCoreNum", "bisectionPos", "bisectionTail", "treeDepth", "cacheLevelStride"],
+      "key_instructions": [
+        "Reg::Abs + Reg::Ln + Reg::Muls(p) + Reg::Exp (PreElewiseVf, general p)",
+        "Reg::Ln + Reg::Muls(invP) + Reg::Exp (PostElewiseVf, general invP)",
+        "DataCopy (PreElewiseVf, kNeedCast=false)",
+        "ReduceSum<float, AR>",
+        "DoCachingVf (binary cache tree)",
+        "ZeroRowTailVf",
+        "CopyInChunk (DataCopyPad)",
+        "CopyOutFn (DataCopyPad)"
+      ],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:539-574 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:121-134,178-248,261-306,354-395,474-496",
+      "reachability": "reachable",
+      "group": "normal_AR_p_general"
+    },
+    {
+      "id": "P8",
+      "name": "Normal_AR_p_general_dtype_half_bf16",
+      "conditions": [
+        {"var": "x_A", "op": ">", "value": 0},
+        {"var": "x_R", "op": ">", "value": 0},
+        {"var": "p", "op": "!=", "value": 1.0},
+        {"var": "p", "op": "!=", "value": 2.0},
+        {"var": "x_dtype", "op": "in", "value": ["DT_FLOAT16", "DT_BF16"]}
+      ],
+      "input_variables": ["x_shape", "x_dtype", "p"],
+      "caller_options": [],
+      "internal_variables": ["A", "R", "aUbFactor", "aUbFactorAlign", "rUbFactor", "rUbFactorAlign", "aSplitChunkCnt", "rLoopCntTotal", "aBigCoreCnt", "aSmallCoreLoopCnt", "aBigCoreLoopCnt", "usedCoreNum", "bisectionPos", "bisectionTail", "treeDepth", "cacheLevelStride"],
+      "key_instructions": [
+        "Reg::Abs + Reg::Ln + Reg::Muls(p) + Reg::Exp (PreElewiseVf, general p)",
+        "Reg::Ln + Reg::Muls(invP) + Reg::Exp (PostElewiseVf, general invP)",
+        "Reg::Cast<float, D_T, DIST_UNPACK_B16> (PreElewiseVf, kNeedCast=true)",
+        "Reg::Cast<D_T, float, DIST_PACK_B32> (PostElewiseVf, kNeedCast=true)",
+        "ReduceSum<float, AR>",
+        "DoCachingVf (binary cache tree)",
+        "ZeroRowTailVf",
+        "CopyInChunk (DataCopyPad)",
+        "CopyOutFn (DataCopyPad)"
+      ],
+      "source": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:539-574 → op_kernel/global_lp_pool_apt.cpp:13 → op_kernel/arch35/global_lp_pool_kernel.h:121-134,178-248,261-306,354-395,474-496",
+      "reachability": "reachable",
+      "group": "normal_AR_p_general"
+    }
+  ],
+  "source_constraints": [
+    {
+      "id": "C1",
+      "source_expr": "tc.dimNum != 4 && tc.dimNum != 5",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:126",
+      "variables": ["dimNum"],
+      "semantics": "Input shape must be 4D (NCHW) or 5D (NCDHW); other dim counts cause GRAPH_FAILED"
+    },
+    {
+      "id": "C2",
+      "source_expr": "tc.A == 0",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:161",
+      "variables": ["A"],
+      "semantics": "A = N*C == 0 triggers isEmptyA=true (EMPTY_A path)"
+    },
+    {
+      "id": "C3",
+      "source_expr": "tc.R == 0",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:165",
+      "variables": ["R"],
+      "semantics": "R = product of reduction dims == 0 (and A>0) triggers isEmptyR=true (EMPTY_R path)"
+    },
+    {
+      "id": "C4",
+      "source_expr": "ubAvailable <= 0",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:193",
+      "variables": ["ubAvailable", "ubSize", "CACHE_BUF_UB_SIZE"],
+      "semantics": "UB size minus cache buffer overhead must be positive; negative/zero causes GRAPH_FAILED"
+    },
+    {
+      "id": "C5",
+      "source_expr": "rIMax <= 0",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:202",
+      "variables": ["rIMax", "ubAvailable", "aOnlyBytes", "aUnit", "bytesPerRElem"],
+      "semantics": "No R elements fit in UB budget after A allocation; causes GRAPH_FAILED"
+    },
+    {
+      "id": "C6",
+      "source_expr": "tc.rUbFactor < tc.R",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:210",
+      "variables": ["rUbFactor", "R"],
+      "semantics": "Multi-chunk R: FloorAlign rUbFactor to blockSize-element boundary for burst tail alignment"
+    },
+    {
+      "id": "C7",
+      "source_expr": "tc.rUbFactor == 0",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:212",
+      "variables": ["rUbFactor"],
+      "semantics": "After FloorAlign, rUbFactor became 0 (too small); causes GRAPH_FAILED"
+    },
+    {
+      "id": "C8",
+      "source_expr": "tc.rUbFactor != tc.R",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:225",
+      "variables": ["rUbFactor", "R"],
+      "semantics": "R is not fully loaded; skip TryExpandA (no room to expand A)"
+    },
+    {
+      "id": "C9",
+      "source_expr": "atmpNew > tc.aUbFactor",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:240",
+      "variables": ["atmpNew", "aUbFactor"],
+      "semantics": "R fully loaded and leftover UB budget allows expanding A chunk size"
+    },
+    {
+      "id": "C10",
+      "source_expr": "tc.rLoopCntTotal <= 1",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:257",
+      "variables": ["rLoopCntTotal"],
+      "semantics": "Single R chunk (R fully loaded in one iteration); cache constraint check is vacuous (cacheCount=1 always fits)"
+    },
+    {
+      "id": "C11",
+      "source_expr": "cacheCount * perLayerBytes > cacheBudget",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:284",
+      "variables": ["cacheCount", "perLayerBytes", "cacheBudget", "CACHE_BUF_UB_SIZE"],
+      "semantics": "Cache tree binary accumulation buffer overflow: reduce aUbFactor to fit 16KB budget"
+    },
+    {
+      "id": "C12",
+      "source_expr": "maxAElems <= 0",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:289",
+      "variables": ["maxAElems", "cacheBudget", "cacheCount"],
+      "semantics": "Even 1 A element cannot fit in cache budget after FloorAlign; causes GRAPH_FAILED"
+    },
+    {
+      "id": "C13",
+      "source_expr": "tc.aSmallCoreLoopCnt > 0",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:311",
+      "variables": ["aSmallCoreLoopCnt", "coreNum", "aBigCoreCnt"],
+      "semantics": "Multi-core distribution: when each core gets at least 1 A chunk, usedCoreNum=coreNum; else usedCoreNum=aBigCoreCnt"
+    },
+    {
+      "id": "C14",
+      "source_expr": "tc.p != 0.0f",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:403",
+      "variables": ["p"],
+      "semantics": "Safe division guard for invP = 1.0f/p computation; p=0 gives invP=0.0f"
+    },
+    {
+      "id": "C15",
+      "source_expr": "isEmptyA",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:442",
+      "variables": ["isEmptyA"],
+      "semantics": "Selects EMPTY_A vs EMPTY_R sub-path within FillEmptyTilingData"
+    },
+    {
+      "id": "C16",
+      "source_expr": "(1u << 0) | (0u << 1)",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:527",
+      "variables": ["tilingKey"],
+      "semantics": "Empty tensor tiling key: isEmptyTensor=1, isTailR=0 (bit0=1, bit1=0)"
+    },
+    {
+      "id": "C17",
+      "source_expr": "(0u << 0) | (1u << 1)",
+      "source_location": "op_host/arch35/global_lp_pool_tiling_arch35.cpp:566",
+      "variables": ["tilingKey"],
+      "semantics": "Normal AR tiling key: isEmptyTensor=0, isTailR=1 (bit0=0, bit1=1)"
+    },
+    {
+      "id": "C18",
+      "source_expr": "isEmptyTensor",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:94",
+      "variables": ["isEmptyTensor"],
+      "semantics": "Template parameter: true → empty tensor path (EMPTY_A/EMPTY_R), false → normal AR path"
+    },
+    {
+      "id": "C19",
+      "source_expr": "usedCoreNum_ == 0",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:97",
+      "variables": ["usedCoreNum_"],
+      "semantics": "EMPTY_A guard: when usedCoreNum==0, kernel returns immediately (no-op)"
+    },
+    {
+      "id": "C20",
+      "source_expr": "static_cast<int32_t>(blockIdx) < aBigCoreCnt_",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:736",
+      "variables": ["blockIdx", "aBigCoreCnt_", "aBigCoreLoopCnt_", "aSmallCoreLoopCnt_"],
+      "semantics": "Big/small core distribution: big cores handle one extra A chunk"
+    },
+    {
+      "id": "C21",
+      "source_expr": "rIdx < bisectionTail_",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:191",
+      "variables": ["rIdx", "bisectionTail_"],
+      "semantics": "Phase A (paired main+tail chunks) vs Phase B (independent chunk) within R-loop bisection"
+    },
+    {
+      "id": "C22",
+      "source_expr": "pVal == 1.0f",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:321",
+      "variables": ["pVal"],
+      "semantics": "Fast path: |x|^1 = |x| (Reg::Abs only, no power computation)"
+    },
+    {
+      "id": "C23",
+      "source_expr": "pVal == 2.0f",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:334",
+      "variables": ["pVal"],
+      "semantics": "Fast path: |x|^2 = x^2 (Reg::Mul(vx, vx), Abs not needed for even power)"
+    },
+    {
+      "id": "C24",
+      "source_expr": "pVal != 1.0f && pVal != 2.0f",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:354",
+      "variables": ["pVal"],
+      "semantics": "General path: |x|^p = exp(p * ln(|x|)) via Reg::Abs+Reg::Ln+Reg::Muls+Reg::Exp"
+    },
+    {
+      "id": "C25",
+      "source_expr": "invPVal == 1.0f",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:433",
+      "variables": ["invPVal", "p"],
+      "semantics": "PostElewiseVf identity path (p==1.0 → invP==1.0): direct Cast+StoreAlign, no arithmetic"
+    },
+    {
+      "id": "C26",
+      "source_expr": "invPVal == 0.5f",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:453",
+      "variables": ["invPVal", "p"],
+      "semantics": "PostElewiseVf sqrt fast path (p==2.0 → invP==0.5): Reg::Sqrt(result)"
+    },
+    {
+      "id": "C27",
+      "source_expr": "!(std::is_same_v<D_T, float>)",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:266",
+      "variables": ["D_T"],
+      "semantics": "kNeedCast=true when D_T is half/bf16: requires Reg::LoadAlign<D_T, DIST_UNPACK_B16> + Reg::Cast<float, D_T> in PreElewiseVf"
+    },
+    {
+      "id": "C28",
+      "source_expr": "leadPreserve > 0",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:629",
+      "variables": ["leadPreserve", "tailStart", "BS_F32"],
+      "semantics": "ZeroRowTailVf: when tailStart is not 32B-aligned, use load+merge+store to preserve valid leading elements"
+    },
+    {
+      "id": "C29",
+      "source_expr": "rLen < rUbFactorAlign_",
+      "source_location": "op_kernel/arch35/global_lp_pool_kernel.h:594",
+      "variables": ["rLen", "rUbFactorAlign_"],
+      "semantics": "ZeroRowTailVf guard: only zero tail when current R-chunk length is less than padded R factor"
+    }
+  ],
+  "completeness_checklist": {
+    "api_variants": {"status": "na", "evidence": ["Single Tensor API, no scalar/inplace/outplace variants"]},
+    "format_variants": {"status": "na", "evidence": ["Supports both 4D (NCHW) and 5D (NCDHW); no format-specific branching — A=N*C, R=product of remaining dims uniformly"]},
+    "mode_variants": {"status": "na", "evidence": ["No static/dynamic, training/inference mode switching"]},
+    "quant_variants": {"status": "na", "evidence": ["No quantization types involved"]},
+    "optional_input_combos": {"status": "na", "evidence": ["No optional inputs; single mandatory input x"]},
+    "dispatch_coverage": {"status": "covered", "evidence": [
+      "0 TILING_KEY_IS entries (Pattern F); 2 ASCENDC_TPL_SEL entries fully covered",
+      "Key 1 (isEmptyTensor=1, isTailR=0) → P1 (EMPTY_A), P2 (EMPTY_R)",
+      "Key 2 (isEmptyTensor=0, isTailR=1) → P3-P8 (Normal AR variants)"
+    ]},
+    "tiling_analysis": {"status": "covered", "evidence": [
+      "All tiling branches analyzed: FusedAxis (empty A/R detection), CalcAUbFactor, CalcRFromBudget, TryExpandA, CalcBufferSizes, CalcMultiCoreSplit, CheckCacheBufConstraint",
+      "All kernel branches analyzed: Process (EMPTY_A/R vs Normal), PreElewiseVf (p-based power paths), PostElewiseVf (invP-based inverse paths), ZeroRowTailVf, DoCachingVf, UnravelBlockRange"
+    ]}
+  }
+}
