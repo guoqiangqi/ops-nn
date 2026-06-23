@@ -169,10 +169,15 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
     }
 
     uint64_t l1Avail = compileInfo_.l1Size / DB_SIZE;
-    if (bcA == 1) {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch - alignBiasSize, sizeBOneBatch + sizeCOneBatch);
+    if (broadcastAxisA_ == 3) {
+        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch - alignBiasSize,
+                                       sizeBOneBatch + sizeCOneBatch);
+    } else if (broadcastAxisB_ == 3) {
+        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch - alignBiasSize,
+                                       sizeAOneBatch + sizeCOneBatch);
     } else {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch - alignBiasSize, sizeAOneBatch + sizeCOneBatch);
+        iterBatchL1_ = ops::FloorDiv(l1Avail - alignBiasSize,
+                                       sizeAOneBatch + sizeBOneBatch);
     }
 
     if (iterBatchL1_ < 2UL) {
