@@ -99,6 +99,8 @@ bool Conv3dBaseTilingV2::TranslateRepoTiling(tuningtiling::TuningTilingDefPtr &t
     TranslateApiTiling(convRepoTiling);
     TranslateRunInfo(convRepoTiling);
     flagInfo_.mSplitModeFlag = static_cast<bool>(convRepoTiling->mMode);
+    flagInfo_.isKernelSplit = (convRepoTiling->khL1 > 0 && convRepoTiling->khL1 < convRepoTiling->kernelH) ||
+                              (convRepoTiling->kwL1 > 0 && convRepoTiling->kwL1 < convRepoTiling->kernelW);
     TranslateApiTilingAux(convRepoTiling);
 
     return true;
@@ -150,6 +152,8 @@ void Conv3dBaseTilingV2::TranslateApiTiling(std::shared_ptr<tuningtiling::Conv3D
     tilingData_.biasFullLoadFlag = convRepoTiling->biasFullLoadFlag;
     tilingData_.fixpParamsFullLoadFlag = convRepoTiling->fixpParamsFullLoadFlag;
     tilingData_.enlarge = optGroupInfo_.enlarge;
+    tilingData_.khL1 = convRepoTiling->khL1;
+    tilingData_.kwL1 = convRepoTiling->kwL1;
 }
 
 void Conv3dBaseTilingV2::TranslateRunInfo(std::shared_ptr<tuningtiling::Conv3DV2TunnerTiling> convRepoTiling)
