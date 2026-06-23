@@ -14,7 +14,6 @@
  */
 #include "relu_tiling_arch35.h"
 #include <iostream>
-#include <graph/utils/type_utils.h>
 #include "tiling/platform/platform_ascendc.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
@@ -22,10 +21,9 @@
 #include "activation/relu/op_kernel/arch35/relu_dag.h"
 #include "atvoss/elewise/elewise_base_struct.h"
 
-namespace optiling {
 using namespace ge;
-using namespace Ops::Base;
 
+namespace optiling {
 constexpr uint64_t SYS_WORKSPACE = 16777216; //16M
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP16 = 101;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_BF16 = 102;
@@ -45,9 +43,7 @@ ge::graphStatus ReluTiling::CalcOutputDtype()
     this->outputDtype = outputDesc->GetDataType();
 
     OP_CHECK_IF(inputDtype != this->outputDtype,
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(tilingContext->GetNodeName(), "x, y",
-            ge::TypeUtils::DataTypeToSerialString(inputDtype) + ", " + ge::TypeUtils::DataTypeToSerialString(this->outputDtype),
-            "The dtypes of x and y must be the same"),
+        OP_LOGE(tilingContext, "input and output dtype is diff, check failed"),
         return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -61,20 +57,19 @@ ge::graphStatus ReluTiling::RunTiling()
                return ge::GRAPH_FAILED);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->outputDtype == ge::DT_FLOAT16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<half, half>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<GraphRelu<half, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_FLOAT) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<float, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<GraphRelu<float, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_BF16) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<half, float>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<GraphRelu<half, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT8) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<int8_t, half>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<GraphRelu<int8_t, half>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT32) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphRelu<int32_t, int32_t>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<GraphRelu<int32_t, int32_t>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT64) {
-        res = elewiseBaseTiling.DoTiling<ReluOp::GraphReluMax<int64_t>::OpDag>(*tiling);
+        res = elewiseBaseTiling.DoTiling<GraphReluMax<int64_t>::OpDag>(*tiling);
     } else {
-        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "y",
-            ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "DT_FLOAT16, DT_BF16, DT_FLOAT, DT_INT8, DT_INT32, DT_INT64");
+        OP_LOGE(tilingContext, "data type check failed. getype：%d", this->outputDtype);
         return ge::GRAPH_FAILED;
     }
 
@@ -83,7 +78,6 @@ ge::graphStatus ReluTiling::RunTiling()
         return ge::GRAPH_FAILED);
 
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, currentWorkspace);
     currentWorkspace[0] = SYS_WORKSPACE;
     if (this->outputDtype == ge::DT_FLOAT16) {
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP16);
@@ -111,7 +105,7 @@ static ge::graphStatus Tiling4Relu(gert::TilingContext *context)
         return ge::GRAPH_FAILED;
     }
 
-    auto compileInfo = context->GetCompileInfo<ReluCompileInfo>();
+    auto compileInfo = reinterpret_cast<const ReluCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
     // 走新的模板tiling
     OP_LOGD("ReluTiling", "Enter new ReluTiling");
