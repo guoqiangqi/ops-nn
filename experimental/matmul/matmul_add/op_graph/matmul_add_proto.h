@@ -25,8 +25,6 @@ REG_OP(MatmulAdd)
     .INPUT(b, TensorType({DT_FLOAT16, DT_BF16}))
     .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_BF16}))
     .OUTPUT(y, TensorType({DT_FLOAT16, DT_BF16}))
-    .ATTR(trans_a, Bool, false)
-    .ATTR(trans_b, Bool, false)
     .OP_END_FACTORY_REG(MatmulAdd)
 } // namespace ge
 

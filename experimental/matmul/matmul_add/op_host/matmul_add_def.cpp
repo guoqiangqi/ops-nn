@@ -18,36 +18,34 @@
 
 namespace ops {
 
-static const std::initializer_list<ge::DataType> SUPPORTED_DTYPES = {
-    ge::DT_FLOAT16, ge::DT_BF16
-};
-
-static const std::initializer_list<ge::Format> ND_FORMATS = {
-    ge::FORMAT_ND, ge::FORMAT_ND
-};
-
 class MatmulAdd : public OpDef {
 public:
     explicit MatmulAdd(const char* name) : OpDef(name)
     {
         this->Input("a").ParamType(REQUIRED)
-            .DataType(SUPPORTED_DTYPES).Format(ND_FORMATS)
-            .UnknownShapeFormat(ND_FORMATS).AutoContiguous();
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
 
         this->Input("b").ParamType(REQUIRED)
-            .DataType(SUPPORTED_DTYPES).Format(ND_FORMATS)
-            .UnknownShapeFormat(ND_FORMATS).AutoContiguous();
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
 
         this->Input("bias").ParamType(OPTIONAL)
-            .DataType(SUPPORTED_DTYPES).Format(ND_FORMATS)
-            .UnknownShapeFormat(ND_FORMATS).AutoContiguous();
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
 
         this->Output("y").ParamType(REQUIRED)
-            .DataType(SUPPORTED_DTYPES).Format(ND_FORMATS)
-            .UnknownShapeFormat(ND_FORMATS).AutoContiguous();
+            .DataType({ge::DT_FLOAT16, ge::DT_BF16})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
 
-        this->Attr("trans_a").AttrType(OPTIONAL).Bool(false);
-        this->Attr("trans_b").AttrType(OPTIONAL).Bool(false);
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");

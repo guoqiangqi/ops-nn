@@ -26,7 +26,7 @@ BEGIN_TILING_DATA_DEF(MatmulAddTilingData)
     TILING_DATA_FIELD_DEF(uint32_t, M);
     TILING_DATA_FIELD_DEF(uint32_t, N);
     TILING_DATA_FIELD_DEF(uint32_t, K);
-    TILING_DATA_FIELD_DEF(bool, has_bias);
+    TILING_DATA_FIELD_DEF(uint32_t, has_bias);
     TILING_DATA_FIELD_DEF_STRUCT(TCubeTiling, cubeTiling);
 END_TILING_DATA_DEF;
 

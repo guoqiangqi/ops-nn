@@ -18,15 +18,19 @@
 #define MATMUL_ADD_KERNEL_TILING_H_
 
 #include <stdint.h>
+#include "lib/matmul_intf.h"
 
 namespace optiling {
 
-struct MatmulAddTilingData {
+#pragma pack(push, 8)
+struct alignas(8) MatmulAddTilingData {
     uint32_t M;
     uint32_t N;
     uint32_t K;
-    bool has_bias;
+    uint32_t has_bias;
+    TCubeTiling cubeTiling;
 };
+#pragma pack(pop)
 
 } // namespace optiling
 

@@ -16,8 +16,10 @@
 
 #include "kernel_operator.h"
 #include "lib/matmul_intf.h"
+#include "matmul_add_tiling.h"
 
 using namespace AscendC;
+
 
 template <typename T>
 class KernelMatmulAdd {
@@ -25,6 +27,9 @@ class KernelMatmulAdd {
     using BType = MatmulType<TPosition::GM, CubeFormat::ND, T, false>;
     using CType = MatmulType<TPosition::GM, CubeFormat::ND, T>;
     using BiasType = MatmulType<TPosition::GM, CubeFormat::ND, T>;
+
+    static constexpr MatmulApiStaticTiling MATMUL_ADD_CFG =
+        GetMatmulApiTiling<AType, BType, CType, BiasType>(CFG_NORM);
 
 public:
     __aicore__ inline KernelMatmulAdd() {}
@@ -34,13 +39,10 @@ public:
         GM_ADDR y, GM_ADDR workspace,
         GM_ADDR tilingGm)
     {
-        auto* rawTiling = reinterpret_cast<__gm__ uint8_t*>(tilingGm);
         auto* header =
-            reinterpret_cast<__gm__ optiling::MatmulAddTilingData*>(rawTiling);
-        hasBias = header->has_bias;
-        uint32_t headerSize = sizeof(optiling::MatmulAddTilingData);
-        cubeTilingGm =
-            reinterpret_cast<__gm__ TCubeTiling*>(rawTiling + headerSize);
+            reinterpret_cast<__gm__ optiling::MatmulAddTilingData*>(tilingGm);
+        hasBias = (header->has_bias != 0);
+        cubeTilingGm = &(header->cubeTiling);
 
         a_gm.SetGlobalBuffer((__gm__ T*)a);
         b_gm.SetGlobalBuffer((__gm__ T*)b);
@@ -52,7 +54,7 @@ public:
 
     __aicore__ inline void Process()
     {
-        Matmul<AType, BType, CType, BiasType> mm;
+        Matmul<AType, BType, CType, BiasType, MATMUL_ADD_CFG> mm;
         mm.Init(cubeTilingGm);
         mm.SetTensorA(a_gm);
         mm.SetTensorB(b_gm);

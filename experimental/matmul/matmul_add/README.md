@@ -1,55 +1,31 @@
 # MatmulAdd
 
-## Product Support
+## Overview
 
-| Product | Support |
-|:--|:--:|
-| Atlas A3 training/inference series | Yes |
-| Atlas A2 training/inference series | Yes |
-
-## Function
-
-`MatmulAdd` computes a fused matrix multiplication with bias addition:
+MatmulAdd computes a fused matrix multiplication with optional bias addition:
 
     y = matmul(a, b) + bias
 
-For inputs `a` with shape `[M, K]` and `b` with shape `[K, N]`, `bias` has shape `[N]`,
-and output `y` has shape `[M, N]`.
+The operator targets the common plain ND matmul path used by Step1X-Edit. It fuses bias accumulation into the matmul kernel to avoid one extra global-memory read/write pass after matmul, which helps improve bandwidth utilization for large-batch inference workloads.
 
-When `trans_a` is true, `a` is treated as `[K, M]` (transposed before multiplication).
-When `trans_b` is true, `b` is treated as `[N, K]` (transposed before multiplication).
+## Supported Inputs
 
-## Parameters
+| Name | Type | Description | Supported dtype | Format |
+| ---- | ---- | ----------- | --------------- | ------ |
+| a | Input | Left matrix with shape [M, K]. | float16, bfloat16 | ND |
+| b | Input | Right matrix with shape [K, N]. | float16, bfloat16 | ND |
+| bias | Optional input | Bias vector with shape [N]. | Same as a | ND |
+| y | Output | Output matrix with shape [M, N]. | Same as a | ND |
 
-| Name | Input/Output/Attr | Description | Data Type | Format |
-|:--|:--|:--|:--|:--|
-| a | Input | Left matrix operand. | FLOAT16, BFLOAT16 | ND |
-| b | Input | Right matrix operand. | FLOAT16, BFLOAT16 | ND |
-| bias | Input (Optional) | Bias vector added to the matmul result. Shape broadcasts along M. | FLOAT16, BFLOAT16 | ND |
-| y | Output | Result of matmul(a, b) + bias. | FLOAT16, BFLOAT16 | ND |
-| trans_a | Attr | Whether to transpose `a` before multiplication. Default is `false`. | bool | - |
-| trans_b | Attr | Whether to transpose `b` before multiplication. Default is `false`. | bool | - |
+## Shape Rules
 
-## Constraints
+- a and b must be 2-D tensors.
+- a.shape[1] must equal b.shape[0].
+- If bias is provided, it must be 1-D and its length must equal N.
+- y is inferred as [a.shape[0], b.shape[1]].
 
-- `a` and `b` must be 2-D tensors.
-- Inner dimensions must match after applying transpose attributes.
-- `bias` must be a 1-D tensor whose length equals the N dimension of the output.
-- `a`, `b`, `bias`, and `y` must use the same data type.
-- Supported data types are `FLOAT16` and `BFLOAT16`.
-- Output `y` data type matches input data type.
+## API
 
-## Invocation
-
-| Invocation | Example | Description |
-|:--|:--|:--|
-| ACLNN | - | Calls the operator through [aclnnMatmulAdd](./docs/aclnnMatmulAdd.md). |
-| Graph mode | - | Builds the operator through [operator IR](./op_graph/matmul_add_proto.h). |
-
-## Supported Model
-
-- Step1X-Edit (DiT backbone linear layers with bias)
-
-## Contribution
-
-- Contributor: China Unicom (Guangdong) Industrial Internet Co., Ltd.
+| API type | Description |
+| -------- | ----------- |
+| ACLNN | Calls the operator through aclnnMatmulAdd. |

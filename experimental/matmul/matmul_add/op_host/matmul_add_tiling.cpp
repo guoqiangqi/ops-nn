@@ -25,7 +25,6 @@ namespace optiling {
 constexpr uint64_t TILING_KEY_FP16 = 10;
 constexpr uint64_t TILING_KEY_BF16 = 30;
 constexpr uint32_t REQUIRED_DIM_NUM = 2;
-constexpr uint32_t MIN_ATTR_NUM = 2;
 constexpr uint32_t INPUT_A_IDX = 0;
 constexpr uint32_t INPUT_B_IDX = 1;
 constexpr uint32_t INPUT_BIAS_IDX = 2;
@@ -56,8 +55,6 @@ struct MatmulShape {
     uint32_t M;
     uint32_t N;
     uint32_t K;
-    bool trans_a;
-    bool trans_b;
 };
 
 static ge::graphStatus ParseShapeAndAttrs(
@@ -81,25 +78,15 @@ static ge::graphStatus ParseShapeAndAttrs(
         return ge::GRAPH_FAILED;
     }
 
-    shape.trans_a = false;
-    shape.trans_b = false;
-    auto attrs = context->GetAttrs();
-    if (attrs != nullptr && attrs->GetAttrNum() >= MIN_ATTR_NUM) {
-        auto ta = attrs->GetBool(0);
-        auto tb = attrs->GetBool(1);
-        if (ta != nullptr) { shape.trans_a = *ta; }
-        if (tb != nullptr) { shape.trans_b = *tb; }
-    }
-
     uint32_t a_r = static_cast<uint32_t>(a_shape->GetOriginShape().GetDim(0));
     uint32_t a_c = static_cast<uint32_t>(a_shape->GetOriginShape().GetDim(1));
     uint32_t b_r = static_cast<uint32_t>(b_shape->GetOriginShape().GetDim(0));
     uint32_t b_c = static_cast<uint32_t>(b_shape->GetOriginShape().GetDim(1));
 
-    shape.M = shape.trans_a ? a_c : a_r;
-    shape.N = shape.trans_b ? b_r : b_c;
-    uint32_t K_a = shape.trans_a ? a_r : a_c;
-    uint32_t K_b = shape.trans_b ? b_c : b_r;
+    shape.M = a_r;
+    shape.N = b_c;
+    uint32_t K_a = a_c;
+    uint32_t K_b = b_r;
 
     if (K_a != K_b) {
         OP_LOGE(static_cast<int32_t>(ge::GRAPH_FAILED),
@@ -111,6 +98,39 @@ static ge::graphStatus ParseShapeAndAttrs(
     return ge::GRAPH_SUCCESS;
 }
 
+static bool HasBias(gert::TilingContext* context)
+{
+    auto bias_shape = context->GetInputShape(INPUT_BIAS_IDX);
+    return bias_shape != nullptr &&
+           bias_shape->GetOriginShape().GetDimNum() > 0;
+}
+
+static ge::graphStatus CheckBiasShape(
+    gert::TilingContext* context, const MatmulShape& shape)
+{
+    if (!HasBias(context)) {
+        return ge::GRAPH_SUCCESS;
+    }
+
+    auto bias_shape = context->GetInputShape(INPUT_BIAS_IDX);
+    auto bias_dims = bias_shape->GetOriginShape().GetDimNum();
+    if (bias_dims != 1) {
+        OP_LOGE(static_cast<int32_t>(ge::GRAPH_FAILED),
+            "MatmulAdd node %s bias must be 1-D, got %zu.",
+            context->GetNodeName(), bias_dims);
+        return ge::GRAPH_FAILED;
+    }
+
+    auto bias_n = static_cast<uint32_t>(bias_shape->GetOriginShape().GetDim(0));
+    if (bias_n != shape.N) {
+        OP_LOGE(static_cast<int32_t>(ge::GRAPH_FAILED),
+            "MatmulAdd node %s bias length must equal N, got %u vs %u.",
+            context->GetNodeName(), bias_n, shape.N);
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus SetupCubeTiling(
     const platform_ascendc::PlatformAscendC& platform,
     const MatmulShape& shape, const DtypeInfo& dtype_info,
@@ -118,9 +138,9 @@ static ge::graphStatus SetupCubeTiling(
 {
     matmul_tiling::MatmulApiTiling mmTiling(platform);
     mmTiling.SetAType(matmul_tiling::TPosition::GM,
-        matmul_tiling::CubeFormat::ND, dtype_info.mm_dtype, shape.trans_a);
+        matmul_tiling::CubeFormat::ND, dtype_info.mm_dtype, false);
     mmTiling.SetBType(matmul_tiling::TPosition::GM,
-        matmul_tiling::CubeFormat::ND, dtype_info.mm_dtype, shape.trans_b);
+        matmul_tiling::CubeFormat::ND, dtype_info.mm_dtype, false);
     mmTiling.SetCType(matmul_tiling::TPosition::GM,
         matmul_tiling::CubeFormat::ND, dtype_info.mm_dtype);
     mmTiling.SetBiasType(matmul_tiling::TPosition::GM,
@@ -132,7 +152,7 @@ static ge::graphStatus SetupCubeTiling(
     tiling.set_M(shape.M);
     tiling.set_N(shape.N);
     tiling.set_K(shape.K);
-    tiling.set_has_bias(has_bias);
+    tiling.set_has_bias(has_bias ? 1U : 0U);
     if (mmTiling.GetTiling(tiling.cubeTiling) != 0) {
         OP_LOGE(static_cast<int32_t>(ge::GRAPH_FAILED),
             "MatmulAdd node %s GetTiling failed.", nodeName);
@@ -153,6 +173,11 @@ ge::graphStatus MatmulAddTiling(gert::TilingContext* context)
         return ret;
     }
 
+    ret = CheckBiasShape(context, shape);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+
     auto input_desc = context->GetInputDesc(INPUT_A_IDX);
     if (input_desc == nullptr) {
         OP_LOGE(static_cast<int32_t>(ge::GRAPH_FAILED),
@@ -166,7 +191,7 @@ ge::graphStatus MatmulAddTiling(gert::TilingContext* context)
             static_cast<int32_t>(input_desc->GetDataType()));
         return ge::GRAPH_FAILED;
     }
-    bool has_bias = (context->GetInputShape(INPUT_BIAS_IDX) != nullptr);
+    bool has_bias = HasBias(context);
     auto platform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
 
     MatmulAddTilingData tiling;
