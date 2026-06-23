@@ -259,6 +259,11 @@ ConvGroupType Conv3dBaseTilingV2::GetGroupsInfo()
     oriGroupInfo_.coPerGroup = shapeInfo_.co / attrInfo_.groups;
     oriGroupInfo_.groups = attrInfo_.groups;
     oriGroupInfo_.weightDtype = dtypeMap.at(descInfo_.weightDtype);
+
+    if (flagInfo_.isKernelSplit) {
+        return ConvGroupType::ORI_GROUP_CONV;
+    }
+
     conv3dApiTiling_.CalcOptGroupParams(oriGroupInfo_, optGroupInfo_);
 
     convBase_.InitGroupInfo(oriGroupInfo_, optGroupInfo_);
