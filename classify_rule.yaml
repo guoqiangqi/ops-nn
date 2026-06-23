@@ -2315,10 +2315,14 @@ VC3@ops-nn:
   src:
     release:
       style:
+        # concat_offset
         - ops/ops-nn/index/concat_offset/op_host/arch35/
         - ops/ops-nn/index/concat_offset/op_kernel/arch35/
+        # quant_max
         - ops/ops-nn/quant/quant_max/
+        # reverse_sequence
         - ops/ops-nn/index/reverse_sequence/
+        # glu
         - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.cpp
         - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.h
         - ops/ops-nn/activation/glu/op_kernel/arch35/
@@ -2326,12 +2330,19 @@ VC3@ops-nn:
       kernel_style: null
     unrelease:
       test_code:
+        # concat_offset
         - ops/ops-nn/index/concat_offset/tests/
+        # quant_max
         - ops/ops-nn/quant/quant_max/examples/
         - ops/ops-nn/quant/quant_max/tests/
+        # reverse_sequence
         - ops/ops-nn/index/reverse_sequence/examples/
         - ops/ops-nn/index/reverse_sequence/tests/
         - ops/ops-nn/index/reverse_sequence/op_kernel_aicpu/
+        # glu
+        - ops/ops-nn/activation/glu/examples/*.cpp
+        - ops/ops-nn/activation/glu/tests/**/*.py
+        - ops/ops-nn/activation/glu/tests/**/*.cpp
       non_delivery: null
       open_source: null
 
