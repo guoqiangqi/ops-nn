@@ -142,28 +142,28 @@ ge::graphStatus SigmoidTiling::DoOpTiling()
 
     tilingKey_ = GenerateTilingKey(elewiseTilingData.innerKey);
     blockNum = elewiseTilingData.blockNum;
-    tilingData.set_dim0(elewiseTilingData.dim0);
-    tilingData.set_blockFormer(elewiseTilingData.blockFormer);
-    tilingData.set_ubFormer(elewiseTilingData.ubFormer);
-    tilingData.set_ubLoopOfFormerBlock(elewiseTilingData.ubLoopOfFormerBlock);
-    tilingData.set_ubLoopOfTailBlock(elewiseTilingData.ubLoopOfTailBlock);
-    tilingData.set_ubTailOfFormerBlock(elewiseTilingData.ubTailOfFormerBlock);
-    tilingData.set_ubTailOfTailBlock(elewiseTilingData.ubTailOfTailBlock);
-    tilingData.set_elemNum(elewiseTilingData.elemNum);
+    tilingData.dim0 = elewiseTilingData.dim0;
+    tilingData.blockFormer = elewiseTilingData.blockFormer;
+    tilingData.ubFormer = elewiseTilingData.ubFormer;
+    tilingData.ubLoopOfFormerBlock = elewiseTilingData.ubLoopOfFormerBlock;
+    tilingData.ubLoopOfTailBlock = elewiseTilingData.ubLoopOfTailBlock;
+    tilingData.ubTailOfFormerBlock = elewiseTilingData.ubTailOfFormerBlock;
+    tilingData.ubTailOfTailBlock = elewiseTilingData.ubTailOfTailBlock;
+    tilingData.elemNum = elewiseTilingData.elemNum;
 
     return ge::GRAPH_SUCCESS;
 }
 
 std::string SigmoidTiling::ToString(SigmoidTilingData &tilingData_) const {
     std::string str;
-    str += " dim0:" + std::to_string(tilingData_.get_dim0());
-    str += " blockFormer:" + std::to_string(tilingData_.get_blockFormer());
-    str += " ubFormer:" + std::to_string(tilingData_.get_ubFormer());
-    str += " ubLoopOfFormerBlock:" + std::to_string(tilingData_.get_ubLoopOfFormerBlock());
-    str += " ubLoopOfTailBlock:" + std::to_string(tilingData_.get_ubLoopOfTailBlock());
-    str += " ubTailOfFormerBlock:" + std::to_string(tilingData_.get_ubTailOfFormerBlock());
-    str += " ubTailOfTailBlock:" + std::to_string(tilingData_.get_ubTailOfTailBlock());
-    str += " elemNum:" + std::to_string(tilingData_.get_elemNum());
+    str += " dim0:" + std::to_string(tilingData_.dim0);
+    str += " blockFormer:" + std::to_string(tilingData_.blockFormer);
+    str += " ubFormer:" + std::to_string(tilingData_.ubFormer);
+    str += " ubLoopOfFormerBlock:" + std::to_string(tilingData_.ubLoopOfFormerBlock);
+    str += " ubLoopOfTailBlock:" + std::to_string(tilingData_.ubLoopOfTailBlock);
+    str += " ubTailOfFormerBlock:" + std::to_string(tilingData_.ubTailOfFormerBlock);
+    str += " ubTailOfTailBlock:" + std::to_string(tilingData_.ubTailOfTailBlock);
+    str += " elemNum:" + std::to_string(tilingData_.elemNum);
     return str;
 }
 
