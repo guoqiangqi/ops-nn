@@ -258,5 +258,55 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSma
     }
 }
 
+// todo：理了下逻辑：其实就是总共64个线程，根据尾轴大小，开多倍y线程；对于每一个indices，可能对应多个segment，分给多个y线程进行处理，
+// 每次多个y进行二分累加，最后多组y进行累加得到res即可。
+// 现在有个逻辑是开多倍的，就是说当前是一个indices使用64个线程进行处理，使用640个线程，一次处理10个indices。
+template <typename X_T, typename LOCATION_T, typename SEGMENTIDS_T, typename OUTTER_T, typename INNER_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSmallInnerComputer1(uint32_t indicesBase, uint32_t curCoreIndices, uint32_t threadNumY, INNER_T innerSize,
+                                                                                                SEGMENTIDS_T segmentNum, uint32_t threadNumX, __local_mem__ float* tmpLocal, __gm__ X_T* x, 
+                                                                                                __gm__ volatile X_T* y, __gm__ OUTTER_T* indices_offset, __gm__ SEGMENTIDS_T* segmentIds,
+                                                                                                __gm__ LOCATION_T* location, __gm__ float* weight, uint32_t outputDim0)
+{
+    if (threadIdx.x + threadIdx.y == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    asc_syncthreads();
+    uint32_t smallThreadIdxY = threadIdx.y;
+    uint32_t smallThreadIdxX = threadIdx.x;
+    uint32_t smallThreadIdxZ = threadIdx.z;
+    bool xValid = (smallThreadIdxX < innerSize);
+    for (uint32_t index = smallThreadIdxZ; index < curCoreIndices; index += blockDim.z) {
+        uint32_t globalIndex = indicesBase + index;
+        if (globalIndex >= outputDim0) {
+            continue;
+        }
+        OUTTER_T begin = static_cast<OUTTER_T>(indices_offset[globalIndex]);
+        OUTTER_T end = static_cast<OUTTER_T>(indices_offset[globalIndex + 1]);
+        float res = 0;
+        for (OUTTER_T yOffset = begin; yOffset < end; yOffset += threadNumY) {
+            OUTTER_T locaOffset = yOffset + smallThreadIdxY;
+            bool yValid = (locaOffset < end);
+            SEGMENTIDS_T seg = yValid ? segmentIds[location[locaOffset]] : 0;
+            bool segValid = (seg >= 0) && (seg < segmentNum);
+            int64_t inputIdx = seg * static_cast<int64_t>(innerSize) + static_cast<int64_t>(smallThreadIdxX);
+            bool valid = xValid && yValid && segValid;
+            float value = valid ? static_cast<float>(x[inputIdx]) * weight[seg] : float(0);
+
+            value = BinaryAdd(value, threadNumY, valid, smallThreadIdxY, smallThreadIdxX, threadNumX, tmpLocal);
+
+            // thready_0 is the reduce sum
+            if (smallThreadIdxY == 0 && xValid) {
+                res += value;
+            }
+        }
+        if (smallThreadIdxY == 0 && xValid) {
+            bool empty = (begin >= end);
+            res = empty ? 0 : res;
+            int64_t outputIdx = static_cast<int64_t>(globalIndex) * static_cast<int64_t>(innerSize) + static_cast<int64_t>(smallThreadIdxX);
+            y[outputIdx] = static_cast<X_T>(res);
+        }
+    }
+}
+
 }  // namespace SparseSegmentMeanGradNameSpace
 #endif  // SORTED_SPARSE_SEGMENT_MEAN_GRAD_SIMT_BASE_H

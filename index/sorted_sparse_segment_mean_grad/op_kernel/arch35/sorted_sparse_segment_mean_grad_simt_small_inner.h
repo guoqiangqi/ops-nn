@@ -105,6 +105,7 @@ __aicore__ inline void SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T,
     OUTTER_T outterSize = static_cast<OUTTER_T>(tilingData_->outterSize);
     uint32_t threadNumX = static_cast<uint32_t>(tilingData_->threadNumX);
     uint32_t threadNumY = static_cast<uint32_t>(tilingData_->threadNumY);
+    uint32_t threadNumZ = THREAD_NUM_LAUNCH_BOUND / threadNumX / threadNumY;
     uint32_t segThreadNumX = static_cast<uint32_t>(tilingData_->segThreadNumX);
     uint32_t segThreadNumY = static_cast<uint32_t>(tilingData_->segThreadNumY);
     uint32_t indexThreadNumX = static_cast<uint32_t>(tilingData_->indexThreadNumX);
@@ -120,7 +121,7 @@ __aicore__ inline void SortedSparseSegmentMeanGradSimtSmallInner<X_T, INDICES_T,
                                                                (__gm__ OUTTER_T*) (workspaceIndicesOffset_.GetPhyAddr(2 * (segmentNum_ + 1))), (__gm__ INDICES_T*) (indicesGm_.GetPhyAddr()));
     SyncAll();
 
-    asc_vf_call<SimtSmallInnerComputer<X_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>>(dim3{threadNumX, threadNumY}, indicesOffsetBase_, curCoreIndices_, threadNumY, innerSize, segmentNum_, threadNumX,
+    asc_vf_call<SimtSmallInnerComputer1<X_T, LOCATION_T, SEGMENTIDS_T, OUTTER_T, INNER_T>>(dim3{threadNumX, threadNumY, threadNumZ}, indicesOffsetBase_, curCoreIndices_, threadNumY, innerSize, segmentNum_, threadNumX,
                                                                    (__local_mem__ float*) (tmpLocal.GetPhyAddr()), (__gm__ X_T*) (xGm_.GetPhyAddr()), (__gm__ volatile X_T*) (yGm_.GetPhyAddr()),
                                                                    (__gm__ OUTTER_T*) (workspaceIndicesOffset_.GetPhyAddr(2 * (segmentNum_ + 1))), (__gm__ SEGMENTIDS_T*) (segmentIdsGm_.GetPhyAddr()),
                                                                    (__gm__ LOCATION_T*) (locationGm_.GetPhyAddr()), (__gm__ float*) (workspaceWeight_.GetPhyAddr(segmentNum_ + 1)),
