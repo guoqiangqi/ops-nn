@@ -510,7 +510,7 @@ ge::graphStatus TilingPrepareForEmbeddingDenseGradV2(gert::TilingParseContext* c
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     compileInfo->totalCoreNum = ascendcPlatform.GetCoreNumAiv();
-    compileInfo->isRegBase = Ops::NN::OpTiling::IsRegbaseSocVersion(context);
+    compileInfo->isRegBase = false;
     uint64_t ubSizePlatForm;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
     compileInfo->ubSizePlatForm = static_cast<int64_t>(ubSizePlatForm);

@@ -142,7 +142,7 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "inplace_add_rms_norm_apt");
+            .ExtendCfgInfo("opFile.value", "inplace_add_rms_norm");
         this->AICore().AddConfig("ascend950", config_950);
     }
 };

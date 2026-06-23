@@ -17,7 +17,7 @@
 #define ADD_LAYER_NORM_QUANT_HELPER_H_
 
 #include "kernel_operator.h"
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113 || _NPU_ARCH__ == 2002))
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113 || _NPU_ARCH__ == 2002))
 #include "impl/dav_c220/kernel_operator_reg_others_impl.h"
 #endif
 
@@ -87,8 +87,12 @@ __aicore__ inline void DataCopyEx(
     const R<T>& dst, const S<T>& src, const uint32_t len, const uint32_t count = 1,
     const DataCopyPadParams& padParams = {})
 {
+<<<<<<< HEAD
     int32_t numPerBlock = ONE_BLK_SIZE / sizeof(T);
 #if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+=======
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+>>>>>>> 149672249... all-add_layer_norm_quant-dequant_swiglu_quant
     DataCopyParams copyParams;
     copyParams.blockLen = len * sizeof(T);
     copyParams.blockCount = count;
@@ -191,7 +195,7 @@ __aicore__ inline void DataCopyExAlign(
 __aicore__ inline float ReduceMaxFP32(const LocalTensor<float>& src_local, int32_t count)
 {
     float value = 0.0;
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if (g_coreType == AIV) {
         ReduceMax(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
@@ -237,7 +241,7 @@ __aicore__ inline void ReduceMaxInplace(const LocalTensor<float>& src_local, int
 __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32_t count)
 {
     float value = 0.0;
-#if __CCE_AICORE__ == 220
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310)
     if (g_coreType == AIV) {
         ReduceSum(src_local, src_local, src_local, count);
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));

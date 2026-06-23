@@ -569,12 +569,7 @@ static ge::graphStatus TilingForGeluQuant(gert::TilingContext* context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE("GeluQuant", "context should not be nullptr."), return ge::GRAPH_FAILED);
 
-    if (IsRegbaseSocVersion(context)) {
-        geluquantregbase::GeluQuantRegbaseTiling tiling(context);
-        ge::graphStatus status = tiling.RunGeluQuantRegbaseTiling();
-        return status;
-    }
-
+    // 950 now uses 910b implementation, removed regbase detection
     GeluQuantTiling tiling(context);
     auto ret = tiling.RunGeluQuantTiling();
     return ret;

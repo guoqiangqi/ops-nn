@@ -56,10 +56,11 @@ public:
             .DataType({ge::DT_INT8, ge::DT_INT8, ge::DT_INT4, ge::DT_INT4})
             .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND});
-        this->AICore().AddConfig("ascend910b");
-        this->AICore().AddConfig("ascend910_93");
+         this->AICore().AddConfig("ascend910b");
+         this->AICore().AddConfig("ascend910_93");
+         this->AICore().AddConfig("ascend950");  // 950 uses 910b implementation
 
-        OpAICoreConfig config310P;
+         OpAICoreConfig config310P;
         config310P.Input("x")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT16})

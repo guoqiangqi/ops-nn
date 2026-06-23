@@ -2,7 +2,7 @@
     "op_type": "AddRmsNorm",
     "op_list": [
       {
-        "bin_filename": "AddRmsNorm_fp16",
+        "bin_filename": "AddRmsNorm_1",
         "inputs": [
           {
             "name": "x1",
@@ -76,7 +76,7 @@
         ]
       },
       {
-        "bin_filename": "AddRmsNorm_fp32",
+        "bin_filename": "AddRmsNorm_2",
         "inputs": [
           {
             "name": "x1",
@@ -150,7 +150,7 @@
         ]
       },
       {
-        "bin_filename": "AddRmsNorm_bf16",
+        "bin_filename": "AddRmsNorm_3",
         "inputs": [
           {
             "name": "x1",

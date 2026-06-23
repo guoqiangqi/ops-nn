@@ -125,7 +125,7 @@
             ]
         },
         {
-            "bin_filename": "ForeachAddScalar_e1a1857e547fdb51843e5102ccac2191",
+            "bin_filename": "ForeachAddScalar_b59314466a938f863c90df207b2c41ac",
             "inputs": [
                 [
                     {
@@ -156,47 +156,6 @@
                         "name": "y",
                         "index": 0,
                         "dtype": "bfloat16",
-                        "format": "ND",
-                        "paramType": "dynamic",
-                        "shape": [
-                            -2
-                        ]
-                    }
-                ]
-            ]
-        },
-        {
-            "bin_filename": "ForeachAddScalar_e1a1857e547fdb51843e5102adac2191",
-            "inputs": [
-                [
-                    {
-                        "name": "x",
-                        "index": 0,
-                        "dtype": "float16",
-                        "format": "ND",
-                        "paramType": "dynamic",
-                        "shape": [
-                            -2
-                        ]
-                    }
-                ],
-                {
-                    "name": "scalar",
-                    "index": 1,
-                    "dtype": "float32",
-                    "format": "ND",
-                    "paramType": "required",
-                    "shape": [
-                        -2
-                    ]
-                }
-            ],
-            "outputs": [
-                [
-                    {
-                        "name": "y",
-                        "index": 0,
-                        "dtype": "float16",
                         "format": "ND",
                         "paramType": "dynamic",
                         "shape": [
