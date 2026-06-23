@@ -10,6 +10,7 @@
 
 #include "aclnn_transpose_batch_mat_mul.h"
 
+#include <vector>
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/op_dfx.h"
@@ -37,14 +38,14 @@
 using namespace std;
 using namespace op;
 using namespace Ops::NN;
-static const std::initializer_list<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST_WEIGHTNZ = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16, DataType::DT_INT8};
-static const std::initializer_list<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> x2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_INT64, DataType::DT_UINT64};
-static const std::initializer_list<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_INT8};
+static const std::vector<op::DataType> x1_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
+static const std::vector<op::DataType> x2_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
+static const std::vector<op::DataType> DTYPE_SUPPORT_LIST_WEIGHTNZ = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST_WEIGHTNZ = {op::DataType::DT_FLOAT16, op::DataType::DT_BF16, DataType::DT_INT8};
+static const std::vector<op::DataType> x1_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+static const std::vector<op::DataType> x2_SCALE_SUPPORT_LIST = {DataType::DT_FLOAT16};
+static const std::vector<op::DataType> SCALE_DTYPE_SUPPORT_LIST = {DataType::DT_INT64, DataType::DT_UINT64};
+static const std::vector<op::DataType> OUT_DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16, DataType::DT_INT8};
 static constexpr size_t EXPECTED_DIM = 3;
 static constexpr int EXPECTED_NZ_DIM = 5;
 
@@ -83,13 +84,13 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2,
                 op::ToString(socVersion).GetString());
             return false;
         }
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, OUT_DTYPE_SUPPORT_LIST_WEIGHTNZ, return false);
         if (scale != nullptr) {
-            OP_CHECK_DTYPE_NOT_SUPPORT(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
-            OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SCALE_SUPPORT_LIST, return false);
-            OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SCALE_SUPPORT_LIST, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, x1_SCALE_SUPPORT_LIST, return false);
+            OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, x2_SCALE_SUPPORT_LIST, return false);
         }
         if ((x1->GetDataType() != out->GetDataType()) && (npuArch == NpuArch::DAV_2201)) {
              OP_LOGE(
@@ -102,14 +103,14 @@ inline static bool CheckDtypeValid(const aclTensor* x1, const aclTensor* x2,
     }
 
     // Regular ND format checks
-    OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SUPPORT_LIST, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, x1_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, x2_SUPPORT_LIST, return false);
     if (scale != nullptr) {
-        OP_CHECK_DTYPE_NOT_SUPPORT(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x1, x1_SCALE_SUPPORT_LIST, return false);
-        OP_CHECK_DTYPE_NOT_SUPPORT(x2, x2_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(scale, SCALE_DTYPE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x1, x1_SCALE_SUPPORT_LIST, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(x2, x2_SCALE_SUPPORT_LIST, return false);
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, OUT_DTYPE_SUPPORT_LIST, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, OUT_DTYPE_SUPPORT_LIST, return false);
     return true;
 }
 
