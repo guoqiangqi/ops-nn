@@ -297,6 +297,18 @@ bool CheckFusedOpType(const gert::TilingContext& context)
     return std::find(builtInSupportedOps.begin(), builtInSupportedOps.end(), fusedOpType) != builtInSupportedOps.end();
 }
 
+bool CheckInnerPrecise(const gert::TilingContext& context)
+{
+    auto attrs = context.GetAttrs();
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, attrs);
+    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(&context, innerPrecise);
+    OP_TILING_CHECK(
+        *innerPrecise != INNER_PRECISE_HIGH_PRECISION && *innerPrecise != INNER_PRECISE_HIGH_PERFORMANCE,
+        CUBE_INNER_ERR_REPORT(context.GetNodeName(), "inner_precise only supports 0 or 1"), return false);
+    return true;
+}
+
 /*
     Check if the current fused op type can use built-in tiling of BatchMatMulV3
 */
@@ -358,7 +370,7 @@ bool FusedMatMulTiling::CheckArgs() const
 {
     return (
         CheckFormat(*context_, hasX3Input_) && CheckDtype(*context_, hasX3Input_, hasBias_) &&
-        CheckShape(*context_, hasX3Input_, hasBias_) && CheckFusedOpType(*context_));
+        CheckShape(*context_, hasX3Input_, hasBias_) && CheckFusedOpType(*context_) && CheckInnerPrecise(*context_));
 }
 
 ge::graphStatus FusedMatMulTiling::CheckArgsPtr()
@@ -382,6 +394,7 @@ ge::graphStatus FusedMatMulTiling::CheckArgsPtr()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_TRANS_X1_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_TRANS_X2_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX));
 
     if (*attrs->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX)) {
         OP_LOGW(opName_, "invalid context not support hf32");
