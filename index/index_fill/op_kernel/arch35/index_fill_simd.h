@@ -25,6 +25,7 @@ namespace IndexFill {
 using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
+constexpr uint32_t CMP_ALIGN_ELEMS = 128;
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimdImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
@@ -39,7 +40,8 @@ private:
     __aicore__ inline void InitMask(uint64_t length);
     __aicore__ inline void ProcessCopy();
     __aicore__ inline void CopyInX(uint64_t offset, uint64_t len);
-    __aicore__ inline void SelectAndCopyOut(uint64_t offset, uint64_t len, event_t eventIdVMte3);
+    __aicore__ inline void SelectAndCopyOut(uint64_t offset, uint64_t len, T fillValue, event_t eventIdVMte3);
+    __aicore__ inline void GenerateCmpMask(uint64_t nIdx, uint64_t cmpAlignedCount, event_t eventIdSV);
 
 private:
     AscendC::GlobalTensor<T> xGm_;
@@ -47,8 +49,8 @@ private:
     AscendC::GlobalTensor<T> yGm_;
 
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> xQueue_;
-    TBuf<QuePosition::VECCALC> valueBuf_;
-    TBuf<QuePosition::VECCALC> maskExpandedBuf_;
+    TBuf<QuePosition::VECCALC> wsBuf_;
+    TBuf<QuePosition::VECCALC> cmpMaskBuf_;
     TPipe& pipe_;
     const IndexFillSimdTilingData& tilingData_;
     uint64_t blockIdx_;
@@ -153,12 +155,11 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::CopyInX(uint64_t
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::SelectAndCopyOut(uint64_t offset, uint64_t len, event_t eventIdVMte3)
+__aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::SelectAndCopyOut(uint64_t offset, uint64_t len, T fillValue, event_t eventIdVMte3)
 {
     LocalTensor<T> xLocal = xQueue_.DeQue<T>();
-    LocalTensor<uint8_t> maskLocal = maskExpandedBuf_.Get<uint8_t>();
-    LocalTensor<T> valLocal = valueBuf_.Get<T>();
-    Select(xLocal, maskLocal, valLocal, xLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, len);
+    LocalTensor<uint8_t> cmpMaskLocal = cmpMaskBuf_.Get<uint8_t>();
+    Select(xLocal, cmpMaskLocal, xLocal, fillValue, SELMODE::VSEL_TENSOR_SCALAR_MODE, len);
     SetFlag<HardEvent::V_MTE3>(eventIdVMte3);
     WaitFlag<HardEvent::V_MTE3>(eventIdVMte3);
     DataCopyExtParams params = {1, static_cast<uint32_t>(len * sizeof(T)), 0, 0, 0};
@@ -167,12 +168,25 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::SelectAndCopyOut
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::GenerateCmpMask(uint64_t nIdx, uint64_t cmpAlignedCount, event_t eventIdSV)
+{
+    LocalTensor<half> wsLocal = wsBuf_.Get<half>();
+    LocalTensor<uint8_t> cmpMaskLocal = cmpMaskBuf_.Get<uint8_t>();
+    int8_t maskVal = static_cast<int8_t>(this->maskGm_.GetValue(nIdx));
+    SetFlag<HardEvent::S_V>(eventIdSV);
+    WaitFlag<HardEvent::S_V>(eventIdSV);
+    Duplicate(wsLocal, static_cast<half>(maskVal), cmpAlignedCount);
+    CompareScalar(cmpMaskLocal, wsLocal, static_cast<half>(0), CMPMODE::EQ, cmpAlignedCount);
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
     pipe_.Reset();
+    uint64_t cmpAlignedUbFactorQ = Ops::Base::CeilAlign(tilingData_.blockFactorUbFactorQ, CMP_ALIGN_ELEMS);
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
-    pipe_.InitBuffer(valueBuf_, tilingData_.blockFactorUbFactorQ * sizeof(T));
-    pipe_.InitBuffer(maskExpandedBuf_, tilingData_.blockFactorUbFactorQ);
+    pipe_.InitBuffer(wsBuf_, cmpAlignedUbFactorQ * sizeof(half));
+    pipe_.InitBuffer(cmpMaskBuf_, cmpAlignedUbFactorQ);
 
     event_t eventIdSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
     event_t eventIdVMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
@@ -180,9 +194,6 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
     T fillValue = varGm_.GetValue(0);
     SetFlag<HardEvent::S_V>(eventIdSV);
     WaitFlag<HardEvent::S_V>(eventIdSV);
-
-    LocalTensor<T> valLocal = valueBuf_.Get<T>();
-    LocalTensor<uint8_t> maskExpandedLocal = maskExpandedBuf_.Get<uint8_t>();
 
     if (tilingData_.splitQ) {
         uint64_t qCoreId = blockIdx_ % tilingData_.usedCoreNumQ;
@@ -200,30 +211,27 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             ubFactorTailQ = tilingData_.blockTailUbTailQ;
         }
 
-        uint8_t maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(nIdx));
-        SetFlag<HardEvent::S_V>(eventIdSV);
-        WaitFlag<HardEvent::S_V>(eventIdSV);
-        Duplicate(valLocal, fillValue, ubFactorQ);
-        Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
+        uint64_t cmpAlignedCount = Ops::Base::CeilAlign(ubFactorQ, CMP_ALIGN_ELEMS);
+        GenerateCmpMask(nIdx, cmpAlignedCount, eventIdSV);
 
         if (tileNumQ <= 0) {
             return;
         }
         if (tileNumQ == 1) {
             CopyInX(dstOffset, ubFactorTailQ);
-            SelectAndCopyOut(dstOffset, ubFactorTailQ, eventIdVMte3);
+            SelectAndCopyOut(dstOffset, ubFactorTailQ, fillValue, eventIdVMte3);
             return;
         }
 
         CopyInX(dstOffset, ubFactorQ);
         for (int64_t i = 1; i < tileNumQ - 1; i++) {
             CopyInX(dstOffset + i * ubFactorQ, ubFactorQ);
-            SelectAndCopyOut(dstOffset + (i - 1) * ubFactorQ, ubFactorQ, eventIdVMte3);
+            SelectAndCopyOut(dstOffset + (i - 1) * ubFactorQ, ubFactorQ, fillValue, eventIdVMte3);
         }
 
         CopyInX(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ);
-        SelectAndCopyOut(dstOffset + (tileNumQ - 2) * ubFactorQ, ubFactorQ, eventIdVMte3);
-        SelectAndCopyOut(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ, eventIdVMte3);
+        SelectAndCopyOut(dstOffset + (tileNumQ - 2) * ubFactorQ, ubFactorQ, fillValue, eventIdVMte3);
+        SelectAndCopyOut(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ, fillValue, eventIdVMte3);
     } else {
         uint64_t startIdx = 0;
         uint64_t endIdx = 0;
@@ -248,16 +256,12 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             return;
         }
 
-        Duplicate(valLocal, fillValue, ubFactorQ);
-
         if (tileNumQ == 1) {
             // 开启跨行double buff流水优化
             uint64_t firstNIdx = startIdx % tilingData_.n;
             uint64_t firstDstOffset = startIdx * tilingData_.q;
-            uint8_t maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(firstNIdx));
-            SetFlag<HardEvent::S_V>(eventIdSV);
-            WaitFlag<HardEvent::S_V>(eventIdSV);
-            Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
+            uint64_t cmpAlignedCount = Ops::Base::CeilAlign(ubFactorQ, CMP_ALIGN_ELEMS);
+            GenerateCmpMask(firstNIdx, cmpAlignedCount, eventIdSV);
 
             CopyInX(firstDstOffset, ubFactorTailQ);
             for (uint64_t idx = startIdx + 1; idx < endIdx; idx++) {
@@ -265,16 +269,13 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
                 uint64_t prevDstOffset = (idx - 1) * tilingData_.q;
 
                 CopyInX(dstOffset, ubFactorTailQ);
-                SelectAndCopyOut(prevDstOffset, ubFactorTailQ, eventIdVMte3);
+                SelectAndCopyOut(prevDstOffset, ubFactorTailQ, fillValue, eventIdVMte3);
 
                 uint64_t nIdx = idx % tilingData_.n;
-                maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(nIdx));
-                SetFlag<HardEvent::S_V>(eventIdSV);
-                WaitFlag<HardEvent::S_V>(eventIdSV);
-                Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
+                GenerateCmpMask(nIdx, cmpAlignedCount, eventIdSV);
             }
 
-            SelectAndCopyOut((endIdx - 1) * tilingData_.q, ubFactorTailQ, eventIdVMte3);
+            SelectAndCopyOut((endIdx - 1) * tilingData_.q, ubFactorTailQ, fillValue, eventIdVMte3);
             return;
         }
 
@@ -282,21 +283,18 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
-
-            uint8_t maskVal = static_cast<uint8_t>(this->maskGm_.GetValue(nIdx));
-            SetFlag<HardEvent::S_V>(eventIdSV);
-            WaitFlag<HardEvent::S_V>(eventIdSV);
-            Duplicate(maskExpandedLocal, maskVal, ubFactorQ);
+            uint64_t cmpAlignedCount = Ops::Base::CeilAlign(ubFactorQ, CMP_ALIGN_ELEMS);
+            GenerateCmpMask(nIdx, cmpAlignedCount, eventIdSV);
 
             CopyInX(dstOffset, ubFactorQ);
             for (int64_t i = 1; i < tileNumQ - 1; i++) {
                 CopyInX(dstOffset + i * ubFactorQ, ubFactorQ);
-                SelectAndCopyOut(dstOffset + (i - 1) * ubFactorQ, ubFactorQ, eventIdVMte3);
+                SelectAndCopyOut(dstOffset + (i - 1) * ubFactorQ, ubFactorQ, fillValue, eventIdVMte3);
             }
 
             CopyInX(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ);
-            SelectAndCopyOut(dstOffset + (tileNumQ - 2) * ubFactorQ, ubFactorQ, eventIdVMte3);
-            SelectAndCopyOut(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ, eventIdVMte3);
+            SelectAndCopyOut(dstOffset + (tileNumQ - 2) * ubFactorQ, ubFactorQ, fillValue, eventIdVMte3);
+            SelectAndCopyOut(dstOffset + (tileNumQ - 1) * ubFactorQ, ubFactorTailQ, fillValue, eventIdVMte3);
         }
     }
 }

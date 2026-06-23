@@ -102,10 +102,11 @@ void IndexFillSimdTiling::CalcUBBlock()
     ubSize_ = ubSize_ - SIMT_DCACHE_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
-    uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
+    constexpr uint64_t CMP_ALIGN_ELEMS = 128;
+    constexpr uint64_t CMP_ALIGN_OVERHEAD = CMP_ALIGN_ELEMS * (sizeof(half) + sizeof(uint8_t));
 
-    uint64_t perElementBytes = nBuffer * inputData.dtypeSize + sizeof(uint8_t);
-    uint64_t maxAvailableNumel = Ops::Base::FloorAlign((ubSize_ / perElementBytes), oneBlockNum);
+    uint64_t perElementBytes = BUFFER_NUM * inputData.dtypeSize + sizeof(half) + sizeof(uint8_t);
+    uint64_t maxAvailableNumel = Ops::Base::FloorAlign((ubSize_ - CMP_ALIGN_OVERHEAD) / perElementBytes, oneBlockNum);
 
     blockFactorUbFactorQ_ = maxAvailableNumel;
     if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
