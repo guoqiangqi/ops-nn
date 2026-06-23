@@ -53,7 +53,6 @@ protected:
     void MergeInputShape(const gert::Shape& input);
     uint32_t GetCoreNum(int64_t factor, int64_t coreNum) const;
     uint32_t GetCoreNumWithMinFactor(int64_t factor, int64_t coreNum, int64_t minFactor) const;
-    uint32_t GetCoreNumDoubleCut(int64_t shape0, int64_t shape1, int64_t coreNum) const;
     void CalcTiling();
     void CalcTilingKey();
     void CalcPerHeadTiling();
