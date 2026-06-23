@@ -536,8 +536,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
 {
     LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
 
-    const uint32_t srcElemCount = static_cast<uint32_t>(tiling_->highAxisInner * inputColNum_);
-    const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * tiling_->highAxisInner);
+    const uint32_t effectiveAxis = static_cast<uint32_t>(highAxisActual_);
+    const uint32_t srcElemCount = static_cast<uint32_t>(effectiveAxis * inputColNum_);
+    const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * effectiveAxis);
 
     if constexpr (std::is_same_v<T, float>) {
         LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();

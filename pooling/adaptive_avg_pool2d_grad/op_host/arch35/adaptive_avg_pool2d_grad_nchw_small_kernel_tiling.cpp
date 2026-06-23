@@ -16,6 +16,7 @@
 #include "adaptive_avg_pool2d_grad_nchw_small_kernel_tiling.h"
 #include <algorithm>
 #include <sstream>
+#include <vector>
 
 namespace optiling {
 using namespace AdaptiveAvgPool2dGradOp;
@@ -291,6 +292,89 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::SearchBestTiling()
         }
     }
 
+    const int64_t baseHighAxis = baseData.proDataNumInOneBeatT2;
+    std::vector<int64_t> highAxisCandidates;
+    if (baseData.inputBytes == FLOAT16_SIZE) {
+        highAxisCandidates = {baseHighAxis, baseHighAxis / 2, baseHighAxis / 4};
+    } else {
+        highAxisCandidates = {baseHighAxis, baseHighAxis / 2, baseHighAxis / 4};
+    }
+    std::sort(highAxisCandidates.begin(), highAxisCandidates.end());
+    highAxisCandidates.erase(
+        std::unique(highAxisCandidates.begin(), highAxisCandidates.end()), highAxisCandidates.end());
+
+    static const std::vector<int64_t> hCandidates = {1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64};
+    static const std::vector<int64_t> wCandidates = {1, 2, 4, 6, 8, 12, 16, 20, 24, 28, 32};
+
+    int64_t bestH = 0;
+    int64_t bestW = 0;
+    int64_t bestHA = baseHighAxis;
+    int64_t bestCost = 0x7fffffffffffffffLL;
+    int64_t bestBlocks = 0;
+
+    for (int64_t highVal : highAxisCandidates) {
+        if (highVal <= 0) {
+            continue;
+        }
+        const int64_t highOuter = Ops::Base::CeilDiv(baseData.inputNCSize, highVal);
+        if (highOuter > baseData.totalCoreNum * 4) {
+            continue;
+        }
+        splitData.highAxisInner = highVal;
+
+        for (int64_t hVal : hCandidates) {
+            if (hVal > gradOutputH) {
+                continue;
+            }
+            splitData.hOutputInner = (hVal == gradOutputH) ? hVal : hVal;
+            for (int64_t wVal : wCandidates) {
+                if (wVal > gradOutputW) {
+                    continue;
+                }
+                splitData.wOutputInner = wVal;
+                DoBufferCalculate();
+
+                if (splitData.totalBufferSize > baseData.availableUb) {
+                    continue;
+                }
+
+                const int64_t hOuter = Ops::Base::CeilDiv(gradOutputH, hVal);
+                const int64_t wOuter = Ops::Base::CeilDiv(gradOutputW, wVal);
+                const int64_t blockNum = highOuter * hOuter * wOuter;
+
+                if (blockNum < baseData.coreUsedForBestPerformance) {
+                    continue;
+                }
+
+                const int64_t oneBufferSize =
+                    splitData.inputQueBufferSize +
+                    splitData.transQueBufferSize +
+                    splitData.transOutQueBufferSize;
+                const int64_t blockOverhead = baseData.ubBlockSize * 64;
+                const int64_t blockPenalty = blockNum > baseData.coreUsedForBestPerformance * 8 ?
+                    (blockNum - baseData.coreUsedForBestPerformance * 8) * baseData.ubBlockSize * 4 : 0;
+                const int64_t hTileBonus = hVal * baseData.ubBlockSize * 2;
+                const int64_t costVal = blockNum * (oneBufferSize + blockOverhead) + blockPenalty - hTileBonus;
+
+                if (costVal < bestCost) {
+                    bestCost = costVal;
+                    bestBlocks = blockNum;
+                    bestH = hVal;
+                    bestW = wVal;
+                    bestHA = highVal;
+                }
+            }
+        }
+    }
+
+    if (bestH > 0) {
+        splitData.highAxisInner = bestHA;
+        splitData.hOutputInner = bestH;
+        splitData.wOutputInner = bestW;
+        DoBufferCalculate();
+        return;
+    }
+
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
@@ -343,10 +427,10 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBlockTiling()
     splitData.totalBaseBlockNum =
         splitData.highAxisOuter * splitData.hOutputOuter * splitData.wOutputOuter;
 
-    splitData.normalCoreProcessNum =
-        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, baseData.totalCoreNum);
     splitData.usedCoreNum =
-        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
+        std::min(splitData.totalBaseBlockNum, baseData.totalCoreNum);
+    splitData.normalCoreProcessNum =
+        Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.usedCoreNum);
     splitData.tailCoreProcessNum =
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
 }
