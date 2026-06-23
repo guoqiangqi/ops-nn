@@ -18,6 +18,7 @@
 #include "reduce_buf_pool.h"
 #include "repeat_interleave_grad_base.h"
 #include "repeat_interleave_grad_david_tiling_data.h"
+#include "op_kernel/math_util.h"
 
 namespace RepeatInterleaveGrad {
 using namespace AscendC;
@@ -38,9 +39,7 @@ private:
     TBuf<> tempScatterQue_;
     TBuf<> tempScatterOffsetQue_;
     TBuf<> tempBufQue_;
-    TBuf<> tempUbQue_;
     TBuf<> repeatInUbBuf_;
-    LocalTensor<PromoteDataT> tempUb_;
     LocalTensor<PromoteDataT> tempBuf_;
     LocalTensor<PromoteDataT> computeRes_;
     LocalTensor<PromoteDataT> scatterRes_; // 存放scatter后的结果
@@ -85,6 +84,7 @@ public:
             computeBufferNum = DOUBLE_BUFFER;
         }
         bufPool_.template Init<DataT, PromoteDataT>(&pipe_, DOUBLE_BUFFER, computeBufferNum, tiling_->basicBlockSize);
+
         pipe_.InitBuffer(tempResQue_, RES_BUF_SIZE);
         computeRes_ = tempResQue_.Get<PromoteDataT>(); // ub内A轴大小
 
@@ -96,9 +96,6 @@ public:
 
         pipe_.InitBuffer(tempBufQue_, CACHE_BUF_SIZE); // ub内二分需要的buf块
         tempBuf_ = tempBufQue_.template Get<PromoteDataT>();
-
-        pipe_.InitBuffer(tempUbQue_, BLOCK_SIZE_BYTE);
-        tempUb_ = tempUbQue_.template Get<PromoteDataT>();
 
         pipe_.InitBuffer(repeatInUbBuf_, tiling_->repeatBufferSize * DOUBLE_BUFFER); // 每次搬入的repeat的大小
         repeatInUb_ = repeatInUbBuf_.template Get<IndexT>();
@@ -326,7 +323,7 @@ private:
         ReduceSum<PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeTensor, srcShape, false);
         bufPool_.FreeTensor(computeTensor);
         CopyOut(yGm_[outputDataOffset], computeRes_, dimA);
-        __RIGUtil::SetEvent<HardEvent::MTE3_V>(HardEvent::MTE3_V);
+        __RIGUtil::SetEvent<HardEvent::MTE3_v>(HardEvent::MTE3_v);
     }
 
     __aicore__ inline void PureMove(int64_t inputDataOffset, int64_t outputDataOffset, int32_t dimA)
