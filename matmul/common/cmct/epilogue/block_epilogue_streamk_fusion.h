@@ -67,7 +67,7 @@ public:
     uint64_t round_ = 1;
     uint64_t aivMte2Num_ = 0;
     uint64_t usedCoreNum_ = 0;
-    bool innerPrecise_ = true;
+    bool innerPrecise_ = false;
 
     struct AivParams {
         uint64_t indexParams = 0;
@@ -157,15 +157,13 @@ public:
         for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
             Add(ubAddTensor, ubAddTensor, ubAddTensor[i * tilePaddedSize], tilePaddedSize);
         }
-
-        if constexpr (sizeof(OutType) == sizeof(half)) {
-            if (innerPrecise_) {
-                RunFusionHighPrecision(ubAddTensor, paddedN, tilePaddedSize);
-            } else {
-                RunFusionNormalPrecision(ubAddTensor, paddedN, tilePaddedSize);
-            }
-        } else {
+        // innerPrecise_为true时fp16、bf16升精度计算
+        if constexpr (sizeof(OutType) == sizeof(float)) {
             RunFusionFloat(ubAddTensor, paddedN, tilePaddedSize);
+        } else if (innerPrecise_) {
+            RunFusionHighPrecision(ubAddTensor, paddedN, tilePaddedSize);
+        } else {
+            RunFusionNormalPrecision(ubAddTensor, paddedN, tilePaddedSize);
         }
     }
 
