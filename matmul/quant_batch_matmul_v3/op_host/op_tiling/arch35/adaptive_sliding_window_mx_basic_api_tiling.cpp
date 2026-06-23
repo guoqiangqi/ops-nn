@@ -158,8 +158,8 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseM = basicTiling_.baseM;
     tilingData_.matmulTiling.baseN = basicTiling_.baseN;
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
-    tilingData_.matmulTiling.mmadM = basicTiling_.baseM / 2;
-    tilingData_.matmulTiling.mmadN = basicTiling_.baseN;
+    tilingData_.matmulTiling.mmadM = static_cast<uint16_t>(basicTiling_.baseM / 2);
+    tilingData_.matmulTiling.mmadN = static_cast<uint16_t>(basicTiling_.baseN);
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 

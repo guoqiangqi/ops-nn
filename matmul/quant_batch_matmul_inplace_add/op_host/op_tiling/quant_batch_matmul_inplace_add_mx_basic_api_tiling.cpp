@@ -110,6 +110,8 @@ void QuantBatchMatmulInplaceAddMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
     withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
+    withoutBatchTilingData_.mmadM = static_cast<uint16_t>(matmulTiling.mmadM);
+    withoutBatchTilingData_.mmadN = static_cast<uint16_t>(matmulTiling.mmadN);
     withoutBatchTilingData_.stepKa = matmulTiling.stepKa;
     withoutBatchTilingData_.stepKb = matmulTiling.stepKb;
     withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
