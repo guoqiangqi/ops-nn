@@ -478,18 +478,6 @@ bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Fp8E4M3() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckWeightNzDtype4Int8() const
-{
-    OP_TILING_CHECK(
-        !(inputParams_.scaleDtype == ge::DT_FLOAT || inputParams_.scaleDtype == ge::DT_BF16),
-        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-            inputParams_.opName, "scale", ge::TypeUtils::DataTypeToSerialString(inputParams_.scaleDtype).c_str(),
-            "when the format of x2 is FRACTAL_NZ and the dtype of input is INT8,"
-            "the dtypes of scale must be FLOAT/BF16"),
-        return false);
-    return true;
-}
-
 bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
 {
     if (!CheckWeightNzAbDtypes()) {
@@ -497,7 +485,7 @@ bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
     }
 
     if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8) {
-        return CheckWeightNzDtype4Int8();
+        return true;
     }
 
     if (IsHifloat8Pair(inputParams_.aDtype, inputParams_.bDtype)) {
