@@ -9,3 +9,4 @@
 # -----------------------------------------------------------------------------------------------------------
 
 from .matmul import fused_mat_mul, mat_mul_v3
+from .quant import swiglu_group_grad
