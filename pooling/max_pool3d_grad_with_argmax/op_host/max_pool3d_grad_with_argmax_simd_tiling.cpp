@@ -25,7 +25,7 @@ static constexpr int64_t INT64_SIZE = 8;
 static constexpr int64_t UB_RESVERVED_SIZE = 2048;
 static constexpr int64_t T3_INT64 = 10;
 static constexpr int64_t DOUBLE_BUFFER = 2;
-static constexpr int64_t THRESHOLD = 2;
+static constexpr int64_t KSIZE_STRIDE_RATIO_THRESHOLD = 16;
 static constexpr int64_t HELP_BUFFER_SIZE = 2048;
 
 void MaxPool3DGradWithArgmaxNCDHWTiling::InitializationVars()
@@ -91,7 +91,19 @@ bool MaxPool3DGradWithArgmaxNCDHWTiling::IsCapable()
     splitData.hOutputInner = 1;
     splitData.wOutputInner = std::min(inputData.wX, baseData.proDataNumInOneBeatT2);
     DoBufferCalculate();
-    return splitData.totalBufferSize <= baseData.availableUb;
+    if (splitData.totalBufferSize > baseData.availableUb) {
+        return false;
+    }
+
+    // If full-load is not achievable and ksize/stride product ratio exceeds threshold, fall through to SIMT
+    if (!TrySplitNC()) {
+        int64_t proBatchProduct = baseData.dProBatchSize * baseData.hProBatchSize * baseData.wProBatchSize;
+        if (proBatchProduct > KSIZE_STRIDE_RATIO_THRESHOLD) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 uint64_t MaxPool3DGradWithArgmaxNCDHWTiling::GetTilingKey() const
