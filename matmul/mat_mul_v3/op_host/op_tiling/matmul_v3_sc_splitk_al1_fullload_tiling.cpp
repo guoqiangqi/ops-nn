@@ -27,6 +27,7 @@ namespace {
 
 constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_L1_RPC_RESERVE = 256UL;
 constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K = BASIC_ALIGN_16;
+constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_MAX_BASE_K = BASIC_BLOCK_SIZE_256;
 constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_L1_ADJUST_MAX = 3UL;
 
 constexpr uint64_t kNdInnerAxisBaseNCandidates[] = {
@@ -96,28 +97,35 @@ NStripSplitInfo CalcNStripSplitInfo(uint64_t nValue, uint64_t baseN, uint64_t ai
     return info;
 }
 
-bool TryFitBaseBlock(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM, uint64_t tryBaseN,
-    uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c)
+uint64_t CapBaseKByPolicy(uint64_t maxBaseK)
 {
-    if (tryBaseN > CalcMaxBaseNForL0C(compile.l0CSize, baseM, dbL0c)) {
-        return false;
+    if (maxBaseK > SC_SPLITK_AL1_FULLLOAD_MAX_BASE_K) {
+        return SC_SPLITK_AL1_FULLLOAD_MAX_BASE_K;
     }
-    if (!IsL0CFit(baseM, tryBaseN, compile.l0CSize, dbL0c)) {
-        return false;
-    }
-    uint64_t maxBaseK = CalcMaxBaseKForL0Db(compile.l0ASize, compile.l0BSize, baseM, tryBaseN,
-        aDtypeSize, bDtypeSize);
-    return maxBaseK >= SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K;
+    return maxBaseK;
 }
 
-uint64_t SelectOptimalBaseK(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM, uint64_t baseN,
+bool IsBetterCubeCmRatio(uint64_t baseM, uint64_t baseN, uint64_t baseK, uint64_t bestBaseM,
+    uint64_t bestBaseN, uint64_t bestBaseK)
+{
+    if (baseK == 0UL || bestBaseK == 0UL) {
+        return baseK > bestBaseK;
+    }
+    uint64_t curNum = baseM * baseN;
+    uint64_t curDen = baseK * (baseM + baseN);
+    uint64_t bestNum = bestBaseM * bestBaseN;
+    uint64_t bestDen = bestBaseK * (bestBaseM + bestBaseN);
+    return curNum * bestDen > bestNum * curDen;
+}
+
+uint64_t CalcPolicyBaseK(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM, uint64_t baseN,
     uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c)
 {
     if (!IsL0CFit(baseM, baseN, compile.l0CSize, dbL0c)) {
         return 0UL;
     }
-    uint64_t maxBaseK = CalcMaxBaseKForL0Db(compile.l0ASize, compile.l0BSize, baseM, baseN,
-        aDtypeSize, bDtypeSize);
+    uint64_t maxBaseK = CapBaseKByPolicy(CalcMaxBaseKForL0Db(compile.l0ASize, compile.l0BSize, baseM, baseN,
+        aDtypeSize, bDtypeSize));
     if (maxBaseK < SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K) {
         return 0UL;
     }
@@ -135,6 +143,25 @@ uint64_t SelectOptimalBaseK(const ScSplitKAl1FullLoadCompileCtx &compile, uint64
         return 0UL;
     }
     return maxBaseK;
+}
+
+bool TryFitBaseBlock(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM, uint64_t tryBaseN,
+    uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c)
+{
+    if (tryBaseN > CalcMaxBaseNForL0C(compile.l0CSize, baseM, dbL0c)) {
+        return false;
+    }
+    if (!IsL0CFit(baseM, tryBaseN, compile.l0CSize, dbL0c)) {
+        return false;
+    }
+    uint64_t policyBaseK = CalcPolicyBaseK(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c);
+    return policyBaseK >= SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K;
+}
+
+uint64_t SelectOptimalBaseK(const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM, uint64_t baseN,
+    uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c)
+{
+    return CalcPolicyBaseK(compile, baseM, baseN, aDtypeSize, bDtypeSize, dbL0c);
 }
 
 bool IsNStripLoadBalanced(const NStripSplitInfo &splitInfo)
@@ -161,23 +188,8 @@ bool IsPerfectNStripSplit(const NStripSplitInfo &splitInfo)
     return splitInfo.nCnt == splitInfo.usedCoreNum;
 }
 
-bool IsBetterBTransBaseN(uint64_t tryBaseN, const NStripSplitInfo &splitInfo, uint64_t bestBaseN,
-    const NStripSplitInfo &bestSplitInfo)
-{
-    if (bestBaseN == 0UL) {
-        return true;
-    }
-    if (splitInfo.usedCoreNum > bestSplitInfo.usedCoreNum) {
-        return true;
-    }
-    if (splitInfo.usedCoreNum == bestSplitInfo.usedCoreNum && tryBaseN < bestBaseN) {
-        return true;
-    }
-    return false;
-}
-
-bool IsBetterBNdBaseN(uint64_t tryBaseN, const NStripSplitInfo &splitInfo, uint64_t bestBaseN,
-    const NStripSplitInfo &bestSplitInfo)
+bool IsBetterBTransBaseN(uint64_t tryBaseN, uint64_t tryBaseK, const NStripSplitInfo &splitInfo, uint64_t baseM,
+    uint64_t bestBaseN, uint64_t bestBaseK, const NStripSplitInfo &bestSplitInfo)
 {
     if (bestBaseN == 0UL) {
         return true;
@@ -197,7 +209,37 @@ bool IsBetterBNdBaseN(uint64_t tryBaseN, const NStripSplitInfo &splitInfo, uint6
             return curSpread < bestSpread;
         }
     }
-    return tryBaseN > bestBaseN;
+    if (tryBaseN != bestBaseN) {
+        return tryBaseN > bestBaseN;
+    }
+    return IsBetterCubeCmRatio(baseM, tryBaseN, tryBaseK, baseM, bestBaseN, bestBaseK);
+}
+
+bool IsBetterBNdBaseN(uint64_t tryBaseN, uint64_t tryBaseK, const NStripSplitInfo &splitInfo, uint64_t baseM,
+    uint64_t bestBaseN, uint64_t bestBaseK, const NStripSplitInfo &bestSplitInfo)
+{
+    if (bestBaseN == 0UL) {
+        return true;
+    }
+    const bool curPerfect = IsPerfectNStripSplit(splitInfo);
+    const bool bestPerfect = IsPerfectNStripSplit(bestSplitInfo);
+    if (curPerfect != bestPerfect) {
+        return curPerfect;
+    }
+    if (splitInfo.usedCoreNum != bestSplitInfo.usedCoreNum) {
+        return splitInfo.usedCoreNum > bestSplitInfo.usedCoreNum;
+    }
+    if (!curPerfect) {
+        uint64_t curSpread = splitInfo.headCoreNum - splitInfo.tailCoreNum;
+        uint64_t bestSpread = bestSplitInfo.headCoreNum - bestSplitInfo.tailCoreNum;
+        if (curSpread != bestSpread) {
+            return curSpread < bestSpread;
+        }
+    }
+    if (tryBaseN != bestBaseN) {
+        return tryBaseN > bestBaseN;
+    }
+    return IsBetterCubeCmRatio(baseM, tryBaseN, tryBaseK, baseM, bestBaseN, bestBaseK);
 }
 
 bool SelectBaseBlockBTrans(const char *opName, const ScSplitKAl1FullLoadCompileCtx &compile, uint64_t baseM,
@@ -216,17 +258,20 @@ bool SelectBaseBlockBTrans(const char *opName, const ScSplitKAl1FullLoadCompileC
     }
 
     uint64_t bestBaseN = 0UL;
+    uint64_t bestBaseK = 0UL;
     NStripSplitInfo bestSplitInfo;
     for (uint64_t tryBaseN = alignN; tryBaseN <= maxBaseN; tryBaseN += alignN) {
         NStripSplitInfo splitInfo = CalcNStripSplitInfo(nValue, tryBaseN, compile.aicNum);
         if (!IsNStripLoadBalanced(splitInfo)) {
             continue;
         }
-        if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c)) {
+        uint64_t tryBaseK = CalcPolicyBaseK(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c);
+        if (tryBaseK < SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K) {
             continue;
         }
-        if (IsBetterBTransBaseN(tryBaseN, splitInfo, bestBaseN, bestSplitInfo)) {
+        if (IsBetterBTransBaseN(tryBaseN, tryBaseK, splitInfo, baseM, bestBaseN, bestBaseK, bestSplitInfo)) {
             bestBaseN = tryBaseN;
+            bestBaseK = tryBaseK;
             bestSplitInfo = splitInfo;
         }
     }
@@ -262,6 +307,7 @@ bool SelectBaseBlockBNd(const char *opName, const ScSplitKAl1FullLoadCompileCtx 
     uint64_t maxBaseNByL0C = CalcMaxBaseNForL0C(compile.l0CSize, baseM, dbL0c);
 
     uint64_t bestBaseN = 0UL;
+    uint64_t bestBaseK = 0UL;
     NStripSplitInfo bestSplitInfo;
     for (size_t i = 0; i < kNdInnerAxisBaseNCandidateCnt; ++i) {
         uint64_t tryBaseN = kNdInnerAxisBaseNCandidates[i];
@@ -272,11 +318,13 @@ bool SelectBaseBlockBNd(const char *opName, const ScSplitKAl1FullLoadCompileCtx 
         if (!IsNStripLoadBalanced(splitInfo)) {
             continue;
         }
-        if (!TryFitBaseBlock(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c)) {
+        uint64_t tryBaseK = CalcPolicyBaseK(compile, baseM, tryBaseN, aDtypeSize, bDtypeSize, dbL0c);
+        if (tryBaseK < SC_SPLITK_AL1_FULLLOAD_MIN_BASE_K) {
             continue;
         }
-        if (IsBetterBNdBaseN(tryBaseN, splitInfo, bestBaseN, bestSplitInfo)) {
+        if (IsBetterBNdBaseN(tryBaseN, tryBaseK, splitInfo, baseM, bestBaseN, bestBaseK, bestSplitInfo)) {
             bestBaseN = tryBaseN;
+            bestBaseK = tryBaseK;
             bestSplitInfo = splitInfo;
         }
     }
