@@ -562,8 +562,11 @@ void AscendAntiQuantV2Base::CalcTiling()
                 CalcPerChannelBlockFactor(shape0);
                 CalcPerChannelUBFactor(repeatSize_);                
             }
-            baseLen_ = Ops::Base::CeilAlign(shape1, repeatSize_);    
-            baseLenEx_ = Ops::Base::CeilAlign(baseN_ * shape1, repeatSize_);             
+            else
+            {
+                baseLen_ = Ops::Base::CeilAlign(shape1, repeatSize_);    
+                baseLenEx_ = Ops::Base::CeilAlign(baseN_ * shape1, repeatSize_);   
+            }
         }
         else
         {
