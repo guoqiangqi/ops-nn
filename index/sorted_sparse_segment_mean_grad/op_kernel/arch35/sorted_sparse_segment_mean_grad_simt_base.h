@@ -193,19 +193,22 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtLar
 }
 
 // 这里进行二分累加，实际是按y线程数量按照 inner逐列累加，按 0与(numY/2)处依次累加
-__simt_callee__ __aicore__ inline float BinaryAdd(float value, uint32_t threadNumY, bool valid, uint32_t smallThreadIdxY,
+__simt_callee__ __aicore__ inline float BinaryAdd(float value, uint32_t threadNumY, bool valid, uint32_t smallThreadIdxZ, uint32_t smallThreadIdxY,
                                   uint32_t smallThreadIdxX, uint32_t threadNumX, __local_mem__ float* tmpLocal)
 {
     // Binary add in the thread_y
     for (uint32_t k = threadNumY / 2; k > 0; k /= 2) {
         if (valid && smallThreadIdxY < 2 * k) {
-            tmpLocal[smallThreadIdxY * threadNumX + smallThreadIdxX] = value;
+            tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + smallThreadIdxY * threadNumX + smallThreadIdxX] = value;
         }
         asc_syncthreads();
 
         if (valid && smallThreadIdxY < k) {
-            value += tmpLocal[(smallThreadIdxY + k) * threadNumX + smallThreadIdxX];
-            tmpLocal[(smallThreadIdxY + k) * threadNumX + smallThreadIdxX] = 0;
+            value += tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + (smallThreadIdxY + k) * threadNumX + smallThreadIdxX];
+            tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + (smallThreadIdxY + k) * threadNumX + smallThreadIdxX] = 0;
+            if (k == 1) {
+                tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + smallThreadIdxY * threadNumX + smallThreadIdxX] = value;
+            }
         }
         asc_syncthreads();
     }
@@ -224,6 +227,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSma
     asc_syncthreads();
     uint32_t smallThreadIdxY = threadIdx.y;
     uint32_t smallThreadIdxX = threadIdx.x;
+    uint32_t smallThreadIdxZ = threadIdx.z;
     bool xValid = (smallThreadIdxX < innerSize);
     for (uint32_t index = 0; index < curCoreIndices; index += 1) {
         uint32_t globalIndex = indicesBase + index;
@@ -233,7 +237,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSma
         OUTTER_T begin = static_cast<OUTTER_T>(indices_offset[globalIndex]);
         OUTTER_T end = static_cast<OUTTER_T>(indices_offset[globalIndex + 1]);
         float res = 0;
-        for (OUTTER_T yOffset = begin; yOffset < end; yOffset += threadNumY) {
+        // todo：应该是这里进行下一轮的时候开始使用多倍线程
+        for (OUTTER_T yOffset = smallThreadIdxZ * threadNumY + begin; yOffset < end; yOffset += (blockDim.z * threadNumY)) {
             OUTTER_T locaOffset = yOffset + smallThreadIdxY;
             bool yValid = (locaOffset < end);
             SEGMENTIDS_T seg = yValid ? segmentIds[location[locaOffset]] : 0;
@@ -242,14 +247,25 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSma
             bool valid = xValid && yValid && segValid;
             float value = valid ? static_cast<float>(x[inputIdx]) * weight[seg] : float(0);
 
-            value = BinaryAdd(value, threadNumY, valid, smallThreadIdxY, smallThreadIdxX, threadNumX, tmpLocal);
+            // todo：这里考虑二分类加必须多个加完，然后顺序累加到res上。
+            value = BinaryAdd(value, threadNumY, valid, smallThreadIdxZ, smallThreadIdxY, smallThreadIdxX, threadNumX, tmpLocal);
 
             // thready_0 is the reduce sum
-            if (smallThreadIdxY == 0 && xValid) {
-                res += value;
+            // todo：这里如果只用y线程为0进行累加，就会乱序吧。
+            // todo：可以先试试。不行就用tempLocal中的值进行累加。第一轮所有的templocal值累加到z=0上。完后templocal要清0。
+            if (smallThreadIdxZ == 0 && smallThreadIdxY == 0 && xValid) {
+                for (int z = 0; z < threadNumZ; z++) {
+                    res += tmpLocal[z * threadNumY * threadNumX + smallThreadIdxX];
+                }
             }
+            tmpLocal[smallThreadIdxZ * threadNumY * threadNumX + smallThreadIdxY * threadNumX + smallThreadIdxX] = 0;
+            asc_syncthreads();
+            
+            // if (smallThreadIdxY == 0 && xValid) {
+            //     res += value;
+            // }
         }
-        if (smallThreadIdxY == 0 && xValid) {
+        if (smallThreadIdxZ == 0 && smallThreadIdxY == 0 && xValid) {
             bool empty = (begin >= end);
             res = empty ? 0 : res;
             int64_t outputIdx = static_cast<int64_t>(globalIndex) * static_cast<int64_t>(innerSize) + static_cast<int64_t>(smallThreadIdxX);
