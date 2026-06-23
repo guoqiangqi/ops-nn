@@ -40,7 +40,7 @@ void CalL1TilingDefault(const MatmulV3CompileInfo& compileInfo, const MatMulV3Ar
         uint64_t aL1Size = runInfo.baseM * curKL1 * args.aDtypeSize;
         uint64_t bL1Size = runInfo.baseN * curKL1 * args.bDtypeSize;
         if ((aL1Size + bL1Size) * DB_SIZE > totalL1Size ||
-            std::max(aL1Size, bL1Size) * DB_SIZE * 2 > compileInfo.l1Size) {
+            std::max(aL1Size, bL1Size) * DB_SIZE * NUM_TWO > compileInfo.l1Size) {
             break;
         }
         bool condNoRes = resKL1 == 0;
@@ -213,6 +213,12 @@ static double GetBalanceRateWithTail(const MatMulV3Args& args, uint64_t usedCore
         batch * MathUtil::CeilDivision(args.mValue, baseM) * MathUtil::CeilDivision(args.nValue, baseN);
     uint64_t mainRound = MathUtil::CeilDivision(totalRound, usedCoreNum) - 1;
     uint64_t totalTailSplit = ops::FloorDiv(usedCoreNum, (totalRound - usedCoreNum * mainRound));
+    if (args.mValue <= BASIC_BLOCK_SIZE_16) {
+        baseM = args.mValue;
+    }
+    if (args.nValue <= BASIC_BLOCK_SIZE_16) {
+        baseN = args.nValue;
+    }
     if (mainRound == 0 || ops::FloorDiv(baseM * baseN, totalTailSplit) < MIN_TATL_BLOCK_SIZE ||
         args.batchInfo != nullptr) {
         return (static_cast<double>(batch) * args.mValue * args.nValue / usedCoreNum) /
@@ -311,6 +317,7 @@ bool MatMulV3TilingHelper::IsTransposeNonContiguous(const gert::TilingContext* c
     // 获得stride 然后根据stride判断
     auto viewShape = context->GetInputShape(idx)->GetOriginShape();
     auto viewStride = context->GetInputStride(idx);
+    OP_CHECK_NULL_WITH_CONTEXT(context, viewStride);
     int64_t dimNum = viewStride->GetDimNum();
     StrideIndexPairs strideIndexPairs;
     strideIndexPairs.reserve(dimNum);
@@ -369,6 +376,10 @@ void MatMulV3TilingHelper::GetRebalanceBlock(const MatmulV3CompileInfo& compileI
     double hbmBW = GetHbmBW(platformInfo);
     double l2BW = GetL2BW(platformInfo);
     double singleCoreComputePower = GetCoreFreq(platformInfo) * NUM_EIGHT;
+    bool isFP32 = args.aType == ge::DT_FLOAT && !args.isHf32;
+    if (compileInfo.npuArch == NpuArch::DAV_3510 && isFP32) {
+        singleCoreComputePower /= BASIC_BLOCK_SIZE_16;
+    }
     // balanceRateEdge用于判断是否取得最优解，进行减枝, 默认0.9
     double balanceRateEdge = 0.9;
     double cmr = (static_cast<double>(args.mValue) + args.nValue) / (static_cast<double>(args.mValue) * args.nValue);

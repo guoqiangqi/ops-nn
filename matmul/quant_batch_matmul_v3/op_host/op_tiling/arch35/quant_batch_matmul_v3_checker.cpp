@@ -476,7 +476,7 @@ bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
     if (!CheckWeightNzAbDtypes()) {
         return false;
     }
-    
+
     if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8) {
         return true;
     }

@@ -1259,23 +1259,34 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93) {
     int64_t indicesSize = static_cast<int64_t>(indices->Size());
     if (indicesSize <= MAX_SUPPORT_DIMS_NUMS) {
-        FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;
-        for (int64_t i = 0; i < indicesSize; ++i) {
-            const aclTensor* curIndices = (*indices)[i];
-            const aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
-            CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            indicesTensors.emplace_back(curIndicesTensor);
+      FVector<const aclTensor*, MAX_SUPPORT_DIMS_NUMS> indicesTensors;
+      FVector<bool, MAX_SUPPORT_DIMS_NUMS> dimMask;
+      for (int64_t i = 0; i < indicesSize; ++i) {
+        const aclTensor* curIndices = (*indices)[i];
+        op::DataType curDataType = curIndices->GetDataType();
+        if (!curIndices->IsEmpty() && (curDataType == op::DataType::DT_INT64 || curDataType == op::DataType::DT_INT32)) {
+          const aclTensor* curIndicesTensor = l0op::Contiguous(curIndices, uniqueExecutor.get());
+          CHECK_RET(curIndicesTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+          indicesTensors.emplace_back(curIndicesTensor);
+          dimMask.emplace_back(true);
         }
-        aclTensorList *IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(), indicesSize);
-        CHECK_RET(IndicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
-        for (size_t i = 0; i < selfRef->GetViewShape().GetDimNum(); i++) {
-            boundsVec.emplace_back(selfRef->GetViewShape().GetDim(i));
+        else{
+          dimMask.emplace_back(false);
         }
-        aclIntArray *boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
-        const aclTensor *boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
-        CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        l0op::IndexCheck(boundsTensor, IndicesTensorList, uniqueExecutor.get());
+      }
+      aclTensorList *IndicesTensorList = uniqueExecutor.get()->AllocTensorList(indicesTensors.data(), indicesTensors.size());
+      CHECK_RET(IndicesTensorList != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      FVector<int64_t, MAX_SUPPORT_DIMS_NUMS> boundsVec;
+      for (size_t i = 0; i < dimMask.size(); i++) {
+        if (dimMask[i]) {
+          int64_t bound = (selfRef->GetViewShape().GetDimNum() == 0) ? 1 : selfRef->GetViewShape().GetDim(i);
+          boundsVec.emplace_back(bound);
+        }
+      }
+      aclIntArray *boundsArray = uniqueExecutor.get()->AllocIntArray(boundsVec.data(), boundsVec.size());
+      const aclTensor *boundsTensor = uniqueExecutor.get()->ConvertToTensor(boundsArray, op::ToOpDataType(ACL_INT64));
+      CHECK_RET(boundsTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      l0op::IndexCheck(boundsTensor, IndicesTensorList, uniqueExecutor.get());
     }
   }
 
@@ -1353,9 +1364,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
       const bool disDeterministicHighPrecision = accumulate && deterministicValue == 0 && !useSortedV2Opt &&
           (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16 ||
            selfRef->GetDataType() == op::DataType::DT_INT8 || selfRef->GetDataType() == op::DataType::DT_UINT8);
-      const bool DeterministicHighPrecision = accumulate && deterministicValue == 1 && !useSortedV2Opt &&
-          (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16);
-      if (disDeterministicHighPrecision || DeterministicHighPrecision) {
+      if (disDeterministicHighPrecision) {
           OP_LOGD("Begin cast fp16, bf16 to fp32");
           if (selfRef->GetDataType() == op::DataType::DT_FLOAT16 || selfRef->GetDataType() == op::DataType::DT_BF16) {
               selfCast = l0op::Cast(selfRefContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
@@ -1373,7 +1382,7 @@ aclnnStatus aclnnIndexPutImplGetWorkspaceSize(aclTensor *selfRef,
                                           masksNum, isAiCpu, isNonContiguous, useSortedV2Opt, uniqueExecutor.get());
     CHECK_RET(indexPutOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
     const aclTensor* arch3510Result = indexPutOpOut;
-    if (!useSortedV2Opt && (!usePutV2SpeOpt || (usePutV2SpeOpt && selfRef->GetDataType() != op::DataType::DT_INT8))) {
+    if (!useSortedV2Opt && deterministicValue != 1 && (!usePutV2SpeOpt || (usePutV2SpeOpt && selfRef->GetDataType() != op::DataType::DT_INT8))) {
         arch3510Result = l0op::Cast(indexPutOpOut, selfRef->GetDataType(), uniqueExecutor.get());
         CHECK_RET(arch3510Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }

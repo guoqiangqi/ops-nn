@@ -687,7 +687,7 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/conv3d_backprop_input_v2/tests
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/tests
       non_delivery:
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_base_tiling.cpp
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_base_tiling_arch35.cpp
       open_source: null
 activation-c@ops-nn:
   src:
@@ -1468,6 +1468,8 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/add_layer_norm_quant_helper.h
         - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/add_layer_norm_static_quant_normal_kernel.h
         - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/add_layer_norm_static_quant_single_row_kernel.h
+        - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/add_layer_norm_dual_static_quant_single_row_kernel.h
+        - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/add_layer_norm_sole_static_quant_single_row_kernel.h
         - ops/ops-nn/norm/add_layer_norm_quant/op_kernel/reduce_common.h
         - ops/ops-nn/norm/add_rms_norm/op_graph/add_rms_norm_proto.h
         - ops/ops-nn/norm/add_rms_norm/op_host/add_rms_norm_def.cpp
@@ -2300,6 +2302,23 @@ VC2@ops-nn:
       non_delivery: null
       open_source: null
 
+VC5@ops-nn:
+  src:
+    release:
+      style:
+        # threshold_v2
+        - ops/ops-nn/activation/threshold_v2/op_host/
+        - ops/ops-nn/activation/threshold_v2/op_kernel/
+      opensource_style: null
+      kernel_style: null
+    unrelease:
+      test_code:
+        # threshold_v2
+        - ops/ops-nn/activation/threshold_v2/examples/
+        - ops/ops-nn/activation/threshold_v2/tests/
+      non_delivery: null
+      open_source: null
+
 VC6@ops-nn:
   src:
     release:
@@ -2463,9 +2482,11 @@ VC8@ops-nn:
         - ops/ops-nn/index/sorted_sparse_segment_mean_grad/op_kernel/arch35/
         - ops/ops-nn/pooling/avg_pool_v2/op_host/avg_pool_grad_infershape.cpp
         - ops/ops-nn/pooling/avg_pool_v2/op_host/arch35/avg_poolv2_tiling_arch35.cpp
+        - ops/ops-nn/pooling/avg_pool_v2/CMakeLists.txt
         - ops/ops-nn/pooling/avg_pool/avg_pool_infershape.cpp
         - ops/ops-nn/pooling/avg_pool/avg_pool_infershape_common.h
         - ops/ops-nn/pooling/avg_pool/op_host/arch35/avg_pool_tiling_arch35.cpp
+        - ops/ops-nn/pooling/avg_pool/CMakeLists.txt
       opensource_style: null
       kernel_style: null
     unrelease:
