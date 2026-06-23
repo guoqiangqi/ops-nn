@@ -1080,6 +1080,21 @@ template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
         if (highBlockRemainTail > 0) {
             for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
                 T2 dOffset = (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset;
+                for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
+                    T2 hOffset = hProBatchIdx * wArgmaxAligned + dOffset;
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
+                        T2 offset = wBatchIdx + hOffset;
+                        AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask12, highOutputOffset,
+                                                highOutputPlaneActual, hFullBatchCount * wFullBatchCount);
+                    }
+                    for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
+                        T2 offset = wBatchIdx + wProBatchSize * wFullBatchCount + hOffset;
+                        AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask13, highOutputOffset,
+                                                highOutputPlaneActual, hFullBatchCount);
+                    }
+                }
                 for (uint16_t hTailIdx = 0; hTailIdx < hRemainTail; hTailIdx++) {
                     T2 hOffset = (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned + dOffset;
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
