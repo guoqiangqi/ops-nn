@@ -177,6 +177,7 @@ void Conv3dV2BaseTilingKey::GetTemplateTilingKey(ConvTilingKeyPara& tilingKeyPar
     tilingKeyPara.outputOrder = GetOutputOrderVal();
     tilingKeyPara.iterOrder = static_cast<uint64_t>(tilingData_.iterateMNOrder);
     tilingKeyPara.groupType = static_cast<uint64_t>(flagInfo_.convGroupType);
+    tilingKeyPara.bigKernel = static_cast<uint64_t>(flagInfo_.isKernelSplit);
     ReSetTilingKeyPara(tilingKeyPara);
 }
 }
