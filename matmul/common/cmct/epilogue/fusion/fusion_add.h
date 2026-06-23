@@ -90,30 +90,6 @@ public:
         if constexpr (needUpcast) {
             castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn_>();;
             ubOffset += stageSize_;  // MmDataTypeIn 元素数 = stageSize_
-            // if (GetBlockIdx() == 0) {
-            //     printf("=================== npu hign \n");
-            // }
-        }
-        if (!needUpcast && GetBlockIdx() == 0) {
-            if constexpr (AscendC::IsSameType<MmDataTypeIn, half>::value) {
-                printf("\n\nMmDataTypeIn == half\n");
-            } else if constexpr (AscendC::IsSameType<MmDataTypeIn, bfloat16_t>::value) {
-                printf("\n\nMmDataTypeIn == bfloat16_t\n");
-            } else if constexpr (AscendC::IsSameType<MmDataTypeIn, float>::value) {
-                printf("\n\nMmDataTypeIn == float\n");
-            } else {
-                printf("\n\nMmDataTypeIn unknown\n");
-            }
-
-            if constexpr (AscendC::IsSameType<X3Type, half>::value) {
-                printf("X3Type == half\n\n");
-            } else if constexpr (AscendC::IsSameType<X3Type, bfloat16_t>::value) {
-                printf("X3Type == bfloat16_t\n\n");
-            } else if constexpr (AscendC::IsSameType<X3Type, float>::value) {
-                printf("X3Type == float\n\n");
-            } else {
-                printf("\n\nX3Type unknown\n");
-            }
         }
         stageSize = stageSize_;
     }
