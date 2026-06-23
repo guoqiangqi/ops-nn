@@ -15,13 +15,13 @@
 #ifndef SIGMOID_TILING_DATA_ARCH35_H_
 #define SIGMOID_TILING_DATA_ARCH35_H_
 struct SigmoidTilingData{
-    int64_t, dim0;
-    int64_t, blockFormer;
-    int64_t, ubFormer;
-    int64_t, ubLoopOfFormerBlock;
-    int64_t, ubLoopOfTailBlock;
-    int64_t, ubTailOfFormerBlock;
-    int64_t, ubTailOfTailBlock;
-    int64_t, elemNum;
+    int64_t dim0;
+    int64_t blockFormer;
+    int64_t ubFormer;
+    int64_t ubLoopOfFormerBlock;
+    int64_t ubLoopOfTailBlock;
+    int64_t ubTailOfFormerBlock;
+    int64_t ubTailOfTailBlock;
+    int64_t elemNum;
 } ;
 #endif
