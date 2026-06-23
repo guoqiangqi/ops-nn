@@ -50,9 +50,9 @@ static const int NZ_K0_VALUE_16 = 16;
 static const int NZ_K0_VALUE_32 = 8;
 static const int NZ_STORAGE_PENULTIMATE_DIM = 16;
 static const size_t MAX_SUPPORT_MATMUL_DIMS_NUMS = 6;
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
+static const std::vector<op::DataType> DTYPE_SUPPORT_LIST = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16, DataType::DT_BF16};
-static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
+static const std::vector<op::DataType> DTYPE_SUPPORT_LIST_WITHOUT_BF16 = {
     DataType::DT_FLOAT, DataType::DT_FLOAT16};
 inline static bool CheckNotNull(const aclTensor* self, const aclTensor* mat2, const aclTensor* out)
 {
@@ -90,9 +90,9 @@ inline static bool CheckWeightNzDtypeValid(
     bool bf16flag = CheckNpuArchIsSupportBf16();
     auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
     auto dtypeList = bf16flag ? DTYPE_SUPPORT_LIST : DTYPE_SUPPORT_LIST_WITHOUT_BF16;
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(self, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(mat2, dtypeList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, dtypeList, return false);
     if (!bf16flag && (self->GetDataType() == op::DataType::DT_BF16 || mat2->GetDataType() == op::DataType::DT_BF16 ||
                       out->GetDataType() == op::DataType::DT_BF16)) {
         OP_LOGE(

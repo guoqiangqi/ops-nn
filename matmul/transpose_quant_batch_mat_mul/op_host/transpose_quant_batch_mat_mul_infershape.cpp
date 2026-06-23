@@ -14,6 +14,7 @@
  */
 #include <string>
 #include <algorithm>
+#include <vector>
 
 #include "error_util.h"
 #include "common/op_host/matmul_common_infershape.h"
@@ -39,7 +40,7 @@ const size_t VALID_BATCH_SPLIT_FACTOR = 1;
 constexpr static int64_t UNKNOWN_DIM_NUM = static_cast<int64_t>(-2);
 constexpr static int64_t N_DIM_NUM = 2;
 constexpr static size_t PERM_DIM_NUM = 3;
-const std::initializer_list<ge::DataType> OUT_TYPE_LIST = {ge::DT_FLOAT16, ge::DT_BF16};
+const std::vector<ge::DataType> OUT_TYPE_LIST = {ge::DT_FLOAT16, ge::DT_BF16};
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr int64_t Y_INDEX = 0;
 
