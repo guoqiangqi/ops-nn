@@ -183,7 +183,7 @@ template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
     pipe_.Reset();
-    uint64_t cmpAlignedUbFactorQ = Ops::Base::CeilAlign(tilingData_.blockFactorUbFactorQ, CMP_ALIGN_ELEMS);
+    uint64_t cmpAlignedUbFactorQ = ops::CeilAlign(tilingData_.blockFactorUbFactorQ, static_cast<int64_t>(CMP_ALIGN_ELEMS));
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(wsBuf_, cmpAlignedUbFactorQ * sizeof(half));
     pipe_.InitBuffer(cmpMaskBuf_, cmpAlignedUbFactorQ);
@@ -211,7 +211,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             ubFactorTailQ = tilingData_.blockTailUbTailQ;
         }
 
-        uint64_t cmpAlignedCount = Ops::Base::CeilAlign(ubFactorQ, CMP_ALIGN_ELEMS);
+        uint64_t cmpAlignedCount = ops::CeilAlign(ubFactorQ, static_cast<int64_t>(CMP_ALIGN_ELEMS));
         GenerateCmpMask(nIdx, cmpAlignedCount, eventIdSV);
 
         if (tileNumQ <= 0) {
@@ -260,7 +260,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             // 开启跨行double buff流水优化
             uint64_t firstNIdx = startIdx % tilingData_.n;
             uint64_t firstDstOffset = startIdx * tilingData_.q;
-            uint64_t cmpAlignedCount = Ops::Base::CeilAlign(ubFactorQ, CMP_ALIGN_ELEMS);
+            uint64_t cmpAlignedCount = ops::CeilAlign(ubFactorQ, static_cast<int64_t>(CMP_ALIGN_ELEMS));
             GenerateCmpMask(firstNIdx, cmpAlignedCount, eventIdSV);
 
             CopyInX(firstDstOffset, ubFactorTailQ);
@@ -283,7 +283,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
-            uint64_t cmpAlignedCount = Ops::Base::CeilAlign(ubFactorQ, CMP_ALIGN_ELEMS);
+            uint64_t cmpAlignedCount = ops::CeilAlign(ubFactorQ, static_cast<int64_t>(CMP_ALIGN_ELEMS));
             GenerateCmpMask(nIdx, cmpAlignedCount, eventIdSV);
 
             CopyInX(dstOffset, ubFactorQ);
