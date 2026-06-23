@@ -68,6 +68,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         metadef
         -Wl,--as-needed
         error_manager
+        runtime
         unified_dlog
         exe_graph
         graph_base

@@ -9,7 +9,6 @@
  */
 
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,31 +32,7 @@ namespace {
 constexpr char kPassName[] = "BatchMatMulToBatchMatmulV3FusionPass";
 constexpr int64_t kOpImplModeHf32 = 0x40;
 
-static const char* g_npuArch = "3510";
-
-void SetStubNpuArch(const char* arch)
-{
-    g_npuArch = arch;
-}
-
 } // namespace
-
-extern "C" {
-
-int32_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32_t maxLen)
-{
-    if (label == nullptr || key == nullptr || val == nullptr) {
-        return 1;
-    }
-    if (strcmp(label, "version") == 0 && strcmp(key, "NpuArch") == 0) {
-        if (strlen(g_npuArch) < maxLen) {
-            strncpy(val, g_npuArch, maxLen);
-        }
-    }
-    return 0;
-}
-
-}
 
 namespace {
 
@@ -276,7 +251,6 @@ protected:
     void SetUp() override
     {
         SetPlatformInfo950();
-        SetStubNpuArch("3510");
     }
 
     void TearDown() override {}
@@ -289,6 +263,23 @@ TEST_F(BatchMatMulToBatchMatmulV3FusionPassTest, patternTest)
     BatchMatMulToBatchMatmulV3FusionPass pass;
     std::vector<PatternUniqPtr> patterns = pass.Patterns();
     EXPECT_GT(patterns.size(), 0);
+}
+
+// ===================== Non-950 platform: empty graph fusion (GRAPH_NOT_CHANGED) =====================
+
+TEST_F(BatchMatMulToBatchMatmulV3FusionPassTest, non950PlatformFp16NotChangedFail)
+{
+    SetPlatformInfo910B1();
+
+    auto graph = BuildBatchMatMulV2Graph("non950Fp16",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    BatchMatMulToBatchMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 0);
 }
 
 // ===================== 950: BatchMatMul -> BatchMatMulV3 =====================
