@@ -570,6 +570,7 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
     }
     if (TILING_TYPE_NORMAL == tilingType) {
         totalSize += 1 * baseMB32Align * sizeof(float); // rstd
+        totalSize += 1 * baseNReduceAlign * sizeof(float); // xOutFp32Buf (normal kernel only)
     } else {
         totalSize += 1 * B32_BLOCK_NUM * sizeof(float);                   // rstd
         totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
