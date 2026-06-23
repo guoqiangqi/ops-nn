@@ -89,6 +89,8 @@ void Conv3dBaseTilingV2::PrintLibApiTilingData()
        << ", woL1: " << tilingData_.woL1
        << ", mUB: " << tilingData_.mUB
        << ", nUB: " << tilingData_.nUB
+       << ", khL1: " << tilingData_.khL1
+       << ", kwL1: " << tilingData_.kwL1
        << ", pBufferFlag: " << tilingData_.pBufferFlag
        << ", offsetx: " << static_cast<int32_t>(tilingData_.offsetx)
        << ", iterateMNOrder: " << static_cast<uint32_t>(tilingData_.iterateMNOrder)
