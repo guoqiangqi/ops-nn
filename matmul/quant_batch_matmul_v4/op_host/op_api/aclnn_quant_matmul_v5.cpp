@@ -1065,6 +1065,131 @@ static inline bool A8W4InferGroupSize(int64_t& groupSize)
     return true;
 }
 
+static bool CheckDAV3510ZeroDim(const aclTensor* x1, const aclTensor* x2, bool transposeX1, bool transposeX2,
+                                 bool isPseudoQuant)
+{
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_3510 || isPseudoQuant) {
+        return false;
+    }
+    auto x1DimNum = x1->GetViewShape().GetDimNum();
+    auto inputSizeM = transposeX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) :
+                                    x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
+    auto x2DimNum = x2->GetViewShape().GetDimNum();
+    auto inputSizeN = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+                                    x2->GetViewShape().GetDim(x2DimNum - 1);
+    if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
+        if (inputSizeM == 0) {
+            OP_LOGD("aclnnV5 nz m=0");
+            return true;
+        }
+    } else {
+        if (inputSizeM == 0 || inputSizeN == 0) {
+            OP_LOGD("aclnnV5 nd m/n=0");
+            return true;
+        }
+    }
+    return false;
+}
+
+static aclnnStatus ReformatInputs(const aclTensor*& reformatedX1, const aclTensor*& reformatedX2,
+                                   const aclTensor* x1, const aclTensor* x2,
+                                   const aclTensor* x1Scale, bool transposeX1, bool transposeX2,
+                                   bool isA8W4F, aclOpExecutor* executor)
+{
+    auto ret = ACLNN_SUCCESS;
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
+        ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
+        CHECK_RET(ret == ACLNN_SUCCESS, ret);
+        if (x1Scale != nullptr && !x1Scale->IsEmpty()) {
+            OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
+            reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
+            CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+    } else {
+        if (!isA8W4F) {
+            reformatedX2 = SetTensorToNDFormat(x2);
+        }
+    }
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus PrepareAndValidate(TupleInput& inputTensors, TupleQuant& quantTensors, TupleAttr& boolsTrans,
+                                       const aclTensor* out, const aclTensor* x1, const aclTensor* x2,
+                                       const aclTensor*& x1Scale, const aclTensor* x2Scale, const aclTensor*& yScale,
+                                       const aclTensor* bias, int64_t groupSize, int64_t interfaceType,
+                                       const aclTensor* x1Offset, const aclTensor* x2Offset,
+                                       const aclTensor* yOffset, bool isA8W4, bool isA8W4F,
+                                       const aclTensor*& reformatedX1, const aclTensor*& reformatedX2,
+                                       int64_t& groupSizeReal, int64_t& dtype, aclTensor*& castedScale,
+                                       const aclTensor*& reformatedX1Scale, const aclTensor*& reformatedBias,
+                                       const aclTensor*& reformatedYScale,
+                                       bool& isA8W4I, bool& isA8W8Perblock, bool& isA4W4PergroupNonSymmetric)
+{
+    if (!isA8W4) {
+        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
+        qmmV3Checker.Init();
+        CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
+        OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
+    } else {
+        A8W4ProcessYScaleTensor(x1Scale, yScale);
+    }
+    reformatedX1Scale = GetNDFormat(x1Scale);
+    const aclTensor* reformatedX2Scale = GetNDFormat(x2Scale);
+    reformatedBias = GetNDFormat(bias);
+    reformatedYScale = GetNDFormat(yScale);
+    const TupleInput inputTuple = std::tie(reformatedX1, reformatedX2);
+    const TupleQuant quantTuple = std::tie(reformatedX1Scale, reformatedX2Scale, reformatedYScale, x1Offset, x2Offset,
+                                           yOffset, reformatedBias, groupSizeReal, interfaceType);
+    isA8W4I = isA8W4IntAfterPre(x1, x2); // 前处理是将x2的数据类型转成了INT4
+    isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
+    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
+    castedScale = ProcessScaleTensor(reformatedX2Scale);
+    dtype = 0;
+    TupleTensor inOutTuple = std::tie(reformatedX1, reformatedX2, out);
+    bool& transposeX1 = std::get<INDEX_X1_IN_INPUT_TUPLE>(boolsTrans);
+    bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
+    GetDtypeAndTranspose(inOutTuple, dtype, transposeX1, transposeX2);
+    QuantMatmulChecker qmmV3Checker(inputTuple, quantTuple, boolsTrans, out);
+    qmmV3Checker.Init();
+    isA4W4PergroupNonSymmetric = qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) &&
+                                 CheckFormat(inputTensors, quantTensors, out);
+    auto ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ExecuteQuantMatmul(const aclTensor* reformatedX1, const aclTensor* reformatedX2,
+                                       const aclTensor* reformatedBias, const aclTensor* reformatedX1Scale,
+                                       aclTensor* castedScale, const aclTensor* reformatedYScale,
+                                       const aclTensor* x1Offset, const aclTensor* x2Offset,
+                                       const aclTensor* yOffset, int64_t dtype,
+                                       bool transposeX1, bool transposeX2, int64_t groupSize, int64_t groupSizeReal,
+                                       bool isA8W4, bool isA8W8Perblock, bool isA4W4PergroupNonSymmetric,
+                                       const aclTensor* x1Scale, const aclTensor* x1, const aclTensor* x2,
+                                       const aclTensor* out, aclOpExecutor* executor)
+{
+    const aclTensor* matmulRet = nullptr;
+    if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {
+        // 调用l0算子QuantBatchMatmulV4进行计算
+        matmulRet = l0op::QuantBatchMatmulV4(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale, castedScale,
+                                             reformatedYScale, x1Offset, x2Offset, yOffset, nullptr, dtype, -1,
+                                             transposeX1, transposeX2, groupSize, executor);
+    } else {
+        // 调用l0算子QuantBatchMatmulV3进行计算
+        matmulRet = l0op::QuantBatchMatmulV3(reformatedX1, reformatedX2, castedScale, x2Offset, reformatedBias,
+                                             reformatedX1Scale, dtype, transposeX1, transposeX2, groupSizeReal,
+                                             executor);
+    }
+    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && x1Scale != nullptr &&
+        !x1Scale->IsEmpty()) {
+        OP_LOGD("Npu_Arch = 2002 pertoken mode need transData out");
+        matmulRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
+    }
+    auto ret = ACLNN_SUCCESS;
+    CHECK_RET(PostMatmulCalcProcess(matmulRet, x1, x2, out, executor) == ACLNN_SUCCESS, ret);
+    return ACLNN_SUCCESS;
+}
+
 static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inputTensors, TupleQuant& quantTensors,
                                                                  TupleAttr& boolsTrans, const aclTensor* out,
                                                                  aclOpExecutor* executor)
@@ -1084,99 +1209,39 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleInput& inp
     bool& transposeX2 = std::get<INDEX_X2_IN_INPUT_TUPLE>(boolsTrans);
     bool isA8W4 = false;
     bool isA8W4F = isA8W4Float(x1, x2);
-    bool isPseudoQuant = isA8W4F || isA8W4Int(x1, x2);
     if (isA8W4F) {
         CHECK_RET(A8W4InferGroupSize(groupSize), ACLNN_ERR_PARAM_INVALID);
         OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSize);
     }
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_3510 && !isPseudoQuant) {
-        auto x1DimNum = x1->GetViewShape().GetDimNum();
-        auto inputSizeM = transposeX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) :
-                                        x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
-        auto x2DimNum = x2->GetViewShape().GetDimNum();
-        auto inputSizeN = transposeX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
-                                        x2->GetViewShape().GetDim(x2DimNum - 1);
-        if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
-            if (inputSizeM == 0) {
-                OP_LOGD("aclnnV5 nz m=0");
-                return ACLNN_SUCCESS;
-            }
-        } else {
-            if (inputSizeM == 0 || inputSizeN == 0) {
-                OP_LOGD("aclnnV5 nd m/n=0");
-                return ACLNN_SUCCESS;
-            }
-        }
+    if (CheckDAV3510ZeroDim(x1, x2, transposeX1, transposeX2, isA8W4F || isA8W4Int(x1, x2))) {
+        return ACLNN_SUCCESS;
     }
     auto ret = PreMatmulCalcProcess(inputTensors, quantTensors, boolsTrans, out, isA8W4, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
     auto reformatedX1 = SetTensorToNDFormat(x1);
     const aclTensor* reformatedX2 = x2;
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P) {
-        ret = TransposeAndTransDataForInputs(reformatedX1, reformatedX2, transposeX1, transposeX2, executor);
-        CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        if (x1Scale != nullptr && !x1Scale->IsEmpty()) {
-            OP_LOGD("Npu_Arch = 2002 pertoken mode need transData x1");
-            reformatedX1 = l0op::TransData(reformatedX1, Format::FORMAT_FRACTAL_NZ, 0, executor);
-            CHECK_RET(x1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        }
-    } else {
-        if (!isA8W4F) {
-            reformatedX2 = SetTensorToNDFormat(x2);
-        }
-    }
-    int64_t groupSizeReal = groupSize;
-    if (!isA8W4) {
-        QuantMatmulChecker qmmV3Checker(inputTensors, quantTensors, boolsTrans, out);
-        qmmV3Checker.Init();
-        CHECK_RET(qmmV3Checker.InferGroupSize(groupSizeReal), ACLNN_ERR_PARAM_INVALID);
-        OP_LOGD("Infer groupSize success. groupSize: %ld.", groupSizeReal);
-    } else {
-        A8W4ProcessYScaleTensor(x1Scale, yScale);
-    }
-    const aclTensor* reformatedX1Scale = GetNDFormat(x1Scale);
-    const aclTensor* reformatedX2Scale = GetNDFormat(x2Scale);
-    const aclTensor* reformatedBias = GetNDFormat(bias);
-    const aclTensor* reformatedYScale = GetNDFormat(yScale);
-    const TupleInput inputTuple = std::tie(reformatedX1, reformatedX2);
-    const TupleQuant quantTuple = std::tie(reformatedX1Scale, reformatedX2Scale, reformatedYScale, x1Offset, x2Offset,
-                                           yOffset, reformatedBias, groupSizeReal, interfaceType);
-    bool isA8W4I = isA8W4IntAfterPre(x1, x2); // 前处理是将x2的数据类型转成了INT4
-    bool isA8W8Perblock = IsA8W8Perblock(x1, x2, x1Scale, x2Scale);
-    uint64_t groupSizeK = static_cast<uint64_t>(groupSize) & GROUP_MNK_BIT_SIZE;
-
-    auto castedScale = ProcessScaleTensor(reformatedX2Scale);
-    int64_t dtype = 0;
-    TupleTensor inOutTuple = std::tie(reformatedX1, reformatedX2, out);
-    GetDtypeAndTranspose(inOutTuple, dtype, transposeX1, transposeX2);
-
-    QuantMatmulChecker qmmV3Checker(inputTuple, quantTuple, boolsTrans, out);
-    qmmV3Checker.Init();
-    bool isA4W4PergroupNonSymmetric = qmmV3Checker.IsA4W4PergroupNonSymmetric(groupSizeK) &&
-                                      CheckFormat(inputTensors, quantTensors, out);
-    ret = CheckParams(qmmV3Checker, isA8W4I, isA8W4F);
+    ret = ReformatInputs(reformatedX1, reformatedX2, x1, x2, x1Scale, transposeX1, transposeX2, isA8W4F, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    const aclTensor* matmulRet = nullptr;
-    if (isA8W4 || isA8W8Perblock || isA4W4PergroupNonSymmetric) {
-        // 调用l0算子QuantBatchMatmulV4进行计算
-        matmulRet = l0op::QuantBatchMatmulV4(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale, castedScale,
-                                             reformatedYScale, x1Offset, x2Offset, yOffset, nullptr, dtype, -1,
-                                             transposeX1, transposeX2, groupSize, executor);
-    } else {
-        // 调用l0算子QuantBatchMatmulV3进行计算
-        matmulRet = l0op::QuantBatchMatmulV3(reformatedX1, reformatedX2, castedScale, x2Offset, reformatedBias,
-                                             reformatedX1Scale, dtype, transposeX1, transposeX2, groupSizeReal,
-                                             executor);
-    }
-    if (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND310P && x1Scale != nullptr &&
-        !x1Scale->IsEmpty()) {
-        OP_LOGD("Npu_Arch = 2002 pertoken mode need transData out");
-        matmulRet = l0op::TransData(matmulRet, Format::FORMAT_ND, 0, executor);
-    }
-
-    CHECK_RET(PostMatmulCalcProcess(matmulRet, x1, x2, out, executor) == ACLNN_SUCCESS, ret);
+    int64_t groupSizeReal = groupSize;
+    int64_t dtype = 0;
+    bool isA8W4I = false;
+    bool isA8W8Perblock = false;
+    bool isA4W4PergroupNonSymmetric = false;
+    aclTensor* castedScale = nullptr;
+    const aclTensor* reformatedX1Scale = nullptr;
+    const aclTensor* reformatedBias = nullptr;
+    const aclTensor* reformatedYScale = nullptr;
+    ret = PrepareAndValidate(inputTensors, quantTensors, boolsTrans, out, x1, x2, x1Scale, x2Scale, yScale, bias,
+                             groupSize, interfaceType, x1Offset, x2Offset, yOffset, isA8W4, isA8W4F,
+                             reformatedX1, reformatedX2, groupSizeReal, dtype, castedScale,
+                             reformatedX1Scale, reformatedBias, reformatedYScale,
+                             isA8W4I, isA8W8Perblock, isA4W4PergroupNonSymmetric);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
+    ret = ExecuteQuantMatmul(reformatedX1, reformatedX2, reformatedBias, reformatedX1Scale, castedScale,
+                             reformatedYScale, x1Offset, x2Offset, yOffset, dtype, transposeX1, transposeX2,
+                             groupSize, groupSizeReal, isA8W4, isA8W8Perblock, isA4W4PergroupNonSymmetric,
+                             x1Scale, x1, x2, out, executor);
+    CHECK_RET(ret == ACLNN_SUCCESS, ret);
     return ACLNN_SUCCESS;
 }
 } // namespace
