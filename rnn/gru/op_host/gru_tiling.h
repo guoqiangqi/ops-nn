@@ -123,5 +123,25 @@ enum class GruTilingKey : int64_t {
     MM_FP16_SPLIT = 10000001,
     MM_FP32_SPLIT
 };
+
+class GruTilingOp {
+public:
+    explicit GruTilingOp(gert::TilingContext* context);
+    ge::graphStatus Init();
+    ge::graphStatus DoTiling();
+
+private:
+    ge::graphStatus GetOpInfo();
+    ge::graphStatus GetAttr();
+    ge::graphStatus GetVectorTiling();
+    ge::graphStatus GetMMTiling(GruTilingData& tilingData, matmul_tiling::DataType dataType);
+    ge::graphStatus CalcTilingKey();
+    ge::graphStatus SetTilingData(GruTilingData& tilingData);
+    void PrintTilingData();
+
+private:
+    gert::TilingContext* context_;
+    GruTiling gruParams_;
+};
 }
 #endif
