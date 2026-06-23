@@ -30,6 +30,7 @@ int64_t GetShapeSize(const std::vector<int64_t>& shape) {
     for (auto i : shape) {
         shapeSize *= i;
     }
+    
     return shapeSize;
 }
 
