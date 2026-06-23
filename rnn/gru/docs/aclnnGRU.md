@@ -16,8 +16,8 @@
 - 接口功能：实现门控循环单元（Gated Recurrent Unit, GRU）计算，支持多层堆叠、双向、定长序列和不定长序列（PackedSequence）两种输入模式。训练模式下可输出各门控中间结果（r、z、n、hn、h），用于反向传播。
 
 - 输入输出shape：
-  - 定长模式（batchSizes为nullptr）：如果输入张量 input 的shape为(T, B, I)（batchFirst=false）或(B, T, I)（batchFirst=true），则输出张量 output 的shape为(T, B, D*H)（batchFirst=false）或(B, T, D*H)（batchFirst=true），最终隐状态 hy 的shape为(L*D, B, H)。
-  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D*H)，最终隐状态 hy 的shape为(L*D, B, H)。
+  - 定长模式（batchSizes为nullptr）：如果输入张量 input 的shape为(T, B, I)（batchFirst=false）或(B, T, I)（batchFirst=true），则输出张量 output 的shape为(T, B, D * H)（batchFirst=false）或(B, T, D * H)（batchFirst=true），最终隐状态 hy 的shape为(L * D, B, H)。
+  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D * H)，最终隐状态 hy 的shape为(L * D, B, H)。
 
 - 计算公式：
 
@@ -396,24 +396,6 @@ aclnnStatus aclnnGRU(
   aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
-
-- 参数`input`的shape约束：
-  - 定长模式：input维度为3，shape为(T, B, I)或(batchFirst=true时为(B, T, I))。
-  - 不定长模式（batchSizes非nullptr）：input维度为2，shape为(sum(batch_size), I)，且 sum(batch_size) <= T * B。
-- 参数`numLayers`取值必须大于等于1。
-- 当输入数据为FLOAT16类型时，计算过程中会转换为FLOAT32进行矩阵乘和向量运算，最终结果再转换回FLOAT16，存在一定程度的精度损失。
-- 双向模式下，output最后一维必须为偶数（即 $D*H$ 可被2整除）。
-- 内存约束：
-  workspace大小计算公式为：
-
-  $$
-  workspaceSize = totalSteps \times 3 \times H \times 4 + T \times B \times 3 \times H \times 4 + sysWorkspaceSize
-  $$
-
-  其中：
-  - $totalSteps$ 为定长模式下的 $T \times B$ 或不定长模式下的 sum(batch_size)。
-  - $H$ 为 hiddenSize。
-  - $sysWorkspaceSize$ 为系统所需workspace。
 
 - 确定性计算：
   - <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>、<term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>：aclnnGRU默认确定性实现。
