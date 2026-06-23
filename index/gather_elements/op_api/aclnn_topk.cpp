@@ -250,6 +250,12 @@ static bool CanDealWith(const aclTensor *self, int64_t k)
     }
 }
 
+// 非950不操作
+static bool IsTopkAxisOneCopy(int64_t k, int64_t sortDimValue)
+{
+    return sortDimValue == k && k == 1 && Ops::NN::AclnnUtil::IsRegbase();
+}
+
 static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, bool sorted)
 {
   // 如果不是950,不copy
@@ -264,8 +270,8 @@ static bool IsTopKCopy(const aclTensor *self, int64_t k, int64_t sortDimValue, b
   if (!CanDealWith(self, k)) {
     return false;
   }
-  // k等于1或者不排序的时候，直接Copy
-  return k == 1 || !sorted;
+  // 不排序的时候，直接Copy
+  return !sorted;
 }
 
 static aclnnStatus TopKCopy(const aclTensor *self, int64_t k, aclTensor *values, aclTensor *indices, aclOpExecutor *executor)
@@ -457,7 +463,7 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
  * 是否Sort单独处理
  */
 static bool IsSort(int64_t sortDimValue, int64_t k, const aclTensor* target) {
-    bool isFullSort = sortDimValue == k;
+    bool isFullSort = sortDimValue == k && k != 1;
     bool isRegBase = Ops::NN::AclnnUtil::IsRegbase(); 
     bool isSortCanDealWith = CanDealWith(target, k) && IsSortEnable(target);
     return isFullSort && isRegBase && isSortCanDealWith;
@@ -488,6 +494,25 @@ static bool IsRadixTopKSupported(const aclTensor* self, int64_t k)
         shapeCheck = sortLen > RADIX_TOP_K_S_K_RATIO_1 * k;
     }
     return socCheck && dtypeCheck && shapeCheck && k > RADIX_TOP_K_MIN_K;
+}
+
+static const aclTensor* GetTensorWithValueZero(aclTensor* out, aclOpExecutor* executor)
+{
+    OP_LOGI("get topk zero tensor start");
+    if (out->IsEmpty()) {
+        return out;
+    }
+    aclScalar* scalar = executor->AllocScalar(0);
+    auto valueTensor = executor->ConvertToTensor(scalar, out->GetDataType());
+    auto outputDims = op::ToShapeVector(out->GetViewShape());
+    aclIntArray* dimArray = executor->AllocIntArray(outputDims.data(), outputDims.size());
+    auto dimTensor = executor->ConvertToTensor(dimArray, op::DataType::DT_INT64);
+    auto zeroTensor = l0op::Fill(dimTensor, valueTensor, dimArray, executor);
+    if (zeroTensor == nullptr) {
+        return nullptr;
+    }
+    auto viewCopyResult = l0op::ViewCopy(zeroTensor, out, executor);
+    return viewCopyResult;
 }
 
 aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t dim, bool largest, bool sorted,
@@ -535,6 +560,21 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   auto indicesDType = indicesOut->GetDataType();
   auto xDType = self->GetDataType();
   bool isHasCasted = false;
+
+  if (IsTopkAxisOneCopy(k, sortDimValue)) {
+      OP_LOGI("topk axis one copy sortDimValue=[%ld].", sortDimValue);
+      // self 如果非连续，需要转换
+      auto selfContiguousCast = l0op::Contiguous(selfCast, uniqueExecutor.get());
+      CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      auto viewCopyValues = l0op::ViewCopy(selfContiguousCast, valuesOut, uniqueExecutor.get());
+      CHECK_RET(viewCopyValues != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+      auto zeroTensor = GetTensorWithValueZero(indicesOut, uniqueExecutor.get());
+      CHECK_RET(zeroTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
+      *workspaceSize = uniqueExecutor->GetWorkspaceSize();
+      uniqueExecutor.ReleaseTo(executor);
+      return ACLNN_SUCCESS;
+  }
+
   if (IsTopKCopy(selfCast, k, sortDimValue, sorted)) {
     OP_LOGD("aclnn topk copy, positiveDim = %ld, lastDim = %ld", positiveDim, lastDim);
     TopKCopy(selfCast, k, valuesOut, indicesOut, uniqueExecutor.get());
