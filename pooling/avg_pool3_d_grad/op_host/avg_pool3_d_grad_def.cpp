@@ -48,7 +48,8 @@ public:
         config.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false);
+            .NeedCheckSupportFlag(false)
+            .ExtendCfgInfo("opFile.value", "avg_pool3_d_grad");
         this->AICore().AddConfig("ascend910b", config);
         this->AICore().AddConfig("ascend910_93", config);
         this->AICore().AddConfig("ascend950", config);
