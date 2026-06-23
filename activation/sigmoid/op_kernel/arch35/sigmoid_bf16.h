@@ -16,7 +16,7 @@
 #define ASCENDC_SIGMOID_BF16_H_
 
 #include "kernel_operator.h"
-#include "../op_host/arch35/sigmoid_tiling_arch35.h"
+#include "../../op_host/arch35/sigmoid_tiling_arch35.h"
 
 namespace Sigmoid {
 using AscendC::MicroAPI::RegTensor;
