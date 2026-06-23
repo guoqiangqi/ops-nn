@@ -19,6 +19,8 @@
 
 #include "../../conv/common/op_graph/fusion_pass/conv_fusion_base_pass.h"
 #include "../../common/graph_fusion/cube_utils/cube_utils.h"
+#include "ge/es_graph_builder.h"
+#include "ge/es_tensor_holder.h"
 #include "ge/fusion/subgraph_boundary.h"
 #include "platform/soc_spec.h"
 
@@ -45,6 +47,8 @@ const AscendString SCALE_0 = "scale0";
 const AscendString SCALE_1 = "scale1";
 const AscendString RELU_WEIGHT_0 = "relu_weight0";
 const AscendString RELU_WEIGHT_1 = "relu_weight1";
+const AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
+const AscendString REARRANGE_NODE_SUFFIX = "_BEFORE_rearrange_a16w8_weight";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510},
@@ -140,6 +144,9 @@ private:
     bool UpdateExtendConv2DDesc(ge::GNode *extendConv2D) const;
     bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode *extendConv2D,
         const int32_t getIndex, const int32_t updateIndex, const ge::AscendString &name) const;
+    bool NeedRearrangeWeight() const;
+    ge::es::EsTensorHolder CreateRearrangeA16W8WeightFzOp(ge::es::EsGraphBuilder &graphBuilder,
+        const ge::es::EsTensorHolder &filter, const int64_t groups) const;
 
     std::vector<std::vector<ge::AscendString>> postCubeFusionOps = {};
     std::vector<ge::GNodePtr> postCubeNodes = {};
