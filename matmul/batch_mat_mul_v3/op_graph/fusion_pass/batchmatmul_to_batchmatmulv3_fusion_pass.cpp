@@ -24,7 +24,6 @@
 #include "runtime/base.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
-#include "ge/ge_utils.h"
 
 using namespace ge;
 using namespace ge::fusion;
@@ -560,19 +559,6 @@ void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
     }
 }
 
-Status InferShape(const std::unique_ptr<Graph>& replaceGraph,
-                 const std::vector<SubgraphInput>& subgraphInputs)
-{
-    OPS_LOG_D(kPassName, "Begin infershape for replacement.");
-    std::vector<Shape> inputShapes;
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
-    }
-    return GeUtils::InferShape(*replaceGraph, inputShapes);
-}
 
 PatternUniqPtr BuildBatchMatMulPattern(const char* patternName)
 {
@@ -750,14 +736,7 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node),
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return nullptr);
 
-    std::unique_ptr<Graph> replaceGraph = replaceGraphBuilder.BuildAndReset({rY});
-
-    if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
-        OPS_LOG_E(kPassName, "Infershape for replacement failed.");
-        return nullptr;
-    }
-
-    return std::move(replaceGraph);
+    return replaceGraphBuilder.BuildAndReset({rY});
 }
 
 REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass).Stage(IsTargetPlatform() ? 
