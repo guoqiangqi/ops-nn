@@ -126,7 +126,7 @@ __aicore__ inline void InitQuantPipeBuffers(
     TQue<QuePosition::VECIN, 1>& inQueueScales2, TQue<QuePosition::VECIN, 1>& inQueueZeroPoints1,
     TQue<QuePosition::VECIN, 1>& inQueueZeroPoints2, TQue<QuePosition::VECOUT, 1>& outQueueY1,
     TQue<QuePosition::VECOUT, 1>& outQueueY2, TQue<QuePosition::VECOUT, 1>& outQueueResOut,
-    TBuf<TPosition::VECCALC>& rstdBuf,
+    TBuf<TPosition::VECCALC>& rstdBuf, TBuf<TPosition::VECCALC>& xOutFp32Buf,
     TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
     uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
 {
@@ -143,6 +143,7 @@ __aicore__ inline void InitQuantPipeBuffers(
     pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));
+    pipe->InitBuffer(xOutFp32Buf, baseNReduceAlign * sizeof(float));
     pipe->InitBuffer(inQueueGamma, 1, baseNDtypeAlign * sizeof(T_X));
     if constexpr (HAS_BETA) {
         pipe->InitBuffer(inQueueBeta, 1, baseNDtypeAlign * sizeof(T_X));
@@ -179,7 +180,7 @@ template <
 __aicore__ inline void ComputeY(
     LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
     LocalTensor<T_X>& betaLocal, LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal, uint32_t rstdOffset, uint32_t count,
-    __local_mem__ T_X* resOutAddr = nullptr)
+    __local_mem__ T_X* resOutAddr = nullptr, __local_mem__ float* xOutFp32Addr = nullptr)
 {
     uint32_t sreg = (uint32_t)count;
     uint16_t repeatTimes = CeilDivision(count, V_LENGTH);
@@ -206,7 +207,7 @@ __aicore__ inline void ComputeY(
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                 maskReg = UpdateMask<float>(sreg);
-                DataCopy(xReg, xAddr + i * V_LENGTH);
+                DataCopy(xReg, xOutFp32Addr + i * V_LENGTH);
                 DataCopy(gammaReg, gammaAddr + i * V_LENGTH);
                 if constexpr (HAS_BETA) {
                     DataCopy(betaReg, betaAddr + i * V_LENGTH);
@@ -217,17 +218,11 @@ __aicore__ inline void ComputeY(
                 if constexpr (HAS_ZEROPOINTS) {
                     DataCopy(zeroPointsReg, zeroPointsAddr + i * V_LENGTH);
                 }
-                if constexpr (HAS_RESOUT) {
-                    RegTensor<half> xMidFp16;
-                    RegTensor<float> xMidFp32;
-                    Cast<half, float, castTraitFp322Fp16>(xMidFp16, xReg, maskReg);
-                    Cast<float, half, castTraitF162F32>(xMidFp32, xMidFp16, maskReg);
-                    Mul(xMidFp32, xMidFp32, rstdReg, maskReg);
-                    Mul(xMidFp32, xMidFp32, gammaReg, maskReg);
-                    DataCopy<float>(resOutAddr + i * V_LENGTH, xMidFp32, maskReg);
-                }
                 Mul(xReg, xReg, rstdReg, maskReg);
                 Mul(xReg, xReg, gammaReg, maskReg);
+                if constexpr (HAS_RESOUT) {
+                    DataCopy<float>(resOutAddr + i * V_LENGTH, xReg, maskReg);
+                }
                 if constexpr (HAS_BETA) {
                     Add(xReg, xReg, betaReg, maskReg);
                 }
@@ -260,7 +255,7 @@ __aicore__ inline void ComputeY(
     } else {
         __VEC_SCOPE__
         {
-            RegTensor<T_X> xReg, gammaReg, betaReg;
+            RegTensor<T_X> gammaReg, betaReg;
             RegTensor<T_SCALES> scalesReg;
             RegTensor<T_ZEROPOINTS> zeroPointsReg;
             RegTensor<float> rstdReg;
@@ -272,7 +267,6 @@ __aicore__ inline void ComputeY(
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                 maskReg = UpdateMask<float>(sreg);
-                DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(xReg, xAddr + i * V_LENGTH);
                 DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(gammaReg, gammaAddr + i * V_LENGTH);
                 if constexpr (HAS_BETA) {
                     DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(betaReg, betaAddr + i * V_LENGTH);
@@ -293,7 +287,6 @@ __aicore__ inline void ComputeY(
                         DataCopy<T_ZEROPOINTS, LoadDist::DIST_UNPACK_B16>(zeroPointsReg, zeroPointsAddr + i * V_LENGTH);
                     }
                 }
-                Cast<float, T_X, NormCommon::castTraitB162B32>(xRegFp32, xReg, maskReg);
                 Cast<float, T_X, NormCommon::castTraitB162B32>(gammaRegFp32, gammaReg, maskReg);
                 if constexpr (HAS_BETA) {
                     Cast<float, T_X, NormCommon::castTraitB162B32>(betaRegFp32, betaReg, maskReg);
@@ -309,11 +302,8 @@ __aicore__ inline void ComputeY(
                             zeroPointsRegFp32, zeroPointsReg, maskReg);
                     }
                 }
-                if constexpr (HAS_RESOUT) {
-                    RegTensor<half> xMidFp16;
-                    Cast<half, float, castTraitFp322Fp16>(xMidFp16, xRegFp32, maskReg);
-                    Cast<float, half, castTraitF162F32>(xRegFp32, xMidFp16, maskReg);
-                }
+                // Use fp32 sum for all computation (resOut + y1/y2)
+                DataCopy<float>(xRegFp32, xOutFp32Addr + i * V_LENGTH);
                 Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 if constexpr (HAS_RESOUT) {

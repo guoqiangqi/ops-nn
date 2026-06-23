@@ -84,7 +84,7 @@ public:
         InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
             pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
             inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_, outQueueResOut_,
-            rstdBuf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, numN_, reduceBufAlign_);
+            rstdBuf_, xOutFp32Buf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, numN_, reduceBufAlign_);
     }
 
     __aicore__ inline void Process()
@@ -199,8 +199,9 @@ private:
         PipeBarrier<PIPE_V>();
 
         LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
-        NormCommon::ReduceSumRstd<T_X, true, false, true>(
-            rstdLocal, xOutLocal, reduceLocal, x1Local, x2Local, reduceLocal, mInnerIdx, baseNReduceAlign_, powerSplit_,
+        LocalTensor<float> xOutFp32Local = xOutFp32Buf_.Get<float>();
+        NormCommon::ReduceSumRstd<T_X, true, true, true>(
+            rstdLocal, xOutLocal, xOutFp32Local, x1Local, x2Local, reduceLocal, mInnerIdx, baseNReduceAlign_, powerSplit_,
             avgFactor_, epsilon_);
         inQueueX1_.FreeTensor(x1Local);
         inQueueX2_.FreeTensor(x2Local);
@@ -219,17 +220,18 @@ private:
             y2Local = outQueueY2_.AllocTensor<T_Y>();
         }
 
+        __local_mem__ float* xOutFp32Addr = (__local_mem__ float*)xOutFp32Local.GetPhyAddr();
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true, HAS_RESOUT>(
-                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr);
+                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true>(
                     y2Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
             }
         } else {
             ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false, HAS_RESOUT>(
-                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr);
+                y1Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr);
             if constexpr (HAS_Y2) {
                 ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false>(
                     y2Local, xOutLocal, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_);
@@ -267,6 +269,7 @@ private:
     TQue<QuePosition::VECOUT, 1> outQueueY1_, outQueueY2_, outQueueX_, outQueueResOut_;
     TBuf<TPosition::VECCALC> rstdBuf_;
     TBuf<TPosition::VECCALC> reduceBuf_;
+    TBuf<TPosition::VECCALC> xOutFp32Buf_;
 
     // Tiling data
     uint64_t numN_{0};
