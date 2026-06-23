@@ -182,7 +182,7 @@ ASCENDC_TPL_SEL(
 #endif
 #if ((!defined(__CCE_AICORE__)) ||                                                                          \
      (!QBMMV3_IS_MX_TPL &&                                                                                  \
-      !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && !IS_BLAZE && QBMMV3_IS_NON_MX_CUBE_ND_TPL)))
+      !(defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) && QBMMV3_IS_NON_MX_CUBE_ND_TPL)))
     ASCENDC_TPL_ARGS_SEL(       // kernel type {0, 1} * api level {0} * ATRANS {0, 1} * BTRANS {0, 1}
 #ifdef IS_A4W4I
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),
