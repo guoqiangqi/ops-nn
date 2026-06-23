@@ -323,16 +323,13 @@ ge::graphStatus GruTilingOp::DoTiling() {
 
     SetTilingData(tilingData);
 
-    //  存疑
     auto launchCore = (gruParams_.usedCoreNum + DEFAULT_INDEX_TWO - 1) / DEFAULT_INDEX_TWO;
     context_->SetBlockDim(launchCore);
     context_->SetTilingKey(gruParams_.tilingKey);
-    // tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    // context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     size_t sysWorkspaceByteSize = static_cast<size_t>(ascendcPlatform.GetLibApiWorkSpaceSize());
-    //  存疑 两块MM的GM空间
+    // 两块MM的GM空间
     int64_t inputMMWorkspaceSize = gruParams_.totalSteps * 3 * gruParams_.hiddenSize * 4;
     int64_t hiddenMMWorkspaceSize = gruParams_.timeStep * gruParams_.batch * 3 * gruParams_.hiddenSize * 4;   //  3是门数量 4是float字节
     int64_t workspaceSize = inputMMWorkspaceSize + hiddenMMWorkspaceSize;

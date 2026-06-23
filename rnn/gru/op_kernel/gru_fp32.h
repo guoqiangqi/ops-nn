@@ -713,17 +713,17 @@ private:
         auto curCoreN = isTailN ? this->tiling->singleCoreNTail : this->tiling->singleCoreN;
 
         // 核内，当前UB计算的M、N大小
-        int64_t calcM = (mIdx == this->Ceil(curCoreM, this->tiling->baseM) - 1) 
-                        ? (curCoreM - mIdx * this->tiling->baseM) : this->tiling->baseM;
         int64_t calcN = (nIdx == this->Ceil(curCoreN, this->tiling->baseN) - 1) 
                         ? (curCoreN - nIdx * this->tiling->baseN) : this->tiling->baseN;
+        int64_t calcM = (mIdx == this->Ceil(curCoreM, this->tiling->baseM) - 1) 
+                        ? (curCoreM - mIdx * this->tiling->baseM) : this->tiling->baseM;
         // 对齐后的实际计算长度
         int64_t calcSizeAlign = calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
 
         // 全局偏移计算
         auto coreStartM = vecMIndx * this->tiling->singleCoreM;    //  核起始行
         auto blockStartM = mIdx * this->tiling->baseM;  //  UB内起始行
-        auto allStartM = coreStartM + blockStartM;      //  总的起始行
+        auto allStartM = blockStartM + coreStartM;      //  总的起始行
 
         auto coreStartN = vecNIndx * this->tiling->singleCoreN;    //  核起始列
         auto blockStartN = nIdx * this->tiling->baseN;  //  UB内起始列
@@ -735,7 +735,7 @@ private:
             if (allStartM >= curBatch) {
                 return;
             }
-            if (allStartM + calcM > curBatch) {
+            if (calcM + allStartM > curBatch) {
                 calcM = curBatch - allStartM;
                 calcSizeAlign = calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
             }
@@ -745,7 +745,7 @@ private:
         if (this->tiling->isSeqLength != 0) {
             inputMMRow = this->GetInputMMRowOffset(seqIdx) + allStartM;
         } else {
-            inputMMRow = seqIdx * this->tiling->batch + allStartM;
+            inputMMRow = this->tiling->batch * seqIdx + allStartM;
         }
 
         auto workspaceRowLen = GRU_GATE_SIZE * this->tiling->hiddenSize;
@@ -865,16 +865,16 @@ private:
         }
 
         //  判断是否是M、N方向上的尾块
-        bool isTailM = (vecMIndx == this->tiling->mCnt - 1);
         bool isTailN = (vecNIndx == this->tiling->nCnt - 1);
+        bool isTailM = (vecMIndx == this->tiling->mCnt - 1);
 
         //  当前核处理的M、N
         auto curCoreM = isTailM ? this->tiling->singleCoreMTail : this->tiling->singleCoreM;
         auto curCoreN = isTailN ? this->tiling->singleCoreNTail : this->tiling->singleCoreN;
 
         //  核内切UB的次数
-        int64_t coreLoopM = this->Ceil(curCoreM, this->tiling->baseM);
         int64_t coreLoopN = this->Ceil(curCoreN, this->tiling->baseN);
+        int64_t coreLoopM = this->Ceil(curCoreM, this->tiling->baseM);
 
         for (int64_t j = 0; j < coreLoopM; ++j) {
             for (int64_t k = 0; k < coreLoopN; ++k) {

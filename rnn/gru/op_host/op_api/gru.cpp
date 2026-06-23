@@ -27,19 +27,9 @@ OP_TYPE_REGISTER(Gru);
 static auto gruNullptrInner = std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*>(nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
 const std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor*> Gru(
-    const aclTensor* input, const aclTensor* weightInput, const aclTensor* weightHidden,
-    const aclTensor* biasInput, const aclTensor* biasHidden,
-    const aclTensor* seqLengthOptional,
-    const aclTensor* initHOptional,
-    const char* direction,
-    bool train,
-    aclTensor* yOut,
-    aclTensor* outputHOut,
-    aclTensor* rOut,
-    aclTensor* zOut,
-    aclTensor* nOut,
-    aclTensor* nHOut,
-    aclOpExecutor* executor) {
+    const aclTensor* input, const aclTensor* weightInput, const aclTensor* weightHidden, const aclTensor* biasInput, const aclTensor* biasHidden,
+    const aclTensor* seqLengthOptional, const aclTensor* initHOptional, const char* direction, bool train,
+    aclTensor* yOut, aclTensor* outputHOut, aclTensor* rOut, aclTensor* zOut, aclTensor* nOut, aclTensor* nHOut, aclOpExecutor* executor) {
     L0_DFX(
         Gru,
         input, weightInput, weightHidden, biasInput, biasHidden, seqLengthOptional, initHOptional, direction, train,

@@ -966,25 +966,9 @@ std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor
 }
 
 aclnnStatus aclnnGRUGetWorkspaceSize(
-    const aclTensor *input,
-    const aclTensorList *params,
-    const aclTensor *hx,
-    const aclTensor *batchSizes,
-    bool hasBias,
-    int64_t numLayers,
-    double dropout,
-    bool train,
-    bool bidirection,
-    bool batchFirst,
-    aclTensor *output,
-    aclTensor *hy,
-    aclTensorList *rOut,
-    aclTensorList *zOut,
-    aclTensorList *nOut,
-    aclTensorList *hnOut,
-    aclTensorList *hOut,
-    uint64_t *workspaceSize,
-    aclOpExecutor **executor) {
+    const aclTensor *input, const aclTensorList *params, const aclTensor *hx, const aclTensor *batchSizes, bool hasBias, int64_t numLayers,
+    double dropout, bool train, bool bidirection, bool batchFirst, aclTensor *output, aclTensor *hy, aclTensorList *rOut, aclTensorList *zOut, 
+    aclTensorList *nOut, aclTensorList *hnOut, aclTensorList *hOut, uint64_t *workspaceSize, aclOpExecutor **executor) {
     OP_CHECK_COMM_INPUT(workspaceSize, executor);
     L2_DFX_PHASE_1(aclnnGRU, DFX_IN(input, params, hx, batchSizes, hasBias, numLayers, dropout, train, bidirection, batchFirst), 
     DFX_OUT(output, hy, rOut, zOut, nOut, hnOut, hOut));
@@ -1168,13 +1152,13 @@ aclnnStatus aclnnGRUGetWorkspaceSize(
                 curInput = std::get<0>(layerResultForward);
             }
         }
-        auto outputY = curInput;
+        auto outY = curInput;
         if (batchFirst) {
             std::vector<int64_t> perm = {1, 0, 2};
             auto valuePerm = uniqueExecutor.get()->AllocIntArray(perm.data(), 3);
-            outputY = l0op::Transpose(curInput, valuePerm, uniqueExecutor.get());
+            outY = l0op::Transpose(curInput, valuePerm, uniqueExecutor.get());
         }
-        auto viewCopyResultInput = l0op::ViewCopy(outputY, output, uniqueExecutor.get());
+        auto viewCopyResultInput = l0op::ViewCopy(outY, output, uniqueExecutor.get());
         CHECK_RET(viewCopyResultInput != nullptr, ACLNN_ERR_INNER_NULLPTR);
         ProcessViewCopyOutputH(hyVector, hy, uniqueExecutor.get());
     }
