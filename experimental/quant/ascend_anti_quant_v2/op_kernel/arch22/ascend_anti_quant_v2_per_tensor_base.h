@@ -43,7 +43,12 @@ private:
 private:
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
     constexpr static int32_t bufferNum_ = 2;
-    // TPipe pipe_;
+
+    GlobalTensor<uint8_t> xGm_;
+    GlobalTensor<T1> scaleGm_;
+    GlobalTensor<T2> offsetGm_;
+    GlobalTensor<U> yGm_;
+
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueScale_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueOffset_;
@@ -52,12 +57,6 @@ private:
     TBuf<TPosition::VECCALC> fp32Buf;
     TBuf<TPosition::VECCALC> fp16Buf;
     TBuf<TPosition::VECCALC> tmpBuf;
-
-
-    GlobalTensor<uint8_t> xGm_;
-    GlobalTensor<T1> scaleGm_;
-    GlobalTensor<T2> offsetGm_;
-    GlobalTensor<U> yGm_;
 
     const AscendAntiQuantV2TilingData* tilingData_;
     int32_t blockIdx_ = 0;
@@ -102,9 +101,7 @@ __aicore__ inline void AscendAntiQuantV2PerTensorBase<T, T1, T2, U, SqrtMode>::P
     if (blockIdx_ >= tilingData_->numCore) {
         return;
     }
-
     gmXOffset_ = blockIdx_ * tilingData_->blockFactor;
-    
     // main loop with column, for scale and offset only need copy once
     int64_t lenLoopNum = blockLen_ / tilingData_->baseLen;
     int64_t lenLoopTail = blockLen_ % tilingData_->baseLen;

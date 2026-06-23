@@ -48,9 +48,7 @@ private:
     constexpr static int64_t INT4_NUMS_IN_INT8_SPACE = 2;
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
     constexpr static int32_t bufferNum_ = 2;
-
     constexpr static int32_t fpNumPerUb_ = 32 / sizeof(float);
-    // TPipe pipe_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueScale_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueOffset_;
@@ -72,7 +70,6 @@ private:
     LocalTensor<float> floatX;
     LocalTensor<float> floats_b;
     LocalTensor<float> floato_b;
-
     LocalTensor<int32_t> selectMask;
 
     const AscendAntiQuantV2TilingData* tilingData_;
@@ -94,21 +91,15 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
     scaleGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T1*>(scale));
     offsetGm_.SetGlobalBuffer(reinterpret_cast<__gm__ T2*>(offset));
     yGm_.SetGlobalBuffer(reinterpret_cast<__gm__ U*>(y));
-
     ParseCoreBlocks(tilingData_, blockIdx_, blockN_, blockLen_);
-
     // calc n size to alloc queue
     pipeIn->InitBuffer(inQueueX_, bufferNum_, tilingData_->baseLenEx * sizeof(xCopyDtype));
     pipeIn->InitBuffer(inQueueScale_, 1, tilingData_->baseLen * sizeof(T1));
     pipeIn->InitBuffer(inQueueOffset_, 1, tilingData_->baseLen * sizeof(T2));
-
     pipeIn->InitBuffer(outQueueY_, bufferNum_, tilingData_->baseLenEx * sizeof(U));
-
     pipeIn->InitBuffer(fp16Buf, tilingData_->baseLenEx * sizeof(half));
     pipeIn->InitBuffer(fp32Buf, 3 * tilingData_->baseLenEx * sizeof(float));
-
     pipeIn->InitBuffer(maskBuf, tilingData_->baseLenEx * sizeof(int32_t) / 32);
-
     if constexpr (IsSameType<T1, bfloat16_t>::value)
     {
         pipeIn->InitBuffer(tmpBuf, 2 * tilingData_->baseLen * sizeof(float));   
@@ -131,17 +122,13 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
         this->floats = tmp; 
         this->floato = tmp[tilingData_->baseLen];  
     }
-
     LocalTensor<float> fp32Tmp = fp32Buf.Get<float>();
     this->floatX = fp32Tmp;
     this->floats_b = fp32Tmp[tilingData_->baseLenEx];
     this->floato_b = fp32Tmp[2 * tilingData_->baseLenEx];
-
     int64_t lenLoopTail = tilingData_->baseN * tilingData_->dim1; 
-
     CopyInScale(tilingData_->dim1, gmSOffset_);
     CopyInOffset(tilingData_->dim1, gmSOffset_);
-
     LocalTensor<T1> sLocal = inQueueScale_.DeQue<T1>();
     LocalTensor<T2> oLocal = inQueueOffset_.DeQue<T2>();
     // ld and cast for scale
@@ -187,9 +174,7 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
             BoardCastCust(tilingData_->dim1, tilingData_->baseN, this->floato_b, this->floato, this->selectMask);
         }       
     }
-
     CopyXAndCompute(lenLoopTail, gmXOffset_, this->floats_b, this->floato_b);
-    
     inQueueScale_.FreeTensor(sLocal);
     inQueueOffset_.FreeTensor(oLocal);
 }
@@ -200,27 +185,16 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
     LocalTensor<float>& dstLocal, LocalTensor<float>& srcLocal, LocalTensor<int32_t>& srcPatternLocal)
 {
     BoardCastCust(repeatSize, repeatCount, dstLocal, srcLocal, srcPatternLocal);
-
     int64_t nLoopNum = totalCount / repeatCount;
     int64_t nLoopTail = totalCount % repeatCount;   
-    // if (blockIdx_ == 0) {
-    //     printf("nLoopNum = %d, nLoopTail = %d \n", nLoopNum, nLoopTail);
-    // }
     for (int64_t nIdx = 1; nIdx < nLoopNum; ++nIdx) {
-        // 还可以优化，按行或列方式
-        // if (blockIdx_ == 0) {
-        //     printf("nIdx * tilingData_->lcmN * tilingData_->dim1 = %d , nIdx = %d \n", (nIdx * tilingData_->lcmN * tilingData_->dim1), nIdx);
-        // }
         Adds(dstLocal[nIdx * repeatCount * repeatSize], 
              dstLocal, 
              static_cast<float>(0), 
              static_cast<uint32_t>(repeatCount * repeatSize));
         AscendC::PipeBarrier<PIPE_V>();     
     }
-    if (nLoopTail != 0) {
-        // if (blockIdx_ == 0) {
-        //     printf("nLoopNum * tilingData_->lcmN * tilingData_->dim1 = %d , nLoopTail * tilingData_->dim1 = %d \n", (nLoopNum * tilingData_->lcmN * tilingData_->dim1), (nLoopTail * tilingData_->dim1));
-        // }                
+    if (nLoopTail != 0) {       
         Adds(dstLocal[nLoopNum * repeatCount * repeatSize], 
              dstLocal, 
              static_cast<float>(0), 
@@ -304,8 +278,6 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
     int64_t nLoopNum = blockN_ / tilingData_->baseN;
     int64_t nLoopTail = blockN_ % tilingData_->baseN;
     int64_t xOffset = offset;
-
-    // printf("nLoopNum = %d, nLoopTail = %d, dataCount = %d\n", nLoopNum, nLoopTail, dataCount);
     for (int64_t nIdx = 0; nIdx < nLoopNum; ++nIdx) {
         xOffset = offset + nIdx * dataCount;
         CopyInX(1, dataCount, xOffset);
@@ -346,7 +318,6 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
     } else {
         copyParams.dstStride = 0;
     }  
-    // printf("copyParams = %d, nLoopTail = %d, dataCount = %d\n", copyParams, nLoopTail, dataCount);
     DataCopyPad<uint8_t>(xLocal, xGm_[xInOffset], copyParams, padParams);
     inQueueX_.EnQue(xLocal);
 }
@@ -364,7 +335,6 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
         // int8
         AscendC::Cast(halfX, xLocal, AscendC::RoundMode::CAST_NONE, dataCount);
         AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount); 
-        // printf("xLocal[1] = %f, halfX[1] = %f, floatX[1] = %f \n", xLocal.GetValue(1), halfX.GetValue(1), floatX.GetValue(1));
     } else if constexpr (IsSameType<T, int4b_t>::value) {
         // int4
         LocalTensor<int4b_t> int4_xLocal = xLocal.template ReinterpretCast<int4b_t>();
@@ -373,10 +343,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNddmaBase<T, T1, T2, U, SqrtMo
     }          
     AscendC::Add(floatX, floatX, oFpLocal, dataCount);
     AscendC::Mul(floatX, floatX, sFPLocal, dataCount);   
-
     // cast and sd for y
     AscendC::Cast(outLocal, floatX, AscendC::RoundMode::CAST_RINT, dataCount);
-
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
 }

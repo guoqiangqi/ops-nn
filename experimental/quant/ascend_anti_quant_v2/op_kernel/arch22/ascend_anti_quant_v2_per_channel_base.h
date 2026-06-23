@@ -45,7 +45,7 @@ private:
 private:
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
     constexpr static int32_t bufferNum_ = 2;
-    // TPipe pipe_;
+
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueScale_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueOffset_;
@@ -255,8 +255,6 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
     int64_t nLoopNum = blockN_ / tilingData_->baseN;
     int64_t nLoopTail = blockN_ % tilingData_->baseN;
     int64_t xOffset = offset;
-
-    // printf("nLoopNum = %d, nLoopTail = %d, dataCount = %d\n", nLoopNum, nLoopTail, dataCount);
     for (int64_t nIdx = 0; nIdx < nLoopNum; ++nIdx) {
         xOffset = offset + nIdx * tilingData_->baseN * tilingData_->dim1;
         CopyInX(tilingData_->baseN, dataCount, xOffset);
@@ -278,13 +276,10 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
     if constexpr (IsSameType<T, int4b_t>::value) {
         xInOffset = xInOffset >> 1;
     }
-    
     LocalTensor<uint8_t> xLocal = inQueueX_.AllocTensor<uint8_t>();
     DataCopyExtParams copyParams;
     DataCopyPadExtParams<uint8_t> padParams = {false, 0, 0, 0};
     this->GetXInCopyParams(tilingData_->dim1, tilingData_->baseLen, xN, xLen, copyParams);
-    
-    // printf("copyParams = %d, nLoopTail = %d, dataCount = %d\n", copyParams, nLoopTail, dataCount);
     DataCopyPad<uint8_t>(xLocal, xGm_[xInOffset], copyParams, padParams);
     inQueueX_.EnQue(xLocal);
 }
@@ -295,17 +290,13 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
 {
     LocalTensor<xCopyDtype> xLocal = inQueueX_.DeQue<xCopyDtype>();
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
-
     LocalTensor<float> floatX = fp32Buf.Get<float>();
     LocalTensor<half> halfX = fp16Buf.Get<half>();
-    
-    // printf("nRow = %d, dataCount = %d,\n", nRow, dataCount);
     for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
         if constexpr (IsSameType<T, int8_t>::value) {
             // int8
             AscendC::Cast(halfX, xLocal[j * tilingData_->baseLen], AscendC::RoundMode::CAST_NONE, dataCount);
             AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount); 
-            // printf("xLocal[1] = %f, halfX[1] = %f, floatX[1] = %f \n", xLocal.GetValue(1), halfX.GetValue(1), floatX.GetValue(1));
         } else if constexpr (IsSameType<T, int4b_t>::value) {
             // int4
             LocalTensor<int4b_t> int4_xLocal = xLocal.template ReinterpretCast<int4b_t>();
@@ -314,18 +305,8 @@ __aicore__ inline void AscendAntiQuantV2PerChannelBase<T, T1, T2, U, SqrtMode>::
         }          
         AscendC::Add(floatX, floatX, oFpLocal, dataCount);
         AscendC::Mul(floatX, floatX, sFPLocal, dataCount);   
-
         // cast and sd for y
         AscendC::Cast(outLocal[j * tilingData_->baseLen], floatX, AscendC::RoundMode::CAST_RINT, dataCount);
-        // if constexpr (IsSameType<U, half>::value) {
-        //     // fp16
-        //     AscendC::Cast<half, float>(outLocal[j * tilingData_->baseLen], floatX, AscendC::RoundMode::CAST_RINT, dataCount);
-        //     // printf("floatX[1] = %f, outLocal[1] = %f\n", floatX.GetValue(1), outLocal.GetValue(1));
-        // } else if constexpr (IsSameType<U, bfloat16_t>::value) {
-        //     // bf16
-        //     AscendC::Cast<bfloat16_t, float>(outLocal[j * tilingData_->baseLen], floatX, AscendC::RoundMode::CAST_RINT, dataCount);
-        // }  
-    
     }
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);

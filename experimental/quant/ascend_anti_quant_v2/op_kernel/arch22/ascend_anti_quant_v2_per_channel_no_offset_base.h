@@ -43,7 +43,7 @@ private:
 private:
     using xCopyDtype = std::conditional_t<IsSameType<T, int4b_t>::value, uint8_t, T>;
     constexpr static int32_t bufferNum_ = 2;
-    // TPipe pipe_;
+
     TQue<QuePosition::VECIN, bufferNum_> inQueueX_;
     TQue<QuePosition::VECIN, bufferNum_> inQueueScale_;
     TQue<QuePosition::VECOUT, bufferNum_> outQueueY_;
@@ -83,7 +83,6 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNoOffsetBase<T, T1, T2, U, Sqr
 
     pipeIn->InitBuffer(outQueueY_, bufferNum_, tilingData_->baseN * tilingData_->baseLen * sizeof(U));
 
-    
     pipeIn->InitBuffer(fp16Buf, tilingData_->baseLen * sizeof(half));
     pipeIn->InitBuffer(fp32Buf, tilingData_->baseLen * sizeof(float));
 
@@ -256,154 +255,31 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNoOffsetBase<T, T1, T2, U, Sqr
     LocalTensor<float> floatTmp = floatX[tilingData_->baseLen];
     LocalTensor<float> floatY = floatX[2 * tilingData_->baseLen];
 
-    
     LocalTensor<half> halfX = fp16Buf.Get<half>();
-    
-    
-    // printf("nRow = %d, dataCount = %d,\n", nRow, dataCount);
+
     for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
         if constexpr (IsSameType<T, int8_t>::value) {
             // int8
             AscendC::Cast(halfX, xLocal[j * tilingData_->baseLen], AscendC::RoundMode::CAST_NONE, dataCount);
             AscendC::Cast(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount); 
-            // printf("xLocal[1] = %f, halfX[1] = %f, floatX[1] = %f \n", xLocal.GetValue(1), halfX.GetValue(1), floatX.GetValue(1));
         } else if constexpr (IsSameType<T, int4b_t>::value) {
             // int4
             LocalTensor<int4b_t> int4_xLocal = xLocal.template ReinterpretCast<int4b_t>();
             AscendC::Cast<half, AscendC::int4b_t>(halfX, int4_xLocal[2 * j * tilingData_->baseLen], AscendC::RoundMode::CAST_NONE, dataCount);
             AscendC::Cast<float, half>(floatX, halfX, AscendC::RoundMode::CAST_NONE, dataCount);         
         }          
-       // AscendC::Add(floatX, floatX, oFpLocal, dataCount);
         AscendC::Mul(floatX, floatX, sFPLocal, dataCount);   
 
         // cast and sd for y
         if constexpr (IsSameType<U, half>::value) {
             // fp16
             AscendC::Cast<half, float>(outLocal[j * tilingData_->baseLen], floatX, AscendC::RoundMode::CAST_RINT, dataCount);
-            // printf("floatX[1] = %f, outLocal[1] = %f\n", floatX.GetValue(1), outLocal.GetValue(1));
         } else if constexpr (IsSameType<U, bfloat16_t>::value) {
             // bf16
             AscendC::Cast<bfloat16_t, float>(outLocal[j * tilingData_->baseLen], floatX, AscendC::RoundMode::CAST_RINT, dataCount);
         }  
     
     }
-    // __local_mem__ xCopyDtype* xLocalAddr = (__local_mem__ xCopyDtype*)xLocal.GetPhyAddr();
-    // __local_mem__ T1* scaleLocalAddr = (__local_mem__ T1*)sLocal.GetPhyAddr();
-    // __local_mem__ U* outLocalAddr = (__local_mem__ U*)outLocal.GetPhyAddr();
-
-    // uint16_t VL = AscendC::VECTOR_REG_WIDTH / sizeof(float);
-    // uint16_t HalfVL = VL / 2;
-    // uint16_t vfLoopNum = (dataCount + VL - 1) / VL;
-
-    // uint32_t xLocalOffset = static_cast<uint32_t>(tilingData_->baseLen);
-
-    // // has offset
-    // __VEC_SCOPE__
-    // {
-    //     // x: int4, int8, hifp8, fp8_e5m2, fp8_e4m3
-    //     AscendC::Reg::RegTensor<xCopyDtype> vregX;
-    //     AscendC::Reg::RegTensor<half> vregHalfX;
-    //     AscendC::Reg::RegTensor<float> vregFloatX;
-    //     // scales: fp32, bf16
-    //     AscendC::Reg::RegTensor<T1> vregS;
-    //     AscendC::Reg::RegTensor<float> vregFloatS;
-    //     // y: fp16, bf16
-    //     AscendC::Reg::RegTensor<float> vregFloatY;
-    //     AscendC::Reg::RegTensor<U> vregY;
-
-    //     AscendC::Reg::MaskReg mask;
-
-    //     mask = AscendC::Reg::CreateMask<float>();
-    //     for (uint16_t j = 0; j < static_cast<uint16_t>(nRow); ++j) {
-    //         uint32_t count = dataCount;
-    //         for (uint16_t i = 0; i < vfLoopNum; i++) {
-    //             mask = AscendC::Reg::UpdateMask<float>(count);
-    //             // ld and cast for x
-    //             if constexpr (IsSameType<T, hifloat8_t>::value) {
-    //                 // hifp8
-    //                 AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
-    //                     vregX, xLocalAddr + i * VL + j * xLocalOffset);
-    //                 AscendC::Reg::Cast<
-    //                     float, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HIFP8_TO_FP32>(
-    //                     vregFloatX, vregX, mask);
-    //             } else if constexpr (IsSameType<T, fp8_e5m2_t>::value) {
-    //                 // fp8_e5m2
-    //                 AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
-    //                     vregX, xLocalAddr + i * VL + j * xLocalOffset);
-    //                 AscendC::Reg::Cast<
-    //                     float, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP8E5M2_TO_FP32>(
-    //                     vregFloatX, vregX, mask);
-    //             } else if constexpr (IsSameType<T, fp8_e4m3fn_t>::value) {
-    //                 // fp8_e4m3
-    //                 AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
-    //                     vregX, xLocalAddr + i * VL + j * xLocalOffset);
-    //                 AscendC::Reg::Cast<
-    //                     float, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP8E4M3_TO_FP32>(
-    //                     vregFloatX, vregX, mask);
-    //             } else if constexpr (IsSameType<T, int8_t>::value) {
-    //                 // int8
-    //                 AscendC::Reg::DataCopy<T, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
-    //                     vregX, xLocalAddr + i * VL + j * xLocalOffset);
-    //                 AscendC::Reg::Cast<
-    //                     half, T, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
-    //                     vregHalfX, vregX, mask);
-    //                 AscendC::Reg::Cast<
-    //                     float, half, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
-    //                     vregFloatX, vregHalfX, mask);    
-    //             } else if constexpr (IsSameType<T, int4b_t>::value) {
-    //                 // int4
-    //                 AscendC::Reg::RegTensor<half> vregTmpX;
-    //                 AscendC::Reg::RegTensor<uint16_t> vregTmpU16X;
-    //                 AscendC::Reg::DataCopy<xCopyDtype, AscendC::Reg::LoadDist::DIST_UNPACK4_B8>(
-    //                     vregX, xLocalAddr + i * HalfVL + j * xLocalOffset);
-    //                 AscendC::Reg::Cast<
-    //                     half, int4x2_t, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_INT8_TO_HALF>(
-    //                     (AscendC::Reg::RegTensor<half>&)vregTmpU16X, 
-    //                     (AscendC::Reg::RegTensor<int4x2_t>&)vregX, mask);
-    //                 AscendC::Reg::UnPack((AscendC::Reg::RegTensor<uint32_t>&)vregTmpX, vregTmpU16X);
-    //                 AscendC::Reg::Cast<
-    //                     float, half, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_HALF_TO_FP32>(
-    //                     vregFloatX, vregTmpX, mask);
-    //             }
-
-    //             // ld and cast for scale
-    //             if constexpr (IsSameType<T1, float>::value) {
-    //                 // fp32
-    //                 AscendC::Reg::DataCopy<float, AscendC::Reg::LoadDist::DIST_NORM>(
-    //                     vregFloatS, scaleLocalAddr + i * VL);
-    //             } else if constexpr (IsSameType<T1, bfloat16_t>::value) {
-    //                 // bf16
-    //                 AscendC::Reg::DataCopy<T1, AscendC::Reg::LoadDist::DIST_UNPACK_B16>(vregS, scaleLocalAddr + i * VL);
-    //                 AscendC::Reg::Cast<
-    //                     float, T1, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_BF16_TO_FP32>(
-    //                     vregFloatS, vregS, mask);
-    //             }
-
-    //             // compute
-    //             if constexpr (SqrtMode == TPL_SQRT_MODE) {
-    //                 AscendC::Reg::Mul(vregFloatS, vregFloatS, vregFloatS, mask);
-    //             }
-    //             AscendC::Reg::Mul(vregFloatY, vregFloatX, vregFloatS, mask);
-
-    //             // cast and sd for y
-    //             if constexpr (IsSameType<U, half>::value) {
-    //                 // fp16
-    //                 AscendC::Reg::Cast<
-    //                     half, float, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP32_TO_HALF>(
-    //                     vregY, vregFloatY, mask);
-    //                 AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK_B32>(
-    //                     outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
-    //             } else if constexpr (IsSameType<U, bfloat16_t>::value) {
-    //                 // bf16
-    //                 AscendC::Reg::Cast<
-    //                     U, float, AscendAntiQuantV2Base<T, T1, T2, U, SqrtMode>::CAST_TRAIT_FP32_TO_BF16>(
-    //                     vregY, vregFloatY, mask);
-    //                 AscendC::Reg::DataCopy<U, AscendC::Reg::StoreDist::DIST_PACK_B32>(
-    //                     outLocalAddr + i * VL + j * xLocalOffset, vregY, mask);
-    //             }
-    //         }
-    //     }
-    // }
     inQueueX_.FreeTensor(xLocal);
     outQueueY_.EnQue(outLocal);
 }

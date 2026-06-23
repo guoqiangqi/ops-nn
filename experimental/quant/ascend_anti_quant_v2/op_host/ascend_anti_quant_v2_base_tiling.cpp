@@ -423,34 +423,21 @@ void AscendAntiQuantV2Base::CalcPerChannelBlockFactor(int64_t size)
 {
     blockFactor_ = Ops::Base::CeilDiv(size, actCoreNum_);
     if (blockAxis_ == 0) {
-        // origin 代码
-        // // 切分合轴的情况，切行数
-        // blockTailFactor_ = size - blockFactor_ * (actCoreNum_ - 1);
-
-        // 新代码
         int64_t shape1 = xInputShape_.GetDim(1);  // 尾轴大小
-        int64_t dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
-        
+        int64_t dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);  
         if (dtypeSize == 0) {
             blockFactor_ = 0;
             blockTailFactor_ = 0;
             return;
         }
-        
         // 计算每个cache能存放的int8元素数量
-        
-        // int64_t numPerCache = gmBlockSize_ / dtypeSize;  //按32对齐
         int64_t numPerCache = 64 / dtypeSize; 
-        // int64_t numPerCache = 128 / dtypeSize; 
-        
         // 计算每个UB能存放的int8元素数量
         int64_t availableUb = static_cast<int64_t>(ubSize_) - reserveUb_;
         int64_t maxBase = CalcMaxBaseLen(availableUb);
         maxBase = Ops::Base::FloorAlign(maxBase, numPerCache);
-        
         // 将每行元素数对齐到numPerCache
         int64_t alignedShape1 = Ops::Base::CeilAlign(shape1, numPerCache);
-        
         // 计算每个核心一次能处理多少行（基于UB容量）
         int64_t rowsPerCore = 0;
         if (alignedShape1 > 0) {
@@ -459,19 +446,14 @@ void AscendAntiQuantV2Base::CalcPerChannelBlockFactor(int64_t size)
         } else {
             rowsPerCore = 1;
         }
-        
         // 计算基于UB容量的最优核心数
         int64_t optimalCoreNum = Ops::Base::CeilDiv(size, rowsPerCore);
-        
         // 核心数不能超过系统总核心数
         optimalCoreNum = std::min(optimalCoreNum, coreNum_);
-        
         // 核心数不能为0
         if (optimalCoreNum == 0) optimalCoreNum = 1;
-        
         // 更新实际核心数
         actCoreNum_ = optimalCoreNum;
-        
         // 重新计算块因子
         blockFactor_ = Ops::Base::CeilDiv(size, actCoreNum_);
         blockTailFactor_ = size - blockFactor_ * (actCoreNum_ - 1);
@@ -531,24 +513,16 @@ void AscendAntiQuantV2Base::CalcTiling()
             return;
         }
         int64_t gmBlockNum = Ops::Base::CeilDiv(shape, gmBlockSize_ / dtypeSize);
-        // 计算actCoreNum 考虑填满ub或占据半个ub。
-        // int64_t actCoreNum =
-        //     static_cast<int64_t>(GetCoreNum(static_cast<int64_t>(gmBlockNum), static_cast<int64_t>(coreNum_)));
         int64_t minFactor = CalcMaxBaseLen(ubSize_ - reserveUb_ - 1024) / (gmBlockSize_ / dtypeSize);
         minFactor = minFactor / 2 * 2;
         int64_t actCoreNum =
             static_cast<int64_t>(GetCoreNumWithMinFactor(static_cast<int64_t>(gmBlockNum), static_cast<int64_t>(coreNum_), minFactor));
-        std::cout << "minFactor = " << minFactor << std::endl;
-        std::cout << "actCoreNum = " << actCoreNum << std::endl;
-        
         blockAxis_ = 1;
         actCoreNum_ = actCoreNum;
         int64_t size = gmBlockNum;
         CalcPerTensorBlockFactor(size);
         CalcPerTensorUBFactor(gmBlockSize_ / dtypeSize);
     } else if (mode_ == static_cast<int64_t>(TPL_PER_CHANNEL)) {
-        // per channel模式，有三种可能方式：blockAxis_ = 0； blockAxis_ = 1； blockAxis_ = 0, nddma模式
-        // per channel模式，1是尾轴，0是其他轴的合轴
         int64_t shape0 = xInputShape_.GetDim(0);
         int64_t shape1 = xInputShape_.GetDim(1);
         int64_t dtypeSize = ge::GetSizeByDataType(ge::DT_INT8);
@@ -560,9 +534,10 @@ void AscendAntiQuantV2Base::CalcTiling()
         {
             blockAxis_ = 0;
             mode_ = static_cast<decltype(mode_)>(TPL_PER_CHANNEL_NDDMA);
-            // 计算单核能处理多少数据。
-            // baseN_ = 2048 / shape1;
-            // baseN_ = 3072 / shape1;
+            if (shape1 == 0)
+            {
+                return;
+            }
             baseN_ = 4096 / shape1;
             lcmN_ = std::lcm(shape1, 64ULL) / shape1;
 
@@ -588,22 +563,7 @@ void AscendAntiQuantV2Base::CalcTiling()
                 CalcPerChannelUBFactor(repeatSize_);                
             }
             baseLen_ = Ops::Base::CeilAlign(shape1, repeatSize_);    
-            baseLenEx_ = Ops::Base::CeilAlign(baseN_ * shape1, repeatSize_);    
-
-            
-        // } else if (shape1 >= colTh)
-        // {
-        //     int64_t gmBlockNum =
-        //             Ops::Base::CeilDiv(static_cast<int64_t>(shape1), static_cast<int64_t>(gmBlockSize_ / dtypeSize));
-        //     blockAxis_ = 1;
-        //     std::cout << "shape1 = " << shape1 <<std::endl;
-        //     std::cout << "gmBlockNum = " << gmBlockNum <<std::endl;
-        //     std::cout << "coreNum_ = " << coreNum_ <<std::endl;
-        //     actCoreNum_ = static_cast<int64_t>(GetCoreNum(gmBlockNum, coreNum_));
-        //     std::cout << "actCoreNum_ = " << coreNum_ <<std::endl;
-        //     CalcPerChannelBlockFactor(gmBlockNum);
-        //     CalcPerChannelUBFactor(gmBlockSize_ / dtypeSize);
-            
+            baseLenEx_ = Ops::Base::CeilAlign(baseN_ * shape1, repeatSize_);             
         }
         else
         {
@@ -653,9 +613,6 @@ ge::graphStatus AscendAntiQuantV2Base::WriteTilingData()
     int64_t shape1 = xInputShape_.GetDim(g_SecondShapeDim);
     int64_t shape2 = xInputShape_.GetDim(g_ThirdShapeDim);
 
-
-    
-    
     tilingData.numCore = actCoreNum_;
     tilingData.blockAxis = blockAxis_;
     tilingData.blockUnion = blockUnion_;
@@ -670,21 +627,6 @@ ge::graphStatus AscendAntiQuantV2Base::WriteTilingData()
     tilingData.baseLenEx = baseLenEx_;
     tilingData.hasOffset = hasOffset_;
     tilingData.sqrtMode = sqrtMode_;
-
-    std::cout << "tilingData.numCore = " << actCoreNum_ <<std::endl;
-    std::cout << "tilingData.blockAxis = " << blockAxis_ <<std::endl;
-    std::cout << "tilingData.blockUnion = " << blockUnion_ <<std::endl;
-    std::cout << "tilingData.dim0 = " << shape0 <<std::endl;
-    std::cout << "tilingData.dim1 = " << shape1 <<std::endl;
-    std::cout << "tilingData.dim2 = " << shape2 <<std::endl;
-    std::cout << "tilingData.blockFactor = " << blockFactor_ <<std::endl;
-    std::cout << "tilingData.blockTailFactor = " << blockTailFactor_ <<std::endl;
-    std::cout << "tilingData.baseN = " << baseN_ <<std::endl;
-    std::cout << "tilingData.lcmN = " << tilingData.lcmN <<std::endl;
-    std::cout << "tilingData.baseLen = " << baseLen_ <<std::endl;
-    std::cout << "tilingData.baseLenEx = " << tilingData.baseLenEx <<std::endl;
-    std::cout << "tilingData.hasOffset = " << hasOffset_ <<std::endl;
-    std::cout << "tilingData.sqrtMode = " << sqrtMode_ <<std::endl;
 
     uint64_t tilingDataSize = sizeof(tilingData);
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),

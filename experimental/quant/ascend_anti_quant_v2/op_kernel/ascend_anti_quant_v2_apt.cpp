@@ -36,12 +36,10 @@ __global__ __aicore__ void ascend_anti_quant_v2(
         REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
         GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
         if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
-            // AscendC::printf("TPL_PER_TENSOR + TPL_HAS_OFFSET\n");
             AscendAntiQuantV2PerTensorBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         } else {
-            // AscendC::printf("TPL_PER_TENSOR + TPL_NO_OFFSET\n");
             AscendAntiQuantV2PerTensorNoOffsetBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
@@ -50,32 +48,22 @@ __global__ __aicore__ void ascend_anti_quant_v2(
         REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
         GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
         if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
-            // AscendC::printf("TPL_PER_CHANNEL + TPL_HAS_OFFSET\n");
             AscendAntiQuantV2PerChannelBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         } else {
-            // AscendC::printf("TPL_PER_CHANNEL + TPL_NO_OFFSET\n");
             AscendAntiQuantV2PerChannelNoOffsetBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         }
     } 
     else if constexpr (perMode == TPL_PER_CHANNEL_NDDMA) {
-        // AscendC::printf("TPL_PER_CHANNEL_NDDMA\n");
         REGISTER_TILING_DEFAULT(AscendAntiQuantV2TilingData);
         GET_TILING_DATA_WITH_STRUCT(AscendAntiQuantV2TilingData, tilingData, tiling);
         if constexpr (zeroPointsType == TPL_HAS_OFFSET) {
-            // AscendC::printf("TPL_PER_CHANNEL_NDDMA + TPL_HAS_OFFSET\n");
             AscendAntiQuantV2PerChannelNddmaBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
             op.Init(x, scale, offset, y, &pipe);
             op.Process();
         } 
-        // else {
-        //     // AscendC::printf("TPL_PER_CHANNEL_NDDMA + TPL_NO_OFFSET\n");
-        //     AscendAntiQuantV2PerChannelNddmaNoOffsetBase<DTYPE_X, DTYPE_SCALE, DTYPE_SCALE, DTYPE_Y, sqrtMode> op(&tilingData);
-        //     op.Init(x, scale, offset, y, &pipe);
-        //     op.Process();
-        // }
     }
 }

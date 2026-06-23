@@ -80,7 +80,6 @@ private:
 
     int64_t coreNum_{0};
     uint64_t ubSize_{0};
-    // bool isAscend910B_{false};
     int64_t reserveUb_{2048};
     int64_t gmBlockSize_{512};
     int64_t ubBlockSize_{32};
