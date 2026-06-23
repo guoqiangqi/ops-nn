@@ -252,8 +252,6 @@ __aicore__ inline void AscendAntiQuantV2PerChannelNoOffsetBase<T, T1, T2, U, Sqr
     LocalTensor<U> outLocal = outQueueY_.AllocTensor<U>();
 
     LocalTensor<float> floatX = fp32Buf.Get<float>();
-    LocalTensor<float> floatTmp = floatX[tilingData_->baseLen];
-    LocalTensor<float> floatY = floatX[2 * tilingData_->baseLen];
 
     LocalTensor<half> halfX = fp16Buf.Get<half>();
 
