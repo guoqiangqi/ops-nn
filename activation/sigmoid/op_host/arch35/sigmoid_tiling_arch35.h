@@ -19,9 +19,21 @@
 #include "register/op_def_registry.h"
 #include "op_host/tiling_base.h"
 #include "op_common/atvoss/elewise/elewise_tiling.h"
-#include "../../op_kernel/arch35/sigmoid_tiling_data_arch35.h"
 
 namespace optiling {
+
+BEGIN_TILING_DATA_DEF(SigmoidTilingData)
+    TILING_DATA_FIELD_DEF(int64_t, dim0);
+    TILING_DATA_FIELD_DEF(int64_t, blockFormer);
+    TILING_DATA_FIELD_DEF(int64_t, ubFormer);
+    TILING_DATA_FIELD_DEF(int64_t, ubLoopOfFormerBlock);
+    TILING_DATA_FIELD_DEF(int64_t, ubLoopOfTailBlock);
+    TILING_DATA_FIELD_DEF(int64_t, ubTailOfFormerBlock);
+    TILING_DATA_FIELD_DEF(int64_t, ubTailOfTailBlock);
+    TILING_DATA_FIELD_DEF(int64_t, elemNum);
+END_TILING_DATA_DEF;
+
+REGISTER_TILING_DATA_CLASS(Sigmoid, SigmoidTilingData);
 
 struct SigmoidCompileInfo {
     uint64_t coreNum = 0;
