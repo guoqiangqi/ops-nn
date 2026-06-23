@@ -392,12 +392,11 @@ int64_t AscendAntiQuantV2Base::CalcMaxN(int64_t ubSize, int64_t base) const
         leftXBytes -= base * offsetDtypeSize * BUFF_NUM;
     }
     leftXBytes -= 2 * base * sizeof(float);
-    if (leftXBytes <= 0) {
-        return 1;
-    }
     leftXBytes -= 3 * base * sizeof(float);
     leftXBytes -= base * sizeof(int16_t);
-    
+    if (leftXBytes <= 0) {
+        return 1;
+    }    
     int64_t totalNBytes = xDtypeSize + yDtypeSize;
     if (totalNBytes == 0 || base == 0 || BUFF_NUM == 0) {
         return 0;
