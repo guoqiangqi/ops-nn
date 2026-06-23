@@ -19,6 +19,7 @@
 #include "sigmoid_tiling_data_arch35.h"
 
 namespace Sigmoid {
+// x is float16, y is float16
 using AscendC::MicroAPI::RegTensor;
 using AscendC::MicroAPI::MaskReg;
 using AscendC::GlobalTensor;
@@ -27,7 +28,6 @@ using AscendC::TPipe;
 using AscendC::TQue;
 using AscendC::TBuf;
 
-// x is float16, y is float16
 class SigmoidF16 {
 public:
     __aicore__ inline SigmoidF16() {};
