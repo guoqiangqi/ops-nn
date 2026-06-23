@@ -65,7 +65,7 @@ public:
     __aicore__ inline void Process() {
         //  计算input的matmul
         this->ProcessInputMM();
-
+        SyncAll();
         //  如果没有初始隐藏态，初始化状态
         if (this->tiling->isInith == 0) {
             //  确保matmul完成
@@ -476,7 +476,7 @@ private:
             for (int i = 0; i < calcM; i++) {
                 Cast(ubH[this->Ceil(calcN, ALIGN_16_BYTES) * ALIGN_16_BYTES * i],
                     ub[this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES * i],
-                     RoundMode::CAST_NONE, calcN);
+                     RoundMode::CAST_RINT, calcN);
             }
             PipeBarrier<PIPE_V>();
 
@@ -636,6 +636,7 @@ private:
 
         Add(ubResetGate, ubInputR, ubHiddenR, calcSizeAlign);
         Sigmoid(ubResetGate, ubResetGate, calcSizeAlign);   //  r = sigmoid(i_r + h_r)  Ub3
+        PipeBarrier<PIPE_ALL>();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outRGm, ubResetGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
@@ -652,6 +653,7 @@ private:
         
         Add(ubUpdateGate, ubInputZ, ubHiddenZ, calcSizeAlign);
         Sigmoid(ubUpdateGate, ubUpdateGate, calcSizeAlign);   // z = sigmoid(i_z + h_z)  Ub4
+        PipeBarrier<PIPE_ALL>();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outZGm, ubUpdateGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
@@ -674,6 +676,7 @@ private:
         Mul(ubHiddenN, ubResetGate, ubHiddenN, calcSizeAlign);
         Add(ubNewGate, ubInputN, ubHiddenN, calcSizeAlign);
         Tanh(ubNewGate, ubNewGate, calcSizeAlign);          //  n = tanh(i_n + r * h_n) Ub5
+        PipeBarrier<PIPE_ALL>();
         if (this->tiling->isTraining == 1) {
             CopyToOutput(this->outputGm.outNGm, ubNewGate, compactBaseOut, calcM, calcN, outputRowLen);
             PipeBarrier<PIPE_ALL>();
@@ -696,9 +699,11 @@ private:
         Mul(ubHt, ubUpdateGate, ubHPrev, calcSizeAlign);
         //  (1 - z) * new_gate + z * h_t
         Add(ubHt, ubHt, ubBufTemp, calcSizeAlign);
-
+        PipeBarrier<PIPE_ALL>();
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
+        PipeBarrier<PIPE_ALL>();
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
+        PipeBarrier<PIPE_ALL>();
     } 
 
     __aicore__ inline void ProcessVectorInitH(int64_t mIdx, int64_t nIdx, int64_t vecMIndx, int64_t vecNIndx) {
@@ -847,6 +852,7 @@ private:
         PipeBarrier<PIPE_V>();
 
         CopyToOutput(this->outputGm.outHGm, ubHt, baseOut, calcM, calcN, outputRowLen);
+        PipeBarrier<PIPE_ALL>();
         CopyToOutput(this->outputGm.outYGm, ubHt, compactBaseOut, calcM, calcN, outputRowLen);
     }
 
