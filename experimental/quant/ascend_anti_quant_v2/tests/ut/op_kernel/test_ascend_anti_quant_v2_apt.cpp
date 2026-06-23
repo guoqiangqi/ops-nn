@@ -74,6 +74,9 @@ TEST_F(ascend_anti_quant_v2_test, test_case_100)
     tilingDatafromBin->baseLen = 512;
     tilingDatafromBin->hasOffset = 1;
     tilingDatafromBin->sqrtMode = 1;
+    tilingDatafromBin->lcmN = 0;
+    tilingDatafromBin->baseLenEx = 0;
+    tilingDatafromBin->blockUnion = 0;
 
     ICPU_SET_TILING_KEY(13);
 
@@ -89,6 +92,6 @@ TEST_F(ascend_anti_quant_v2_test, test_case_100)
     AscendC::GmFree(offset);
     AscendC::GmFree(y);
     AscendC::GmFree(workSpace);
-    AscendC::GmFree(tilingDatafromBin);
+    AscendC::GmFree(tiling);
     free(path_);
 }
