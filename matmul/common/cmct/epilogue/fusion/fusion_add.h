@@ -160,7 +160,7 @@ public:
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         
         printf("================= matmul result =============\n");
-        DumpTensor(nputLocal_, 0, stageSize);
+        DumpTensor(inputLocal_, 0, stageSize);
 
         if constexpr (needUpcast) {
             // 升精度：先把 X3Type 的 x3 cast 成 MmDataTypeIn，再做高精度加法
