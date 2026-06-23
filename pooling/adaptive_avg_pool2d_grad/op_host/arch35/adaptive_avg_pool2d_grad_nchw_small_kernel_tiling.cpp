@@ -220,6 +220,77 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::SearchBestTiling()
         return;
     }
 
+    const bool preferHReduceWExpand =
+        inputData_.inputDtype != ge::DT_FLOAT &&
+        gradInputH > gradOutputH * 2 &&
+        gradInputH <= gradOutputH * 4 &&
+        gradOutputW > gradInputW &&
+        gradOutputW >= gradInputW * 3 / 2 &&
+        gradOutputW <= gradInputW * 3 &&
+        gradInputW >= INPUTW_BFLOAT_THRESHOLD;
+
+    if (preferHReduceWExpand && gradOutputH * gradOutputW <= 200000) {
+        splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
+
+        int64_t bestHOutputInner = 0;
+        int64_t bestWOutputInner = 0;
+        int64_t bestCost = 0x7fffffffffffffffLL;
+        int64_t bestBlockNum = 0;
+        int64_t bestBufferSize = 0;
+
+        const int64_t highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
+        const int64_t targetBlockNum = baseData.coreUsedForBestPerformance;
+
+        for (int64_t hOutputInner = LIMIT; hOutputInner <= gradOutputH; ++hOutputInner) {
+            for (int64_t wOutputInner = LIMIT; wOutputInner <= gradOutputW; ++wOutputInner) {
+                splitData.hOutputInner = hOutputInner;
+                splitData.wOutputInner = wOutputInner;
+                DoBufferCalculate();
+
+                if (splitData.totalBufferSize > baseData.availableUb) {
+                    continue;
+                }
+
+                const int64_t hOutputOuter = Ops::Base::CeilDiv(gradOutputH, hOutputInner);
+                const int64_t wOutputOuter = Ops::Base::CeilDiv(gradOutputW, wOutputInner);
+                const int64_t blockNum = highAxisOuter * hOutputOuter * wOutputOuter;
+
+                if (blockNum < targetBlockNum) {
+                    continue;
+                }
+
+                const int64_t oneBufferSize =
+                    splitData.inputQueBufferSize +
+                    splitData.transQueBufferSize +
+                    splitData.transOutQueBufferSize;
+
+                const int64_t blockOverhead = baseData.ubBlockSize * 64;
+                const int64_t blockPenalty = blockNum > targetBlockNum * 8 ?
+                    (blockNum - targetBlockNum * 8) * baseData.ubBlockSize * 4 : 0;
+                const int64_t hTileBonus = hOutputInner * baseData.ubBlockSize * 2;
+                const int64_t cost = blockNum * (oneBufferSize + blockOverhead) + blockPenalty - hTileBonus;
+
+                if (bestHOutputInner == 0 ||
+                    cost < bestCost ||
+                    (cost == bestCost && splitData.totalBufferSize < bestBufferSize) ||
+                    (cost == bestCost && splitData.totalBufferSize == bestBufferSize && blockNum < bestBlockNum)) {
+                    bestCost = cost;
+                    bestBlockNum = blockNum;
+                    bestBufferSize = splitData.totalBufferSize;
+                    bestHOutputInner = hOutputInner;
+                    bestWOutputInner = wOutputInner;
+                }
+            }
+        }
+
+        if (bestHOutputInner > 0) {
+            splitData.hOutputInner = bestHOutputInner;
+            splitData.wOutputInner = bestWOutputInner;
+            DoBufferCalculate();
+            return;
+        }
+    }
+
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
