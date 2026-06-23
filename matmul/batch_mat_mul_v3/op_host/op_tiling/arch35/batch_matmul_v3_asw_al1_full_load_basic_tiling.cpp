@@ -67,6 +67,31 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
     return true;
 }
 
+void BatchMatMulV3AswAL1FullLoadBasicTiling::CheckTensorApiSupport()
+{
+    bool isBatchMatmul = strcmp(context_->GetNodeType(), "BatchMatMulV3") == 0;
+    bool isNonContiguous = context_->InputIsView(0) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 0) &&
+                           context_->InputIsView(1) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1);
+    // FP32切K判断
+    bool isFp32 = (args_.aType == ge::DT_FLOAT && args_.bType == ge::DT_FLOAT);
+    bool isNdFormat = (args_.aFormat == ge::FORMAT_ND && args_.bFormat == ge::FORMAT_ND);
+    uint64_t fp32SplitKThreshold =
+        args_.kValue > FP32_K_SWITCH_THRESHOLD ? FP32_SPLIT_K_THRESHOLD2 : FP32_SPLIT_K_THRESHOLD1;
+    bool isSplitK = false;
+    // 连续且非全载场景才支持切K
+    if (!isNonContiguous && isFp32 && !args_.isHf32 && isNdFormat && args_.kValue > fp32SplitKThreshold &&
+        fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD) {
+        isSplitK = true;
+    }
+    // 非切K且连续场景下才允许切换tensor api实现
+    apiLevel_ = (isBatchMatmul && !isNonContiguous && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL :
+                                                                   MatMulV3ApiLevel::BASIC_LEVEL;
+    // 1952当前只支持基础API
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
+    }
+}
+
 ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
@@ -90,6 +115,7 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
     } else {
         runInfo_.l1BufferNum = NUM_TWO;
     }
+    CheckTensorApiSupport();
     return ge::GRAPH_SUCCESS;
 }
 
@@ -99,7 +125,7 @@ uint64_t BatchMatMulV3AswAL1FullLoadBasicTiling::GetTilingKey() const
         .SetTrans(args_.isATrans, args_.isBTrans)
         .SetModel(MatMulV3Model::BASIC)
         .SetFullLoad(MatMulV3FullLoad::A_FULL_LOAD)
-        .SetApiLevel(MatMulV3ApiLevel::BASIC_LEVEL) // 赋值apiLevel为basic
+        .SetApiLevel(apiLevel_) // 赋值apiLevel为basic
         .GetTilingKey();
 }
 
