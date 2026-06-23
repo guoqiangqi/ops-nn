@@ -11,6 +11,8 @@
 #ifndef OP_ERROR_CHECK_H__
 #define OP_ERROR_CHECK_H__
 
+#include <string>
+#include <vector>
 #include "opdev/op_log.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -20,6 +22,18 @@ const int32_t NCHW_N_DIM = 0;
 const int32_t NCHW_C_DIM = 1;
 const int32_t NHWC_N_DIM = 0;
 const int32_t NHWC_C_DIM = 3;
+
+static inline std::string VectorToString(const std::vector<op::DataType>& dtypeVec) {
+  std::string result = "[";
+  for (size_t i = 0; i < dtypeVec.size(); i++) {
+    result += op::ToString(dtypeVec[i]).GetString();
+    if (i < dtypeVec.size() - 1) {
+      result += ", ";
+    }
+  }
+  result += "]";
+  return result;
+}
 
 static inline bool IsNullptr(const aclTensor *tensor, const char *name) {
   if (tensor == nullptr) {
@@ -138,6 +152,14 @@ static inline bool CheckNCDimValid(const aclTensor *self, const aclTensor *out) 
   if (!CheckType(tensor->GetDataType(), supportList)) { \
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor %s not implemented for %s, should be in dtype support list %s.", \
             #tensor, op::ToString(tensor->GetDataType()).GetString(), op::ToString(supportList).GetString()); \
+    retExpr; \
+  }
+
+#define OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(tensor, supportVec, retExpr) \
+  if (!CheckType(tensor->GetDataType(), \
+      std::initializer_list<op::DataType>(supportVec.begin(), supportVec.end()))) { \
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor %s not implemented for %s, should be in dtype support list %s.", \
+            #tensor, op::ToString(tensor->GetDataType()).GetString(), VectorToString(supportVec).c_str()); \
     retExpr; \
   }
 
