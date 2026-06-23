@@ -60,6 +60,8 @@ constexpr int32_t kHf32Flag = 64;
 constexpr int32_t kFp16Flag = 1;
 constexpr int kFullSizeShape = 6;
 constexpr int kBaseNodeNum = 2;
+constexpr int32_t kV3InputNum = 4;
+constexpr int32_t kV3OffsetWIdx = 3;
 constexpr uint32_t maxNpuArchLen = 32U;
 
 const std::vector<uint64_t> kSupportNd2nzGm2l0Without32b = {64, 96, 128, 160, 192, 224, 256, 384};
@@ -175,8 +177,8 @@ bool IsL1FullLoad(const TensorDesc& x1, const TensorDesc& x2,
     const int64_t bBatch = GetBatchAllDim(shapeX2);
     const bool aNoBatch = aBatch <= 1L;
     const bool bNoBatch = bBatch <= 1L;
-    FUSION_PASS_CHECK(aNoBatch == bNoBatch, OPS_LOG_I(kPassName, "aBatch[%ld], bBatch[%ld]", aBatch, bBatch), return false);
-    const int64_t c0 = kBlockByteSize / shapeDtypeInfo.dtypeASize;
+    FUSION_PASS_CHECK(aNoBatch == bNoBatch, OPS_LOG_I(kPassName, "aBatch[%lld], bBatch[%lld]", aBatch, bBatch), return false);
+    const int64_t c0 = FloorDiv(kBlockByteSize, shapeDtypeInfo.dtypeASize);
     auto getMatrixArea = [c0](int64_t batch, const Shape& shape, int64_t dtypeSize) -> uint64_t {
         const size_t dimNum = shape.GetDimNum();
         return static_cast<uint64_t>(dtypeSize * std::max(1L, batch) *
@@ -186,7 +188,7 @@ bool IsL1FullLoad(const TensorDesc& x1, const TensorDesc& x2,
     const uint64_t aSize = getMatrixArea(aBatch, shapeX1, shapeDtypeInfo.dtypeASize);
     const uint64_t bSize = getMatrixArea(bBatch, shapeX2, shapeDtypeInfo.dtypeBSize);
     const uint64_t l1Size = shapeInfo.l1Size;
-    OPS_LOG_I(kPassName, "aSize[%lu], bSize[%lu], l1Size[%lu], coreNum[%i]", aSize, bSize, l1Size, coreNum);
+    OPS_LOG_I(kPassName, "aSize[%llu], bSize[%llu], l1Size[%llu], coreNum[%d]", aSize, bSize, l1Size, coreNum);
     bool isAL1FullLoad = (shapeDtypeInfo.innerB != c0 && (aNoBatch && (aSize * kNumTwo <= l1Size) &&
         (bSize >= l1Size * static_cast<uint64_t>(coreNum) || bBatch >= 4L * coreNum)));
     bool isBL1FullLoad = (shapeDtypeInfo.innerA != c0 && (bNoBatch && (bSize * kNumTwo <= l1Size) &&
@@ -313,8 +315,8 @@ bool CheckHitMultiBatchUnAligned(BatchMatmulShapeDtypeInfo& shapeDtypeInfo, Batc
         (innerBDim * dtypeBSize <= 384 && innerBDim % 2 == 0) ||
         (innerBDim * dtypeBSize <= kCacheLine && innerBDim % 4 == 0));
     return ((shapeInfo.nd2nzA || shapeInfo.nd2nzB) &&
-        shapeDtypeInfo.innerA != kBlockByteSize / dtypeASize &&
-        shapeDtypeInfo.innerB != kBlockByteSize / dtypeBSize);
+        shapeDtypeInfo.innerA != FloorDiv(kBlockByteSize, dtypeASize) &&
+        shapeDtypeInfo.innerB != FloorDiv(kBlockByteSize, dtypeBSize));
 }
 
 bool CheckHitMultiBatch(BatchMatmulShapeDtypeInfo& shapeDtypeInfo, uint64_t batchCNum, int coreNum, uint64_t l1Size)
@@ -341,11 +343,11 @@ bool CheckHitMultiBatchAL1FullLoad(BatchMatmulShapeDtypeInfo& shapeDtypeInfo, co
     uint64_t shapeN = CeilAlign(shapeDtypeInfo.nDim, kBlockCube);
     uint64_t shapeK = CeilAlign(shapeDtypeInfo.kDim, kBlockCube);
     uint64_t maxElements = 131008;
-    uint64_t bBatch = maxElements / (shapeM * shapeK + shapeK * shapeN);
+    uint64_t bBatch = FloorDiv(maxElements, (shapeM * shapeK + shapeK * shapeN));
     if (bBatch != 1UL) {
         return false;
     }
-    uint64_t aBatch = (maxElements - (shapeK * shapeN)) / (shapeM * shapeK);
+    uint64_t aBatch = FloorDiv(maxElements - (shapeK * shapeN), (shapeM * shapeK));
     uint64_t preCoreBatch = FloorDiv(batchCNum, static_cast<uint64_t>(coreNum));
     aBatch = std::max(std::min(aBatch, preCoreBatch), 1UL);
     return aBatch >= 2UL;
@@ -424,7 +426,7 @@ bool CheckShapeModeEnum(const GNode& nodeMatmul, BatchMatmulShapeInfo& shapeInfo
     shapeDtypeInfo.kDim = shapeInfo.transX1 ? outerADim : innerADim;
     shapeDtypeInfo.nDim = shapeInfo.transX2 ? outerBDim : innerBDim;
     shapeDtypeInfo.dtypeASize = GetDataTypeSize(inputX1Tensor.GetDataType());
-    shapeDtypeInfo.dtypeBSize = GetDataTypeSize(inputX1Tensor.GetDataType());
+    shapeDtypeInfo.dtypeBSize = GetDataTypeSize(inputX2Tensor.GetDataType());
 
     FUSION_PASS_CHECK(IsL1FullLoad(inputX1Tensor, inputX2Tensor, shapeDtypeInfo, coreNum, shapeInfo),
                   OPS_LOG_I(kPassName, "Hit batch_mat_mul_v3 l1 full-load"), return false);
@@ -544,58 +546,21 @@ bool CheckShape(const GNode& nodeMatmul, int32_t coreNum, const PlatformInfo& pl
     return true;
 }
 
-void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
-                   std::vector<Shape>& inputShapes,
-                   std::vector<DataType>& inputDtypes,
-                   std::vector<Format>& inputFormats)
+PatternUniqPtr BuildPattern(const char* patternName, bool isBatchMatMulV2, bool hasBias)
 {
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
-        inputDtypes.emplace_back(tensorDesc.GetDataType());
-        inputFormats.emplace_back(tensorDesc.GetFormat());
+    auto graphBuilder = es::EsGraphBuilder(patternName);
+    auto x1 = graphBuilder.CreateInput(0);
+    auto x2 = graphBuilder.CreateInput(1);
+
+    es::EsTensorHolder y;
+    if (!isBatchMatMulV2) {
+        y = es::BatchMatMul(x1, x2, false, false);
+    } else if (hasBias) {
+        auto bias = graphBuilder.CreateInput(kBiasInputIdx);
+        y = es::BatchMatMulV2(x1, x2, bias, false, false);
+    } else {
+        y = es::BatchMatMulV2(x1, x2, nullptr, false, false);
     }
-}
-
-
-PatternUniqPtr BuildBatchMatMulPattern(const char* patternName)
-{
-    auto graphBuilder = es::EsGraphBuilder(patternName);
-    auto x1 = graphBuilder.CreateInput(0);
-    auto x2 = graphBuilder.CreateInput(1);
-
-    es::EsTensorHolder y = es::BatchMatMul(x1, x2, false, false);
-
-    auto graph = graphBuilder.BuildAndReset({y});
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
-    return pattern;
-}
-
-PatternUniqPtr BuildBatchMatMulV2Pattern(const char* patternName)
-{
-    auto graphBuilder = es::EsGraphBuilder(patternName);
-    auto x1 = graphBuilder.CreateInput(0);
-    auto x2 = graphBuilder.CreateInput(1);
-
-    es::EsTensorHolder y = es::BatchMatMulV2(x1, x2, nullptr, false, false);
-
-    auto graph = graphBuilder.BuildAndReset({y});
-    auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
-    return pattern;
-}
-
-PatternUniqPtr BuildBatchMatMulV2WithBiasPattern(const char* patternName)
-{
-    auto graphBuilder = es::EsGraphBuilder(patternName);
-    auto x1 = graphBuilder.CreateInput(0);
-    auto x2 = graphBuilder.CreateInput(1);
-    auto bias = graphBuilder.CreateInput(2);
-
-    es::EsTensorHolder y = es::BatchMatMulV2(x1, x2, bias, false, false);
 
     auto graph = graphBuilder.BuildAndReset({y});
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
@@ -605,13 +570,30 @@ PatternUniqPtr BuildBatchMatMulV2WithBiasPattern(const char* patternName)
 
 } // namespace
 
+bool BatchMatMulToBatchMatmulV3FusionPass::ValidateNodeInputs(const ge::GNode& matchedNode)
+{
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kX1InputIdx, x1Desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get x1 input desc failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetInputDesc(kX2InputIdx, x2Desc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get x2 input desc failed."), return false);
+
+    bool transX1 = false;
+    bool transX2 = false;
+    FUSION_PASS_CHECK(matchedNode.GetAttr("adj_x1", transX1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get adj_x1 failed."), return false);
+    FUSION_PASS_CHECK(matchedNode.GetAttr("adj_x2", transX2) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get adj_x2 failed."), return false);
+    return true;
+}
+
 std::vector<PatternUniqPtr> BatchMatMulToBatchMatmulV3FusionPass::Patterns()
 {
-    OPS_LOG_I(kPassName, "jgx_1 Patterns entry"); // jgx_del
     std::vector<PatternUniqPtr> patternGraphs;
-    patternGraphs.emplace_back(BuildBatchMatMulPattern("pattern_batchmatmul"));
-    patternGraphs.emplace_back(BuildBatchMatMulV2Pattern("pattern_batchmatmulv2"));
-    patternGraphs.emplace_back(BuildBatchMatMulV2WithBiasPattern("pattern_batchmatmulv2_bias"));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmul", false, false));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2", true, false));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_bias", true, true));
     return patternGraphs;
 }
 
@@ -623,6 +605,9 @@ bool BatchMatMulToBatchMatmulV3FusionPass::MeetRequirements(
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
     GNode matchedNode = nodeIo.node;
+
+    FUSION_PASS_CHECK(!ValidateNodeInputs(matchedNode),
+                      OPS_LOG_E(kPassName, "Validate node inputs failed."), return false);
 
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
@@ -675,14 +660,6 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
                       OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement."), return nullptr);
     GNode matchedNode = nodeIo.node;
 
-    std::vector<ge::fusion::SubgraphInput> subgraphInputs;
-    matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
-
-    std::vector<Shape> inputShapes;
-    std::vector<DataType> inputDtypes;
-    std::vector<Format> inputFormats;
-    GetInputsInfo(subgraphInputs, inputShapes, inputDtypes, inputFormats);
-
     bool transX1 = false;
     bool transX2 = false;
     FUSION_PASS_CHECK(matchedNode.GetAttr("adj_x1", transX1) != GRAPH_SUCCESS,
@@ -700,30 +677,28 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
     OPS_LOG_I(kPassName, "jgx_9 Replacement entry, transX1=%i transX2=%i haveBias=%i enableHf32=%i",
               transX1, transX2, haveBias, enableHf32); // jgx_del
 
+    int64_t offsetX = 0;
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
-    auto rX1 = replaceGraphBuilder.CreateInput(0, "x1", inputDtypes[0], inputFormats[0],
-                                                inputShapes[0].GetDims());
-    auto rX2 = replaceGraphBuilder.CreateInput(1, "x2", inputDtypes[1], inputFormats[1],
-                                                inputShapes[1].GetDims());
-
-    int64_t offsetX = 0;
-    es::EsTensorHolder rY;
-    if (haveBias) {
-        auto rBias = replaceGraphBuilder.CreateInput(kBiasInputIdx, "bias", inputDtypes[kBiasInputIdx],
-                                                     inputFormats[kBiasInputIdx],
-                                                     inputShapes[kBiasInputIdx].GetDims());
-        rY = es::BatchMatMulV3(rX1, rX2, rBias, nullptr, transX1, transX2, offsetX, enableHf32);
-    } else {
-        rY = es::BatchMatMulV3(rX1, rX2, nullptr, nullptr, transX1, transX2, offsetX, enableHf32);
+    TensorDesc matchedInputDesc;
+    TensorDesc v3InputDesc[kV3InputNum];
+    es::EsTensorHolder v3Input[kV3InputNum];
+    int createIndex = 0;
+    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+        if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
+            v3InputDesc[v3Idx] = matchedInputDesc;
+            v3Input[v3Idx] = replaceGraphBuilder.CreateInput(createIndex++);
+        }
     }
 
+    auto rY = es::BatchMatMulV3(v3Input[kX1InputIdx], v3Input[kX2InputIdx],
+        v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx],
+        transX1, transX2, offsetX, enableHf32);
+
     GNode v3Node = *rY.GetProducer();
-    TensorDesc inputDesc;
-    int32_t inputSize = static_cast<int32_t>(matchedNode.GetInputsSize());
-    for (int32_t i = 0; i < inputSize; i++) {
-        if (matchedNode.GetInputDesc(i, inputDesc) == GRAPH_SUCCESS) {
-            v3Node.UpdateInputDesc(i, inputDesc);
+    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+        if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
+            v3Node.UpdateInputDesc(v3Idx, v3InputDesc[v3Idx]);
         }
     }
 
