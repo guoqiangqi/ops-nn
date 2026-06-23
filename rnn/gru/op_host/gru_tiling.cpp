@@ -102,7 +102,7 @@ ge::graphStatus GetVectorTiling(GruTiling& gruParams) {
     gruParams.singleCoreM = Ops::Base::CeilDiv(realBatch, usedCore);
     gruParams.mCnt = Ops::Base::CeilDiv(realBatch, gruParams.singleCoreM);
     gruParams.singleCoreMTail = realBatch - (gruParams.mCnt - 1) * gruParams.singleCoreM;
-    gruParams.nCnt = realBatch < gruParams.usedCoreNum ? Ops::Base::CeilDiv(gruParams.usedCoreNum, gruParams.mCnt) : 1;
+    gruParams.nCnt = realBatch < usedCore ? Ops::Base::CeilDiv(usedCore, gruParams.mCnt) : 1;
     // cut N
     gruParams.singleCoreN = Ops::Base::CeilDiv(gruParams.hiddenSize, gruParams.nCnt);
     gruParams.nCnt = Ops::Base::CeilDiv(gruParams.hiddenSize, gruParams.singleCoreN);

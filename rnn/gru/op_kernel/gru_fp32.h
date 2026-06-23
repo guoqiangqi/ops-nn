@@ -23,7 +23,8 @@ using namespace AscendC;
 
 constexpr int64_t GRU_GATE_SIZE = 3;
 constexpr int64_t FLOAT_BYTES = 4;
-
+constexpr int64_t ALIGN_8_BYTES = 8;
+constexpr int64_t ALIGN_16_BYTES = 16;
 //  偏移量结构
 struct TRnnOffsets {
     int64_t AOffset{0};
@@ -443,7 +444,12 @@ private:
             auto ubH = this->ubFp16;
             DataCopyPad(ubH, gm[offset], dataCopyParams, padParams);
             PipeBarrier<PIPE_ALL>();
-            Cast(ub, ubH, RoundMode::CAST_NONE, calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize);
+            for (int i = 0; i < calcM; i++) {
+                Cast(ub[this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES * i],
+                     ubH[this->Ceil(calcN, ALIGN_16_BYTES) * ALIGN_16_BYTES * i],
+                     RoundMode::CAST_NONE, calcN);
+            }
+            
             PipeBarrier<PIPE_V>();
         } else {
             DataCopyParams dataCopyParams;
@@ -467,8 +473,11 @@ private:
                                         int64_t calcM, int64_t calcN, int64_t rowLen) {
         if constexpr (std::is_same_v<T, half>) {
             auto ubH = this->ubFp16;
-            int64_t calcSizeAlign = calcM * this->Ceil(calcN, this->calBlockSize) * this->calBlockSize;
-            Cast(ubH, ub, RoundMode::CAST_RINT, calcSizeAlign);
+            for (int i = 0; i < calcM; i++) {
+                Cast(ubH[this->Ceil(calcN, ALIGN_16_BYTES) * ALIGN_16_BYTES * i],
+                    ub[this->Ceil(calcN, ALIGN_8_BYTES) * ALIGN_8_BYTES * i],
+                     RoundMode::CAST_NONE, calcN);
+            }
             PipeBarrier<PIPE_V>();
 
             DataCopyParams dataCopyParams;
