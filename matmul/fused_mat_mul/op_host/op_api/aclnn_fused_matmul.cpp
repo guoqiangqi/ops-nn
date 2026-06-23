@@ -324,10 +324,21 @@ static const aclTensor* BuildSplitMatmulOp(
             CHECK_RET(splitMmOut != nullptr, nullptr);
         }
     } else if (is2D) {
-        OP_LOGI("FusedMatMul 2D N=%ld, split to MatMulV3Nd + %s", realN, fusedOpType);
+        OP_LOGI("FusedMatMul 2D/Batch1 N=%ld, split to MatMulV3Nd + %s", realN, fusedOpType);
+        const aclTensor* mmSelf = selfCastOut;
+        const aclTensor* mmMat2 = mat2CastOut;
+        const aclTensor* mmBias = contiguousBias;
+        if (selfCastOut->GetViewShape().GetDimNum() == static_cast<int64_t>(DIM_LEN_MAX)) {
+            mmSelf = l0op::Reshape(selfCastOut, {selfCastOut->GetViewShape()[1],
+                                   selfCastOut->GetViewShape()[2]}, executor);
+            CHECK_RET(mmSelf != nullptr, nullptr);
+            mmMat2 = l0op::Reshape(mat2CastOut, {mat2CastOut->GetViewShape()[1],
+                                   mat2CastOut->GetViewShape()[2]}, executor);
+            CHECK_RET(mmMat2 != nullptr, nullptr);
+        }
         int64_t opImplMode = mmOpInfo.enableHf32 ? 0x40 : 0x1;
         splitMmOut = l0op::MatMulV3Nd(
-            selfCastOut, mat2CastOut, contiguousBias,
+            mmSelf, mmMat2, mmBias,
             mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
             false, opImplMode, executor);
     } else {
@@ -448,8 +459,11 @@ static const aclTensor* BuildFusedMatMulGraph(
         bool isK1 = (realK == 1);
         bool isSmallN = (realN < SMALL_N_THRESHOLD);
         bool isK1SmallMN = isK1 && (realM * realN <= K1_MN_THRESHOLD);
+        bool isBatch1 = (selfDimNum == static_cast<int64_t>(DIM_LEN_MAX) &&
+                        mat2DimNum == static_cast<int64_t>(DIM_LEN_MAX) &&
+                        selfShape[0] == 1 && mat2Shape[0] == 1);
         bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
-                     mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
+                     mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN)) || isBatch1;
         bool needSplit = isK1 || isSmallN || IsX3NoBatch(contiguousX3);
         if (needSplit) {
             auto splitMmOut = BuildSplitMatmulOp(
