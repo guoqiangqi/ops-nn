@@ -575,19 +575,6 @@ void AscendAntiQuantV2Base::CalcTiling()
     }
 }
 
-uint32_t AscendAntiQuantV2Base::GetCoreNumDoubleCut(int64_t shape0, int64_t shape1, int64_t coreNum) const
-{
-    if (shape0 == 0) {
-        return 0;
-    }
-    int64_t yCoreNum = coreNum / shape0;
-    if (yCoreNum == 0) {
-        return static_cast<uint32_t>(yCoreNum);
-    }
-    uint32_t actCoreNum = GetCoreNum(shape1, yCoreNum);
-    return static_cast<uint32_t>(shape0 * static_cast<int64_t>(actCoreNum));
-}
-
 void AscendAntiQuantV2Base::CalcTilingKey()
 {
     uint32_t zeroPointType = hasOffset_ ? static_cast<uint32_t>(TPL_HAS_OFFSET) : static_cast<uint32_t>(TPL_NO_OFFSET);
