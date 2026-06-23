@@ -79,6 +79,11 @@ void Conv3dTiling::SetOutputOrder(int8_t outOrder)
     this->outputOrder = outOrder;
 }
 
+void Conv3dTiling::SetKernelSplit(bool isKernelSplit)
+{
+    this->isKernelSplit = isKernelSplit;
+}
+
 int64_t Conv3dTiling::Compute()
 {
     switch (outputOrder) {
