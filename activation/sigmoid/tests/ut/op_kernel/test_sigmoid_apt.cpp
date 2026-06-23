@@ -11,6 +11,7 @@
 #include <array>
 #include <vector>
 #include "gtest/gtest.h"
+#include "../../../op_host/arch35/sigmoid_tiling_arch35.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"
