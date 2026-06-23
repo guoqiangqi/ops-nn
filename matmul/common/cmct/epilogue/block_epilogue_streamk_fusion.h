@@ -67,7 +67,7 @@ public:
     uint64_t round_ = 1;
     uint64_t aivMte2Num_ = 0;
     uint64_t usedCoreNum_ = 0;
-    bool innerPrecise_ = false;
+    bool innerPrecise_ = true;
 
     struct AivParams {
         uint64_t indexParams = 0;
@@ -170,11 +170,13 @@ public:
     __aicore__ inline void RunFusionHighPrecision(LocalTensor<float>& ubAddTensor,
                                                    uint64_t paddedN, uint64_t tilePaddedSize)
     {
+        uint64_t castBufOffset = copyGm2UbParams_.kCnt * tilePaddedSize;
         AscendC::LocalTensor<OutType> ubX3Half =
-            ubAddTensor[tilePaddedSize].template ReinterpretCast<OutType>();
+            ubAddTensor[castBufOffset].template ReinterpretCast<OutType>();
         LoadX3Padded(ubX3Half, paddedN);
 
-        AscendC::LocalTensor<float> ubX3Float = ubAddTensor[tilePaddedSize + tilePaddedSize / NUM_TWO];
+        AscendC::LocalTensor<float> ubX3Float = ubAddTensor[tilePaddedSize];
+        AscendC::PipeBarrier<PIPE_V>();
         Cast(ubX3Float, ubX3Half, AscendC::RoundMode::CAST_NONE, tilePaddedSize);
         AscendC::PipeBarrier<PIPE_V>();
 
@@ -203,6 +205,7 @@ public:
 
         AscendC::LocalTensor<OutType> ubResultHalf =
             ubAddTensor[castBufOffset + tilePaddedSize].template ReinterpretCast<OutType>();
+        AscendC::PipeBarrier<PIPE_V>();
         Cast(ubResultHalf, ubAddTensor, AscendC::RoundMode::CAST_RINT, tilePaddedSize);
         AscendC::PipeBarrier<PIPE_V>();
 
