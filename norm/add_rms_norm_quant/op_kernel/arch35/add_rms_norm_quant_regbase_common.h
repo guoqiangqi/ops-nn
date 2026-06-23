@@ -224,9 +224,7 @@ __aicore__ inline void ComputeY(
                     Cast<float, half, castTraitF162F32>(xMidFp32, xMidFp16, maskReg);
                     Mul(xMidFp32, xMidFp32, rstdReg, maskReg);
                     Mul(xMidFp32, xMidFp32, gammaReg, maskReg);
-                    RegTensor<T_X> resOutReg;
-                    Cast<T_X, float, NormCommon::castTraitB322B16>(resOutReg, xMidFp32, maskReg);
-                    DataCopy<T_X>(resOutAddr + i * V_LENGTH, resOutReg, maskReg);
+                    DataCopy<float>(resOutAddr + i * V_LENGTH, xMidFp32, maskReg);
                 }
                 Mul(xReg, xReg, rstdReg, maskReg);
                 Mul(xReg, xReg, gammaReg, maskReg);
