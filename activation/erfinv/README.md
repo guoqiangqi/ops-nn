@@ -55,9 +55,10 @@ $$y=\mathrm{erfinv}(x)$$
     </tr>
   </tbody></table>
 
+  - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+
 ## 约束说明
 
-- 确定性计算：aclnnErfinv&aclnnInplaceErfinv默认确定性实现。
 - 输入shape限制：输入维度不能超过8维，仅支持0-8维。
 
 ## 调用说明

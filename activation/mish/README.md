@@ -55,6 +55,8 @@ $$out_i = self_i \times \tanh(\mathrm{Softplus}(\mathrm{self}_i))$$
     </tr>
   </tbody></table>
 
+ - <term>Atlas 训练系列产品</term>：数据类型支持FLOAT、FLOAT16。
+
 ## 约束说明
 
 - 输入shape限制：输入维度不能超过8维，仅支持0-8维。
