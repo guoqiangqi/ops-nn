@@ -21,9 +21,11 @@
 
 namespace optiling {
 namespace {
-constexpr uint64_t MX_SPLIT_M_PERF_MIN_MN = 1024UL * 2048UL;
-constexpr uint64_t MX_SPLIT_M_PERF_FP8_MIN_K = 512UL;
-constexpr uint64_t MX_SPLIT_M_PERF_FP4_MIN_K = 1024UL;
+constexpr double CUBE_BOUND_GM_BW = 1.6;
+constexpr double CUBE_BOUND_BLOCK_SIZE = 256.0;
+constexpr double CUBE_BOUND_L2_BW = 5.2;
+constexpr double CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728.0;
+constexpr double CUBE_BOUND_FP8_CUBE_THROUGHPUT = 864.0;
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
@@ -62,8 +64,7 @@ bool IsMxSplitMPerfCapable(const QuantBatchMatmulInfo& inputParams, const BasicR
          inputParams.bDtype == ge::DT_FLOAT8_E5M2);
     uint64_t minK = hasFp4Input ? MX_SPLIT_M_PERF_FP4_MIN_K : MX_SPLIT_M_PERF_FP8_MIN_K;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput &&
-           inputParams.mSize * inputParams.nSize >= MX_SPLIT_M_PERF_MIN_MN && inputParams.kSize >= minK;
+           isMxDataInput && isCubeBound(inputParams);
 }
 } // namespace
 
@@ -158,6 +159,23 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& i
         }
     }
     return biasMode;
+}
+bool QuantBatchMatMulV3TilingUtil::IsCubeBound(const QuantBatchMatmulInfo& inputParams)
+{
+    const double m = static_cast<double>(inputParams.mSize);
+    const double n = static_cast<double>(inputParams.nSize);
+    const double k = static_cast<double>(inputParams.kSize);
+    const bool isFp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    const double cubeThroughput = isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP8_CUBE_THROUGHPUT;
+    const double aGmCost = m * k;
+    const double bGmCost = n * k;
+    const double aL2Cost = m * k * (n / CUBE_BOUND_BLOCK_SIZE - 1.0);
+    const double bL2Cost = n * k * (m / CUBE_BOUND_BLOCK_SIZE - 1.0);
+    const double transferCost =
+    (aGmCost + aGmCost / 32.0 + bGmCost + bGmCost / 32.0) / CUBE_BOUND_GM_BW +
+    (aL2Cost + aL2Cost / 32.0 + bL2Cost + bL2Cost / 32.0) / CUBE_BOUND_L2_BW;
+    const double cubeCost = 2.0 * m * n * k / cubeThroughput;
+    return cubeCost > transferCost;
 }
 
 uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
