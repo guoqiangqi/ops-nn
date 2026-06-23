@@ -293,8 +293,7 @@ __aicore__ inline void DoMulNCNcdhwFastDiv(
     int32_t highOutputOffset, int32_t hOutputActual, int32_t wOutput, int32_t hwOutput,
     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& dMaxReg,
     MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& wMaxReg, int32_t highOutputPlaneActual,
-    int32_t highArgmaxPlaneActual, MicroAPI::RegTensor<uint32_t>& magicHighReg, int16_t shiftHigh,
-    __local_mem__ uint32_t* helpAddr)
+    int32_t highArgmaxPlaneActual, MicroAPI::RegTensor<uint32_t>& magicHighReg, int16_t shiftHigh)
 {
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<int32_t> argmaxReg;
@@ -602,17 +601,13 @@ public:
     __aicore__ inline void CopyIn();
     __aicore__ inline void Compute();
     __aicore__ inline void singleLineProcessVF(
-        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-        __local_mem__ uint32_t* helpAddr);
+        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void multipleLineProcessVF2(
-        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-        __local_mem__ uint32_t* helpAddr);
+        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void multipleLineHwProcessVF(
-        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-        __local_mem__ uint32_t* helpAddr);
+        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void multipleLineDhwProcessVF(
-        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
-        __local_mem__ uint32_t* helpAddr);
+        __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr);
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void CopyOut();
 
@@ -620,7 +615,6 @@ public:
     TQue<QuePosition::VECIN, BUFFER_NUM> gradQue_;
     TQue<QuePosition::VECIN, BUFFER_NUM> argmaxQue_;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQue_;
-    TBuf<QuePosition::VECCALC> helpBuf_;
 
     GlobalTensor<T1> gradGm_;
     GlobalTensor<T1> yGm_;
@@ -792,7 +786,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
     pipe_.InitBuffer(outputQue_, BUFFER_NUM, outputBufferSize_);
     pipe_.InitBuffer(gradQue_, BUFFER_NUM, gradBufferSize_);
     pipe_.InitBuffer(argmaxQue_, BUFFER_NUM, argmaxBufferSize_);
-    pipe_.InitBuffer(helpBuf_, HELP_BUFFER);
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
