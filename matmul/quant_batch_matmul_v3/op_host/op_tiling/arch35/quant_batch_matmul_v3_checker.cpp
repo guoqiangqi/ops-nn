@@ -635,7 +635,8 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
     OP_TILING_CHECK(pertokenShapeLen < MX_SCALE_MIN_DIM_WITH_BATCH,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
                         inputParams_.opName, "pertokenScale", FormatString("%zuD", pertokenShapeLen).c_str(),
-                        "when the quantization mode is mx, the shape dim of pertokenScale must be at least 4"),
+                        FormatString("when the quantization mode is mx, the shape dim of pertokenScale must be at "
+                                     "least %zuD", MX_SCALE_MIN_DIM_WITH_BATCH).c_str()),
                     return false);
     size_t batchDimNum = pertokenShapeLen - SCALE_THREE_DIM;
     auto mDimIdx = batchDimNum + (inputParams_.transA ? 1 : 0);
@@ -669,7 +670,8 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
         scaleShapeLen < MX_SCALE_MIN_DIM_WITH_BATCH,
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             inputParams_.opName, "scale", FormatString("%zuD", scaleShapeLen).c_str(),
-            "when the quantization mode is mx, the shape dim of scale must be at least 4"),
+            FormatString("when the quantization mode is mx, the shape dim of scale must be at least %zuD",
+                         MX_SCALE_MIN_DIM_WITH_BATCH).c_str()),
         return false);
     size_t batchDimNum = scaleShapeLen - SCALE_THREE_DIM;
     auto kDimIdx = batchDimNum + (inputParams_.transB ? 1 : 0);
