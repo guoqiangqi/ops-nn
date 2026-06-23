@@ -680,7 +680,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 
 // supportMmadS8S4平台独有模板
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-    if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {
+    if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE && TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
         if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI) { // Kernel Type = 0;
             GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
             MatMulASWKernel<
