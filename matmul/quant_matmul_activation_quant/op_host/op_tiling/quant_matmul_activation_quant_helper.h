@@ -51,7 +51,6 @@ protected:
     bool IsMxQuant() const;
     
     bool CheckParamsForMxQuant(const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const;
-    bool CheckParamsForPerTensorQuant(const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const;
     bool CheckShapeVaild(const gert::Shape& x1Shape, const gert::Shape& x2Shape) const;
     bool InitMatmulSize(const gert::Shape& x1Shape, const gert::Shape& x2Shape);
     bool ValidateQuantParams(const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape);
@@ -84,24 +83,32 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
 
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
-    // x1、x2维度数量大于等于2
-    if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
+    // x1维度数量大于等于2
+    if (x1ShapeLen < X1_MINIMUM_DIMENSION_LENGTH) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->inputParams_.opName, "x1, x2", FormatString("%zuD, %zuD", x1ShapeLen, x2ShapeLen).c_str(),
-            "the shape dims of x1 and x2 must be greater than or equal to 2");
+            this->inputParams_.opName, "x1", FormatString("%zuD", x1ShapeLen).c_str(),
+            "the shape dim of x1 must be greater than or equal to 2");
         return false;
     }
 
-    // x1是ND格式，x2是NZ格式
-    // 维度提取
+    // x2维度数量大于等于4
+    if (x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            this->inputParams_.opName, "x2", FormatString("%zuD", x2ShapeLen).c_str(),
+            "the shape dim of x2 must be greater than or equal to 4");
+        return false;
+    }
+
+    // 维度提取，x1 shape: [x1Outer, x1Inner]
     auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
-    auto x2_3 = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x2_2 = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
-    auto x2_1 = x2Shape.GetDim(x2ShapeLen - LAST_THIRD_DIM_INDEX);
-    auto x2_0 = x2Shape.GetDim(x2ShapeLen - LAST_FOURTH_DIM_INDEX);
-    auto x2Outer = x2_2 * x2_1;
-    auto x2Inner = x2_0 * x2_3;
+    // x2 是 NZ 格式：[N0, N1, N2, N3]
+    auto x2N3 = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
+    auto x2N2 = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
+    auto x2N1 = x2Shape.GetDim(x2ShapeLen - LAST_THIRD_DIM_INDEX);
+    auto x2N0 = x2Shape.GetDim(x2ShapeLen - LAST_FOURTH_DIM_INDEX);
+    auto x2Outer = x2N1 * x2N2;
+    auto x2Inner = x2N0 * x2N3;
 
     OP_LOGI(this->inputParams_.opName, 
         "x1Inner: %ld, x1Outer: %ld, x2Inner: %ld, x2Outer: %ld, transA: %s, transB: %s",
@@ -120,17 +127,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
     return true;
 }
 
-// 暂不校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::ValidateQuantParams(
     const gert::Shape& x1ScaleShape, const gert::Shape& scaleShape)
 {
-    // if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
-    //     return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
-    // }
-    // return CheckParamsForPerTensorQuant(x1ScaleShape, scaleShape);
-
-    return true;
+    if (this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0) {
+        return CheckParamsForMxQuant(x1ScaleShape, scaleShape);
+    }
 }
 
 template <typename BaseT>
@@ -162,12 +165,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeAttrs()
             this->inputParams_.opName, "transposeX2", "null", "transposeX2 can not be null"),
         return false);
     
-    // OP_CHECK_IF(
-    //     groupSizePtr == nullptr,
-    //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-    //         this->inputParams_.opName, "groupSize", "null", "groupSize can not be null"),
-    //     return false);
-    // this->inputParams_.groupSize = *groupSizePtr;
     this->inputParams_.transA = *transposeXPtr;
     this->inputParams_.transB = *transposeWeightPtr;
 
@@ -201,99 +198,123 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeDtype()
     this->inputParams_.perTokenScaleDtype =
         pertokenScaleDesc != nullptr ? pertokenScaleDesc->GetDataType() : this->inputParams_.perTokenScaleDtype;
     
+    // 输出y
     auto outDesc = this->context_->GetOutputDesc(Y_OUTPUT_INDEX);
     OP_CHECK_IF(
         outDesc == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "output", "null", "output can not be null"),
         return false);
+
     this->inputParams_.cDtype = ge::DT_FLOAT;
 
+    // 输出yScale
     auto outScaleDesc = this->context_->GetOutputDesc(Y_SCALE_OUTPUT_INDEX);
     OP_CHECK_IF(
         outScaleDesc == nullptr,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "outputScale", "null", "outputScale can not be null"),
         return false);
-
     return CheckDtype();
 }
 
-// 暂不校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::IsFp8Dtype(const ge::DataType dtype) const
 {
-    // return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
-    return true;
+    return dtype == ge::DT_FLOAT8_E4M3FN || dtype == ge::DT_FLOAT8_E5M2;
 }
 
-// 暂不校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::IsMxQuant() const
 {
-    // return IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype) &&
-    //        this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
-    //        this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
-    return true;
+    return IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype) &&
+           this->inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
+           this->inputParams_.perTokenScaleDtype == ge::DT_FLOAT8_E8M0 && this->inputParams_.isMxPerGroup;
 }
 
 // 暂不做校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckDtype() const
 {
-    // OP_CHECK_IF(
-    //     this->inputParams_.cDtype != ge::DT_FLOAT,
-    //     OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-    //         this->inputParams_.opName, "output",
-    //         ge::TypeUtils::DataTypeToSerialString(this->inputParams_.cDtype).c_str(),
-    //         "the dtype of output must be FLOAT"),
-    //     return false);
-    // OP_CHECK_IF(
-    //     this->inputParams_.transA != true || this->inputParams_.transB != false,
-    //     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
-    //         this->inputParams_.opName, "transposeX1, transposeX2",
-    //         FormatString("%s, %s", this->inputParams_.transA ? "true" : "false",
-    //             this->inputParams_.transB ? "true" : "false").c_str(),
-    //         "transposeX1 must be true and transposeX2 must be false"),
-    //     return false);
-    // bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
-    // if (isFp8) {
-    //     OP_CHECK_IF(
-    //         this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
-    //             this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
-    //         OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-    //             this->inputParams_.opName, "x1Scale, x2Scale",
-    //             FormatString("%s, %s",
-    //                 ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
-    //                 ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str()).c_str(),
-    //             "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2, the dtype of x1Scale and x2Scale must be FLOAT8_E8M0"),
-    //         return false);
-    // } else {
-    //     OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
-    //         this->inputParams_.opName, "x1, x2",
-    //         FormatString("%s, %s",
-    //             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
-    //             ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str()).c_str(),
-    //         "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2");
-    //     return false;
-    // }
+    auto outDesc = this->context_->GetOutputDesc(Y_OUTPUT_INDEX);
+    auto outScaleDesc = this->context_->GetOutputDesc(Y_SCALE_OUTPUT_INDEX);
+    auto yDtype = outDesc->GetDataType();
+    auto yScaleDtype = outScaleDesc->GetDataType();
+
+    // 校验y的Dtype
+    OP_CHECK_IF(
+        yDtype != ge::DT_FLOAT8_E4M3FN && yDtype != ge::DT_FLOAT8_E5M2,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            this->inputParams_.opName, "y",
+            ge::TypeUtils::DataTypeToSerialString(yDtype).c_str(),
+            "the dtype of output y must be FLOAT8_E4M3FN/FLOAT8_E5M2"),
+        return false);
+    // 校验yScale的Dtype
+    OP_CHECK_IF(
+        yScaleDtype != ge::DT_FLOAT8_E8M0,
+        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
+            this->inputParams_.opName, "yScale",
+            ge::TypeUtils::DataTypeToSerialString(yScaleDtype).c_str(),
+            "the dtype of output yScale must be FLOAT8_E8M0"),
+        return false);
+    bool isFp8 = IsFp8Dtype(this->inputParams_.aDtype) && IsFp8Dtype(this->inputParams_.bDtype);
+    if (isFp8) {
+        OP_CHECK_IF(
+            this->inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0 ||
+                this->inputParams_.perTokenScaleDtype != ge::DT_FLOAT8_E8M0,
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+                this->inputParams_.opName, "x1Scale, x2Scale",
+                FormatString("%s, %s",
+                    ge::TypeUtils::DataTypeToSerialString(this->inputParams_.perTokenScaleDtype).c_str(),
+                    ge::TypeUtils::DataTypeToSerialString(this->inputParams_.scaleDtype).c_str()).c_str(),
+                "when the dtype of x1 and x2 is FLOAT8_E4M3FN/FLOAT8_E5M2, the dtype of x1Scale and x2Scale must be FLOAT8_E8M0"),
+            return false);
+    } else {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            this->inputParams_.opName, "x1, x2",
+            FormatString("%s, %s",
+                ge::TypeUtils::DataTypeToSerialString(this->inputParams_.aDtype).c_str(),
+                ge::TypeUtils::DataTypeToSerialString(this->inputParams_.bDtype).c_str()).c_str(),
+            "the dtypes of x1 and x2 must both be FLOAT8_E4M3FN/FLOAT8_E5M2");
+        return false;
+    }
     return true;
 }
 
-// 暂不校验
 template <typename BaseT>
 bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeVaild(
     const gert::Shape& x1Shape, const gert::Shape& x2Shape) const
 {
-    // auto x1ShapeLength = x1Shape.GetDimNum();
-    // auto x2ShapeLength = x2Shape.GetDimNum();
-    // OP_CHECK_IF(
-    //     x1ShapeLength != X1_MINIMUM_DIMENSION_LENGTH || x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
-    //     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-    //         this->inputParams_.opName, "x1, x2",
-    //         FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
-    //         "the shape dims of x1 and x2 must be 2"),
-    //     return false);
+    auto x1ShapeLength = x1Shape.GetDimNum();
+    auto x2ShapeLength = x2Shape.GetDimNum();
+    OP_CHECK_IF(
+        x1ShapeLength != X1_MINIMUM_DIMENSION_LENGTH,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            this->inputParams_.opName, "x1",
+            FormatString("%zuD", x1ShapeLength).c_str(),
+            "the shape dim of x1 must be 2"),
+        return false);
+    OP_CHECK_IF(
+        x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            this->inputParams_.opName, "x2",
+            FormatString("%zuD", x2ShapeLength).c_str(),
+            "the shape dim of x2 must be 4"),
+        return false);
+
+    // 打印 x1Shape
+    OP_LOGI(this->inputParams_.opName, "x1Shape dims: %zu", x1ShapeLength);
+    for (size_t i = 0; i < x1ShapeLength; ++i) {
+        OP_LOGI(this->inputParams_.opName, "  x1 dim[%zu]: %ld", i, x1Shape.GetDim(i));
+    }
+    
+    // 打印 x2Shape
+    OP_LOGI(this->inputParams_.opName, "x2Shape dims: %zu", x2ShapeLength);
+    for (size_t i = 0; i < x2ShapeLength; ++i) {
+        OP_LOGI(this->inputParams_.opName, "  x2 dim[%zu]: %ld", i, x2Shape.GetDim(i));
+    }
+    
+    // todo: x1和x2中K的校验
     // auto x2KDimValue =
     //     static_cast<uint64_t>(this->inputParams_.transB ? x2Shape.GetDim(1) : x2Shape.GetDim(0));
     // auto x1KDimValue =
@@ -355,28 +376,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForMxQuant(
     //         FormatString("[%lu, %lu, %lu]", x1ScaleKDim, x1ScaleMDim, x1ScaleLastDim).c_str(),
     //         FormatString("when the quant mode is mx, the shape of x1Scale must be [%lu, %lu, 2]",
     //             expectedKDimValue, this->inputParams_.mSize).c_str()),
-    //     return false);
-    return true;
-}
-
-// 暂不校验
-template <typename BaseT>
-bool QuantMatmulActivationQuantHelper<BaseT>::CheckParamsForPerTensorQuant(
-    const gert::Shape& x1ScaleShape, const gert::Shape& x2ScaleShape) const
-{
-    // OP_CHECK_IF(
-    //     x1ScaleShape.GetDimNum() != 1 || x2ScaleShape.GetDimNum() != 1,
-    //     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-    //         this->inputParams_.opName, "x1Scale, x2Scale",
-    //         FormatString("%zuD, %zuD", x1ScaleShape.GetDimNum(), x2ScaleShape.GetDimNum()).c_str(),
-    //         "when the quant mode is per-tensor, the shape dims of x1Scale and x2Scale must be 1"),
-    //     return false);
-    // OP_CHECK_IF(
-    //     x1ScaleShape.GetDim(0) != 1 || x2ScaleShape.GetDim(0) != 1,
-    //     OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-    //         this->inputParams_.opName, "x1Scale, x2Scale",
-    //         FormatString("[%ld], [%ld]", x1ScaleShape.GetDim(0), x2ScaleShape.GetDim(0)).c_str(),
-    //         "when the quant mode is per-tensor, the shape of x1Scale and x2Scale must be [1]"),
     //     return false);
     return true;
 }
