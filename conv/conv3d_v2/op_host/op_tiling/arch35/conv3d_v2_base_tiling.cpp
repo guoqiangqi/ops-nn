@@ -254,7 +254,9 @@ ConvGroupType Conv3dBaseTilingV2::GetGroupsInfo()
     if (attrInfo_.groups == 1) {
         return ConvGroupType::NORMAL_CONV;
     }
-
+    if (flagInfo_.isKernelSplit) {
+        return ConvGroupType::ORI_GROUP_CONV;
+    }
     oriGroupInfo_.ciPerGroup = shapeInfo_.ci / attrInfo_.groups;
     oriGroupInfo_.coPerGroup = shapeInfo_.co / attrInfo_.groups;
     oriGroupInfo_.groups = attrInfo_.groups;
