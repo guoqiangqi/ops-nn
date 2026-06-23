@@ -292,7 +292,7 @@ inline ge::graphStatus CheckOutputShape(const gert::TilingContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus CheckOpParams(gert::TilingContext *context, SwigluGroupQuantGradCompileInfo &compileInfo)
+inline ge::graphStatus CheckAllParams(gert::TilingContext *context, SwigluGroupQuantGradCompileInfo &compileInfo)
 {
     if (CheckInputDtype(context) != ge::GRAPH_SUCCESS) {
         OP_LOGE(context->GetNodeName(), "Check input dtype failed.");

@@ -30,7 +30,7 @@ static ge::graphStatus Tiling4SwigluGroupQuantGrad(gert::TilingContext *context)
     if (GetCompileInfo(context, compileInfo) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
-    if (CheckOpParams(context, compileInfo) != ge::GRAPH_SUCCESS) {
+    if (CheckAllParams(context, compileInfo) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     auto gradYShape = context->GetInputShape(INPUT_GRAD_Y_INDEX);
