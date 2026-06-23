@@ -291,6 +291,24 @@ TEST_F(BatchMatMulToBatchMatmulV3FusionPassTest, patternTest)
     EXPECT_GT(patterns.size(), 0);
 }
 
+// ===================== Non-950 platform: empty graph fusion (GRAPH_NOT_CHANGED) =====================
+
+TEST_F(BatchMatMulToBatchMatmulV3FusionPassTest, non950PlatformFp16NotChangedFail)
+{
+    SetPlatformInfo910B1();
+    SetStubNpuArch("910B");
+
+    auto graph = BuildBatchMatMulV2Graph("non950Fp16",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    BatchMatMulToBatchMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 0);
+}
+
 // ===================== 950: BatchMatMul -> BatchMatMulV3 =====================
 
 TEST_F(BatchMatMulToBatchMatmulV3FusionPassTest, ascend950BatchMatMulFp16FusionSuccess)
