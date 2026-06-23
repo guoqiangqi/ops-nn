@@ -29,6 +29,7 @@ constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
 constexpr uint64_t BASIC_BLOCK_SIZE_32 = 32UL;
 constexpr uint64_t PER_BLOCK_BASE_SIZE_256 = 256UL;
+constexpr uint64_t LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD = 2560UL;
 constexpr uint64_t BASEM_BASEN_RATIO = 2UL;
 constexpr uint64_t BASEK_LIMIT = 4095UL;
 constexpr uint32_t DB_SIZE = 2U;
@@ -242,6 +243,9 @@ void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
     uint64_t bestBaseN = baseBlockRes_.baseN;
     uint64_t searchBaseM = ops::CeilAlign(baseBlockRes_.baseM, baseMAlignNum);
     uint64_t searchBaseN = ops::CeilAlign(baseBlockRes_.baseN, baseNAlignNum);
+    uint64_t baseN128AlignFallbackKThreshold =
+        GetShapeWithDataType(LOAD_BALANCE_BASE_N_128_ALIGN_K_THRESHOLD, inputParams_.aDtype);
+    bool allowNonBaseN128AlignedCandidate = inputParams_.kSize >= baseN128AlignFallbackKThreshold;
     bool hasCandidate = false;
 
     for (uint64_t curBaseM = searchBaseM; curBaseM != 0UL;
@@ -252,15 +256,22 @@ void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
             if (curRound > roundLimit) {
                 break;
             }
-            if (GetLastRoundUsedCoreUpperBound(curBaseM, curBaseN) < minLastRoundUsedCore) {
+            bool curBaseNIs128Aligned = curBaseN % BASIC_BLOCK_SIZE_128 == 0UL;
+            bool isOriginBase = curBaseM == baseBlockRes_.baseM && curBaseN == baseBlockRes_.baseN;
+            bool lastRoundUsedCoreLess = GetLastRoundUsedCoreUpperBound(curBaseM, curBaseN) < minLastRoundUsedCore;
+            bool nonBaseN128AlignedInvalid = !curBaseNIs128Aligned && !allowNonBaseN128AlignedCandidate;
+            if (isOriginBase || lastRoundUsedCoreLess || nonBaseN128AlignedInvalid) {
                 continue;
             }
             double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
             double curMemoryComputeScore = GetMemoryComputeScore(curBaseM, curBaseN);
-            bool balanceBetter = curBalanceRate > balanceRate + SCORE_COMPARE_EPS;
-            bool memoryComputeBetter = IsScoreEqual(curBalanceRate, balanceRate) &&
+            bool bestBaseNIs128Aligned = hasCandidate && bestBaseN % BASIC_BLOCK_SIZE_128 == 0UL;
+            bool baseN128AlignedBetter = curBaseNIs128Aligned && !bestBaseNIs128Aligned;
+            bool sameBaseN128AlignedState = curBaseNIs128Aligned == bestBaseNIs128Aligned;
+            bool balanceBetter = sameBaseN128AlignedState && curBalanceRate > balanceRate + SCORE_COMPARE_EPS;
+            bool memoryComputeBetter = sameBaseN128AlignedState && IsScoreEqual(curBalanceRate, balanceRate) &&
                                        curMemoryComputeScore + SCORE_COMPARE_EPS < memoryComputeScore;
-            if (!hasCandidate || balanceBetter || memoryComputeBetter) {
+            if (!hasCandidate || baseN128AlignedBetter || balanceBetter || memoryComputeBetter) {
                 bestBaseM = curBaseM;
                 bestBaseN = curBaseN;
                 balanceRate = curBalanceRate;
