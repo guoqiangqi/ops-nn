@@ -18,6 +18,7 @@
 #include "reduce_buf_pool.h"
 #include "repeat_interleave_grad_base.h"
 #include "repeat_interleave_grad_david_tiling_data.h"
+#include "op_kernel/math_util.h"
 
 namespace RepeatInterleaveGrad {
 using namespace AscendC;
@@ -38,9 +39,7 @@ private:
     TBuf<> tempScatterQue_;
     TBuf<> tempScatterOffsetQue_;
     TBuf<> tempBufQue_;
-    TBuf<> tempUbQue_;
     TBuf<> repeatInUbBuf_;
-    LocalTensor<PromoteDataT> tempUb_;
     LocalTensor<PromoteDataT> tempBuf_;
     LocalTensor<PromoteDataT> computeRes_;
     LocalTensor<PromoteDataT> scatterRes_; // 存放scatter后的结果
@@ -58,6 +57,8 @@ private:
     int64_t bisectionPos_ = 0;
     int64_t cacheCount_ = 0;
     int64_t bisectionTail_ = 0;
+
+    int32_t rFactor_ = 0;
 
 public:
     constexpr static int32_t DOUBLE_BUFFER = 2;
@@ -85,6 +86,8 @@ public:
             computeBufferNum = DOUBLE_BUFFER;
         }
         bufPool_.template Init<DataT, PromoteDataT>(&pipe_, DOUBLE_BUFFER, computeBufferNum, tiling_->basicBlockSize);
+        rFactor_ = Ops::Base::FloorAlign(tiling_->rFactor, static_cast<int32_t>(BLOCK_SIZE_BYTE / sizeof(DataT)));
+
         pipe_.InitBuffer(tempResQue_, RES_BUF_SIZE);
         computeRes_ = tempResQue_.Get<PromoteDataT>(); // ub内A轴大小
 
@@ -96,9 +99,6 @@ public:
 
         pipe_.InitBuffer(tempBufQue_, CACHE_BUF_SIZE); // ub内二分需要的buf块
         tempBuf_ = tempBufQue_.template Get<PromoteDataT>();
-
-        pipe_.InitBuffer(tempUbQue_, BLOCK_SIZE_BYTE);
-        tempUb_ = tempUbQue_.template Get<PromoteDataT>();
 
         pipe_.InitBuffer(repeatInUbBuf_, tiling_->repeatBufferSize * DOUBLE_BUFFER); // 每次搬入的repeat的大小
         repeatInUb_ = repeatInUbBuf_.template Get<IndexT>();
@@ -210,7 +210,7 @@ private:
                 inputDataOffset = mInputOffset_ + pOffset + mOffset * tiling_->lenP;
                 outputDataOffset = mOutputOffset_ + rOffset + mOffset * tiling_->lenR;
                 PureMove(inputDataOffset, outputDataOffset, mTailFactor);
-            } else if (r <= tiling_->rFactor) {
+            } else if (r <= rFactor_) {
                 for (int32_t m = 0; m < mCount - 1; m++) {
                     mOffset = m * mFactor;
                     inputDataOffset = mInputOffset_ + pOffset + mOffset * tiling_->lenP;
@@ -224,7 +224,7 @@ private:
                 SingleRedeuceSum(inputDataOffset, outputDataOffset, r, mTailFactor);
             } else {
                 // 计算二分参数
-                rCount_ = ops::CeilDiv(static_cast<int32_t>(r), tiling_->rFactor);
+                rCount_ = ops::CeilDiv(static_cast<int32_t>(r), rFactor_);
                 bisectionPos_ = __RIGUtil::FindNearestPower2(rCount_);
                 cacheCount_ = __RIGUtil::CalLog2(bisectionPos_) + 1;
                 bisectionTail_ = rCount_ - bisectionPos_;
@@ -249,7 +249,7 @@ private:
     __aicore__ inline void BinaryRedeuceSum(
         int64_t inputDataOffset, int64_t outputDataOffset, int32_t dim0, int32_t dim1)
     {
-        int32_t rMainFactor = tiling_->rFactor;
+        int32_t rMainFactor = rFactor_;
         int32_t rTailFactor = dim0 - rMainFactor * (rCount_ - 1);
         int64_t tailIndex = rCount_ - 1;
 
@@ -326,7 +326,7 @@ private:
         ReduceSum<PromoteDataT, AscendC::Pattern::Reduce::AR, true>(computeRes_, computeTensor, srcShape, false);
         bufPool_.FreeTensor(computeTensor);
         CopyOut(yGm_[outputDataOffset], computeRes_, dimA);
-        __RIGUtil::SetEvent<HardEvent::MTE3_V>(HardEvent::MTE3_V);
+        __RIGUtil::SetEvent<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
     }
 
     __aicore__ inline void PureMove(int64_t inputDataOffset, int64_t outputDataOffset, int32_t dimA)
@@ -397,7 +397,7 @@ private:
             index = index + bisectionPos_;
         }
 
-        int64_t offset = inputDataOffset + index * tiling_->rFactor * tiling_->lenN;
+        int64_t offset = inputDataOffset + index * rFactor_ * tiling_->lenN;
         DataCopyPadExtParams<DataT> copyPadExtParams = {true, 0, 0, 0};
         DataCopyExtParams dataCopyParams{0, 0, 0, 0, 0};
         dataCopyParams.blockCount = dim0;
