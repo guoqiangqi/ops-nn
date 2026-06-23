@@ -20,6 +20,7 @@
 #include "blaze/gemm/block/block_mmad_matmul_basic.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
+#include "blaze/gemm/utils/layout_utils.h"
 
 namespace BatchMatMulV3Advanced {
 
@@ -44,9 +45,12 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-    // 定义scheduler类型
-    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE>;
 
+    static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
+    static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
+    // 定义scheduler类型
+    using BlockScheduler = Blaze::Gemm::Block::BlockSchedulerMatmulBasic<ProblemShape, FULL_LOAD_MODE, isFp32,
+                                                                         isNDFormat>;
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockBasic<
         FULL_LOAD_MODE, FUSED_OP_TYPE, Blaze::Gemm::KernelMmadMultiBlockBmmBroadcast>;
