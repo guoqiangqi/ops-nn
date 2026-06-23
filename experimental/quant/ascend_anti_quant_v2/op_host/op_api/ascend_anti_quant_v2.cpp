@@ -55,13 +55,12 @@ const aclTensor* AscendAntiQuantV2(
     aclOpExecutor* executor)
 {
     op::Shape outShape = x->GetViewShape();
-    auto out = executor->AllocTensor(outShape, op::DataType(dstType));
 
     if (!IsAiCoreSupport(x)) {
         OP_LOGE(ACL_ERROR_INVALID_PARAM, "dtype of input x is not supported");
         return nullptr;
     }
-
+    auto out = executor->AllocTensor(outShape, op::DataType(dstType));
     return AscendAntiQuantV2Aicore(x, scale, offset, dstType, sqrtMode, out, executor);
 }
 } // namespace l0op
