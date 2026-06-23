@@ -1,4 +1,3 @@
-
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
@@ -255,12 +254,43 @@ static aclnnStatus DoAdaptiveAvgPool2D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
     if (Ops::NN::AclnnUtil::IsRegbase()) {
-        auto selfContiguous = l0op::Contiguous(self, executor);
-        CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        // 该芯片版本l0接口支持的format为NCHW
-        auto pool2dResult950 = l0op::AdaptiveAvgPool2d(selfContiguous, outputSize, executor);
+        auto inputContiguous = l0op::Contiguous(self, executor);
+        CHECK_RET(inputContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // Transpose NCHW -> NHWC, 然后调用自己的2D NHWC kernel
+        op::Shape inputContiguousShape = inputContiguous->GetViewShape();
+        int64_t inputDimNum = static_cast<int64_t>(inputContiguousShape.GetDimNum());
+        // Transpose: NCHW [N,C,H,W] -> NHWC [N,H,W,C] 或 CHW [C,H,W] -> HWC [H,W,C]
+        std::vector<int64_t> valuePerm;
+        if (inputDimNum == nchwShapeSize) {
+            valuePerm = {INDEX_DIM0, INDEX_DIM2, INDEX_DIM3, INDEX_DIM1};
+        } else {
+            valuePerm = {INDEX_DIM1, INDEX_DIM2, INDEX_DIM0};
+        }
+        auto perm = executor->AllocIntArray(valuePerm.data(), inputDimNum);
+        CHECK_RET(perm != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto inputTransposed = l0op::Transpose(inputContiguous, perm, executor);
+        CHECK_RET(inputTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // 调用自己的2D算子kernel (NHWC format)
+        auto pool2dResult950 = l0op::AdaptiveAvgPool2d(inputTransposed, outputSize, executor);
         CHECK_RET(pool2dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
-        auto viewCopyResult = l0op::ViewCopy(pool2dResult950, out, executor);
+        // Transpose back: NHWC [N,H,W,C] -> NCHW [N,C,H,W] 或 HWC [H,W,C] -> CHW [C,H,W]
+        std::vector<int64_t> valuePermRes;
+        if (inputDimNum == nchwShapeSize) {
+            valuePermRes = {INDEX_DIM0, INDEX_DIM3, INDEX_DIM1, INDEX_DIM2};
+        } else {
+            valuePermRes = {INDEX_DIM2, INDEX_DIM0, INDEX_DIM1};
+        }
+        auto permRes = executor->AllocIntArray(valuePermRes.data(), inputDimNum);
+        CHECK_RET(permRes != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto resTransposed = l0op::Transpose(pool2dResult950, permRes, executor);
+        CHECK_RET(resTransposed != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        // Reshape 回 out 的 shape 并拷贝
+        auto resShapeVector = op::ToShapeVector(out->GetViewShape());
+        aclIntArray* resShapeArray = executor->AllocIntArray(resShapeVector.data(), resShapeVector.size());
+        CHECK_RET(resShapeArray != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto resReshape = l0op::Reshape(resTransposed, resShapeArray, executor);
+        CHECK_RET(resReshape != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        auto viewCopyResult = l0op::ViewCopy(resReshape, out, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
     } else if (IsSocVersion910B_310P()) {

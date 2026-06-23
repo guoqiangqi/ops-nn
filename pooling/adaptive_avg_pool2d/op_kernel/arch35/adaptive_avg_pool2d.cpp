@@ -17,6 +17,9 @@
 #include "adaptive_avg_pool2d_simt.h"
 #include "adaptive_avg_pool2d_small_kernel.h"
 #include "adaptive_avg_pool2d_struct.h"
+#include "adaptive_avg_pool2d_split_c.h"
+#include "adaptive_avg_pool2d_split_w.h"
+#include "adaptive_avg_pool2d_multi_w.h"
 
 using namespace AdaptiveAvgPool2dOp;
 template <uint64_t TEMPLATE_MODE = TPL_SIMT_KERNEL, uint64_t DTYPE_MODE = TPL_INT32_UINT32, uint64_t NC_FACTOR,
@@ -58,6 +61,21 @@ __global__ __aicore__ void adaptive_avg_pool2d(
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dBigKernelTilingData, tilingData, tiling);
         AdaptiveAvgPool2dBigKernel<DTYPE_X, BIG_KERNEL_COPY_MODE> op(tilingData, pipe);
         op.Init(x, y);
+        op.Process();
+         } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_C_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNhwcTilingData, tilingData, tiling);
+        AdaptiveAvgPool2d::KernelAdaptiveAvgPool2dSplitC<DTYPE_X, 1> op;
+        op.Init(x, y, workspace, &tilingData, &pipe);
+        op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_W_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNhwcTilingData, tilingData, tiling);
+        AdaptiveAvgPool2d::KernelAdaptiveAvgPool2dSplitW<DTYPE_X, 1> op;
+        op.Init(x, y, workspace, &tilingData, &pipe);
+        op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_MULTI_W_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptiveAvgPool2dNhwcTilingData, tilingData, tiling);
+        AdaptiveAvgPool2d::KernelAdaptiveAvgPool2dMultiW<DTYPE_X, 1> op;
+        op.Init(x, y, workspace, &tilingData, &pipe);
         op.Process();
     }
 }
