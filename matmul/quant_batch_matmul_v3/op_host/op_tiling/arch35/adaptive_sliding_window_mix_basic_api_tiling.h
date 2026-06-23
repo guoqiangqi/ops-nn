@@ -40,6 +40,7 @@ protected:
     bool CheckCoreNum() const override;
     ge::graphStatus GetWorkspaceSize() override;
     uint64_t GetBatchCoreCnt() const override;
+    uint64_t GetKernelType() const override;
     const void* GetTilingData() const override;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;

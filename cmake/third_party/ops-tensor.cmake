@@ -7,7 +7,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
+<<<<<<< HEAD
 set(OPTENSOR_TAG_ID 0c3a5697c0e165bef4cb76027ee461741fda46b0)
+=======
+set(OPTENSOR_TAG_ID 292e1ba941ffb077c06e1fdb0d51b0533598a59a)
+>>>>>>> 8eb329cc0 (修改tilingKey)
 
 if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
   get_filename_component(OPTENSOR_SOURCE_PATH

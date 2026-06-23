@@ -104,6 +104,16 @@ uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBatchCoreCnt() const
     return inputParams_.batchC;
 }
 
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetKernelType() const
+{
+    if (!IsWithoutBatchTilingData()) {
+        return AdaptiveSlidingWindowTiling::GetKernelType();
+    }
+    return static_cast<uint64_t>(
+        isAFullLoad_ ? QMMKernelType::VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH :
+                       QMMKernelType::VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH);
+}
+
 const void* AdaptiveSlidingWindowMixBasicAPITiling::GetTilingData() const
 {
     return useWithoutBatchTilingData_ ? static_cast<const void*>(&withoutBatchTilingData_) :
