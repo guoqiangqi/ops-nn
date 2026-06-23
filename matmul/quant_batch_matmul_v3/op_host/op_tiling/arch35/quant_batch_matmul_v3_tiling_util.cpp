@@ -170,6 +170,7 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     bool isVecPostProcess = (isScaleVecPostProcess || inputParams.isPertoken || inputParams.isPerBlock || isBf16Mix) &&
                             (inputParams.cDtype != ge::DT_INT32);
     bool isMxWithoutBatch = IsTensorapiCapable() && inputParams.isMxPerGroup && inputParams.batchC == 1UL;
+    bool isMxSplitMPerf = IsMxSplitMPerfCapable(inputParams, basicTiling);
     if (basicTiling.iterBatch >= 1U) {
         if (basicTiling.baseM == basicTiling.singleCoreM && basicTiling.baseN == basicTiling.singleCoreN) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_BMMAPI);
@@ -178,22 +179,30 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
         }
     } else if (!isVecPostProcess && isABFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOABL1_WITH_MMAPI);
-    } else if (!isVecPostProcess && isMxWithoutBatch && isAFullLoad) {
-        kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH);
+    } else if (!isVecPostProcess && isAFullLoad) {
+        if (isMxSplitMPerf && isMxWithoutBatch) {
+            kernelType = static_cast<uint64_t>(
+                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_SPLIT_M_WITHOUT_BATCH);
+        } else if (isMxSplitMPerf) {
+            kernelType = static_cast<uint64_t>(
+                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_SPLIT_M);
+        } else if (isMxWithoutBatch) {
+            kernelType = static_cast<uint64_t>(
+                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH);
+        } else {
+            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
+        }
     } else if (!isVecPostProcess && isMxWithoutBatch) {
-        kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH);
+        if (isMxSplitMPerf) {
+            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_SPLIT_M_WITHOUT_BATCH);
+        } else {
+            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH);
+        }
     } else if (!isVecPostProcess && !isAFullLoad && !isBFullLoad) {
-        if (IsMxSplitMPerfCapable(inputParams, basicTiling)) {
+        if (isMxSplitMPerf) {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI_MX_SPLIT_M);
         } else {
             kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_WITH_MMAPI);
-        }
-    } else if (!isVecPostProcess && isAFullLoad) {
-        if (IsMxSplitMPerfCapable(inputParams, basicTiling)) {
-            kernelType = static_cast<uint64_t>(
-                QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_MX_SPLIT_M);
-        } else {
-            kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
         }
     } else if (!isVecPostProcess && isBFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI);
