@@ -46,6 +46,8 @@ __aicore__ inline void QbmmMxSplitMBasicApiKernel(
     quantBmmTilingData_ = static_cast<const DequantBmm::QuantBatchMatmulV3BasicAPITilingData*>(tilingData);
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
     DequantBmm::SlidingWindowParams slidingWindowParams = quantBmmTilingData_->adaptiveSlidingWin;
+    uint32_t curMmadM = matmulTiling.mmadM == 0 ? matmulTiling.baseM / 2 : matmulTiling.mmadM;
+    uint32_t curMmadN = matmulTiling.mmadN == 0 ? matmulTiling.baseN : matmulTiling.mmadN;
     using QBMMTiling = typename MatmulKernel::QBMMTiling;
     QBMMTiling qbmmParams{
         quantBmmTilingData_->params.batchA1,
@@ -70,7 +72,7 @@ __aicore__ inline void QbmmMxSplitMBasicApiKernel(
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale},
         {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum,
-         matmulTiling.baseM / 2, matmulTiling.baseN},
+         curMmadM, curMmadN},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
