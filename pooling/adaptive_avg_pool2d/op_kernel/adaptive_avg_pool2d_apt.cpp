@@ -13,10 +13,15 @@
  * \brief
  */
 
-#include "arch35/adaptive_avg_pool2d_big_kernel.h"
-#include "arch35/adaptive_avg_pool2d_simt.h"
-#include "arch35/adaptive_avg_pool2d_small_kernel.h"
-#include "arch35/adaptive_avg_pool2d_struct.h"
+#include "adaptive_avg_pool2d_big_kernel.h"
+#include "adaptive_avg_pool2d_simt.h"
+#include "adaptive_avg_pool2d_small_kernel.h"
+#include "adaptive_avg_pool2d_split_c.h"
+#include "adaptive_avg_pool2d_split_h.h"
+#include "adaptive_avg_pool2d_split_w.h"
+#include "adaptive_avg_pool2d_multi_w.h"
+#include "adaptive_avg_pool2d_upsample_h.h"
+#include "adaptive_avg_pool2d_struct.h" 
 
 using namespace AdaptiveAvgPool2dOp;
 template <uint64_t TEMPLATE_MODE = TPL_SIMT_KERNEL, uint64_t DTYPE_MODE = TPL_INT32_UINT32, uint64_t NC_FACTOR,
@@ -59,5 +64,70 @@ __global__ __aicore__ void adaptive_avg_pool2d(
         AdaptiveAvgPool2dBigKernel<DTYPE_X, BIG_KERNEL_COPY_MODE> op(tilingData, pipe);
         op.Init(x, y);
         op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_MULTI_W_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dMultiWTilingData, tilingData, tiling);
+        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
+            AdaptivePool2dMultiWNamespace::AdaptiveAvgPool2dMultiW<DTYPE_X, int32_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        } else {
+            AdaptivePool2dMultiWNamespace::AdaptiveAvgPool2dMultiW<DTYPE_X, int64_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        }
+    } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_W_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dSplitWTilingData, tilingData, tiling);
+        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
+            AdaptivePool2dSplitWNamespace::AdaptiveAvgPool2dSplitW<DTYPE_X, int32_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        } else {
+            AdaptivePool2dSplitWNamespace::AdaptiveAvgPool2dSplitW<DTYPE_X, int64_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        }
+    } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_C_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dSplitCTilingData, tilingData, tiling);
+        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
+            AdaptivePool2dSplitCNamespace::AdaptiveAvgPool2dSplitC<DTYPE_X, int32_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        } else {
+            AdaptivePool2dSplitCNamespace::AdaptiveAvgPool2dSplitC<DTYPE_X, int64_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        }
+    } else if constexpr (TEMPLATE_MODE == TPL_SPLIT_H_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dMultiWTilingData, tilingData, tiling);
+        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
+            AdaptivePool2dSplitHNamespace::AdaptiveAvgPool2dSplitH<DTYPE_X, int32_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        } else {
+            AdaptivePool2dSplitHNamespace::AdaptiveAvgPool2dSplitH<DTYPE_X, int64_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        }
+    } else if constexpr (TEMPLATE_MODE == TPL_UPSAMPLE_H_KERNEL) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool2dUpsampleHTilingData, tilingData, tiling);
+        if constexpr (DTYPE_MODE == TPL_INT32_UINT32) {
+            AdaptivePool2dUpsampleHNamespace::AdaptiveAvgPool2dUpsampleH<DTYPE_X, int32_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        } else {
+            AdaptivePool2dUpsampleHNamespace::AdaptiveAvgPool2dUpsampleH<DTYPE_X, int64_t, NC_FACTOR> op(
+                &tilingData, &pipe);
+            op.Init(x, y);
+            op.Process();
+        }
     }
 }

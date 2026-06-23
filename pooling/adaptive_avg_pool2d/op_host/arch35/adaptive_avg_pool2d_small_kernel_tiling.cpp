@@ -19,7 +19,6 @@
 
 constexpr uint64_t KERNEL_SIZE_LIMIT = 128;
 constexpr uint64_t KERNEL_SIZE_THR = 32;
-constexpr uint64_t HW_IN_THR = 256;
 constexpr uint64_t RESERVE_UB_SIZE = 0;
 constexpr uint64_t DOUBLE = 2;
 constexpr uint64_t TRANS_ADDR_LEN = 16;
@@ -216,14 +215,27 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::DoOpTiling()
         return ge::GRAPH_FAILED;
     }
 
-    if (computeInfo_.xDtypeSize == DOUBLE && computeInfo_.kernelHMax * computeInfo_.kernelWMax > KERNEL_SIZE_THR) {
-        uint64_t hi = Ops::Base::CeilDiv(computeInfo_.hoFactor * input_.hIn, input_.hOut);
-        uint64_t wi = Ops::Base::CeilDiv(computeInfo_.woFactor * input_.wIn, input_.wOut);
-        if (hi * wi < HW_IN_THR) {
+    // Try halving ncFactor to allow larger hoFactor/woFactor. This reduces totalOuter
+    // (ncOuter*hoOuter*woOuter) when hoFactor/woFactor are compressed to 1 by UB pressure.
+    // Only for fp16/bf16: ncFactor 128->64, since NC_FACTOR_128 template handles the dual-half
+    // processing. fp32 cannot use NC_FACTOR_128 (kernel semantics mismatch).
+    // Condition: hoFactor or woFactor stuck at 1, or large kernel squeezing UB.
+    if (computeInfo_.xDtypeSize == DOUBLE) {
+        bool factorCompressed = (computeInfo_.hoFactor <= 1 || computeInfo_.woFactor <= 1);
+        bool largeKernel = (computeInfo_.kernelHMax * computeInfo_.kernelWMax > KERNEL_SIZE_THR);
+        if (factorCompressed || largeKernel) {
+            CalUbBlockFactor();
+            uint64_t origNcFactor = computeInfo_.ncFactor;
+            uint64_t origHoFactor = computeInfo_.hoFactor;
+            uint64_t origWoFactor = computeInfo_.woFactor;
+            uint64_t origTotalOuter = computeInfo_.totalOuter;
+
             computeInfo_.ncFactor = computeInfo_.vfLen / DOUBLE;
             computeInfo_.woFactor = input_.wOut;
             computeInfo_.hoFactor = input_.hOut;
-            OP_LOGI(context_->GetNodeName(), "AdaptiveAvgPool2dSmallKernelTiling adjust vflen to 64 for type b16.");
+            OP_LOGI(context_->GetNodeName(),
+                "AdaptiveAvgPool2dSmallKernelTiling trying ncFactor=%lu (from %lu).",
+                computeInfo_.ncFactor, origNcFactor);
             if (SearchUbFactor() != ge::GRAPH_SUCCESS) {
                 OP_LOGE(opName_, "AdaptiveAvgPool2dSmallKernelTiling SearchUbFactor failed");
                 return ge::GRAPH_FAILED;
@@ -231,6 +243,16 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::DoOpTiling()
             if (SearchOuter() != ge::GRAPH_SUCCESS) {
                 OP_LOGE(opName_, "AdaptiveAvgPool2dSmallKernelTiling SearchOuter failed");
                 return ge::GRAPH_FAILED;
+            }
+            CalUbBlockFactor();
+            // Revert if reduced ncFactor did not reduce totalOuter
+            if (computeInfo_.totalOuter >= origTotalOuter) {
+                computeInfo_.ncFactor = origNcFactor;
+                computeInfo_.hoFactor = origHoFactor;
+                computeInfo_.woFactor = origWoFactor;
+                OP_LOGI(context_->GetNodeName(),
+                    "AdaptiveAvgPool2dSmallKernelTiling reverted ncFactor to %lu (no improvement).",
+                    origNcFactor);
             }
         }
     }
@@ -318,5 +340,5 @@ ge::graphStatus AdaptiveAvgPool2dSmallKernelTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 0);
+REGISTER_OPS_TILING_TEMPLATE(AdaptiveAvgPool2d, AdaptiveAvgPool2dSmallKernelTiling, 4);
 } // namespace optiling
