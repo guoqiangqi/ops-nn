@@ -1,0 +1,233 @@
+{
+  "op_name": "stride_add",
+  "started_at": "20260609_062647",
+  "current_stage": "completed",
+  "final_status": "success",
+  "stages": {
+    "se": {
+      "name": "需求分析",
+      "agent": "op_se",
+      "status": "completed",
+      "output": "outputs/stride_add/01_stride_add_se.md",
+      "started": "20260609_070010",
+      "ended": "20260609_071430"
+    },
+    "mde": {
+      "name": "详细设计",
+      "agent": "op_mde",
+      "status": "completed",
+      "output": "outputs/stride_add/02_stride_add_mde.md",
+      "started": "20260609_071459",
+      "ended": "20260609_074752"
+    },
+    "tse_bb": {
+      "name": "黑盒用例",
+      "agent": "op_tse",
+      "status": "completed",
+      "output": "outputs/stride_add/test_case/03_stride_add_blackbox_tse.csv",
+      "started": "20260609_071459",
+      "ended": "20260609_074752"
+    },
+    "design_iter": {
+      "name": "设计+审查",
+      "agent": "design_peer",
+      "status": "completed",
+      "optional": true,
+      "iterations": [
+        {
+          "type": "work",
+          "label": "详细设计",
+          "agent": "op_mde",
+          "status": "completed",
+          "started": "",
+          "ended": "20260609_074836",
+          "output": "outputs/stride_add/02_stride_add_mde.md"
+        },
+        {
+          "type": "review",
+          "label": "R1 审查",
+          "agent": "design_peer",
+          "status": "failed",
+          "started": "20260609_075708",
+          "ended": "20260609_080211",
+          "output": "logs/stride_add/reviews/04_stride_add_design_review_v1.md"
+        },
+        {
+          "type": "fix",
+          "label": "修复TSE用例",
+          "agent": "op_tse",
+          "started": "20260609_080220",
+          "ended": "20260609_080713",
+          "output": "outputs/stride_add/test_case/03_stride_add_blackbox_tse.csv + outputs/stride_add/golden/golden.py"
+        },
+        {
+          "type": "review",
+          "label": "R2 审查",
+          "agent": "design_peer",
+          "status": "completed",
+          "started": "20260609_080743",
+          "ended": "20260609_081504",
+          "output": "logs/stride_add/reviews/04_stride_add_design_review_v2.md"
+        }
+      ]
+    },
+    "dev_iter": {
+      "name": "开发+审查",
+      "agent": "dev_peer",
+      "status": "completed",
+      "optional": true,
+      "iterations": [
+        {
+          "type": "work",
+          "label": "算子开发+性能优化",
+          "agent": "op_dev",
+          "status": "completed",
+          "started": "20260609_081532",
+          "ended": "20260609_091402",
+          "output": "ops_math_skeleton/custom/stride_add/"
+        },
+        {
+          "type": "review",
+          "label": "R1 代码审查",
+          "agent": "dev_peer",
+          "status": "failed",
+          "started": "20260609_094511",
+          "ended": "20260609_095249",
+          "output": "logs/stride_add/reviews/04_stride_add_code_review_v1.md"
+        },
+        {
+          "type": "fix",
+          "label": "MDE文档同步更新",
+          "agent": "主agent",
+          "started": "20260609_095442",
+          "ended": "20260609_095442",
+          "output": "outputs/stride_add/02_stride_add_mde.md"
+        },
+        {
+          "type": "review",
+          "label": "R2 代码审查",
+          "agent": "dev_peer",
+          "status": "failed",
+          "started": "20260609_095442",
+          "ended": "20260609_100835",
+          "output": "logs/stride_add/reviews/04_stride_add_code_review_v2.md"
+        },
+        {
+          "type": "fix",
+          "label": "修复apt.cpp dispatch逻辑+删除死代码enum",
+          "agent": "主agent",
+          "started": "20260609_100835",
+          "ended": "20260609_100835",
+          "output": "ops_math_skeleton/custom/stride_add/op_kernel/stride_add_apt.cpp"
+        },
+        {
+          "type": "review",
+          "label": "R3 代码审查",
+          "agent": "dev_peer",
+          "status": "failed",
+          "started": "20260609_100835",
+          "ended": "20260609_102120",
+          "output": "logs/stride_add/reviews/04_stride_add_code_review_v3.md"
+        },
+        {
+          "type": "fix",
+          "label": "MDE文档5处内部矛盾修复(§5.1/§5.2/§5.3/§2.2/§8.2)",
+          "agent": "主agent",
+          "started": "20260609_102120",
+          "ended": "20260609_102120",
+          "output": "outputs/stride_add/02_stride_add_mde.md"
+        },
+        {
+          "type": "review",
+          "label": "R4 代码审查",
+          "agent": "dev_peer",
+          "status": "completed",
+          "started": "20260609_102120",
+          "ended": "20260609_102909",
+          "output": "logs/stride_add/reviews/04_stride_add_code_review_v4.md"
+        }
+      ]
+    },
+    "tse_wb": {
+      "name": "白盒用例",
+      "agent": "op_tse",
+      "status": "completed",
+      "output": "outputs/stride_add/test_case/03_stride_add_whitebox_tse.csv"
+    },
+    "perf": {
+      "name": "性能优化",
+      "agent": "op_dev",
+      "status": "completed",
+      "optional": true,
+      "output": "ops_math_skeleton/custom/stride_add/op_kernel/arch35/stride_add_simt.h"
+    },
+    "test": {
+      "name": "TTK验证",
+      "agent": "op_test",
+      "status": "completed",
+      "output": "outputs/stride_add/05_stride_add_test_report_v5.md",
+      "optional": true,
+      "ttk_result": {
+        "version": "v5",
+        "total": 176,
+        "passed": 176,
+        "failed": 0,
+        "pass_rate": "100%",
+        "blackbox": 128,
+        "whitebox": 35,
+        "network": 13
+      }
+    },
+    "pack": {
+      "name": "完整交付",
+      "agent": "op_pack",
+      "status": "completed",
+      "output": "ops_math_skeleton/custom/stride_add/",
+      "optional": true,
+      "run_package": "ops_math_skeleton/build_out/cann-950-ops-math_9.1.0_linux-x86_64.run"
+    },
+    "stats": {
+      "name": "资源统计",
+      "agent": null,
+      "status": "completed",
+      "output": "outputs/stride_add/06_stride_add_resource_stats.md"
+    },
+    "full_audit": {
+      "name": "全链路审计",
+      "agent": null,
+      "status": "completed",
+      "output": "outputs/stride_add/04_stride_add_summary.md",
+      "optional": true
+    }
+  },
+  "order": [
+    "se",
+    "mde",
+    "tse_bb",
+    "design_iter",
+    "dev_iter",
+    "tse_wb",
+    "perf",
+    "test",
+    "pack",
+    "stats",
+    "full_audit"
+  ],
+  "parallel": [
+    [
+      "mde",
+      "tse_bb"
+    ]
+  ],
+  "review_results": {
+    "design_review": {
+      "rounds": 2,
+      "final_status": "PASS"
+    },
+    "code_review": {
+      "rounds": 4,
+      "final_status": "PASS",
+      "info_notes": 3
+    }
+  }
+}

@@ -1,0 +1,100 @@
+op_name: upsample_linear1d
+
+parameters:
+  - name: x
+    type: Tensor
+    required: true
+    io_type: input
+    format: ["ND"]
+    dimensions: [3]
+    dtypes:
+      - float16
+      - float32
+      - bfloat16
+
+  - name: y
+    type: Tensor
+    required: true
+    io_type: output
+    format: ["ND"]
+    dimensions: [3]
+    dtypes:
+      - float16
+      - float32
+      - bfloat16
+
+  - name: output_size
+    type: Scalar
+    required: true
+    io_type: input
+    is_attribute: true
+    attr_type: list_int
+    dtypes:
+      - int64
+
+  - name: align_corners
+    type: Scalar
+    required: false
+    io_type: input
+    is_attribute: true
+    attr_type: bool
+    dtypes:
+      - bool
+
+  - name: scale
+    type: Scalar
+    required: false
+    io_type: input
+    is_attribute: true
+    attr_type: float
+    dtypes:
+      - float64
+
+blackbox_constraints:
+  dtype:
+    - "x.dtype == y.dtype（输出dtype与输入dtype一致）"
+  shape:
+    - "y.shape == [x.shape[0], x.shape[1], output_size[0]]（输出shape前两维不变，最后一维为output_size）"
+    - "x必须是3D张量，shape为(N, C, L)"
+  value_range:
+    - "x.value_range: float16 正常(-1,1), boundary(0,65504), inf, nan; float32 正常(-1,1), inf, nan; bfloat16 正常(-1,1)"
+  attribute:
+    - "output_size.value: ListInt，size=1，取值 > 0，典型取值范围 [1, 10000]"
+    - "align_corners.value: Bool，取值 True/False，False为默认"
+    - "scale.value: Float，取值 <= 0 表示使用output_size，> 0 表示使用scale计算（典型取值 0.0, 1.0, 2.0, 0.5）"
+  validation:
+    - "x必须是3D张量（dim==3），不支持空tensor"
+    - "output_size[0] > 0"
+    - "scale > 0 时，output_size[0] = floor(x.shape[2] * scale)"
+    - "scale <= 0 时，必须提供有效的output_size"
+
+# ===== 白盒约束（来自代码实现） =====
+whitebox_constraints:
+  # TilingKey 分支：由 tiling.cpp 中 inputLength == outputLength 决定
+  tiling_keys:
+    - id: tk_copy
+      value: 0
+      name: "MODE_COPY"
+    - id: tk_interp
+      value: 1
+      name: "MODE_INTERP"
+
+  # 业务逻辑分支（来自 tiling.cpp ComputeRwidthAndOffset + simt.h kernel 分支）
+  business_branches:
+    - id: align_true_gt1
+      description: "alignCorners=True, outputSize>1 → rwidth=(L-1)/(outputSize-1), srcOffset=0"
+    - id: align_true_eq1
+      description: "alignCorners=True, outputSize==1 → rwidth=0, srcOffset=0 (避免除零)"
+    - id: align_false_scales_pos
+      description: "alignCorners=False, scales>0 → rwidth=1/scales, srcOffset=rwidth*0.5-0.5"
+    - id: align_false_scales_neg
+      description: "alignCorners=False, scales<=0 → rwidth=L/outputSize, srcOffset=rwidth*0.5-0.5"
+    - id: srcidx_clamp
+      description: "srcIdx<0 → clamp to 0 (alignCorners=False, srcOffset<0, rwidth<1)"
+    - id: edge_pixel_dup
+      description: "末端像素复制: w1==L-1 → w1p=0 (boundary interpolation)"
+
+precision_tolerances:
+  float16: "(0.001, 0.001)"
+  float32: "(0.0001, 0.0001)"
+  bfloat16: "(0.005, 0.005)"

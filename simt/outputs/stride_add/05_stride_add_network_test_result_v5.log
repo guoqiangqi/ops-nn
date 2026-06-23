@@ -1,0 +1,1011 @@
+2026-06-10 06:18:24,361 [INFO] [2517596 MP MT] [bridge.py:191]: Command: ttk op -i /home/zhongheng/code/gen_simt_code/outputs/stride_add/test_case/03_stride_add_network_tse.csv 
+2026-06-10 06:18:24,362 [INFO] [2517596 MP MT] [instance_base.py:100]: TTK Profiling Start! 
+2026-06-10 06:18:24,362 [INFO] [2517596 MP MT] [instance_base.py:101]: Mode: ASCEND_ONBOARD 
+2026-06-10 06:18:24,369 [INFO] [2517596 MP MT] [instance_base.py:104]: Device Platform: Ascend950PR_958b 
+2026-06-10 06:18:24,370 [INFO] [2517596 MP MT] [instance_base.py:111]: Device Count: 1 
+2026-06-10 06:18:24,370 [INFO] [2517596 MP MT] [instance_base.py:231]: Preparing testcases ... 
+2026-06-10 06:18:24,370 [INFO] [2517596 MP MT] [instance_base.py:233]: Reading testcase file /home/zhongheng/code/gen_simt_code/outputs/stride_add/test_case/03_stride_add_network_tse.csv ... 
+2026-06-10 06:18:24,370 [INFO] [2517596 MP MT] [instance_base.py:296]: Input testcase file is not a valid zip file, switch to normal csv mode... 
+2026-06-10 06:18:24,371 [INFO] [2517596 MP MT] [instance_base.py:461]: Reading normal csv testcases... 
+2026-06-10 06:18:24,393 [INFO] [2517596 MP MT] [instance_base.py:237]: Checking testcase name... 
+2026-06-10 06:18:24,394 [INFO] [2517596 MP MT] [instance_base.py:240]: Case number: 13 
+2026-06-10 06:18:28,920 [INFO] [2517596 MP MT] [object.py:119]: Launching knowledge base Server process 
+2026-06-10 06:18:28,990 [INFO] [2517596 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-06-10 06:18:29,991 [INFO] [2517596 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.CREATED !!! Update ... 
+2026-06-10 06:18:30,992 [INFO] [2517596 MP MT] [object.py:124]: Process KnowledgeBaseServer status is PROCESS_STATUS_CODE.WAITING !!! Update ... 
+2026-06-10 06:18:31,993 [INFO] [2517596 MP MT] [object.py:130]: Knowledge base Server Pid: 2518061 
+2026-06-10 06:18:31,993 [INFO] [2517596 MP MT] [instance_base.py:313]: Initialize output csv file... 
+2026-06-10 06:18:31,993 [INFO] [2517596 MP MT] [instance_base.py:321]: Output csv file is not specified. It will be set as /home/zhongheng/code/gen_simt_code/outputs/stride_add/test_case/03_stride_add_network_tse_result.csv 
+2026-06-10 06:18:32,033 [INFO] [2517596 MP MT] [instance_base.py:145]: Process per device: 4 
+2026-06-10 06:18:32,033 [INFO] [2517596 MP MT] [instance_base.py:147]: Preparing Task Executors... 
+2026-06-10 06:18:32,447 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 13 ET: 7s Rev: 1771b48                      |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 D0P0             UNKNOWN              IDLE     0s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 D0P1             UNKNOWN              IDLE     0s  |
+| VEC   0  % ???? Mhz                      | 2518193 D0P2             UNKNOWN              IDLE     0s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 D0P3             UNKNOWN              IDLE     0s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:18:32,770 [INFO] [2518061 KnowledgeBaseServer MainThread] [knowledge_base.py:32]: KnowledgeBaseInterface init success. 
+2026-06-10 06:18:42,449 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 13 ET: 17s Rev: 1771b48                     |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_003     OnDynCompilation     RUNNING  5s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 net_test_003     OnCstCompilation     RUNNING  6s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_010     OnDynCompilation     RUNNING  4s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_010     OnCstCompilation     RUNNING  5s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:18:52,460 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 13 ET: 27s Rev: 1771b48                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_003     OnDynCompilation     RUNNING  16s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 net_test_003     OnCstCompilation     RUNNING  16s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_010     OnDynCompilation     RUNNING  14s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_010     OnCstCompilation     RUNNING  15s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:19:02,447 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 13 ET: 37s Rev: 1771b48                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_003     OnDynCompilation     RUNNING  25s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 net_test_003     OnCstCompilation     RUNNING  26s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_010     OnDynCompilation     RUNNING  24s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_010     OnCstCompilation     RUNNING  25s  |
++--------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_003
+2026-06-10 06:19:05,965 [INFO] [2518191 net_test_003 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/stride_add/golden'),) 
+2026-06-10 06:19:05,966 [INFO] [2518191 net_test_003 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-10 06:19:05,969 [INFO] [2518191 net_test_003 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-10 06:19:05,970 [INFO] [2518191 net_test_003 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-10 06:19:05,970 [INFO] [2518191 net_test_003 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-10 06:19:05,973 [INFO] [2518191 net_test_003 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-10 06:19:05,973 [INFO] [2518191 net_test_003 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.stride_add from /home/zhongheng/code/gen_simt_code/outputs/stride_add/golden/golden.py 
+2026-06-10 06:19:06,195 [INFO] [2518191 net_test_003 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16')
+Input Actual Shape: ((2, 4, 56, 56, 16), (2, 4, 56, 56, 16))
+Kernel Name: dyn_op_net_test_003
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (200704, 0, 3136, 0, 50176, 0, 2, 0, 200704, 0, 200704, 0, 0, 0, 64, 0)
+Tiling Data Parsed Tuple(int32): (200704, 0, 3136, 0, 50176, 0, 2, 0, 200704, 0, 200704, 0, 0, 0, 64, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_003
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 2, 56, 56, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((2, 2, 56, 56, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2518191
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-10 06:19:12,497 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 13 ET: 47s Rev: 1771b48                     |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_003     OnDynProfiling       RUNNING  6s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_002     OnDynCompilation     RUNNING  7s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_008     OnDynCompilation     RUNNING  4s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_002     OnCstCompilation     RUNNING  7s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:19:22,433 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 0% 0 / 13 ET: 57s Rev: 1771b48                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_003     OnCstProfiling       RUNNING  1s   |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_002     OnDynCompilation     RUNNING  17s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_008     OnDynCompilation     RUNNING  14s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_002     OnCstCompilation     RUNNING  17s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:19:24,819 [INFO] [2518191 net_test_003 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 4.028                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 3.516                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:19:30,056 [INFO] [2518191 net_test_010 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('bfloat16', 'bfloat16')
+Input Actual Shape: ((8, 32, 56, 56, 16), (8, 32, 56, 56, 16))
+Kernel Name: dyn_op_net_test_010
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (6422528, 0, 100352, 0, 50176, 0, 16, 0, 1605632, 0, 1605632, 0, 8, 0, 64, 0)
+Tiling Data Parsed Tuple(int32): (6422528, 0, 100352, 0, 50176, 0, 16, 0, 1605632, 0, 1605632, 0, 8, 0, 64, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_010
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((8, 16, 56, 56, 16),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((8, 16, 56, 56, 16),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.01, 0.01),)
+Mode: ASCEND_ONBOARD
+PID: 2518191
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:19:32,464 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 7% 1 / 13 ET: 67s Rev: 1771b48                      |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_010     OnDynProfiling       RUNNING  2s   |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_002     OnDynCompilation     RUNNING  27s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_008     OnDynCompilation     RUNNING  24s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_002     OnCstCompilation     RUNNING  27s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:19:41,340 [INFO] [2518191 net_test_010 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 54.497                   DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 54.393                   CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:19:41,753 [INFO] [2518191 net_test_002 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float32', 'float32')
+Input Actual Shape: ((8, 8, 1, 1, 16), (8, 12, 1, 1, 16))
+Kernel Name: dyn_op_net_test_002
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (512, 0, 512, 0, 16, 0, 4, 0, 128, 0, 192, 0, 2, 4, 1, 0)
+Tiling Data Parsed Tuple(int32): (512, 0, 512, 0, 16, 0, 4, 0, 128, 0, 192, 0, 2, 4, 1, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_002
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((8, 4, 1, 1, 16),)
+Golden Dtype: ('float32',)
+Output Shape: ((8, 4, 1, 1, 16),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((1e-05, 1e-06),)
+Mode: ASCEND_ONBOARD
+PID: 2518191
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:19:42,433 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++-------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 15% 2 / 13 ET: 77s Rev: 1771b48                    |
++-------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_002     OnDynProfiling       RUNNING  0s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_011     OnDynCompilation     RUNNING  6s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_011     OnCstCompilation     RUNNING  0s  |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_008     OnCstCompilation     RUNNING  7s  |
++-------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:19:49,271 [INFO] [2518191 net_test_002 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 1.893                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 1.614                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:19:52,447 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 23% 3 / 13 ET: 87s Rev: 1771b48                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_007     OnDynCompilation     RUNNING  3s   |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 net_test_011     OnDynCompilation     RUNNING  16s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_011     OnCstCompilation     RUNNING  10s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_008     OnCstCompilation     RUNNING  17s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:20:02,571 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 23% 3 / 13 ET: 97s Rev: 1771b48                     |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_007     OnDynCompilation     RUNNING  13s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_011     OnDynCompilation     RUNNING  26s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_011     OnCstCompilation     RUNNING  20s  |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_008     OnCstCompilation     RUNNING  27s  |
++--------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_010
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_002
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_008
+2026-06-10 06:20:05,226 [INFO] [2518194 net_test_008 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/stride_add/golden'),) 
+2026-06-10 06:20:05,226 [INFO] [2518194 net_test_008 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-10 06:20:05,230 [INFO] [2518194 net_test_008 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-10 06:20:05,231 [INFO] [2518194 net_test_008 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-10 06:20:05,231 [INFO] [2518194 net_test_008 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-10 06:20:05,234 [INFO] [2518194 net_test_008 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-10 06:20:05,234 [INFO] [2518194 net_test_008 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.stride_add from /home/zhongheng/code/gen_simt_code/outputs/stride_add/golden/golden.py 
+2026-06-10 06:20:05,446 [INFO] [2518194 net_test_008 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('bfloat16', 'bfloat16')
+Input Actual Shape: ((2, 16, 1, 1, 16), (2, 16, 1, 1, 16))
+Kernel Name: dyn_op_net_test_008
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (256, 0, 256, 0, 16, 0, 8, 0, 256, 0, 256, 0, 0, 0, 1, 0)
+Tiling Data Parsed Tuple(int32): (256, 0, 256, 0, 16, 0, 8, 0, 256, 0, 256, 0, 0, 0, 1, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_008
+Compilation Result: SUCC
+BlockDim: 1
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 8, 1, 1, 16),)
+Golden Dtype: ('bfloat16',)
+Output Shape: ((2, 8, 1, 1, 16),)
+Output Dtype: ('bfloat16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.01, 0.01),)
+Mode: ASCEND_ONBOARD
+PID: 2518194
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-10 06:20:12,735 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 23% 3 / 13 ET: 107s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_007     OnDynCompilation     RUNNING  23s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 net_test_007     OnCstCompilation     RUNNING  8s   |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_011     OnCstCompilation     RUNNING  30s  |
+| HBM   4  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_008     OnDynProfiling       RUNNING  7s   |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:20:18,827 [INFO] [2518194 net_test_008 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 1.76                     DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 1.536                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:20:19,268 [INFO] [2518194 net_test_011 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16')
+Input Actual Shape: ((16, 64, 7, 7, 16), (16, 64, 7, 7, 16))
+Kernel Name: dyn_op_net_test_011
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (401408, 0, 6272, 0, 784, 0, 32, 0, 50176, 0, 50176, 0, 16, 0, 64, 0)
+Tiling Data Parsed Tuple(int32): (401408, 0, 6272, 0, 784, 0, 32, 0, 50176, 0, 50176, 0, 16, 0, 64, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_011
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((16, 32, 7, 7, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((16, 32, 7, 7, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2518194
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:20:22,431 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 30% 4 / 13 ET: 117s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_012     OnCstCompilation     RUNNING  7s   |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_007     OnCstCompilation     RUNNING  17s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_012     OnDynCompilation     RUNNING  9s   |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_011     OnDynProfiling       RUNNING  3s   |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:20:28,253 [INFO] [2518194 net_test_011 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 5.74                     DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 5.046                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_003
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_002
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_011
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_007
+2026-06-10 06:20:29,048 [INFO] [2518192 net_test_007 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/stride_add/golden'),) 
+2026-06-10 06:20:29,049 [INFO] [2518192 net_test_007 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-10 06:20:29,052 [INFO] [2518192 net_test_007 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-10 06:20:29,053 [INFO] [2518192 net_test_007 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-10 06:20:29,053 [INFO] [2518192 net_test_007 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-10 06:20:29,054 [INFO] [2518192 net_test_007 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-10 06:20:29,055 [INFO] [2518192 net_test_007 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.stride_add from /home/zhongheng/code/gen_simt_code/outputs/stride_add/golden/golden.py 
+2026-06-10 06:20:29,242 [INFO] [2518192 net_test_007 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16')
+Input Actual Shape: ((4, 8, 7, 7, 16), (4, 8, 7, 7, 16))
+Kernel Name: dyn_op_net_test_007
+Compilation Result: SUCC
+BlockDim: 13
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (12544, 0, 965, 0, 784, 0, 4, 0, 6272, 0, 6272, 0, 0, 0, 13, 0)
+Tiling Data Parsed Tuple(int32): (12544, 0, 965, 0, 784, 0, 4, 0, 6272, 0, 6272, 0, 0, 0, 13, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_007
+Compilation Result: SUCC
+BlockDim: 13
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((4, 4, 7, 7, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((4, 4, 7, 7, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2518192
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-10 06:20:32,475 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 38% 5 / 13 ET: 127s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_012     OnCstCompilation     RUNNING  17s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_007     OnDynProfiling       RUNNING  3s   |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_012     OnDynCompilation     RUNNING  19s  |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_004     OnDynCompilation     RUNNING  4s   |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:20:42,431 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 38% 5 / 13 ET: 137s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_005     OnDynCompilation     RUNNING  2s   |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_007     OnDynProfiling       RUNNING  13s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_004     OnCstCompilation     RUNNING  5s   |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_004     OnDynCompilation     RUNNING  14s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:20:44,863 [INFO] [2518192 net_test_007 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 2.252                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 2.034                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:20:45,153 [INFO] [2518192 net_test_012 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float32', 'float32')
+Input Actual Shape: ((1, 8, 7, 7, 16), (1, 8, 7, 7, 16))
+Kernel Name: dyn_op_net_test_012
+Compilation Result: SUCC
+BlockDim: 2
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1568, 0, 784, 0, 784, 0, 2, 0, 6272, 0, 6272, 0, 6, 6, 2, 0)
+Tiling Data Parsed Tuple(int32): (1568, 0, 784, 0, 784, 0, 2, 0, 6272, 0, 6272, 0, 6, 6, 2, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_012
+Compilation Result: SUCC
+BlockDim: 2
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 2, 7, 7, 16),)
+Golden Dtype: ('float32',)
+Output Shape: ((1, 2, 7, 7, 16),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((1e-05, 1e-06),)
+Mode: ASCEND_ONBOARD
+PID: 2518192
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:20:52,433 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 46% 6 / 13 ET: 147s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_005     OnDynCompilation     RUNNING  12s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_012     OnCstProfiling       RUNNING  5s   |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_004     OnCstCompilation     RUNNING  15s  |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_005     OnCstCompilation     RUNNING  0s   |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:20:55,640 [INFO] [2518192 net_test_012 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 2.222                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 1.918                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_010
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_008
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_011
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_012
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_004
+2026-06-10 06:21:00,834 [INFO] [2518193 net_test_004 OnGenInput] [custom_plugin_manager.py:82]: CustomPluginManager initialized with plugin_path: (PosixPath('/home/zhongheng/code/gen_simt_code/outputs/stride_add/golden'),) 
+2026-06-10 06:21:00,835 [INFO] [2518193 net_test_004 OnGenInput] [custom_plugin_manager.py:117]: Scanning custom input for type: kernel 
+2026-06-10 06:21:00,838 [INFO] [2518193 net_test_004 OnGenInput] [custom_plugin_manager.py:123]: Scanned 0 custom input.kernel functions 
+2026-06-10 06:21:00,839 [INFO] [2518193 net_test_004 OnGenInput] [builtin_plugin_loader.py:58]: Loaded builtin input registry for type: kernel 
+2026-06-10 06:21:00,839 [INFO] [2518193 net_test_004 OnGenGolden] [custom_plugin_manager.py:117]: Scanning custom golden for type: kernel 
+2026-06-10 06:21:00,841 [INFO] [2518193 net_test_004 OnGenGolden] [custom_plugin_manager.py:123]: Scanned 2 custom golden.kernel functions 
+2026-06-10 06:21:00,841 [INFO] [2518193 net_test_004 OnGenGolden] [custom_plugin_manager.py:155]: Loaded custom golden: kernel.stride_add from /home/zhongheng/code/gen_simt_code/outputs/stride_add/golden/golden.py 
+2026-06-10 06:21:01,042 [INFO] [2518193 net_test_004 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16')
+Input Actual Shape: ((1, 4, 56, 56, 16), (1, 4, 56, 56, 16))
+Kernel Name: dyn_op_net_test_004
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (100352, 0, 1568, 0, 50176, 0, 2, 0, 200704, 0, 200704, 0, 1, 0, 64, 0)
+Tiling Data Parsed Tuple(int32): (100352, 0, 1568, 0, 50176, 0, 2, 0, 200704, 0, 200704, 0, 1, 0, 64, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_004
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 2, 56, 56, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((1, 2, 56, 56, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2518193
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+lsof: WARNING: can't stat() tracefs file system /sys/kernel/debug/tracing
+      Output information may be incomplete.
+2026-06-10 06:21:02,449 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 53% 7 / 13 ET: 157s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_005     OnDynCompilation     RUNNING  23s  |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 net_test_013     OnDynCompilation     RUNNING  6s   |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_004     OnDynProfiling       RUNNING  1s   |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_005     OnCstCompilation     RUNNING  10s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:21:12,481 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 53% 7 / 13 ET: 167s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_013     OnCstCompilation     RUNNING  9s   |
+| AIC   0  % 100  Mhz / 1650 Mhz           | 2518192 net_test_013     OnDynCompilation     RUNNING  16s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_004     OnDynProfiling       RUNNING  11s  |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_005     OnCstCompilation     RUNNING  20s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:21:22,430 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 53% 7 / 13 ET: 177s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_013     OnCstCompilation     RUNNING  19s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_001     OnCstCompilation     RUNNING  2s   |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_004     OnCstProfiling       RUNNING  2s   |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_006     OnCstCompilation     RUNNING  5s   |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:21:23,935 [INFO] [2518193 net_test_004 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 3.198                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 2.802                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:21:24,265 [INFO] [2518193 net_test_005 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float32', 'float32')
+Input Actual Shape: ((2, 8, 28, 28, 16), (2, 8, 28, 28, 16))
+Kernel Name: dyn_op_net_test_005
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (100352, 0, 1568, 0, 12544, 0, 4, 0, 100352, 0, 100352, 0, 2, 0, 64, 0)
+Tiling Data Parsed Tuple(int32): (100352, 0, 1568, 0, 12544, 0, 4, 0, 100352, 0, 100352, 0, 2, 0, 64, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_005
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 4, 28, 28, 16),)
+Golden Dtype: ('float32',)
+Output Shape: ((2, 4, 28, 28, 16),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((1e-05, 1e-06),)
+Mode: ASCEND_ONBOARD
+PID: 2518193
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:21:29,090 [INFO] [2518193 net_test_005 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 3.274                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 2.732                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:21:29,361 [INFO] [2518193 net_test_013 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16')
+Input Actual Shape: ((2, 4, 7, 7, 16), (2, 4, 7, 7, 16))
+Kernel Name: dyn_op_net_test_013
+Compilation Result: SUCC
+BlockDim: 2
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1568, 0, 784, 0, 784, 0, 1, 0, 3136, 0, 3136, 0, 0, 0, 2, 0)
+Tiling Data Parsed Tuple(int32): (1568, 0, 784, 0, 784, 0, 1, 0, 3136, 0, 3136, 0, 0, 0, 2, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_013
+Compilation Result: SUCC
+BlockDim: 2
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 1, 7, 7, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((2, 1, 7, 7, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2518193
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:21:32,429 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 69% 9 / 13 ET: 187s Rev: 1771b48                    |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_009     OnCstCompilation     RUNNING  5s   |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_001     OnCstCompilation     RUNNING  12s  |
+| VEC   0  % ???? Mhz                      | 2518193 net_test_013     OnCstProfiling       RUNNING  0s   |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      | 2518194 net_test_006     OnCstCompilation     RUNNING  15s  |
++--------------------------------------------------------------------------------------------------------+ 
+2026-06-10 06:21:34,068 [INFO] [2518193 net_test_013 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 2.14                     DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 1.89                     CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_004
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_005
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_006
+2026-06-10 06:21:40,560 [INFO] [2518194 net_test_006 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16')
+Input Actual Shape: ((1, 4, 64, 128, 16), (1, 4, 64, 128, 16))
+Kernel Name: dyn_op_net_test_004
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (262144, 0, 4096, 0, 131072, 0, 2, 0, 524288, 0, 524288, 0, 1, 0, 64, 0)
+Tiling Data Parsed Tuple(int32): (262144, 0, 4096, 0, 131072, 0, 2, 0, 524288, 0, 524288, 0, 1, 0, 64, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_006
+Compilation Result: SUCC
+BlockDim: 64
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 2, 64, 128, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((1, 2, 64, 128, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2518194
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:21:42,430 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 76% 10 / 13 ET: 197s Rev: 1771b48                   |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_009     OnCstCompilation     RUNNING  15s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           | 2518192 net_test_001     OnCstCompilation     RUNNING  22s  |
+| VEC   0  % ???? Mhz                      | 2518194 net_test_006     OnDynProfiling       RUNNING  1s   |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      |                                                             |
++--------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_013
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_001
+2026-06-10 06:21:45,826 [INFO] [2518192 net_test_001 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float16', 'float16')
+Input Actual Shape: ((1, 4, 7, 7, 16), (1, 4, 7, 7, 16))
+Kernel Name: dyn_op_net_test_004
+Compilation Result: SUCC
+BlockDim: 2
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (1568, 0, 784, 0, 784, 0, 2, 0, 3136, 0, 3136, 0, 1, 0, 2, 0)
+Tiling Data Parsed Tuple(int32): (1568, 0, 784, 0, 784, 0, 2, 0, 3136, 0, 3136, 0, 1, 0, 2, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_001
+Compilation Result: SUCC
+BlockDim: 2
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((1, 2, 7, 7, 16),)
+Golden Dtype: ('float16',)
+Output Shape: ((1, 2, 7, 7, 16),)
+Output Dtype: ('float16',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((0.001, 0.001),)
+Mode: ASCEND_ONBOARD
+PID: 2518192
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:21:46,210 [INFO] [2518194 net_test_006 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 4.624                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 4.094                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:21:50,309 [INFO] [2518192 net_test_001 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 2.087                    DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 1.836                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:21:52,642 [INFO] [2517596 MP MT] [instance_base.py:211]: 
++--------------------------------------------------------------------------------------------------------+
+| Version: 3.0.0 Summary (Device Total: 1) Progress: 92% 12 / 13 ET: 208s Rev: 1771b48                   |
++--------------------------------------------------------------------------------------------------------+
+| 0   Ascend950PR_958b V100 ???C OK        | 2518191 net_test_009     OnCstCompilation     RUNNING  25s  |
+| AIC   0  % 1650 Mhz / 1650 Mhz           |                                                             |
+| VEC   0  % ???? Mhz                      |                                                             |
+| HBM   5  % 3200 Mhz Bandwidth: 0  %      |                                                             |
++--------------------------------------------------------------------------------------------------------+ 
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_007
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_012
+start compile Ascend C operator StrideAdd. kernel name is dyn_op_net_test_005
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_013
+start compile Ascend C operator StrideAdd. kernel name is cst_op_net_test_009
+2026-06-10 06:21:52,868 [INFO] [2518191 net_test_009 OnProfilingPrint] [profiling.py:317]: 
+====================================================================
+=======================================================
+==================================
+Op Name: stride_add
+//////////// Dynamic Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Input Shape: ((-1, -1, -1, -1, -1), (-1, -1, -1, -1, -1))
+Input Dtype: ('float32', 'float32')
+Input Actual Shape: ((2, 8, 14, 14, 16), (2, 12, 14, 14, 16))
+Kernel Name: dyn_op_net_test_002
+Compilation Result: SUCC
+BlockDim: 25
+Workspace Bytes: (16777216,)
+Tiling Data Parsed Dict: (25088, 0, 1004, 0, 3136, 0, 4, 0, 25088, 0, 37632, 0, 2, 4, 25, 0)
+Tiling Data Parsed Tuple(int32): (25088, 0, 1004, 0, 3136, 0, 4, 0, 25088, 0, 37632, 0, 2, 4, 25, 0)
+Tiling Key: 0 (0x0000000000000000)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Const Shape: ENABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: cst_op_net_test_009
+Compilation Result: SUCC
+BlockDim: 25
+Workspace Bytes: (16777216,)
+Clear Atomic: False
+Simt UB: 122880 Bytes
+//////////// Binary Release: DISABLED, TE_COMPILE, ONLINE //////////
+Kernel Name: BIN_OFF
+Compilation Result: BIN_OFF
+BlockDim: 0
+Workspace Bytes: None
+Tiling Data Parsed Dict: ('BIN_OFF', False)
+Tiling Data Parsed Tuple(int32): None
+Tiling Key: BIN_OFF (BIN_OFF)
+Clear Atomic: False
+Simt UB: 0 Bytes
+////////////////////////////
+Golden Shape: ((2, 4, 14, 14, 16),)
+Golden Dtype: ('float32',)
+Output Shape: ((2, 4, 14, 14, 16),)
+Output Dtype: ('float32',)
+Input Data Range: ((-1.0, 1.0), (-1.0, 1.0))
+Precision Tolerance: ((1e-05, 1e-06),)
+Mode: ASCEND_ONBOARD
+PID: 2518191
+Device: 0
+==================================
+=======================================================
+==================================================================== 
+2026-06-10 06:21:57,237 [INFO] [2518191 net_test_009 OnReturning] [profiling.py:214]: 
+########################
+Performance result:                Comparison result:                 Memory check:
+DYN_PERF: 2.52                     DYN_GOLD: 100.0%                   DYN_MEM: OK,OK                   
+CST_PERF: 2.266                    CST_GOLD: 100.0%                   CST_MEM: OK,OK                   
+BIN_PERF: BIN_OFF                  BIN_GOLD: BIN_OFF                  BIN_MEM: UNKNOWN                 
+STATUS: PASS                       PRECISION_STATUS: PASS
+########################
+ 
+2026-06-10 06:21:57,238 [INFO] [2517596 MP MT] [instance_base.py:126]: ttk Profiling complete 

@@ -1,0 +1,21 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,input_data_ranges,precision_tolerances,absolute_precision,attributes,remark
+test_001,aclnnUpsampleLinear1d,"((1, 1, 3), (1, 1, 5))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [5], 'alignCorners': False, 'scales': 0.0}",fp32-alignFalse-3to5
+test_002,aclnnUpsampleLinear1d,"((1, 1, 3), (1, 1, 5))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [5], 'alignCorners': True, 'scales': 0.0}",fp32-alignTrue-3to5
+test_003,aclnnUpsampleLinear1d,"((1, 1, 2), (1, 1, 4))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [4], 'alignCorners': True, 'scales': 0.0}",fp32-cornerAligned-2to4
+test_004,aclnnUpsampleLinear1d,"((2, 3, 10), (2, 3, 20))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [20], 'alignCorners': False, 'scales': 0.0}",fp32-alignFalse-10to20
+test_005,aclnnUpsampleLinear1d,"((2, 3, 10), (2, 3, 20))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [20], 'alignCorners': True, 'scales': 0.0}",fp32-alignTrue-10to20
+test_006,aclnnUpsampleLinear1d,"((4, 8, 100), (4, 8, 200))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [200], 'alignCorners': False, 'scales': 0.0}",fp32-mediumShape-alignFalse
+test_007,aclnnUpsampleLinear1d,"((4, 8, 100), (4, 8, 100))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [100], 'alignCorners': False, 'scales': 0.0}",fp32-sameSize-directCopy
+test_008,aclnnUpsampleLinear1d,"((1, 2, 10), (1, 2, 1))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [1], 'alignCorners': True, 'scales': 0.0}",fp32-outputSize1-alignTrue
+test_009,aclnnUpsampleLinear1d,"((1, 2, 10), (1, 2, 1))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [1], 'alignCorners': False, 'scales': 0.0}",fp32-outputSize1-alignFalse
+test_010,aclnnUpsampleLinear1d,"((1, 1, 3), (1, 1, 5))","('float16',)","((-1, 1),)","((0,0),(0.001,0.001))","(0, 0.001)","{'outputSize': [5], 'alignCorners': False, 'scales': 0.0}",fp16-alignFalse-3to5
+test_011,aclnnUpsampleLinear1d,"((2, 3, 10), (2, 3, 20))","('float16',)","((-1, 1),)","((0,0),(0.001,0.001))","(0, 0.001)","{'outputSize': [20], 'alignCorners': False, 'scales': 0.0}",fp16-alignFalse-10to20
+test_012,aclnnUpsampleLinear1d,"((2, 3, 10), (2, 3, 20))","('float16',)","((-1, 1),)","((0,0),(0.001,0.001))","(0, 0.001)","{'outputSize': [20], 'alignCorners': True, 'scales': 0.0}",fp16-alignTrue-10to20
+test_013,aclnnUpsampleLinear1d,"((4, 8, 100), (4, 8, 200))","('float16',)","((-1, 1),)","((0,0),(0.001,0.001))","(0, 0.001)","{'outputSize': [200], 'alignCorners': False, 'scales': 0.0}",fp16-mediumShape-alignFalse
+test_014,aclnnUpsampleLinear1d,"((8, 16, 50), (8, 16, 100))","('float16',)","((-1, 1),)","((0,0),(0.001,0.001))","(0, 0.001)","{'outputSize': [100], 'alignCorners': False, 'scales': 2.0}",fp16-scale2-upsampling
+test_015,aclnnUpsampleLinear1d,"((1, 1, 3), (1, 1, 5))","('bfloat16',)","((-1, 1),)","((0,0),(0.005,0.005))","(0, 0.005)","{'outputSize': [5], 'alignCorners': False, 'scales': 0.0}",bf16-alignFalse-3to5
+test_016,aclnnUpsampleLinear1d,"((2, 3, 10), (2, 3, 20))","('bfloat16',)","((-1, 1),)","((0,0),(0.005,0.005))","(0, 0.005)","{'outputSize': [20], 'alignCorners': False, 'scales': 0.0}",bf16-alignFalse-10to20
+test_017,aclnnUpsampleLinear1d,"((2, 3, 10), (2, 3, 20))","('bfloat16',)","((-1, 1),)","((0,0),(0.005,0.005))","(0, 0.005)","{'outputSize': [20], 'alignCorners': True, 'scales': 0.0}",bf16-alignTrue-10to20
+test_018,aclnnUpsampleLinear1d,"((2, 4, 8), (2, 4, 16))","('bfloat16',)","((-1, 1),)","((0,0),(0.005,0.005))","(0, 0.005)","{'outputSize': [16], 'alignCorners': True, 'scales': 0.0}",bf16-alignTrue-8to16
+test_019,aclnnUpsampleLinear1d,"((1, 128, 16000), (1, 128, 32000))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [32000], 'alignCorners': False, 'scales': 0.0}",fp32-largeAudioUpsampling
+test_020,aclnnUpsampleLinear1d,"((2, 3, 20), (2, 3, 10))","('float32',)","((-1, 1),)","((0,0),(0.0001,0.0001))","(0, 0.0001)","{'outputSize': [10], 'alignCorners': False, 'scales': 0.5}",fp32-scale0.5-downsample
