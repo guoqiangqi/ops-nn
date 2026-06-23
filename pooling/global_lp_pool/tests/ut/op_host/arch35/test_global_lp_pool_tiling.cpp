@@ -18,11 +18,11 @@
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
 #include "platform/platform_infos_def.h"
+#include "test_cube_util.h"
 
 using namespace std;
 using namespace ge;
 using namespace gert;
-using namespace optiling;
 
 // GlobalLpPool CompileInfo is an empty struct (tiling_parse is a no-op).
 // We define a minimal TilingParseInfo for the test framework.
