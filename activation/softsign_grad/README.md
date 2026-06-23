@@ -14,7 +14,7 @@
 ## 功能说明
 
 - 算子功能：完成Softsign激活函数的反向梯度计算。给定上游梯度gradients和前向输入特征features，按元素计算输出梯度。
-- 计算公式:
+- 计算公式：
 
   $$
   output_i = \frac{gradients_i}{(1 + |features_i|)^2}

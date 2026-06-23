@@ -1,7 +1,5 @@
 # ReluGradV2
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/relu_grad_v2)
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -66,6 +64,10 @@
       <td>ND</td>
     </tr>
   </tbody></table>
+
+## 约束说明
+
+无
 
 ## 调用说明
 
