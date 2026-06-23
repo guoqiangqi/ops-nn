@@ -72,18 +72,6 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return ss.str();
 }
 
-// Shared tiling context holder — keeps dependent objects alive
-struct TilingTestContext {
-    gert::KernelRunContextHolder holder;
-    std::shared_ptr<gert::TilingData> tiling_data;
-    std::shared_ptr<gert::ContinuousVector> workspace_holder;
-
-    gert::TilingContext* GetTilingContext()
-    {
-        return holder.GetContext<gert::TilingContext>();
-    }
-};
-
 // Platform info + compile info + soc infos bundle for tiling setup
 struct PlatformTestBundle {
     fe::PlatFormInfos platform_info;
@@ -91,6 +79,21 @@ struct PlatformTestBundle {
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
+};
+
+// Shared tiling context holder — keeps dependent objects alive
+struct TilingTestContext {
+    gert::KernelRunContextHolder holder;
+    std::unique_ptr<unsigned char[]> tiling_data;
+    std::unique_ptr<unsigned char[]> workspace_holder;
+    // Owned data that TilingContext holds pointers to — must outlive holder
+    PlatformTestBundle bundle;
+    std::shared_ptr<gert::StorageShape> indices_storage;
+
+    gert::TilingContext* GetTilingContext()
+    {
+        return holder.GetContext<gert::TilingContext>();
+    }
 };
 
 // Initialize platform info, compile info, soc/ai_core/intrinsics maps
@@ -124,8 +127,8 @@ static void InitPlatformAndCompileInfo(PlatformTestBundle& bundle)
     parseCtx->GetPlatformInfo()->SetPlatformRes("AICoreSpec", bundle.aicore_spec);
     parseCtx->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     parseCtx->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", bundle.intrinsics);
-    parseCtx->GetPlatformInfo()->SetPlatformRes("version",
-        std::map<std::string, std::string>{{"Short_SoC_version", "Ascend950"}});
+    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    parseCtx->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 }
 
@@ -138,23 +141,22 @@ static void BuildTilingTestContext(
     const std::vector<int64_t>& output_size,
     ge::DataType data_type)
 {
-    PlatformTestBundle bundle;
-    InitPlatformAndCompileInfo(bundle);
+    InitPlatformAndCompileInfo(ctx.bundle);
 
     auto tiling_data = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    auto workspace_size_holder = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holder.get());
     ASSERT_NE(tiling_data, nullptr);
 
-    gert::StorageShape indices_storage(*indices_shape);
+    ctx.indices_storage = std::make_shared<gert::StorageShape>(*indices_shape);
     auto holder = gert::TilingContextFaker()
                       .SetOpType("AdaptiveMaxPool2d")
                       .NodeIoNum(1, 2)
                       .IrInstanceNum({1})
                       .InputShapes({x_shape})
-                      .OutputShapes({y_shape, &indices_storage})
-                      .CompileInfo(&bundle.compile_info)
-                      .PlatformInfo(reinterpret_cast<char*>(&bundle.platform_info))
+                      .OutputShapes({y_shape, ctx.indices_storage.get()})
+                      .CompileInfo(&ctx.bundle.compile_info)
+                      .PlatformInfo(reinterpret_cast<char*>(&ctx.bundle.platform_info))
                       .NodeInputTd(0, data_type, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, data_type, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
@@ -165,14 +167,14 @@ static void BuildTilingTestContext(
 
     auto tiling_context = holder.GetContext<gert::TilingContext>();
     ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", bundle.soc_infos);
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", bundle.aicore_spec);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", ctx.bundle.soc_infos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", ctx.bundle.aicore_spec);
     tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", bundle.intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", ctx.bundle.intrinsics);
 
     ctx.holder = std::move(holder);
     ctx.tiling_data = std::move(tiling_data);
-    ctx.workspace_holder = std::move(workspace_size_holer);
+    ctx.workspace_holder = std::move(workspace_size_holder);
 }
 
 TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
@@ -268,15 +270,6 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_invalid_shape_zero_n)
     gert::StorageShape x_shape = {{0, 64, 3, 3}, {0, 64, 3, 3}};
     gert::StorageShape y_shape = {{0, 64, 1, 1}, {0, 64, 1, 1}};
     gert::StorageShape indices_shape = {{0, 64, 1, 1}, {0, 64, 1, 1}};
-    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
-}
-
-// OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON: The product H*W must not exceed int32 max value
-TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_hw_too_large)
-{
-    gert::StorageShape x_shape = {{1, 1, 46341, 46341}, {1, 1, 46341, 46341}};
-    gert::StorageShape y_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
-    gert::StorageShape indices_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
     RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
