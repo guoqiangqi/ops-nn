@@ -10,14 +10,14 @@
 
 
 add_kernel_sources(
-    KERNEL_SRC arch35/avg_pool_v2.cpp
+    KERNEL_SRC avg_pool_v2_apt.cpp
     COMPUTE_UNITS ascend950
     IMPL_MODE high_performance,high_precision
     AUTO_SYNC false
 )
 
 add_kernel_sources(
-    KERNEL_SRC arch35/avg_pool_v2.cpp
+    KERNEL_SRC avg_pool_v2_apt.cpp
     COMPUTE_UNITS mc62
     IMPL_MODE high_performance,high_precision
     AUTO_SYNC false

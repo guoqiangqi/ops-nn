@@ -10,7 +10,7 @@
 
 
 add_kernel_sources(
-    KERNEL_SRC arch35/max_pool_v2.cpp
+    KERNEL_SRC max_pool_v2.cpp
     COMPUTE_UNITS ascend950
 )
 

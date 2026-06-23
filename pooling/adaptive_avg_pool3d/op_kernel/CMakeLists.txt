@@ -18,7 +18,7 @@ add_kernel_sources(
 )
 
 add_kernel_sources(
-    KERNEL_SRC arch35/adaptive_avg_pool3d.cpp
+    KERNEL_SRC adaptive_avg_pool3d_apt.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
 )

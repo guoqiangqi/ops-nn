@@ -9,21 +9,21 @@
  */
 
 /*!
- * \file avg_pool.cpp
+ * \file avg_pool_apt.cpp
  * \brief avg_pool implied
  */
 
 #include <cstdint>
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "avg_pool_nhwc_small_kernel.h"
-#include "avg_pool_nhwc_small_kernel_pad.h"
-#include "avg_pool_nchw_small_kernel.h"
-#include "avg_pool_simt.h"
-#include "avg_pool_nchw_small_kernel_pad.h"
-#include "avg_pool_big_kernel_nhwc.h"
-#include "avg_pool_big_kernel.h"
-#include "avg_pool_struct.h"
+#include "arch35/avg_pool_nhwc_small_kernel.h"
+#include "arch35/avg_pool_nhwc_small_kernel_pad.h"
+#include "arch35/avg_pool_nchw_small_kernel.h"
+#include "arch35/avg_pool_simt.h"
+#include "arch35/avg_pool_nchw_small_kernel_pad.h"
+#include "arch35/avg_pool_big_kernel_nhwc.h"
+#include "arch35/avg_pool_big_kernel.h"
+#include "arch35/avg_pool_struct.h"
 
 #define AVG_POOL_TILING_KEY_SIMT_NCHW_INT32 911100
 #define AVG_POOL_TILING_KEY_SIMT_NHWC_INT32 911101

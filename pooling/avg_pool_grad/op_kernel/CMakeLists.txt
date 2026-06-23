@@ -10,7 +10,7 @@
 
 
 add_kernel_sources(
-    KERNEL_SRC arch35/avg_pool_grad.cpp
+    KERNEL_SRC avg_pool_grad_apt.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
     OPTIONS "--cce-no-dcache-flush"
