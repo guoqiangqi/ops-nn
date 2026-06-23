@@ -117,33 +117,50 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dGra
     DIV_T shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
 
     DIV_T count = nDims * cDims * inH * inW;
+    OFFSET_T outHW = outH * outW;
+    OFFSET_T cOutHW = cDims * outHW;
+
     for (DIV_T index = blockIdx.x * blockDim.x + threadIdx.x; index < count;
          index += gridDim.x * blockDim.x) {
         DIV_T temp1 = Simt::UintDiv(index, magicInW, shiftInW);
-        DIV_T w = index - temp1 * static_cast<DIV_T>(inW);
+        OFFSET_T w = static_cast<OFFSET_T>(index - temp1 * static_cast<DIV_T>(inW));
         DIV_T temp2 = Simt::UintDiv(temp1, magicInH, shiftInH);
-        DIV_T h = temp1 - temp2 * static_cast<DIV_T>(inH);
-        DIV_T n = Simt::UintDiv(temp2, magicC, shiftC);
-        DIV_T c = temp2 - n * static_cast<DIV_T>(cDims);
+        OFFSET_T h = static_cast<OFFSET_T>(temp1 - temp2 * static_cast<DIV_T>(inH));
+        DIV_T nc = Simt::UintDiv(temp2, magicC, shiftC);
+        OFFSET_T c = static_cast<OFFSET_T>(temp2 - nc * static_cast<DIV_T>(cDims));
 
         OFFSET_T ohStarts = StartIndexIn2Out<OFFSET_T, DIV_T>(h, outH, magicInH, shiftInH);
         OFFSET_T ohEnds = EndIndexIn2Out<OFFSET_T, DIV_T>(h, inH, outH, magicInH, shiftInH);
         OFFSET_T owStarts = StartIndexIn2Out<OFFSET_T, DIV_T>(w, outW, magicInW, shiftInW);
         OFFSET_T owEnds = EndIndexIn2Out<OFFSET_T, DIV_T>(w, inW, outW, magicInW, shiftInW);
-        // 遍历所有可能覆盖这个input点的输出窗口
-        float gradient = 0.0f;
 
+        if (ohStarts >= ohEnds || owStarts >= owEnds) {
+            gradX[index] = static_cast<VALUE_T>(0.0f);
+            continue;
+        }
+
+        float gradient = 0.0f;
+        OFFSET_T baseIdx = nc * cOutHW + c * outHW;
+
+        #pragma unroll 4
         for (OFFSET_T oh = ohStarts; oh < ohEnds; ++oh) {
             OFFSET_T ih0 = StartIndexOut2In<OFFSET_T, DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
             OFFSET_T ih1 = EndIndexOut2In<OFFSET_T, DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
             OFFSET_T kH = ih1 - ih0;
+            if (kH <= 0) continue;
+
+            OFFSET_T ohBase = baseIdx + oh * outW;
+            
+            #pragma unroll 4
             for (OFFSET_T ow = owStarts; ow < owEnds; ++ow) {
                 OFFSET_T iw0 = StartIndexOut2In<OFFSET_T, DIV_T>(ow, inW, magicOsizeW, shiftOsizeW);
                 OFFSET_T iw1 = EndIndexOut2In<OFFSET_T, DIV_T>(ow, outW, inW, magicOsizeW, shiftOsizeW);
                 OFFSET_T kW = iw1 - iw0;
-                OFFSET_T div = kH * kW;
-                DIV_T outputIdx = n * cDims * outH * outW + c * outH * outW + oh * outW + ow;
-                gradient += static_cast<float>(gradY[outputIdx]) / static_cast<float>(div);
+                if (kW <= 0) continue;
+
+                OFFSET_T outputIdx = ohBase + ow;
+                float invDiv = 1.0f / static_cast<float>(kH * kW);
+                gradient += static_cast<float>(gradY[outputIdx]) * invDiv;
             }
         }
         gradX[index] = static_cast<VALUE_T>(gradient);
