@@ -36,6 +36,7 @@
 #include "opdev/tensor_view_utils.h"
 #include "opdev/small_vector.h"
 #include "opdev/platform.h"
+#include "level0/fill.h"
 
 #include <cstdint>
 #include <cmath>
@@ -498,7 +499,7 @@ static bool IsRadixTopKSupported(const aclTensor* self, int64_t k)
 
 static const aclTensor* GetTensorWithValueZero(aclTensor* out, aclOpExecutor* executor)
 {
-    OP_LOGI("get topk zero tensor start");
+    OP_LOGD("get topk zero tensor start");
     if (out->IsEmpty()) {
         return out;
     }
@@ -562,7 +563,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
   bool isHasCasted = false;
 
   if (IsTopkAxisOneCopy(k, sortDimValue)) {
-      OP_LOGI("topk axis one copy sortDimValue=[%ld].", sortDimValue);
+      OP_LOGD("topk axis one copy sortDimValue=[%ld].", sortDimValue);
       // self 如果非连续，需要转换
       auto selfContiguousCast = l0op::Contiguous(selfCast, uniqueExecutor.get());
       CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
