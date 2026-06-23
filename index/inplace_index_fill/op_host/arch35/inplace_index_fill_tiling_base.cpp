@@ -94,8 +94,7 @@ ge::graphStatus InplaceIndexFillTilingBase::CheckDataType()
     }
     inputData.xDtypeSize = ge::GetSizeByDataType(xDType);
     inputData.indicesDtypeSize = ge::GetSizeByDataType(indicesDType);
-    inputData.indicesDtype = indicesDType;
-
+    inputData.indicesDtype = indicesDtype;
     return ge::GRAPH_SUCCESS;
 }
 
