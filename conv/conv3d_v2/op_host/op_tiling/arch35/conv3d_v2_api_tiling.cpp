@@ -79,6 +79,11 @@ void Conv3dTiling::SetOutputOrder(int8_t outOrder)
     this->outputOrder = outOrder;
 }
 
+void Conv3dTiling::SetKernelSplit(bool isKernelSplit)
+{
+    this->isKernelSplit = isKernelSplit;
+}
+
 int64_t Conv3dTiling::Compute()
 {
     switch (outputOrder) {
@@ -295,6 +300,8 @@ void Conv3dTiling::SetTilingData(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2& tiling
     tiling.nBL1 = static_cast<uint32_t>(this->l1TilingInfo.nBL1);
     tiling.kL0 = static_cast<uint32_t>(this->l0TilingInfo.kL0);
     tiling.nL0 = static_cast<uint32_t>(this->l0TilingInfo.nL0);
+    tiling.khL1 = static_cast<uint32_t>(this->l1TilingInfo.khL1);
+    tiling.kwL1 = static_cast<uint32_t>(this->l1TilingInfo.kwL1);
     tiling.pBufferFlag = static_cast<uint32_t>(this->dbValue.pBufferFlag);
 
     tiling.iterateMNOrder = static_cast<uint8_t>(this->l1TilingInfo.iterateMNOrder);
