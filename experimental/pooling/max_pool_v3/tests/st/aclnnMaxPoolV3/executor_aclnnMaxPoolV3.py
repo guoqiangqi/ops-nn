@@ -35,40 +35,60 @@ class AclnnMaxPoolV3Api(BaseApi):
         # 从 NCHW 四元组提取空间维度参数，适配 PyTorch max_pool2d
         kernel_size = (ksize[2], ksize[3]) if isinstance(ksize, (list, tuple)) else (ksize, ksize)
         stride = (strides[2], strides[3]) if isinstance(strides, (list, tuple)) else (strides, strides)
+
+        # pads 格式 [padT, padB, padL, padR]
+        # PyTorch max_pool2d 的 padding 参数为对称 padding，无法表示非对称 padding。
+        # 对于非对称 padding，先对输入做显式 F.pad，再以 padding=0 调用 max_pool2d。
         if isinstance(pads, (list, tuple)):
-            padding = (pads[0], pads[2])  # [padT, padL]
+            padT, padB, padL, padR = pads[0], pads[1], pads[2], pads[3]
         else:
-            padding = pads
+            padT = padB = padL = padR = pads
+
+        need_explicit_pad = (padT != padB) or (padL != padR)
 
         ori_dtype = x.dtype
 
         if self.device == "npu":
-            # NPU 标杆：在 NPU 上运行 torch.nn.functional.max_pool2d
             torch.npu.set_compile_mode(jit_compile=False)
             device = f"npu:{self.device_id}"
-            x_npu = x.to(device)
+            x_in = x.to(device)
+            if need_explicit_pad:
+                # F.pad 格式: [padL, padR, padT, padB]
+                x_in = torch.nn.functional.pad(x_in, [padL, padR, padT, padB],
+                                                mode='constant', value=float('-inf'))
+                pool_padding = 0
+            else:
+                pool_padding = (padT, padL)
             output = torch.nn.functional.max_pool2d(
-                x_npu,
+                x_in,
                 kernel_size=kernel_size,
                 stride=stride,
-                padding=padding,
+                padding=pool_padding,
                 dilation=1,
                 ceil_mode=ceil_mode
             )
             return output.cpu().to(ori_dtype)
 
         if self.device == 'cpu':
-            # CPU 标杆：使用 float32 计算保证精度，结果转回原始类型
-            x_fp32 = x.to(torch.float32)
+            x_in = x.to(torch.float32)
+            if need_explicit_pad:
+                x_in = torch.nn.functional.pad(x_in, [padL, padR, padT, padB],
+                                                mode='constant', value=float('-inf'))
+                pool_padding = 0
+            else:
+                pool_padding = (padT, padL)
             output = torch.nn.functional.max_pool2d(
-                x_fp32,
+                x_in,
                 kernel_size=kernel_size,
                 stride=stride,
-                padding=padding,
+                padding=pool_padding,
                 dilation=1,
                 ceil_mode=ceil_mode
             )
             return output.to(ori_dtype)
+
+        # 未知设备类型：显式报错，避免隐式返回 None 导致调用方出现晦涩的 TypeError
+        raise ValueError(f"Unsupported device: {self.device}, expected 'npu' or 'cpu'")
 
     def get_format(self, input_data: InputDataset, index=None, name=None):
         """返回 NCHW 格式"""

@@ -22,6 +22,7 @@
 #include "register/op_impl_registry.h"
 #include "max_pool_v3/op_kernel/max_pool_v3_tiling_data.h"
 #include "max_pool_v3/op_kernel/max_pool_v3_tiling_key.h"
+#include "max_pool_v3_util.h"
 
 namespace optiling {
 
@@ -36,31 +37,6 @@ static constexpr size_t PAD_TOP = 0;
 static constexpr size_t PAD_BOTTOM = 1;
 static constexpr size_t PAD_LEFT = 2;
 static constexpr size_t PAD_RIGHT = 3;
-
-static inline int64_t DivRtn(int64_t x, int64_t y)
-{
-    int64_t q = x / y;
-    int64_t r = x % y;
-    if ((r != 0) && ((r < 0) != (y < 0))) {
-        --q;
-    }
-    return q;
-}
-
-static inline int64_t CalculateUpdateDim(
-    int64_t ksize, int64_t padL, int64_t padR, int64_t stride, bool ceil_mode, int64_t dim_size)
-{
-    if (dim_size == UNKNOWN_DIM_VALUE) {
-        return UNKNOWN_DIM_VALUE;
-    }
-    int64_t outputSize = DivRtn(dim_size + padL + padR - ksize + (ceil_mode ? stride - 1 : 0), stride) + 1;
-    if (ceil_mode) {
-        if ((outputSize - 1) * stride >= dim_size + padL) {
-            --outputSize;
-        }
-    }
-    return outputSize;
-}
 
 static ge::graphStatus MaxPoolV3TilingFunc(gert::TilingContext* context)
 {

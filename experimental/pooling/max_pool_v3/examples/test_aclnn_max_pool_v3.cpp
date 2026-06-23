@@ -75,6 +75,11 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
   // 调用 aclCreateTensor 接口创建 aclTensor
   *tensor = aclCreateTensor(shape.data(), shape.size(), dataType, strides.data(), 0, aclFormat::ACL_FORMAT_ND,
                             shape.data(), shape.size(), *deviceAddr);
+  if (*tensor == nullptr) {
+    LOG_PRINT("aclCreateTensor failed: returned nullptr\n");
+    // 注意：*deviceAddr 已在 aclrtMalloc 中分配，此处返回失败后由调用者负责释放
+    return -1;
+  }
   return 0;
 }
 
@@ -97,90 +102,83 @@ int main() {
   void* yDeviceAddr = nullptr;
   aclTensor* x = nullptr;
   aclTensor* y = nullptr;
+  void* workspaceAddr = nullptr;
+  aclIntArray* ksize = nullptr;
+  aclIntArray* strides = nullptr;
+  aclIntArray* pads = nullptr;
+  aclScalar* ceilMode = nullptr;
 
   // 输入数据: 1x1x4x4 的 float32 矩阵，值范围为 0~15
-  // [[ 0,  1,  2,  3],
-  //  [ 4,  5,  6,  7],
-  //  [ 8,  9, 10, 11],
-  //  [12, 13, 14, 15]]
   std::vector<float> xHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
   std::vector<float> yHostData(4, 0);  // 输出有 4 个元素（2x2），初始化为 0
 
   // 创建输入 x aclTensor
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
   // 创建输出 y aclTensor
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, aclDataType::ACL_FLOAT, &y);
-  CHECK_RET(ret == ACL_SUCCESS, return ret);
+  CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
   // 3. 构造算子属性参数
-  // ksize: 池化窗口大小 [N, C, H, W] = [1, 1, 2, 2]，H/W 维度表示 2x2 窗口
   std::vector<int64_t> ksizeData = {1, 1, 2, 2};
-  aclIntArray* ksize = aclCreateIntArray(ksizeData.data(), ksizeData.size());
-  // strides: 池化步长 [N, C, H, W] = [1, 1, 2, 2]，H/W 方向步长为 2
+  ksize = aclCreateIntArray(ksizeData.data(), ksizeData.size());
   std::vector<int64_t> stridesData = {1, 1, 2, 2};
-  aclIntArray* strides = aclCreateIntArray(stridesData.data(), stridesData.size());
-  // pads: 填充 [pad_top, pad_bottom, pad_left, pad_right] = [0, 0, 0, 0]，无填充
+  strides = aclCreateIntArray(stridesData.data(), stridesData.size());
   std::vector<int64_t> padsData = {0, 0, 0, 0};
-  aclIntArray* pads = aclCreateIntArray(padsData.data(), padsData.size());
-  // ceilMode: ceil 模式，false 表示 floor 模式
+  pads = aclCreateIntArray(padsData.data(), padsData.size());
   int64_t ceilModeValue = 0;
-  aclScalar* ceilMode = aclCreateScalar(&ceilModeValue, aclDataType::ACL_INT64);
+  ceilMode = aclCreateScalar(&ceilModeValue, aclDataType::ACL_INT64);
 
   // 4. 调用 CANN 算子库 API（两段式接口）
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
-  // 第一段接口：获取 workspace 大小和执行器
   ret = aclnnMaxPoolV3GetWorkspaceSize(x, ksize, strides, pads, ceilMode, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
-            LOG_PRINT("aclnnMaxPoolV3GetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
-  // 根据第一段接口计算出的 workspaceSize 申请 device 内存
-  void* workspaceAddr = nullptr;
+            LOG_PRINT("aclnnMaxPoolV3GetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
   if (workspaceSize > 0) {
     ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
   }
-  // 第二段接口：执行算子
   ret = aclnnMaxPoolV3(workspaceAddr, workspaceSize, executor, stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxPoolV3 failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnMaxPoolV3 failed. ERROR: %d\n", ret); goto cleanup);
 
   // 5. （固定写法）同步等待任务执行结束
   ret = aclrtSynchronizeStream(stream);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
 
   // 6. 获取输出的值，将 device 侧内存上的结果拷贝至 host 侧
   auto ySize = GetShapeSize(yShape);
   std::vector<float> yResultData(ySize, 0);
   ret = aclrtMemcpy(yResultData.data(), yResultData.size() * sizeof(yResultData[0]), yDeviceAddr,
                     ySize * sizeof(yResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
-  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result from device to host failed. ERROR: %d\n", ret); return ret);
+  CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result from device to host failed. ERROR: %d\n", ret); goto cleanup);
 
   // 7. 打印结果
   // 预期结果: 每个 2x2 窗口的最大值
   // 窗口 [0,0] → max(0,1,4,5)=5  窗口 [0,1] → max(2,3,6,7)=7
   // 窗口 [1,0] → max(8,9,12,13)=13 窗口 [1,1] → max(10,11,14,15)=15
-  // y = [[5, 7], [13, 15]]
   for (int64_t i = 0; i < ySize; i++) {
     LOG_PRINT("y[%ld] is: %f\n", i, yResultData[i]);
   }
 
+cleanup:
   // 8. 释放 aclTensor、aclIntArray 和 aclScalar
-  aclDestroyTensor(x);
-  aclDestroyTensor(y);
-  aclDestroyIntArray(ksize);
-  aclDestroyIntArray(strides);
-  aclDestroyIntArray(pads);
-  aclDestroyScalar(ceilMode);
+  if (x != nullptr) { aclDestroyTensor(x); }
+  if (y != nullptr) { aclDestroyTensor(y); }
+  if (ksize != nullptr) { aclDestroyIntArray(ksize); }
+  if (strides != nullptr) { aclDestroyIntArray(strides); }
+  if (pads != nullptr) { aclDestroyIntArray(pads); }
+  if (ceilMode != nullptr) { aclDestroyScalar(ceilMode); }
 
   // 9. 释放 device 资源
-  aclrtFree(xDeviceAddr);
-  aclrtFree(yDeviceAddr);
-  if (workspaceSize > 0) {
+  if (xDeviceAddr != nullptr) { aclrtFree(xDeviceAddr); }
+  if (yDeviceAddr != nullptr) { aclrtFree(yDeviceAddr); }
+  if (workspaceAddr != nullptr && workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }
   aclrtDestroyStream(stream);
   aclrtResetDevice(deviceId);
   aclFinalize();
 
-  return 0;
+  return ret;
 }

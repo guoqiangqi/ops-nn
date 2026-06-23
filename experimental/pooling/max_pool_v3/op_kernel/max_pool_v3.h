@@ -118,8 +118,9 @@ private:
         } else if constexpr (std::is_same_v<T, bfloat16_t>) {
             constexpr uint16_t BFLOAT16_NEG_INF = 0xFF80;
             return *reinterpret_cast<const bfloat16_t*>(&BFLOAT16_NEG_INF);
+        } else {
+            static_assert(sizeof(T) != sizeof(T), "GetNegInf: unsupported dtype, only half/float/bfloat16_t are supported");
         }
-        return T(0);
     }
 
     __aicore__ inline void CalcWindow(int32_t outIdx, int32_t& curkH, int32_t& curkW,
