@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- **算子功能**：执行AddSign优化器的单步参数更新。根据当前梯度、动量、学习率和符号衰减系数，计算参数更新量并**原地**更新权重参数（inplace 语义）。对标TensorFlow`tf.raw_ops.ApplyAddSign` 接口的计算语义。
+- **算子功能**：执行AddSign优化器的单步参数更新。根据当前梯度、动量、学习率和符号衰减系数，计算参数更新量并**原地**更新权重参数（inplace 语义）。对标TensorFlow中`tf.raw_ops.ApplyAddSign` 接口的计算语义。
 
 - **计算公式**：
 
@@ -25,7 +25,7 @@
   \end{aligned}
   $$
 
-  其中 `beta` 为动量衰减系数（取值范围 [0, 1]），`alpha` 为更新缩放系数，`sign_decay`为符号衰减系数，`lr`为学习率，`sign(\cdot)`为符号函数（NaN保留NaN）。
+  其中`beta`为动量衰减系数（取值范围 [0, 1]），`alpha`为更新缩放系数，`sign_decay`为符号衰减系数，`lr`为学习率，`sign(\cdot)`为符号函数（NaN保留NaN）。
 
 ## 参数说明
 
@@ -48,7 +48,7 @@
   <tr>
     <td>var</td>
     <td>输入 / 输出 (inplace)</td>
-    <td>待更新的权重参数，对应公式中的 var。Kernel内inplace 更新，GE IR单输出视图与输入var共享Device内存。</td>
+    <td>待更新的权重参数，对应公式中的var。Kernel内inplace 更新，GE IR单输出视图与输入var共享Device内存。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
