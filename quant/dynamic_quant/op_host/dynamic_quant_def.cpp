@@ -116,7 +116,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(true)
-            .ExtendCfgInfo("opFile.value", "dynamic_quant_apt");
+            .ExtendCfgInfo("opFile.value", "dynamic_quant");
         this->AICore().AddConfig("ascend950", config950);
 
         OpAICoreConfig config_310p_910;

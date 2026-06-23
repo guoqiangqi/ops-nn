@@ -13,7 +13,7 @@ add_kernel_sources(
     AUTO_SYNC false
 )
 add_kernel_sources(
-    KERNEL_SRC arch35/foreach_div_scalar.cpp
+    KERNEL_SRC foreach_div_scalar.cpp
     COMPUTE_UNITS ascend950
     AUTO_SYNC false
 )

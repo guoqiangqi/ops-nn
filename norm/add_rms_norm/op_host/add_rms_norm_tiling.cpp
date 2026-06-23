@@ -482,9 +482,9 @@ static ge::graphStatus Tiling4AddRmsNorm(gert::TilingContext* context)
     uint64_t ub_size;
 
     GetCompileParameters(context, num_core, ub_size);
-    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
-        return optiling::addRmsNormRegbase::TilingAddRmsNormRegbase(context);
-    }
+    // if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+    //     return optiling::addRmsNormRegbase::TilingAddRmsNormRegbase(context);
+    // }
 
     uint32_t num_row;
     uint32_t num_col;
