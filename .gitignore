@@ -74,3 +74,4 @@ pr_filelist.txt
 oat_reports/
 
 log/
+scripts/kernel/binary_script/**/kernel_meta.lock
