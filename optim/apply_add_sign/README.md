@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- **算子功能**：执行 AddSign 优化器的单步参数更新。根据当前梯度、动量、学习率和符号衰减系数，计算参数更新量并**原地**更新权重参数（inplace 语义）。对标 TensorFlow `tf.raw_ops.ApplyAddSign` 接口的计算语义。
+- **算子功能**：执行AddSign优化器的单步参数更新。根据当前梯度、动量、学习率和符号衰减系数，计算参数更新量并**原地**更新权重参数（inplace 语义）。对标TensorFlow`tf.raw_ops.ApplyAddSign` 接口的计算语义。
 
 - **计算公式**：
 
@@ -25,7 +25,7 @@
   \end{aligned}
   $$
 
-  其中 `beta` 为动量衰减系数（取值范围 [0, 1]），`alpha` 为更新缩放系数，`sign_decay` 为符号衰减系数，`lr` 为学习率，`sign(\cdot)` 为符号函数（NaN 保留 NaN）。
+  其中 `beta` 为动量衰减系数（取值范围 [0, 1]），`alpha` 为更新缩放系数，`sign_decay`为符号衰减系数，`lr`为学习率，`sign(\cdot)`为符号函数（NaN保留NaN）。
 
 ## 参数说明
 
@@ -48,63 +48,63 @@
   <tr>
     <td>var</td>
     <td>输入 / 输出 (inplace)</td>
-    <td>待更新的权重参数，对应公式中的 var。Kernel 内 inplace 更新，GE IR 单输出视图与输入 var 共享 Device 内存。</td>
+    <td>待更新的权重参数，对应公式中的 var。Kernel内inplace 更新，GE IR单输出视图与输入var共享Device内存。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>m</td>
     <td>输入 (inplace 更新)</td>
-    <td>梯度一阶矩动量，对应公式中的 m。shape/dtype 必须与 var 一致；Kernel 内显式写回输入 GM 地址。</td>
+    <td>梯度一阶矩动量，对应公式中的m。shape/dtype 必须与var一致；Kernel内显式写回输入GM地址。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>lr</td>
     <td>输入</td>
-    <td>学习率，对应公式中的 lr。shape={1} 的 1 元素 scalar Tensor，dtype 必须与 var 一致。</td>
+    <td>学习率，对应公式中的lr。shape={1} 的 1 元素scalar Tensor，dtype必须与var一致。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>alpha</td>
     <td>输入</td>
-    <td>更新缩放系数，对应公式中的 alpha。shape={1} 的 1 元素 scalar Tensor。</td>
+    <td>更新缩放系数，对应公式中的alpha。shape={1} 的1元素 scalar Tensor。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>sign_decay</td>
     <td>输入</td>
-    <td>符号衰减系数，对应公式中的 sign_decay。shape={1} 的 1 元素 scalar Tensor。</td>
+    <td>符号衰减系数，对应公式中的sign_decay。shape={1} 的 1 元素scalar Tensor。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>beta</td>
     <td>输入</td>
-    <td>动量衰减系数，对应公式中的 beta。shape={1} 的 1 元素 scalar Tensor，取值范围 [0, 1]。</td>
+    <td>动量衰减系数，对应公式中的beta。shape={1} 的 1 元素scalar Tensor，取值范围 [0, 1]。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>grad</td>
     <td>输入</td>
-    <td>当前梯度 Tensor，对应公式中的 grad。shape/dtype 必须与 var 一致。</td>
+    <td>当前梯度Tensor，对应公式中的grad。shape/dtype 必须与var一致。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>use_locking</td>
     <td>属性</td>
-    <td>是否在更新时加锁。默认 false。当前实现不强制互斥锁，仅作语义占位。</td>
+    <td>是否在更新时加锁。默认false。当前实现不强制互斥锁，仅作语义占位。</td>
     <td>BOOL</td>
     <td>-</td>
   </tr>
   <tr>
     <td>var (output)</td>
     <td>输出</td>
-    <td>更新后的 var Tensor，与输入 var 共享 Device 内存（inplace）。</td>
+    <td>更新后的var Tensor，与输入var共享Device内存（inplace）。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
