@@ -76,7 +76,7 @@ uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetKernelType() const
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
-        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetKernelType());
+        static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB));
 }
 
 // 为算子QuantMatmulActivationQuant注册Tiling类QuantMatmulActivationQuantMXBasicAPITiling，唯一Tiling实现
