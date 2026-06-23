@@ -142,9 +142,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculateNC()
         Ops::Base::CeilDiv(splitData.dOutputInner + (inputData.dKernel - 1) * inputData.dDilation, inputData.dStride),
         inputData.dGrad);
     
-    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
-
-    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
+    int64_t inputPlaneSizeDHW = Ops::Base::CeilAlign(dInputInner * hInputInner * wInputInner, baseData.maxDataNumInOneBlock);
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
     outputPlaneSizeDHW = Ops::Base::CeilAlign(outputPlaneSizeDHW, baseData.maxDataNumInOneBlock);
 

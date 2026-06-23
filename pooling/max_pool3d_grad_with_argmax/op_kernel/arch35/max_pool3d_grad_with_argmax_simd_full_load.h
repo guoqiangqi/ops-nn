@@ -288,8 +288,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     loopModeParamsT1.loop2Size = highAxisActual_;
     loopModeParamsT1.loop1SrcStride = planeHW * sizeof(T1);
     loopModeParamsT1.loop2SrcStride = argmaxPlaneSize_ * sizeof(T1);
-    loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
-    loopModeParamsT1.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
+    loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxActual_ * sizeof(T1);
+    loopModeParamsT1.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_ * sizeof(T1);
 
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT1 = {
@@ -306,10 +306,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     loopModeParamsT2.loop2Size = highAxisActual_;
     loopModeParamsT2.loop1SrcStride = planeHW * sizeof(T2);
     loopModeParamsT2.loop2SrcStride = argmaxPlaneSize_ * sizeof(T2);
-    loopModeParamsT2.loop1DstStride = hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
-    loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T2);
+    loopModeParamsT2.loop1DstStride = hArgmaxActual_ * wArgmaxActual_ * sizeof(T2);
+    loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_ * sizeof(T2);
 
-    uint32_t dstStrideT2 = (wArgmaxAligned_ - wArgmaxActual_) * sizeof(T2) / BLOCK_SIZE;
+    uint32_t dstStrideT2 = 0;
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT2 = {
         static_cast<uint16_t>(hArgmaxActual_),
@@ -511,7 +511,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     int64_t curWIndex = wAxisIndex_ * wOutputInner_;
     uint16_t dArgmaxActual = dArgmaxActual_;
     int64_t wArgmaxActual = wArgmaxActual_;
-    int64_t wArgmaxAligned = wArgmaxAligned_;
+    int64_t wArgmaxAligned = wArgmaxActual_;
     uint16_t hArgmaxActual = hArgmaxActual_;
     uint16_t wProBatchSize = curWProBatchSize_;
     uint32_t wFullBatchCount = wArgmaxActual / wProBatchSize;
@@ -593,7 +593,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     int64_t curHIndex = hAxisIndex_ * hOutputInner_;
     int64_t curWIndex = wAxisIndex_ * wOutputInner_;
 
-    int64_t wArgmaxAligned = wArgmaxAligned_;
+    int64_t wArgmaxAligned = wArgmaxActual_;
     int64_t wArgmaxActual = wArgmaxActual_;
     uint16_t hArgmaxActual = hArgmaxActual_;
     uint16_t dArgmaxActual = dArgmaxActual_;
@@ -749,7 +749,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     int64_t curHIndex = hAxisIndex_ * hOutputInner_;
     int64_t curWIndex = wAxisIndex_ * wOutputInner_;
 
-    int64_t wArgmaxAligned = wArgmaxAligned_;
+    int64_t wArgmaxAligned = wArgmaxActual_;
     int64_t wArgmaxActual = wArgmaxActual_;
     uint16_t hArgmaxActual = hArgmaxActual_;
     uint16_t dArgmaxActual = dArgmaxActual_;
@@ -1058,7 +1058,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     int32_t highOutputPlaneActual = wOutputActual * hOutputActual * dOutputActual;
     int64_t highAxisActual = highAxisActual_;
 
-    int64_t wArgmaxAligned = wArgmaxAligned_;
+    int64_t wArgmaxAligned = wArgmaxActual_;
     int64_t wArgmaxActual = wArgmaxActual_;
     uint16_t hArgmaxActual = hArgmaxActual_;
     uint16_t dArgmaxActual = dArgmaxActual_;
