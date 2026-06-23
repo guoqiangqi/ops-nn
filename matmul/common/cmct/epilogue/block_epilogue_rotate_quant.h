@@ -703,7 +703,7 @@ private:
         RegTensor<bfloat16_t> vnegLimitReg;
         AddrReg aReg;
 
-        static constexpr CastTrait castTrait = {RegLayout::ZERO, SatMode::UNKNOWN, MaskMergeMode::ZEROING, roundMode};
+        static constexpr CastTrait castTrait = {RegLayout::ZERO, SatMode::SAT, MaskMergeMode::ZEROING, roundMode};
 
         Duplicate(signMaskBF16, SIGN_MASK_FOR_BF16);
         for (uint16_t i = 0; i < repeatTimes; i++) {

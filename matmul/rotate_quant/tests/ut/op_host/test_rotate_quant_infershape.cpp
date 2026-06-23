@@ -54,8 +54,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_0)
                       .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_INT8))},
-                                  {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
+                      .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_INT8))}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -94,8 +93,7 @@ TEST_F(RotateQuantInferShape, RotateQuant_infershape_case_1)
                       .NodeInputTd(1, ge::DT_FLOAT16, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_INT8))},
-                                  {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
+                      .NodeAttrs({{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_INT8))}})
                       .Build();
 
     auto context = holder.GetContext<gert::InferShapeContext>();
@@ -132,10 +130,9 @@ TEST_F(RotateQuantInferShape, RotateQuant_InferDtype_case_0)
                                   .NodeInputTd(1, ge::DT_BF16, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(0, ge::DT_INT8, ge::FORMAT_ND, ge::FORMAT_ND)
                                   .NodeOutputTd(1, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND)
-                                  .NodeAttrs(
-                                      {{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_INT8))},
-                                       {"alpha", Ops::NN::AnyValue::CreateFrom<float>(1.0f)}})
-                                  .InputDataTypes({&input_x_ref, &input_rot_ref})
+                                   .NodeAttrs(
+                                       {{"y_dtype", Ops::NN::AnyValue::CreateFrom<int64_t>(static_cast<int64_t>(ge::DT_INT8))}})
+                                   .InputDataTypes({&input_x_ref, &input_rot_ref})
                                   .OutputDataTypes({&output_y_ref, &output_scale_ref})
                                   .Build();
         auto context = context_holder.GetContext<gert::InferDataTypeContext>();
