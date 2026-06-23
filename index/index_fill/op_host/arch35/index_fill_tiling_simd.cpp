@@ -25,6 +25,7 @@
 namespace optiling {
 using namespace IndexFill;
 
+constexpr uint64_t HALF_SIZE = 2;
 constexpr uint64_t BUFFER_NUM = 2;
 constexpr uint64_t SPLITQ_SIZE = 2048;
 constexpr uint64_t MAX_MASK_SIZE = 2048;
@@ -103,9 +104,9 @@ void IndexFillSimdTiling::CalcUBBlock()
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
     constexpr uint64_t CMP_ALIGN_ELEMS = 128;
-    constexpr uint64_t CMP_ALIGN_OVERHEAD = CMP_ALIGN_ELEMS * (sizeof(half) + sizeof(uint8_t));
+    constexpr uint64_t CMP_ALIGN_OVERHEAD = CMP_ALIGN_ELEMS * (HALF_SIZE + sizeof(uint8_t));
 
-    uint64_t perElementBytes = BUFFER_NUM * inputData.dtypeSize + sizeof(half) + sizeof(uint8_t);
+    uint64_t perElementBytes = BUFFER_NUM * inputData.dtypeSize + HALF_SIZE + sizeof(uint8_t);
     uint64_t maxAvailableNumel = Ops::Base::FloorAlign((ubSize_ - CMP_ALIGN_OVERHEAD) / perElementBytes, oneBlockNum);
 
     blockFactorUbFactorQ_ = maxAvailableNumel;
