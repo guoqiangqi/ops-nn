@@ -17,7 +17,7 @@
  * Implements Centered RMSProp optimizer state update:
  *   mg_out  = rho * mg + (1 - rho) * grad
  *   ms_out  = rho * ms + (1 - rho) * grad^2
- *   variance = max(ms_out - mg_out^2, 0)
+ *   variance = ms_out - mg_out^2
  *   mom_out = momentum * mom + lr * grad / sqrt(variance + epsilon)
  *   var_out = var - mom_out
  *
@@ -284,49 +284,45 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeFp32(int64_t currentNum)
     // Precompute scalar constants
     float oneMinusRho = 1.0f - rhoVal;
 
-    // Step 2: mg_out = rho * mg + (1 - rho) * grad
-    //   mgF32 = rho * mgF32 (in-place)
-    AscendC::Muls(mgF32, mgF32, rhoVal, n);
-    //   tmp1 = (1 - rho) * grad
-    AscendC::Muls(tmp1, gradF32, oneMinusRho, n);
+    // Step 2: mg_out = mg + (1 - rho) * (grad - mg)   [TF compute order]
+    //   TF: mg += (1-rho)*(grad-mg). Match exactly so non-finite (INF/NAN)
+    //   propagation is bit-identical to tf.raw_ops.ResourceApplyCenteredRMSProp
+    //   instead of the algebraically-equal rho*mg+(1-rho)*grad form.
+    //   tmp1 = grad - mg
+    AscendC::Sub(tmp1, gradF32, mgF32, n);
+    //   tmp1 = (1 - rho) * (grad - mg)
+    AscendC::Muls(tmp1, tmp1, oneMinusRho, n);
     //   mgF32 += tmp1
     AscendC::Add(mgF32, mgF32, tmp1, n);
 
-    // Step 3: ms_out = rho * ms + (1 - rho) * grad^2
+    // Step 3: ms_out = ms + (1 - rho) * (grad^2 - ms)   [TF compute order]
+    //   TF: ms += (1-rho)*(grad^2-ms)
     //   tmp1 = grad * grad
     AscendC::Mul(tmp1, gradF32, gradF32, n);
-    //   tmp2 = (1 - rho) * grad^2
+    //   tmp1 = grad^2 - ms
+    AscendC::Sub(tmp1, tmp1, msF32, n);
+    //   tmp2 = (1 - rho) * (grad^2 - ms)
     AscendC::Muls(tmp2, tmp1, oneMinusRho, n);
-    //   msF32 = rho * msF32 (in-place)
-    AscendC::Muls(msF32, msF32, rhoVal, n);
     //   msF32 += tmp2
     AscendC::Add(msF32, msF32, tmp2, n);
 
-    // Step 4: variance = ms_out - mg_out^2
+    // Step 4: variance = ms_out - mg_out^2 (no clamp; matches TF/canndev TBE)
     //   tmp1 = mg_out * mg_out
     AscendC::Mul(tmp1, mgF32, mgF32, n);
     //   tmp2 = ms_out - mg_out^2
     AscendC::Sub(tmp2, msF32, tmp1, n);
 
-    // Step 5: variance = max(variance, 0) — NaN-safe version
-    // Maxs(NaN, 0) may return 0 on NPU, breaking NaN propagation.
-    // Use (x + |x|) / 2 which equals max(x, 0) for normal values
-    // and preserves NaN: (NaN + |NaN|) / 2 = (NaN + NaN) / 2 = NaN
-    AscendC::Abs(tmp1, tmp2, n);           // tmp1 = |variance|
-    AscendC::Add(tmp2, tmp2, tmp1, n);     // tmp2 = variance + |variance|
-    AscendC::Muls(tmp2, tmp2, 0.5f, n);    // tmp2 = (variance + |variance|) / 2
-
-    // Step 6: denom = sqrt(variance + epsilon)
+    // Step 5: denom = sqrt(variance + epsilon)
     //   tmp2 = variance + epsilon
     AscendC::Adds(tmp2, tmp2, epsVal, n);
     //   tmp1 = sqrt(tmp2)
     AscendC::Sqrt(tmp1, tmp2, n);
 
-    // Step 7: step = grad / denom
+    // Step 6: step = grad / denom
     //   tmp2 = grad / denom
     AscendC::Div(tmp2, gradF32, tmp1, n);
 
-    // Step 8: mom_out = momentum * mom + lr * step
+    // Step 7: mom_out = momentum * mom + lr * step
     //   momF32 = momentum * momF32 (in-place)
     AscendC::Muls(momF32, momF32, momVal, n);
     //   tmp1 = lr * step
@@ -334,11 +330,11 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeFp32(int64_t currentNum)
     //   momF32 += tmp1
     AscendC::Add(momF32, momF32, tmp1, n);
 
-    // Step 9: var_out = var - mom_out
+    // Step 8: var_out = var - mom_out
     //   varF32 = varF32 - momF32
     AscendC::Sub(varF32, varF32, momF32, n);
 
-    // Step 10: Cast results back to original dtype and enqueue for CopyOut
+    // Step 9: Cast results back to original dtype and enqueue for CopyOut
     AscendC::LocalTensor<T> varOut = varOutQ.template AllocTensor<T>();
     AscendC::LocalTensor<T> mgOut = mgOutQ.template AllocTensor<T>();
     AscendC::LocalTensor<T> msOut = msOutQ.template AllocTensor<T>();

@@ -88,14 +88,23 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
 
     *totalIdx = varShape.GetShapeSize();
 
-    // Get dtype from var
+    // Dtype whitelist: only FP16/FP32/BF16 supported. Reject int16/int32/etc.
+    // Check ALL 9 inputs (var,mg,ms,mom,lr,rho,momentum,epsilon,grad), not just
+    // var: int dtype on mg/ms/grad slots otherwise silently miscomputes instead
+    // of being rejected. Non-whitelisted dtype -> clean GRAPH_FAILED reject.
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
     auto inputDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
-    OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d", static_cast<int>(*dataType)),
-                return ge::GRAPH_FAILED);
+    for (int idx = 0; idx < 9; idx++) {
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        ge::DataType dt = desc->GetDataType();
+        OP_CHECK_IF(supportedDtype.count(dt) == 0,
+                    OP_LOGE(context, "ApplyCenteredRMSProp: unsupported dtype %d at input[%d], only FP16/FP32/BF16 allowed",
+                            static_cast<int>(dt), idx),
+                    return ge::GRAPH_FAILED);
+    }
 
     return ge::GRAPH_SUCCESS;
 }
