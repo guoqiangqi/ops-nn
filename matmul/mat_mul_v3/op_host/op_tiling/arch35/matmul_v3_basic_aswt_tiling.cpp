@@ -321,8 +321,10 @@ ge::graphStatus MatMulV3BasicAswtTiling::DoOpTiling()
     l0C2Out_ = MatMulV3TilingHelper::GetL0C2Out(compileInfo_, args_, runInfo_);
     if (CheckAL1FullLoad()) {
         DoAL1FullLoad();
+        CheckTensorApiSupport();
     } else if (CheckBL1FullLoad()) {
         DoBL1FullLoad();
+        CheckTensorApiSupport();
     } else if (l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY) {
         // 非全载 非fixpipe 负载均衡实现, 确认是否切换tensor api
         CheckTensorApiSupport();
