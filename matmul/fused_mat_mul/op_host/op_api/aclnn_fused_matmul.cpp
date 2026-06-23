@@ -26,9 +26,12 @@
 
 #include "aclnn_kernels/reshape.h"
 #include "matmul/common/op_host/log_format_util.h"
-#include "matmul/common/op_host/op_api/batch_matmul_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
+#include "matmul/common/op_host/op_api/batch_matmul.h"
+#include "matmul/common/op_host/op_api/matmul.h"
+#include "common/stub/op_api/level0/add.h"
+#include "common/stub/op_api/level0/mul.h"
 
 using namespace op;
 using namespace Ops::NN;
@@ -282,6 +285,93 @@ static aclnnStatus CheckParams(
     return ACLNN_SUCCESS;
 }
 
+static constexpr int64_t SMALL_N_THRESHOLD = 16;
+static constexpr int64_t K1_MN_THRESHOLD = 256;
+
+static bool IsX3NoBatch(const aclTensor* x3)
+{
+    if (x3 == nullptr) {
+        return false;
+    }
+    int64_t dimNum = x3->GetViewShape().GetDimNum();
+    if (dimNum == static_cast<int64_t>(DIM_LEN_MIN)) {
+        return true;
+    }
+    if (dimNum == static_cast<int64_t>(DIM_LEN_MAX) && x3->GetViewShape()[0] == 1) {
+        return true;
+    }
+    return false;
+}
+
+static const aclTensor* BuildSplitMatmulOp(
+    const aclTensor* selfCastOut, const aclTensor* mat2CastOut, const aclTensor* contiguousBias,
+    const MmOpInfo& mmOpInfo, bool isK1SmallMN, bool is2D,
+    int64_t realK, int64_t realN, int64_t realM, const char* fusedOpType, aclOpExecutor* executor)
+{
+    const aclTensor* splitMmOut = nullptr;
+    if (isK1SmallMN) {
+        OP_LOGI("FusedMatMul K=1 M*N=%ld, split to Mul(broadcast) + %s", realM * realN, fusedOpType);
+        const aclTensor* mulSelf = selfCastOut;
+        const aclTensor* mulMat2 = mat2CastOut;
+        bool mulTransX1 = mmOpInfo.shapeInfo.transposeX1;
+        bool mulTransX2 = mmOpInfo.shapeInfo.transposeX2;
+        CHECK_RET(IfKEqual1SelfToMK(mulSelf, mulSelf, mulTransX1, executor) == ACLNN_SUCCESS, nullptr);
+        CHECK_RET(IfKEqual1Mat2ToKN(mulMat2, mulMat2, mulTransX2, executor) == ACLNN_SUCCESS, nullptr);
+        splitMmOut = l0op::Mul(mulSelf, mulMat2, executor);
+        CHECK_RET(splitMmOut != nullptr, nullptr);
+        if (contiguousBias != nullptr) {
+            splitMmOut = l0op::Add(splitMmOut, contiguousBias, executor);
+            CHECK_RET(splitMmOut != nullptr, nullptr);
+        }
+    } else if (is2D) {
+        OP_LOGI("FusedMatMul 2D N=%ld, split to MatMulV3Nd + %s", realN, fusedOpType);
+        int64_t opImplMode = mmOpInfo.enableHf32 ? 0x40 : 0x1;
+        splitMmOut = l0op::MatMulV3Nd(
+            selfCastOut, mat2CastOut, contiguousBias,
+            mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
+            false, opImplMode, executor);
+    } else {
+        OP_LOGI("FusedMatMul batch (K=%ld, N=%ld, M*N=%ld), split to BatchMatMulV3Nd + %s",
+                realK, realN, realM * realN, fusedOpType);
+        splitMmOut = l0op::BatchMatMulV3Nd(
+            selfCastOut, mat2CastOut, contiguousBias, nullptr,
+            mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
+            false, mmOpInfo.enableHf32, executor);
+    }
+    return splitMmOut;
+}
+
+static const aclTensor* BuildSplitEpilogueOp(
+    const aclTensor* splitMmOut, const aclTensor* contiguousX3, const aclTensor* y,
+    const MmOpInfo& mmOpInfo, const char* fusedOpType, aclOpExecutor* executor)
+{
+    auto contiguousMmOut = l0op::Contiguous(splitMmOut, executor);
+    CHECK_RET(contiguousMmOut != nullptr, nullptr);
+    const aclTensor* fusionOut = nullptr;
+    if (contiguousX3 != nullptr) {
+        int64_t x3Numel = contiguousX3->GetViewShape().GetShapeSize();
+        int64_t mmOutNumel = contiguousMmOut->GetViewShape().GetShapeSize();
+        int64_t batchDim = mmOutNumel / x3Numel;
+        auto flatMmOut = l0op::Reshape(contiguousMmOut, {batchDim, x3Numel}, executor);
+        CHECK_RET(flatMmOut != nullptr, nullptr);
+        auto flatX3 = l0op::Reshape(contiguousX3, {x3Numel}, executor);
+        CHECK_RET(flatX3 != nullptr, nullptr);
+        if (std::strcmp(fusedOpType, "add") == 0) {
+            fusionOut = l0op::Add(flatMmOut, flatX3, executor);
+        } else {
+            fusionOut = l0op::Mul(flatMmOut, flatX3, executor);
+        }
+        CHECK_RET(fusionOut != nullptr, nullptr);
+    } else {
+        fusionOut = contiguousMmOut;
+    }
+    auto castOut = l0op::Cast(fusionOut, mmOpInfo.ori_info.output_dtype, executor);
+    CHECK_RET(castOut != nullptr, nullptr);
+    auto matReshape = l0op::Reshape(castOut, y->GetViewShape(), executor);
+    CHECK_RET(matReshape != nullptr, nullptr);
+    return matReshape;
+}
+
 /*
                  x               x2
                  |               |
@@ -328,27 +418,10 @@ static const aclTensor* BuildFusedMatMulGraph(
         contiguousBias = ContiguousBias(x, bias, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
     }
-    // Reuse MatMul/BMM handling for k/m/n == 1 reshape and transpose normalization.
-    auto selfReshapeOutput = selfCastOut;
-    auto mat2ReshapeOutput = mat2CastOut;
-    bool ifKEqual1 = false;
-    if (x->GetViewShape().GetDimNum() > DIM_LEN_MIN) {
-        CHECK_RET(
-            ProcessEqual1Cases(
-                selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, mmOpInfo.shapeInfo.transposeX1,
-                mmOpInfo.shapeInfo.transposeX2, selfReshapeOutput, mat2ReshapeOutput, executor, ifKEqual1) != -1,
-            nullptr);
-    } else {
-        CHECK_RET(
-            ProcessSpecialCases(
-                selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput, mat2ReshapeOutput, executor,
-                ifKEqual1) != -1,
-            nullptr);
-    }
     // 全部转成ND
-    selfCastOut = l0op::ReFormat(selfReshapeOutput, op::Format::FORMAT_ND);
+    selfCastOut = l0op::ReFormat(selfCastOut, op::Format::FORMAT_ND);
     CHECK_RET(selfCastOut != nullptr, nullptr);
-    mat2CastOut = l0op::ReFormat(mat2ReshapeOutput, op::Format::FORMAT_ND);
+    mat2CastOut = l0op::ReFormat(mat2CastOut, op::Format::FORMAT_ND);
     CHECK_RET(mat2CastOut != nullptr, nullptr);
     // x3非连续转连续
     auto contiguousX3 = x3;
@@ -357,6 +430,34 @@ static const aclTensor* BuildFusedMatMulGraph(
         CHECK_RET(contiguousX3 != nullptr, nullptr);
         contiguousX3 = l0op::ReFormat(contiguousX3, op::Format::FORMAT_ND);
         CHECK_RET(contiguousX3 != nullptr, nullptr);
+    }
+    // 小算子拼接：K=1 || N<16 || x3无batch/batch=1（仅 DAV_3510）
+    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_3510 &&
+        IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes)) {
+        int64_t selfDimNum = selfCastOut->GetViewShape().GetDimNum();
+        int64_t mat2DimNum = mat2CastOut->GetViewShape().GetDimNum();
+        const auto& selfShape = selfCastOut->GetViewShape();
+        const auto& mat2Shape = mat2CastOut->GetViewShape();
+        int64_t realM = mmOpInfo.shapeInfo.transposeX1 ?
+            selfShape[selfDimNum - 1] : selfShape[selfDimNum - 2];
+        int64_t realK = mmOpInfo.shapeInfo.transposeX1 ?
+            selfShape[selfDimNum - 2] : selfShape[selfDimNum - 1];
+        int64_t realN = mmOpInfo.shapeInfo.transposeX2 ?
+            mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
+        bool isK1 = (realK == 1);
+        bool isSmallN = (realN < SMALL_N_THRESHOLD);
+        bool isK1SmallMN = isK1 && (realM * realN <= K1_MN_THRESHOLD);
+        bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
+                     mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
+        bool needSplit = isK1 || isSmallN || IsX3NoBatch(contiguousX3);
+        if (needSplit) {
+            auto splitMmOut = BuildSplitMatmulOp(
+                selfCastOut, mat2CastOut, contiguousBias, mmOpInfo,
+                isK1SmallMN, is2D, realK, realN, realM, fusedOpType, executor);
+            CHECK_RET(splitMmOut != nullptr, nullptr);
+            return BuildSplitEpilogueOp(splitMmOut, contiguousX3, y, mmOpInfo, fusedOpType, executor);
+        }
     }
     const aclTensor* mmOut = nullptr;
     if (std::strcmp(fusedOpType, "16cast32") == 0) {
