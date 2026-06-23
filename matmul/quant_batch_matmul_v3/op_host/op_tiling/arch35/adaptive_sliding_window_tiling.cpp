@@ -51,21 +51,12 @@ constexpr uint64_t WINDOW_LEN = 4;                // Sliding-window length used 
 constexpr uint64_t MTE2_ADDRESS_ALIGN_SIZE = 128; // MTE2 address alignment size in bytes.
 constexpr uint64_t LOAD_BALANCE_THRESHOLD = 1792; // Minimum M/N size to enable outer-axis load balancing.
 
-struct AswPlatformInfoCache {
-    bool valid = false;
-    optiling::QuantBatchMatmulV3CompileInfo compileInfo = {};
-    Ops::NN::Optiling::AiCoreParams aiCoreParams = {};
-    uint32_t libApiWorkSpaceSize = 0U;
-};
-
-thread_local AswPlatformInfoCache g_aswPlatformInfoCache;
 } // namespace
 
 namespace optiling {
 
 void ResetAdaptiveSlidingWindowPlatformInfoCache()
 {
-    g_aswPlatformInfoCache.valid = false;
 }
 
 AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* context)
@@ -88,26 +79,14 @@ void AdaptiveSlidingWindowTiling::Reset()
 
 bool AdaptiveSlidingWindowTiling::SetPlatformInfoForTiling()
 {
-    if (inputParams_.initFlag && g_aswPlatformInfoCache.valid) {
-        compileInfo_ = g_aswPlatformInfoCache.compileInfo;
-        aicoreParams_ = g_aswPlatformInfoCache.aiCoreParams;
-        inputParams_.libApiWorkSpaceSize = g_aswPlatformInfoCache.libApiWorkSpaceSize;
-        compileInfoInit_ = true;
-        return true;
-    }
-    if (!QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling()) {
-        return false;
-    }
-    g_aswPlatformInfoCache.valid = true;
-    g_aswPlatformInfoCache.compileInfo = compileInfo_;
-    g_aswPlatformInfoCache.aiCoreParams = aicoreParams_;
-    g_aswPlatformInfoCache.libApiWorkSpaceSize = inputParams_.libApiWorkSpaceSize;
-    return true;
+    return QuantBatchMatmulV3TilingBase::SetPlatformInfoForTiling();
 }
 
 ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
 {
     if (!inputParams_.initFlag && !isTilingOut_) {
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData());
+        OPS_CHECK_NULL_WITH_CONTEXT(context_, context_->GetRawTilingData()->GetData());
         auto tilingDataCapacity = context_->GetRawTilingData()->GetCapacity();
         OP_TILING_CHECK(
             memset_s(context_->GetRawTilingData()->GetData(), tilingDataCapacity, 0, tilingDataCapacity) != EOK,

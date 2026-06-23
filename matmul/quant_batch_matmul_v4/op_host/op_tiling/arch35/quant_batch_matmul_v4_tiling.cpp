@@ -783,6 +783,7 @@ ge::graphStatus QuantBatchMatmulV4TilingBase::PostTiling()
         OP_LOGE(inputParams_.opName, "get invalid tiling data, check above validate rule"),
         return ge::GRAPH_FAILED);
     size_t *workspaces = context_->GetWorkspaceSizes(1);  // set workspace
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = workspaceSize_;
 
     errno_t ret = memcpy_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),

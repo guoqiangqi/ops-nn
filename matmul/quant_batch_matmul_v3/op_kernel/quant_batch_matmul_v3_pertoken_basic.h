@@ -55,7 +55,7 @@ public:
 
         InitGlobalBuffers(x1, x2, scale, bias, pertokenScale, y, workSpace);
         InitLocalBuffers();
-        offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
+        offsetWorkspaceC_ = static_cast<uint64_t>(BUFFER_NUM) * blockIdx_ * baseM_ * baseN_;
 
         block_.Init(tilingData);
         update_.template Init<x1Format, x2Format, aTrans, bTrans, x1Type, x2Type>(&tilingData->matmulTiling, block_.params_);
@@ -82,7 +82,7 @@ public:
         }
         // 带batch场景只需要在最开始初始化offsetWorkspaceC_和控制同步的loop
         bool pongSwitch = false;
-        offsetWorkspaceC_ = BUFFER_NUM * blockIdx_ * baseM_ * baseN_;
+        offsetWorkspaceC_ = static_cast<uint64_t>(BUFFER_NUM) * blockIdx_ * baseM_ * baseN_;
         loop_ = 0;
         uint64_t pingOffsetC = offsetWorkspaceC_;
         for (uint64_t batchIndex = 0; batchIndex < batch_; batchIndex++) {

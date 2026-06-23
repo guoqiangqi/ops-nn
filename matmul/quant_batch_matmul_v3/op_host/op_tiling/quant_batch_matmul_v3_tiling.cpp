@@ -127,6 +127,9 @@ void QuantBatchMatmulV3Tiling::Reset()
 
     if (!isTilingOut_) {
         tilingData_ = QuantBatchMatmulV3TilingData();
+        OP_TILING_CHECK(context_ == nullptr || context_->GetRawTilingData() == nullptr ||
+                            context_->GetRawTilingData()->GetData() == nullptr,
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName, "RawTilingData is null"), return);
         OP_TILING_CHECK(memset_s(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity(),
                                  0, context_->GetRawTilingData()->GetCapacity()) != EOK,
                         CUBE_INNER_ERR_REPORT(inputParams_.opName, "Fail to clear tiling data"), return);
