@@ -158,6 +158,8 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.baseM = basicTiling_.baseM;
     tilingData_.matmulTiling.baseN = basicTiling_.baseN;
     tilingData_.matmulTiling.baseK = basicTiling_.baseK;
+    tilingData_.matmulTiling.mmadM = basicTiling_.baseM / 2;
+    tilingData_.matmulTiling.mmadN = basicTiling_.baseN;
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
@@ -273,8 +275,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.baseM = static_cast<uint16_t>(basicTiling_.baseM);
     withoutBatchTilingData_.baseN = static_cast<uint16_t>(basicTiling_.baseN);
     withoutBatchTilingData_.baseK = static_cast<uint16_t>(basicTiling_.baseK);
-    withoutBatchTilingData_.mmadM = static_cast<uint16_t>(basicTiling_.baseM / 2);
-    withoutBatchTilingData_.mmadN = static_cast<uint16_t>(basicTiling_.baseN);
+    withoutBatchTilingData_.mmadM = static_cast<uint16_t>(tilingData_.matmulTiling.mmadM);
+    withoutBatchTilingData_.mmadN = static_cast<uint16_t>(tilingData_.matmulTiling.mmadN);
     withoutBatchTilingData_.stepKa = tilingData_.matmulTiling.stepKa;
     withoutBatchTilingData_.stepKb = tilingData_.matmulTiling.stepKb;
     withoutBatchTilingData_.groupSizeM = static_cast<uint16_t>(inputParams_.groupSizeM);
