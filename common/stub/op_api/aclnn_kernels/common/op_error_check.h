@@ -141,6 +141,14 @@ static inline bool CheckNCDimValid(const aclTensor *self, const aclTensor *out) 
     retExpr; \
   }
 
+#define OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(tensor, supportVec, retExpr) \
+  if (!CheckType(tensor->GetDataType(), \
+      std::initializer_list<op::DataType>(supportVec.begin(), supportVec.end()))) { \
+    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor %s not implemented for %s, should be in dtype support list %s.", \
+            #tensor, op::ToString(tensor->GetDataType()).GetString(), op::ToString(supportVec).GetString()); \
+    retExpr; \
+  }
+
 #define OP_CHECK_DTYPE_NOT_MATCH(tensor, expectedDtype, retExpr) \
   if (tensor->GetDataType() != expectedDtype) { \
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Tensor %s expected dtype is %s but found %s.", \

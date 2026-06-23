@@ -83,9 +83,9 @@ struct TilingTestParam {
   bool trans_b;
   int32_t offset_x;
   bool enable_hf32;
-  std::initializer_list<int64_t> x1_shape;
-  std::initializer_list<int64_t> x2_shape;
-  std::initializer_list<int64_t> y_shape;
+  std::vector<int64_t> x1_shape;
+  std::vector<int64_t> x2_shape;
+  std::vector<int64_t> y_shape;
 
   bool private_attr;
   int32_t input_size;
@@ -96,9 +96,9 @@ struct TilingTestParam {
   uint64_t tiling_key;
   string tiling_data;
 
-  std::initializer_list<int64_t> perm_x1;
-  std::initializer_list<int64_t> perm_x2;
-  std::initializer_list<int64_t> perm_y;
+  std::vector<int64_t> perm_x1;
+  std::vector<int64_t> perm_x2;
+  std::vector<int64_t> perm_y;
 
   ge::DataType input_dtype = DT_FLOAT16;
   ge::DataType y_dtype = DT_FLOAT16;

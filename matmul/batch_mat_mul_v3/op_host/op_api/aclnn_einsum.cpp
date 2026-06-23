@@ -11,6 +11,7 @@
 
 #include <cstring>
 #include <unordered_map>
+#include <vector>
 
 #include "level0/unsqueeze.h"
 #include "aclnn_kernels/cast.h"
@@ -41,19 +42,19 @@ int64_t DIM_THREE = 3;
 int64_t DIM_FOUR = 4;
 int8_t g_useFP16 = 2;
 
-static const std::initializer_list<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {
+static const std::vector<op::DataType> ASCEND310P_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16,
     op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
     op::DataType::DT_UINT16, op::DataType::DT_UINT32, op::DataType::DT_UINT64
 };
 
-static const std::initializer_list<op::DataType> DAV_2201_DTYPE_SUPPORT_LIST = {
+static const std::vector<op::DataType> DAV_2201_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT,
     op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64,
     op::DataType::DT_UINT16, op::DataType::DT_UINT32, op::DataType::DT_UINT64
 };
 
-static const std::initializer_list<DataType>& GetDtypeSupportList() {
+static const std::vector<DataType>& GetDtypeSupportList() {
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     if ((npuArch == NpuArch::DAV_2201) || IsNpuArch3510Series()) {
         return DAV_2201_DTYPE_SUPPORT_LIST;
@@ -235,14 +236,14 @@ static bool CheckNotNull(const aclTensorList *tensors, aclTensor *output, const 
 static inline bool CheckDtypeValid(const aclTensorList *tensors, const aclTensor* out) {
     const auto& dtypeSupportList = GetDtypeSupportList();
     for (uint64_t i = 0; i < tensors->Size(); i++) {
-        OP_CHECK_DTYPE_NOT_SUPPORT((*tensors)[i], dtypeSupportList, return false);
+        OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC((*tensors)[i], dtypeSupportList, return false);
         if ((*tensors)[i]->GetStorageFormat() != Format::FORMAT_ND) {
 	    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "format should be ND, but is [%s].",
 	        op::ToString((*tensors)[i]->GetStorageFormat()).GetString());
 	    return false;
 	}
     }
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeSupportList, return false);
+    OP_CHECK_DTYPE_NOT_SUPPORT_FOR_VEC(out, dtypeSupportList, return false);
     return true;
 }
 

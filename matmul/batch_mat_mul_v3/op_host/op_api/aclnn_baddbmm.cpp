@@ -9,6 +9,7 @@
  */
 #include "aclnn_baddbmm.h"
 
+#include <vector>
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/common_types.h"
 #include "opdev/data_type_utils.h"
@@ -58,9 +59,9 @@ static inline bool CheckOutputNotNull(const aclTensor* out)
 }
 
 // 根据API定义，需要列出所能支持的所有dtype
-static const std::initializer_list<op::DataType> dtypeSupportList = {
+static const std::vector<op::DataType> dtypeSupportList = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
-static const std::initializer_list<op::DataType> dtypeSupportListWithoutBf16 = {
+static const std::vector<op::DataType> dtypeSupportListWithoutBf16 = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 
 static inline bool CheckSocVersionIsSupportBf16(void)
@@ -282,7 +283,8 @@ public:
             matA->GetDataType(), matB->GetDataType(), output->GetDataType(), cubeMathType);
         bool needBroadcast = CheckAddmmTensorShapeNeedBroadcast(matA, matB, bias);
         // A2/A3上对于 16in32out,且不需要broadcast场景 直接走gemmV3
-        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) || (enable16In32Out && !needBroadcast)) {
+        if (CheckGemmV3WithAlphaBeta(bias, matA, matB, cubeMathType) ||
+            (enable16In32Out && !needBroadcast && (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201))) {
             const aclTensor* bmmOut = ExecGemmV3WithAlphaBetaOp(bias, matA, matB,
                                                                 alpha, beta, executor, enable16In32Out);
             CHECK_RET(bmmOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
