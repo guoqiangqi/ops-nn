@@ -34,6 +34,9 @@ constexpr int64_t LONG_R_FACTOR = 16;
 constexpr uint64_t FLOAT_BYTE_SIZE = sizeof(float);
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TK_BASE = 11000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_TILING_KEY = 50000000;
+// fused子变体:stage0载入的dy/x在stage2复用，省第二遍GM重读。次高位区分(对齐RAR家族31/32惯例)。
+constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY = 51000000;
+constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY = 52000000;
 constexpr size_t BNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
 constexpr int64_t CONST_ONE = 1;
 
@@ -131,6 +134,22 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 
 uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 {
+    // fused快速路径触发条件(与kernel结构假设一一对应)：
+    //  - fp32(dy与weight均为float)；
+    //  - 各核行数一致(blockFactor==tailBlockFactor)，binaryBlockCnt==2、binaryFoldPoint==1；
+    //  - single: aLoopTimes==1；pair: aLoopTimes==2且aFactorTail==aFactor。
+    bool isFp32 = (dyDtype == ge::DataType::DT_FLOAT) && (weightDtype == ge::DataType::DT_FLOAT);
+    bool uniformFold = (blockFactor_ == tailBlockFactor_) && (binaryBlockCnt_ == 2) && (binaryFoldPoint_ == 1);
+    // fusion仅在A-tile少时划算：实测aLoopTimes>2时(C256/C512)，跨核SyncAll翻倍(4/8次 vs generic 2次)
+    // 的开销超过省下的那遍(被L2吸收的)GM重读，fused-pair反比generic慢16~27%，故限定aLoopTimes∈{1,2}。
+    if (isFp32 && uniformFold) {
+        if (aLoopTimes_ == 1) {
+            return BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY;
+        }
+        if (aLoopTimes_ == 2 && aFactorTail_ == aFactor_) {
+            return BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY;
+        }
+    }
     return BNG_V3_RA_SPLIT_R_TILING_KEY;
 }
 

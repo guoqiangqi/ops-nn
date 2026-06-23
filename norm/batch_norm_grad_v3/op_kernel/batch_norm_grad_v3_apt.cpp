@@ -34,6 +34,8 @@ using namespace BNGV3RARRecomputeSplitR0;
 #define BATCH_NORM_GRAD_V3_RA_FULL_LOAD 20000000UL
 #define BATCH_NORM_GRAD_V3_RA_RECOMPUTE 40000000UL
 #define BATCH_NORM_GRAD_V3_RA_SPLIT_R_TILING_KEY 50000000UL
+#define BATCH_NORM_GRAD_V3_RA_SPLIT_R_FUSED_SINGLE 51000000UL
+#define BATCH_NORM_GRAD_V3_RA_SPLIT_R_FUSED_PAIR 52000000UL
 #define BATCH_NORM_GRAD_V3_RAR_SPLIT_CORE_R1 1000UL
 static constexpr int DOUBLE_BUFFER = 2;
 
@@ -101,7 +103,19 @@ extern "C" __global__ __aicore__ void batch_norm_grad_v3(
     } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_SPLIT_R_TILING_KEY)) {
         GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RASplitRTilingData, tilingDataIn, tiling);
         const BatchNormGradV3RASplitRTilingData* __restrict tilingData = &tilingDataIn;
-        BatchNormGradV3RASplitR<DTYPE_DY, DTYPE_WEIGHT> op(&pipe);
+        BatchNormGradV3RASplitR<DTYPE_DY, DTYPE_WEIGHT, 0> op(&pipe);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_SPLIT_R_FUSED_SINGLE)) {
+        GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RASplitRTilingData, tilingDataIn, tiling);
+        const BatchNormGradV3RASplitRTilingData* __restrict tilingData = &tilingDataIn;
+        BatchNormGradV3RASplitR<DTYPE_DY, DTYPE_WEIGHT, 1> op(&pipe);
+        op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
+        op.Process();
+    } else if (TILING_KEY_IS(BATCH_NORM_GRAD_V3_RA_SPLIT_R_FUSED_PAIR)) {
+        GET_TILING_DATA_WITH_STRUCT(BatchNormGradV3RASplitRTilingData, tilingDataIn, tiling);
+        const BatchNormGradV3RASplitRTilingData* __restrict tilingData = &tilingDataIn;
+        BatchNormGradV3RASplitR<DTYPE_DY, DTYPE_WEIGHT, 2> op(&pipe);
         op.Init(dy, x, save_mean, save_rstd, weight, dx, dweight, dbias, usrWorkspace, tilingData);
         op.Process();
     }

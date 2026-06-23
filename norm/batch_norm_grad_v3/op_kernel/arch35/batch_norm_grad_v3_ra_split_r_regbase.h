@@ -23,9 +23,13 @@
 namespace BatchNormGradV3 {
 using namespace AscendC;
 
-template <typename DY_TYPE, typename WEIGHT_TYPE>
+template <typename DY_TYPE, typename WEIGHT_TYPE, uint32_t MODE = 0>
 class BatchNormGradV3RASplitR {
 public:
+    static constexpr uint32_t MODE_GENERIC = 0;
+    static constexpr uint32_t MODE_FUSED_SINGLE = 1;
+    static constexpr uint32_t MODE_FUSED_PAIR = 2;
+
     __aicore__ inline BatchNormGradV3RASplitR(TPipe* pipe)
     {
         pipe_ = pipe;
@@ -74,14 +78,20 @@ public:
 
     __aicore__ inline void Process()
     {
-        if (UseFusedPairFp32Path()) {
+        // 路径由host按tiling结构条件经tilingKey选定(generic/fused-single/fused-pair)。
+        // 编译期分发：每个key只编译自身路径，generic不携带fused代码，避免冷热路径交织影响icache局部性。
+        if constexpr (MODE == MODE_FUSED_PAIR) {
             ProcessFusedPairFp32();
-            return;
-        }
-        if (UseFusedFp32Path()) {
+        } else if constexpr (MODE == MODE_FUSED_SINGLE) {
             ProcessFusedFp32();
-            return;
+        } else {
+            ProcessGeneric();
         }
+    }
+
+private:
+    __aicore__ inline void ProcessGeneric()
+    {
         // stage 0： 核内二分累加dbeta/dgamma
         Stage0InitBuffer();
         CalcDbetaDgammaInCore();
@@ -97,33 +107,13 @@ public:
         ProcessDX();
     }
 
-private:
     // fused: stage0载入的dy/x保留在UB，stage2复用算dx，省掉第二遍GM重读。
-    // 通用触发条件(去掉写死的aDim/dxLoop/blockFactor魔法值)：
-    //  - fp32；
+    // 触发条件由host GetTilingKey()保证，kernel不再自检：
+    //  - fp32(dy与weight均为float)；
     //  - 各核行数一致(blockFactor==tailBlockFactor)，避免尾核走不同路径导致混路径/SyncAll错配；
-    //  - 单核binaryBlockCnt==2(恰好main+1个fold，≤2*rLoopFactor行)，与fused stage0结构匹配；
-    //  - aLoopTimes==1：单A块，UB必然放得下整核dy/x。
-    __aicore__ inline bool UseFusedFp32Path()
-    {
-        if constexpr (IsSameType<DY_TYPE, float>::value && IsSameType<WEIGHT_TYPE, float>::value) {
-            return tilingData_->blockFactor == tilingData_->tailBlockFactor && binaryBlockCnt_ == 2 &&
-                   binaryFoldPoint_ == 1 && tilingData_->aLoopTimes == 1;
-        }
-        return false;
-    }
-
-    // fused-pair: aLoopTimes==2，同时保留两个A块的dy/x。额外要求aFactorTail==aFactor，
-    // 因为ProcessFusedPairFp32对两个A块用同一aLength(aFactor)，仅当尾块也是满块时成立。
-    __aicore__ inline bool UseFusedPairFp32Path()
-    {
-        if constexpr (IsSameType<DY_TYPE, float>::value && IsSameType<WEIGHT_TYPE, float>::value) {
-            return tilingData_->blockFactor == tilingData_->tailBlockFactor && binaryBlockCnt_ == 2 &&
-                   binaryFoldPoint_ == 1 && tilingData_->aLoopTimes == 2 &&
-                   tilingData_->aFactorTail == tilingData_->aFactor;
-        }
-        return false;
-    }
+    //  - 单核binaryBlockCnt==2(恰好main+1个fold)、binaryFoldPoint==1，与fused stage0结构匹配；
+    //  - fused-single: aLoopTimes==1(单A块)；fused-pair: aLoopTimes==2且aFactorTail==aFactor(2个A块同满块)。
+    //  注：aLoopTimes>2时跨核同步翻倍开销超过GM重读收益(实测更慢)，故不放开，由generic承接。
 
     __aicore__ inline void FusedFp32InitBuffer()
     {
