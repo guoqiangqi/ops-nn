@@ -583,28 +583,6 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                 }
             }
 #endif
-#if IS_BLAZE
-            if constexpr (
-                TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_WITH_MMAPI && TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
-                GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-                MatMulASWKernel<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                    static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS)>
-                    op;
-                op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-                op.Process();
-            }
-            if constexpr (TPL_KERNELTYPE == TPL_NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI &&
-                          TPL_APILEVEL == TPL_API_LEVEL_HIGH) {
-                GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
-                QuantBatchMatmulV3::MatmulAswKernelAL1FullLoad<
-                    DTYPE_X1, DTYPE_X2, DTYPE_SCALE, DTYPE_BIAS, DTYPE_Y, format_x1, format_x2, format_y,
-                    static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS)>
-                    op;
-                op.Init(x1, x2, bias, scale, pertokenScale, y, user1, &tilingData, &tPipe);
-                op.Process();
-            }
-#endif
 #elif defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510)
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ
     #if IS_BLAZE
