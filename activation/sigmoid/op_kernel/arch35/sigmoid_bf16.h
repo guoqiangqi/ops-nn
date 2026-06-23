@@ -15,19 +15,10 @@
 #ifndef ASCENDC_SIGMOID_BF16_H_
 #define ASCENDC_SIGMOID_BF16_H_
 
-#include "kernel_operator.h"
-#include "sigmoid_tiling_data_arch35.h"
+#include "sigmoid_base.h"
 
 namespace Sigmoid {
 // x is bfloat16, y is bfloat16
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::GlobalTensor;
-using AscendC::LocalTensor;
-using AscendC::TPipe;
-using AscendC::TQue;
-using AscendC::TBuf;
-
 class SigmoidBf16 {
 public:
     __aicore__ inline SigmoidBf16() {};
