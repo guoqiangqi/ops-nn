@@ -432,9 +432,13 @@ static const aclTensor* DoScatterAddWithSorted(
     auto linearSize = indexLinear->GetViewShape().GetDim(0);
 
     const aclTensor* scatterRes = nullptr;
+    auto scatterDimSize = self->GetViewShape().GetDim(dim);
     // scatter_add and not in float,float16,bf16
     if (!CheckType(self->GetDataType(), AICORE_910B_DTYPE_FLOAT_LIST) && reduction == REDUCTION_ADD) {
         // scatter add index
+        scatterRes = l0op::ScatterAddWithSorted(self, src, indexLinear, nullptr, reduction, executor);
+    } else if (scatterDimSize == 1) {
+        // scatter维度为1时，所有indices命中同一位置，排序无意义，直接走非排序路径
         scatterRes = l0op::ScatterAddWithSorted(self, src, indexLinear, nullptr, reduction, executor);
     } else {
         // sort index
@@ -655,7 +659,11 @@ static aclnnStatus ExecScatterBase(
         indexTmp->SetDataType(index->GetDataType());
 
         const aclTensor* scatterRes = nullptr;
-        if (IsUseScatterAddWithSorted(selfContiguous, indexTmp, srcContiguous)) {
+        auto selfFirstDim = selfContiguous->GetViewShape()[0];
+        if (selfFirstDim == 1) {
+            // self的scatter维度为1时，所有indices命中同一位置，排序无意义，直接走非排序路径
+            scatterRes = l0op::ScatterAdd(selfContiguous, indexTmp, srcContiguous, false, executor);
+        } else if (IsUseScatterAddWithSorted(selfContiguous, indexTmp, srcContiguous)) {
             auto indexSize = static_cast<int64_t>(indexTmp->Size());
             if (indexSize > 1) {
                 auto indicesType = indexTmp->GetDataType();
