@@ -1206,6 +1206,7 @@ static aclnnStatus Conv3DBackpropInputWithFlag(const aclTensor *input, const acl
   // useHf32Flag的值为0x40 : 表示HF32
   uint32_t execMode = useHf32Flag == 0x40 ? static_cast<uint32_t>(OpExecMode::OP_EXEC_MODE_HF32) : 0U;
 
+  // View format acts only as a flag for N2H optimization. A mismatch between original and view format indicates N2H optimization has been executed
   if (outBackprop->GetOriginalFormat() != outBackprop->GetViewFormat()) {
       N2HChangeOutput(output);
       const_cast<aclTensor*>(outBackprop)->SetViewFormat(Format::FORMAT_NDHWC);
