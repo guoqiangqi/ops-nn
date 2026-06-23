@@ -15,17 +15,9 @@
 #ifndef ASCENDC_SIGMOID_F16_H_
 #define ASCENDC_SIGMOID_F16_H_
 
-#include "kernel_operator.h"
+#include "sigmoid_base.h"
 
 namespace Sigmoid {
-using AscendC::MicroAPI::RegTensor;
-using AscendC::MicroAPI::MaskReg;
-using AscendC::GlobalTensor;
-using AscendC::LocalTensor;
-using AscendC::TPipe;
-using AscendC::TQue;
-using AscendC::TBuf;
-
 // x is float16, y is float16
 class SigmoidF16 {
 public:
