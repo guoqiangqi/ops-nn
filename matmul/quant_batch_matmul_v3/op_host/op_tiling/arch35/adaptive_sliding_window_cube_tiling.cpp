@@ -99,15 +99,21 @@ bool AdaptiveSlidingWindowCubeTiling::CalL1Tiling()
             1U;
     L1TilingMode mode = L1TilingMode::DEFAULT;
     if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
-        // NpuArch::DAV_RESV L1TilingMode::MMAD_S8S4包含全载和非全载的L1tiling策略
-        mode = L1TilingMode::MMAD_S8S4;
+        if (isABFullLoad_) {
+            mode = L1TilingMode::PASS_OPTIMIZED_AB_FULL_LOAD;
+        } else if (isAFullLoad_) {
+            mode = L1TilingMode::PASS_OPTIMIZED_A_FULL_LOAD;
+        } else if (isBFullLoad_) {
+            mode = L1TilingMode::PASS_OPTIMIZED_B_FULL_LOAD;
+        } else {
+            mode = L1TilingMode::PASS_OPTIMIZED;
+        }
     } else if (isAFullLoad_) {
         mode = L1TilingMode::A_L1_FULL_LOAD;
     }
 
     L1TilingDataCalculator l1Calculator(
-        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK, isAFullLoad_,
-        isBFullLoad_, isABFullLoad_);
+        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
     if (!l1Calculator.Compute(mode)) {
         return false;
     }

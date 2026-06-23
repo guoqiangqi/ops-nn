@@ -48,11 +48,11 @@ uint64_t GetSizeWithDataTypeLut(uint64_t shape, ge::DataType dtype)
 {
     // lut查表逻辑: 原始数据DT_INT2和DT_UINT1，查表后转DT_INT4; 原始数据DT_INT4, 查表后转DT_INT8
     bool is4BitInput = (dtype == ge::DT_INT2 || dtype == ge::DT_UINT1);
-    bool Is8BitInput = dtype == ge::DT_INT4;
+    bool is8BitInput = dtype == ge::DT_INT4;
     
     if (is4BitInput) {
         return (shape + 1) >> 1;
-    } else if (Is8BitInput) {
+    } else if (is8BitInput) {
         return shape;
     } else {
         return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
@@ -64,15 +64,12 @@ namespace optiling {
 
 L1TilingDataCalculator::L1TilingDataCalculator(
     const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-    uint64_t baseN, uint64_t baseK, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad)
+    uint64_t baseN, uint64_t baseK)
     : inputParams_(inputParams),
       compileInfo_(compileInfo),
       baseM_(baseM),
       baseN_(baseN),
-      baseK_(baseK),
-      isAFullLoad_(isAFullLoad),
-      isBFullLoad_(isBFullLoad),
-      isABFullLoad_(isABFullLoad)
+      baseK_(baseK)
 {}
 
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
@@ -83,12 +80,28 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
     }
     switch (mode) {
         case L1TilingMode::A_L1_FULL_LOAD:
+            isAFullLoad_ = true;
             return ComputeL1TilingAL1FullLoad();
         case L1TilingMode::B_L1_FULL_LOAD:
+            isBFullLoad_ = true;
             return ComputeL1TilingBL1FullLoad();
-        case L1TilingMode::MMAD_S8S4:
+        case L1TilingMode::PASS_OPTIMIZED:
             return ComputeL1TilingMmadS8S4();
-        case L1TilingMode::MMAD_S8S4_LUT:
+        case L1TilingMode::PASS_OPTIMIZED_A_FULL_LOAD:
+            isAFullLoad_ = true;
+            return ComputeL1TilingMmadS8S4();
+        case L1TilingMode::PASS_OPTIMIZED_B_FULL_LOAD:
+            isBFullLoad_ = true;
+            return ComputeL1TilingMmadS8S4();
+        case L1TilingMode::PASS_OPTIMIZED_AB_FULL_LOAD:
+            isAFullLoad_ = true;
+            isBFullLoad_ = true;
+            isABFullLoad_ = true;
+            return ComputeL1TilingMmadS8S4();
+        case L1TilingMode::DEPTH_MAXIMIZED:
+            return ComputeL1TilingMmadS8S4LUT();
+        case L1TilingMode::DEPTH_MAXIMIZED_A_FULL_LOAD:
+            isAFullLoad_ = true;
             return ComputeL1TilingMmadS8S4LUT();
         case L1TilingMode::DEFAULT:
         default:
@@ -199,8 +212,7 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
     l1TilingData_.stepKa_ = ops::CeilDiv(inputParams_.kSize, baseK_);
     l1TilingData_.depthKa_ = l1TilingData_.stepKa_;
 
-    uint64_t singleCoreASize = GetSizeWithDataType(baseM_ * inputParams_.kSize, inputParams_.aDtype);
-    uint64_t alignedSingleCoreASize = ops::CeilAlign(singleCoreASize, L1_ALIGN_SIZE);
+    uint64_t alignedSingleCoreASize = GetSingleCoreAFullLoadSize();
     OP_TILING_CHECK(
         leftL1Size_ < alignedSingleCoreASize,
         CUBE_INNER_ERR_REPORT(
@@ -248,8 +260,7 @@ bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
     l1TilingData_.stepKb_ = ops::CeilDiv(inputParams_.kSize, baseK_);
     l1TilingData_.depthKb_ = l1TilingData_.stepKb_;
 
-    uint64_t singleCoreBSize = GetSizeWithDataType(baseN_ * inputParams_.kSize, inputParams_.bDtype);
-    uint64_t alignedSingleCoreBSize = ops::CeilAlign(singleCoreBSize, L1_ALIGN_SIZE);
+    uint64_t alignedSingleCoreBSize = GetSingleCoreBFullLoadSize();
     OP_TILING_CHECK(
         leftL1Size_ < alignedSingleCoreBSize,
         CUBE_INNER_ERR_REPORT(
@@ -544,6 +555,11 @@ bool L1TilingDataCalculator::ComputeL1TilingMmadS8S4LUT()
     uint64_t oneBaseBDataSize = GetSizeWithDataTypeLut(baseN_ * baseK_, inputParams_.bDtype);
 
     if (isAFullLoad_) {
+        OP_TILING_CHECK(leftL1Size_ < GetSingleCoreAFullLoadSize(),
+                        CUBE_INNER_ERR_REPORT(inputParams_.opName,
+                                              "Subtraction underflow: leftL1Size(%lu) - alignedSingleCoreASize(%lu).",
+                                              leftL1Size_, GetSingleCoreAFullLoadSize()),
+                        return false);
         l1TilingData_.depthKb_ =
             std::min(ops::FloorDiv(leftL1Size_ - GetSingleCoreAFullLoadSize(), oneBaseBDataSize), maxDepth);
     } else {

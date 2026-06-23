@@ -28,7 +28,6 @@ constexpr uint64_t AFULLLOAD_SINGLE_CORE_B_SCALER = 2UL;
 constexpr uint64_t WINDOW_LEN = 4UL;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
-constexpr uint32_t NUM_HALF = 2;
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
 constexpr uint64_t BASIC_BLOCK_SIZE_128 = 128UL;
@@ -150,13 +149,10 @@ bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
     } else if (isBFullLoad_) {
         mode = L1TilingMode::B_L1_FULL_LOAD;
     } else if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
-        // NpuArch::DAV_RESV L1TilingMode::MMAD_S8S4包含全载和非全载的L1tiling策略，
-        // 但是当前全载场景用L1TilingMode::A_L1_FULL_LOAD和L1TilingMode::B_L1_FULL_LOAD性能更佳
-        mode = L1TilingMode::MMAD_S8S4;
+        mode = L1TilingMode::PASS_OPTIMIZED;
     }
     L1TilingDataCalculator l1Calculator(
-        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK, isAFullLoad_,
-        isBFullLoad_, isABFullLoad_);
+        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
     if (!l1Calculator.Compute(mode)) {
         return false;
     }
@@ -223,7 +219,13 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
 void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
-    uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
+    uint64_t singleCoreASize = realBaseMSize *
+                               (inputParams_.transA ?
+                                    GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK),
+                                                        inputParams_.aDtype) :
+                                    ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
+                                                   CUBE_REDUCE_BLOCK));
+
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
@@ -236,12 +238,18 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateBFullLoadStatus()
 {
-    if(isAFullLoad_ || compileInfo_.npuArch != NpuArch::DAV_RESV) {
+    if (isAFullLoad_ || compileInfo_.npuArch != NpuArch::DAV_RESV) {
         isBFullLoad_ = false;
         return;
     }
     uint64_t realBaseNSize = adaptiveWin_.nBaseTailSplitCnt == 1UL ? adaptiveWin_.baseN : adaptiveWin_.nTailMain;
-    uint64_t singleCoreBSize = GetSizeWithDataType(realBaseNSize * inputParams_.kSize, inputParams_.bDtype);
+    uint64_t singleCoreBSize = realBaseNSize *
+                               (inputParams_.transB ?
+                                    ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.bDtype),
+                                                   CUBE_REDUCE_BLOCK) :
+                                    GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK),
+                                                        inputParams_.bDtype));
+
     isBFullLoad_ = singleCoreBSize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_B_SCALER &&
                    adaptiveWin_.nBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.nBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;

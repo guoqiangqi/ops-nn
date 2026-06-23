@@ -26,7 +26,6 @@
 #include "quant_batch_matmul_v4_tiling.h"
 #include "op_host/tiling_templates_registry.h"
 
-
 using Ops::NN::MathUtil;
 
 namespace {
@@ -293,7 +292,6 @@ void AdaptiveSlidingWindowTilingV4::CalcTailBasicBlock4MmadS8S4()
 bool AdaptiveSlidingWindowTilingV4::CalL1Tiling()
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
-    OP_LOGD(inputParams_.opName, "CoreNum: %u", basicTiling_.usedCoreNum);
     basicTiling_.baseM = adaptiveWin_.baseM;
     basicTiling_.baseN = adaptiveWin_.baseN;
     basicTiling_.baseK = adaptiveWin_.baseK;
@@ -311,9 +309,9 @@ bool AdaptiveSlidingWindowTilingV4::CalL1Tiling()
             DB_SIZE :
             1U;
     L1TilingDataCalculator l1Calculator(
-        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK, isAFullLoad_,
-        isBFullLoad_, isABFullLoad_);
-    if (!l1Calculator.Compute(L1TilingMode::MMAD_S8S4_LUT)) {
+        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
+    L1TilingMode l1TilingMode = isAFullLoad_ ? L1TilingMode::DEPTH_MAXIMIZED_A_FULL_LOAD : L1TilingMode::DEPTH_MAXIMIZED;
+    if (!l1Calculator.Compute(l1TilingMode)) {
         return false;
     }
     const L1TilingData& l1TilingData = l1Calculator.GetOutput();

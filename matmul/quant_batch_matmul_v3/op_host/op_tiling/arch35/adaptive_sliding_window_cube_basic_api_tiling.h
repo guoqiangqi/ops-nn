@@ -46,7 +46,5 @@ protected:
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData tilingDataSelf_;
     DequantBmm::QuantBatchMatmulV3BasicAPITilingData& tilingData_;
     bool isSupportS4S4_ = false;
-    uint64_t singleCoreASizeWithFullLoad_ = 0UL;
-    uint64_t singleCoreBSizeWithFullLoad_ = 0UL;
 };
 } // namespace optiling
