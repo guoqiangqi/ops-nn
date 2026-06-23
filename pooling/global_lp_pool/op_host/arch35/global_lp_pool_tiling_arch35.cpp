@@ -4,6 +4,7 @@
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/tiling_context.h"
 #include "op_common/op_host/util/platform_util.h"
+#include "../../op_kernel/arch35/global_lp_pool_tiling_key.h"
 #include "../../op_kernel/arch35/global_lp_pool_tiling_data.h"
 #include "global_lp_pool_tiling_arch35.h"
 
@@ -554,7 +555,7 @@ ge::graphStatus GlobalLpPoolTilingFunc::ComputeTiling(gert::TilingContext* ctx)
     if (tc.isEmptyA || tc.isEmptyR) {
         FillEmptyTilingData(ctx, tc, tc.isEmptyA);
 
-        uint64_t tilingKey = (1u << 0) | (0u << 1); // isEmptyTensor=1, isTailR=0
+        const uint64_t tilingKey = GET_TPL_TILING_KEY(1, 0); // isEmptyTensor=1, isTailR=0
         if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) {
             return ge::GRAPH_FAILED;
         }
@@ -593,7 +594,7 @@ ge::graphStatus GlobalLpPoolTilingFunc::ComputeTiling(gert::TilingContext* ctx)
 
     // Set block dim and tiling key
     // Normal template: isEmptyTensor=0, isTailR=1 (AR pattern)
-    uint64_t tilingKey = (0u << 0) | (1u << 1); // bit0=0, bit1=1 → key=2
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(0, 1); // isEmptyTensor=0, isTailR=1
     if (ctx->SetTilingKey(tilingKey) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }

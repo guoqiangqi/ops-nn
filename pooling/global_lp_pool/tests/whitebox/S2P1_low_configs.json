@@ -1,0 +1,220 @@
+[
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 2048,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": "https://onnx.ai/onnx/operators/onnx__GlobalLpPool.html",
+    "reason": "ResNet50/101/152 末层 conv5_x 输出 shape，224x224 输入下 stride 32 得 7x7 空间分辨率，2048 通道。GlobalLpPool(p=2.0) 替代 GlobalAveragePool 做 L2 全局池化，是最典型的 CNN 后接分类头前的 shape。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 512,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": "https://onnx.ai/onnx/operators/onnx__GlobalLpPool.html",
+    "reason": "ResNet18/34 末层 conv5_x 输出 shape，512 通道 7x7 空间。VGG16/19 末层卷积特征图也是 (512,7,7)，是最广泛使用的浅层网络末层池化前 shape。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 1024,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "GoogLeNet/Inception V1 末层特征图 (1024,7,7)，原设计使用 GlobalAveragePool 后接 FC 分类头，可替换为 GlobalLpPool(p=2.0)。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 1280,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "EfficientNet-B0 末层特征图 (1280,7,7)，224x224 输入下 stride 32。EfficientNet 系列使用 GAP 后接 FC，GlobalLpPool 可作为替代。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 8,
+      "c": 2048,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "ResNet50 训练场景 mini-batch=8 下的末层特征图。多 batch 场景验证 tiling 多核切分（A 轴 NxC=8x2048=16384 足够大，触发 multicore split）。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 32,
+      "c": 512,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "较大 batch (32) 训练场景，A 轴 NxC=16384，验证大 A 轴下的多核负载均衡与 aUbFactor 切割效率。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 256,
+      "h": 14,
+      "w": 14,
+      "p": 2.0
+    },
+    "source": "https://github.com/apache/tvm/commit/4258567ad2eb98156baaedd48b261b97bfe831b1",
+    "reason": "ResNet50 conv4_x 中间层特征图 (256,14,14)，224x224 输入经过 4 次下采样 (stride=16)。验证中等空间分辨率下的 Lp 池化性能。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 64,
+      "h": 56,
+      "w": 56,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "ResNet50 conv2_x 早期层特征图 (64,56,56)，224x224 经过 2 次下采样 (stride=4)。大空间分辨率 (R=3136) 验证大 R 轴下的 tiling（rLoopCnt 多轮迭代）和 cacheBuf 树深度。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 3,
+      "h": 224,
+      "w": 224,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "原始 RGB 输入层 shape (3,224,224)，R=50176 极大。验证大 R 轴极端场景：rLoopCnt 大量迭代、cacheBuf 多层树、is_fast_path 恒 true 路径。"
+  },
+  {
+    "config": {
+      "dtype": "float32",
+      "n": 1,
+      "c": 2048,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": "https://onnx.ai/onnx/operators/onnx__GlobalLpPool.html",
+    "reason": "fp32 精度版本 ResNet50 末层，验证 kNeedCast=false 路径（直接 DataCopy 而非 Cast），以及 fp32 累加器无精度损失的场景。"
+  },
+  {
+    "config": {
+      "dtype": "bfloat16",
+      "n": 1,
+      "c": 2048,
+      "h": 7,
+      "w": 7,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "bfloat16 精度版本 ResNet50 末层，验证 bf16 的 DIST_UNPACK_B16+Cast 输入路径。Ascend 场景 bf16 逐渐普及。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 2048,
+      "h": 7,
+      "w": 7,
+      "p": 1.0
+    },
+    "source": null,
+    "reason": "p=1.0 快路径：|x|^1 = |x|，仅需 Abs，不经过 Ln/Exp。验证 PreElewise 分支覆盖中 p==1.0 的 fast path。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 512,
+      "h": 7,
+      "w": 7,
+      "p": 3.0
+    },
+    "source": null,
+    "reason": "p=3.0 奇次幂路径：需 Abs（奇次幂必须）+ Mul×2（|x|^3 = |x|·|x|·|x|），验证奇次幂 Lp 范数的 kernel 路径。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 256,
+      "h": 14,
+      "w": 14,
+      "p": 1.5
+    },
+    "source": null,
+    "reason": "p=1.5 通用路径（非 1.0/2.0/3.0）：走 Abs→Ln→Muls(p)→Exp 通用路径，验证非整数或非常见整数 p 值下的 PreElewise 分支。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 128,
+      "h": 1,
+      "w": 1,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "空间维度全为 1 的退化场景：R=1（reduce 等价 identity），验证 isTailR=true 下 R=1 的 AR pattern 正确性（R_bundle 仅 1 元素）。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 1,
+      "h": 100,
+      "w": 100,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "单通道大空间 map：c=1, R=10000，验证 A=1 极端（aUbFactor 最小场景），A 轴无多核拆分余量时的单核处理路径。"
+  },
+  {
+    "config": {
+      "dtype": "float16",
+      "n": 1,
+      "c": 16,
+      "d0": 4,
+      "d1": 4,
+      "d2": 2,
+      "p": 2.0
+    },
+    "source": "https://github.com/apache/tvm/commit/4258567ad2eb98156baaedd48b261b97bfe831b1",
+    "reason": "5D 输入典型 shape (N,C,D0,D1,D2) = (1,16,4,4,2)，用于视频/体素数据的 3D 全局 Lp 池化。验证 rank=5 路径：合轴 A=NxC=16, R=D0×D1×D2=32。"
+  },
+  {
+    "config": {
+      "dtype": "float32",
+      "n": 1,
+      "c": 2,
+      "d0": 3,
+      "d1": 3,
+      "d2": 3,
+      "p": 2.0
+    },
+    "source": null,
+    "reason": "5D 小 shape 场景：A=2, R=27，验证 5D 输入下的 tiling 小 shape 路径和 stride 计算。"
+  }
+]

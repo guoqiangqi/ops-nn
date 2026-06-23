@@ -1,0 +1,58 @@
+{
+  "platform": "Ascend950PR (DAV_3510, arch35)",
+  "platform_cores": 28,
+  "tiling_keys": [1, 2],
+  "groups": [
+    {
+      "id": "empty_A",
+      "mode": "EMPTY_A — A=N*C=0, isEmptyA=true 触发 FillEmptyTilingData 分支，usedCoreNum=0 导致内核无操作返回",
+      "R": [0, 1, 2, 6, 17, 97, 100, 256, 1024, 65536],
+      "per_dtype": {
+        "DT_FLOAT": {"path": "P1", "key": 1},
+        "DT_FLOAT16": {"path": "P1", "key": 1},
+        "DT_BF16": {"path": "P1", "key": 1}
+      },
+      "constraint_note": "A=N*C=0 触发 EMPTY_A 路径。内核无操作返回，usedCoreNum=0。R 为空间维度乘积（H*W 4D 或 D0*D1*D2 5D），不影响该分支的运算路径。所有 dtype 均有效。"
+    },
+    {
+      "id": "empty_R",
+      "mode": "EMPTY_R — A>0 且 R=0, isEmptyR=true 触发 FillEmptyTilingData 分支，内核执行 DataCopyPad 将输出初始化为 0.0f",
+      "per_dtype": {
+        "DT_FLOAT": {"path": "P2", "key": 1, "A": [1, 16, 256, 4096, 65536]},
+        "DT_FLOAT16": {"path": "P2", "key": 1, "A": [1, 16, 256, 4096, 65536]},
+        "DT_BF16": {"path": "P2", "key": 1, "A": [1, 16, 256, 4096, 65536]}
+      },
+      "constraint_note": "A=N*C>0 且 R=空间维度乘积=0 触发 EMPTY_R 路径。isEmptyR=true，内核为每个 A 元素输出 identity 值 0.0f。R=0 恒成立。"
+    },
+    {
+      "id": "normal_AR_p1",
+      "mode": "Normal_AR_p1 — A>0 且 R>0 且 p=1.0。PreElewiseVf 使用 Abs 快速路径（p=1.0 时 |x|^1=|x|），PostElewiseVf 使用 Cast+StoreAlign 恒等路径（invP=1.0）",
+      "per_dtype": {
+        "DT_FLOAT": {"path": "P3", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536]},
+        "DT_FLOAT16": {"path": "P4", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536]},
+        "DT_BF16": {"path": "P4", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536]}
+      },
+      "constraint_note": "A>0 且 R>0 且 p=1.0。PreElewiseVf 走 Abs 快速路径（p=1.0），不需 Ln/Exp。PostElewiseVf 走恒等路径（invP=1.0），直接 Cast+StoreAlign。half/bf16 输入增加 Cast<float, D_T> 宽化和 Cast<D_T, float> 窄化。"
+    },
+    {
+      "id": "normal_AR_p2",
+      "mode": "Normal_AR_p2 — A>0 且 R>0 且 p=2.0。PreElewiseVf 使用 Mul(vx,vx) 平方快速路径（p=2.0 时 x^2），PostElewiseVf 使用 Sqrt 平方根路径（invP=0.5）",
+      "per_dtype": {
+        "DT_FLOAT": {"path": "P5", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536]},
+        "DT_FLOAT16": {"path": "P6", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536]},
+        "DT_BF16": {"path": "P6", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536]}
+      },
+      "constraint_note": "A>0 且 R>0 且 p=2.0。偶次幂，PreElewiseVf 走 Mul(vx,vx) 平方路径，不需 Abs。PostElewiseVf 走 Sqrt 路径（invP=0.5）。half/bf16 输入增加 Cast<float, D_T> 宽化和 Cast<D_T, float> 窄化。"
+    },
+    {
+      "id": "normal_AR_p_general",
+      "mode": "Normal_AR_p_general — A>0 且 R>0 且 p 取除 1.0 和 2.0 外的任意正值。PreElewiseVf 走 Abs+Ln+Muls(p)+Exp 通用幂路径，PostElewiseVf 走 Ln+Muls(invP)+Exp 通用逆幂路径",
+      "per_dtype": {
+        "DT_FLOAT": {"path": "P7", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536], "p": [0.1, 0.5, 1.5, 3.0, 10.0]},
+        "DT_FLOAT16": {"path": "P8", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536], "p": [0.1, 0.5, 1.5, 3.0, 10.0]},
+        "DT_BF16": {"path": "P8", "key": 2, "A": [1, 16, 256, 4096, 65536], "R": [1, 16, 256, 4096, 65536], "p": [0.1, 0.5, 1.5, 3.0, 10.0]}
+      },
+      "constraint_note": "A>0 且 R>0 且 p!=1.0 且 p!=2.0，p 取 (0.0, +inf) 内任意正值。PreElewiseVf 走 Abs+Ln+Muls(p)+Exp 通用幂向量运算。PostElewiseVf 走 Ln+Muls(invP)+Exp 通用逆幂运算。p=0 时 invP=0.0 被源码 C14 保护跳过。half/bf16 输入增加 Cast<float, D_T> 宽化和 Cast<D_T, float> 窄化。"
+    }
+  ]
+}
