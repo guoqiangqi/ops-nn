@@ -246,7 +246,17 @@ __aicore__ inline void Conv2dSmallKernelParallelism<FmapType, weightType, biasTy
     SetFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
     WaitFlag<HardEvent::MTE2_FIX>(static_cast<event_t>(0));
 
-    uint32_t kL0 = this->GK0;
+    // kL0 is the largest factor of kL1OverK0 other than itself.
+    uint32_t kL1OverK0 = cinL1_ * this->tiling_->kernelHxkernelW / this->GK0;
+    uint32_t kL0 = 0;
+    for (uint32_t i = 1; i <= kL1OverK0 / 2; ++i) {
+        if (kL1OverK0 % i == 0) {
+            uint32_t candidate = i * this->GK0;
+            if (candidate <= this->tiling_->kL0 && candidate > kL0) {
+                kL0 = candidate;
+            }
+        }
+    }
 
     uint32_t kL0Iters = CeilDiv(this->kTotal_, kL0);
     uint32_t kernelHxW = this->tiling_->kh * this->tiling_->kw;
