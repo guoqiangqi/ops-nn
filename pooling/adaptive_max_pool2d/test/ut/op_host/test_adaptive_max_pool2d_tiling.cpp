@@ -72,18 +72,27 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     return ss.str();
 }
 
-TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
+// Shared tiling context holder — keeps dependent objects alive
+struct TilingTestContext {
+    gert::KernelContextHolder holder;
+    std::shared_ptr<gert::TilingData> tiling_data;
+    std::shared_ptr<gert::ContinuousVector> workspace_holder;
+
+    gert::TilingContext* GetTilingContext()
+    {
+        return holder.GetContext<gert::TilingContext>();
+    }
+};
+
+// Shared setup: builds TilingContextFaker, runs tiling_parse, returns ready-to-use context
+static TilingTestContext BuildTilingTestContext(
+    gert::StorageShape* x_shape,
+    gert::StorageShape* y_shape,
+    gert::StorageShape* indices_shape,
+    const std::vector<int64_t>& output_size,
+    ge::DataType data_type)
 {
-    AdaptiveMaxPool2dTilingTestParam param = GetParam();
-
-    gert::StorageShape x_shape = {param.x_shape, param.x_shape};
-    gert::StorageShape y_shape = {param.y_shape, param.y_shape};
-    gert::StorageShape indices_shape = {param.y_shape, param.y_shape};
-
-    vector<int64_t> output_size = param.output_size;
-
     string op_type("AdaptiveMaxPool2d");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
@@ -103,12 +112,10 @@ TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
     std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
 
-    // platform info
     fe::PlatFormInfos platform_info;
     platform_info.Init();
-    // compile info
     optiling::AdaptiveMaxPool2dCompileInfo compile_info;
-    // tilingParseFunc simulate
+
     auto kernel_holder =
         gert::KernelRunContextFaker()
             .KernelIONum(2, 1)
@@ -125,23 +132,24 @@ TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
         "version", soc_version_infos);
     ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
 
-    // tilingFunc simulate
     auto tiling_data = gert::TilingData::CreateCap(4096);
     auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     ASSERT_NE(tiling_data, nullptr);
 
+    gert::StorageShape indices_storage(*indices_shape);
+
     auto holder = gert::TilingContextFaker()
                       .SetOpType("AdaptiveMaxPool2d")
                       .NodeIoNum(1, 2)
                       .IrInstanceNum({1})
-                      .InputShapes({&x_shape})
-                      .OutputShapes({&y_shape, &indices_shape})
+                      .InputShapes({x_shape})
+                      .OutputShapes({y_shape, &indices_storage})
                       .CompileInfo(&compile_info)
                       .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-                      .NodeInputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(0, param.data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)  // 修改：索引输出改为FORMAT_ND
+                      .NodeInputTd(0, data_type, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(0, data_type, ge::FORMAT_ND, ge::FORMAT_ND)
+                      .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
                       .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(output_size)}})
                       .TilingData(tiling_data.get())
                       .Workspace(ws_size)
@@ -154,11 +162,27 @@ TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
-    // 执行tiling
-    EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    
-    // 检查tiling结果
-    auto tiling_key = tiling_context->GetTilingKey();
+    return {std::move(holder), std::move(tiling_data), std::move(workspace_size_holer)};
+}
+
+TEST_P(AdaptiveMaxPool2dTilingTest, test_case_adaptive_max_pool2d_tiling)
+{
+    AdaptiveMaxPool2dTilingTestParam param = GetParam();
+
+    gert::StorageShape x_shape = {param.x_shape, param.x_shape};
+    gert::StorageShape y_shape = {param.y_shape, param.y_shape};
+    gert::StorageShape indices_shape = {param.y_shape, param.y_shape};
+    vector<int64_t> output_size = param.output_size;
+
+    auto ctx = BuildTilingTestContext(&x_shape, &y_shape, &indices_shape, output_size, param.data_type);
+
+    string op_type("AdaptiveMaxPool2d");
+    auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
+    ASSERT_NE(tiling_func, nullptr);
+
+    EXPECT_EQ(tiling_func(ctx.GetTilingContext()), ge::GRAPH_SUCCESS);
+
+    auto tiling_key = ctx.GetTilingContext()->GetTilingKey();
     ASSERT_EQ(tiling_key, param.expected_tiling_key);
 }
 
@@ -192,87 +216,20 @@ INSTANTIATE_TEST_CASE_P(AdaptiveMaxPool2d, AdaptiveMaxPool2dTilingTest, testing:
 
 // ======================== Tiling Failure Cases ========================
 
-static void ExecuteTilingFailureTest(
-    const gert::StorageShape& x_shape,
-    const gert::StorageShape& y_shape,
-    const gert::StorageShape& indices_shape,
+static void RunTilingAndExpect(
+    gert::StorageShape* x_shape,
+    gert::StorageShape* y_shape,
+    gert::StorageShape* indices_shape,
     const std::vector<int64_t>& output_size,
     ge::DataType data_type,
     ge::graphStatus expect_result)
 {
     string op_type("AdaptiveMaxPool2d");
-    ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
-    auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
+    ASSERT_NE(tiling_func, nullptr);
 
-    string compile_info_string = R"({
-        "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
-                          "Intrinsic_fix_pipe_l0c2out": false,
-                          "Intrinsic_data_move_l12ub": true,
-                          "Intrinsic_data_move_l0c2ub": true,
-                          "Intrinsic_data_move_out2l1_nd2nz": false,
-                          "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
-                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64}
-                          })";
-    map<string, string> soc_infos;
-    map<string, string> aicore_spec;
-    map<string, string> intrinsics;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
-
-    fe::PlatFormInfos platform_info;
-    platform_info.Init();
-    optiling::AdaptiveMaxPool2dCompileInfo compile_info;
-
-    auto kernel_holder =
-        gert::KernelRunContextFaker()
-            .KernelIONum(2, 1)
-            .Inputs({const_cast<char*>(compile_info_string.c_str()), reinterpret_cast<void*>(&platform_info)})
-            .Outputs({&compile_info})
-            .Build();
-    ASSERT_TRUE(kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->Init());
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "AICoreintrinsicDtypeMap", intrinsics);
-    kernel_holder.GetContext<gert::TilingParseContext>()->GetPlatformInfo()->SetPlatformRes(
-        "version", soc_version_infos);
-    ASSERT_EQ(tiling_parse_func(kernel_holder.GetContext<gert::KernelContext>()), ge::GRAPH_SUCCESS);
-
-    auto tiling_data = gert::TilingData::CreateCap(4096);
-    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
-    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
-    ASSERT_NE(tiling_data, nullptr);
-
-    gert::StorageShape indices_storage = {indices_shape};
-
-    auto holder =
-        gert::TilingContextFaker()
-            .SetOpType("AdaptiveMaxPool2d")
-            .NodeIoNum(1, 2)
-            .IrInstanceNum({1})
-            .InputShapes({const_cast<gert::StorageShape*>(&x_shape)})
-            .OutputShapes({const_cast<gert::StorageShape*>(&y_shape), &indices_storage})
-            .CompileInfo(&compile_info)
-            .PlatformInfo(reinterpret_cast<char*>(&platform_info))
-            .NodeInputTd(0, data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(0, data_type, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeOutputTd(1, ge::DT_INT32, ge::FORMAT_ND, ge::FORMAT_ND)
-            .NodeAttrs({{"output_size", Ops::NN::AnyValue::CreateFrom<vector<int64_t>>(output_size)}})
-            .TilingData(tiling_data.get())
-            .Workspace(ws_size)
-            .Build();
-
-    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
-    ASSERT_NE(tiling_context->GetPlatformInfo(), nullptr);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("SoCInfo", soc_infos);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicore_spec);
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
-    holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
-
-    EXPECT_EQ(tiling_func(tiling_context), expect_result);
+    auto ctx = BuildTilingTestContext(x_shape, y_shape, indices_shape, output_size, data_type);
+    EXPECT_EQ(tiling_func(ctx.GetTilingContext()), expect_result);
 }
 
 // OP_LOGE_FOR_INVALID_DTYPE: x dtype must be float, float16, or bfloat16
@@ -281,7 +238,7 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_unsupported_dtype_int32)
     gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}};
     gert::StorageShape y_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
     gert::StorageShape indices_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {1, 1}, ge::DT_INT32, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_INT32, ge::GRAPH_FAILED);
 }
 
 // OP_LOGE_FOR_INVALID_SHAPEDIM: x shape dim must be 4
@@ -290,7 +247,7 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_xshape_not_4d)
     gert::StorageShape x_shape = {{1, 64, 3}, {1, 64, 3}};
     gert::StorageShape y_shape = {{1, 64, 1}, {1, 64, 1}};
     gert::StorageShape indices_shape = {{1, 64, 1}, {1, 64, 1}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
 // OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON: The dimensions N, C, Hi, Wi must be at least 1
@@ -299,7 +256,7 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_invalid_shape_zero_n)
     gert::StorageShape x_shape = {{0, 64, 3, 3}, {0, 64, 3, 3}};
     gert::StorageShape y_shape = {{0, 64, 1, 1}, {0, 64, 1, 1}};
     gert::StorageShape indices_shape = {{0, 64, 1, 1}, {0, 64, 1, 1}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
 // OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON: The product H*W must not exceed int32 max value
@@ -308,7 +265,7 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_hw_too_large)
     gert::StorageShape x_shape = {{1, 1, 46341, 46341}, {1, 1, 46341, 46341}};
     gert::StorageShape y_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
     gert::StorageShape indices_shape = {{1, 1, 1, 1}, {1, 1, 1, 1}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
 // OP_LOGE_WITH_INVALID_ATTR: the size of output_size only support 2
@@ -317,7 +274,7 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_output_size_len_not_2)
     gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}};
     gert::StorageShape y_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
     gert::StorageShape indices_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {1, 1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
 // OP_LOGE_WITH_INVALID_ATTR: the value of output_size should > 0
@@ -326,7 +283,7 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_output_size_le_zero)
     gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}};
     gert::StorageShape y_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
     gert::StorageShape indices_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {0, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {0, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
 // indices shape dim must be 4
@@ -335,7 +292,7 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_indices_shape_not_4d)
     gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}};
     gert::StorageShape y_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
     gert::StorageShape indices_shape = {{1, 64, 1}, {1, 64, 1}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
 
 // indices shape must match y shape
@@ -344,5 +301,5 @@ TEST(AdaptiveMaxPool2dTilingFail, tiling_fail_indices_shape_mismatch)
     gert::StorageShape x_shape = {{1, 64, 3, 3}, {1, 64, 3, 3}};
     gert::StorageShape y_shape = {{1, 64, 1, 1}, {1, 64, 1, 1}};
     gert::StorageShape indices_shape = {{1, 64, 2, 2}, {1, 64, 2, 2}};
-    ExecuteTilingFailureTest(x_shape, y_shape, indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
+    RunTilingAndExpect(&x_shape, &y_shape, &indices_shape, {1, 1}, ge::DT_FLOAT, ge::GRAPH_FAILED);
 }
