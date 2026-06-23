@@ -464,7 +464,7 @@ static bool IsSortAndTopK(bool sorted, int64_t k, int64_t sortDimValue, op::Data
  * 是否Sort单独处理
  */
 static bool IsSort(int64_t sortDimValue, int64_t k, const aclTensor* target) {
-    bool isFullSort = sortDimValue == k && k != 1;
+    bool isFullSort = sortDimValue == k;
     bool isRegBase = Ops::NN::AclnnUtil::IsRegbase(); 
     bool isSortCanDealWith = CanDealWith(target, k) && IsSortEnable(target);
     return isFullSort && isRegBase && isSortCanDealWith;
