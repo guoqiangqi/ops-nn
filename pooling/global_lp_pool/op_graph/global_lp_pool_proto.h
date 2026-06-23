@@ -1,5 +1,4 @@
 /**
- * /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
@@ -23,22 +22,26 @@
 namespace ge {
 
 /**
- * @brief Global Lp Pooling: y = (sum(|x|^p along spatial dims))^(1/p).
+ * @brief Computes GlobalLpPool, GlobalLpPool consumes an input tensor X and applies lp pool pooling across the
+ * values in the same channel.
  *
  * @par Inputs:
- * @li x: A 4D (NCHW) or 5D (NCD0D1D2) Tensor.
- *        Must be one of: bfloat16, float16, float32.
+ * x: A 4D or 5D Tensor of type float16 or float32, with format ND. \n
  *
  * @par Attributes:
- * @li p: Optional float, default 2.0. The Lp norm power exponent.
+ * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32. Defaults to 2.0. \n
  *
  * @par Outputs:
- * @li y: Output has same dtype as x.
- *        4D input -> shape (N,C,1,1); 5D input -> shape (N,C,1,1,1).
+ * y: A 4D or 5D Tensor. Has the same type and format as "x".
+ * When x is a 4D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1].
+ * When x is a 5D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1,1].
+ *
+ * @par Third-party framework compatibility
+ * Compatible with the onnx operator GlobalLpPool.
  */
 REG_OP(GlobalLpPool)
-    .INPUT(x, TensorType::NumberType())
-    .OUTPUT(y, TensorType::NumberType())
+    .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT}))
+    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT}))
     .ATTR(p, Float, 2.0)
     .OP_END_FACTORY_REG(GlobalLpPool)
 
