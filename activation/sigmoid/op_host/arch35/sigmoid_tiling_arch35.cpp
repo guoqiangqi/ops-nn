@@ -191,8 +191,6 @@ ge::graphStatus SigmoidTiling::PostTiling()
     OP_CHECK_IF(workspaces == nullptr, OP_LOGE(context_, "workspace is null"),
             return ge::GRAPH_FAILED);
     workspaces[0] = workspaceSize_;
-    tilingData.SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
-    context_->GetRawTilingData()->SetDataSize(tilingData.GetDataSize());
     OP_LOGI(context_, "TilingInfo: %s.", ToString(tilingData).c_str());
     return ge::GRAPH_SUCCESS;
 }
