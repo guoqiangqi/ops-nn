@@ -28,10 +28,10 @@
   ms_t = \rho \cdot ms_{t-1} + (1 - \rho) \cdot g_t^2
   $$
 
-  **Step 3 — 方差估计（含数值安全 clamp）**：
+  **Step 3 — 方差估计**：
 
   $$
-  \text{variance}_t = \max(ms_t - mg_t^2,\ 0)
+  \text{variance}_t = ms_t - mg_t^2
   $$
 
   **Step 4 — 分母计算（epsilon 加在 sqrt 内部）**：
