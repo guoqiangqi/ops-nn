@@ -224,6 +224,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSma
     asc_syncthreads();
     uint32_t smallThreadIdxY = threadIdx.y;
     uint32_t smallThreadIdxX = threadIdx.x;
+    uint32_t smallThreadIdxZ = threadIdx.z;
     bool xValid = (smallThreadIdxX < innerSize);
     for (uint32_t index = 0; index < curCoreIndices; index += 1) {
         uint32_t globalIndex = indicesBase + index;
@@ -233,7 +234,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_LAUNCH_BOUND) inline void SimtSma
         OUTTER_T begin = static_cast<OUTTER_T>(indices_offset[globalIndex]);
         OUTTER_T end = static_cast<OUTTER_T>(indices_offset[globalIndex + 1]);
         float res = 0;
-        for (OUTTER_T yOffset = begin; yOffset < end; yOffset += threadNumY) {
+        // todo：应该是这里进行下一轮的时候开始使用多倍线程
+        for (OUTTER_T yOffset = smallThreadIdxZ * threadNumY + begin; yOffset < end; yOffset += (blockDim.z * threadNumY)) {
             OUTTER_T locaOffset = yOffset + smallThreadIdxY;
             bool yValid = (locaOffset < end);
             SEGMENTIDS_T seg = yValid ? segmentIds[location[locaOffset]] : 0;
