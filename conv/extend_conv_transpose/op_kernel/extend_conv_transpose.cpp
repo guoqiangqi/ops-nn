@@ -77,6 +77,7 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
                                                     DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
                                                     loadB2Condition, kernelSplitMode, groupConvMode,
                                                     loadB1Condition, false, DTYPE_SCALE, FORMAT_SCALE>);
+        return;
     }
 
     if constexpr (kernelSplitMode != TPL_NO_SPLIT_KERNEL) {
