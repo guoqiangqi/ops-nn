@@ -28,14 +28,15 @@ namespace AdaptivePool3DTiling{
 #define TPL_MODE_0 0
 #define TPL_MODE_1 1
 #define TPL_MODE_2 2
-#define TPL_MODE_3 3
-#define TPL_MODE_4 4
 #define TPL_MULTI_MODE_0 0
 #define TPL_DATA_FORMAT_MODE_0 0
 #define TPL_DATA_FORMAT_MODE_1 1
+#define TPL_MODE_3 3
+#define TPL_MODE_4 4
+#define TPL_MODE_5 5
 
 ASCENDC_TPL_ARGS_DECL(AdaptiveMaxPool3d,
-    ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 2, ASCENDC_TPL_UI_LIST, TPL_MODE_0, TPL_MODE_1, TPL_MODE_2),
+    ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_MODE_0, TPL_MODE_1, TPL_MODE_2, TPL_MODE_3, TPL_MODE_4, TPL_MODE_5),
     ASCENDC_TPL_UINT_DECL(DYTPE_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0, TPL_INT32_UINT32, TPL_INT64_UINT32, TPL_INT32_UINT64, TPL_INT64_UINT64),
     ASCENDC_TPL_UINT_DECL(MULTI_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
     ASCENDC_TPL_UINT_DECL(FORMAT_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0, TPL_DATA_FORMAT_MODE_1)
@@ -65,6 +66,14 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(MULTI_MODE, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
         ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0),
         ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool3DTiling::AdaptivePool3dParaKernelTilingData)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_3, TPL_MODE_4, TPL_MODE_5),
+        ASCENDC_TPL_UINT_SEL(DYTPE_MODE, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0),
+        ASCENDC_TPL_UINT_SEL(MULTI_MODE, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
+        ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0),
+        ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool3DTiling::AdaptivePool3dSplitTilingData)
     ),
 );
 class AdaptivePool3DSimtTilingData {
@@ -123,69 +132,25 @@ public:
     int64_t maxDimOut = 1;
 };
 
-/*!
- * Tiling data for AdaptiveAvgPool3d split_c regbase template (NCDHW input/output).
- * Each core processes blockFactor UB tiles; each tile covers ncFactor C-channels
- * (= vlNum) × doFactor×hoFactor×woFactor output spatial points.
- * Transpose NCDHW→NDHWC is done on-chip before pooling, and back before store.
- */
-class AdaptivePool3dSplitCRegbaseTilingData {
+class AdaptivePool3dSplitTilingData {
 public:
-    int64_t dIn = 1;
-    int64_t hIn = 1;
-    int64_t wIn = 1;
-    int64_t dOut = 1;
-    int64_t hOut = 1;
-    int64_t wOut = 1;
-    int64_t useCoreNum = 1;
+    int64_t dimN = 1;
+    int64_t dimC = 1;
+    int64_t inD = 1;
+    int64_t inH = 1;
+    int64_t inW = 1;
+    int64_t outD = 1;
+    int64_t outH = 1;
+    int64_t outW = 1;
+    int64_t coreNums = 1;
     int64_t blockFactor = 1;
-    int64_t blockTail = 1;
-    int64_t ncFactor = 1;
-    int64_t doFactor = 1;
-    int64_t hoFactor = 1;
-    int64_t woFactor = 1;
-    int64_t ncOuter = 1;
-    int64_t doOuter = 1;
-    int64_t hoOuter = 1;
-    int64_t woOuter = 1;
-    int64_t ncTail = 1;
-    int64_t doTail = 1;
-    int64_t hoTail = 1;
-    int64_t woTail = 1;
-    int64_t maxInputSize = 1;
-    int64_t maxDimOut = 1;
-};
-
-/*!
- * Tiling data for AdaptiveAvgPool3d multi_w regbase template (NCDHW input/output).
- * Same layout as split_c regbase; kernel processes consecutive woFactor W outputs
- * sharing the same (nc, od, oh) in a vectorised batch.
- */
-class AdaptivePool3dMultiWRegbaseTilingData {
-public:
-    int64_t dIn = 1;
-    int64_t hIn = 1;
-    int64_t wIn = 1;
-    int64_t dOut = 1;
-    int64_t hOut = 1;
-    int64_t wOut = 1;
-    int64_t useCoreNum = 1;
-    int64_t blockFactor = 1;
-    int64_t blockTail = 1;
-    int64_t ncFactor = 1;
-    int64_t doFactor = 1;
-    int64_t hoFactor = 1;
-    int64_t woFactor = 1;
-    int64_t ncOuter = 1;
-    int64_t doOuter = 1;
-    int64_t hoOuter = 1;
-    int64_t woOuter = 1;
-    int64_t ncTail = 1;
-    int64_t doTail = 1;
-    int64_t hoTail = 1;
-    int64_t woTail = 1;
-    int64_t maxInputSize = 1;
-    int64_t maxDimOut = 1;
+    int64_t blockTail = 0;
+    int64_t cTileLength = 1;
+    int64_t maxCount = 1;
+    int64_t windowWNum = 1;
+    int64_t maxWindowWLength = 1;
+    int64_t inputTileNum = 1;
+    int64_t splitMode = 1;
 };
 
 }

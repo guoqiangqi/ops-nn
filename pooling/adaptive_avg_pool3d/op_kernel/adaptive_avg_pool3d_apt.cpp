@@ -18,8 +18,9 @@
 #include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_big_kernel.h"
 #include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_simt.h"
 #include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_parall_pool.h"
-#include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_split_c_regbase.h"
-#include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_multi_w_regbase.h"
+#include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_split_c_rb.h"
+#include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_split_w_rb.h"
+#include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_multi_w_rb.h"
 #include "../adaptive_pool3d_common/arch35/adaptive_pool3d_tiling_struct.h"
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE, uint64_t MULTI_MODE, uint64_t FORMAT_MODE>
@@ -56,13 +57,18 @@ __global__ __aicore__ void adaptive_avg_pool3d(
         op.Init(x, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_3 && DYTPE_MODE == TPL_DTYPE_0 && MULTI_MODE == TPL_MULTI_MODE_0) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dSplitCRegbaseTilingData, tilingData, tiling);
-        AdaptivePool3d::AdaptiveAvgPool3dSplitCRegbase<DTYPE_X> op(tilingData, pipeBase);
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dSplitTilingData, tilingData, tiling);
+        AdaptivePool3d::AdaptiveAvgPool3dSplitCRB<DTYPE_X> op(tilingData, pipeBase);
         op.Init(x, y);
         op.Process();
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_4 && DYTPE_MODE == TPL_DTYPE_0 && MULTI_MODE == TPL_MULTI_MODE_0) {
-        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dMultiWRegbaseTilingData, tilingData, tiling);
-        AdaptivePool3d::AdaptiveAvgPool3dMultiWRegbase<DTYPE_X> op(tilingData, pipeBase);
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dSplitTilingData, tilingData, tiling);
+        AdaptivePool3d::AdaptiveAvgPool3dSplitWRB<DTYPE_X> op(tilingData, pipeBase);
+        op.Init(x, y);
+        op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_5 && DYTPE_MODE == TPL_DTYPE_0 && MULTI_MODE == TPL_MULTI_MODE_0) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dSplitTilingData, tilingData, tiling);
+        AdaptivePool3d::AdaptiveAvgPool3dMultiWRB<DTYPE_X> op(tilingData, pipeBase);
         op.Init(x, y);
         op.Process();
     }
