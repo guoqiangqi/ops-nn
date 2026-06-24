@@ -1,0 +1,4 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,scalar_dtypes,attributes,output_tensor_indexes,input_data_ranges,scalar_data_ranges,precision_tolerances,absolute_precision
+aclnnApplyAdagradV2D_fp32_00,aclnnApplyAdagradV2D,"((4, 4), (4, 4), (4, 4), (4, 4), (4, 4))","('float32',)","('float32',)","{'epsilon': 1e-10, 'updateSlots': True}","(3, 4)","((-10, 10), (0, 10), (-10, 10))","((0.01, 0.01),)","((0.001, 0.001), (0.001, 0.001))",0
+aclnnApplyAdagradV2D_fp16_00,aclnnApplyAdagradV2D,"((4, 4), (4, 4), (4, 4), (4, 4), (4, 4))","('float16',)","('float32',)","{'epsilon': 1e-10, 'updateSlots': True}","(3, 4)","((-10, 10), (0, 10), (-10, 10))","((0.01, 0.01),)","((0.001, 0.001), (0.001, 0.001))",0
+aclnnApplyAdagradV2D_bf16_00,aclnnApplyAdagradV2D,"((4, 4), (4, 4), (4, 4), (4, 4), (4, 4))","('bfloat16',)","('float32',)","{'epsilon': 1e-10, 'updateSlots': True}","(3, 4)","((-10, 10), (0, 10), (-10, 10))","((0.01, 0.01),)","((0.01, 0.01), (0.01, 0.01))",0
