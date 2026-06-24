@@ -16,7 +16,7 @@
 
 - Description:
 
-  Performs backpropagation of [aclnnLogit](./aclnnLogit.md).
+  Performs backpropagation of [aclnnLogit](../../logit/docs/aclnnLogit_en.md).
 
 - Formula:
 
@@ -31,7 +31,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnLogitGradGetWorkspaceSize** is called to obtain the input parameters and compute the workspace size required by the process. Then, **aclnnLogitGrad** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnLogitGradGetWorkspaceSize** is called to obtain the input parameters and compute the workspace size required by the process. Then, **aclnnLogitGrad** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnLogitGradGetWorkspaceSize(
@@ -144,7 +144,7 @@ aclnnStatus aclnnLogitGrad(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -216,7 +216,7 @@ aclnnStatus aclnnLogitGrad(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -236,7 +236,7 @@ aclnnStatus aclnnLogitGrad(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

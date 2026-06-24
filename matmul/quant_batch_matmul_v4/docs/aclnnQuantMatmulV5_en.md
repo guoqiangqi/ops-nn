@@ -72,7 +72,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantMatmulV5GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulV5** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantMatmulV5GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulV5** is called to perform computation.
 
 ```c++
 aclnnStatus aclnnQuantMatmulV5GetWorkspaceSize(
@@ -132,7 +132,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>Input x1 in the formula.</td>
         <td>
           <ul>
-            <li><a href="../common/non_contiguous_tensors.md">Non-contiguous tensors</a> are supported only when the last m and k axes are transposed. In other scenarios, non-contiguous tensors are not supported.</li>
+            <li><a href="../../../docs/en/context/non_contiguous_tensors.md">Non-contiguous tensors</a> are supported only when the last m and k axes are transposed. In other scenarios, non-contiguous tensors are not supported.</li>
           </ul>
         </td>
         <td>INT4, INT8, INT32</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnQuantMatmulV5(
         <td>
           <ul>
             <li>In AI processor affinity data layout format, the shape can be four- to eight-dimensional.</li>
-            <li>In ND format, non-contiguous tensors are supported when the last two axes are transposed. In other scenarios, <a href="../common/non_contiguous_tensors.md">non-contiguous tensors</a> are not supported.</li>
+            <li>In ND format, non-contiguous tensors are supported when the last two axes are transposed. In other scenarios, <a href="../../../docs/en/context/non_contiguous_tensors.md">non-contiguous tensors</a> are not supported.</li>
           </ul>
         </td>
         <td>INT4, INT8, INT32</td>
@@ -299,7 +299,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -377,7 +377,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -438,7 +438,7 @@ aclnnStatus aclnnQuantMatmulV5(
     - When the data type is INT32, each INT32 data entry stores eight INT4 data entries.
       - If **transposeX2** is set to **true**, the shape is (n, k // 8), where **k** must be a multiple of 8.
       - If **transposeX2** is set to **false**, the shape is (k, n // 8), where **n** must be a multiple of 8.
-    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](./aclnnConvertWeightToINT4Pack.md).
+    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
     - When A8W8 perblock symmetric quantization is used, the data type can be INT8, **transposeX2** is set to **true**, and the shape is (n, k). Currently, **n** must be a multiple of 256, and **k** must be a multiple of both 128 and 4 × 128.
     - When A4W4 pergroup asymmetric quantization is used, the data type can be INT4, **transposeX2** is set to **true**, and the shape is (n, k). Currently, **k** must be symmetric with 1024, and **n** must be a multiple of 256.
 
@@ -477,7 +477,7 @@ aclnnStatus aclnnQuantMatmulV5(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 **x1** and **x2** are FLOAT8_E4M3FN, **x1Scale** and **x2Scale** are FLOAT32, **x2Offset** is not available, and **bias** is FLOAT32.
 

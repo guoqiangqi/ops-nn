@@ -18,8 +18,8 @@
   
   Collects the mean value and variance of data on all devices and updates the global mean value and the reciprocal of the standard deviation. The performance of **BatchNorm** is related to **BatchSize**. The larger the value of **BatchSize** is, the more accurate the statistics of **BatchNorm** will be. However, tasks such as detection occupy a large amount of Video RAM. A graphics card usually uses only a small number of images for training, for example, two images. As a result, the BatchNorm performance deteriorates. One solution is **SyncBatchNorm**, that is, all devices share the same **BatchNorm** to obtain the global statistics.
 
-  During **aclnnBatchNormGatherStatsWithCounts** computation, [aclnnBatchNormStats](./aclnnBatchNormStats.md) is used to compute the mean value and reciprocal of the standard deviation of a single device.
-  <!--During aclnnBatchNormGatherStatsWithCounts computation, [aclnnBatchNormStats](./aclnnBatchNormStats.md) is used to compute the mean value and reciprocal of the standard deviation of a single device.-->
+  During **aclnnBatchNormGatherStatsWithCounts** computation, [aclnnBatchNormStats] is used to compute the mean value and reciprocal of the standard deviation of a single device.
+  <!--During aclnnBatchNormGatherStatsWithCounts computation, [aclnnBatchNormStats](./aclnnBatchNormStats_en.md) is used to compute the mean value and reciprocal of the standard deviation of a single device.-->
 
 - Formula:
 
@@ -39,7 +39,7 @@
   
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBatchNormGatherStatsWithCounts** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBatchNormGatherStatsWithCounts** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnBatchNormGatherStatsWithCountsGetWorkspaceSize(
@@ -218,7 +218,7 @@ aclnnStatus aclnnBatchNormGatherStatsWithCounts(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -318,7 +318,7 @@ aclnnStatus aclnnBatchNormGatherStatsWithCounts(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -327,7 +327,7 @@ aclnnStatus aclnnBatchNormGatherStatsWithCounts(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

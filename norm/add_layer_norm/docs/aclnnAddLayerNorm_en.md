@@ -33,7 +33,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, `aclnnAddLayerNormGetWorkspaceSize` is called to obtain the input parameters and compute the required workspace size based on the process. Then, `aclnnAddLayerNorm` is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, `aclnnAddLayerNormGetWorkspaceSize` is called to obtain the input parameters and compute the required workspace size based on the process. Then, `aclnnAddLayerNorm` is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnAddLayerNormGetWorkspaceSize(
@@ -160,7 +160,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>meanOut</td>
       <td>Output</td>
       <td>Indicates the mean value of the result of (x1 + x2 + biasOptional) in the LayerNorm computation process. It corresponds to `E(x)` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>The shape must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with `x1`. (The first several dimensions are the same as those of `x1`, the rest dimensions are 1, and the total number of dimensions is the same as that of `x1`. The first several dimensions are the dimensions of `x1` minus the dimensions of gamma, indicating the dimensions that do not require normalization.)</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>The shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with `x1`. (The first several dimensions are the same as those of `x1`, the rest dimensions are 1, and the total number of dimensions is the same as that of `x1`. The first several dimensions are the dimensions of `x1` minus the dimensions of gamma, indicating the dimensions that do not require normalization.)</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -170,7 +170,7 @@ aclnnStatus aclnnAddLayerNorm(
       <td>rstdOut</td>
       <td>Output</td>
       <td>Result of `rstd` in the LayerNorm computation process. It corresponds to `rstd` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>The shape must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with <idp:inline displayname="code" id="code11514169406">x1</idp:inline>. (The first several dimensions are the same as those of <idp:inline displayname="code" id="code121513167400">x1</idp:inline>, the rest dimensions are 1, and the total number of dimensions is the same as that of <idp:inline displayname="code" id="code1151416104013">x1</idp:inline>. The first several dimensions are the dimensions of <idp:inline displayname="code" id="code61591617400">x1</idp:inline> minus the dimensions of gamma, indicating the dimensions that do not require normalization.)</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>The shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with <idp:inline displayname="code" id="code11514169406">x1</idp:inline>. (The first several dimensions are the same as those of <idp:inline displayname="code" id="code121513167400">x1</idp:inline>, the rest dimensions are 1, and the total number of dimensions is the same as that of <idp:inline displayname="code" id="code1151416104013">x1</idp:inline>. The first several dimensions are the dimensions of <idp:inline displayname="code" id="code61591617400">x1</idp:inline> minus the dimensions of gamma, indicating the dimensions that do not require normalization.)</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnAddLayerNorm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -326,7 +326,7 @@ aclnnStatus aclnnAddLayerNorm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -365,7 +365,7 @@ aclnnStatus aclnnAddLayerNorm(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

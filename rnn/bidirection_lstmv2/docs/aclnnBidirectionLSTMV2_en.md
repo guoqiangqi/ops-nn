@@ -12,7 +12,7 @@
 
 ## Function
 
-- Description: Implements the long short-term memory (LSTM) network, which is a special recurrent neural network (RNN) model. Computes the LSTM network, receives the input sequence and initial state, and returns the output sequence and final state. Compared with [aclnnBidirectionLSTM](./aclnnBidirectionLSTM.md), this operator adds the scenario where the sequence lengths are not equal.
+- Description: Implements the long short-term memory (LSTM) network, which is a special recurrent neural network (RNN) model. Computes the LSTM network, receives the input sequence and initial state, and returns the output sequence and final state. Compared with [aclnnBidirectionLSTM](../../bidirection_lstm/docs/aclnnBidirectionLSTM_en.md), this operator adds the scenario where the sequence lengths are not equal.
 - Formula:
   
   $$
@@ -36,7 +36,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnBidirectionLSTMV2GetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBidirectionLSTMV2** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnBidirectionLSTMV2GetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBidirectionLSTMV2** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnBidirectionLSTMV2GetWorkspaceSize(
@@ -325,7 +325,7 @@ aclnnStatus aclnnBidirectionLSTMV2(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -403,7 +403,7 @@ aclnnStatus aclnnBidirectionLSTMV2(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -412,7 +412,7 @@ aclnnStatus aclnnBidirectionLSTMV2(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

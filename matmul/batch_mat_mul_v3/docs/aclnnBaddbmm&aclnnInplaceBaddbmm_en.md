@@ -36,7 +36,7 @@ self must support broadcast with the result of batch1@batch2. (The broadcast mec
 - aclnnBaddbmm and aclnnInplaceBaddbmm implement the same function in different ways. Select a proper operator based on your requirements.
   - aclnnBaddbmm: An output tensor object needs to be created to store the computation result.
   - aclnnInplaceBaddbmm: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnBaddbmmGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBaddbmm** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnBaddbmmGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBaddbmm** is called to perform computation.
 ```cpp
 aclnnStatus aclnnBaddbmmGetWorkspaceSize(
   const aclTensor*    self, 
@@ -106,7 +106,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>Input</td>
       <td>Input self in the formula.</td>
       <td><ul><li>The data type must be the same as that of out.</li>
-      <li>The shape of the last two dimensions of batch1@batch2 must meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a>. (Note: Only self can be broadcast to the same shape as the last two dimensions of batch1@batch2. The last two dimensions of batch1@batch2 cannot be broadcast to the same shape as self. For example, self: [2, 3, 5], batch1@batch2: [1, 1, 1]. An error will be reported.)</li>
+      <li>The shape of the last two dimensions of batch1@batch2 must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a>. (Note: Only self can be broadcast to the same shape as the last two dimensions of batch1@batch2. The last two dimensions of batch1@batch2 cannot be broadcast to the same shape as self. For example, self: [2, 3, 5], batch1@batch2: [1, 1, 1]. An error will be reported.)</li>
       <li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -117,7 +117,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch1</td>
       <td>Input</td>
       <td>Input batch1 in the formula.</td>
-      <td><ul><li>Its data type and the data types of self and batch2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch2. </li><li>Empty tensors are supported.</li></ul></td>
+      <td><ul><li>Its data type and the data types of self and batch2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch2. </li><li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -127,7 +127,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch2</td>
       <td>Input</td>
       <td>Input batch2 in the formula.</td>
-      <td><ul><li>Its data type and the data types of self and batch1 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch1. </li>. <li>Empty tensors are supported.</li></ul></td>
+      <td><ul><li>Its data type and the data types of self and batch1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch1. </li>. <li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>beta</td>
       <td>Input</td>
       <td>Input β in the formula.</td>
-      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
+      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
       <td>FLOAT, FLOAT16, DOUBLE, INT32, INT64, INT16, INT8, UINT8, BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>alpha</td>
       <td>Input</td>
       <td>Input α in the formula.</td>
-      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
+      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
       <td>FLOAT, FLOAT16, DOUBLE, INT32, INT64, INT16, INT8, UINT8, BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -213,7 +213,7 @@ aclnnStatus aclnnInplaceBaddbmm(
     - cubeMathType=3: If the input data type is FLOAT32, it is converted to HFLOAT32 for computation. If the input data type is not FLOAT32, no processing is performed.
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -301,7 +301,7 @@ aclnnStatus aclnnInplaceBaddbmm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceBaddbmmGetWorkspaceSize
 
@@ -333,7 +333,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>Input/Output</td>
       <td>Input and output tensor, that is, input self and out in the formula.</td>
       <td><ul>
-      <li>Its data type and the data type of batch1@batch2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). <li>The shape must be consistent with the shape of the last two dimensions of batch1@batch2.</li>
+      <li>Its data type and the data type of batch1@batch2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). <li>The shape must be consistent with the shape of the last two dimensions of batch1@batch2.</li>
       <li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -344,7 +344,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch1</td>
       <td>Input</td>
       <td>Input batch1 in the formula.</td>
-      <td><ul><li>Its data type and the data types of self and batch2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch2. </li><li>Empty tensors are supported.</li></ul></td>
+      <td><ul><li>Its data type and the data types of self and batch2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch2. </li><li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -354,7 +354,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>batch2</td>
       <td>Input</td>
       <td>Input batch2 in the formula.</td>
-      <td><ul><li>Its data type and the data types of self and batch1 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch1. </li>. <li>Empty tensors are supported.</li></ul></td>
+      <td><ul><li>Its data type and the data types of self and batch1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must meet the BMM input constraints with batch1. </li>. <li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>3</td>
@@ -364,7 +364,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>beta</td>
       <td>Input</td>
       <td>Input β in the formula.</td>
-      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
+      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
       <td>FLOAT, FLOAT16, DOUBLE, INT32, INT64, INT16, INT8, UINT8, BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -374,7 +374,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>alpha</td>
       <td>Input</td>
       <td>Input α in the formula.</td>
-      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
+      <td>The data type can be converted to the data type deduced from self and batch1@batch2 (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints"> Constraints</a>).</td>
       <td>FLOAT, FLOAT16, DOUBLE, INT32, INT64, INT16, INT8, UINT8, BOOL</td>
       <td>-</td>
       <td>-</td>
@@ -429,7 +429,7 @@ aclnnStatus aclnnInplaceBaddbmm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -516,7 +516,7 @@ aclnnStatus aclnnInplaceBaddbmm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Determinism:
@@ -525,7 +525,7 @@ aclnnStatus aclnnInplaceBaddbmm(
 - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: If one of the inputs of batch1 and batch2 is BFLOAT16 and the other is FLOAT or FLOAT16, the data type cannot be deduced.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

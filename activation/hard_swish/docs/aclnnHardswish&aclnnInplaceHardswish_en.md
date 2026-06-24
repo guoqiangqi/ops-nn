@@ -32,7 +32,7 @@
   - **aclnnHardswish**: An output tensor object needs to be created to store the computation result.
   - **aclnnInplaceHardswish**: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
 
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnHardswishGetWorkspaceSize** or **aclnnInplaceHardswishGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardswish** or **aclnnInplaceHardswish** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnHardswishGetWorkspaceSize** or **aclnnInplaceHardswishGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardswish** or **aclnnInplaceHardswish** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnHardswishGetWorkspaceSize(
@@ -96,7 +96,7 @@ aclnnStatus aclnnInplaceHardswish(
       <td>self</td>
       <td>Input</td>
       <td>Input tensor of the activation function, corresponding to x in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The data type of self must be convertible to that of out (see <a href="../common/conversion_relationship.md" target="_blank"> Conversion Relationship</a>).</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The data type of self must be convertible to that of out (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank"> Conversion Relationship</a>).</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0–8</td>
@@ -106,7 +106,7 @@ aclnnStatus aclnnInplaceHardswish(
       <td>out</td>
       <td>Output</td>
       <td>Output tensor of the activation function, corresponding to Hardswish in the formula.</td>
-      <td>The data type of out must be convertible to that of self (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</td>
+      <td>The data type of out must be convertible to that of self (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0–8</td>
@@ -140,7 +140,7 @@ aclnnStatus aclnnInplaceHardswish(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -218,7 +218,7 @@ aclnnStatus aclnnInplaceHardswish(
 
 - **Returns:**
 
-	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceHardswishGetWorkspaceSize
 
@@ -282,7 +282,7 @@ aclnnStatus aclnnInplaceHardswish(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
   
@@ -355,7 +355,7 @@ aclnnStatus aclnnInplaceHardswish(
 
 - **Returns:**
 
-	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -364,7 +364,7 @@ aclnnStatus aclnnInplaceHardswish(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

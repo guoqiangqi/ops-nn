@@ -14,7 +14,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnL1LossGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnL1Loss** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnL1LossGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnL1Loss** is called to perform computation.
 
 - `aclnnStatus aclnnL1LossGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnL1Loss(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -46,14 +46,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **self** (aclTensor*, compute input): input `self` in the formula, aclTensor on the device. The data types of **self** and **target** must meet the type deduction rules (see [Deduction Relationship](../common/deduction_relationship.md)). The shape supports 0 to 8 dimensions. The shapes of **self** and **target** must meet the [broadcast relationship](../common/broadcast_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported, and the [data format](../common/data_formats.md) supports ND.
+  - **self** (aclTensor*, compute input): input `self` in the formula, aclTensor on the device. The data types of **self** and **target** must meet the type deduction rules (see [Deduction Relationship](../../../docs/en/context/deduction_relationship.md)). The shape supports 0 to 8 dimensions. The shapes of **self** and **target** must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported, and the [data format](../../../docs/en/context/data_formats.md) supports ND.
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16, FLOAT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, or INT64.
-  - **target** (aclTensor*, compute input): input `target` in the formula, aclTensor on the device. The data types of **target** and **self** must meet the type deduction rules (see [Deduction Relationship](../common/deduction_relationship.md)). The shape supports 0 to 8 dimensions. The shapes of **target** and **self** must meet the [broadcast relationship](../common/broadcast_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported, and the [data format](../common/data_formats.md) supports ND.
+  - **target** (aclTensor*, compute input): input `target` in the formula, aclTensor on the device. The data types of **target** and **self** must meet the type deduction rules (see [Deduction Relationship](../../../docs/en/context/deduction_relationship.md)). The shape supports 0 to 8 dimensions. The shapes of **target** and **self** must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported, and the [data format](../../../docs/en/context/data_formats.md) supports ND.
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16, FLOAT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, or INT64.
   - **reduction** (int64_t, compute input, attribute): input to be applied to the reduction formula of the output, `reduction` in the formula, an integer on the host. The value can be 0 ('none') | 1 ('mean') | 2 ('sum'). **none** indicates that no reduction is applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
-  - **out** (aclTensor*, compute output): `out` in the formula, aclTensor on the device. The data type must be convertible from that after deduction between **self** and **target** (see [Conversion Relationship](../common/conversion_relationship.md)). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported, and the [data format](../common/data_formats.md) supports ND. When **reduction** is 0, the shape of **out** is the same as the broadcasted shape of **self** and **target**. When **reduction** is not 0, the shape of **out** supports 0 dimensions.
+  - **out** (aclTensor*, compute output): `out` in the formula, aclTensor on the device. The data type must be convertible from that after deduction between **self** and **target** (see [Conversion Relationship](../../../docs/en/context/conversion_relationship.md)). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported, and the [data format](../../../docs/en/context/data_formats.md) supports ND. When **reduction** is 0, the shape of **out** is the same as the broadcasted shape of **self** and **target**. When **reduction** is not 0, the shape of **out** supports 0 dimensions.
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16, FLOAT32, INT64, COMPLEX64, or COMPLEX128.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT64, COMPLEX64, or COMPLEX128.
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
@@ -61,7 +61,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -88,7 +88,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -96,7 +96,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

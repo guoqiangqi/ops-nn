@@ -16,7 +16,7 @@
 
 - Description:
 
-  The function is equivalent to the implementation of Megatron's matmul and fused\_vocab\_parallel\_cross\_entropy. It supports splitting and fusion of matmul and celoss in the vocabulary\_size dimension. Based on the communication, the intermediate operations require [aclnnFusedLinearOnlineMaxSum](./aclnnFusedLinearOnlineMaxSum.md) and [aclnnFusedCrossEntropyLossWithMaxSum](./aclnnFusedCrossEntropyLossWithMaxSum.md), which need to be called in sequence for complete function implemention.
+  The function is equivalent to the implementation of Megatron's matmul and fused\_vocab\_parallel\_cross\_entropy. It supports splitting and fusion of matmul and celoss in the vocabulary\_size dimension. Based on the communication, the intermediate operations require [aclnnFusedLinearOnlineMaxSum](./aclnnFusedLinearOnlineMaxSum_en.md) and [aclnnFusedCrossEntropyLossWithMaxSum](../../../loss/fused_cross_entropy_loss_with_max_sum/docs/aclnnFusedCrossEntropyLossWithMaxSum_en.md), which need to be called in sequence for complete function implemention.
 
 - Formula:
 
@@ -85,7 +85,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnFusedLinearOnlineMaxSumGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnFusedLinearOnlineMaxSum** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnFusedLinearOnlineMaxSumGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnFusedLinearOnlineMaxSum** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnFusedLinearOnlineMaxSumGetWorkspaceSize(
@@ -273,7 +273,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -373,7 +373,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic description:
@@ -381,7 +381,7 @@ aclnnStatus aclnnFusedLinearOnlineMaxSum(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -32,7 +32,7 @@ When **dim** is **2**, index_select(2, index): K=index[k]; &nbsp; out$[l][m][k]$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnIndexSelectGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnIndexSelect** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnIndexSelectGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnIndexSelect** is called to perform computation.
 
 - `aclnnStatus aclnnIndexSelectGetWorkspaceSize(const aclTensor *self, int64_t dim, const aclTensor *index,  aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnIndexSelect(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
@@ -41,12 +41,12 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters**
 
-  - **self** (aclTensor*, input): aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, NCHW, NHWC, HWCN, NDHWC, or NCDHW. The tensor must have at most 8 dimensions.
+  - **self** (aclTensor*, input): aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCHW, NHWC, HWCN, NDHWC, or NCDHW. The tensor must have at most 8 dimensions.
      * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, BFLOAT16, INT64, INT32, INT16, INT8, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, COMPLEX64, or COMPLEX128.
      * <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, INT64, INT32, INT16, INT8, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, COMPLEX64, or COMPLEX128.
   - **dim** (int64_t, input): specified dimension. The value is of the INT64 type, within the range [–self.dim(), self.dim() – 1].
-  - **index** (aclTensor*, input): index. This tensor is a device-side aclTensor. Its data type can be INT64 or INT32. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, NCHW, NHWC, HWCN, NDHWC, or NCDHW. The tensor is limited to 0D or 1D. For a 0D tensor, it is treated as a 1D tensor with a size of 1. The indices in **index** must be in the range [0, self.shape[dim]).
-  - **out** (aclTensor, output): device-side aclTensor for output. Its data type and number of dimensions are the same as those of **self**. The size of the **dim** dimension equals the length of **index**, while all other dimensions match those of **self**. The [data format](../common/data_formats.md) can be ND, NCHW, NHWC, HWCN, NDHWC, or NCDHW.
+  - **index** (aclTensor*, input): index. This tensor is a device-side aclTensor. Its data type can be INT64 or INT32. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCHW, NHWC, HWCN, NDHWC, or NCDHW. The tensor is limited to 0D or 1D. For a 0D tensor, it is treated as a 1D tensor with a size of 1. The indices in **index** must be in the range [0, self.shape[dim]).
+  - **out** (aclTensor, output): device-side aclTensor for output. Its data type and number of dimensions are the same as those of **self**. The size of the **dim** dimension equals the length of **index**, while all other dimensions match those of **self**. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCHW, NHWC, HWCN, NDHWC, or NCDHW.
      * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, BFLOAT16, INT64, INT32, INT16, INT8, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, COMPLEX64, or COMPLEX128.
      * <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, INT64, INT32, INT16, INT8, UINT8, UINT16, UINT32, UINT64, BOOL, DOUBLE, COMPLEX64, or COMPLEX128.
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
@@ -54,7 +54,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -76,7 +76,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -86,7 +86,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

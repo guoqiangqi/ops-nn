@@ -40,7 +40,7 @@
 - **aclnnRReluWithNoise** and **aclnnInplaceRReluWithNoise** implement the same function in different ways. Select a proper operator based on your requirements.
   - **aclnnRReluWithNoise**: An output tensor object needs to be created to store the computation result.
   - **aclnnInplaceRReluWithNoise**: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnRReluWithNoiseGetWorkspaceSize** or **aclnnInplaceRReluWithNoiseGetWorkspaceSize** is called to obtain input parameters and compute the required workspace size based on the computation process. Then, **aclnnRReluWithNoise** or **aclnnInplaceRReluWithNoise** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnRReluWithNoiseGetWorkspaceSize** or **aclnnInplaceRReluWithNoiseGetWorkspaceSize** is called to obtain input parameters and compute the required workspace size based on the computation process. Then, **aclnnRReluWithNoise** or **aclnnInplaceRReluWithNoise** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnRReluWithNoiseGetWorkspaceSize(
@@ -136,7 +136,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>lower</td>
       <td>Input</td>
       <td>Lower bound in the even distribution U.</td>
-      <td>Its data type and the data types of self and out must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
+      <td>Its data type and the data types of self and out must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
       <td>upper</td>
       <td>Input</td>
       <td>Upper bound in the even distribution U.</td>
-      <td>Its data type and the data types of self and out must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
+      <td>Its data type and the data types of self and out must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>-</td>
       <td>-</td>
@@ -220,7 +220,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -303,7 +303,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceRReluWithNoiseGetWorkspaceSize
 - **Parameters:**
@@ -429,7 +429,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   The first-phase API implements input parameter verification. The following errors may be thrown:
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -507,7 +507,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -516,7 +516,7 @@ aclnnStatus aclnnInplaceRReluWithNoise(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

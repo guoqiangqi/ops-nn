@@ -14,11 +14,11 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnMish](./aclnnMish&aclnnInplaceMish.md).
+Description: Performs backpropagation of [aclnnMish](../../mish/docs/aclnnMish&aclnnInplaceMish_en.md).
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls.
 First, **aclnnMishBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnMishBackward** is called to perform computation.
 
 ```Cpp
@@ -67,7 +67,7 @@ aclnnStatus aclnnMishBackward(
       <td>gradOutput</td>
       <td>Input</td>
       <td>Gradient output in the previous step of backpropagation, which is used as the input of the current backpropagation operator. It is gradOutput in the formula.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of self must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of self must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -77,7 +77,7 @@ aclnnStatus aclnnMishBackward(
       <td>self</td>
       <td>Input</td>
       <td>Forward input data, self in the formula.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of gradOutput must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of gradOutput must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -87,7 +87,7 @@ aclnnStatus aclnnMishBackward(
       <td>gradInput</td>
       <td>Output</td>
       <td>Computed gradient, which is used as the computation input for the next backward operator in the backpropagation process.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of gradOutput must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of gradOutput must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>0-8</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnMishBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -198,7 +198,7 @@ aclnnStatus aclnnMishBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -207,7 +207,7 @@ aclnnStatus aclnnMishBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

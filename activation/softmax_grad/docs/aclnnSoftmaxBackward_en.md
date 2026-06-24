@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [softmax](./aclnnSoftmax.md).
+- Description: Performs backpropagation of [softmax](../../softmax_v2/docs/aclnnSoftmax_en.md).
 - The Softmax function can be derived using the following formula:
   The relationship between **out** (input gradient value), **gradOutput** (output gradient of the previous layer), and **output** (Softmax forward output) can be expressed as follows:
 
@@ -24,7 +24,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSoftmaxBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftmaxBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSoftmaxBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftmaxBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnSoftmaxBackwardGetWorkspaceSize(
@@ -138,7 +138,7 @@ aclnnStatus aclnnSoftmaxBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -218,7 +218,7 @@ aclnnStatus aclnnSoftmaxBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -227,7 +227,7 @@ aclnnStatus aclnnSoftmaxBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

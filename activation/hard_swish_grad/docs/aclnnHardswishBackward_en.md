@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnHardswish](./aclnnHardswish&aclnnInplaceHardswish.md) to compute the gradient of the tensor **self**.
+- Description: Performs backpropagation of [aclnnHardswish](../../hard_swish/docs/aclnnHardswish&aclnnInplaceHardswish_en.md) to compute the gradient of the tensor **self**.
 - Formula:
 
   $$
@@ -33,7 +33,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnHardswishBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardswishBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnHardswishBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardswishBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnHardswishBackwardGetWorkspaceSize(
@@ -137,7 +137,7 @@ aclnnStatus aclnnHardswishBackward(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -218,7 +218,7 @@ aclnnStatus aclnnHardswishBackward(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -227,7 +227,7 @@ aclnnStatus aclnnHardswishBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

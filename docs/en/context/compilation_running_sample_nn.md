@@ -11,7 +11,7 @@ Assume that the development environment and operating environment are deployed o
 
 - **Sample code**
 
-   The AddMatMul operator implements the tensor addition operation. The calculation formula is as follows: out = β  self + α  (mat1 @ mat2). You can obtain the sample code from "Example" in [aclnnAddmm&aclnnInplaceAddmm](../ops-nn/aclnnAddbmm&aclnnInplaceAddbmm.md) and name the code file ****test\_addmm.cpp****.
+   The AddMatMul operator implements the tensor addition operation. The calculation formula is as follows: out = β  self + α  (mat1 @ mat2). You can obtain the sample code from "Example" in [aclnnAddmm&aclnnInplaceAddmm](../../../matmul/batch_mat_mul_v3/docs/aclnnAddbmm&aclnnInplaceAddbmm_en.md) and name the code file ****test\_addmm.cpp****.
 
 - **CMakeLists file**
 

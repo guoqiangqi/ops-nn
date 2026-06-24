@@ -62,7 +62,7 @@
   $$
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnApplyAdamWGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnApplyAdamW** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnApplyAdamWGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnApplyAdamW** is called to perform computation.
 
 * `aclnnStatus aclnnApplyAdamWGetWorkspaceSize(aclTensor* varRef, aclTensor* mRef, aclTensor* vRef, const aclTensor* beta1Power, const aclTensor* beta2Power, const aclTensor* lr, const aclTensor* weightDecay, const aclTensor* beta1, const aclTensor* beta2, const aclTensor* eps, const aclTensor* grad, const aclTensor* maxGradNormOptional, bool amsgrad, bool maximize, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnApplyAdamW(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -71,18 +71,18 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  * **varRef** (aclTensor\*, compute input/compute output): weight input and output (theta in the formula), which is an aclTensor on the device. The shape support 1D to 8D. The data type can be FLOAT16, BFLOAT16, or FLOAT32. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **mRef** (aclTensor\*, compute input/compute output): m parameter in the AdamW optimizer (m in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **vRef** (aclTensor\*, compute input/compute output): v parameter in the AdamW optimizer (v in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **beta1Power** (aclTensor\*, compute input): beta1^(t-1) parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **beta2Power** (aclTensor\*, compute input): beta2^(t-1) parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **lr** (aclTensor\*, compute input): learning rate (eta in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **weightDecay** (aclTensor\*, compute input): weight decay coefficient, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **beta1** (aclTensor\*, compute input): beta1 parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **beta2** (aclTensor\*, compute input): beta2 parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **eps** (aclTensor\*, compute input): parameter for avoiding division by zero, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **grad** (aclTensor*, compute input): gradient data (g_t in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **maxGradNormOptional** (aclTensor\*, compute input): stores the maximum value of the v parameter (v in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. This parameter is mandatory when **amsgrad** is set to **true** and optional when **amsgrad** is set to **false**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  * **varRef** (aclTensor\*, compute input/compute output): weight input and output (theta in the formula), which is an aclTensor on the device. The shape support 1D to 8D. The data type can be FLOAT16, BFLOAT16, or FLOAT32. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **mRef** (aclTensor\*, compute input/compute output): m parameter in the AdamW optimizer (m in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **vRef** (aclTensor\*, compute input/compute output): v parameter in the AdamW optimizer (v in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **beta1Power** (aclTensor\*, compute input): beta1^(t-1) parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **beta2Power** (aclTensor\*, compute input): beta2^(t-1) parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **lr** (aclTensor\*, compute input): learning rate (eta in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **weightDecay** (aclTensor\*, compute input): weight decay coefficient, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **beta1** (aclTensor\*, compute input): beta1 parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **beta2** (aclTensor\*, compute input): beta2 parameter, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **eps** (aclTensor\*, compute input): parameter for avoiding division by zero, which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape must be [1], and the dtype must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **grad** (aclTensor*, compute input): gradient data (g_t in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **maxGradNormOptional** (aclTensor\*, compute input): stores the maximum value of the v parameter (v in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32. The shape and dtype must be the same as those of **varRef**. This parameter is mandatory when **amsgrad** is set to **true** and optional when **amsgrad** is set to **false**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
   * **amsgrad** (bool, compute input): whether to use the maxGradNormOptional variable. The data type is BOOL.
   * **maximize** (bool, compute input): whether to reverse the gradient. The gradient ascent direction is used to optimize the weight to maximize the loss function. The data type is BOOL.
   * **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
@@ -90,7 +90,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -114,7 +114,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - The data types of the input tensors must be the same. The data type can be FLOAT16, BFLOAT16, or FLOAT32.
@@ -126,7 +126,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -38,7 +38,7 @@ Provides two-dimensional max pooling for the input channels of the input signal,
     $$
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxPool2dWithMaskGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool2dWithMask** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxPool2dWithMaskGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool2dWithMask** is called to perform computation.
 
 - `aclnnStatus aclnnMaxPool2dWithMaskGetWorkspaceSize(const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnMaxPool2dWithMask(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -46,7 +46,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnMaxPool2dWithMaskGetWorkspaceSize
 
 - **Parameters:**
-  - **self** (aclTensor*, compute input): input tensor, which is input in the formula. It is an aclTensor on the device. The shape can only be three-dimensional or four-dimensional. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. When the [data format](../common/data_formats.md) is three-dimensional, ND is supported. When the data format is four-dimensional, NCHW is supported.
+  - **self** (aclTensor*, compute input): input tensor, which is input in the formula. It is an aclTensor on the device. The shape can only be three-dimensional or four-dimensional. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. When the [data format](../../../docs/en/context/data_formats.md) is three-dimensional, ND is supported. When the data format is four-dimensional, NCHW is supported.
     - <term>Atlas inference series products</term>: The data type can be FLOAT.
     - <term>Atlas training series products</term>: The data type can be FLOAT or FLOAT16.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, and BFLOAT16.
@@ -55,17 +55,17 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **padding** (aclIntArray*, compute input): the number of layers of padding to be applied on each side, padding_size in the formula, aclIntArray on the host, with negative infinity values used for padding. The data type can be INT64. The array length must be 1 or 2, and the array elements must be greater than or equal to 0 or less than or equal to kernelSize divided by 2.
   - **dilation** (aclIntArray*, compute input): controls the stride of elements in the window, dilation_size in the formula, aclIntArray on the host. The data type can be INT64. The value can only be 1.
   - **ceilMode** (bool, compute input): controls the value mode when the out shape is inferred. It is of the Bool type on the host. Only true or false is supported. If the value is true, round up to infer the shapes of Hout and Wout. If the value is false, round down.
-  - **out** (aclTensor*, compute output): output tensor, out in the formula, aclTensor on the device. It is the pooled result. The shape needs to be calculated according to the shape inference formula of out in the function description. The [data format](../common/data_formats.md) supports ND in three dimensions and NCHW in four dimensions, which is the same as that of **self**.
+  - **out** (aclTensor*, compute output): output tensor, out in the formula, aclTensor on the device. It is the pooled result. The shape needs to be calculated according to the shape inference formula of out in the function description. The [data format](../../../docs/en/context/data_formats.md) supports ND in three dimensions and NCHW in four dimensions, which is the same as that of **self**.
     - <term>Atlas inference series products</term>: The data type can be FLOAT.
     - <term>Atlas training series products</term>: The data type can be FLOAT or FLOAT16.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, and BFLOAT16.
-  - **indices** (aclTensor*, compute output): output tensor, aclTensor on the device. This tensor consists of the index positions of maximum values (using mask semantics). The data type can only be INT8. The shape needs to be calculated according to the shape inference formula of **indices** in the function description. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) supports ND in three dimensions and NCHW in four dimensions, which is the same as that of **self**. It is a user-defined mask value.
+  - **indices** (aclTensor*, compute output): output tensor, aclTensor on the device. This tensor consists of the index positions of maximum values (using mask semantics). The data type can only be INT8. The shape needs to be calculated according to the shape inference formula of **indices** in the function description. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) supports ND in three dimensions and NCHW in four dimensions, which is the same as that of **self**. It is a user-defined mask value.
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor**, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -98,7 +98,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -116,7 +116,7 @@ $$s_w >= (W_{in} + padding\_size) / (W_{out} - 1)$$
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

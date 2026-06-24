@@ -27,7 +27,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnScaledMaskedSoftmaxBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnScaledMaskedSoftmaxBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnScaledMaskedSoftmaxBackwardGetWorkspaceSize(
@@ -77,7 +77,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
       <td>gradOutput</td>
       <td>Input</td>
       <td>Gradient value for backpropagation, that is, the output gradient of the previous layer, corresponding to gradOutput in the formula.</td>
-      <td><ul><li>The data type and shape must be the same as those of y. </li><li>Its shape must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a> with the shape of mask.</li></ul></td>
+      <td><ul><li>The data type and shape must be the same as those of y. </li><li>Its shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with the shape of mask.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>[B,N,S1,S2]</td>
@@ -87,7 +87,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
       <td>y</td>
       <td>Input</td>
       <td>Output value of the softmax function, corresponding to y in the formula.</td>
-      <td><ul><li>The data type and shape must be the same as those of gradOutput. </li><li>Its shape must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a> with the shape of mask.</li></ul></td>
+      <td><ul><li>The data type and shape must be the same as those of gradOutput. </li><li>Its shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with the shape of mask.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>[B,N,S1,S2]</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
       <td>mask</td>
       <td>Input</td>
       <td>Mask used to mask the computation result, corresponding to mask in the formula.</td>
-      <td>Its shape must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a> with the shape of y.</td>
+      <td>Its shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a> with the shape of y.</td>
       <td>BOOL</td>
       <td>ND</td>
       <td>[B,N,S1,S2], [B,1,S1,S2], [1,N,S1,S2], [1,1,S1,S2]</td>
@@ -157,7 +157,7 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
@@ -229,16 +229,16 @@ aclnnStatus aclnnScaledMaskedSoftmaxBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
 - The range of the last axis S2 is (0, 4096].
-- The first two dimensions in the shape of **mask** are different from those of **gradOutput** and **y**, but the [broadcast relationship](../common/broadcast_relationship.md) must be met.
+- The first two dimensions in the shape of **mask** are different from those of **gradOutput** and **y**, but the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md) must be met.
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```c++
 #include <iostream>
 #include <vector>

@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](./aclnnForeachAddScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Adds the specified scalar value to each tensor in the tensor list. Compared with [aclnnForeachAddScalar](./aclnnForeachAddScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 - Formula:
   
   $$
@@ -28,7 +28,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnForeachAddScalarV2GetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnForeachAddScalarV2** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnForeachAddScalarV2GetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnForeachAddScalarV2** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnForeachAddScalarV2GetWorkspaceSize(
@@ -137,7 +137,7 @@ aclnnStatus aclnnForeachAddScalarV2(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -221,7 +221,7 @@ aclnnStatus aclnnForeachAddScalarV2(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -230,7 +230,7 @@ aclnnStatus aclnnForeachAddScalarV2(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

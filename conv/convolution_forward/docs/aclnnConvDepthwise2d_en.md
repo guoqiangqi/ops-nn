@@ -28,7 +28,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnConvDepthwise2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvDepthwise2d** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnConvDepthwise2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvDepthwise2d** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnConvDepthwise2dGetWorkspaceSize(
@@ -72,7 +72,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>self</td>
   <td>Input</td>
   <td>self in the formula, indicating the convolution input.</td>
-  <td><ul><li>The shape is (N,C<sub>in</sub>,H<sub>in</sub>,W<sub>in</sub>). </li><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a>). </li><li>N≥0, C≥1, H≥0, W≥0.</li></ul></td>
+  <td><ul><li>The shape is (N,C<sub>in</sub>,H<sub>in</sub>,W<sub>in</sub>). </li><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a>). </li><li>N≥0, C≥1, H≥0, W≥0.</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8</td>
   <td>NCHW</td>
   <td>4</td>
@@ -82,7 +82,7 @@ aclnnStatus aclnnConvDepthwise2d(
   <td>weight</td>
   <td>Input</td>
   <td>weight in the formula, indicating the convolution weight.</td>
-  <td><ul><li>The shape is (C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>). </li><li>Empty tensors are supported. </li><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a>). </li><li>The first dimension of weight must be an integer multiple of the number of channels in self, and the second dimension must be 1. </li><li>All dimensions must be greater than or equal to 1. The H and W dimensions must be smaller than those of self.</li></ul></td>
+  <td><ul><li>The shape is (C<sub>out</sub>,C<sub>in</sub>/groups,K<sub>H</sub>,K<sub>W</sub>). </li><li>Empty tensors are supported. </li><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a>). </li><li>The first dimension of weight must be an integer multiple of the number of channels in self, and the second dimension must be 1. </li><li>All dimensions must be greater than or equal to 1. The H and W dimensions must be smaller than those of self.</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8</td>
   <td>NCHW</td>
   <td>4</td>
@@ -183,7 +183,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -278,7 +278,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -362,7 +362,7 @@ aclnnStatus aclnnConvDepthwise2d(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```cpp
 #include <iostream>

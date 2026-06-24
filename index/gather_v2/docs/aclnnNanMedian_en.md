@@ -26,7 +26,7 @@ tensor(2.)
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnNanMedianGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnNanMedian** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnNanMedianGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnNanMedian** is called to perform computation.
 
 + `aclnnStatus aclnnNanMedianGetWorkspaceSize(const aclTensor *self, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 + `aclnnStatus aclnnNanMedian(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -35,11 +35,11 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  + **self** (aclTensor*, compute input): aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  + **self** (aclTensor*, compute input): aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, BFLOAT16, UINT8, INT8, INT16, INT32, or INT64. When the data type of **self** is BFLOAT16, self.shape[-1] cannot be 1.
 
-  + **out** (aclTensor*, compute output): aclTensor on the device. The data type is the same as that of **self**. **out** is a zero-dimensional tensor. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  + **out** (aclTensor*, compute output): aclTensor on the device. The data type is the same as that of **self**. **out** is a zero-dimensional tensor. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, BFLOAT16, UINT8, INT8, INT16, INT32, or INT64.
 
@@ -50,7 +50,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
 The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -75,7 +75,7 @@ The first-phase API implements input parameter verification. The following error
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -88,7 +88,7 @@ The first-phase API implements input parameter verification. The following error
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -17,7 +17,7 @@
 Description: Returns the kth minimum value and index of the input tensor in the specified dimension.
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnKthvalueGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnKthvalue** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnKthvalueGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnKthvalue** is called to perform computation.
 
 * `aclnnStatus aclnnKthvalueGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t dim, bool keepdim, aclTensor *valuesOut, aclTensor *indicesOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 * `aclnnStatus aclnnKthvalue(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
@@ -26,22 +26,22 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **self** (aclTensor\*, compute input): aclTensor on the device. The shape supports 1 to 8 dimensions. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported, and the [data format](../common/data_formats.md) supports ND.
+  - **self** (aclTensor\*, compute input): aclTensor on the device. The shape supports 1 to 8 dimensions. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported, and the [data format](../../../docs/en/context/data_formats.md) supports ND.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, INT16, INT32, INT64, or UINT8.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, INT16, INT32, INT64, or UINT8.
   - **k** (int64_t, compute input): integer on the host. It indicates the kth minimum value in a specified dimension. The value range is [0, self.size(dim)].
   - **dim** (int64_t, compute input): integer on the host. It indicates the specified dimension of the input tensor. The value range is [-self.dim(), self.dim()).
   - **keepdim** (bool, compute input): bool type, indicating whether **dim** is retained in the output tensor. **True** indicates that the sizes of **valuesOut** and **indicesOut** tensors are the same as those of **self**. **False** indicates that dimension will be compressed and the obtained tensor dimension is 1 less than that of input.
-  - **valuesOut** (aclTensor\*, compute output): aclTensor on the device. The data type is the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported, and the [data format](../common/data_formats.md) supports ND. The shape sorting axis is 1, and the non-sorting axis is the same as that of **self**.
+  - **valuesOut** (aclTensor\*, compute output): aclTensor on the device. The data type is the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported, and the [data format](../../../docs/en/context/data_formats.md) supports ND. The shape sorting axis is 1, and the non-sorting axis is the same as that of **self**.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, INT16, INT32, INT64, or UINT8.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, INT16, INT32, INT64, or UINT8.
-  - **indicesOut** (aclTensor\*, compute output): aclTensor on the device. The data type can be INT64. It indicates the index of the kth minimum value along the dimension **dim** in the original input tensor. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported, and the [data format](../common/data_formats.md) supports ND. The shape sorting axis is 1, and the non-sorting axis is the same as that of **self**.
+  - **indicesOut** (aclTensor\*, compute output): aclTensor on the device. The data type can be INT64. It indicates the index of the kth minimum value along the dimension **dim** in the original input tensor. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported, and the [data format](../../../docs/en/context/data_formats.md) supports ND. The shape sorting axis is 1, and the non-sorting axis is the same as that of **self**.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor\**, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -62,7 +62,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
- 	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+ 	**aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -71,7 +71,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

@@ -44,7 +44,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnBinaryCrossEntropyBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBinaryCrossEntropyBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnBinaryCrossEntropyBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBinaryCrossEntropyBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyBackwardGetWorkspaceSize(
@@ -76,7 +76,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
     | target | Input| Label value of a sample. The data type must be converted to the promotion type together with other parameters. The shape can be broadcast to the shape of self.| The value ranges from 0 to 1.|  Same as that of `self`|ND|-|√|
     | weightOptional | Input| Weight of the result. The data type must be converted to the promotion type together with other parameters. The shape can be broadcast to the shape of self.|If weightOptional is empty, a tensor of all 1s needs to be created based on the shape of self.|  Same as that of `self`|ND|-|√|
     | reduction | Input| Reduction operation performed on the result of the backward gradient computation of binary cross entropy.| Only the values 0, 1, and 2 are supported:<ul><li>0: No operation is performed.</li><li>1: The average value of the result is used.</li><li>2: The sum of the result is used.</li></ul>| - |-|-|-|
-    | out | Output| Gradient computation result. The shape is the same as that of self.| The [data format](../common/data_formats.md) must be the same as that of self.|-|ND|-|√|
+    | out | Output| Gradient computation result. The shape is the same as that of self.| The [data format](../../../docs/en/context/data_formats.md) must be the same as that of self.|-|ND|-|√|
     | workspaceSize | Output| Size of the workspace required to be allocated on the device.| -|  -|-|-|-|
     | executor | Output| Operator executor, containing the operator computation process.| -|  -|-|-|-|
 
@@ -84,7 +84,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
     <table style="undefined;table-layout: fixed; width: 1244px"><colgroup>
@@ -168,7 +168,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -176,7 +176,7 @@ aclnnStatus aclnnBinaryCrossEntropyBackward(
   - **aclnnBinaryCrossEntropyBackward** defaults to a deterministic implementation. 
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```cpp
 #include <iostream>
 #include <vector>

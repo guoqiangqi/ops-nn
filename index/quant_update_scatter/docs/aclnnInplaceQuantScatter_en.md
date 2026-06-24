@@ -18,7 +18,7 @@ Quantizes updates along the quantAxis axis: quantScales scales updates, and quan
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnInplaceQuantScatterGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnInplaceQuantScatter** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnInplaceQuantScatterGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnInplaceQuantScatter** is called to perform computation.
 
 * `aclnnStatus aclnnInplaceQuantScatterGetWorkspaceSize(aclTensor* selfRef, const aclTensor* indices, const aclTensor* updates, const aclTensor* quantScales, const aclTensor* quantZeroPoints, int64_t axis, int64_t quantAxis, int64_t reduction, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnInplaceQuantScatter(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -27,18 +27,18 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **selfRef** (aclTensor*, compute input | compute output): tensor on the device, source data tensor. The data type can be INT8. The tensor supports three to eight dimensions. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **selfRef** (aclTensor*, compute input | compute output): tensor on the device, source data tensor. The data type can be INT8. The tensor supports three to eight dimensions. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>, <term>Atlas A2 training series products/Atlas A2 inference series products</term>, and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The size of the last dimension must be 32-byte aligned.
-  - **indices** (aclTensor*, compute input): tensor on the device, index tensor. The data type can be INT32 or INT64. Only one or two dimensions are supported. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. \
+  - **indices** (aclTensor*, compute input): tensor on the device, index tensor. The data type can be INT32 or INT64. Only one or two dimensions are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. \
   When the shape of **indices** is one-dimensional, the value range of **indices** is [0, selfRef.shape(axis) - updates.shape(axis)); \
   When the shape of **indices** is two-dimensional, the value range of the 0th data of each item in **indices** is [0, selfRef.shape(0)), and the value range of the first data of each item in **indices** is [0, selfRef.shape(axis) - updates.shape(axis)).
-  - **updates** (aclTensor*, compute input): tensor on the device, update data tensor. The number of dimensions of **updates** must be the same as that of **selfRef**. The size of the first dimension of **updates** is equal to that of the first dimension of **indices** and is not greater than that of the first dimension of **selfRef**. The size of the axis is not greater than that of the axis of **selfRef**. The size of other dimensions must be the same as that of the corresponding dimensions of **selfRef**. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **updates** (aclTensor*, compute input): tensor on the device, update data tensor. The number of dimensions of **updates** must be the same as that of **selfRef**. The size of the first dimension of **updates** is equal to that of the first dimension of **indices** and is not greater than that of the first dimension of **selfRef**. The size of the axis is not greater than that of the axis of **selfRef**. The size of other dimensions must be the same as that of the corresponding dimensions of **selfRef**. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16. The size of the last dimension must be 32-byte aligned.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16 or FLOAT16. The size of the last dimension must be 32-byte aligned.
-  - **quantScales** (aclTensor*, compute input): tensor on the device, quantization scaling tensor. The tensor supports one to eight dimensions. The number of elements in **quantScales** must be equal to the size of **updates** on the quantAxis axis. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported, and the [data format](../common/data_formats.md) supports ND.
+  - **quantScales** (aclTensor*, compute input): tensor on the device, quantization scaling tensor. The tensor supports one to eight dimensions. The number of elements in **quantScales** must be equal to the size of **updates** on the quantAxis axis. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported, and the [data format](../../../docs/en/context/data_formats.md) supports ND.
     - <term>Atlas inference series products</term>: The data type can be FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16 or FLOAT32.
-  - **quantZeroPoints** (aclTensor*, compute input): tensor on the device, quantization offset tensor. The tensor supports one to eight dimensions. The number of elements in **quantZeroPoints** must be equal to the size of **updates** on the quantAxis axis. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) supports ND. This parameter is optional.
+  - **quantZeroPoints** (aclTensor*, compute input): tensor on the device, quantization offset tensor. The tensor supports one to eight dimensions. The number of elements in **quantZeroPoints** must be equal to the size of **updates** on the quantAxis axis. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) supports ND. This parameter is optional.
     - <term>Atlas inference series products</term>: The data type can be INT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16 or INT32.
   - **axis** (int64_t, compute input): axis to be updated on **updates**. The data type is INT64. The value range is [-len(updates.shape) + 1, -1) or [1, len(updates.shape) - 1).
@@ -50,7 +50,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
   161001 (ACLNN_ERR_PARAM_NULLPTR): The input parameter is a required input, output, or attribute, and is a null pointer.
@@ -69,7 +69,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -95,7 +95,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

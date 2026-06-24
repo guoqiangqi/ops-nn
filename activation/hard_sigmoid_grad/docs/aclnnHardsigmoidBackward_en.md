@@ -14,11 +14,11 @@
 
 ## Function
 
-Performs backpropagation of [aclnnHardsigmoid](./aclnnHardsigmoid&aclnnInplaceHardsigmoid.md).
+Performs backpropagation of [aclnnHardsigmoid](../../hard_sigmoid/docs/aclnnHardsigmoid&aclnnInplaceHardsigmoid_en.md).
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnHardsigmoidBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardsigmoidBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnHardsigmoidBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardsigmoidBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnHardsigmoidBackwardGetWorkspaceSize(
@@ -88,7 +88,7 @@ aclnnStatus aclnnHardsigmoidBackward(
       <td>out</td>
       <td>Output</td>
       <td>Gradient of self, corresponding to grad\_input in the formula.</td>
-      <td><ul><li>The shapes of gradOutput, self, and out are the same. </li><li>The data type must be convertible from that of deduced self and gradOutput (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</li></ul></td>
+      <td><ul><li>The shapes of gradOutput, self, and out are the same. </li><li>The data type must be convertible from that of deduced self and gradOutput (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0–8</td>
@@ -122,7 +122,7 @@ aclnnStatus aclnnHardsigmoidBackward(
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
   
@@ -199,7 +199,7 @@ aclnnStatus aclnnHardsigmoidBackward(
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -208,7 +208,7 @@ aclnnStatus aclnnHardsigmoidBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -32,7 +32,7 @@
   - aclnnAddRelu: You need to create an output tensor object to store the computation result.
   - aclnnInplaceAddRelu: You do not need to create an output tensor object. The computation result is stored in the memory of the input tensor.
 
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAddReluGetWorkspaceSize** or **aclnnInplaceAddReluGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAddRelu** or **aclnnInplaceAddRelu** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAddReluGetWorkspaceSize** or **aclnnInplaceAddReluGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAddRelu** or **aclnnInplaceAddRelu** is called to perform computation.
 
   - `aclnnStatus aclnnAddReluGetWorkspaceSize(const aclTensor* self, const aclTensor* other, aclScalar* alpha, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
   - `aclnnStatus aclnnAddRelu(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -43,11 +43,11 @@
 ## aclnnAddReluGetWorkspaceSize
 
 - **Parameters:**
-  - **self** (aclTensor*, compute input): input `self` in the formula, which is an aclTensor on the device and indicates the target tensor to be converted. The data type must meet the [type deduction rules](../common/deduction_relationship.md) with other. The shape must meet the [broadcast relationship](../common/broadcast_relationship.md) with other. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor*, compute input): input `self` in the formula, which is an aclTensor on the device and indicates the target tensor to be converted. The data type must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md) with other. The shape must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md) with other. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
 
-  - **other** (aclTensor*, compute input): input `other` in the formula. The data type must meet the [type deduction rules](../common/deduction_relationship.md) with self. The shape must meet the [broadcast relationship](../common/broadcast_relationship.md) with self. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **other** (aclTensor*, compute input): input `other` in the formula. The data type must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md) with self. The shape must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md) with self. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
 
@@ -55,7 +55,7 @@
     - <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
   
-  - **out** (aclTensor*, compute output): `out` in the formula. The data type must be convertible to the data type deduced from self and other, and the shape must be the shape after self and other are broadcast. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **out** (aclTensor*, compute output): `out` in the formula. The data type must be convertible to the data type deduced from self and other, and the shape must be the shape after self and other are broadcast. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
 
@@ -65,7 +65,7 @@
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -87,17 +87,17 @@
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceAddReluGetWorkspaceSize
 
 - **Parameters:**
 
-  - **selfRef** (aclTensor*, compute input|compute output): input and output tensors, that is, self and out in the formula. They are aclTensors on the device and indicate the target tensors to be converted. Its data type and the data type of other must meet the type deduction rules (see [Deduction Relationship](../common/deduction_relationship.md)) and must be the data type that can be converted after deduction. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **selfRef** (aclTensor*, compute input|compute output): input and output tensors, that is, self and out in the formula. They are aclTensors on the device and indicate the target tensors to be converted. Its data type and the data type of other must meet the type deduction rules (see [Deduction Relationship](../../../docs/en/context/deduction_relationship.md)) and must be the data type that can be converted after deduction. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
 
-  - **other** (aclTensor*, compute input): input `other` in the formula. The data type must meet the [type deduction rules](../common/deduction_relationship.md) with selfRef. The shape must meet the [broadcast relationship](../common/broadcast_relationship.md) with selfRef. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **other** (aclTensor*, compute input): input `other` in the formula. The data type must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md) with selfRef. The shape must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md) with selfRef. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, FLOAT32, INT8, UINT8, INT16, INT32, or INT64.
 
@@ -112,7 +112,7 @@
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -140,17 +140,17 @@
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
   - **aclnnAddRelu&aclnnInplaceAddRelu** defaults to a deterministic implementation.
 
 - For the scenario where the data type of **selfRef** is INT8 and that of **other** is INT32:
-    The cast operator has a precision issue when converting the INT32 type to the INT8 type (see [aclnnCast](./aclnnCast.md). In this scenario, the output result precision cannot be ensured.
+    The cast operator has a precision issue when converting the INT32 type to the INT8 type see [aclnnCast]. In this scenario, the output result precision cannot be ensured.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

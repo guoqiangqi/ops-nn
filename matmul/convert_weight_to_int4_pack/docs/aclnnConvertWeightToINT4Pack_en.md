@@ -14,12 +14,12 @@
 
 ## Function
 
-Preprocesses the input **weight** data to convert the layout of low-bit data from sparse storage to dense storage. When the [data format](../common/data_formats.md) of the output **weightInt4Pack** is set to **FRACTAL_NZ**, this operator converts the [data format](../common/data_formats.md) from **ND** to **FRACTAL_NZ**.
+Preprocesses the input **weight** data to convert the layout of low-bit data from sparse storage to dense storage. When the [data format](../../../docs/en/context/data_formats.md) of the output **weightInt4Pack** is set to **FRACTAL_NZ**, this operator converts the [data format](../../../docs/en/context/data_formats.md) from **ND** to **FRACTAL_NZ**.
 - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The input **weight** data of type INT32 is packed into INT4 data in a compact layout.
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnConvertWeightToINT4PackGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvertWeightToINT4Pack** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnConvertWeightToINT4PackGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvertWeightToINT4Pack** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnConvertWeightToINT4PackGetWorkspaceSize(
@@ -106,7 +106,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -196,7 +196,7 @@ aclnnStatus aclnnConvertWeightToINT4Pack(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 
 ## Constraints
@@ -268,7 +268,7 @@ The relationships between data types and data formats of the parameters are list
 ## Example
 
 - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>:
-  The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+  The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
   **aclnnWeightQuantBatchMatmulV2** and **aclnnWeightQuantBatchMatmulV3** are available for fake quantization. **aclnnWeightQuantBatchMatmulV2** is used as an example.
 
   ```Cpp

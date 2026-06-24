@@ -13,10 +13,10 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnAdaptiveAvgPool3d](./aclnnAdaptiveAvgPool3d.md).
+Description: Performs backpropagation of [aclnnAdaptiveAvgPool3d](../../adaptive_avg_pool3d/docs/aclnnAdaptiveAvgPool3d_en.md).
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveAvgPool3dBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveAvgPool3dBackward** is called to perform computation.
 
 - `aclnnStatus aclnnAdaptiveAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnAdaptiveAvgPool3dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -25,14 +25,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
   
-  - **gradOutput** (aclTensor*, compute input): gradient of the current node, aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32, and must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The shape can be 4D or 5D. The dimension values are positive numbers, and the total number of dimensions is the same as that of **self**. The [data format](../common/data_formats.md) can be NCDHW or ND, and must be the same as that of **self**.
-  - **self** (aclTensor\*, compute input): input tensor, leaf node, aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The shape can be 4D or 5D, and the dimension values are positive numbers. The [data format](../common/data_formats.md) can be NCDHW or ND.
-  - **out** (aclTensor\*, compute output): output tensor, corresponding to the gradient of the input leaf node, aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape must be the same as that of **self**. The [data format](../common/data_formats.md) can be NCDHW or ND, and the data type must be the same as that of **self**.
+  - **gradOutput** (aclTensor*, compute input): gradient of the current node, aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32, and must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The shape can be 4D or 5D. The dimension values are positive numbers, and the total number of dimensions is the same as that of **self**. The [data format](../../../docs/en/context/data_formats.md) can be NCDHW or ND, and must be the same as that of **self**.
+  - **self** (aclTensor\*, compute input): input tensor, leaf node, aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The shape can be 4D or 5D, and the dimension values are positive numbers. The [data format](../../../docs/en/context/data_formats.md) can be NCDHW or ND.
+  - **out** (aclTensor\*, compute output): output tensor, corresponding to the gradient of the input leaf node, aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape must be the same as that of **self**. The [data format](../../../docs/en/context/data_formats.md) can be NCDHW or ND, and the data type must be the same as that of **self**.
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor**, output): operator executor, containing the operator computation process.
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -56,7 +56,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **stream** (aclrtStream, input): stream for executing the task.
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -64,7 +64,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

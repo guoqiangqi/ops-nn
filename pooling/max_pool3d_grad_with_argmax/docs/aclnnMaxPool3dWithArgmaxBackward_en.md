@@ -15,10 +15,10 @@
 ## Function
 
 - Description:
-Performs backpropagation of [aclnnMaxPool3dWithArgmax](./aclnnMaxPool3dWithArgmax.md). It backfills the gradient to the coordinates of the maximum value of each window and accumulates the gradients at the same coordinates.
+Performs backpropagation of [aclnnMaxPool3dWithArgmax](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool3dWithArgmax_en.md). It backfills the gradient to the coordinates of the maximum value of each window and accumulates the gradients at the same coordinates.
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool3dWithArgmaxBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool3dWithArgmaxBackward** is called to perform computation.
 
 - `aclnnStatus aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *indices, const aclIntArray *kernelSize, const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation, bool ceilMode, aclTensor *gradInput, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnMaxPool3dWithArgmaxBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -26,25 +26,25 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnMaxPool3dWithArgmaxBackwardGetWorkspaceSize
 
 - **Parameters:**
-  * **gradOutput** (aclTensor*, compute input): gradient tensor, aclTensor on the device. The shape is the same as that of the forward output. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. When the input is five dimensions, it is processed as NCDHW. When the input is four dimensions, it is padded with 1s in dimension zero and processed as NCDHW.
+  * **gradOutput** (aclTensor*, compute input): gradient tensor, aclTensor on the device. The shape is the same as that of the forward output. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. When the input is five dimensions, it is processed as NCDHW. When the input is four dimensions, it is padded with 1s in dimension zero and processed as NCDHW.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32, FLOAT16, or BFLOAT16.
-  * **self** (aclTensor*, compute input): forward input tensor, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. When the input is five dimensions, it is processed as NCDHW. When the input is four dimensions, it is padded with 1s in dimension zero and processed as NCDHW, same as that of **gradOutput**.
+  * **self** (aclTensor*, compute input): forward input tensor, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. When the input is five dimensions, it is processed as NCDHW. When the input is four dimensions, it is padded with 1s in dimension zero and processed as NCDHW, same as that of **gradOutput**.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32, FLOAT16, or BFLOAT16.
-  * **indices** (aclTensor \*, compute input): input tensor, aclTensor on the device. It indicates the index of the maximum element in the forward input. The [data format](../common/data_formats.md) can be NCDHW and must be the same as that of **self**. The shape is the same as that of **gradOutput**.
+  * **indices** (aclTensor \*, compute input): input tensor, aclTensor on the device. It indicates the index of the maximum element in the forward input. The [data format](../../../docs/en/context/data_formats.md) can be NCDHW and must be the same as that of **self**. The shape is the same as that of **gradOutput**.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can only be INT32.
   * **kernelSize** (aclIntArray*, compute input): window size of max pooling. It is an aclIntArray on the host, indicating the pooling window size. The value is an array of the INT64 type. The length is 1 ($kD = kH = kW$) or 3 ($kD, kH, kW$).
   * **stride** (aclIntArray*, compute input): aclIntArray on the host, indicating the pooling stride. The value is an array of the INT64 type, with length 0 ($sD = kD, sH = kH, sW = kW$), 1 ($sD = sH = sW$), or 3 ($sD, sH, sW$).
   * **padding** (aclIntArray*, compute input): aclIntArray on the host, indicating the number of layers for padding 0s in the D, H, and W directions. The value is an INT64 array, with length 1 ($padD = padH = padW$) or 3 ($padD, padH, padW$).
   * **dilation** (aclIntArray*, compute input): aclIntArray on the host, indicating the stride of elements in the control window. The value is an INT64 array, with length 1 ($dD = dH = dW$) or 3 ($dD, dH, dW$). The value can only be 1.
   * **ceilMode** (bool, compute input): whether to round up the output shape derived during forward average pooling. The data type can be BOOL.
-  * **gradInput** (aclTensor \*, compute output): reverse output tensor, aclTensor on the device. The shape is the same as that of **self**. The [data format](../common/data_formats.md) can be NCDHW and must be the same as that of **self**.
+  * **gradInput** (aclTensor \*, compute output): reverse output tensor, aclTensor on the device. The shape is the same as that of **self**. The [data format](../../../docs/en/context/data_formats.md) can be NCDHW and must be the same as that of **self**.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32, FLOAT16, or BFLOAT16.
   * **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
   * **executor** (aclOpExecutor \*\*, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -73,7 +73,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -92,7 +92,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - When the input is NaN, the output is NaN.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

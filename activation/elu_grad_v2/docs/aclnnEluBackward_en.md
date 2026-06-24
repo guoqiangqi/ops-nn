@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backward computation of the [aclnnElu](./aclnnElu&aclnnInplaceElu.md) activation function and outputs the gradient of the forward input of the ELU activation function.
+- Description: Performs backward computation of the [aclnnElu](../../elu/docs/aclnnElu&aclnnInplaceElu_en.md) activation function and outputs the gradient of the forward input of the ELU activation function.
 
 - Formula: **x** denotes an element in **selfOrResult**.
 
@@ -40,7 +40,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnEluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnEluBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnEluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnEluBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnEluBackwardGetWorkspaceSize(
@@ -103,7 +103,7 @@ aclnnStatus aclnnEluBackward(
       <td>alpha</td>
       <td>Input</td>
       <td>Activation coefficient of the ELU activation function, corresponding to \alpha in the formula.</td>
-      <td><ul><li>If isResult is true, \alpha must be greater than or equal to 0. </li><li>The data type must be convertible to FLOAT (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li></ul></td>
+      <td><ul><li>If isResult is true, \alpha must be greater than or equal to 0. </li><li>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnEluBackward(
       <td>scale</td>
       <td>Input</td>
       <td>Scaling factor of the ELU activation function, corresponding to scale in the formula.</td>
-      <td>The data type must be convertible to FLOAT (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</td>
+      <td>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -123,7 +123,7 @@ aclnnStatus aclnnEluBackward(
       <td>inputScale</td>
       <td>Input</td>
       <td>Input scaling factor of the ELU activation function, corresponding to inputScale in the formula.</td>
-      <td>The data type must be convertible to FLOAT (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</td>
+      <td>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnEluBackward(
       <td>gradInput</td>
       <td>Output</td>
       <td>Gradient of the forward input of the ELU activation function, that is, the derivative of the input, corresponding to gradOutput in the formula.</td>
-      <td><ul><li>The data type must be convertible from that of gradOutput (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The shape must be the same as that of gradOutput.</li></ul></td>
+      <td><ul><li>The data type must be convertible from that of gradOutput (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The shape must be the same as that of gradOutput.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -187,7 +187,7 @@ aclnnStatus aclnnEluBackward(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
   
@@ -277,7 +277,7 @@ aclnnStatus aclnnEluBackward(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -286,7 +286,7 @@ aclnnStatus aclnnEluBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

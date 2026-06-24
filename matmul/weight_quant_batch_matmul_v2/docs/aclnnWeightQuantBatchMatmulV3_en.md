@@ -46,7 +46,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnWeightQuantBatchMatmulV3GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnWeightQuantBatchMatmulV3** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnWeightQuantBatchMatmulV3GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnWeightQuantBatchMatmulV3** is called to perform computation.
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmulV3GetWorkspaceSize(
   const aclTensor *x, 
@@ -111,7 +111,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
       <tr>
         <td>weight</td>
         <td>Input</td>
-        <td>Input `weight` in the formula. When the weight data format is FRACTAL_NZ and the data type is INT4 or INT32, or when the weight data format is ND and the data type is INT32, this parameter is supported only in the INT4Pack scenario. The aclnnConvertWeightToINT4Pack API needs to be used for INT32-to-INT4Pack conversion and ND-to-FRACTAL_NZ conversion. For details, see the <a href="../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack.md" target="_blank">example</a>. If the data type is INT4, the inner axis of weight must be an even number.
+        <td>Input `weight` in the formula. When the weight data format is FRACTAL_NZ and the data type is INT4 or INT32, or when the weight data format is ND and the data type is INT32, this parameter is supported only in the INT4Pack scenario. The aclnnConvertWeightToINT4Pack API needs to be used for INT32-to-INT4Pack conversion and ND-to-FRACTAL_NZ conversion. For details, see the <a href="../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md" target="_blank">example</a>. If the data type is INT4, the inner axis of weight must be an even number.
         <td>For different fake-quantization algorithm modes, the weight data format FRACTAL_NZ is supported only in the following scenarios:
         <ul><li>per_channel mode:
               <ul><li>The weight data type is INT8, and the y data type is not INT8.</li>
@@ -126,7 +126,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
         <td>antiquantScale</td>
         <td>Input</td>
         <td>Dequantization scale parameter and the input `antiquantScale` in the dequantization formula.</td>
-        <td>When the data type is FLOAT16 or BFLOAT16, the data type must be the same as that of the input `x`. When the data type is UINT64 or INT64, x supports only FLOAT16 and is not transposed, weight supports only int8 and is transposed in ND format, only the per_channel mode is supported, quantScaleOptional and quantOffsetOptional must be empty, m value range supports only [1, 96], and k and n must be multiples of 64. The aclnnCast API needs to be used to to perform FLOAT16-to-FLOAT32 conversion, and then the aclnnTransQuantParamV2 API needs to be used to perform FLOAT32-to-UINT64 conversion. For details, see <a href="../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2.md" target="_blank">TransQuantParamV2</a>.</td>
+        <td>When the data type is FLOAT16 or BFLOAT16, the data type must be the same as that of the input `x`. When the data type is UINT64 or INT64, x supports only FLOAT16 and is not transposed, weight supports only int8 and is transposed in ND format, only the per_channel mode is supported, quantScaleOptional and quantOffsetOptional must be empty, m value range supports only [1, 96], and k and n must be multiples of 64. The aclnnCast API needs to be used to to perform FLOAT16-to-FLOAT32 conversion, and then the aclnnTransQuantParamV2 API needs to be used to perform FLOAT32-to-UINT64 conversion. For details, see <a href="../../../quant/trans_quant_param_v2/docs/aclnnTransQuantParamV2_en.md" target="_blank">TransQuantParamV2</a>.</td>
         <td>FLOAT16, BFLOAT16, UINT64, INT64</td>
         <td>ND</td>
         <td>
@@ -237,7 +237,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -351,7 +351,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 
 ## Constraints
@@ -364,7 +364,7 @@ aclnnStatus aclnnWeightQuantBatchMatmulV3(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

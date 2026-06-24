@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs element-wise multiplication between each tensor in the input tensor list and the given scalar **scalar**. Compared with [aclnnForeachMulScalar](./aclnnForeachMulScalar.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
+- Description: Performs element-wise multiplication between each tensor in the input tensor list and the given scalar **scalar**. Compared with [aclnnForeachMulScalar](./aclnnForeachMulScalar_en.md), this API modifies the structure type of the input parameter **scalar** from aclTensor to aclScalar. Select the appropriate API based on actual requirements.
 
 - Formula:
 
@@ -29,7 +29,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, `aclnnForeachMulScalarV2GetWorkspaceSize` is called to obtain the input parameters and compute the required workspace size based on the process. Then, `aclnnForeachMulScalarV2` is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, `aclnnForeachMulScalarV2GetWorkspaceSize` is called to obtain the input parameters and compute the required workspace size based on the process. Then, `aclnnForeachMulScalarV2` is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnForeachMulScalarV2GetWorkspaceSize(
@@ -136,7 +136,7 @@ aclnnStatus aclnnForeachMulScalarV2(
     - When `x` is of the INT32 type, `scalar` must be INT32 or INT64.
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
   
@@ -218,7 +218,7 @@ aclnnStatus aclnnForeachMulScalarV2(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -227,7 +227,7 @@ aclnnStatus aclnnForeachMulScalarV2(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -47,7 +47,7 @@ Input **self**:
   - **aclnnIndexFillTensor**: An output tensor object needs to be created to store the computation result.
   - **aclnnInplaceIndexFillTensor**: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
 
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnIndexFillTensorGetWorkspaceSize** or **aclnnInplaceIndexFillTensorGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnIndexFillTensor** or **aclnnInplaceIndexFillTensor** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnIndexFillTensorGetWorkspaceSize** or **aclnnInplaceIndexFillTensorGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnIndexFillTensor** or **aclnnInplaceIndexFillTensor** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnIndexFillTensorGetWorkspaceSize(
@@ -188,7 +188,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -270,7 +270,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceIndexFillTensorGetWorkspaceSize
 
@@ -364,7 +364,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
   
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -440,7 +440,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -450,7 +450,7 @@ aclnnStatus aclnnInplaceIndexFillTensor(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 **aclnnIndexFillTensor call example:**
 

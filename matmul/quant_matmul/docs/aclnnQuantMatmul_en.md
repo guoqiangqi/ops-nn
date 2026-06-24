@@ -1,6 +1,6 @@
 # aclnnQuantMatmul
 
-**This API will be deprecated in later versions. Use the latest API [aclnnQuantMatmulV4](./aclnnQuantMatmulV4.md). For details about how to migrate the API, see [Constraints](#Constraints) below.**
+**This API will be deprecated in later versions. Use the latest API [aclnnQuantMatmulV4](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md). For details about how to migrate the API, see [Constraints](#Constraints) below.**
 [📄 View source code](https://gitcode.com/cann/ops-nn/tree/master/matmul/quant_matmul)
 
 ## Supported Products
@@ -27,7 +27,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantMatmulGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmul** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantMatmulGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmul** is called to perform computation.
 ```cpp
 aclnnStatus aclnnQuantMatmulGetWorkspaceSize(
   const aclTensor *x1, 
@@ -77,7 +77,7 @@ aclnnStatus aclnnQuantMatmul(
       <td>x1</td>
       <td>Input</td>
       <td>The dimension is the same as that of x2 and cannot be broadcast.</td>
-      <td>The data types of this parameter and x2 must meet the <a href="../common/deduction_relationship.md">deduction relationship</a>.</td>
+      <td>The data types of this parameter and x2 must meet the <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a>.</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2-3</td>
@@ -87,7 +87,7 @@ aclnnStatus aclnnQuantMatmul(
       <td>x2</td>
       <td>Input</td>
       <td>The dimension is the same as that of x1 and cannot be broadcast.</td>
-      <td>The data types of this parameter and x1 must meet the <a href="../common/deduction_relationship.md">deduction relationship</a>.</td>
+      <td>The data types of this parameter and x1 must meet the <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship</a>.</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2-3</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnQuantMatmul(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -229,7 +229,7 @@ aclnnStatus aclnnQuantMatmul(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -238,13 +238,13 @@ aclnnStatus aclnnQuantMatmul(
 
 To migrate this API to the **aclnnQuantMatmulV4** API, perform the following steps:
 - **x1**, **x2**, and **bias** can be directly converted to **x1**, **x2**, and **bias** in **aclnnQuantMatmulV4**.
-- If the input **deqScale** is of the FLOAT type, construct the FLOAT number into a FLOAT aclTensor with the shape of (1,) (for details, see CreateAclTensor in [Example](#Example)). Then, use **aclnnTransQuantParamV2** to convert the aclTensor into a uint64_t aclTensor with the shape of (1,) (for details, see [aclnnQuantMatmulV4 Calling Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md#Example)). Record it as **scale**, which corresponds to **scale** in **aclnnQuantMatmulV4**.
+- If the input **deqScale** is of the FLOAT type, construct the FLOAT number into a FLOAT aclTensor with the shape of (1,) (for details, see CreateAclTensor in [Example](#Example)). Then, use **aclnnTransQuantParamV2** to convert the aclTensor into a uint64_t aclTensor with the shape of (1,) (for details, see [aclnnQuantMatmulV4 Calling Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md#Example)). Record it as **scale**, which corresponds to **scale** in **aclnnQuantMatmulV4**.
 - Set the optional input **offset** or **pertokenScaleOptional** of **aclnnQuantMatmulV4** to **nullptr**, and set **transposeX1** and **transposeX2** to **false**.
 - Set the API parameters to `aclnnQuantMatmulV4GetWorkspaceSize(x1, x2, scale, nullptr, nullptr, bias, false, false, out, workspaceSize, executor)`.
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

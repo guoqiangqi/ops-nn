@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs the two-dimensional inverse operation of [aclnnMaxPool](./aclnnMaxPool.md). **outputSize** determines the size of **out** along the H and W axes, fills elements of **self** in **out** based on **indices**, and sets other positions to **0**.
+- Description: Performs the two-dimensional inverse operation of [aclnnMaxPool](../../../pooling/max_pool_v3/docs/aclnnMaxPool_en.md). **outputSize** determines the size of **out** along the H and W axes, fills elements of **self** in **out** based on **indices**, and sets other positions to **0**.
 
 - Formula:
 
@@ -26,7 +26,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxUnpool2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool2d** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxUnpool2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool2d** is called to perform computation.
 
  - `aclnnStatus aclnnMaxUnpool2dGetWorkspaceSize(const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
  - `aclnnStatus aclnnMaxUnpool2d(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -35,16 +35,16 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
   
-  - **self** (aclTensor\*, compute input): input `self` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **out**. The shape is the same as that of **indices**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND or NCHW. The shape can be three-dimensional (C, H, W) or four-dimensional (N, C, H, W), where C indicates the number of channels, N indicates the batch size, H indicates height, and W indicates width.
-  - **indices** (aclTensor\*, compute input): input `indices` in the formula, aclTensor on the device. It indicates the indices of the elements of **self** in the output result. The data type can be INT64 or INT32, and the shape must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND or NCHW. The shape can be three-dimensional (C, H, W) or four-dimensional (N, C, H, W), where C indicates the number of channels, N indicates the batch size, H indicates height, and W indicates width.
+  - **self** (aclTensor\*, compute input): input `self` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **out**. The shape is the same as that of **indices**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND or NCHW. The shape can be three-dimensional (C, H, W) or four-dimensional (N, C, H, W), where C indicates the number of channels, N indicates the batch size, H indicates height, and W indicates width.
+  - **indices** (aclTensor\*, compute input): input `indices` in the formula, aclTensor on the device. It indicates the indices of the elements of **self** in the output result. The data type can be INT64 or INT32, and the shape must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND or NCHW. The shape can be three-dimensional (C, H, W) or four-dimensional (N, C, H, W), where C indicates the number of channels, N indicates the batch size, H indicates height, and W indicates width.
   - **outputSize** (aclIntArray*, compute input): spatial size of the output result in the H and W dimensions, aclIntArray on the host. The size is 2. The product of two elements must be greater than or equal to the product of sizes of **self** in the H and W dimensions.
-  - **out** (aclTensor\*, compute output): output `out` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND or NCHW. The shape can be three-dimensional (C, H, W) or four-dimensional (N, C, H, W), where C indicates the number of channels, N indicates the batch size, H indicates height, and W indicates width.
+  - **out** (aclTensor\*, compute output): output `out` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND or NCHW. The shape can be three-dimensional (C, H, W) or four-dimensional (N, C, H, W), where C indicates the number of channels, N indicates the batch size, H indicates height, and W indicates width.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor\*\*, output): operator executor, containing the operator computation process.
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -71,7 +71,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -80,7 +80,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

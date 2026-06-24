@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs the three-dimensional inverse operation of [aclnnMaxPool](./aclnnMaxPool.md). **outputSize** determines the size of **outRef** along the D, H, and W axes, fills elements of **self** in **outRef** based on **indices**, and sets other positions to **0**.
+- Description: Performs the three-dimensional inverse operation of [aclnnMaxPool](../../../pooling/max_pool_v3/docs/aclnnMaxPool_en.md). **outputSize** determines the size of **outRef** along the D, H, and W axes, fills elements of **self** in **outRef** based on **indices**, and sets other positions to **0**.
 
 - Formula:
 
@@ -35,7 +35,7 @@
 
 ## Prototype
 
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxUnpool3dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool3d** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxUnpool3dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool3d** is called to perform computation.
 
   - `aclnnStatus aclnnMaxUnpool3dGetWorkspaceSize(const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize, const aclIntArray* stride, const aclIntArray* padding, aclTensor* outRef, uint64_t* workspaceSize, aclOpExecutor** executor)`
   - `aclnnStatus aclnnMaxUnpool3d(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -44,18 +44,18 @@
 
 - **Parameters:**
   
-  - **self** (aclTensor\*, compute input): target tensor to be converted, `self` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and is the same as that of **outRef**. The shape is the same as that of **indices**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The tensor can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W).
-  - **indices** (aclTensor\*, compute input): indexes of the input **self** elements in the output result, `indices` in the formula, aclTensor on the device. The data type can be INT64 or INT32, and the shape must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The tensor can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W).
+  - **self** (aclTensor\*, compute input): target tensor to be converted, `self` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and is the same as that of **outRef**. The shape is the same as that of **indices**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The tensor can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W).
+  - **indices** (aclTensor\*, compute input): indexes of the input **self** elements in the output result, `indices` in the formula, aclTensor on the device. The data type can be INT64 or INT32, and the shape must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The tensor can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W).
   - **outputSize** (aclIntArray\*, compute input): aclIntArray on the host. The size is 3. The product of three elements must be greater than or equal to the product of the sizes of **self** in the D, H, and W dimensions. This parameter indicates the spatial size of output in the D, H, and W dimensions.
   - **stride** (aclIntArray\*, compute input): reserved. This parameter does not participate in computation in the current version. It is an aclIntArray on the host, with the size of 3 and the value greater than 0. This parameter indicates the step size of the maximum pooling window in the D, H, and W dimensions.
   - **padding** (aclIntArray\*, compute input): reserved. This parameter does not participate in computation in the current version. It is an aclIntArray on the host, with the size of 3. This parameter indicates the padding value of the maximum pooling window in the D, H, and W dimensions.
-  - **outRef** (aclTensor\*, compute output): output `outRef` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The tensor can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W).
+  - **outRef** (aclTensor\*, compute output): output `outRef` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The tensor can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W).
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor\*\*, output): operator executor, containing the operator computation process.
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -85,7 +85,7 @@
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -93,7 +93,7 @@
   - **aclnnMaxUnpool3d** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

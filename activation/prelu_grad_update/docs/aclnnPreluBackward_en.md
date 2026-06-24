@@ -14,7 +14,7 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnPrelu](./aclnnPrelu.md).
+Description: Performs backpropagation of [aclnnPrelu](../../prelu/docs/aclnnPrelu_en.md).
 The formula of gradInput is as follows:
 
 $$
@@ -37,7 +37,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnPreluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnPreluBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnPreluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnPreluBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnPreluBackwardGetWorkspaceSize(
@@ -89,7 +89,7 @@ aclnnStatus aclnnPreluBackward(
       <td>gradOutput</td>
       <td>Input</td>
       <td>Gradient value of backpropagation, corresponding to gradOutput in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The dtype must be the same as that of self. </li><li>The shapes of gradOutput and self must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>, and the shape after broadcasting is the same as that of self.</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The dtype must be the same as that of self. </li><li>The shapes of gradOutput and self must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>, and the shape after broadcasting is the same as that of self.</li></ul></td>
       <td>FLOAT16, FLOAT32, BFLOAT16</td>
       <td>ND</td>
       <td>0–8</td>
@@ -119,7 +119,7 @@ aclnnStatus aclnnPreluBackward(
       <td>gradInput</td>
       <td>Output</td>
       <td>Gradient value of self.</td>
-      <td><ul><li>The dtype must be the same as that of self. </li><li>Its shape and the shape of gradOutput must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>. </li><li>The shape and data type of gradInput are the same as those of self.</li></ul></td>
+      <td><ul><li>The dtype must be the same as that of self. </li><li>Its shape and the shape of gradOutput must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>. </li><li>The shape and data type of gradInput are the same as those of self.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0–8</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnPreluBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -250,7 +250,7 @@ aclnnStatus aclnnPreluBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -259,7 +259,7 @@ aclnnStatus aclnnPreluBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

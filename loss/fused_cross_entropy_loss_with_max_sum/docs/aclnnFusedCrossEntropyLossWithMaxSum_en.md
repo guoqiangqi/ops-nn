@@ -28,7 +28,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnFusedCrossEntropyLossWithMaxSum** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnFusedCrossEntropyLossWithMaxSum** is called to perform computation.
 
 - `aclnnStatus aclnnFusedCrossEntropyLossWithMaxSumGetWorkspaceSize(const aclTensor* logitsMax, const aclTensor* sumExpLogits, const aclTensor* predictedLogits, float labelSmoothing, const aclTensor* inputOptional, const aclTensor* weightOptional, const aclTensor* vocabParallelLogitsOptional, aclTensor* lossOut, aclTensor* softMaxOutOptional, uint64_t* workspaceSize, aclOpExecutor** executor);`
 - `aclnnStatus aclnnFusedCrossEntropyLossWithMaxSum(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -37,23 +37,23 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **logitsMax** (aclTensor*, computation input): logitsMax in the formula, maximum value of each row after matmul computation, and aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The shape can be 1D and the data type can be FLOAT.
+  - **logitsMax** (aclTensor*, computation input): logitsMax in the formula, maximum value of each row after matmul computation, and aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be 1D and the data type can be FLOAT.
 
-  - **sumExpLogits** (aclTensor*, computation input): sumExpLogits in the formula, exp result obtained from the difference between the matmul computation result and the maximum value of each row, and aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The shape can be 1D and is the same as that of **logitsMax**, and the data type can be FLOAT.
+  - **sumExpLogits** (aclTensor*, computation input): sumExpLogits in the formula, exp result obtained from the difference between the matmul computation result and the maximum value of each row, and aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be 1D and is the same as that of **logitsMax**, and the data type can be FLOAT.
   
-  - **predictedLogits** (aclTensor*, computation input): predictedLogits in the formula, result filtered by maskedTargetOut after the difference between the matmul computation result and the maximum value of each row is calculated, and aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The shape can be 1D and is the same as that of **logitsMax**, and the data type can be FLOAT.
+  - **predictedLogits** (aclTensor*, computation input): predictedLogits in the formula, result filtered by maskedTargetOut after the difference between the matmul computation result and the maximum value of each row is calculated, and aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be 1D and is the same as that of **logitsMax**, and the data type can be FLOAT.
 
   - **labelSmoothing** (float, computation input): label smoothing coefficient, which is used to alleviate overfitting. Currently, only value **0** is supported.
 
-  - **inputOptional** (aclTensor*, computation input): left matrix of the matmul input and aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. Currently, only null pointers are supported.
+  - **inputOptional** (aclTensor*, computation input): left matrix of the matmul input and aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. Currently, only null pointers are supported.
   
-  - **weightOptional** (aclTensor*, computation input): weight matrix, right matrix of the matmul input, and aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. Currently, only null pointers are supported.
+  - **weightOptional** (aclTensor*, computation input): weight matrix, right matrix of the matmul input, and aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. Currently, only null pointers are supported.
 
-  - **vocabParallelLogitsOptional** (aclTensor*, computation input): vocabParallelLogits in the formula, matmul computation result, and aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The shape can be 2D. The first dimension of the shape must be the same as that of **logitsMax**. The data type can be FLOAT16 or BFLOAT16.
+  - **vocabParallelLogitsOptional** (aclTensor*, computation input): vocabParallelLogits in the formula, matmul computation result, and aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be 2D. The first dimension of the shape must be the same as that of **logitsMax**. The data type can be FLOAT16 or BFLOAT16.
 
-  - **lossOut** (aclTensor*, computation output): loss in the formula, intermediate variable, and aclTensor on the device. The shape is the same as that of **logitsMax**. The [data format](../common/data_formats.md) can be ND, and the data type can be FLOAT.
+  - **lossOut** (aclTensor*, computation output): loss in the formula, intermediate variable, and aclTensor on the device. The shape is the same as that of **logitsMax**. The [data format](../../../docs/en/context/data_formats.md) can be ND, and the data type can be FLOAT.
 
-  - **softMaxOutOptional** (aclTensor*, computation output): vocabParallelLogits in the formula, intermediate variable, and aclTensor on the device. The shape is the same as that of **vocabParallelLogitsOptional**. The [data format](../common/data_formats.md) can be ND, and the data type can be FLOAT.
+  - **softMaxOutOptional** (aclTensor*, computation output): vocabParallelLogits in the formula, intermediate variable, and aclTensor on the device. The shape is the same as that of **vocabParallelLogitsOptional**. The [data format](../../../docs/en/context/data_formats.md) can be ND, and the data type can be FLOAT.
 
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
 
@@ -62,7 +62,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -88,7 +88,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -97,7 +97,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

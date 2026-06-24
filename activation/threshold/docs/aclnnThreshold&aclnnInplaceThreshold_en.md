@@ -27,7 +27,7 @@ $$
   - **aclnnThreshold**: An output tensor object needs to be created to store the computation result.
   - **aclnnInplaceThreshold**: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
 
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnThresholdGetWorkspaceSize** or **aclnnInplaceThresholdGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnThreshold** or **aclnnInplaceThreshold** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnThresholdGetWorkspaceSize** or **aclnnInplaceThresholdGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnThreshold** or **aclnnInplaceThreshold** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnThresholdGetWorkspaceSize(
@@ -105,7 +105,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>threshold</td>
       <td>Input</td>
       <td>Threshold, corresponding to threshold in the formula.</td>
-      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
+      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, INT64</td>
       <td>-</td>
       <td>-</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>value</td>
       <td>Input</td>
       <td>Return value when the elements of the input self are less than the threshold, corresponding to value in the formula.</td>
-      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
+      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, INT64</td>
       <td>-</td>
       <td>-</td>
@@ -125,7 +125,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>out</td>
       <td>Output</td>
       <td>Output tensor, corresponding to output out in the formula.</td>
-      <td><ul><li>The data type should be allowed to be converted into the data type deduced from self, threshold, and value. The data types must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>The shape must be the same as that of self.</li></ul></td>
+      <td><ul><li>The data type should be allowed to be converted into the data type deduced from self, threshold, and value. The data types must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>The shape must be the same as that of self.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, INT64</td>
       <td>ND</td>
       <td>0–8</td>
@@ -159,7 +159,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -239,7 +239,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 
 ## aclnnInplaceThresholdGetWorkspaceSize
@@ -282,7 +282,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>threshold</td>
       <td>Input</td>
       <td>Threshold, corresponding to threshold in the formula.</td>
-      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
+      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, INT64</td>
       <td>-</td>
       <td>-</td>
@@ -292,7 +292,7 @@ aclnnStatus aclnnInplaceThreshold(
       <td>value</td>
       <td>Input</td>
       <td>Return value when the elements of the input self are less than the threshold, corresponding to value in the formula.</td>
-      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
+      <td>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32, INT32, INT8, UINT8, INT16, INT64</td>
       <td>-</td>
       <td>-</td>
@@ -326,7 +326,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -404,7 +404,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -413,7 +413,7 @@ aclnnStatus aclnnInplaceThreshold(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

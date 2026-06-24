@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnGelu](./aclnnGelu.md).
+- Description: Performs backpropagation of [aclnnGelu](../../gelu/docs/aclnnGelu_en.md).
 
 - Formula:
 
@@ -44,7 +44,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnGeluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGeluBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnGeluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGeluBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnGeluBackwardGetWorkspaceSize(
@@ -93,7 +93,7 @@ aclnnStatus aclnnGeluBackward(
       <td>gradOutput</td>
       <td>Input</td>
       <td>Weight for computing the gradient, that is, the weight tensor needed to convert a forward output tensor into a scalar.</td>
-      <td><ul><li>The shape and that of forward self must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>. </li><li>The data type and that of self must meet the data type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Empty tensors are supported.</li></ul></td>
+      <td><ul><li>The shape and that of forward self must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>. </li><li>The data type and that of self must meet the data type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Empty tensors are supported.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0–8</td>
@@ -103,7 +103,7 @@ aclnnStatus aclnnGeluBackward(
       <td>self</td>
       <td>Input</td>
       <td>Forward input value of Gelu.</td>
-      <td><ul><li>The shape and that of gradOutput must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>. </li><li>The data type and that of gradOutput must meet the data type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Empty tensors are supported.</li></ul></td>
+      <td><ul><li>The shape and that of gradOutput must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>. </li><li>The data type and that of gradOutput must meet the data type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Empty tensors are supported.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0–8</td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnGeluBackward(
  
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   The first-phase API implements input parameter verification. The following errors may be thrown.
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
   <col style="width: 272px">
@@ -223,7 +223,7 @@ aclnnStatus aclnnGeluBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -231,7 +231,7 @@ aclnnStatus aclnnGeluBackward(
   - **aclnnGeluBackward** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

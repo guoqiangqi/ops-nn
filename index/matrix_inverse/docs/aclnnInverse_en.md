@@ -25,7 +25,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnInverseGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnInverse** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnInverseGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnInverse** is called to perform computation.
 
 - `aclnnStatus aclnnInverseGetWorkspaceSize(const aclTensor *self, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnInverse(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -34,14 +34,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **self** (aclTensor*, compute input): aclTensor on the device. The data type can be FLOAT, DOUBLE, COMPLEX64, COMPLEX128, or FLOAT16. The shape must be at least two-dimensional, and the last two dimensions must be of the same size. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) supports ND. Data dimensions cannot exceed eight dimensions.
-  - **out** (aclTensor \*, compute output): aclTensor on the device. The data type can be FLOAT, DOUBLE, COMPLEX64, COMPLEX128, or FLOAT16. The data type must be convertible from that of **self**. The shape must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) supports ND. Data dimensions cannot exceed eight dimensions.
+  - **self** (aclTensor*, compute input): aclTensor on the device. The data type can be FLOAT, DOUBLE, COMPLEX64, COMPLEX128, or FLOAT16. The shape must be at least two-dimensional, and the last two dimensions must be of the same size. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) supports ND. Data dimensions cannot exceed eight dimensions.
+  - **out** (aclTensor \*, compute output): aclTensor on the device. The data type can be FLOAT, DOUBLE, COMPLEX64, COMPLEX128, or FLOAT16. The data type must be convertible from that of **self**. The shape must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) supports ND. Data dimensions cannot exceed eight dimensions.
   - **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor \*\*, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -65,7 +65,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -75,7 +75,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

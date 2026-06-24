@@ -39,7 +39,7 @@
   - **aclnnScatterValue**: An output tensor object needs to be created to store the computation result.
   - **aclnnInplaceScatterValue**: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
 
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnScatterValueGetWorkspaceSize** or **aclnnInplaceScatterValueGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnScatterValue** or **aclnnInplaceScatterValue** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnScatterValueGetWorkspaceSize** or **aclnnInplaceScatterValueGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnScatterValue** or **aclnnInplaceScatterValue** is called to perform computation.
 
   - `aclnnStatus aclnnScatterValueGetWorkspaceSize(const aclTensor *self, int64_t dim, const aclTensor *index, const aclScalar *value, int64_t reduce, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
   - `aclnnStatus aclnnScatterValue(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
@@ -49,13 +49,13 @@
 ## aclnnScatterValueGetWorkspaceSize
 - **Parameters:**
 
-  - **self** (aclTensor*, compute input): `self` in the formula, aclTensor on the device. It indicates the target tensor of scatter. **self** must have the same number of dimensions as **index**, and the shape supports zero to eight dimensions. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor*, compute input): `self` in the formula, aclTensor on the device. It indicates the target tensor of scatter. **self** must have the same number of dimensions as **index**, and the shape supports zero to eight dimensions. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be UINT8, INT8, INT16, INT32, INT64, BOOL, FLOAT16, FLOAT32, DOUBLE, COMPLEX64, or COMPLEX128.
     - <term>Atlas A2 training series products, Atlas A2 inference series products</term>, <term>Atlas A3 training series products, and Atlas A3 inference series products</term>: The data type can be UINT8, INT8, INT16, INT32, INT64, BOOL, FLOAT16, FLOAT32, DOUBLE, COMPLEX64, COMPLEX128, or BFLOAT16.
 
   - **dim** (int64_t, compute input): dimension used for scattering. The data type can be INT64. The value range is [–(number of dimensions of self), (number of dimensions of self) – 1].
 
-  - **index** (aclTensor*, compute input): `index` in the formula, aclTensor on the device. It indicates the index tensor. The data type can be INT32 or INT64. **index** must have the same number of dimensions as **self**, and the shape supports zero to eight dimensions. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **index** (aclTensor*, compute input): `index` in the formula, aclTensor on the device. It indicates the index tensor. The data type can be INT32 or INT64. **index** must have the same number of dimensions as **self**, and the shape supports zero to eight dimensions. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
 
   - **value** (aclScalar*, compute input): aclScalar on the host. When **value** is **COMPLEX**, **self** must also be a **COMPLEX** tensor. There are no other data type restrictions.
 
@@ -63,7 +63,7 @@
     **0**: replaces **value** to the corresponding position in **out** according to **index**.
     **1**: accumulates **value** to the corresponding position in **out** according to **index**.
     **2**: multiplies **value** to the corresponding position in **out** according to **index**.
-  - **out** (aclTensor*, compute output): tensor for storing the scatter output. The [data format](../common/data_formats.md), data type, and shape must be the same as those of **self**.
+  - **out** (aclTensor*, compute output): tensor for storing the scatter output. The [data format](../../../docs/en/context/data_formats.md), data type, and shape must be the same as those of **self**.
     - <term>Atlas training series products</term>: The data type can be UINT8, INT8, INT16, INT32, INT64, BOOL, FLOAT16, FLOAT32, DOUBLE, COMPLEX64, or COMPLEX128.
     - <term>Atlas A2 training series products, Atlas A2 inference series products</term>, <term>Atlas A3 training series products, and Atlas A3 inference series products</term>: The data type can be UINT8, INT8, INT16, INT32, INT64, BOOL, FLOAT16, FLOAT32, DOUBLE, COMPLEX64, COMPLEX128, or BFLOAT16.
 
@@ -74,7 +74,7 @@
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -105,17 +105,17 @@
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceScatterValueGetWorkspaceSize
 
 - **Parameters:**
 
-  - **selfRef** (aclTensor*, compute input | compute output): `self` in the formula, aclTensor on the device. It indicates the target tensor of scatter. **selfRef** must have the same number of dimensions as **index**, and the shape supports zero to eight dimensions. Empty tensors and [non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **selfRef** (aclTensor*, compute input | compute output): `self` in the formula, aclTensor on the device. It indicates the target tensor of scatter. **selfRef** must have the same number of dimensions as **index**, and the shape supports zero to eight dimensions. Empty tensors and [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be UINT8, INT8, INT16, INT32, INT64, BOOL, FLOAT16, FLOAT, DOUBLE, COMPLEX64, or COMPLEX128.
     - <term>Atlas A2 training series products, Atlas A2 inference series products</term>, <term>Atlas A3 training series products, and Atlas A3 inference series products</term>: The data type can be UINT8, INT8, INT16, INT32, INT64, BOOL, FLOAT16, FLOAT, DOUBLE, COMPLEX64, COMPLEX128, or BFLOAT16.
   - **dim** (int64_t, compute input): dimension used for scattering. The data type can be INT64. The value range is [–(number of dimensions of selfRef), (number of dimensions of selfRef) – 1].
-  - **index** (aclTensor*, compute input): `index` in the formula, aclTensor on the device. It indicates the index tensor. The data type can be INT32 or INT64. **index** must have the same number of dimensions as **selfRef**, and the shape supports zero to eight dimensions. For each dimension d, if d != dim, ensure that index.size(d) <= selfRef.size(d). Empty tensors and [non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **index** (aclTensor*, compute input): `index` in the formula, aclTensor on the device. It indicates the index tensor. The data type can be INT32 or INT64. **index** must have the same number of dimensions as **selfRef**, and the shape supports zero to eight dimensions. For each dimension d, if d != dim, ensure that index.size(d) <= selfRef.size(d). Empty tensors and [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
   - **value** (aclScalar*, compute input): When **value** is **COMPLEX**, **selfRef** must also be a **COMPLEX** tensor. There are no other data type restrictions.
   - **reduce** (int64_t, compute input): the reduction operation to be applied. The options and corresponding int values are add (1), mul (2), and none (0). The specific operations are defined as follows:
     **0**: replaces **value** to the corresponding position in **selfRef** according to **index**.
@@ -125,7 +125,7 @@
   - **executor**(aclOpExecutor**, output parameter): operator executor, containing the operator computation process.
 
 - **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -150,7 +150,7 @@
   - **stream**(aclrtStream, input parameter): stream for executing the task.
 
 - **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -160,7 +160,7 @@
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 **aclnnScatterValue sample code:**
 

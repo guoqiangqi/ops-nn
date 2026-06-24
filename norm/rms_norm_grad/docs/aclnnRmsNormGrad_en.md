@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnRmsNorm](./aclnnRmsNorm.md). It is used to compute the gradient of **RmsNorm**, that is, compute the gradient of the input tensor during backpropagation.
+- Description: Performs backpropagation of [aclnnRmsNorm](../../rms_norm/docs/aclnnRmsNorm_en.md). It is used to compute the gradient of **RmsNorm**, that is, compute the gradient of the input tensor during backpropagation.
 - Formula:
 
   - Forward propagation:
@@ -35,7 +35,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, `aclnnRmsNormGradGetWorkspaceSize` is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, `aclnnRmsNormGrad` is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, `aclnnRmsNormGradGetWorkspaceSize` is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, `aclnnRmsNormGrad` is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnRmsNormGradGetWorkspaceSize(
@@ -170,7 +170,7 @@ aclnnStatus aclnnRmsNormGrad(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -245,7 +245,7 @@ aclnnStatus aclnnRmsNormGrad(
 
 
 - **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -271,7 +271,7 @@ aclnnStatus aclnnRmsNormGrad(
 ## Example
 
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

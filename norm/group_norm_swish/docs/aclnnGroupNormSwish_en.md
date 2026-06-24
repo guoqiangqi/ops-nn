@@ -39,7 +39,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnGroupNormSwishGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGroupNormSwish** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnGroupNormSwishGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGroupNormSwish** is called to perform computation.
 
 - `aclnnStatus aclnnGroupNormSwishGetWorkspaceSize(const aclTensor *x, const aclTensor *gamma, const aclTensor *beta, int64_t numGroups, char *dataFormatOptional, double eps, bool activateSwish, double swishScale, const aclTensor *yOut, const aclTensor *meanOut, const aclTensor *rstdOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnGroupNormSwish(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -48,23 +48,23 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  * **x** (aclTensor*, computation input): target tensor to be group normalized, $x$ in the `yOut` computation formula, and aclTensor on the device. The shape must be greater than 1D. The 0th and 1st dimensions of **x** must be greater than 0, and the 1st dimension must be exactly divided by group. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
-  * **gamma** (aclTensor*, computation input): **gamma** parameter in group normalization, $\gamma$ in the `yOut` computation formula, and aclTensor on the device. The shape is 1D. The number of elements must be the same as that of the 1st dimension of the input $x$. The data type of **gamma** must be the same as that of **beta**, which must be FLOAT or the same as that of **x**. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
-  * **beta** (aclTensor*, computation input): **beta** parameter in group normalization, $\beta$ in the `yOut` computation formula, and aclTensor on the device. The shape is 1D. The number of elements must be the same as that of the 1st dimension of the input $x$. The data type of **gamma** must be the same as that of **beta**, which must be FLOAT or the same as that of **x**. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **x** (aclTensor*, computation input): target tensor to be group normalized, $x$ in the `yOut` computation formula, and aclTensor on the device. The shape must be greater than 1D. The 0th and 1st dimensions of **x** must be greater than 0, and the 1st dimension must be exactly divided by group. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
+  * **gamma** (aclTensor*, computation input): **gamma** parameter in group normalization, $\gamma$ in the `yOut` computation formula, and aclTensor on the device. The shape is 1D. The number of elements must be the same as that of the 1st dimension of the input $x$. The data type of **gamma** must be the same as that of **beta**, which must be FLOAT or the same as that of **x**. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
+  * **beta** (aclTensor*, computation input): **beta** parameter in group normalization, $\beta$ in the `yOut` computation formula, and aclTensor on the device. The shape is 1D. The number of elements must be the same as that of the 1st dimension of the input $x$. The data type of **gamma** must be the same as that of **beta**, which must be FLOAT or the same as that of **x**. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
   * **numGroups** (int64\_t, computation input): integer on the host, indicating that the first dimension of the input $x$ is divided into groups. The value is greater than **0**.
   * **dataFormatOptional** (char*, computation input): character type on the host, indicating the data format. Only **NCHW** is supported in the current version.
   * **eps** (double, computation input): $eps$ in the `yOut` and `rstdOut` computation formulas, used to prevent the offset of dividing by 0. The value is greater than **0**. It is of the DOUBLE type on the host.
   * **activateSwish** (bool, computation input): indicates whether to support Swish computation. If this parameter is set to **true**, Swish computation is performed after groupnorm computation. It is of the BOOL type on the host.
   * **swishScale** (double, computation input): $scale$ of Swish computation. It is of the DOUBLE type on the host.
-  * **yOut** (aclTensor*, computation output): group normalization result and aclTensor on the device. The data type and shape are the same as those of $x$. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
-  * **meanOut** (aclTensor*, computation output): mean value after **x** is grouped and aclTensor on the device. The data type is the same as that of $gamma$. The shape is `(N, numGroups)`, where `N` indicates the size of the 0th dimension of $x$, and `numGroups` is the computation input, indicating that the first dimension of the input $x$ is divided into groups. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
-  * **rstdOut** (aclTensor*, computation output): reciprocal of the standard deviation after **x** is grouped and aclTensor is on the device. The data type is the same as that of $gamma$. The shape is `(N, numGroups)`, where `N` indicates the size of the 0th dimension of $x$, and `numGroups` indicates the computation input, indicating that the first dimension of the input $x$ is divided into groups. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **yOut** (aclTensor*, computation output): group normalization result and aclTensor on the device. The data type and shape are the same as those of $x$. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
+  * **meanOut** (aclTensor*, computation output): mean value after **x** is grouped and aclTensor on the device. The data type is the same as that of $gamma$. The shape is `(N, numGroups)`, where `N` indicates the size of the 0th dimension of $x$, and `numGroups` is the computation input, indicating that the first dimension of the input $x$ is divided into groups. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
+  * **rstdOut** (aclTensor*, computation output): reciprocal of the standard deviation after **x** is grouped and aclTensor is on the device. The data type is the same as that of $gamma$. The shape is `(N, numGroups)`, where `N` indicates the size of the 0th dimension of $x$, and `numGroups` indicates the computation input, indicating that the first dimension of the input $x$ is divided into groups. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
   * **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
   * **executor** (aclOpExecutor **, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
 The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -83,7 +83,7 @@ The first-phase API implements input parameter verification. The following error
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -92,7 +92,7 @@ The first-phase API implements input parameter verification. The following error
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -55,7 +55,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantMatmulDequantGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnQuantMatmulDequant** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantMatmulDequantGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnQuantMatmulDequant** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnQuantMatmulDequantGetWorkspaceSize(
@@ -241,7 +241,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -318,7 +318,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic description:
@@ -328,7 +328,7 @@ aclnnStatus aclnnQuantMatmulDequant(
 - If the data type of **weightScale** is INT64, the data type of **xScaleOptional** must be FLOAT16 and the value of **xQuantMode** must be pertensor. If the data type of **xScaleOptional** is FLOAT16, the data type of **weightScale** must be INT64 and the value of **xQuantMode** must be pertensor.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

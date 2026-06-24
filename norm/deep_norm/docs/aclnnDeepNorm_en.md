@@ -27,7 +27,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnDeepNormGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnDeepNorm** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnDeepNormGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnDeepNorm** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnDeepNormGetWorkspaceSize(
@@ -142,7 +142,7 @@ aclnnStatus aclnnDeepNorm(
       <td>meanOut</td>
       <td>Output</td>
       <td>Computed mean for the normalization operation, corresponding to `mean` in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The shape <a href="../common/broadcast_relationship.md">broadcasts</a> with `x`, where the leading dimensions match `x` (non-normalized axes), and the remaining dimensions are 1.</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The shape <a href="../../../docs/en/context/broadcast_relationship.md">broadcasts</a> with `x`, where the leading dimensions match `x` (non-normalized axes), and the remaining dimensions are 1.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnDeepNorm(
       <td>rstdOut</td>
       <td>Output</td>
       <td>Reciprocal of the computed standard deviation for the normalization operation, corresponding to `rstd` in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The shape <a href="../common/broadcast_relationship.md">broadcasts</a> with <idp:inline displayname="code" id="code123521027384">x</idp:inline>, where the leading dimensions match <idp:inline displayname="code" id="code83521627981">x</idp:inline> (non-normalized axes), and the remaining dimensions are 1.</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The shape <a href="../../../docs/en/context/broadcast_relationship.md">broadcasts</a> with <idp:inline displayname="code" id="code123521027384">x</idp:inline>, where the leading dimensions match <idp:inline displayname="code" id="code83521627981">x</idp:inline> (non-normalized axes), and the remaining dimensions are 1.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>2-8</td>
@@ -195,7 +195,7 @@ aclnnStatus aclnnDeepNorm(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -272,7 +272,7 @@ aclnnStatus aclnnDeepNorm(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -296,7 +296,7 @@ aclnnStatus aclnnDeepNorm(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

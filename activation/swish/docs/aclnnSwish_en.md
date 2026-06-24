@@ -30,7 +30,7 @@
 
 ## Prototype
 
-  Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSwishGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSwish** is called to perform computation.
+  Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSwishGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSwish** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnSwishGetWorkspaceSize(
@@ -89,7 +89,7 @@ aclnnStatus aclnnSwish(
       <td>betaOptional</td>
       <td>Input</td>
       <td>Adjustable parameter, which is used to control the shape and slope of the Swish function and corresponds to β in the formula.</td>
-      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>When betaOptional is a null pointer, the API uses 1.0 for computation.</li></ul></td>
+      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>When betaOptional is a null pointer, the API uses 1.0 for computation.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -133,7 +133,7 @@ aclnnStatus aclnnSwish(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -212,7 +212,7 @@ aclnnStatus aclnnSwish(
 
 - **Returns:**
 
-    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -220,7 +220,7 @@ aclnnStatus aclnnSwish(
   - **aclnnSwish** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

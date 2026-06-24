@@ -39,7 +39,7 @@
   $$
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnApplyAdamWQuantGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnApplyAdamWQuant** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnApplyAdamWQuantGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnApplyAdamWQuant** is called to perform computation.
 
 * `aclnnStatus aclnnApplyAdamWQuantGetWorkspaceSize(aclTensor *varRef, const aclTensor *grad, aclTensor *mRef, aclTensor *vRef, const aclTensor *qmapM, const aclTensor *qmapV, aclTensor *absmaxMRef, aclTensor *absmaxVRef, const aclTensor *step, double lr, double beta1, double beta2, double weightDecay, double eps, double gnormScale, char *quantModeOptional, int64_t blockSize, uint64_t *workspaceSize, aclOpExecutor **executor);`
 * `aclnnStatus aclnnApplyAdamWQuant(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);`
@@ -48,15 +48,15 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  * **varRef** (const aclTensor*, compute input/compute output): weight input and output (theta in the formula), which is an aclTensor on the device. The data type can be FLOAT, FLOAT16, or BFLOAT16. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **grad** (aclTensor*, compute input): gradient (gt in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32, which are the same as that of **varRef**. The shape must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **mRef** (aclTensor*, compute input/compute output): index value of the m parameter in the AdamW optimizer formula before quantization, which is an aclTensor on the device. The specific value in qmapM is exported based on the index. The data type can be UINT8. The shape must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **vRef** (aclTensor*, compute input/compute output): index value of the v parameter in the AdamW optimizer formula before quantization, which is an aclTensor on the device. The specific value in qmapV is exported based on the index. The data type can be UINT8. The shape must be the same as that of **varRef**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **qmapM** (aclTensor*, compute input): aclTensor on the device. The quantization mapping table is sorted in ascending order. The data type can be FLOAT32. The data format must be ND. The shape must be [256,]. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **qmapV** (aclTensor*, compute input): aclTensor on the device. The quantization mapping table is sorted in ascending order. The data type can be FLOAT32. The data format must be ND. The shape must be [256,]. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **absmaxMRef** (aclTensor*, compute input/compute output): aclTensor on the device. The compute input is percentile denormalization (multiplied by **absmaxMRef**) in the current dequantization phase. The compute output is the parameters for the current quantization and the next round of dequantization. The data type can be FLOAT32. The shape requirement is that every 256 m values correspond to one maximum value. The shape requirement is "absmaxMRef.size = m.size/blockSize". [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **absmaxVRef** (aclTensor*, compute input/compute output): aclTensor on the device. The compute input is percentile denormalization (multiplied by **absmaxVRef**) in the current dequantization phase. The compute output is the parameters for the current quantization and the next round of dequantization. The data type can be FLOAT32. The shape requirement is that every 256 v values correspond to one maximum value. The shape requirement is "absmaxVRef.size = m.size/blockSize". [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) can be ND.
-  * **step** (aclTensor*): number of iterations (t in the formula), which is an aclTensor on the device. The data type can be INT64. The shape is [1,]. The [data format](../common/data_formats.md) can be ND.
+  * **varRef** (const aclTensor*, compute input/compute output): weight input and output (theta in the formula), which is an aclTensor on the device. The data type can be FLOAT, FLOAT16, or BFLOAT16. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **grad** (aclTensor*, compute input): gradient (gt in the formula), which is an aclTensor on the device. The data type can be FLOAT16, BFLOAT16, or FLOAT32, which are the same as that of **varRef**. The shape must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **mRef** (aclTensor*, compute input/compute output): index value of the m parameter in the AdamW optimizer formula before quantization, which is an aclTensor on the device. The specific value in qmapM is exported based on the index. The data type can be UINT8. The shape must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **vRef** (aclTensor*, compute input/compute output): index value of the v parameter in the AdamW optimizer formula before quantization, which is an aclTensor on the device. The specific value in qmapV is exported based on the index. The data type can be UINT8. The shape must be the same as that of **varRef**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **qmapM** (aclTensor*, compute input): aclTensor on the device. The quantization mapping table is sorted in ascending order. The data type can be FLOAT32. The data format must be ND. The shape must be [256,]. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **qmapV** (aclTensor*, compute input): aclTensor on the device. The quantization mapping table is sorted in ascending order. The data type can be FLOAT32. The data format must be ND. The shape must be [256,]. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **absmaxMRef** (aclTensor*, compute input/compute output): aclTensor on the device. The compute input is percentile denormalization (multiplied by **absmaxMRef**) in the current dequantization phase. The compute output is the parameters for the current quantization and the next round of dequantization. The data type can be FLOAT32. The shape requirement is that every 256 m values correspond to one maximum value. The shape requirement is "absmaxMRef.size = m.size/blockSize". [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **absmaxVRef** (aclTensor*, compute input/compute output): aclTensor on the device. The compute input is percentile denormalization (multiplied by **absmaxVRef**) in the current dequantization phase. The compute output is the parameters for the current quantization and the next round of dequantization. The data type can be FLOAT32. The shape requirement is that every 256 v values correspond to one maximum value. The shape requirement is "absmaxVRef.size = m.size/blockSize". [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **step** (aclTensor*): number of iterations (t in the formula), which is an aclTensor on the device. The data type can be INT64. The shape is [1,]. The [data format](../../../docs/en/context/data_formats.md) can be ND.
   * **lr** (float\*, compute input): learning rate (eta in the formula). The recommended value is 1e-3, 1e-5, or 1e-8. The value ranges from 0 to 1. The data type can be float.
   * **beta1** (float\*, compute input): beta1 parameter in the AdamW optimizer formula. The recommended value is **0.9**. The value ranges from 0 to 1. The data type can be float.
   * **beta2** (float\*, compute input): beta2 parameter in the AdamW optimizer formula. The recommended value is **0.99**. The value ranges from 0 to 1. The data type can be float.
@@ -70,7 +70,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ``` 
     The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -89,7 +89,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
   The shape of varRef must meet the following constraints:
@@ -103,7 +103,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
     - **aclnnApplyAdamWQuant** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

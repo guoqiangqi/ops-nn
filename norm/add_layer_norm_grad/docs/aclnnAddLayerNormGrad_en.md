@@ -99,7 +99,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAddLayerNormGradGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAddLayerNormGrad** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAddLayerNormGradGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAddLayerNormGrad** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnAddLayerNormGradGetWorkspaceSize(
@@ -186,7 +186,7 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>rstd</td>
       <td>Input</td>
       <td>Reciprocal of the standard deviation of the sum of forward inputs x1 and x2. It corresponds to `rstd` in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The shape must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with `dy`. (The first several dimensions are the same as those of `dy`. The first several dimensions are the dimensions of `dy` minus the dimensions of `gamma`, indicating the dimensions that do not require normalization.)</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with `dy`. (The first several dimensions are the same as those of `dy`. The first several dimensions are the dimensions of `dy` minus the dimensions of `gamma`, indicating the dimensions that do not require normalization.)</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -196,7 +196,7 @@ aclnnStatus aclnnAddLayerNormGrad(
       <td>mean</td>
       <td>Input</td>
       <td>Mean value of the sum of forward inputs x1 and x2. It corresponds to `E(x)` in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The shape must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with `dy`. (The first several dimensions are the same as those of `dy`. The first several dimensions are the dimensions of `dy` minus the dimensions of `gamma`, indicating the dimensions that do not require normalization.)</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with `dy`. (The first several dimensions are the same as those of `dy`. The first several dimensions are the dimensions of `dy` minus the dimensions of `gamma`, indicating the dimensions that do not require normalization.)</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-8</td>
@@ -280,7 +280,7 @@ aclnnStatus aclnnAddLayerNormGrad(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -350,7 +350,7 @@ aclnnStatus aclnnAddLayerNormGrad(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -372,7 +372,7 @@ aclnnStatus aclnnAddLayerNormGrad(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

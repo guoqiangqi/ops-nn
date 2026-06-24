@@ -39,7 +39,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnNLLLoss2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnNLLLoss2d** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnNLLLoss2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnNLLLoss2d** is called to perform computation.
 
 - `aclnnStatus aclnnNLLLoss2dGetWorkspaceSize(const aclTensor *self, const aclTensor *target, const aclTensor *weight, int64_t reduction, int64_t ignoreIndex, aclTensor *out, aclTensor *totalWeightOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnNLLLoss2d(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -48,13 +48,13 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **self** (aclTensor*, compute input): aclTensor on the device, tensor to be computed, input x in the formula. The shape is four-dimensional, and the second dimension is C, indicating the number of classes. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor*, compute input): aclTensor on the device, tensor to be computed, input x in the formula. The shape is four-dimensional, and the second dimension is C, indicating the number of classes. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT or FLOAT16.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, or BFLOAT16.
 
-  - **target** (aclTensor*, compute input): aclTensor on the device, real label, y in the formula. The shape has three dimensions. The first dimension of **target** is equal to the first dimension of **self**, the second dimension of **target** is equal to the third dimension of **self**, and the third dimension of **target** is equal to the fourth dimension of **self**. The value range of each element is [0, C – 1]. The data type can be INT64, UINT8, or INT32. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **target** (aclTensor*, compute input): aclTensor on the device, real label, y in the formula. The shape has three dimensions. The first dimension of **target** is equal to the first dimension of **self**, the second dimension of **target** is equal to the third dimension of **self**, and the third dimension of **target** is equal to the fourth dimension of **self**. The value range of each element is [0, C – 1]. The data type can be INT64, UINT8, or INT32. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
 
-  - **weight** (aclTensor*, compute input): aclTensor on the device, scaling weight of each class, w in the formula. The shape is (C,). The data type must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **weight** (aclTensor*, compute input): aclTensor on the device, scaling weight of each class, w in the formula. The shape is (C,). The data type must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT or FLOAT16.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, or BFLOAT16.
 
@@ -62,11 +62,11 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
   - **ignoreIndex** (int64_t, compute input): int64_t on the host, target value that is ignored and does not affect the input gradient, ignoreIndex in the formula.
 
-  - **out** (aclTensor*, compute output): aclTensor on the device. The data type must be the same as that of **self**. When **reduction** is **0** (**none**), the shape is the same as that of **target**. Otherwise, the shape is (1,). The [data format](../common/data_formats.md) can be ND.
+  - **out** (aclTensor*, compute output): aclTensor on the device. The data type must be the same as that of **self**. When **reduction** is **0** (**none**), the shape is the same as that of **target**. Otherwise, the shape is (1,). The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT or FLOAT16.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, or BFLOAT16.
 
-  - **totalWeightOut** (aclTensor*, compute output): aclTensor on the device, which indicates the sum of weights. The data type must be the same as that of **self**. The output value is valid when **reduction** is not **0** (**none**). The shape is (1,). The [data format](../common/data_formats.md) can be ND.
+  - **totalWeightOut** (aclTensor*, compute output): aclTensor on the device, which indicates the sum of weights. The data type must be the same as that of **self**. The output value is valid when **reduction** is not **0** (**none**). The shape is (1,). The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT or FLOAT16.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, or BFLOAT16.
 
@@ -77,7 +77,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -103,7 +103,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -112,7 +112,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

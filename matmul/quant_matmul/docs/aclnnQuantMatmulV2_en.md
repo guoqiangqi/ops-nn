@@ -1,6 +1,6 @@
 # aclnnQuantMatmulV2
 
-**This API will be deprecated in later versions. Use the latest API [aclnnQuantMatmulV4](./aclnnQuantMatmulV4.md). For details about how to migrate the API, see [Constraints](#Constraints) below.**
+**This API will be deprecated in later versions. Use the latest API [aclnnQuantMatmulV4](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md). For details about how to migrate the API, see [Constraints](#Constraints) below.**
 [📄 View source code](https://gitcode.com/cann/ops-nn/tree/master/matmul/quant_matmul)
 
 ## Supported Products
@@ -24,7 +24,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantMatmulV2GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulV2** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantMatmulV2GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulV2** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnQuantMatmulV2GetWorkspaceSize(
@@ -165,7 +165,7 @@ aclnnStatus aclnnQuantMatmulV2(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -247,7 +247,7 @@ aclnnStatus aclnnQuantMatmulV2(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -256,13 +256,13 @@ aclnnStatus aclnnQuantMatmulV2(
 
 To migrate this API to the **aclnnQuantMatmulV4** API, perform the following steps:
 - The inputs **x1**, **x2**, **bias**, **adjX1**, and **adjX2** can be directly converted to **x1**, **x2**, **bias**, **transposeX1**, and **transposeX2** in the **aclnnQuantMatmulV4** API.
-- The input **deqScale** is a UINT64 aclTensor, and has the same data type as **scale** in **aclnnQuantMatmulV4**. The **deqScale** shape of **aclnnQuantMatmulV2** is one-dimensional (t,), where t = align(n, 16). The **scale** shape of **aclnnQuantMatmulV4** is one-dimensional (t,), where t = 1 or n. **aclnnTransQuantParamV2** can be called for the original FLOAT quantization parameters to get an output aclTensor, whose output data type is UINT64 and shape is (n,). (For details, see [aclnnQuantMatmulV4 Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4.md#Example)). The value is recorded as **scale**, which is the same as **scale** in the **aclnnQuantMatmulV4** API.
+- The input **deqScale** is a UINT64 aclTensor, and has the same data type as **scale** in **aclnnQuantMatmulV4**. The **deqScale** shape of **aclnnQuantMatmulV2** is one-dimensional (t,), where t = align(n, 16). The **scale** shape of **aclnnQuantMatmulV4** is one-dimensional (t,), where t = 1 or n. **aclnnTransQuantParamV2** can be called for the original FLOAT quantization parameters to get an output aclTensor, whose output data type is UINT64 and shape is (n,). (For details, see [aclnnQuantMatmulV4 Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md#Example)). The value is recorded as **scale**, which is the same as **scale** in the **aclnnQuantMatmulV4** API.
 - Set the optional inputs **offset** and **pertokenScaleOptional** in the **aclnnQuantMatmulV4** API to nullptr.
 - Set the API parameters to `aclnnQuantMatmulV4GetWorkspaceSize(x1, x2, scale, nullptr, nullptr, bias, adjX1, adjX2, out, workspaceSize, executor)`.
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <memory>

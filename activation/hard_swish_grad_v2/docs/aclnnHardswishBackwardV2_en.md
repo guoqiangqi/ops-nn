@@ -14,8 +14,8 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnHardswish](./aclnnHardswish&aclnnInplaceHardswish.md) to compute the gradient of the tensor **self**.
-- API function differences: Compared with [aclnnHardswishBackward](./aclnnHardswishBackward.md), the computation formula of **aclnnHardswishBackwardV2** is slightly adjusted. For details, see the formula below.
+- Description: Performs backpropagation of [aclnnHardswish](../../hard_swish/docs/aclnnHardswish&aclnnInplaceHardswish_en.md) to compute the gradient of the tensor **self**.
+- API function differences: Compared with [aclnnHardswishBackward](../../hard_swish_grad/docs/aclnnHardswishBackward_en.md), the computation formula of **aclnnHardswishBackwardV2** is slightly adjusted. For details, see the formula below.
 - Formula:
 
   $$
@@ -34,7 +34,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnHardswishBackwardV2GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardswishBackwardV2** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnHardswishBackwardV2GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHardswishBackwardV2** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnHardswishBackwardV2GetWorkspaceSize(
@@ -137,7 +137,7 @@ aclnnStatus aclnnHardswishBackwardV2(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
   
@@ -218,7 +218,7 @@ aclnnStatus aclnnHardswishBackwardV2(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -227,7 +227,7 @@ aclnnStatus aclnnHardswishBackwardV2(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```cpp
 #include <iostream>

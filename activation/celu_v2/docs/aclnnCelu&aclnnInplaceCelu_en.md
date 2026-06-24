@@ -29,7 +29,7 @@ $$
   - **aclnnCelu**: An output tensor object needs to be created to store the computation result.
   - **aclnnInplaceCelu**: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
 
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnCeluGetWorkspaceSize** or **aclnnInplaceCeluGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnCelu** or **aclnnInplaceCelu** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnCeluGetWorkspaceSize** or **aclnnInplaceCeluGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnCelu** or **aclnnInplaceCelu** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnCeluGetWorkspaceSize(
@@ -105,7 +105,7 @@ aclnnStatus aclnnInplaceCelu(
       <td>alpha</td>
       <td>Input</td>
       <td>Activation coefficient of the CELU activation function, corresponding to \alpha in the formula.</td>
-      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The value of alpha cannot be 0.</li></ul></td>
+      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The value of alpha cannot be 0.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -115,7 +115,7 @@ aclnnStatus aclnnInplaceCelu(
       <td>out</td>
       <td>Output</td>
       <td>Output of the CELU activation function.</td>
-      <td><ul><li>The data type must be a data type that can be converted from that of self (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The shape must be the same as that of self.</li></ul></td>
+      <td><ul><li>The data type must be a data type that can be converted from that of self (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The shape must be the same as that of self.</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>0-8</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnInplaceCelu(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -235,7 +235,7 @@ aclnnStatus aclnnInplaceCelu(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceCeluGetWorkspaceSize
 
@@ -277,7 +277,7 @@ aclnnStatus aclnnInplaceCelu(
       <td>alpha</td>
       <td>Input</td>
       <td>Activation coefficient of the CELU activation function, corresponding to \alpha in the formula.</td>
-      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The value of alpha cannot be 0.</li></ul></td>
+      <td><ul><li>The data type must be convertible to FLOAT (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>). </li><li>The value of alpha cannot be 0.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -310,7 +310,7 @@ aclnnStatus aclnnInplaceCelu(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -390,7 +390,7 @@ aclnnStatus aclnnInplaceCelu(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -399,7 +399,7 @@ aclnnStatus aclnnInplaceCelu(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 **aclnnCelu sample code:**
 

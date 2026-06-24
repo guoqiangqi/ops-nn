@@ -31,7 +31,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnFakeQuantPerChannelAffineCachemask** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnFakeQuantPerChannelAffineCachemask** is called to perform computation.
 
 - `aclnnStatus aclnnFakeQuantPerChannelAffineCachemaskGetWorkspaceSize(const aclTensor* self, const aclTensor* scale, const aclTensor* zeroPoint, int64_t axis, int64_t quantMin, int64_t quantMax, aclTensor* out, aclTensor* mask, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnFakeQuantPerChannelAffineCachemask(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -40,19 +40,19 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters**
   
-  - **self** (aclTensor\*, input): input tensor, corresponding to `self` in the formula. This tensor is a device-side aclTensor. The data type can be FLOAT16 or FLOAT32. It supports [non-contiguous tensors](../common/non_contiguous_tensors.md). Its [data format](../common/data_formats.md) can be ND.
-  - **scale** (aclTensor\*, input): scaling coefficient for input fake quantization, corresponding to `scale` in the formula. This tensor is a device-side aclTensor. The data type can be FLOAT16 or FLOAT32, and the shape must be one-dimensional. The size must be consistent with that of **zeroPoint** and with the size of **self** along the axis dimension. It supports [non-contiguous tensors](../common/non_contiguous_tensors.md). Its [data format](../common/data_formats.md) can be ND.
-  - **zeroPoint** (aclTensor\*, input): zero-point parameter for input fake quantization, corresponding to `zero_point` in the formula. This tensor is a device-side aclTensor. The data type can be INT32, and the shape must be one-dimensional. The size must be consistent with that of **scale** and with the size of **self** along the axis dimension. It supports [non-contiguous tensors](../common/non_contiguous_tensors.md). Its [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor\*, input): input tensor, corresponding to `self` in the formula. This tensor is a device-side aclTensor. The data type can be FLOAT16 or FLOAT32. It supports [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md). Its [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **scale** (aclTensor\*, input): scaling coefficient for input fake quantization, corresponding to `scale` in the formula. This tensor is a device-side aclTensor. The data type can be FLOAT16 or FLOAT32, and the shape must be one-dimensional. The size must be consistent with that of **zeroPoint** and with the size of **self** along the axis dimension. It supports [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md). Its [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **zeroPoint** (aclTensor\*, input): zero-point parameter for input fake quantization, corresponding to `zero_point` in the formula. This tensor is a device-side aclTensor. The data type can be INT32, and the shape must be one-dimensional. The size must be consistent with that of **scale** and with the size of **self** along the axis dimension. It supports [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md). Its [data format](../../../docs/en/context/data_formats.md) can be ND.
   - **axis** (int64_t, input): host-side integer that specifies the computation dimension. The value range is [–self.dim(), self.dim() – 1].
   - **quantMin** (int64_t, input): host-side integer that represents the minimum value after fake quantization of the input data. It must be less than or equal to **quantMax**.
   - **quantMax** (int64_t, input): host-side integer that represents the maximum value after fake quantization of the input data. It must be greater than or equal to **quantMin**.
-  - **out** (aclTensor\*, output): output tensor, corresponding to `out` in the formula. This tensor is a device-side aclTensor. The data type can be FLOAT16 or FLOAT32, and the shape must be the same as that of `self`. It supports [non-contiguous tensors](../common/non_contiguous_tensors.md). Its [data format](../common/data_formats.md) can be ND.
-  - **mask** (aclTensor\*, output): mask tensor, corresponding to `mask` in the formula. This tensor is a device-side aclTensor. The data type must be BOOL, and the shape must be the same as that of `self`. It supports [non-contiguous tensors](../common/non_contiguous_tensors.md). Its [data format](../common/data_formats.md) can be ND.
+  - **out** (aclTensor\*, output): output tensor, corresponding to `out` in the formula. This tensor is a device-side aclTensor. The data type can be FLOAT16 or FLOAT32, and the shape must be the same as that of `self`. It supports [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md). Its [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **mask** (aclTensor\*, output): mask tensor, corresponding to `mask` in the formula. This tensor is a device-side aclTensor. The data type must be BOOL, and the shape must be the same as that of `self`. It supports [non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md). Its [data format](../../../docs/en/context/data_formats.md) can be ND.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor\*\*, output): operator executor, containing the operator computation flow.
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -76,7 +76,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **stream** (aclrtStream, input): stream for executing the task.
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic computation:
@@ -87,7 +87,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

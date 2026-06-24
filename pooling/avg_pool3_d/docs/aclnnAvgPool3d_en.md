@@ -36,7 +36,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAvgPool3dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAvgPool3d** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAvgPool3dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAvgPool3d** is called to perform computation.
 
 - `aclnnStatus aclnnAvgPool3dGetWorkspaceSize(const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, bool ceilMode, bool countIncludePad, int64_t divisorOverride, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 
@@ -46,7 +46,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **self** (aclTensor*, compute input): tensor to be converted ($input$ in the formula), which is a tensor on the device. Empty tensors are supported. The [data format](../common/data_formats.md) can be ND (corresponding to CDHW) or 5D-format NCDHW. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **self** (aclTensor*, compute input): tensor to be converted ($input$ in the formula), which is a tensor on the device. Empty tensors are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND (corresponding to CDHW) or 5D-format NCDHW. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
   - **kernelSize** (aclIntArray*, compute input): pooling window size ($kernelSize$ in the formula), which is an aclIntArray on the host. The length is 1 ($kD=kH=kW$) or 3 ($kD, kH, kW$). The data type is INT64. The value must be greater than 0 and less than or equal to the value of the corresponding dimension of the input.
@@ -55,7 +55,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **ceilMode** (bool, compute input): The data type can be BOOL. **False** indicates rounding down when computing the output shape. Otherwise, rounding up.
   - **countIncludePad** (bool, compute input): The data type can be BOOL. **True** indicates that zero padding is included in the average computation. Otherwise, zero padding is not included.
   - **divisorOverride** (int64_t, compute input): The data type can be INT64. If specified, it is used as a divisor in the average computation. When the value is **0**, this attribute does not take effect.
-  - **out** (aclTensor\*, compute output): output tensor, which is $out$ in the formula. The [data format](../common/data_formats.md) can be ND (corresponding to ($C,D_{out},H_{out},W_{out}$)) or 5D ($N,C,D_{out},H_{out},W_{out}$). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The data type and [data format](../common/data_formats.md) must be the same as those of **self**.
+  - **out** (aclTensor\*, compute output): output tensor, which is $out$ in the formula. The [data format](../../../docs/en/context/data_formats.md) can be ND (corresponding to ($C,D_{out},H_{out},W_{out}$)) or 5D ($N,C,D_{out},H_{out},W_{out}$). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The data type and [data format](../../../docs/en/context/data_formats.md) must be the same as those of **self**.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
@@ -63,7 +63,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -86,14 +86,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
   - **aclnnAvgPool3d** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <memory>

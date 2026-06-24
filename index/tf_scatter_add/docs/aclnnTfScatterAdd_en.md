@@ -28,7 +28,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnTfScatterAddGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnTfScatterAdd** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnTfScatterAddGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnTfScatterAdd** is called to perform computation.
 
 * `aclnnStatus aclnnTfScatterAddGetWorkspaceSize(aclTensor *varRef, const aclTensor *indices, const aclTensor *updates, uint64_t *workspaceSize, aclOpExecutor **executor)`
 * `aclnnStatus aclnnTfScatterAdd(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -37,15 +37,15 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters**
 
-  * **varRef** (aclTensor*, compute input/output): input `varRef` in the formula, initial tensor to be updated, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, and one to eight dimensions are supported. The data type must be the same as that of **updates**. The data type can be FLOAT32, FLOAT16, BFLOAT16, INT32, INT8, or UINT8.
-  * **indices** (aclTensor*, compute input): input `indices` in the formula, index position to be updated, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, and one to eight dimensions are supported. An out-of-bounds index is not supported in **indices**. If an out-of-bounds index occurs, **varRef** is not updated. The data type can be INT32 or INT64.
-  * **updates** (aclTensor*, compute input): input `updates` in the formula, updated value to be added to `varRef`, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, and one to eight dimensions are supported. The data type must be the same as that of **varRef**. The data type can be FLOAT32, FLOAT16, BFLOAT16, INT32, INT8, or UINT8.
+  * **varRef** (aclTensor*, compute input/output): input `varRef` in the formula, initial tensor to be updated, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, and one to eight dimensions are supported. The data type must be the same as that of **updates**. The data type can be FLOAT32, FLOAT16, BFLOAT16, INT32, INT8, or UINT8.
+  * **indices** (aclTensor*, compute input): input `indices` in the formula, index position to be updated, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, and one to eight dimensions are supported. An out-of-bounds index is not supported in **indices**. If an out-of-bounds index occurs, **varRef** is not updated. The data type can be INT32 or INT64.
+  * **updates** (aclTensor*, compute input): input `updates` in the formula, updated value to be added to `varRef`, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, and one to eight dimensions are supported. The data type must be the same as that of **varRef**. The data type can be FLOAT32, FLOAT16, BFLOAT16, INT32, INT8, or UINT8.
   * **workspaceSize** (uint64_t *, compute input): size of the workspace required to be allocated on the device.
   * **executor** (uint64_t *, output parameter): operator executor, containing the operator computation process.
 
 - **Returns**
 
-  aclnnStatus status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  aclnnStatus status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API call completes input parameter verification. The possible error codes and causes are as follows:
@@ -67,7 +67,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns**
 
-  aclnnStatus status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  aclnnStatus status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -79,7 +79,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

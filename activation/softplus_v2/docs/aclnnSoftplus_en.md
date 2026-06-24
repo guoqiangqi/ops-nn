@@ -26,7 +26,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSoftplusGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftplus** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSoftplusGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftplus** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnSoftplusGetWorkspaceSize(
@@ -86,7 +86,7 @@ aclnnStatus aclnnSoftplus(
       <td>beta</td>
       <td>Input</td>
       <td>beta in the formula.</td>
-      <td><ul><li>It indicates the approximation degree to relu. </li><li>Its data type and that of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). The type deduction rules must be met in all scenarios except the following: beta is of the float type and self is an integer; beta is not of the bool type and self is of the bool type; beta is a complex number and self is not a complex number.</li></ul></td>
+      <td><ul><li>It indicates the approximation degree to relu. </li><li>Its data type and that of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). The type deduction rules must be met in all scenarios except the following: beta is of the float type and self is an integer; beta is not of the bool type and self is of the bool type; beta is a complex number and self is not a complex number.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -96,7 +96,7 @@ aclnnStatus aclnnSoftplus(
       <td>threshold</td>
       <td>Input</td>
       <td>threshold in the formula.</td>
-      <td><ul><li>It indicates the threshold. </li><li>If the actual value is greater than the threshold, the linear function is restored. Its data type and that of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). The type deduction rules must be met in all scenarios except the following: beta is of the float type and self is an integer; beta is not of the bool type and self is of the bool type; beta is a complex number and self is not a complex number.</li></ul></td>
+      <td><ul><li>It indicates the threshold. </li><li>If the actual value is greater than the threshold, the linear function is restored. Its data type and that of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). The type deduction rules must be met in all scenarios except the following: beta is of the float type and self is an integer; beta is not of the bool type and self is of the bool type; beta is a complex number and self is not a complex number.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -140,7 +140,7 @@ aclnnStatus aclnnSoftplus(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -218,7 +218,7 @@ aclnnStatus aclnnSoftplus(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -227,7 +227,7 @@ aclnnStatus aclnnSoftplus(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

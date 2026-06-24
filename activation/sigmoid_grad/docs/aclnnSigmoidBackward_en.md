@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [sigmoid](./aclnnSigmoid&aclnnInplaceSigmoid.md). The sigmoid gradient input is computed based on the sigmoid backpropagation gradient and forward output.
+- Description: Performs backpropagation of [sigmoid](../../sigmoid/docs/aclnnSigmoid&aclnnInplaceSigmoid_en.md). The sigmoid gradient input is computed based on the sigmoid backpropagation gradient and forward output.
 - Formula:
 
   $$
@@ -29,7 +29,7 @@ $\sigma(x)$ is the forward output of the sigmoid function, and $\sigma(x)*(1-\si
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSigmoidBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSigmoidBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSigmoidBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSigmoidBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnSigmoidBackwardGetWorkspaceSize(
@@ -132,7 +132,7 @@ aclnnStatus aclnnSigmoidBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -207,7 +207,7 @@ aclnnStatus aclnnSigmoidBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -216,7 +216,7 @@ aclnnStatus aclnnSigmoidBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

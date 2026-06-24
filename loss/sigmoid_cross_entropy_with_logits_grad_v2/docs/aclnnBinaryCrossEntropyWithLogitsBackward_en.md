@@ -18,7 +18,7 @@ Computes `logits` computation of the input `self`, and performs backward propaga
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBinaryCrossEntropyWithLogitsBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBinaryCrossEntropyWithLogitsBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackwardGetWorkspaceSize(
@@ -131,7 +131,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
         <td>out</td>
         <td>Output</td>
         <td>Gradient computation result.</td>
-        The <td><a href="../common/data_formats.md">data format</a> must be the same as that of self.</td>
+        The <td><a href="../../../docs/en/context/data_formats.md">data format</a> must be the same as that of self.</td>
         <td>-</td>
         <td>-</td>
         <td>Same as that of self</td>
@@ -163,7 +163,7 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -249,14 +249,14 @@ aclnnStatus aclnnBinaryCrossEntropyWithLogitsBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
   - **aclnnBinaryCrossEntropyWithLogitsBackward** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

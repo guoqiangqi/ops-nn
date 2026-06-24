@@ -1,6 +1,6 @@
 # aclnnWeightQuantBatchMatmul
 
-**This API will be deprecated in later versions. Use [aclnnWeightQuantBatchMatmulV2](./aclnnWeightQuantBatchMatmulV2.md) and [aclnnWeightQuantBatchMatmulV3](./aclnnWeightQuantBatchMatmulV3.md) instead.**
+**This API will be deprecated in later versions. Use [aclnnWeightQuantBatchMatmulV2](../../weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV2_en.md) and [aclnnWeightQuantBatchMatmulV3](../../weight_quant_batch_matmul_v2/docs/aclnnWeightQuantBatchMatmulV3_en.md) instead.**
 [📄 View source code](https://gitcode.com/cann/ops-nn/tree/master/matmul/weight_quant_batch_matmul)
 
 ## Supported Products
@@ -24,7 +24,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnWeightQuantBatchMatmulGetWorkspaceSize** is called to obtain the input parameters and to compute the workspace size required for computation. Then, **aclnnWeightQuantBatchMatmul** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnWeightQuantBatchMatmulGetWorkspaceSize** is called to obtain the input parameters and to compute the workspace size required for computation. Then, **aclnnWeightQuantBatchMatmul** is called to perform computation.
 ```cpp
 aclnnStatus aclnnWeightQuantBatchMatmulGetWorkspaceSize(
   const aclTensor *x1, 
@@ -81,7 +81,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>x1</td>
       <td>Input</td>
       <td>Input `self` in the formula.</td>
-      <td>The shape can only be two-dimensional and does not support the batch axis. The shape must meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a> with x2.</td>
+      <td>The shape can only be two-dimensional and does not support the batch axis. The shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with x2.</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>2</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>x2</td>
       <td>Input</td>
       <td>Input `mat2` in the formula after processing.</td>
-      <td>The shape can only be two-dimensional and does not support the batch axis. The shape must meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a> with x1.</td>
+      <td>The shape can only be two-dimensional and does not support the batch axis. The shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with x1.</td>
       <td>INT8</td>
       <td>ND</td>
       <td>2</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>deqOffset</td>
       <td>Input</td>
       <td>Input `mat2` in the formula after dequantization on x2. It is computed based on addOffset, antiquantOffset, and antiquantScale. For details about the compute method, see the sample code.</td>
-      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a> with x2. When m is greater than 64, this parameter is not involved in the computation and can be empty.</td>
+      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with x2. When m is greater than 64, this parameter is not involved in the computation and can be empty.</td>
       <td>INT32</td>
       <td>ND</td>
       <td>n, (1, 1), (1, n), or (n, 1)</td>
@@ -121,7 +121,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>deqScale</td>
       <td>Input</td>
       <td>Input `mat2` in the formula after dequantization on x2. It is computed using the aclnnTransQuantParam API. For details about the compute method, see the sample code.</td>
-      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a> with x2. When m is greater than 64, this parameter is not involved in the computation and can be empty.</td>
+      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with x2. When m is greater than 64, this parameter is not involved in the computation and can be empty.</td>
       <td>UINT64</td>
       <td>ND</td>
       <td>1, n, (1, 1), (1, n), or (n, 1)</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>addOffset</td>
       <td>Input</td>
       <td>Input `mat2` in the formula after dequantization on x2.</td>
-      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a> with x2. When m is less than 64, this parameter is not involved in the computation and can be empty in any case.</td>
+      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with x2. When m is less than 64, this parameter is not involved in the computation and can be empty in any case.</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1, n, (1, 1), (1, n), or (n, 1)</td>
@@ -141,7 +141,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
       <td>mulScale</td>
       <td>Input</td>
       <td>Input `mat2` in the formula after dequantization on x2.</td>
-      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a> with x2. When m is less than 64, this parameter is not involved in the computation and can be empty in any case.</td>
+      <td>The shape can be 1, n, (1, 1), (1, n), or (n, 1), and must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with x2. When m is less than 64, this parameter is not involved in the computation and can be empty in any case.</td>
       <td>FLOAT16</td>
       <td>ND</td>
       <td>1, n, (1, 1), (1, n), or (n, 1)</td>
@@ -231,7 +231,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -301,7 +301,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 
 ## Constraints
@@ -310,7 +310,7 @@ aclnnStatus aclnnWeightQuantBatchMatmul(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

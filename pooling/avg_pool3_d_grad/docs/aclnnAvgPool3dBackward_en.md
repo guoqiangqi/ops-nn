@@ -41,7 +41,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAvgPool3dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAvgPool3dBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAvgPool3dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAvgPool3dBackward** is called to perform computation.
 
 - `aclnnStatus aclnnAvgPool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, bool ceilMode, bool countIncludePad, int64_t divisorOverride, aclTensor* output, uint64_t* workspaceSize, aclOpExecutor** executor)`
 
@@ -50,21 +50,21 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnAvgPool3dBackwardGetWorkspaceSize
 
 - **Parameters:**
-  - **gradOutput** (aclTensor*, compute input): input gradient, which is an aclTensor on the NPU device. The gradient can be 4D ($C,D_{out},H_{out},W_{out}$) or 5D ($N,C,D_{out},H_{out},W_{out}$). N indicates the batch size, C indicates the number of channels, and D, H, and W indicate the depth, height, and width, respectively. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The data type can be BFLOAT16, FLOAT16, or FLOAT32, and must be the same as that of **self**.
-  - **self** (aclTensor*, compute input): input data during the forward process ($input$ in the formula), which is an aclTensor on the NPU device. The shape can be 4D ($C,D_{in},H_{in},W_{in}$) or 5D ($N,C,D_{in},H_{in},W_{in}$). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The data type can be BFLOAT16, FLOAT16, or FLOAT32, and must be the same as that of **gradOutput**.
+  - **gradOutput** (aclTensor*, compute input): input gradient, which is an aclTensor on the NPU device. The gradient can be 4D ($C,D_{out},H_{out},W_{out}$) or 5D ($N,C,D_{out},H_{out},W_{out}$). N indicates the batch size, C indicates the number of channels, and D, H, and W indicate the depth, height, and width, respectively. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The data type can be BFLOAT16, FLOAT16, or FLOAT32, and must be the same as that of **self**.
+  - **self** (aclTensor*, compute input): input data during the forward process ($input$ in the formula), which is an aclTensor on the NPU device. The shape can be 4D ($C,D_{in},H_{in},W_{in}$) or 5D ($N,C,D_{in},H_{in},W_{in}$). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The data type can be BFLOAT16, FLOAT16, or FLOAT32, and must be the same as that of **gradOutput**.
   - **kernelSize** (aclIntArray*, compute input): aclIntArray on the host, indicating the pooling window size. The value is an INT64 array, with a length of 1 (KD = KH = KW) or 3 (KD, KH, KW). The value must be greater than 0.
   - **stride** (aclIntArray*, compute input): aclIntArray on the host, indicating the stride of the pooling operation. The value is an INT64 array, with a length of 0 (the value is the same as that of kernelSize), 1 (SD = SH = SW), or 3 (SD, SH, SW). The value must be greater than 0.
   - **padding** (aclIntArray*, compute input): aclIntArray on the host, indicating the number of zero-padding layers in the D, H, and W directions of the input. The value is an INT64 array, with a length of 1 (PD = PH = PW) or 3 (PD, PH, PW). The value is within the range of [0, kernelSize/2].
   - **ceilMode** (bool, compute input): whether to round up the shape of the output deduced during forward average pooling. (The value **True** indicates to round up.) The data type can be BOOL.
   - **countIncludePad** (bool, compute input): whether to include padded zeros when computing forward average pooling. (The value **True** indicates to include padded zeros.) The data type can be BOOL.
   - **divisorOverride** (int64_t, compute input): divisor for computing average pooling. If specified, it is used as the divisor in the average pooling. When the value is **0**, this attribute does not take effect. The data type can be INT64.
-  - **output** (aclTensor *, compute output): aclTensor on the device. The shape is the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The data type and [data format](../common/data_formats.md) must be the same as those of **gradOutput**. The data type can be BFLOAT16, FLOAT16, or FLOAT32.
+  - **output** (aclTensor *, compute output): aclTensor on the device. The shape is the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The data type and [data format](../../../docs/en/context/data_formats.md) must be the same as those of **gradOutput**. The data type can be BFLOAT16, FLOAT16, or FLOAT32.
   - **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor\*\*, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -88,14 +88,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
   - **aclnnAvgPool3dBackward** defaults to a non-deterministic implementation. You can call **aclrtCtxSetSysParamOpt** to enable deterministic compute.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

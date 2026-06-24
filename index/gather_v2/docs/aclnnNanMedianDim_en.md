@@ -57,7 +57,7 @@
     
 ## Prototype
 
-  Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnNanMedianDimGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnNanMedianDim** is called to perform computation.
+  Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnNanMedianDimGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnNanMedianDim** is called to perform computation.
 
   - `aclnnStatus aclnnNanMedianDimGetWorkspaceSize(const aclTensor* self, int64_t dim, bool keepDim, aclTensor* valuesOut, aclTensor* indicesOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
   - `aclnnStatus aclnnNanMedianDim(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -66,23 +66,23 @@
 
   - **Parameters:**
 
-    - **self** (aclTensor*, compute input): aclTensor on the device. The shape supports zero to eight dimensions. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+    - **self** (aclTensor*, compute input): aclTensor on the device. The shape supports zero to eight dimensions. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
       - <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, or INT64.
       - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, INT64, or BFLOAT16.
     - **dim** (int64_t, compute input): specified dimension, integer constant on the host. The value range is [–self.dim(), self.dim() – 1].
       - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: self.shape[dim] cannot be 1 when the data type of **self** is BFLOAT16.
     - **keepDim** (bool, compute input): whether to retain the dimension of the input tensor in the output tensor, bool constant on the host. If the value is **true**, the size of the corresponding dimension is set to 1. If the value is **false**, the corresponding dimension is deleted.
-    - **valuesOut** (aclTensor*, compute output): median value, aclTensor on the device. The data type must be the same as that of **self**. The shape supports zero to eight dimensions. If **keepDim** is set to **true**, the shape must have the same size as that of **self** except **dim**, and the **dim** size is 1. If **keepDim** is set to **false**, the shape must be the same as that of **self** except **dim**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+    - **valuesOut** (aclTensor*, compute output): median value, aclTensor on the device. The data type must be the same as that of **self**. The shape supports zero to eight dimensions. If **keepDim** is set to **true**, the shape must have the same size as that of **self** except **dim**, and the **dim** size is 1. If **keepDim** is set to **false**, the shape must be the same as that of **self** except **dim**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
       - <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, or INT64.
       - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, INT64, or BFLOAT16.
-    - **indicesOut** (aclTensor*, compute output): median index, aclTensor on the device. The data type can be INT64. The shape supports zero to eight dimensions, and must be the same as that of **valuesOut**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+    - **indicesOut** (aclTensor*, compute output): median index, aclTensor on the device. The data type can be INT64. The shape supports zero to eight dimensions, and must be the same as that of **valuesOut**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
     - **executor** (aclOpExecutor**, output): operator executor, containing the operator computation process.
 
 
   - **Returns:**
 
-    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
     ```
     The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -111,7 +111,7 @@
 
   - **Returns:**
 
-    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 
 ## Constraints
@@ -125,7 +125,7 @@
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

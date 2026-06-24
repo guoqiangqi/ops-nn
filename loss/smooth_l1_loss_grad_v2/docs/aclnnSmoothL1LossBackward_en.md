@@ -13,7 +13,7 @@
 | <term>Atlas training series products</term>                             |    √     |
 ## Function
 
-- Description: Performs backpropagation of [aclnnSmoothL1Loss](./aclnnSmoothL1Loss.md).
+- Description: Performs backpropagation of [aclnnSmoothL1Loss](../../smooth_l1_loss_v2/docs/aclnnSmoothL1Loss_en.md).
 - Formula:
 
   The backpropagation of SmoothL1Loss can be computed through derivation. For the first case of SmoothL1Loss, that is, |x – y| < 1, the derivative is:
@@ -40,7 +40,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSmoothL1LossBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSmoothL1LossBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSmoothL1LossBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSmoothL1LossBackward** is called to perform computation.
 
 - `aclnnStatus aclnnSmoothL1LossBackwardGetWorkspaceSize(const aclTensor* gradOut, const aclTensor* self, const aclTensor* target, int64_t reduction, float beta, aclTensor* gradInput, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnSmoothL1LossBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -49,15 +49,15 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **gradOut** (aclTensor*, compute input): gradient backward input, `SmoothL1Loss` in the formula, and aclTensor on the device. Its shape and the shapes of **self** and **target** must meet the [broadcast relationships](../common/broadcast_relationship.md). Its data type and the data types of **self** and **target** must meet the [type deduction rules](../common/deduction_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **gradOut** (aclTensor*, compute input): gradient backward input, `SmoothL1Loss` in the formula, and aclTensor on the device. Its shape and the shapes of **self** and **target** must meet the [broadcast relationships](../../../docs/en/context/broadcast_relationship.md). Its data type and the data types of **self** and **target** must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
-  - **self** (aclTensor*, input): `x` in the formula, aclTensor on the device. Its shape and the shapes of **gradOut** and **target** must meet the [broadcast relationships](../common/broadcast_relationship.md). Its data type and the data types of **gradOut** and **target** must meet the [type deduction rules](../common/deduction_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor*, input): `x` in the formula, aclTensor on the device. Its shape and the shapes of **gradOut** and **target** must meet the [broadcast relationships](../../../docs/en/context/broadcast_relationship.md). Its data type and the data types of **gradOut** and **target** must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
-  - **target** (aclTensor*, input): `y` in the formula, aclTensor on the device. Its shape and the shapes of **gradOut** and **self** must meet the [broadcast relationships](../common/broadcast_relationship.md). Its data type and the data types of **gradOut** and **self** must meet the [type deduction rules](../common/deduction_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **target** (aclTensor*, input): `y` in the formula, aclTensor on the device. Its shape and the shapes of **gradOut** and **self** must meet the [broadcast relationships](../../../docs/en/context/broadcast_relationship.md). Its data type and the data types of **gradOut** and **self** must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
@@ -65,7 +65,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
   - **beta** (float, compute input): compute attribute, which specifies the value changed between L1 and L2 losses. The data type is FLOAT. The value must be non-negative.
 
-  - **gradInput** (aclTensor*, compute output): The shape is the same as that of **gradOut**, **self**, or **target** after broadcasting is performed. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **gradInput** (aclTensor*, compute output): The shape is the same as that of **gradOut**, **self**, or **target** after broadcasting is performed. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
@@ -76,7 +76,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -101,7 +101,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -109,7 +109,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

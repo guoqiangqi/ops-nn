@@ -24,7 +24,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMatmulWeightNzGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMatmulWeightNz** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMatmulWeightNzGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMatmulWeightNz** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnMatmulWeightNzGetWorkspaceSize(
@@ -74,7 +74,7 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>self</td>
         <td>Input</td>
         <td>The first matrix of matrix multiplication, that is, self in the formula.</td>
-        <td>The data types of self and mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).<br>
+        <td>The data types of self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).<br>
         - When self is not transposed, the dimensions are (m, k).<br>
         - When self is transposed, the dimensions are (k, m).<br></td>
         <td>BFLOAT16, FLOAT16</td>
@@ -86,7 +86,7 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>mat2</td>
         <td>Input</td>
         <td>The second matrix of matrix multiplication, that is, mat2 in the formula.</td>
-        <td>The data types of mat2 and self must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).<br>
+        <td>The data types of mat2 and self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).<br>
         The reduced dimensions of mat2 and self must have the same size.<br>
         When matrix B is not transposed, the dimensions of the AI processor affinity data layout are (n1, k1, k0, n0), where k0 = 16 and n0 = 16. k in the shape of self and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.<br>
         When matrix B is transposed, the dimensions of the AI processor affinity data layout are (k1, n1, n0, k0), where n0 = 16 and k0 = 16. k in the shape of self and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.<br>
@@ -100,7 +100,7 @@ aclnnStatus aclnnMatmulWeightNz(
         <td>out</td>
         <td>Output</td>
         <td>Output matrix of matrix multiplication, that is, out in the formula.</td>
-        <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).<br> The dimensions are represented as (m, n). m is the same as that of self. n and n1 and n0 of mat2 meet the relationship ceil(n/n0) = n1.</td>
+        <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).<br> The dimensions are represented as (m, n). m is the same as that of self. n and n1 and n0 of mat2 meet the relationship ceil(n/n0) = n1.</td>
         <td>BFLOAT16, FLOAT16</td>
         <td>ND</td>
         <td>2</td>
@@ -148,7 +148,7 @@ aclnnStatus aclnnMatmulWeightNz(
     - Before calling this API, use **aclnnTransMatmulWeight** to convert the original input format of mat2 from ND to the AI processor affinity data layout format.
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -226,7 +226,7 @@ aclnnStatus aclnnMatmulWeightNz(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -243,7 +243,7 @@ aclnnStatus aclnnMatmulWeightNz(
 ## Example
 
 - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>:
-  The data types of self and mat2 are float16. The sample code when mat2 is in AI processor affinity data layout format is as follows (for reference only). For details about the compilation and running process, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+  The data types of self and mat2 are float16. The sample code when mat2 is in AI processor affinity data layout format is as follows (for reference only). For details about the compilation and running process, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
   ```Cpp
   #include <iostream>

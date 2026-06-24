@@ -14,7 +14,7 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnLeakyRelu](./aclnnLeakyRelu&aclnnInplaceLeakyRelu.md).
+Description: Performs backpropagation of [aclnnLeakyRelu](../../leaky_relu/docs/aclnnLeakyRelu&aclnnInplaceLeakyRelu_en.md).
 Formula:
 
 $$
@@ -27,7 +27,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnLeakyReluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnLeakyReluBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnLeakyReluBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnLeakyReluBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnLeakyReluBackwardGetWorkspaceSize(
@@ -78,7 +78,7 @@ aclnnStatus aclnnLeakyReluBackward(
       <td>gradOutput</td>
       <td>Input</td>
       <td>Gradient.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of self must meet the broadcast relationship (see <a href="../common/broadcast_relationship.md" target="_blank">Broadcast Relationship</a>).</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of self must meet the broadcast relationship (see <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">Broadcast Relationship</a>).</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE</td>
       <td>ND</td>
       <td>0-8</td>
@@ -88,7 +88,7 @@ aclnnStatus aclnnLeakyReluBackward(
       <td>self</td>
       <td>Input</td>
       <td>Feature.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of gradOutput must meet the broadcast relationship (see <a href="../common/broadcast_relationship.md" target="_blank">Broadcast Relationship</a>).</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>Its shape and the shape of gradOutput must meet the broadcast relationship (see <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">Broadcast Relationship</a>).</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE</td>
       <td>ND</td>
       <td>0-8</td>
@@ -118,7 +118,7 @@ aclnnStatus aclnnLeakyReluBackward(
       <td>out</td>
       <td>Output</td>
       <td>Computation output.</td>
-      <td><ul><li>No extra space needs to be allocated. Other data types (INT8, UINT8, INT16, UINT16, INT32, UINT32, INT64, UINT64, BOOL, COMPLEX64, and COMPLEX128) are supported by automatic cast, but extra space needs to be allocated. </li><li>The data type must be convertible from that of deduced gradOutput and self (see <a href="../common/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li></ul></td>
+      <td><ul><li>No extra space needs to be allocated. Other data types (INT8, UINT8, INT16, UINT16, INT32, UINT32, INT64, UINT64, BOOL, COMPLEX64, and COMPLEX128) are supported by automatic cast, but extra space needs to be allocated. </li><li>The data type must be convertible from that of deduced gradOutput and self (see <a href="../../../docs/en/context/conversion_relationship.md" target="_blank">Conversion Relationship</a>).</li></ul></td>
       <td>FLOAT, FLOAT16, BFLOAT16, DOUBLE</td>
       <td>ND</td>
       <td>0-8</td>
@@ -152,7 +152,7 @@ aclnnStatus aclnnLeakyReluBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -233,7 +233,7 @@ aclnnStatus aclnnLeakyReluBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -242,7 +242,7 @@ aclnnStatus aclnnLeakyReluBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

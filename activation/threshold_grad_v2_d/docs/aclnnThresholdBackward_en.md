@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnThreshold](./aclnnThreshold&aclnnInplaceThreshold.md).
+- Description: Performs backpropagation of [aclnnThreshold](../../threshold/docs/aclnnThreshold&aclnnInplaceThreshold_en.md).
 - Formula:
 
   $$
@@ -27,7 +27,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnThresholdBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnThresholdBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnThresholdBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnThresholdBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnThresholdBackwardGetWorkspaceSize(
@@ -77,7 +77,7 @@ aclnnStatus aclnnThresholdBackward(
       <td>gradOutput</td>
       <td>Input</td>
       <td>gradOutput in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The dtype must be the same as that of self. </li><li>Its shape and the shape of self must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The dtype must be the same as that of self. </li><li>Its shape and the shape of self must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
       <td>FLOAT, BFLOAT16, FLOAT16, INT32, INT8, UINT8, INT64</td>
       <td>ND</td>
       <td>0–8</td>
@@ -87,7 +87,7 @@ aclnnStatus aclnnThresholdBackward(
       <td>self</td>
       <td>Input</td>
       <td>threshold in the formula.</td>
-      <td>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
+      <td>Its data type and the data type of gradOutput must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>).</td>
       <td>FLOAT, BFLOAT16, FLOAT16, INT32, INT8, UINT8, INT64</td>
       <td>ND</td>
       <td>0–8</td>
@@ -97,7 +97,7 @@ aclnnStatus aclnnThresholdBackward(
       <td>threshold</td>
       <td>Input</td>
       <td>self in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The dtype must be the same as that of gradOutput. </li><li>Its shape and the shape of gradOutput must meet the broadcast relationship (see <a href="../common/broadcast_relationship.md" target="_blank">Broadcast Relationship</a>).</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The dtype must be the same as that of gradOutput. </li><li>Its shape and the shape of gradOutput must meet the broadcast relationship (see <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">Broadcast Relationship</a>).</li></ul></td>
       <td>FLOAT, BFLOAT16, FLOAT16, INT32, INT8, UINT8, INT64</td>
       <td>ND</td>
       <td>0–8</td>
@@ -142,7 +142,7 @@ aclnnStatus aclnnThresholdBackward(
     
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   <table style="undefined;table-layout: fixed;width: 979px"><colgroup>
@@ -219,7 +219,7 @@ aclnnStatus aclnnThresholdBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -228,7 +228,7 @@ aclnnStatus aclnnThresholdBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

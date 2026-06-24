@@ -17,7 +17,7 @@
 Computes the size of each kernel based on the input **outputSize**, performs 2D max pooling on the input **self**, and outputs the pooled value **out** and index **indices**. The difference between aclnnAdaptiveMaxPool2d and aclnnMaxPool2d is that you only need to specify the **outputSize** size and divide the pooling region based on the **outputSize** size.
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAdaptiveMaxPool2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveMaxPool2d** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAdaptiveMaxPool2dGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveMaxPool2d** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnAdaptiveMaxPool2dGetWorkspaceSize(
@@ -129,7 +129,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -229,7 +229,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
   </table>
 -  **Returns:**
 
-    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -242,7 +242,7 @@ aclnnStatus aclnnAdaptiveMaxPool2d(
   - indicesOut.shape = (N, C, Hout, Wout) or (C, Hout, Wout) or (N, Hout, Wout, C)
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

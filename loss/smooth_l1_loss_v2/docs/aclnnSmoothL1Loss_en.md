@@ -42,7 +42,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSmoothL1LossGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSmoothL1Loss** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSmoothL1LossGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSmoothL1Loss** is called to perform computation.
 
 - `aclnnStatus aclnnSmoothL1LossGetWorkspaceSize(const aclTensor* self, const aclTensor* target, int64_t reduction, float beta, aclTensor* result, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnSmoothL1Loss(void* workspace, uint64_t workspaceSize,  aclOpExecutor* executor, aclrtStream stream)`
@@ -50,12 +50,12 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnSmoothL1LossGetWorkspaceSize
 - **Parameters:**
 
-  - **self** (aclTensor*, compute input): `self` in the formula, aclTensor on the device. The shape must meet the [broadcast relationship](../common/broadcast_relationship.md) with that of **target**. The shape supports a maximum of eight dimensions. The data type must meet the [type deduction rules](../common/deduction_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, NCL, NCHW, or NHWC.
+  - **self** (aclTensor*, compute input): `self` in the formula, aclTensor on the device. The shape must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md) with that of **target**. The shape supports a maximum of eight dimensions. The data type must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCL, NCHW, or NHWC.
 
     - <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
-  - **target** (aclTensor*, compute input): `target` in the formula, aclTensor on the device. The shape must meet the [broadcast relationship](../common/broadcast_relationship.md) with that of **self**. The shape supports a maximum of eight dimensions. The data type must meet the [type deduction rules](../common/deduction_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, NCL, NCHW, or NHWC.
+  - **target** (aclTensor*, compute input): `target` in the formula, aclTensor on the device. The shape must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md) with that of **self**. The shape supports a maximum of eight dimensions. The data type must meet the [type deduction rules](../../../docs/en/context/deduction_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCL, NCHW, or NHWC.
 
     - <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
@@ -64,7 +64,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
   - **beta** (float, compute input): The data type can be FLOAT. The value must be non-negative.
 
-  - **result** (aclTensor*, compute output): loss function $\ell$ output in the formula. When `reduction` is `none`, the shape is the same as the broadcast result of **self** and **target**. When `reduction` is `mean` or `sum`, the shape is [ ]. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, NCL, NCHW, or NHWC.
+  - **result** (aclTensor*, compute output): loss function $\ell$ output in the formula. When `reduction` is `none`, the shape is the same as the broadcast result of **self** and **target**. When `reduction` is `mean` or `sum`, the shape is [ ]. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCL, NCHW, or NHWC.
 
     - <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
@@ -76,7 +76,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -104,7 +104,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -112,7 +112,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

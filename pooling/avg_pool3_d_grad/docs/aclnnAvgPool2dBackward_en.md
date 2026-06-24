@@ -34,7 +34,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAvgPool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAvgPool2dBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAvgPool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAvgPool2dBackward** is called to perform computation.
 
 - `aclnnStatus aclnnAvgPool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, bool ceilMode, bool countIncludePad, int64_t divisorOverride, int8_t cubeMathType, aclTensor* gradInput, uint64_t* workspaceSize, aclOpExecutor** executor)`
 
@@ -43,10 +43,10 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnAvgPool2dBackwardGetWorkspaceSize
 
 - **Parameters:**
-  - **gradOutput** (aclTensor *, compute input): input gradient, which is $\frac{\partial L}{\partial y}$ in the formula. It is an aclTensor on the device and does not support empty tensors. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be NCHW or NCL.
+  - **gradOutput** (aclTensor *, compute input): input gradient, which is $\frac{\partial L}{\partial y}$ in the formula. It is an aclTensor on the device and does not support empty tensors. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or NCL.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT32.
-  - **self** (aclTensor *, compute input): input data, which is an aclTensor on the device and indicates the input in the forward process. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be NCHW or NCL.
+  - **self** (aclTensor *, compute input): input data, which is an aclTensor on the device and indicates the input in the forward process. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or NCL.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT32.
   - **kernelSize** (aclIntArray *, compute input): pooling window size ($k$ in the formula), which is an aclIntArray on the host. It is an INT64 array, with a length of 1 ($kH=kW$) or 2 ($kH, kW$).
@@ -68,7 +68,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
     * 3: USE_HF32. The input data can be downgraded to HFLOAT32 for computation.
       * <term>Atlas training series products</term> and <term>Atlas inference series products</term>: This option is not supported.
       * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: If the input data type is FLOAT32, it is converted to HFLOAT32 for computation. When the input is of other data types, this option is not supported.
-  - **gradInput** (aclTensor *, compute output): aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be NCHW or NCL. The data type and [data format](../common/data_formats.md) must be the same as those of **self**.
+  - **gradInput** (aclTensor *, compute output): aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or NCL. The data type and [data format](../../../docs/en/context/data_formats.md) must be the same as those of **self**.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT32.
   - **workSpaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
@@ -76,7 +76,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -101,7 +101,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -111,7 +111,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

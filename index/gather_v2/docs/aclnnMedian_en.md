@@ -17,7 +17,7 @@
 Description: Returns the median of all elements (if the total number of elements is size, the median corresponds to the sorted subscript `(size - 1) // 2`.
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMedianGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMedian** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMedianGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMedian** is called to perform computation.
 
 - `aclnnStatus aclnnMedianGetWorkspaceSize(const aclTensor *self, aclTensor *valuesOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnMedian(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -26,10 +26,10 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters**
 
-  - **self** (aclTensor\*, compute input): input `self`, aclTensor on the device. The data type is the same as that of **valuesOut**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor\*, compute input): input `self`, aclTensor on the device. The data type is the same as that of **valuesOut**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
      * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, INT64, or BFLOAT16.
      * <term>Atlas inference series products</term> and <term>Atlas training series products</term>: FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, or INT64.
-  - **valuesOut** (aclTensor\*, output): output `valuesOut`, zero-dimensional aclTensor on the device, with the same data type as **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **valuesOut** (aclTensor\*, output): output `valuesOut`, zero-dimensional aclTensor on the device, with the same data type as **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
      * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, INT64, or BFLOAT16.
      * <term>Atlas inference series products</term> and <term>Atlas training series products</term>: FLOAT, FLOAT16, UINT8, INT8, INT16, INT32, or INT64.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
@@ -37,7 +37,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
   161001 (ACLNN_ERR_PARAM_NULLPTR): 1. The passed self or valuesOut is a null pointer.
@@ -57,7 +57,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -70,7 +70,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

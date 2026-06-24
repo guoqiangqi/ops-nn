@@ -40,7 +40,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxPool3dWithArgmaxGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool3dWithArgmax** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxPool3dWithArgmaxGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool3dWithArgmax** is called to perform computation.
 
 * `aclnnStatus aclnnMaxPool3dWithArgmaxGetWorkspaceSize(const aclTensor* self, const aclIntArray* kernelSize, const aclIntArray* stride, const aclIntArray* padding, const aclIntArray* dilation, bool ceilMode, aclTensor* out, aclTensor* indices, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnMaxPool3dWithArgmax(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -49,19 +49,19 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 * **Parameters:**
   
-  * **self** (aclTensor*, compute input): input tensor, aclTensor on the device. The data type can only be FLOAT32, FLOAT16, or BFLOAT16. The shape can be four-dimensional or five-dimensional. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  * **self** (aclTensor*, compute input): input tensor, aclTensor on the device. The data type can only be FLOAT32, FLOAT16, or BFLOAT16. The shape can be four-dimensional or five-dimensional. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
   * **kernelSize** (aclIntArray*, compute input): maximum pooling window size. The array length must be 1 or 3, and all array elements must be greater than 0.
   * **stride** (aclIntArray*, compute input): stride of the window. The array length must be 0, 1, or 3, and all array elements must be greater than 0. When the array length is 0, the value of **kernelSize** is used as **strides**.
   * **padding** (aclIntArray*, compute input): the number of layers of padding to be applied on each side, with negative infinity values used for padding. The array length must be 1 or 3, and all array elements must be greater than or equal to 0 and less than or equal to kernelSize divided by 2.
   * **dilation** (aclIntArray*, compute input): controls the stride between elements in the window. The array length must be 1 or 3, and the value can only be 1.
   * **ceilMode** (bool, compute input): mode of computing the output shape, that is, rounding up (**True**) or rounding down (**False**).
-  * **out** (aclTensor \*, compute output): output tensor, aclTensor on the device. It is the pooled result. The data type is the same as that of **self**. The shape is deduced from the preceding formula. The [data format](../common/data_formats.md) can be ND and must be the same as that of **self**.
-  * **indices** (aclTensor \*, compute output): output tensor, aclTensor on the device. This tensor consists of the index positions of maximum values. The data type can only be INT32. The shape is the same as that of **out**. The [data format](../common/data_formats.md) can be ND.
+  * **out** (aclTensor \*, compute output): output tensor, aclTensor on the device. It is the pooled result. The data type is the same as that of **self**. The shape is deduced from the preceding formula. The [data format](../../../docs/en/context/data_formats.md) can be ND and must be the same as that of **self**.
+  * **indices** (aclTensor \*, compute output): output tensor, aclTensor on the device. This tensor consists of the index positions of maximum values. The data type can only be INT32. The shape is the same as that of **out**. The [data format](../../../docs/en/context/data_formats.md) can be ND.
   * **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
   * **executor** (aclOpExecutor \*\*, output): operator executor, containing the operator computation process.
 * **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -95,7 +95,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   * **stream** (aclrtStream, input): stream for executing the task.
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -111,7 +111,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

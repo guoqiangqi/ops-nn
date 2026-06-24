@@ -37,7 +37,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnGroupNormSiluGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGroupNormSilu** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnGroupNormSiluGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGroupNormSilu** is called to perform computation.
 
 - `aclnnStatus aclnnGroupNormSiluGetWorkspaceSize(const aclTensor *self, const aclTensor *gamma, const aclTensor *beta, int64_t group, double eps, aclTensor *out, aclTensor *meanOut, aclTensor *rstdOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnGroupNormSilu(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -46,24 +46,24 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **self** (aclTensor*, computation input): $x$ in the `out` computation formula. The dimensions must be greater than one and less than or equal to eight. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **self** (aclTensor*, computation input): $x$ in the `out` computation formula. The dimensions must be greater than one and less than or equal to eight. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
-  - **gamma** (aclTensor*, computation input): (optional) $\gamma$ in the `out` computation formula. The shape is 1D. The number of elements must be the same as that of the first dimension of the input $self$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **gamma** (aclTensor*, computation input): (optional) $\gamma$ in the `out` computation formula. The shape is 1D. The number of elements must be the same as that of the first dimension of the input $self$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
-  - **beta** (aclTensor*, computation input): (optional) $\beta$ in the `out` computation formula. The shape is 1D. The number of elements must be the same as that of the first dimension of the input $self$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **beta** (aclTensor*, computation input): (optional) $\beta$ in the `out` computation formula. The shape is 1D. The number of elements must be the same as that of the first dimension of the input $self$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
   - **group** (int, computation input): INT32 or INT64 constant, indicating that the first dimension of the input $self$ is divided into groups.
   - **eps** (double, computation input): DOUBLE constant, $eps$ in the `out` and `rstdOut` computation formulas.
-  - **out** (aclTensor*, computation output): output tensor. The data type and shape are the same as those of $self$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **out** (aclTensor*, computation output): output tensor. The data type and shape are the same as those of $self$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
-  - **meanOut** (aclTensor*, computation output): output tensor. The shape is `(N, group)`, where `N` is the same as the 0th dimension of $self$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **meanOut** (aclTensor*, computation output): output tensor. The shape is `(N, group)`, where `N` is the same as the 0th dimension of $self$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type is the same as that of **self**.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type is the same as that of **self**.
-  - **rstdOut** (aclTensor*, computation output): output tensor. The shape is `(N, group)`, where `N` is the same as the 0th dimension of $self$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **rstdOut** (aclTensor*, computation output): output tensor. The shape is `(N, group)`, where `N` is the same as the 0th dimension of $self$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas inference series products</term>: The data type is the same as that of **self**.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type is the same as that of **self**.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
@@ -71,7 +71,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
 The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -101,14 +101,14 @@ The first-phase API implements input parameter verification. The following error
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 None
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -14,11 +14,11 @@
 
 ## Function
 
-Description: Performs backpropagation of the [aclnnSoftMarginLoss](./aclnnSoftMarginLoss.md) binary logic loss function. **reduction** specifies the compute method of the loss function. It can be set to **none**, **mean**, or **sum**. **none** indicates that no reduction will be applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
+Description: Performs backpropagation of the [aclnnSoftMarginLoss](../../soft_margin_loss/docs/aclnnSoftMarginLoss_en.md) binary logic loss function. **reduction** specifies the compute method of the loss function. It can be set to **none**, **mean**, or **sum**. **none** indicates that no reduction will be applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSoftMarginLossBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftMarginLossBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSoftMarginLossBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftMarginLossBackward** is called to perform computation.
 * `aclnnStatus aclnnSoftMarginLossBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* target, int64_t reduction, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnSoftMarginLossBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
 
@@ -26,17 +26,17 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  * **gradOutput** (aclTensor*, compute input): aclTensor on the device. Its shape and the shapes of **self** and **target** must meet the [broadcast relationship](../common/broadcast_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  * **gradOutput** (aclTensor*, compute input): aclTensor on the device. Its shape and the shapes of **self** and **target** must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
-  * **self** (aclTensor*, compute input): aclTensor on the device. Its shape and the shapes of **gradOutput** and **target** must meet the [broadcast relationship](../common/broadcast_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  * **self** (aclTensor*, compute input): aclTensor on the device. Its shape and the shapes of **gradOutput** and **target** must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
-  * **target** (aclTensor*, compute input): aclTensor on the device. Its shape and the shapes of **gradOutput** and **self** must meet the [broadcast relationship](../common/broadcast_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  * **target** (aclTensor*, compute input): aclTensor on the device. Its shape and the shapes of **gradOutput** and **self** must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
   * **reduction** (int64_t, compute input): integer on the host. It specifies the reduction to be applied to the output. Value options: 0 ('none') | 1 ('mean') | 2 ('sum'). **none** indicates that no reduction will be applied; **mean** indicates that the sum of the output will be divided by the number of elements in the output; **sum** indicates that the output will be summed.
-  * **out** (aclTensor*, compute output): aclTensor on the device. Its shape must be the shape of **target**, **self**, or **gradOutput** after broadcasting. For details, see [broadcast relationship](../common/broadcast_relationship.md). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  * **out** (aclTensor*, compute output): aclTensor on the device. Its shape must be the shape of **target**, **self**, or **gradOutput** after broadcasting. For details, see [broadcast relationship](../../../docs/en/context/broadcast_relationship.md). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be FLOAT16 or FLOAT.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, FLOAT, or BFLOAT16.
   * **workspaceSize** (uint64_t*, output): size of the workspace required to be allocated on the device.
@@ -44,7 +44,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
 The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -65,7 +65,7 @@ The first-phase API implements input parameter verification. The following error
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -73,7 +73,7 @@ The first-phase API implements input parameter verification. The following error
   - **aclnnSoftMarginLossBackward** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

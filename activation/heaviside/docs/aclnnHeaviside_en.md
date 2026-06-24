@@ -30,7 +30,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnHeavisideGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHeaviside** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnHeavisideGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnHeaviside** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnHeavisideGetWorkspaceSize(
@@ -79,7 +79,7 @@ aclnnStatus aclnnHeaviside(
       <td>input</td>
       <td>Input</td>
       <td>Input tensor, corresponding to input in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>Its shape and the shape of values must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>Its shape and the shape of values must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0–8</td>
@@ -89,7 +89,7 @@ aclnnStatus aclnnHeaviside(
       <td>values</td>
       <td>Input</td>
       <td>Tensor of values used when the input value is 0, corresponding to values in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>Its shape and the shape of input must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>Its shape and the shape of input must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>0–8</td>
@@ -131,7 +131,7 @@ aclnnStatus aclnnHeaviside(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
   
@@ -207,7 +207,7 @@ aclnnStatus aclnnHeaviside(
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -216,7 +216,7 @@ aclnnStatus aclnnHeaviside(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 
 ```cpp

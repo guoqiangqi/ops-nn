@@ -24,7 +24,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnTransposeBatchMatMulGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnTransposeBatchMatMul** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnTransposeBatchMatMulGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnTransposeBatchMatMul** is called to perform computation.
 ```cpp
 aclnnStatus aclnnTransposeBatchMatMulGetWorkspaceSize(
     const aclTensor    *x1,
@@ -68,9 +68,9 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <th>Description</th>
         <th>Usage Notes</th>
         <th>Data Type</th>
-        <th><a href="../common/Data Format .md" target="_blank"> Data Format</a></th>
+        <th><a href="../../../docs/en/context/data_formats.md" target="_blank"> Data Format</a></th>
         <th style="white-space: nowrap">Dimension</th>
-        <th><a href="../common/non_contiguous_tensors.md" target="_blank">Non-Contiguous Tensor</a></th>
+        <th><a href="../../../docs/en/context/non_contiguous_tensors.md" target="_blank">Non-Contiguous Tensor</a></th>
       <tr>
     </thead>
     <tbody>
@@ -80,7 +80,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>First matrix for matrix multiplication, which is an aclTensor on the device.</td>
         <td>
           <ul>
-            <li>Its data type and the data type of x2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>.</li>
+            <li>Its data type and the data type of x2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>.</li>
             <li>The data type can be BFLOAT16, FLOAT16, or FLOAT32.</li>
             <li>If the data types of the input x1 and x2 are BFLOAT16 and FLOAT16, respectively, the data type cannot be deduced.</li>
             <li>If the data types of the input x1 and x2 are BFLOAT16 and FLOAT32, respectively, the data type cannot be deduced.</li>
@@ -97,7 +97,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>Second matrix for matrix multiplication, which is an aclTensor on the device.</td>
         <td>
         <ul>
-            <li>Its data type and the data type of x1 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>.</li>
+            <li>Its data type and the data type of x1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>.</li>
             <li>The size of the Reduce dimension of x2 must be the same as the size of the Reduce dimension of x1.</li>
             <li>The data type can be BFLOAT16, FLOAT16, or FLOAT32.</li>
             <li>If the data types of the input x1 and x2 are BFLOAT16 and FLOAT16, respectively, the data type cannot be deduced.</li>
@@ -211,7 +211,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>Output matrix for matrix multiplication, which is out in the formula and is an aclTensor on the device.</td>
         <td>
         <ul>
-          <li>Its data type and the data type deduced from x1 and x2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+          <li>Its data type and the data type deduced from x1 and x2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
           <li>If scale has a value, the output shape is (M, 1, B * N).</li>
         </ul>
         <ul>
@@ -231,7 +231,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -319,7 +319,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -334,7 +334,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
     
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

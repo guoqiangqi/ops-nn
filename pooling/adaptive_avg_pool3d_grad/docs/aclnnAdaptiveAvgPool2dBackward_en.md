@@ -14,11 +14,11 @@
 
 ## Function
 
-Performs backpropagation of [aclnnAdaptiveAvgPool2d](./aclnnAdaptiveAvgPool2d.md).
+Performs backpropagation of [aclnnAdaptiveAvgPool2d](../../adaptive_avg_pool3d/docs/aclnnAdaptiveAvgPool2d_en.md).
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveAvgPool2dBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveAvgPool2dBackward** is called to perform computation.
 
 - `aclnnStatus aclnnAdaptiveAvgPool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnAdaptiveAvgPool2dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)`
@@ -27,15 +27,15 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **gradOutput** (aclTensor\*, compute input): gradient of the current node, aclTensor on the device. The data type is the same as that of **self**, and the NC dimension should be the same. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be NCHW or NCL, and must be the same as that of **self**. Input data in NCL format is processed according to (C, Hin, Win).
+  - **gradOutput** (aclTensor\*, compute input): gradient of the current node, aclTensor on the device. The data type is the same as that of **self**, and the NC dimension should be the same. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or NCL, and must be the same as that of **self**. Input data in NCL format is processed according to (C, Hin, Win).
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
-  - **self** (aclTensor *, compute input): input tensor, leaf node. aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND, NCHW, or NCL. Input data in NCL format is processed according to (C, Hin, Win).
+  - **self** (aclTensor *, compute input): input tensor, leaf node. aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCHW, or NCL. Input data in NCL format is processed according to (C, Hin, Win).
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
-  - **out** (aclTensor\*, compute output): output tensor, corresponding to the gradient of the input leaf node. aclTensor on the device. The shape is the same as that of **self**. The [data format](../common/data_formats.md) can be ND, NCHW, or NCL, and is the same as that of **self**. Input data in NCL format is processed according to (C, Hin, Win).
+  - **out** (aclTensor\*, compute output): output tensor, corresponding to the gradient of the input leaf node. aclTensor on the device. The shape is the same as that of **self**. The [data format](../../../docs/en/context/data_formats.md) can be ND, NCHW, or NCL, and is the same as that of **self**. Input data in NCL format is processed according to (C, Hin, Win).
     - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: The data type can be FLOAT16 or FLOAT32.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BFLOAT16, FLOAT16, or FLOAT32.
 
@@ -43,7 +43,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **executor** (aclOpExecutor\**, output): operator executor, containing the operator computation process.
 
 - **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -68,14 +68,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
   - **aclnnAdaptiveAvgPool2dBackward** defaults to a non-deterministic implementation. You can call **aclrtCtxSetSysParamOpt** to enable deterministic compute.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

@@ -30,7 +30,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAdaptiveMaxPool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveMaxPool2dBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAdaptiveMaxPool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAdaptiveMaxPool2dBackward** is called to perform computation.
 
 - `aclnnStatus aclnnAdaptiveMaxPool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, aclTensor* gradInput, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnAdaptiveMaxPool2dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -39,19 +39,19 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
   
-  - **gradOutput** (aclTensor \*, compute input): gradient tensor, which is an aclTensor on the device. The data type can be FLOAT32, FLOAT16, or BFLOAT16, and the shape is the same as that of the forward output. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. When the input is 4D, it is processed as NCHW. When the input is 3D, it is padded with 1s in dimension 0 and processed as NCHW.
+  - **gradOutput** (aclTensor \*, compute input): gradient tensor, which is an aclTensor on the device. The data type can be FLOAT32, FLOAT16, or BFLOAT16, and the shape is the same as that of the forward output. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. When the input is 4D, it is processed as NCHW. When the input is 3D, it is padded with 1s in dimension 0 and processed as NCHW.
     
-  - **self** (aclTensor \*, compute input): forward input tensor, which is an aclTensor on the device. The data type can be FLOAT32, FLOAT16, or BFLOAT16. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. When the input is 4D, it is processed as NCHW. When the input is 3D, it is padded with 1s in dimension 0 and processed as NCHW, same as that of **gradOutput**.
+  - **self** (aclTensor \*, compute input): forward input tensor, which is an aclTensor on the device. The data type can be FLOAT32, FLOAT16, or BFLOAT16. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. When the input is 4D, it is processed as NCHW. When the input is 3D, it is padded with 1s in dimension 0 and processed as NCHW, same as that of **gradOutput**.
     
-  - **indices** (aclTensor \*, compute input): input tensor, which is an aclTensor on the device. The data type can be INT32 or INT64. It indicates the index of the maximum element in the forward input. The [data format](../common/data_formats.md) must be the same as that of **gradOutput**. The shape is the same as that of **gradOutput**.
+  - **indices** (aclTensor \*, compute input): input tensor, which is an aclTensor on the device. The data type can be INT32 or INT64. It indicates the index of the maximum element in the forward input. The [data format](../../../docs/en/context/data_formats.md) must be the same as that of **gradOutput**. The shape is the same as that of **gradOutput**.
     
-  - **gradInput** (aclTensor \*, compute output): reverse output tensor, which is an aclTensor on the device. The data type can be FLOAT32, FLOAT16, or BFLOAT16, and the shape is same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) must be the same as that of **self**.
+  - **gradInput** (aclTensor \*, compute output): reverse output tensor, which is an aclTensor on the device. The data type can be FLOAT32, FLOAT16, or BFLOAT16, and the shape is same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) must be the same as that of **self**.
     
   - **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor \*\*, output): operator executor, containing the operator computation process.
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -73,7 +73,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **stream** (aclrtStream, input): stream for executing the task.
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -83,7 +83,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 - Example of integer division: self = [a, b, c, d], gradOutput = [a, b, e, f]. If c%e is 0 and d%f is 0, it is an integer division scenario.
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -16,7 +16,7 @@ Description: Eliminates all but the first element from every consecutive group o
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnUniqueConsecutiveGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnUniqueConsecutive** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnUniqueConsecutiveGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnUniqueConsecutive** is called to perform computation.
 
 - `aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(const aclTensor* self, bool returnInverse, bool returnCounts, int64_t dim, aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnUniqueConsecutive(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -24,21 +24,21 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnUniqueConsecutiveGetWorkspaceSize
 
 * **Parameters:**
-  - **self** (aclTensor*, compute input): aclTensor on the device. The number of dimensions cannot exceed eight. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor*, compute input): aclTensor on the device. The number of dimensions cannot exceed eight. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, DOUBLE, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX64, COMPLEX128 or BOOL.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, DOUBLE, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX64, COMPLEX128, BOOL or BFLOAT16.
   - **returnInverse** (bool, compute input): whether to return the position subscripts of elements in **valueOut** corresponding to elements of **self**. **True** indicates that the subscripts are returned, and **False** indicates that the subscripts are not returned.
   - **returnCounts** (bool, compute input): whether to return the number of consecutive occurrences for where elements in the input **self** map to in **valueOut**. **True** indicates that the number is returned, and **False** indicates that the number is not returned.
   - **dim** (int64_t, compute input): dimension to apply unique.
-  - **valueOut** (aclTensor*, compute output): first output tensor, which returns the result after consecutive duplicate elements are eliminated. The [data format](../common/data_formats.md) can be ND.
+  - **valueOut** (aclTensor*, compute output): first output tensor, which returns the result after consecutive duplicate elements are eliminated. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas inference series products</term> and <term>Atlas training series products</term>: The data type can be FLOAT, FLOAT16, DOUBLE, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX64, COMPLEX128 or BOOL.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, DOUBLE, INT8, INT16, INT32, INT64, UINT8, UINT16, UINT32, UINT64, COMPLEX64, COMPLEX128, BOOL or BFLOAT16.
-  - **inverseOut** (aclTensor*, compute output): second output tensor. This parameter is valid when **returnInverse** is **True**. It returns the position subscripts of elements in **valueOut** corresponding to elements of **self**. The data type can be INT64. The [data format](../common/data_formats.md) can be ND.
-  - **countsOut** (aclTensor*, compute output): third output tensor. This parameter is valid when **returnCounts** is **True**. It returns the number of consecutive occurrences for where elements in the input **self** map to in **valueOut**. The data type can be INT64. The [data format](../common/data_formats.md) can be ND.
+  - **inverseOut** (aclTensor*, compute output): second output tensor. This parameter is valid when **returnInverse** is **True**. It returns the position subscripts of elements in **valueOut** corresponding to elements of **self**. The data type can be INT64. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **countsOut** (aclTensor*, compute output): third output tensor. This parameter is valid when **returnCounts** is **True**. It returns the number of consecutive occurrences for where elements in the input **self** map to in **valueOut**. The data type can be INT64. The [data format](../../../docs/en/context/data_formats.md) can be ND.
   - **workspaceSize** (uint64_t\*, output): size of the workspace required to be allocated on the device.
   - **executor** (aclOpExecutor\**, output): operator executor, containing the operator computation process.
 * **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
 The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -59,7 +59,7 @@ The first-phase API implements input parameter verification. The following error
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -69,7 +69,7 @@ The first-phase API implements input parameter verification. The following error
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

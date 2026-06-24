@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Rounds off each tensor in the input tensor list with a specified precision. The rounding mode can be specified using **roundMode**. Compared with [aclnnForeachRoundOffNumber](./aclnnForeachRoundOffNumber.md), this API changes the input parameter **roundMode** from aclTensor to aclScalar. You should select a proper API based on the actual situation.
+- Description: Rounds off each tensor in the input tensor list with a specified precision. The rounding mode can be specified using **roundMode**. Compared with [aclnnForeachRoundOffNumber](./aclnnForeachRoundOffNumber_en.md), this API changes the input parameter **roundMode** from aclTensor to aclScalar. You should select a proper API based on the actual situation.
 - Formula:
 
   $$
@@ -28,7 +28,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnForeachRoundOffNumberV2GetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnForeachRoundOffNumberV2** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnForeachRoundOffNumberV2GetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnForeachRoundOffNumberV2** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnForeachRoundOffNumberV2GetWorkspaceSize(
@@ -127,7 +127,7 @@ aclnnStatus aclnnForeachRoundOffNumberV2(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -209,7 +209,7 @@ aclnnStatus aclnnForeachRoundOffNumberV2(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -218,7 +218,7 @@ aclnnStatus aclnnForeachRoundOffNumberV2(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

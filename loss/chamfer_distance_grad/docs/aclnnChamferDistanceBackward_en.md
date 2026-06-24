@@ -55,7 +55,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnChamferDistanceBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnChamferDistanceBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnChamferDistanceBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnChamferDistanceBackward** is called to perform computation.
 
 - `aclnnStatus aclnnChamferDistanceBackwardGetWorkspaceSize(const aclTensor* xyz1, const aclTensor* xyz2, const aclTensor* idx1, const aclTensor* idx2, const aclTensor* gradDist1, const aclTensor* gradDist2, aclTensor* gradXyz1, aclTensor* gradXyz2, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnChamferDistanceBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -64,19 +64,19 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters**
   
-  - **xyz1** (aclTensor\*, input): coordinates of point set 1 from the forward operator input, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **grad_dist1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N,2). [Data format](../common/data_formats.md): ND.
-  - **xyz2** (aclTensor\*, input): coordinates of point set 2 from the forward operator input, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **grad_dist1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N,2). [Data format](../common/data_formats.md): ND.
-  - **idx1** (aclTensor\*, input): indices of the nearest points in **xyz2** for each point in **xyz1** from the forward operator output, stored as a device-side aclTensor. Data type: INT32; must match that of **idx2**. Shape: (B,N). [Data format](../common/data_formats.md): ND.
-  - **idx2** (aclTensor\*, input): indices of the nearest points in **xyz1** for each point in **xyz2** from the forward operator output, stored as a device-side aclTensor. Data type: INT32; must match that of **idx1**. Shape: (B,N). [Data format](../common/data_formats.md): ND.
-  - **gradDist1** (aclTensor\*, input): backward gradient of the forward output **dist1**, serving as the initial gradient for the backward operator, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **xyz1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N). [Data format](../common/data_formats.md): ND.
-  - **gradDist2** (aclTensor\*, output): backward gradient of the forward output **dist2**, serving as the initial gradient for the backward operator, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **xyz1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N). [Data format](../common/data_formats.md): ND.
-  - **gradXyz1** (aclTensor\*, output): gradient of the forward input **xyz1** after gradient update, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz1**, **xyz2**, **grad_dist1**, **grad_dist2**, and **grad_xyz2**. Shape: (B,N,2). [Data format](../common/data_formats.md): ND.
-  - **gradXyz2** (aclTensor\*, output): backward gradient of the forward output **dist2**, serving as the initial gradient for the backward operator, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz1**, **xyz2**, **grad_dist1**, **grad_dist2**, and **grad_xyz1**. Shape: (B,N,2). [Data format](../common/data_formats.md): ND.
+  - **xyz1** (aclTensor\*, input): coordinates of point set 1 from the forward operator input, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **grad_dist1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N,2). [Data format](../../../docs/en/context/data_formats.md): ND.
+  - **xyz2** (aclTensor\*, input): coordinates of point set 2 from the forward operator input, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **grad_dist1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N,2). [Data format](../../../docs/en/context/data_formats.md): ND.
+  - **idx1** (aclTensor\*, input): indices of the nearest points in **xyz2** for each point in **xyz1** from the forward operator output, stored as a device-side aclTensor. Data type: INT32; must match that of **idx2**. Shape: (B,N). [Data format](../../../docs/en/context/data_formats.md): ND.
+  - **idx2** (aclTensor\*, input): indices of the nearest points in **xyz1** for each point in **xyz2** from the forward operator output, stored as a device-side aclTensor. Data type: INT32; must match that of **idx1**. Shape: (B,N). [Data format](../../../docs/en/context/data_formats.md): ND.
+  - **gradDist1** (aclTensor\*, input): backward gradient of the forward output **dist1**, serving as the initial gradient for the backward operator, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **xyz1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N). [Data format](../../../docs/en/context/data_formats.md): ND.
+  - **gradDist2** (aclTensor\*, output): backward gradient of the forward output **dist2**, serving as the initial gradient for the backward operator, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz2**, **xyz1**, **grad_dist2**, **grad_xyz1**, and **grad_xyz2**. Shape: (B,N). [Data format](../../../docs/en/context/data_formats.md): ND.
+  - **gradXyz1** (aclTensor\*, output): gradient of the forward input **xyz1** after gradient update, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz1**, **xyz2**, **grad_dist1**, **grad_dist2**, and **grad_xyz2**. Shape: (B,N,2). [Data format](../../../docs/en/context/data_formats.md): ND.
+  - **gradXyz2** (aclTensor\*, output): backward gradient of the forward output **dist2**, serving as the initial gradient for the backward operator, stored as a device-side aclTensor. Data type: FLOAT or FLOAT16; must match that of **xyz1**, **xyz2**, **grad_dist1**, **grad_dist2**, and **grad_xyz1**. Shape: (B,N,2). [Data format](../../../docs/en/context/data_formats.md): ND.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor\**, output): operator executor that contains the operator computation flow.
 - **Returns**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -96,7 +96,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **stream** (aclrtStream, input): stream for executing the task.
 - **Returns**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -105,7 +105,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

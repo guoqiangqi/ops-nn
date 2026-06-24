@@ -14,11 +14,11 @@
 
 ## Function
 
-Description: Performs backpropagation of [aclnnGroupNormSwish](./aclnnGroupNormSwish.md).
+Description: Performs backpropagation of [aclnnGroupNormSwish](../../group_norm_swish/docs/aclnnGroupNormSwish_en.md).
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnGroupNormSwishGradGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGroupNormSwishGrad** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnGroupNormSwishGradGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnGroupNormSwishGrad** is called to perform computation.
 
 - `aclnnStatus aclnnGroupNormSwishGradGetWorkspaceSize(const aclTensor *dy, const aclTensor *mean, const aclTensor *rstd, const aclTensor *x, const aclTensor *gamma, const aclTensor *beta, int64_t numGroups, char *dataFormatOptional, double swishScale, bool dgammaIsRequire, bool dbetaIsRequire, const aclTensor *dxOut, const aclTensor *dgammaOut, const aclTensor *dbetaOut, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnGroupNormSwishGrad(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -27,17 +27,17 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
   
-  * **dy** (aclTensor\*, computation input): input tensor, aclTensor on the device, and gradient of backpropagation. The shape must be greater than 1D, and the number of elements must be equal to N × C × HxW. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **dy** (aclTensor\*, computation input): input tensor, aclTensor on the device, and gradient of backpropagation. The shape must be greater than 1D, and the number of elements must be equal to N × C × HxW. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
-  * **mean** (aclTensor\*, computation input): input tensor, aclTensor on the device, and second output of forward propagation, indicating the mean value of each group after **input** grouping. The number of elements must be equal to N × group. The data type can be FLOAT32, FLOAT16, or BFLOAT16, which is the same as that of $gamma$. `N` is the same as the 0th dimension of $dy$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **mean** (aclTensor\*, computation input): input tensor, aclTensor on the device, and second output of forward propagation, indicating the mean value of each group after **input** grouping. The number of elements must be equal to N × group. The data type can be FLOAT32, FLOAT16, or BFLOAT16, which is the same as that of $gamma$. `N` is the same as the 0th dimension of $dy$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
-  * **rstd** (aclTensor\*, computation input): input tensor, aclTensor on the device, and third output of forward propagation, indicating the reciprocal of the standard deviation of each group after **input** grouping. The number of elements must be equal to N × group. The data type can be FLOAT32, FLOAT16, or BFLOAT16, which is the same as that of $gamma$. `N` is the same as the 0th dimension of $dy$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **rstd** (aclTensor\*, computation input): input tensor, aclTensor on the device, and third output of forward propagation, indicating the reciprocal of the standard deviation of each group after **input** grouping. The number of elements must be equal to N × group. The data type can be FLOAT32, FLOAT16, or BFLOAT16, which is the same as that of $gamma$. `N` is the same as the 0th dimension of $dy$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
-  * **x** (aclTensor\*, computation input): input tensor, aclTensor on the device, and input $x$ of forward propagation. The shape must be greater than 1D. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **x** (aclTensor\*, computation input): input tensor, aclTensor on the device, and input $x$ of forward propagation. The shape must be greater than 1D. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
-  * **gamma** (aclTensor\*, computation input): input tensor, aclTensor on the device, and scaling coefficient of each channel. The shape is 1D, and the number of elements must be equal to C. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **gamma** (aclTensor\*, computation input): input tensor, aclTensor on the device, and scaling coefficient of each channel. The shape is 1D, and the number of elements must be equal to C. The data type can be FLOAT32, FLOAT16, or BFLOAT16. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
-  * **beta** (aclTensor\*, computation input): input tensor, aclTensor on the device, and offset coefficient of each channel. The shape is 1D, and the number of elements must be equal to C. The data type can be FLOAT32, FLOAT16, or BFLOAT16, which is the same as that of $gamma$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **beta** (aclTensor\*, computation input): input tensor, aclTensor on the device, and offset coefficient of each channel. The shape is 1D, and the number of elements must be equal to C. The data type can be FLOAT32, FLOAT16, or BFLOAT16, which is the same as that of $gamma$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
   * **numGroups** (int64_t, computation input): INT64 constant, which indicates that the C dimension of the input **gradOut** is divided into groups. The value of group must be greater than **0**, C must be exactly divided by group, and the ratio cannot exceed 4000.
 
@@ -49,11 +49,11 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
   * **dbetaIsRequire** (bool, computation input): indicates whether **dbeta** needs to be output. The recommended value is **true**.
 
-  * **dxOut** (aclTensor\*, computation output): output tensor, aclTensor on the device, and gradient of **x**. The data type can be BFLOAT16, FLOAT16, or FLOAT. The data type and shape are the same as those of $x$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **dxOut** (aclTensor\*, computation output): output tensor, aclTensor on the device, and gradient of **x**. The data type can be BFLOAT16, FLOAT16, or FLOAT. The data type and shape are the same as those of $x$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
-  * **dgammaOut** (aclTensor\*, computation output): output tensor, aclTensor on the device, and gradient of **gamma**. The data type can be BFLOAT16, FLOAT16, or FLOAT. The data type and shape are the same as those of $gamma$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **dgammaOut** (aclTensor\*, computation output): output tensor, aclTensor on the device, and gradient of **gamma**. The data type can be BFLOAT16, FLOAT16, or FLOAT. The data type and shape are the same as those of $gamma$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
-  * **dbetaOut** (aclTensor\*, computation output): output tensor, aclTensor on the device, and gradient of **beta**. The data type can be BFLOAT16, FLOAT16, or FLOAT. The data type and shape are the same as those of $gamma$. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  * **dbetaOut** (aclTensor\*, computation output): output tensor, aclTensor on the device, and gradient of **beta**. The data type can be BFLOAT16, FLOAT16, or FLOAT. The data type and shape are the same as those of $gamma$. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
 
   * **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
 
@@ -61,7 +61,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
 The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -90,7 +90,7 @@ The first-phase API implements input parameter verification. The following error
   * **stream** (aclrtStream, input): stream for executing the task.
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -99,7 +99,7 @@ The first-phase API implements input parameter verification. The following error
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

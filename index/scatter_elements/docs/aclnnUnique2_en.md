@@ -18,7 +18,7 @@ Description: Removes duplicate elements from the input tensor self and returns t
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnUnique2GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnUnique2** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnUnique2GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnUnique2** is called to perform computation.
 
 - `aclnnStatus aclnnUnique2GetWorkspaceSize(const aclTensor* self, bool sorted, bool returnInverse, bool returnCounts, aclTensor* valueOut, aclTensor* inverseOut, aclTensor* countsOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnUnique2(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -26,22 +26,22 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnUnique2GetWorkspaceSize
 
 * **Parameters:**
-  - **self** (aclTensor*, compute input): target tensor to be unique, aclTensor on the device. The shape can be one- to eight-dimensional. [Non-contiguous tensors](../common/non_contiguous_tensors.md) and empty tensors are supported. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor*, compute input): target tensor to be unique, aclTensor on the device. The shape can be one- to eight-dimensional. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) and empty tensors are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, INT64, or BFLOAT16.
   - **sorted** (bool, compute input): whether to sort **valueOut** in ascending order.
   - **returnInverse** (bool, compute input): whether to return the indexes of each input element in **valueOut**.
   - **returnCounts** (bool, compute input): whether to return the number of unique elements in **valueOut** in the original input tensor.
-  - **valueOut** (aclTensor*, compute output): first output tensor, which stores the unique elements in the input tensor. It is an aclTensor on the device. The shape can only be one-dimensional. The number of elements is the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **valueOut** (aclTensor*, compute output): first output tensor, which stores the unique elements in the input tensor. It is an aclTensor on the device. The shape can only be one-dimensional. The number of elements is the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, INT64, or BFLOAT16.
-  - **inverseOut** (aclTensor*, compute output): second output tensor, which is valid when **returnInverse** is **True** or **returnCounts** is **True**. It returns the position subscript of each **self** element in **valueOut**. It is an aclTensor on the device. The shape is the same as that of **self.** The data type can be INT64. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
-  - **countsOut** (aclTensor*, compute output): third output tensor, which is valid when **returnCounts** is **True**. It returns the number of occurrences of each **valueOut** element in **self**. It is an aclTensor on the device. The shape is the same as that of **valueOut**. The data type can be INT64. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **inverseOut** (aclTensor*, compute output): second output tensor, which is valid when **returnInverse** is **True** or **returnCounts** is **True**. It returns the position subscript of each **self** element in **valueOut**. It is an aclTensor on the device. The shape is the same as that of **self.** The data type can be INT64. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
+  - **countsOut** (aclTensor*, compute output): third output tensor, which is valid when **returnCounts** is **True**. It returns the number of occurrences of each **valueOut** element in **self**. It is an aclTensor on the device. The shape is the same as that of **valueOut**. The data type can be INT64. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
   - **workspaceSize** (uint64_t*, output): size of the workspace required to be allocated on the device.
   - **executor** (aclOpExecutor**, output): operator executor, containing the operator computation process.
 
 * **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -63,7 +63,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 * **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -74,7 +74,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

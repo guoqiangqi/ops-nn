@@ -23,7 +23,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAddmvGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAddmv** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAddmvGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnAddmv** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnAddmvGetWorkspaceSize(
@@ -75,8 +75,8 @@ aclnnStatus aclnnAddmv(
       <td>self</td>
       <td>Input</td>
       <td>1D vector that needs to be added to the subsequent multiplication result.</td>
-      <td><ul><li>The data type must form a <a href="../common/deduction_relationship.md">deduction relationship with mat@vec.</a></li>
-      <li>When alpha is not 0, the shape must meet the <a href="../common/broadcast_relationship.md">broadcast relationship with mat@vec.</a></li>
+      <td><ul><li>The data type must form a <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship with mat@vec.</a></li>
+      <li>When alpha is not 0, the shape must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship with mat@vec.</a></li>
       <li>When alpha is 0, the shape must be the same as that of mat@vec.</li></ul></td>
       <td>FLOAT16, FLOAT, INT32, INT64, INT16, INT8, UINT8, DOUBLE, BOOL</td>
       <td>ND</td>
@@ -87,7 +87,7 @@ aclnnStatus aclnnAddmv(
       <td>mat</td>
       <td>Input</td>
       <td>2D matrix for multiplication with vec.</td>
-      <td><ul><li>The data type must form a <a href="../common/deduction_relationship.md">deduction relationship with self.</a></li>
+      <td><ul><li>The data type must form a <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship with self.</a></li>
       <li>The shape must meet the multiplication relationship with vec.</ul></td>
       <td>FLOAT16, FLOAT, INT32, INT64, INT16, INT8, UINT8, DOUBLE, BOOL</td>
       <td>ND</td>
@@ -98,7 +98,7 @@ aclnnStatus aclnnAddmv(
       <td>vec</td>
       <td>Input</td>
       <td>1D vector for multiplication with mat.</td>
-      <td><ul><li>The data type must form a <a href="../common/deduction_relationship.md">deduction relationship with self.</a></li>
+      <td><ul><li>The data type must form a <a href="../../../docs/en/context/deduction_relationship.md">deduction relationship with self.</a></li>
       <li>The shape must meet the multiplication relationship with mat.</ul></td>
       <td>FLOAT16, FLOAT, INT32, INT64, INT16, INT8, UINT8, DOUBLE, BOOL</td>
       <td>ND</td>
@@ -129,7 +129,7 @@ aclnnStatus aclnnAddmv(
       <td>out</td>
       <td>Output</td>
       <td>Specified 1D output vector.</td>
-      <td><ul><li>The data type must be <a href="../common/deduction_relationship.md">deduced from self, mat, vec, alpha, and beta.</a></li>
+      <td><ul><li>The data type must be <a href="../../../docs/en/context/deduction_relationship.md">deduced from self, mat, vec, alpha, and beta.</a></li>
       <li>The shape is the same as the product of mat and vec.</ul></td>
       <td>FLOAT16, FLOAT, INT32, INT64, INT16, INT8, UINT8, DOUBLE, BOOL</td>
       <td>ND</td>
@@ -185,7 +185,7 @@ aclnnStatus aclnnAddmv(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -265,7 +265,7 @@ aclnnStatus aclnnAddmv(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -273,7 +273,7 @@ aclnnStatus aclnnAddmv(
   - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: **aclnnAddmv** defaults to a non-deterministic implementation. You can call **aclrtCtxSetSysParamOpt** to enable deterministic compute.
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

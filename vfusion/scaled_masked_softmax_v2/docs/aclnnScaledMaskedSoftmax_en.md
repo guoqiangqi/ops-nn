@@ -27,7 +27,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnScaledMaskedSoftmaxGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnScaledMaskedSoftmax** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnScaledMaskedSoftmaxGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnScaledMaskedSoftmax** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnScaledMaskedSoftmaxGetWorkspaceSize(
@@ -76,7 +76,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
       <td>x</td>
       <td>Input</td>
       <td>Input data, corresponding to x in the formula.</td>
-      <td>Its shape and that of mask must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</td>
+      <td>Its shape and that of mask must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>ND</td>
       <td>[B,N,S1,S2]</td>
@@ -86,7 +86,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
       <td>mask</td>
       <td>Input</td>
       <td>Mask to be applied to x, corresponding to mask in the formula.</td>
-      <td>Its shape and that of x must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</td>
+      <td>Its shape and that of x must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</td>
       <td>BOOL</td>
       <td>ND</td>
       <td>[B,N,S1,S2], [B,1,S1,S2], [1,N,S1,S2], [1,1,S1,S2]</td>
@@ -146,7 +146,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
@@ -224,7 +224,7 @@ aclnnStatus aclnnScaledMaskedSoftmax(
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -232,11 +232,11 @@ aclnnStatus aclnnScaledMaskedSoftmax(
   - **aclnnScaledMaskedSoftmax** defaults to a deterministic implementation.
 
 - The fourth dimension of **x** must be in the range of $(0, 4096]$.
-- The first two dimensions in the shape of **mask** and those of **x** can be different, but must meet the [broadcast relationship](../common/broadcast_relationship.md).
+- The first two dimensions in the shape of **mask** and those of **x** can be different, but must meet the [broadcast relationship](../../../docs/en/context/broadcast_relationship.md).
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```c++
 #include <iostream>

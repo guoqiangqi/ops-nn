@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of the MaxPool3d inverse operation ([aclnnMaxUnpool3d](./aclnnMaxUnpool3d.md)), writing element values of **gradOutput** in **out** based on **indices**.
+- Description: Performs backpropagation of the MaxPool3d inverse operation ([aclnnMaxUnpool3d](../../scatter_elements/docs/aclnnMaxUnpool3d_en.md)), writing element values of **gradOutput** in **out** based on **indices**.
 - Formula:
   - When the input is four-dimensional, the dimensions are (N, D, H, W):
 
@@ -32,7 +32,7 @@
 
 ## Prototype
 
-  Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxUnpool3dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool3dBackward** is called to perform computation.
+  Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxUnpool3dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool3dBackward** is called to perform computation.
 
   - `aclnnStatus aclnnMaxUnpool3dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize, const aclIntArray* stride, const aclIntArray* padding, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
   - `aclnnStatus aclnnMaxUnpool3dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -41,19 +41,19 @@
 
 - **Parameters**
 
-  - **gradOutput** (aclTensor\*, compute input): `gradOutput` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **self** and **out**. The shape can be four-dimensional (N, outputSize[0], outputSize[1], outputSize[2]) or five-dimensional (N, C, outputSize[0], outputSize[1], outputSize[2]). [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND or NCDHW.
-  - **self** (aclTensor\*, compute input): aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **gradOutput** and **out**. The shape can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W), with the same dimensions as **gradOutput**. The shape must be the same as that of **indices** and **out**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND or NCDHW.
-  - **indices** (aclTensor\*, compute input): indexes of the input **gradOutput** elements in the output result, `indices` in the formula, aclTensor on the device. The data type can be INT64, and the shape must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND or NCDHW.
+  - **gradOutput** (aclTensor\*, compute input): `gradOutput` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **self** and **out**. The shape can be four-dimensional (N, outputSize[0], outputSize[1], outputSize[2]) or five-dimensional (N, C, outputSize[0], outputSize[1], outputSize[2]). [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND or NCDHW.
+  - **self** (aclTensor\*, compute input): aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE, and must be the same as that of **gradOutput** and **out**. The shape can be four-dimensional (N, D, H, W) or five-dimensional (N, C, D, H, W), with the same dimensions as **gradOutput**. The shape must be the same as that of **indices** and **out**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND or NCDHW.
+  - **indices** (aclTensor\*, compute input): indexes of the input **gradOutput** elements in the output result, `indices` in the formula, aclTensor on the device. The data type can be INT64, and the shape must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND or NCDHW.
   - **outputSize** (aclIntArray\*, compute input): size of the output result in the D, H, and W dimensions, aclIntArray on the host. The data type can be INT64, and the size is 3.
   - **stride** (aclIntArray\*, compute input): stride of the maximum pooling window in the D, H, and W dimensions, aclIntArray on the host. The data type can be INT64, and the size is 3.
   - **padding** (aclIntArray\*, compute input): padding value of the maximum pooling window in the D, H, and W dimensions, aclIntArray on the host. The data type can be INT64, and the size is 3.
-  - **out** (aclTensor\*, compute output): `out` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE. The data type must be the same as that of **gradOutput** and **self**, and the shape must be the same as that of **self** and **indices**. The [data format](../common/data_formats.md) can be ND or NCDHW.
+  - **out** (aclTensor\*, compute output): `out` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT16, INT32, INT64, INT8, UINT8, or DOUBLE. The data type must be the same as that of **gradOutput** and **self**, and the shape must be the same as that of **self** and **indices**. The [data format](../../../docs/en/context/data_formats.md) can be ND or NCDHW.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor\**, output): operator executor, containing the operator computation process.
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -85,7 +85,7 @@
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -93,7 +93,7 @@
   - **aclnnMaxUnpool3dBackward** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

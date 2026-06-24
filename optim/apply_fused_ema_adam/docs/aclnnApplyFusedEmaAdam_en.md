@@ -68,7 +68,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnApplyFusedEmaAdamGetWorkspaceSize** is called to obtain the input, the workspace size required for computation, and the executor that contains the operator computation process. Then, **aclnnApplyFusedEmaAdam** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnApplyFusedEmaAdamGetWorkspaceSize** is called to obtain the input, the workspace size required for computation, and the executor that contains the operator computation process. Then, **aclnnApplyFusedEmaAdam** is called to perform computation.
 
 * `aclnnStatus aclnnApplyFusedEmaAdamGetWorkspaceSize(const aclTensor* grad, aclTensor* varRef, aclTensor* mRef, aclTensor* vRef, aclTensor* sRef, const aclTensor* step, double lr, double emaDecay, double beta1, double beta2, double eps, int64_t mode, bool biasCorrection, double weightDecay, uint64_t* workspaceSize, aclOpExecutor** executor)`
 * `aclnnStatus aclnnApplyFusedEmaAdam(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -76,12 +76,12 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnApplyFusedEmaAdamGetWorkspaceSize
 
 - **Parameters:**
-  - **grad** (aclTensor*, compute input): gradient of the parameter to be updated, corresponding to `grad` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The [data format](../common/data_formats.md) can be ND.
-  - **varRef** (aclTensor\*, compute input/output): parameter to be updated, corresponding to `var` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../common/data_formats.md) can be ND.
-  - **mRef** (aclTensor\*, compute input/output): first-order momentum of the parameter to be updated, corresponding to `m` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../common/data_formats.md) can be ND.
-  - **vRef** (aclTensor\*, compute input/output): second-order momentum corresponding to the parameter to be updated, corresponding to `v` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../common/data_formats.md) can be ND.
-  - **sRef** (aclTensor\*, compute input/output): EMA weight corresponding to the parameter to be updated, corresponding to `s` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../common/data_formats.md) can be ND.
-  - **step** (aclTensor*, compute input): number of updates of the optimizer, corresponding to `step` in the formula. It is an aclTensor on the device. The data type can be INT64. The [data format](../common/data_formats.md) can be ND.
+  - **grad** (aclTensor*, compute input): gradient of the parameter to be updated, corresponding to `grad` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **varRef** (aclTensor\*, compute input/output): parameter to be updated, corresponding to `var` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **mRef** (aclTensor\*, compute input/output): first-order momentum of the parameter to be updated, corresponding to `m` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **vRef** (aclTensor\*, compute input/output): second-order momentum corresponding to the parameter to be updated, corresponding to `v` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **sRef** (aclTensor\*, compute input/output): EMA weight corresponding to the parameter to be updated, corresponding to `s` in the formula. It is an aclTensor on the device. The data type can be BFLOAT16, FLOAT16, or FLOAT32. The shape and data type must be the same as those of **grad**. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  - **step** (aclTensor*, compute input): number of updates of the optimizer, corresponding to `step` in the formula. It is an aclTensor on the device. The data type can be INT64. The [data format](../../../docs/en/context/data_formats.md) can be ND.
   - **lr** (double, compute input): learning rate, corresponding to `lr` in the formula.
   - **emaDecay** (double, compute input): decay rate of exponential moving average (EMA), corresponding to `emaDecay` in the formula.
   - **beta1** (double, compute input): coefficient for calculating the first-order momentum, corresponding to $\beta_1$ in the formula.
@@ -95,7 +95,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  aclnnStatus status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  aclnnStatus status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
   161001 (ACLNN_ERR_PARAM_NULLPTR): 1. The input or output tensor is a null pointer.
@@ -113,7 +113,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  aclnnStatus status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  aclnnStatus status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -125,7 +125,7 @@ The data types and shapes of the input grad, var, m, v, and s must be the same.
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include "acl/acl.h"

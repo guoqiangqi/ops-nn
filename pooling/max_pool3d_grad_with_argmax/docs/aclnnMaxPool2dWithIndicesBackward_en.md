@@ -15,7 +15,7 @@
 ## Function
 
 - Description:
-Performs backpropagation of the [aclnnMaxPool2dWithIndices](./aclnnMaxPool2dWithIndices.md) operator.
+Performs backpropagation of the [aclnnMaxPool2dWithIndices](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithIndices_en.md) operator.
 - Deduction formula of the input tensor:
   - When **ceilMode** is set to **False**, the H and W dimensions in the shape of the indices tensor are derived as follows:
 
@@ -40,7 +40,7 @@ Performs backpropagation of the [aclnnMaxPool2dWithIndices](./aclnnMaxPool2dWith
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool2dWithIndicesBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool2dWithIndicesBackward** is called to perform computation.
 
 - `aclnnStatus aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *indices, const aclIntArray *kernelSize, const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation, bool ceilMode, aclTensor *gradInput, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnMaxPool2dWithIndicesBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -48,12 +48,12 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnMaxPool2dWithIndicesBackwardGetWorkspaceSize
 
 - **Parameters:**
-  * **gradOutput** (const aclTensor \*, compute input): output gradient in the previous step during backpropagation, aclTensor on the device. The shape is the same as that of the forward output. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The data format is the same as that of self.
-    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT. The [data format](../common/data_formats.md) can be NCHW or CHW.
-  * **self**(const aclTensor \*, compute input): input data of forward propagation, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
-    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT. The [data format](../common/data_formats.md) can be NCHW or CHW.
+  * **gradOutput** (const aclTensor \*, compute input): output gradient in the previous step during backpropagation, aclTensor on the device. The shape is the same as that of the forward output. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The data format is the same as that of self.
+    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or CHW.
+  * **self**(const aclTensor \*, compute input): input data of forward propagation, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
+    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or CHW.
   * **indices** (aclTensor \*, compute input): forward output index, aclTensor on the device. The shape is the same as that of the input **gradOutput**. It indicates the index of the maximum element in the forward output. The data format is the same as that of **self**.
-    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can only be INT32. The [data format](../common/data_formats.md) can be NCHW or CHW.
+    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can only be INT32. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or CHW.
   * **kernelSize** (const aclIntArray \*, compute input): size of the sliding window used in the pooling operation, aclIntArray on the host. The length can only be 1 or 2.
     - When the number of elements in **kernelSize** is **1**, the window size is (kernelSize[0], kernelSize[0]).
     - When the number of elements in **kernelSize** is **2**, the window size is (kernelSize[0], kernelSize[1]).
@@ -68,13 +68,13 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: Only dilation (1, 1) is supported.
   * **ceilMode** (const bool \*, compute input): controls whether the output size of the pooling operation is rounded up. It is a boolean parameter on the host. If the value is **True**, the output shape is calculated by rounding up. If the value is **False**, the output shape is calculated by rounding down.
   * **gradInput** (aclTensor \*, compute output): gradient of the output for backpropagation, aclTensor on the device. The shape is the same as that of **self**. The data format is the same as that of **self**.
-    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can only be FLOAT. The [data format](../common/data_formats.md) can be NCHW or CHW.
+    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can only be FLOAT. The [data format](../../../docs/en/context/data_formats.md) can be NCHW or CHW.
   * **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
   * **executor** (aclOpExecutor \*\*, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -101,7 +101,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -110,7 +110,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 - The input data does not support NaN and -Inf. The value of **indices** cannot exceed $H\_in*W\_in$ in the formula and must be greater than or equal to 0.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

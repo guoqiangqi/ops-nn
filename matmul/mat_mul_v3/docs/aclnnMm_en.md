@@ -23,7 +23,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMmGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMm** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMmGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMm** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnMmGetWorkspaceSize(
@@ -71,7 +71,7 @@ aclnnStatus aclnnMm(
       <td>self</td>
       <td>Input</td>
       <td>First matrix for matrix multiplication, which is self in the formula.</td>
-      <td>Its data type and the data type of mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
+      <td>Its data type and the data type of mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -81,7 +81,7 @@ aclnnStatus aclnnMm(
       <td>mat2</td>
       <td>Input</td>
       <td>Second matrix for matrix multiplication, which is mat2 in the formula.</td>
-      <td><ul><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of self.</li> </ul>
+      <td><ul><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of self.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -92,7 +92,7 @@ aclnnStatus aclnnMm(
       <td>out</td>
       <td>Output</td>
       <td>Output matrix of matrix multiplication, which is out in the formula.</td>
-      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
+      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -150,7 +150,7 @@ aclnnStatus aclnnMm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -227,7 +227,7 @@ aclnnStatus aclnnMm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -242,7 +242,7 @@ aclnnStatus aclnnMm(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

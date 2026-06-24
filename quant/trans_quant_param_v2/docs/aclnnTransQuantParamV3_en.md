@@ -48,7 +48,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnTransQuantParamV3GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnTransQuantParamV3** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnTransQuantParamV3GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnTransQuantParamV3** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnTransQuantParamV3GetWorkspaceSize(
@@ -160,7 +160,7 @@ aclnnStatus aclnnTransQuantParamV3(
   
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -235,17 +235,17 @@ aclnnStatus aclnnTransQuantParamV3(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
-- <term>Atlas inference series products</term>, <term>Atlas A2 training series products/Atlas A2 inference series products</term>, and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: This API can be used together with matmul operators (such as [aclnnQuantMatmulV4](./aclnnQuantMatmulV4.md)).
+- <term>Atlas inference series products</term>, <term>Atlas A2 training series products/Atlas A2 inference series products</term>, and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: This API can be used together with matmul operators (such as [aclnnQuantMatmulV4](../../../matmul/quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md)).
 - <term>Atlas inference series products</term>, <term>Atlas A2 training series products/Atlas A2 inference series products</term>, and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: This API cannot be used together with grouped matmul operators (such as aclnnGroupedMatmulV4).
 - The shapes of **scale**, **offset**, and **out** are described as follows:
   - If **offset** does not exist, the shape of **out** is the same as that of **scale**.
-    - If **out** is used as the input of a matmul operator (for example, [aclnnQuantMatmulV4](./aclnnQuantMatmulV4.md)), the shape can be one-dimensional (1,) or (n,), or two-dimensional (1, n). Here, **n** is the same as the shape of the right matrix (corresponding to **x2**) in matmul computation.
+    - If **out** is used as the input of a matmul operator (for example, [aclnnQuantMatmulV4](../../../matmul/quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md)), the shape can be one-dimensional (1,) or (n,), or two-dimensional (1, n). Here, **n** is the same as the shape of the right matrix (corresponding to **x2**) in matmul computation.
     - If **out** is used as the input of a grouped matmul operator (for example, aclnnGroupedMatmulV4), it is used only when the grouping mode is m-axis grouping (corresponding to groupType = 0). The shape can be one-dimensional (g,), or two-dimensional (g, 1), or (g, n). Here, **n** is the same as the shape of the right matrix (corresponding to **x2**) in grouped matmul computation, and **g** is the same as the number of groups (corresponding to the shape size of **groupListOptional**) in grouped matmul computation.
-  - If **offset** exists, it is used only as the input of a matmul operator (for example, [aclnnQuantMatmulV4](./aclnnQuantMatmulV4.md)).
+  - If **offset** exists, it is used only as the input of a matmul operator (for example, [aclnnQuantMatmulV4](../../../matmul/quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md)).
     - The shapes of **offset**, **scale**, and **out** can be one-dimensional (1,) or (n,), or two-dimensional (1, n). Here, **n** is the same as the shape of the right matrix (corresponding to **x2**) in matmul computation.
     - If the shape of the input **scale** is one-dimensional, the shape of **out** is also one-dimensional, and the shape size is the larger of the two one-dimensional shape sizes of **scale** and **offset**.
     - If the shape of the input **scale** is two-dimensional, the shape of **out** is the same as that of the input **scale** in terms of dimension and size.
@@ -254,7 +254,7 @@ aclnnStatus aclnnTransQuantParamV3(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <memory>

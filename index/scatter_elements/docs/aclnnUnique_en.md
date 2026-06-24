@@ -17,7 +17,7 @@ Description: Returns the unique elements of the input tensor.
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnUniqueGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnUnique** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnUniqueGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnUnique** is called to perform computation.
 
 - `aclnnStatus aclnnUniqueGetWorkspaceSize(const aclTensor* self, bool sorted, bool returnInverse, aclTensor* valueOut, aclTensor* inverseOut, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnUnique(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -25,13 +25,13 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnUniqueGetWorkspaceSize
 
 * **Parameters:**
-  - **self** (aclTensor*, compute input): aclTensor on the device. The [data format](../common/data_formats.md) can be ND, and the shape cannot be greater than eight-dimensional.
+  - **self** (aclTensor*, compute input): aclTensor on the device. The [data format](../../../docs/en/context/data_formats.md) can be ND, and the shape cannot be greater than eight-dimensional.
     - <term>Atlas training series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, INT64, or BFLOAT16.
   
   - **sorted** (bool, compute input): whether to sort **valueOut** in ascending order. The value **true** indicates sorting in ascending order, and the value **false** indicates no sorting.
   - **returnInverse** (bool, compute input): whether to return the indexes of each input element in **valueOut**.
-  - **valueOut** (aclTensor*, compute output): aclTensor on the device, the first output tensor, unique elements in the input tensor. The [data format](../common/data_formats.md) can be ND.
+  - **valueOut** (aclTensor*, compute output): aclTensor on the device, the first output tensor, unique elements in the input tensor. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be BOOL, FLOAT, FLOAT16, DOUBLE, UINT8, INT8, UINT16, INT16, INT32, UINT32, UINT64, INT64, or BFLOAT16.
   - **inverseOut** (aclTensor*, compute output): the second output tensor. This parameter is valid when **returnInverse** is **True**. It returns the indexes of **self** elements in **valueOut**. The data type can be INT64, and the shape must be the same as that of **self**.
@@ -40,7 +40,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 * **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -61,7 +61,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 * **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -71,7 +71,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   *<term>Atlas training series products</term>, <term>Atlas A2 training series products/Atlas A2 inference series products</term>, and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: If the input **self** contains 0, the output of the operator contains positive 0s and negative 0s, instead of only one 0.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

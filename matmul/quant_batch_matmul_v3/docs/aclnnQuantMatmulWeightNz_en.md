@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs matrix multiplication for quantization. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension). It supports T-C, T-T, K-C, and K-T [quantization modes](../common/quantization_introduction.md).
+- Description: Performs matrix multiplication for quantization. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension). It supports T-C, T-T, K-C, and K-T [quantization modes](../../../docs/en/context/quantization_introduction.md).
 
 - Formula:
 
@@ -56,7 +56,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantMatmulWeightNzGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulWeightNz** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantMatmulWeightNzGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulWeightNz** is called to perform computation.
 
 - `aclnnStatus aclnnQuantMatmulWeightNzGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale, const aclTensor *x2Scale, const aclTensor *yScale, const aclTensor *x1Offset, const aclTensor *x2Offset, const aclTensor *yOffset, const aclTensor *bias, bool transposeX1, bool transposeX2, int64_t groupSize, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 
@@ -66,32 +66,32 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **x1** (aclTensor*, compute input): input **x1** in the formula, aclTensor on the device. The data type can be INT8. Non-contiguous tensors are supported only when the last two axes are transposed. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported in other scenarios. The [data format](../common/data_formats.md) can be ND. The shape supports two to six dimensions.
+  - **x1** (aclTensor*, compute input): input **x1** in the formula, aclTensor on the device. The data type can be INT8. Non-contiguous tensors are supported only when the last two axes are transposed. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported in other scenarios. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape supports two to six dimensions.
     - When **transposeX1** is **false**, the shape is (batch, m, k), where **batch** is optional.
     - When **transposeX1** is **true**, the shape is (batch, k, m), where **batch** is optional.
-  - **x2** (aclTensor*, compute input): input **x2** in the formula, aclTensor on the device. The data type can be INT8. The [data format](../common/data_formats.md) supports the AI processor affinity data layout format. The shape supports four to eight dimensions.
+  - **x2** (aclTensor*, compute input): input **x2** in the formula, aclTensor on the device. The data type can be INT8. The [data format](../../../docs/en/context/data_formats.md) supports the AI processor affinity data layout format. The shape supports four to eight dimensions.
     - When **transposeX2** is **true**, the shape is represented by (batch, k1, n1, n0, k0), where **batch** is optional, k0 = 32, and n0 = 16. k in the shape of **x1** and k1 in the shape of **x2** must meet the following relationship: ceil(k/32) = k1. n1 in the shape of **x2** and n in the shape of **out** must meet the following relationship: ceil(n/n0) = n1.
     - When **transposeX2** is **false**, the shape is represented by (batch, n1, k1, k0, n0), where **batch** is optional, k0 = 16, and n0 = 32. k in the shape of **x1** and k1 in the shape of **x2** must meet the following relationship: ceil(k/16) = k1. n1 in the shape of **x2** and n in the shape of **out** must meet the following relationship: ceil(n/n0) = n1.
     - **aclnnCalculateMatmulWeightSizeV2** and **aclnnTransMatmulWeight** can be used to convert the input format from ND to AI processor affinity format.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>, and <term>Atlas inference series products</term>: Non-contiguous tensors are not supported.
   - **x1Scale** (aclTensor*, compute input): input **x1Scale** in the formula, aclTensor on the device. It is an optional quantization parameter.
-    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32. The [data format](../common/data_formats.md) can be ND. The shape is one-dimensional (t,), where t = m and m is the same as that of **x1**.
+    - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape is one-dimensional (t,), where t = m and m is the same as that of **x1**.
     - <term>Atlas inference series products</term>: **x1Scale** is not supported.
-  - **x2Scale** (aclTensor*, compute input): input **x2Scale** in the formula, aclTensor on the device. It is a quantization parameter. The [data format](../common/data_formats.md) can be ND. The shape is one-dimensional (t,), where t = 1 or n, and n is the same as that of **x2**.
+  - **x2Scale** (aclTensor*, compute input): input **x2Scale** in the formula, aclTensor on the device. It is a quantization parameter. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape is one-dimensional (t,), where t = 1 or n, and n is the same as that of **x2**.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be UINT64, INT64, FLOAT32, or BFLOAT16.
     - <term>Atlas inference series products</term>: The data type can be UINT64 or INT64.
     - If the original input type does not conform with the combinations described in [Constraints](#Constraints), call the **aclnn** API of the TransQuantParamV2 operator to convert **scale** to the INT64 or UINT64 type in advance.
   - **yScale** (aclTensor*, compute input): reserved parameter. This parameter is not supported in the current version. It must be set to a nullptr or empty tensor.
   - **x1Offset** (aclTensor*, compute input): reserved parameter. This parameter is not supported in the current version. It must be set to a nullptr or empty tensor.
-  - **x2Offset** (aclTensor*, compute input): input **x2Offset** in the formula, aclTensor on the device. It is an optional quantization parameter. The data type can be FLOAT32. The [data format](../common/data_formats.md) can be ND. The shape is one-dimensional (t,), where t = 1 or n, and n is the same as that of **x2**.
+  - **x2Offset** (aclTensor*, compute input): input **x2Offset** in the formula, aclTensor on the device. It is an optional quantization parameter. The data type can be FLOAT32. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape is one-dimensional (t,), where t = 1 or n, and n is the same as that of **x2**.
   - **yOffset** (aclTensor*, compute input): reserved parameter. This parameter is not supported in the current version. It must be set to a nullptr or empty tensor.
-  - **bias** (aclTensor*, compute input): input **bias** in the formula, aclTensor on the device. This parameter is optional. The [data format](../common/data_formats.md) can be ND. The shape can be one-dimensional (n,) or three-dimensional (batch, 1, n), where n is the same as that of **x2**. When the shape of **out** is two-, four-, five-, or six-dimensional, the shape of **bias** can only be one-dimensional (n,).
+  - **bias** (aclTensor*, compute input): input **bias** in the formula, aclTensor on the device. This parameter is optional. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be one-dimensional (n,) or three-dimensional (batch, 1, n), where n is the same as that of **x2**. When the shape of **out** is two-, four-, five-, or six-dimensional, the shape of **bias** can only be one-dimensional (n,).
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be INT32, BFLOAT16, FLOAT16, or FLOAT32.
     - <term>Atlas inference series products</term>: The data type can be INT32.
   - **transposeX1** (bool, compute input): whether the input shape of **x1** is transposed. If **transposeX1** is **false**, the shape is (batch, m, k). If **transposeX1** is **true**, the shape is (batch, k, m), where **batch** is optional.
   - **transposeX2** (bool, compute input): whether the input shape of **x2** is transposed. If **transposeX2** is **true**, the shape is (batch, k1, n1, n0, k0), where **batch** is optional, k0 = 32, and n0 = 16. k in the shape of **x1** and k1 in the shape of **x2** must meet the following relationship: ceil(k/32) = k1. If **transposeX2** is **false**, the shape is represented by (batch, n1, k1, k0, n0), where **batch** is optional, k0 = 16, and n0 = 32. **k** in the shape of **x1** and **k1** in the shape of **x2** must meet the following relationship: ceil(k/16) = k1.
   - **groupSize** (int64_t, compute input): reserved parameter. This parameter is not supported in the current version. It must be set to **0**.
-  - **out** (aclTensor*, compute output): output **out** in the formula, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The shape supports two to six dimensions (batch, m, n), where **batch** is optional. The batch dimensions of **x1** and **x2** can be broadcast. The output batch is the same as the broadcast batch. m is the same as m of **x1**. n meets the relationship ceil(n/n0) = n1 with n1 and n0 of **x2**.
+  - **out** (aclTensor*, compute output): output **out** in the formula, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape supports two to six dimensions (batch, m, n), where **batch** is optional. The batch dimensions of **x1** and **x2** can be broadcast. The output batch is the same as the broadcast batch. m is the same as m of **x1**. n meets the relationship ceil(n/n0) = n1 with n1 and n0 of **x2**.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT16, INT8, BFLOAT16, or INT32.
     - <term>Atlas inference series products</term>: The data type can be FLOAT16 or INT8.
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
@@ -99,7 +99,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -123,14 +123,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic description:
   
   - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: **aclnnQuantMatmulWeightNz** defaults to a deterministic implementation.
   
-- <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>, and <term>Atlas inference series products</term>: Before calling this API, you can use [aclnnTransMatmulWeight](./aclnnTransMatmulWeight.md) to process **x2** in ND format to obtain **x2** in AI processor affinity format.
+- <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>, and <term>Atlas inference series products</term>: Before calling this API, you can use [aclnnTransMatmulWeight] to process **x2** in ND format to obtain **x2** in AI processor affinity format.
 The input and output support the following data type combinations:
 
 - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>:
@@ -150,8 +150,8 @@ The input and output support the following data type combinations:
   | INT8 | INT8 | null    | UINT64/INT64 | null          | null/INT32 | FLOAT16 |
   | INT8 | INT8 | null    | UINT64/INT64 | null/FLOAT32  | null/INT32 | INT8    |
 
-The following data type combinations support T-C && T-T [quantization modes](../common/quantization_introduction.md) when **x1Scale** is **null**:
-When **x1Scale** is not **null**, K-C && K-T [quantization modes](../common/quantization_introduction.md) is supported.
+The following data type combinations support T-C && T-T [quantization modes](../../../docs/en/context/quantization_introduction.md) when **x1Scale** is **null**:
+When **x1Scale** is not **null**, K-C && K-T [quantization modes](../../../docs/en/context/quantization_introduction.md) is supported.
 
 | x1   | x2   | x1Scale      | x2Scale          | x2Offset      | bias                        | out      |
 | ---- | ---- | ------------ | ---------------- | ------------- | --------------------------- | -------- |
@@ -162,7 +162,7 @@ When **x1Scale** is not **null**, K-C && K-T [quantization modes](../common/quan
 
 ## Example
 
-- <term>Atlas A2 training series processor/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The sample code (transposeX2=false) when **x2** is in AI processor affinity format is as follows (for reference only). For details about the compilation and running process, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+- <term>Atlas A2 training series processor/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The sample code (transposeX2=false) when **x2** is in AI processor affinity format is as follows (for reference only). For details about the compilation and running process, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
   ```Cpp
   #include <iostream>
@@ -442,7 +442,7 @@ When **x1Scale** is not **null**, K-C && K-T [quantization modes](../common/quan
   }
   ```
 
-- <term>Atlas inference series products</term>: The sample code (transposeX2=true) when **x2** is in AI processor affinity format is as follows (for reference only). For details about the compilation and running process, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+- <term>Atlas inference series products</term>: The sample code (transposeX2=true) when **x2** is in AI processor affinity format is as follows (for reference only). For details about the compilation and running process, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
   ```Cpp
   #include <iostream>

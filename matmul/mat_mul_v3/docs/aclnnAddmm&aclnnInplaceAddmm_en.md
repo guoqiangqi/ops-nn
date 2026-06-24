@@ -32,7 +32,7 @@
 - aclnnAddmm and aclnnInplaceAddmm implement the same function in different ways. Select a proper operator based on your requirements.
   - aclnnAddmm: An output tensor object needs to be created to store the computation result.
   - aclnnInplaceAddmm: No output tensor object needs to be created, and the computation result is stored in the memory of the input tensor.
-- Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnAddmmGetWorkspaceSize** or **aclnnInplaceAddmmGetWorkspaceSize** is called to obtain input parameters and calculate the required workspace size based on the computation process. Then, **aclnnAddmm** or **aclnnInplaceAddmm** is called to perform computation.
+- Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnAddmmGetWorkspaceSize** or **aclnnInplaceAddmmGetWorkspaceSize** is called to obtain input parameters and calculate the required workspace size based on the computation process. Then, **aclnnAddmm** or **aclnnInplaceAddmm** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnAddmmGetWorkspaceSize(
@@ -102,8 +102,8 @@ aclnnStatus aclnnInplaceAddmm(
       <td>self</td>
       <td>Input</td>
       <td>Bias matrix, which is self in the formula.</td>
-      <td><ul><li>The data types of self and mat1@mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
-      <li>It must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with mat1@mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li> </ul></td>
+      <td><ul><li>The data types of self and mat1@mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat1@mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li> </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -113,8 +113,8 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat1</td>
       <td>Input</td>
       <td>First matrix for matrix multiplication, which is mat1 in the formula.</td>
-      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
-      <li>It must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li> </ul></td>
+      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li> </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat2</td>
       <td>Input</td>
       <td>Second matrix for matrix multiplication, which is mat2 in the formula.</td>
-      <td><ul><li>The data types of self and mat1 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of mat1. </li><li>It must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2.</li> </ul>
+      <td><ul><li>The data types of self and mat1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of mat1. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>out</td>
       <td>Output</td>
       <td>Output matrix of matrix multiplication, which is out in the formula.</td>
-      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
+      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -211,7 +211,7 @@ aclnnStatus aclnnInplaceAddmm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -288,7 +288,7 @@ aclnnStatus aclnnInplaceAddmm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## aclnnInplaceAddmmGetWorkspaceSize
 
@@ -320,8 +320,8 @@ aclnnStatus aclnnInplaceAddmm(
       <td>selfRef</td>
       <td>Input</td>
       <td>Inputs self and out in the formula.</td>
-      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
-      <li>It must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with mat2.</li></ul></td>
+      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat2.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -331,7 +331,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat1</td>
       <td>Input</td>
       <td>First matrix for matrix multiplication, which is mat1 in the formula.</td>
-      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat1 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with mat2.</li> </ul></td>
+      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat1 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat2.</li> </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -341,7 +341,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat2</td>
       <td>Input</td>
       <td>Second matrix for matrix multiplication, which is mat2 in the formula.</td>
-      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../common/broadcast_relationship.md">Broadcast Relationship</a> with mat1.</li> </ul>
+      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat1.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -418,7 +418,7 @@ aclnnStatus aclnnInplaceAddmm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
   
@@ -496,7 +496,7 @@ aclnnStatus aclnnInplaceAddmm(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -510,7 +510,7 @@ aclnnStatus aclnnInplaceAddmm(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

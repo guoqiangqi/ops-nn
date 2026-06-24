@@ -48,7 +48,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnConvolutionGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvolution** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnConvolutionGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvolution** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnConvolutionGetWorkspaceSize(
@@ -94,7 +94,7 @@ aclnnStatus aclnnConvolution(
   <td>input</td>
   <td>Input</td>
   <td>input in the formula, indicating the convolution input.</td>
-  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>N ≥ 0, C ≥ 1, and other dimensions ≥ 0.</li></ul></td>
+  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>N ≥ 0, C ≥ 1, and other dimensions ≥ 0.</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, FLOAT8_E4M3FN</td>
   <td>NCL, NCHW, NCDHW</td>
   <td>3–5</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnConvolution(
   <td>weight</td>
   <td>Input</td>
   <td>weight in the formula, indicating the convolution weight.</td>
-  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of input must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li></ul></td>
+  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of input must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, FLOAT8_E4M3FN</td>
   <td>NCL, NCHW, NCDHW</td>
   <td>3–5</td>
@@ -194,7 +194,7 @@ aclnnStatus aclnnConvolution(
   <td>cubeMathType</td>
   <td>Input</td>
   <td>Computation logic to be used by the Cube unit.</td>
-  <td><ul><li>If the input data types have a <a href="../common/deduction_relationship.md" target="_blank">mutual inference relationship</a>, this parameter is applied to the inferred data type by default. </li><li>Supported enumerations:</li><ul><li>0 (KEEP_DTYPE): Performs computation using the original input data type. </li></ul><ul><li>1 (ALLOW_FP32_DOWN_PRECISION): Allows FLOAT precision downcasting for higher performance. </li></ul><ul><li>2 (USE_FP16): Performs computation in FLOAT16 precision. </li></ul><ul><li>3 (USE_HF32): Performs computation in HIFLOAT32 precision (mixed precision).</li></ul></td>
+  <td><ul><li>If the input data types have a <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">mutual inference relationship</a>, this parameter is applied to the inferred data type by default. </li><li>Supported enumerations:</li><ul><li>0 (KEEP_DTYPE): Performs computation using the original input data type. </li></ul><ul><li>1 (ALLOW_FP32_DOWN_PRECISION): Allows FLOAT precision downcasting for higher performance. </li></ul><ul><li>2 (USE_FP16): Performs computation in FLOAT16 precision. </li></ul><ul><li>3 (USE_HF32): Performs computation in HIFLOAT32 precision (mixed precision).</li></ul></td>
   <td>INT8</td>
   <td>-</td>
   <td>-</td>
@@ -225,7 +225,7 @@ aclnnStatus aclnnConvolution(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -334,7 +334,7 @@ aclnnStatus aclnnConvolution(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -458,7 +458,7 @@ aclnnStatus aclnnConvolution(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

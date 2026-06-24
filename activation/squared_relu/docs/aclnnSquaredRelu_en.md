@@ -34,7 +34,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSquaredReluGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnSquaredRelu** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSquaredReluGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnSquaredRelu** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnSquaredReluGetWorkspaceSize(
@@ -82,7 +82,7 @@ aclnnStatus aclnnSquaredRelu(
       <td>input</td>
       <td>Input</td>
       <td><ul><li>Empty tensors are supported. </li><li>Input tensor, corresponding to x in the formula.</li></ul></td>
-      <td>It and values must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</td>
+      <td>It and values must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>.</td>
       <td>BFLOAT16, FLOAT16, FLOAT</td>
       <td>ND</td>
       <td>1–8</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnSquaredRelu(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -194,7 +194,7 @@ aclnnStatus aclnnSquaredRelu(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -207,7 +207,7 @@ aclnnStatus aclnnSquaredRelu(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

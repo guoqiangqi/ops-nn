@@ -7,7 +7,7 @@
 ## Usage
 1. **Configuring environment variables**
    
-   Configure environment variables by referring to [Environment Setup](../invocation/quick_op_invocation.md#environment_setup).
+   Configure environment variables by referring to [Environment Setup]
    ```bash
    # The following uses the default installation path and the root user as an example.
    source /usr/local/Ascend/set_env.sh

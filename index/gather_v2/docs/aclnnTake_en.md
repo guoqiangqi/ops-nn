@@ -23,7 +23,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnTakeGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnTake** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnTakeGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnTake** is called to perform computation.
 
 - `aclnnStatus aclnnTakeGetWorkspaceSize(const aclTensor *self, const aclTensor *index, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 
@@ -33,11 +33,11 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters**:
 
-  - **self** (aclTensor, compute input): target tensor to be converted, **self** in the formula, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. The shape can be **greater than eight-dimensional**.
+  - **self** (aclTensor, compute input): target tensor to be converted, **self** in the formula, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be **greater than eight-dimensional**.
     - <term>Atlas training series products</term>: The data type can be UINT64, INT64, UINT32, FLOAT32, INT32, UINT16, INT16, FLOAT16, INT8, UINT8, DOUBLE, COMPLEX64, COMPLEX128 or BOOL.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be UINT64, INT64, UINT32, FLOAT32, INT32, UINT16, INT16, FLOAT16, BFLOAT16, INT8, UINT8, DOUBLE, COMPLEX64, COMPLEX128 or BOOL.
-  - **index** (aclTensor, compute input): aclTensor on the device. The data type can be INT32 or INT64. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The shape is **less than or equal to eight-dimensional**. The [data format](../common/data_formats.md) can be ND. Negative indexes are not supported. The value range is from 0 to self.shape[dim] (including 0 and excluding self.shape[dim]).
-  - **out** (aclTensor*, compute output): aclTensor on the device. The data type is the same as that of **self**. The shape is the same as that of index. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **index** (aclTensor, compute input): aclTensor on the device. The data type can be INT32 or INT64. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The shape is **less than or equal to eight-dimensional**. The [data format](../../../docs/en/context/data_formats.md) can be ND. Negative indexes are not supported. The value range is from 0 to self.shape[dim] (including 0 and excluding self.shape[dim]).
+  - **out** (aclTensor*, compute output): aclTensor on the device. The data type is the same as that of **self**. The shape is the same as that of index. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
     - <term>Atlas training series products</term>: The data type can be UINT64, INT64, UINT32, FLOAT32, INT32, UINT16, INT16, FLOAT16, INT8, UINT8, DOUBLE, COMPLEX64, COMPLEX128 or BOOL.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be UINT64, INT64, UINT32, FLOAT32, INT32, UINT16, INT16, FLOAT16, BFLOAT16, INT8, UINT8, DOUBLE, COMPLEX64, COMPLEX128 or BOOL.
   - **workspaceSize** (uint64_t*, output): size of the workspace required to be allocated on the device.
@@ -45,7 +45,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -67,7 +67,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -76,7 +76,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

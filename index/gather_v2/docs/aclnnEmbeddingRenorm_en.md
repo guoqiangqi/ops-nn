@@ -34,7 +34,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnEmbeddingRenormGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnEmbeddingRenorm** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnEmbeddingRenormGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnEmbeddingRenorm** is called to perform computation.
 
 - `aclnnStatus aclnnEmbeddingRenormGetWorkspaceSize(aclTensor *selfRef, const aclTensor *indices, double maxNorm, double normType, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnEmbeddingRenorm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream)`
@@ -43,10 +43,10 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters**
 
-  - **selfRef** (aclTensor\*, input/output): input tensor for the renorm operation, corresponding to **x** in the formula. The number of dimensions must be exactly 2. This is a device-side aclTensor. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported.
+  - **selfRef** (aclTensor\*, input/output): input tensor for the renorm operation, corresponding to **x** in the formula. The number of dimensions must be exactly 2. This is a device-side aclTensor. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported.
     - <term>Atlas training series products</term>: The data type can be FLOAT or FLOAT16.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT, FLOAT16, or BFLOAT16.
-  - **indices** (aclTensor\*, input): indices along the zeroth dimension of **selfRef** to be processed by the renorm operation. This is a device-side aclTensor. The shape can contain a maximum of eight dimensions. The data type can be INT32 or INT64, and the [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. Index values must not be out of bounds.
+  - **indices** (aclTensor\*, input): indices along the zeroth dimension of **selfRef** to be processed by the renorm operation. This is a device-side aclTensor. The shape can contain a maximum of eight dimensions. The data type can be INT32 or INT64, and the [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. Index values must not be out of bounds.
   - **maxNorm** (double, input): maximum norm. If the computed norm exceeds this value, the embedding result is normalized. The data type must be DOUBLE.
   - **normType** (double, input): type of the L_P norm, corresponding to **p** in the formula. The data type must be DOUBLE.
   - **workspaceSize** (uint64_t\*, output): size of the workspace to be allocated on the device.
@@ -54,7 +54,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -74,7 +74,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -82,7 +82,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   - **aclnnEmbeddingRenorm** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

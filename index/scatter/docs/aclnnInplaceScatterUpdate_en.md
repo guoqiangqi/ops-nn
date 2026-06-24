@@ -49,7 +49,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnInplaceScatterUpdateGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnInplaceScatterUpdate** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnInplaceScatterUpdateGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnInplaceScatterUpdate** is called to perform computation.
 
 * `aclnnStatus aclnnInplaceScatterUpdateGetWorkspaceSize(aclTensor *data, const aclTensor *indices, const aclTensor *updates, int64_t axis, uint64_t *workspaceSize, aclOpExecutor **executor)`
 * `aclnnStatus aclnnInplaceScatterUpdate(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -58,11 +58,11 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  * **data** (aclTensor*, compute input | compute output): It supports 2 to 8 dimensions, and the number of dimensions must be the same as that of **updates**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. Empty tensors are not supported.
+  * **data** (aclTensor*, compute input | compute output): It supports 2 to 8 dimensions, and the number of dimensions must be the same as that of **updates**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. Empty tensors are not supported.
     * <term>Atlas training series products</term>: The data type can be INT8, FLOAT16, FLOAT32, or INT32.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be INT8, FLOAT16, FLOAT32, INT32, or BFLOAT16.
-  * **indices** (aclTensor*, compute input): The data type can be INT32 or INT64. Currently, only zero, one, and two dimensions are supported. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. Empty tensors are not supported. Only non-negative indices are supported. The data in **indices** cannot be out-of-bounds.
-  * **updates** (aclTensor*, compute input): The data type must be the same as that of **data**, and the number of dimensions in the shape must be the same as that of the **data** shape. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND. Empty tensors are not supported.
+  * **indices** (aclTensor*, compute input): The data type can be INT32 or INT64. Currently, only zero, one, and two dimensions are supported. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. Empty tensors are not supported. Only non-negative indices are supported. The data in **indices** cannot be out-of-bounds.
+  * **updates** (aclTensor*, compute input): The data type must be the same as that of **data**, and the number of dimensions in the shape must be the same as that of the **data** shape. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND. Empty tensors are not supported.
     * <term>Atlas training series products</term>: The data type can be INT8, FLOAT16, FLOAT32, or INT32.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be INT8, FLOAT16, FLOAT32, INT32, or BFLOAT16.
   * **axis** (int64_t, compute input): dimension to scatter. The data type is INT64. The value range is (-data_rank, data_rank) (data_rank indicates the number of dimensions of **data**). **axis** cannot be 0.
@@ -70,7 +70,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   * **executor** (aclOpExecutor **, output): operator executor, containing the operator computation process.
 
 - **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -92,7 +92,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   * **stream** (aclrtStream, input): stream for executing the task.
 
 - **Returns:**
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -109,7 +109,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

@@ -33,7 +33,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantConvolutionGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantConvolution** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantConvolutionGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantConvolution** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnQuantConvolutionGetWorkspaceSize(
@@ -81,7 +81,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>input</td>
   <td>Input</td>
   <td>input in the formula, indicating convolution input.</td>
-  <td><ul><li>The dimensions of input, weight, and output must be the same. </li><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a>). </li><li>N ≥ 0, C ≥ 1, D ≥ 0, H ≥ 0, W ≥ 0.</li></ul></td>
+  <td><ul><li>The dimensions of input, weight, and output must be the same. </li><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a>). </li><li>N ≥ 0, C ≥ 1, D ≥ 0, H ≥ 0, W ≥ 0.</li></ul></td>
   <td>INT8, FLOAT8_E4M3FN, HIFLOAT8</td>
   <td>NCHW, NCDHW</td>
   <td>4-5</td>
@@ -91,7 +91,7 @@ aclnnStatus aclnnQuantConvolution(
   <td>weight</td>
   <td>Input</td>
   <td>weight in the formula, indicating the convolution weight.</td>
-  <td><ul><li>The C dimension of the shape must be the same as that of the input. </li><li>Empty tensors are supported. </li><li>Its data type and the data type of input must meet the type deduction rules (see <a href="../common/deduction_relationship.md">Deduction Relationship</a>). </li><li>All dimensions must be greater than or equal to 1.</li></ul></td>
+  <td><ul><li>The C dimension of the shape must be the same as that of the input. </li><li>Empty tensors are supported. </li><li>Its data type and the data type of input must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a>). </li><li>All dimensions must be greater than or equal to 1.</li></ul></td>
   <td>INT8, FLOAT8_E4M3FN, HIFLOAT8</td>
   <td>NCHW, NCDHW</td>
   <td>4-5</td>
@@ -241,7 +241,7 @@ aclnnStatus aclnnQuantConvolution(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -347,7 +347,7 @@ aclnnStatus aclnnQuantConvolution(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -431,7 +431,7 @@ aclnnStatus aclnnQuantConvolution(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 For different product models, use different main functions.
 
 ```Cpp

@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Supports K-C && K-T [quantization mode](../common/quantization_introduction.md) based on the compatibility with **aclnnQuantMatmulV3**. Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension).
+- Description: Supports K-C && K-T [quantization mode](../../../docs/en/context/quantization_introduction.md) based on the compatibility with **aclnnQuantMatmulV3**. Performs quantized matrix multiplication, supporting at least two-dimensional input and at most six-dimensional-dimensional input. Similar APIs include **aclnnMm** (only two-dimensional tensors can be used as the input of matrix multiplication) and **aclnnBatchMatMul** (only three-dimensional matrix multiplication is supported, whose first dimension is the **batch** dimension).
 - Formula:
   - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>:
     - No pertoken, no bias:
@@ -67,7 +67,7 @@
       $$
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantMatmulV4GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulV4** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantMatmulV4GetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulV4** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnQuantMatmulV4GetWorkspaceSize(
@@ -123,7 +123,7 @@ aclnnStatus aclnnQuantMatmulV4(
       <td>Input x1 in the formula.</td>
       <td>
         <ul>
-            <li>Non-contiguous tensors are supported when the last two axes are transposed. In other scenarios, <a href="../common/non_contiguous_tensors.md">non-contiguous tensors</a> are not supported.</li>
+            <li>Non-contiguous tensors are supported when the last two axes are transposed. In other scenarios, <a href="../../../docs/en/context/non_contiguous_tensors.md">non-contiguous tensors</a> are not supported.</li>
             <li>If this parameter is false, the shape is (batch, m, k).</li>
             <li>If this parameter is true, the shape is (batch, k, m), where batch is optional.</li>
         </ul>
@@ -143,7 +143,7 @@ aclnnStatus aclnnQuantMatmulV4(
                 <li>When transposeX2 is true, the shape is represented by (batch, k1, n1, n0, k0), where batch is optional, k0 = 32, and n0 = 16. k in the shape of x1 and k1 in the shape of x2 must meet the following relationship: ceil (k/32) = k1.</li>
                 <li>When transposeX2 is false, the shape is represented by (batch, n1, k1, k0, n0), where batch is optional, k0 = 16, and n0 = 32. k in the shape of x1 and k1 in the shape of x2 must meet the following relationship: ceil (k/16) = k1.</li>
                 <li>aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input from ND format to AI processor affinity data layout format.</li>
-            <li>In ND format, non-contiguous tensors are supported when the last two axes are transposed. In other scenarios, <a href="../common/non_contiguous_tensors.md">non-contiguous tensors</a> are not supported.</li>
+            <li>In ND format, non-contiguous tensors are supported when the last two axes are transposed. In other scenarios, <a href="../../../docs/en/context/non_contiguous_tensors.md">non-contiguous tensors</a> are not supported.</li>
             <li>When transposeX2 is false, the shape is (batch, k, n).</li>
             <li>When transposeX2 is true, the shape is (batch, n, k), where batch is optional and k is the same as that in shape of x1.</li>            
         </ul>
@@ -292,7 +292,7 @@ aclnnStatus aclnnQuantMatmulV4(
     - The data type of **x2** can be INT8, INT32, or INT4. When the data type is INT32 or INT4, the INT4 quantization scenario is used. Currently, only the two-dimensional ND format is supported.
     - When the data type is INT4, if **transposeX2** is **true**, the shape is represented by (n, k), where **k** must be an even number; if **transposeX2** is **false**, the shape is represented by (k, n), where **n** must be an even number.
     - When the data type is INT32, each INT32 data entry stores eight INT4 data entries. If **transposeX2** is **true**, the shape is represented by (n, k // 8), where **k** must be a multiple of 8. If **transposeX2** is **false**, the shape is represented by (k, n // 8), where **n** must be a multiple of 8.
-    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](./aclnnConvertWeightToINT4Pack.md).
+    - The **aclnnConvertWeightToINT4Pack** API can be used to convert **x2** from INT32 (one int32 space stores one int4 data entry in bits 0–3) to INT32 (one int32 space stores eight int4 data entries) or INT4 (one int4 space stores one int4 data entry). For details, see [aclnnConvertWeightToINT4Pack](../../convert_weight_to_int4_pack/docs/aclnnConvertWeightToINT4Pack_en.md).
     - The data type of **bias** can be INT32, BFLOAT16, FLOAT16, or FLOAT32. When **x1** and **x2** are INT32 or INT4, the shape of **bias** can only be one-dimensional (n,).
     - When **x1** and **x2** are INT32 or INT4, **transposeX1** can only be **false**.
     - The data type of **out** can be FLOAT16, INT8, BFLOAT16, or INT32.
@@ -304,7 +304,7 @@ aclnnStatus aclnnQuantMatmulV4(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
 
@@ -379,13 +379,13 @@ aclnnStatus aclnnQuantMatmulV4(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic description:
   - <term>Atlas training series products</term> and <term>Atlas inference series products</term>: **aclnnQuantMatmulV4** defaults to a deterministic implementation.
   
-- <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>, and <term>Atlas inference series products</term>: Before calling this API, you can use [aclnnTransMatmulWeight](./aclnnTransMatmulWeight.md) to process **x2** in ND format to obtain **x2** in AI processor affinity data layout format.
+- <term>Atlas A2 training series products/Atlas A2 inference series products</term>, <term>Atlas A3 training series products/Atlas A3 inference series products</term>, and <term>Atlas inference series products</term>: Before calling this API, you can use [aclnnTransMatmulWeight] to process **x2** in ND format to obtain **x2** in AI processor affinity data layout format.
 The input and output support the following data type combinations:
 - <term>Atlas inference series products</term>:
 
@@ -409,7 +409,7 @@ The input and output support the following data type combinations:
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>:
 

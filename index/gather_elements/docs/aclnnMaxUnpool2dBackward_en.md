@@ -14,7 +14,7 @@
 
 ## Function
 
-Description: Performs backpropagation of the MaxPool2d inverse operation ([aclnnMaxUnpool2d](./aclnnMaxUnpool2d.md)), writing element values of **gradOutput** in **out** based on **indices**.
+Description: Performs backpropagation of the MaxPool2d inverse operation ([aclnnMaxUnpool2d](../../scatter_elements/docs/aclnnMaxUnpool2d_en.md)), writing element values of **gradOutput** in **out** based on **indices**.
 
 $$
 out[n][c][i] = gradOutput[n][c][indices[n][c][i]]
@@ -24,7 +24,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxUnpool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool2dBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxUnpool2dBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxUnpool2dBackward** is called to perform computation.
 
 - `aclnnStatus aclnnMaxUnpool2dBackwardGetWorkspaceSize(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* indices, const aclIntArray* outputSize, aclTensor* out, uint64_t* workspaceSize, aclOpExecutor** executor)`
 - `aclnnStatus aclnnMaxUnpool2dBackward(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)`
@@ -33,15 +33,15 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Parameters:**
 
-  - **gradOutput** (aclTensor*, compute input): `gradOutput` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT32, INT64, INT16, INT8, UINT8, or BOOL. The data type must be convertible to that of **out** (see [Conversion Relationship](../common/conversion_relationship.md)), and must be the same as that of **self**. The shape must be (N, C, outputSize[0], outputSize[1]) or (C, outputSize[0], outputSize[1]), and be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **gradOutput** (aclTensor*, compute input): `gradOutput` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT32, INT64, INT16, INT8, UINT8, or BOOL. The data type must be convertible to that of **out** (see [Conversion Relationship](../../../docs/en/context/conversion_relationship.md)), and must be the same as that of **self**. The shape must be (N, C, outputSize[0], outputSize[1]) or (C, outputSize[0], outputSize[1]), and be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
 
-  - **self** (aclTensor*, compute input): aclTensor on the device. The data type can be FLOAT, FLOAT16, INT32, INT64, INT16, INT8, UINT8, or BOOL, and must be the same as that of **gradOutput**. The shape must be (N, C, H, W) or (C, H, W), and must be the same as that of **indices**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **self** (aclTensor*, compute input): aclTensor on the device. The data type can be FLOAT, FLOAT16, INT32, INT64, INT16, INT8, UINT8, or BOOL, and must be the same as that of **gradOutput**. The shape must be (N, C, H, W) or (C, H, W), and must be the same as that of **indices**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
 
-  - **indices** (aclTensor*, compute input): `indices` in the formula, aclTensor on the device. The data type can be INT64 or INT32. The shape must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **indices** (aclTensor*, compute input): `indices` in the formula, aclTensor on the device. The data type can be INT64 or INT32. The shape must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
 
   - **outputSize** (aclIntArray*, compute input): aclIntArray on the host. The number of elements must be 2, and the element values must be the same as the last two dimensions of the shape of **gradOutput**.
 
-  - **out** (aclTensor*, compute output): `out` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT32, INT64, INT16, INT8, UINT8, or BOOL. The shape must be the same as that of **self**. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
+  - **out** (aclTensor*, compute output): `out` in the formula, aclTensor on the device. The data type can be FLOAT, FLOAT16, INT32, INT64, INT16, INT8, UINT8, or BOOL. The shape must be the same as that of **self**. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
 
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
 
@@ -50,7 +50,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -80,7 +80,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -90,7 +90,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

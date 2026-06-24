@@ -25,7 +25,7 @@ $$
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulReduceSumWeightNz** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnQuantMatmulReduceSumWeightNz** is called to perform computation.
 
 - `aclnnStatus aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *x1Scale, const aclTensor *x2Scale, const aclTensor *yScale, const aclTensor *x1Offset, const aclTensor *x2Offset, const aclTensor *yOffset, const aclTensor *bias, bool transposeX1, bool transposeX2, int64_t groupSize, const aclIntArray *dims, bool keepDims, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor)`
 
@@ -34,16 +34,16 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnQuantMatmulReduceSumWeightNzGetWorkspaceSize
 
 - **Parameters:**
-  - **x1** (aclTensor*, compute input): input **x1** in the formula, aclTensor on the device. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The shape can be three-dimensional (batch, m, k). The data type can be INT8.
+  - **x1** (aclTensor*, compute input): input **x1** in the formula, aclTensor on the device. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The shape can be three-dimensional (batch, m, k). The data type can be INT8.
 
-  - **x2** (aclTensor*, compute input): input **x2** in the formula, aclTensor on the device. The data type can be INT8. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are not supported. The [data format](../common/data_formats.md) supports the AI processor affinity data layout format. The shape can be five-dimensional.
+  - **x2** (aclTensor*, compute input): input **x2** in the formula, aclTensor on the device. The data type can be INT8. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are not supported. The [data format](../../../docs/en/context/data_formats.md) supports the AI processor affinity data layout format. The shape can be five-dimensional.
     - When **transposeX2** is **false**, the shape is represented by (batch, n1, k1, k0, n0), where k0 = 16 and n0 = 32. k in the shape of **x1** and k1 in the shape of **x2** must meet the following relationship: ceil(k/16) = k1. n1 in the shape of **x2** and n in the shape of **out** must meet the following relationship: ceil(n/n0) = n1.
     - **aclnnCalculateMatmulWeightSizeV2** and **aclnnTransMatmulWeight** can be used to convert the input format from ND to AI processor affinity format. The original shape in ND format is (batch, k, n).
 
-  - **x1Scale** (aclTensor*, compute input): input **x1Scale** in the formula, aclTensor on the device. The [data format](../common/data_formats.md) can be ND. The shape can be two-dimensional (batch, m). The data type can be FLOAT32.
+  - **x1Scale** (aclTensor*, compute input): input **x1Scale** in the formula, aclTensor on the device. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be two-dimensional (batch, m). The data type can be FLOAT32.
     - During actual computation, **x1Scale** is broadcast as (batch, m, n).
     
-  - **x2Scale** (aclTensor*, compute input): quantization parameter, **x2Scale** in the formula, aclTensor on the device. The [data format](../common/data_formats.md) can be ND. The shape can be one-dimensional (n,), where n is the same as that of **x2**. The data type can be BFLOAT16.
+  - **x2Scale** (aclTensor*, compute input): quantization parameter, **x2Scale** in the formula, aclTensor on the device. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape can be one-dimensional (n,), where n is the same as that of **x2**. The data type can be BFLOAT16.
     - During actual computation, **x2Scale** is broadcast as (batch, m, n).
 
   - **yScale** (aclTensor*, compute input): reserved parameter. This parameter is not supported in the current version. It must be set to **nullptr**.
@@ -66,7 +66,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
   - **keepDims** (bool, compute input): whether to retain the dimensions of the input tensor in the output tensor. In the current version, only **false** is supported.
 
-  - **out** (aclTensor*, compute output): output **out** in the formula, aclTensor on the device. The [data format](../common/data_formats.md) can be ND. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The data type can be BFLOAT16. The shape can be two-dimensional (m, n).
+  - **out** (aclTensor*, compute output): output **out** in the formula, aclTensor on the device. The [data format](../../../docs/en/context/data_formats.md) can be ND. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The data type can be BFLOAT16. The shape can be two-dimensional (m, n).
 
   - **workspaceSize** (uint64_t*, output): size of the workspace to be allocated on the device.
   - **executor** (aclOpExecutor**, output): operator executor, containing the operator computation process.
@@ -74,7 +74,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -99,7 +99,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic description:
@@ -115,7 +115,7 @@ The input and output support the following data type combinations:
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 
 ```Cpp

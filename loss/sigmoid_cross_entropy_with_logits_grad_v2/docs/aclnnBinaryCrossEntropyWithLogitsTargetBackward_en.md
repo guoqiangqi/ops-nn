@@ -14,11 +14,11 @@
 
 ## Function
 
-Computes logits of the input self, and performs backpropagation of the [BECLoss](./aclnnBinaryCrossEntropyWithLogits.md) with respect to the target label value **target**.
+Computes logits of the input self, and performs backpropagation of the [BECLoss](../../sigmoid_cross_entropy_with_logits_v2/docs/aclnnBinaryCrossEntropyWithLogits_en.md) with respect to the target label value **target**.
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnBinaryCrossEntropyWithLogitsTargetBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBinaryCrossEntropyWithLogitsTargetBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnBinaryCrossEntropyWithLogitsTargetBackwardGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnBinaryCrossEntropyWithLogitsTargetBackward** is called to perform computation.
 
   * `aclnnStatus aclnnBinaryCrossEntropyWithLogitsTargetBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *target, const aclTensor *weightOptional, const aclTensor *posWeightOptional, int64_t reduction, aclTensor *gradTarget, uint64_t *workspaceSize, aclOpExecutor **executor)`
   * `aclnnStatus aclnnBinaryCrossEntropyWithLogitsTargetBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -26,19 +26,19 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnBinaryCrossEntropyWithLogitsTargetBackwardGetWorkspaceSize
 
 - **Parameters:**
-  * **gradOutput** (aclTensor \*, compute input): gradient value of the previous step of network backpropagation, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape must be able to be [broadcast](../common/broadcast_relationship.md) to the shape of self. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **self** (aclTensor \*, compute input): computation result of the previous layer in the forward propagation of the network, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape is less than or equal to 8D. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **target** (aclTensor \*, compute input): label value, which is an aclTensor on the device. The data type can be FLOAT, FLOAT16, or BFLOAT16. The shape must be the same as that of self, and must be less than or equal to 8D. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND.
-  * **weightOptional** (aclTensor \*, compute input): weight of binary cross entropy, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape must be able to be [broadcast](../common/broadcast_relationship.md) to the shape of self. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) supports ND. If weightOptional is empty, a tensor filled with 1s is created based on the shape of self.
-  * **posWeightOptional** (aclTensor \*, compute input): weight of the positive class, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape can be [broadcast](../common/broadcast_relationship.md) to the shape of self. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) supports ND. If weightOptional is empty, a tensor filled with 1s is created based on the shape of self.
+  * **gradOutput** (aclTensor \*, compute input): gradient value of the previous step of network backpropagation, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape must be able to be [broadcast](../../../docs/en/context/broadcast_relationship.md) to the shape of self. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **self** (aclTensor \*, compute input): computation result of the previous layer in the forward propagation of the network, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape is less than or equal to 8D. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **target** (aclTensor \*, compute input): label value, which is an aclTensor on the device. The data type can be FLOAT, FLOAT16, or BFLOAT16. The shape must be the same as that of self, and must be less than or equal to 8D. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND.
+  * **weightOptional** (aclTensor \*, compute input): weight of binary cross entropy, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape must be able to be [broadcast](../../../docs/en/context/broadcast_relationship.md) to the shape of self. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) supports ND. If weightOptional is empty, a tensor filled with 1s is created based on the shape of self.
+  * **posWeightOptional** (aclTensor \*, compute input): weight of the positive class, which is an aclTensor on the device. The data type can be FLOAT16, FLOAT, or BFLOAT16. The shape can be [broadcast](../../../docs/en/context/broadcast_relationship.md) to the shape of self. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) supports ND. If weightOptional is empty, a tensor filled with 1s is created based on the shape of self.
   * **reduction** (int64_t, compute input): reduction operation performed on the gradient computation result of binary cross entropy. It is an integer on the host. The data type can be INT64. Only **0**, **1**, and **2** are supported. **0** indicates that no operation is performed. **1** indicates that the average value of the results is used. **2** indicates that the results are summed up.
-  * **gradTarget** (aclTensor\*, compute output): gradient computation result, which is an aclTensor on the device. The data type can be FLOAT, FLOAT16, or BFLOAT16. The data type must be the same as that of target. The shape must be the same as that of self, and must be less than or equal to 8D. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be ND and must be the same as that of self.
+  * **gradTarget** (aclTensor\*, compute output): gradient computation result, which is an aclTensor on the device. The data type can be FLOAT, FLOAT16, or BFLOAT16. The data type must be the same as that of target. The shape must be the same as that of self, and must be less than or equal to 8D. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be ND and must be the same as that of self.
   * **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
   * **executor** (aclOpExecutor \*\*, output): operator executor, containing the operator computation process.
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -62,14 +62,14 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
   - **aclnnBinaryCrossEntropyWithLogitsTargetBackward** defaults to a deterministic implementation.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

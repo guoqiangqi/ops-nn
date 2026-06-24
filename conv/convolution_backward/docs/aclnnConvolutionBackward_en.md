@@ -55,7 +55,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnConvolutionBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvolutionBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnConvolutionBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnConvolutionBackward** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnConvolutionBackwardGetWorkspaceSize(  
@@ -117,7 +117,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>Gradient of the loss L with respect to the output tensor y.</a></td>
       <td>  
        <ul><li>Empty tensors are supported.</li>
-       <li>The data type must be mutually inferable with those of input and weight (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
+       <li>The data type must be mutually inferable with those of input and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as those of input and gradInput.</li>
       </td>
@@ -132,7 +132,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>x in the formula.</td>
       <td>
        <ul><li>Empty tensors are supported.</li>
-       <li>The data type must be mutually inferable with those of gradOutput and weight (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
+       <li>The data type must be mutually inferable with those of gradOutput and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as those of gradOutput and gradInput.</li>
       </td>
@@ -147,7 +147,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>w in the formula.</td>
       <td>
        <ul><li>Empty tensors are supported.</li>
-       <li>The data type must be mutually inferable with with those of gradOutput and input (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
+       <li>The data type must be mutually inferable with with those of gradOutput and input (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as that of gradWeight.</li>
       </td>
@@ -264,7 +264,7 @@ aclnnStatus aclnnConvolutionBackward(
       <td>Input</td>
       <td>Computation logic to be used by the Cube unit.</td>
       <td>
-       <ul><li>If the input data types have a <a href="../common/deduction_relationship.md" target="_blank">mutual inference relationship</a>, this parameter is applied to the inferred data type by default.</li>
+       <ul><li>If the input data types have a <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">mutual inference relationship</a>, this parameter is applied to the inferred data type by default.</li>
        <li>Supported enumerations:</li>
        <ul><li>0: KEEP_DTYPE. The input data type is retained for computation.</li>
        <li>1: ALLOW_FP32_DOWN_PRECISION. The input data can be computed with a reduced precision.</li>
@@ -341,7 +341,7 @@ aclnnStatus aclnnConvolutionBackward(
 
 - **Returns**
 
-    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md). 
+    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md). 
 
     The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -440,7 +440,7 @@ aclnnStatus aclnnConvolutionBackward(
 
 - **Returns**
 
-    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+    **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
   
@@ -553,7 +553,7 @@ Due to hardware resource limitations, the operator may fail for certain paramete
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

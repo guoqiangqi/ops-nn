@@ -15,10 +15,10 @@
 ## Function
 
 - Description:
-Performs backpropagation of the [aclnnMaxPool2dWithMask](./aclnnMaxPool2dWithMask.md) operator.
+Performs backpropagation of the [aclnnMaxPool2dWithMask](../../max_pool3d_with_argmax_v2/docs/aclnnMaxPool2dWithMask_en.md) operator.
 
 ## Prototype
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool2dWithMaskBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnMaxPool2dWithMaskBackward** is called to perform computation.
 
 - `aclnnStatus aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *indices, const aclIntArray *kernelSize, const aclIntArray *stride, const aclIntArray *padding, const aclIntArray *dilation, bool ceilMode, aclTensor *gradInput, uint64_t *workspaceSize, aclOpExecutor **executor)`
 - `aclnnStatus aclnnMaxPool2dWithMaskBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream)`
@@ -26,13 +26,13 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 ## aclnnMaxPool2dWithMaskBackwardGetWorkspaceSize
 
 - **Parameters:**
-  * **gradOutput** (aclTensor*, compute input): output gradient in the previous step during backpropagation, aclTensor on the device. The shape is the same as that of the forward output. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be NCHW.
+  * **gradOutput** (aclTensor*, compute input): output gradient in the previous step during backpropagation, aclTensor on the device. The shape is the same as that of the forward output. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be NCHW.
     * <term>Atlas training series products</term>: The data type can be FLOAT32 or FLOAT16.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32, FLOAT16, or BFLOAT16.
-  * **self**(aclTensor*, compute input): input data of forward propagation, aclTensor on the device. [Non-contiguous tensors](../common/non_contiguous_tensors.md) are supported. The [data format](../common/data_formats.md) can be NCHW and must be the same as that of **gradOutput**.
+  * **self**(aclTensor*, compute input): input data of forward propagation, aclTensor on the device. [Non-contiguous tensors](../../../docs/en/context/non_contiguous_tensors.md) are supported. The [data format](../../../docs/en/context/data_formats.md) can be NCHW and must be the same as that of **gradOutput**.
     * <term>Atlas training series products</term>: The data type can be FLOAT32 or FLOAT16.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32, FLOAT16, or BFLOAT16.
-  * **indices** (aclTensor \*, compute input): indices of the forward output, aclTensor on the device. This tensor consists of bit values that mark the kernel positions where the maximum values are located (mask). The data type can only be INT8. The [data format](../common/data_formats.md) can be NCHW and must be the same as that of **self**.
+  * **indices** (aclTensor \*, compute input): indices of the forward output, aclTensor on the device. This tensor consists of bit values that mark the kernel positions where the maximum values are located (mask). The data type can only be INT8. The [data format](../../../docs/en/context/data_formats.md) can be NCHW and must be the same as that of **self**.
   * **kernelSize** (aclIntArray*, compute input): size of the sliding window used in the pooling operation, aclIntArray on the host. The length can only be 1 or 2.
     - When the number of elements in **kernelSize** is **1**, the window size is (kernelSize[0], kernelSize[0]).
     - When the number of elements in **kernelSize** is **2**, the window size is (kernelSize[0], kernelSize[1]).
@@ -43,7 +43,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
   * **padding** (aclIntArray*, compute input): the number of layers of padding to be applied on each side, with negative infinity values used for padding. It is an aclIntArray on the host. The length can only be 1 or 2.
   * **dilation** (aclIntArray*, compute input): controls the stride between elements in the window. It is an aclIntArray on the host. The length can only be 1 or 2. The value can only be 1.
   * **ceilMode** (const bool, compute input): controls whether the output size of the pooling operation is rounded up. It is a boolean parameter on the host. If the value is **True**, the output shape is calculated by rounding up. If the value is **False**, the output shape is calculated by rounding down.
-  * **gradInput** (aclTensor \*, compute output): gradient of the output for backpropagation, aclTensor on the device. The shape is the same as that of **self**. The [data format](../common/data_formats.md) can be NCHW and must be the same as that of **self**.
+  * **gradInput** (aclTensor \*, compute output): gradient of the output for backpropagation, aclTensor on the device. The shape is the same as that of **self**. The [data format](../../../docs/en/context/data_formats.md) can be NCHW and must be the same as that of **self**.
     * <term>Atlas training series products</term>: The data type can be FLOAT32 or FLOAT16.
     * <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be FLOAT32, FLOAT16, or BFLOAT16.
   * **workspaceSize** (uint64_t \*, output): size of the workspace to be allocated on the device.
@@ -51,7 +51,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   ```
   The first-phase API implements input parameter verification. The following errors may be thrown:
@@ -78,7 +78,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 - Deterministic compute:
@@ -89,7 +89,7 @@ Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **ac
 - <term>Atlas training series products</term>: When the input data is FLOAT, the data is converted to FLOAT16 for computation. As a result, the accuracy drops to some extent.
 
 ## Example
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 ```Cpp
 #include <iostream>
 #include <vector>

@@ -14,7 +14,7 @@
 
 ## Function
 
-- Description: Performs backpropagation of [aclnnSoftplus](./aclnnSoftplus.md).
+- Description: Performs backpropagation of [aclnnSoftplus](../../softplus_v2/docs/aclnnSoftplus_en.md).
 
 - Formula:
 
@@ -27,7 +27,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnSoftplusBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftplusBackward** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnSoftplusBackwardGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation process. Then, **aclnnSoftplusBackward** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnSoftplusBackwardGetWorkspaceSize(
@@ -79,7 +79,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>gradOutput</td>
       <td>Input</td>
       <td>Input gradient, corresponding to gradOutput in the formula.</td>
-      <td><ul><li>Empty tensors are supported. </li><li>The shape must be the same as those of self and gradInput. </li><li>The shapes of gradOutput and self must meet the <a href="../common/broadcast_relationship.md" target="_blank">broadcast relationship</a>, and the shape after broadcasting is the same as that of self.</li></ul></td>
+      <td><ul><li>Empty tensors are supported. </li><li>The shape must be the same as those of self and gradInput. </li><li>The shapes of gradOutput and self must meet the <a href="../../../docs/en/context/broadcast_relationship.md" target="_blank">broadcast relationship</a>, and the shape after broadcasting is the same as that of self.</li></ul></td>
       <td>FLOAT, FLOAT16, DOUBLE, BFLOAT16</td>
       <td>ND</td>
       <td>0–8</td>
@@ -99,7 +99,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>beta</td>
       <td>Input</td>
       <td>beta in the formula, indicating the approximation degree to relu.</td>
-      <td><ul><li>The data type must meet the data type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>The type can be converted to FLOAT.</li></ul></td>
+      <td><ul><li>The data type must meet the data type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>The type can be converted to FLOAT.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnSoftplusBackward(
       <td>threshold</td>
       <td>Input</td>
       <td>threshold in the formula, indicating the threshold. If the value is greater than the threshold, the linear function is restored.</td>
-      <td><ul><li>The data type must meet the data type deduction rules (see <a href="../common/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>The type can be converted to FLOAT.</li></ul></td>
+      <td><ul><li>The data type must meet the data type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a>). </li><li>The type can be converted to FLOAT.</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -153,7 +153,7 @@ aclnnStatus aclnnSoftplusBackward(
 
 - **Returns:**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
   The first-phase API implements input parameter verification. The following errors may be thrown:
   
@@ -228,7 +228,7 @@ aclnnStatus aclnnSoftplusBackward(
 
 - **Returns:**
   
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -237,7 +237,7 @@ aclnnStatus aclnnSoftplusBackward(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>

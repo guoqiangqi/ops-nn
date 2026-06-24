@@ -43,7 +43,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnCtcLossGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnCtcLoss** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnCtcLossGetWorkspaceSize** is called to obtain the workspace size required for computation and the executor that contains the operator computation flow. Then, **aclnnCtcLoss** is called to perform computation.
 
 ```Cpp
 aclnnStatus aclnnCtcLossGetWorkspaceSize(
@@ -200,7 +200,7 @@ aclnnStatus aclnnCtcLoss(
      
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
   
   The first-phase API implements input parameter verification. The following errors may be thrown.
 
@@ -275,7 +275,7 @@ aclnnStatus aclnnCtcLoss(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -292,7 +292,7 @@ aclnnStatus aclnnCtcLoss(
 
 ## Example
 
-- For the <term>Atlas inference series products</term>, <term>Atlas training series products</term>, <term>Atlas A2 training series products/Atlas A2 inference series products</term>, and <term>Atlas A3 training series products/Atlas A3 inference series products</term>, the sample code is as follows, which is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+- For the <term>Atlas inference series products</term>, <term>Atlas training series products</term>, <term>Atlas A2 training series products/Atlas A2 inference series products</term>, and <term>Atlas A3 training series products/Atlas A3 inference series products</term>, the sample code is as follows, which is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
   ```Cpp
   #include <iostream>

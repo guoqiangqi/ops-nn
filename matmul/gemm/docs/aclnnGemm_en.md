@@ -30,7 +30,7 @@
 
 ## Prototype
 
-Each operator has [two-phase API](../common/two_phase_api.md) calls. First, **aclnnGemmGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnGemm** is called to perform computation.
+Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) calls. First, **aclnnGemmGetWorkspaceSize** is called to obtain the input parameters and compute the required workspace size based on the process. Then, **aclnnGemm** is called to perform computation.
 
 ```cpp
 aclnnStatus aclnnGemmGetWorkspaceSize(
@@ -107,7 +107,7 @@ aclnnStatus aclnnGemm(
       <td>Input</td>
       <td>Input C in the formula.</td>
       <td><ul><li>The data type must have a deduction relationship with the result of A multiplied by B.</li>
-      <li>The shape must be the same as or meet the <a href="../common/broadcast_relationship.md">broadcast relationship</a> with the result of A multiplied by B.</li></ul></td>
+      <li>The shape must be the same as or meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with the result of A multiplied by B.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -220,7 +220,7 @@ aclnnStatus aclnnGemm(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 
   The first-phase API implements input parameter verification. The following errors may be thrown.
@@ -306,7 +306,7 @@ aclnnStatus aclnnGemm(
 
 - **Returns**
 
-  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../common/aclnn_return_codes_nn.md).
+  **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
 ## Constraints
 
@@ -316,7 +316,7 @@ aclnnStatus aclnnGemm(
 
 ## Example
 
-The following example is for reference only. For details, see [Compilation and Running Sample](../common/compilation_running_sample_nn.md).
+The following example is for reference only. For details, see [Compilation and Running Sample](../../../docs/en/context/compilation_running_sample_nn.md).
 
 ```Cpp
 #include <iostream>
