@@ -138,7 +138,7 @@
       <td>dilation</td>
       <td>属性</td>
       <td><ul><li>表示输入每个维度的膨胀系数，对应公式中的`dilation`。size为4，各元素均大于零，维度顺序根据x的数据格式解释。N维和C维必须设置为1。</li><li>默认值为{1, 1, 1, 1}。</li></ul></td>
-      <td>LISTINT</td>
+      <td>ListInt</td>
       <td>-</td>
     </tr>
     <tr>
