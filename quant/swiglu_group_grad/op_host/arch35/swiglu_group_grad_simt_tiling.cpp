@@ -19,7 +19,7 @@
 
 namespace optiling {
 
-constexpr uint64_t WS_SYS_SIZE = 0U;
+constexpr int64_t WS_SYS_SIZE = 16 * 1024 * 1024;
 
 ge::graphStatus SwigluGroupGradSimtTiling::GetPlatformInfo()
 {
