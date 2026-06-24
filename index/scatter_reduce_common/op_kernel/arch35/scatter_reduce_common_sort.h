@@ -29,6 +29,36 @@
 // fold and the EXACT barrier rhythm of each path are selected by `if constexpr (Mode == MODE_MUL)` -- MUL's
 // native branch emits no barrier, MAX/MIN folds always emit the trailing PipeBarrier<PIPE_V>() they had at the
 // end of every iteration. `tmp` is only read by the MAX/MIN int8 sign-extend (unused, may be empty, for MUL).
+// Shared deep-prefetch load management (see header decl): prime the first `primed` scattered loads. Identical
+// prime block formerly inlined verbatim in FoldRangeIntoAcc and DivRangeIntoVar.
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::PrimePrefetch(
+    TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T primed, ADDR_T rowStride, ADDR_T colOff,
+    const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad)
+{
+    for (ADDR_T p = 0; p < primed; p++) {
+        uint32_t pp = originPosGm_.GetValue(startJ + p);
+        LocalTensor<PARAMS_T> b = updQue.template AllocTensor<PARAMS_T>();
+        DataCopyPad(b, xGm_[static_cast<ADDR_T>(pp) * rowStride + colOff], cp, pad);
+        updQue.EnQue(b);
+    }
+}
+
+// Shared deep-prefetch load management (see header decl): inside the consume loop, prefetch the row AHEAD ahead
+// of `j` while still in range. Identical AHEAD block formerly inlined verbatim in the two consume loops.
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::PrefetchAhead(
+    TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T j, ADDR_T cnt, ADDR_T AHEAD, ADDR_T rowStride,
+    ADDR_T colOff, const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad)
+{
+    if (j + AHEAD < cnt) {
+        uint32_t posN = originPosGm_.GetValue(startJ + j + AHEAD);
+        LocalTensor<PARAMS_T> bn = updQue.template AllocTensor<PARAMS_T>();
+        DataCopyPad(bn, xGm_[static_cast<ADDR_T>(posN) * rowStride + colOff], cp, pad);
+        updQue.EnQue(bn);
+    }
+}
+
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
 __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::FoldRangeIntoAcc(
     LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
@@ -39,20 +69,10 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Fol
     constexpr ADDR_T AHEAD = 7;  // PREFETCH_DEPTH(8) - 1; leave one buffer for the row being folded
     const ADDR_T cnt = endJ - startJ;
     const ADDR_T primed = (cnt < AHEAD) ? cnt : AHEAD;
-    for (ADDR_T p = 0; p < primed; p++) {
-        uint32_t pp = originPosGm_.GetValue(startJ + p);
-        LocalTensor<PARAMS_T> b = updQue.template AllocTensor<PARAMS_T>();
-        DataCopyPad(b, xGm_[static_cast<ADDR_T>(pp) * rowStride + colOff], cp, pad);
-        updQue.EnQue(b);
-    }
+    PrimePrefetch(updQue, startJ, primed, rowStride, colOff, cp, pad);
     for (ADDR_T j = 0; j < cnt; j++) {
         LocalTensor<PARAMS_T> curRaw = updQue.template DeQue<PARAMS_T>();
-        if (j + AHEAD < cnt) {
-            uint32_t posN = originPosGm_.GetValue(startJ + j + AHEAD);
-            LocalTensor<PARAMS_T> bn = updQue.template AllocTensor<PARAMS_T>();
-            DataCopyPad(bn, xGm_[static_cast<ADDR_T>(posN) * rowStride + colOff], cp, pad);
-            updQue.EnQue(bn);
-        }
+        PrefetchAhead(updQue, startJ, j, cnt, AHEAD, rowStride, colOff, cp, pad);
         if constexpr (Mode == MODE_MUL) {
             // ---- MUL fold (was MulRangeIntoAcc): native vmul has no trailing barrier; widen path barriers ----
             if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
@@ -607,20 +627,10 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Div
     constexpr ADDR_T AHEAD = 7;  // PREFETCH_DEPTH(8) - 1; leave one buffer for the row being divided
     const ADDR_T cnt = endJ - startJ;
     const ADDR_T primed = (cnt < AHEAD) ? cnt : AHEAD;
-    for (ADDR_T p = 0; p < primed; p++) {
-        uint32_t pp = originPosGm_.GetValue(startJ + p);   // read origin from GM (row-split walks only O(M/P))
-        LocalTensor<PARAMS_T> b = updQue.template AllocTensor<PARAMS_T>();
-        DataCopyPad(b, xGm_[static_cast<ADDR_T>(pp) * rowStride + colOff], cp, pad);
-        updQue.EnQue(b);
-    }
+    PrimePrefetch(updQue, startJ, primed, rowStride, colOff, cp, pad);   // origin read from GM (O(M/P) walk)
     for (ADDR_T j = 0; j < cnt; j++) {
         LocalTensor<PARAMS_T> curRaw = updQue.template DeQue<PARAMS_T>();
-        if (j + AHEAD < cnt) {
-            uint32_t posN = originPosGm_.GetValue(startJ + j + AHEAD);
-            LocalTensor<PARAMS_T> bn = updQue.template AllocTensor<PARAMS_T>();
-            DataCopyPad(bn, xGm_[static_cast<ADDR_T>(posN) * rowStride + colOff], cp, pad);
-            updQue.EnQue(bn);
-        }
+        PrefetchAhead(updQue, startJ, j, cnt, AHEAD, rowStride, colOff, cp, pad);
         if constexpr (AscendC::IsSameType<AccT, int32_t>::value) {       // int8/uint8/int32: exact int32 Div
             if constexpr (sizeof(PARAMS_T) == 1) {
                 SubwordWidenToI32(updAcc, curRaw, static_cast<uint32_t>(width));  // int8/uint8 -> int32 (zero-ext)

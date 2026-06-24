@@ -257,6 +257,18 @@ public:
         LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T endJ,
         ADDR_T rowStride, ADDR_T colOff, ADDR_T width, const DataCopyExtParams& cp,
         const DataCopyPadExtParams<PARAMS_T>& pad);
+    // Deep-prefetch LOAD-MANAGEMENT shared by the fold (FoldRangeIntoAcc) and the divide (DivRangeIntoVar)
+    // skeletons (defined in scatter_reduce_common_sort.h). These do ONLY the scattered-load queue management
+    // (originPos GetValue -> AllocTensor -> DataCopyPad -> EnQue); the DeQue + per-row consume + FreeTensor stay
+    // in each caller so each path keeps its own barrier rhythm untouched.
+    //   PrimePrefetch  : prime the first `primed` (= min(cnt, AHEAD)) scattered loads before the consume loop.
+    //   PrefetchAhead  : inside the consume loop, prefetch the row AHEAD ahead of `j` while it is still in range.
+    __aicore__ inline void PrimePrefetch(TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T primed,
+        ADDR_T rowStride, ADDR_T colOff, const DataCopyExtParams& cp,
+        const DataCopyPadExtParams<PARAMS_T>& pad);
+    __aicore__ inline void PrefetchAhead(TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T j,
+        ADDR_T cnt, ADDR_T AHEAD, ADDR_T rowStride, ADDR_T colOff, const DataCopyExtParams& cp,
+        const DataCopyPadExtParams<PARAMS_T>& pad);
     // Deep-prefetch multiply of updates[originPos[startJ..endJ)] columns [colOff,colOff+width) INTO accUb
     // (already initialised by caller). rowStride is the full row width (updates rows are rowStride apart).
     __aicore__ inline void MulRangeIntoAcc(LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb,

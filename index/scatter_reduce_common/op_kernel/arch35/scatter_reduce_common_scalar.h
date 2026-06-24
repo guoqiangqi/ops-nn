@@ -30,6 +30,37 @@
 //     promotes to a SIGNED/UNSIGNED int correctly (the sign bug the vector path had to fix by hand); /0 KEEPS
 //     var (the reference's choice), so we just skip d==0.
 //   - float (fp16/fp32): divide in fp32 (matching the reference intermediate); /0 -> +-inf per IEEE.
+// ScalarDiv1D consume phase: inputs are already staged in UB by ScalarDiv1D; this owns only the
+// MTE2_S -> scalar divide scatter -> S_MTE3 -> store sub-sequence (unchanged order and pairing from the
+// original body). Per element divides var by upd in ORIGINAL order: float in fp32 (/0 -> +-inf), integer
+// C++ trunc toward zero (/0 keeps var). Mirrors the ScalarReduceDirect split of ScalarReduce1D.
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T>
+__aicore__ inline void ScalarDivCore(TPipe& pipe, GlobalTensor<PARAMS_T>& outputGm,
+    LocalTensor<INDICES_T>& idxUb, LocalTensor<PARAMS_T>& updUb, LocalTensor<PARAMS_T>& varUb,
+    const DataCopyExtParams& cpVar, ADDR_T M, ADDR_T varFirstDim)
+{
+    event_t e2s = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(e2s); WaitFlag<HardEvent::MTE2_S>(e2s);
+    constexpr bool isFloat = AscendC::IsSameType<PARAMS_T, half>::value ||
+                             AscendC::IsSameType<PARAMS_T, float>::value;
+    for (ADDR_T k = 0; k < M; k++) {
+        ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(k));
+        if (r < 0 || r >= varFirstDim) { continue; }
+        PARAMS_T d = updUb.GetValue(k);
+        if constexpr (isFloat) {
+            float v = static_cast<float>(varUb.GetValue(r)) / static_cast<float>(d);  // fp32 intermediate
+            varUb.SetValue(r, static_cast<PARAMS_T>(v));
+        } else {
+            if (d != static_cast<PARAMS_T>(0)) {                       // /0 keeps var (reference's choice)
+                varUb.SetValue(r, static_cast<PARAMS_T>(varUb.GetValue(r) / d));  // C++ trunc toward zero
+            }
+        }
+    }
+    event_t es3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(es3); WaitFlag<HardEvent::S_MTE3>(es3);
+    DataCopyPad(outputGm, varUb, cpVar);
+}
+
 // Caller restricts this to blockIdx 0 (single owner, no atomics) -- M is the index count, var is varFirstDim.
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline void ScalarDiv1D(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm,
@@ -54,26 +85,7 @@ __aicore__ inline void ScalarDiv1D(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm,
     DataCopyPad(idxUb, idxGm, cpIdx, DataCopyPadExtParams<INDICES_T>{false, 0, 0, 0});
     DataCopyPad(updUb, xGm, cpUpd, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
     DataCopyPad(varUb, outputGm, cpVar, DataCopyPadExtParams<PARAMS_T>{false, 0, 0, 0});
-    event_t e2s = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(e2s); WaitFlag<HardEvent::MTE2_S>(e2s);
-    constexpr bool isFloat = AscendC::IsSameType<PARAMS_T, half>::value ||
-                             AscendC::IsSameType<PARAMS_T, float>::value;
-    for (ADDR_T k = 0; k < M; k++) {
-        ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(k));
-        if (r < 0 || r >= varFirstDim) { continue; }
-        PARAMS_T d = updUb.GetValue(k);
-        if constexpr (isFloat) {
-            float v = static_cast<float>(varUb.GetValue(r)) / static_cast<float>(d);  // fp32 intermediate
-            varUb.SetValue(r, static_cast<PARAMS_T>(v));
-        } else {
-            if (d != static_cast<PARAMS_T>(0)) {                       // /0 keeps var (reference's choice)
-                varUb.SetValue(r, static_cast<PARAMS_T>(varUb.GetValue(r) / d));  // C++ trunc toward zero
-            }
-        }
-    }
-    event_t es3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_MTE3));
-    SetFlag<HardEvent::S_MTE3>(es3); WaitFlag<HardEvent::S_MTE3>(es3);
-    DataCopyPad(outputGm, varUb, cpVar);
+    ScalarDivCore<PARAMS_T, INDICES_T, ADDR_T>(pipe, outputGm, idxUb, updUb, varUb, cpVar, M, varFirstDim);
 }
 
 // One core stages indices + updates + var in UB and reduces sliceSize==1 with scalar GetValue/SetValue: no
