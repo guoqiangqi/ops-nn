@@ -960,6 +960,17 @@ template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
                             wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount, depthStride, highStride);
         Gen4DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxAligned,
                       1, dFullBatchCount, depthStride, highStride);
+        AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
+        AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
+        GenInitial3DHighIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, highStride, wProBatchSize, hProBatchSize,
+                            wArgmaxAligned, wFullBatchCount, hFullBatchCount);
+        Gen3DHighIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, highStride, hProBatchSize, wArgmaxAligned,
+                      hFullBatchCount);
+        AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
+        AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
+        GenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, dArgmaxActual * hArgmaxActual,
+                            wArgmaxAligned, wFullBatchCount);
+        Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual, wArgmaxAligned);
         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
         AscendC::MicroAPI::MaskReg allMaskU32 =
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
@@ -1057,30 +1068,10 @@ template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
                 }
             }
         }
-    }
 
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
-        AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
-        GenInitial3DHighIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, highStride, wProBatchSize, hProBatchSize,
-                            wArgmaxAligned, wFullBatchCount, hFullBatchCount);
-        Gen3DHighIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, highStride, hProBatchSize, wArgmaxAligned,
-                      hFullBatchCount);
-        AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
-        AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
-        GenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, dArgmaxActual * hArgmaxActual,
-                            wArgmaxAligned, wFullBatchCount);
-        Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual, wArgmaxAligned);
-        AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-        AscendC::MicroAPI::MaskReg allMaskU32 =
-            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-        AscendC::MicroAPI::RegTensor<uint32_t> magicHighReg;
-        AscendC::MicroAPI::RegTensor<int32_t> indexIncReg;
-        AscendC::MicroAPI::Arange(indexIncReg, 0);
-
-        uint32_t highArgmaxOffset = 0;
-        uint32_t highOutputOffset = 0;
+        // Second part: dRemainTail processing (uses 3D/2D index registers)
+        highArgmaxOffset = 0;
+        highOutputOffset = 0;
         for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
             for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
                 T2 dOffset = (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset;
