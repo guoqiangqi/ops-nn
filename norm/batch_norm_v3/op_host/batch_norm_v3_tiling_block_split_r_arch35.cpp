@@ -76,10 +76,7 @@ protected:
                 return false;
             }
         }
-        if (a > SPLIT_R_TEMPLATE_A_THRESHOLD && r1 <= SPLIT_R_TEMPLATE_R_THRESHOLD) {
-            return false;
-        }
-        if (a > SPLIT_R_TEMPLATE_BIG_A_THRESHOLD) {
+        if (a > SPLIT_R_TEMPLATE_A_THRESHOLD) {
             return false;
         }
         return true;
