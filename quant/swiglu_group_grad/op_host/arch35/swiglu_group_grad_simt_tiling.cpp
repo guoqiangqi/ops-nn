@@ -33,9 +33,7 @@ ge::graphStatus SwigluGroupGradSimtTiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradSimtTiling::IsCapable()
 {
-    bool canUseSimt = (inputData.isYOrigin == 0);
-    return canUseSimt &&
-        ((inputData.totalRows < coreNumAll_ / 2) || (inputData.H < VL_FP32_ARCH35 / 2));
+    return (inputData.totalRows < coreNumAll_ / 2) || (inputData.H < VL_FP32_ARCH35 / 2);
 }
 
 ge::graphStatus SwigluGroupGradSimtTiling::DoLibApiTiling()
@@ -62,17 +60,20 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
     if (inputData.totalRows == 0 || inputData.H == 0) {
         simtTiling->totalRows = 0;
         simtTiling->H = 0;
-        simtTiling->clampLimit = 0.0f;
         simtTiling->groupIndexG = 0;
+        simtTiling->clampLimit = 0.0f;
         schMode_ = TPL_SIMT_KERNEL;
         context_->SetBlockDim(1);
+        OP_LOGI(context_->GetNodeName(),
+        "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, groupIndexG=%ld, schMode_=%ld",
+        simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->groupIndexG, schMode_);
         return ge::GRAPH_SUCCESS;
     }
 
     simtTiling->totalRows = inputData.totalRows;
     simtTiling->H = inputData.H;
-    simtTiling->clampLimit = inputData.clampLimit;
     simtTiling->groupIndexG = inputData.groupIndexG;
+    simtTiling->clampLimit = inputData.clampLimit;
     schMode_ = TPL_SIMT_KERNEL;
     OP_LOGI(context_->GetNodeName(),
         "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, groupIndexG=%ld, schMode_=%ld",
@@ -85,12 +86,12 @@ uint64_t SwigluGroupGradSimtTiling::GetTilingKey() const
 {
     uint64_t key = GET_TPL_TILING_KEY(
         static_cast<uint32_t>(schMode_), static_cast<uint32_t>(inputData.hasClamp),
-        static_cast<uint32_t>(inputData.isWeight), static_cast<uint32_t>(inputData.isYOrigin),
+        static_cast<uint32_t>(inputData.isWeight), static_cast<uint32_t>(0),
         static_cast<uint32_t>(inputData.isGroupIndex));
 
     OP_LOGI(context_->GetNodeName(),
-        "Simt GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld",
-        key, schMode_, inputData.hasClamp, inputData.isWeight, inputData.isYOrigin, inputData.isGroupIndex);
+        "Simt GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=0(forced), isGroupIndex=%ld",
+        key, schMode_, inputData.hasClamp, inputData.isWeight, inputData.isGroupIndex);
     return key;
 }
 

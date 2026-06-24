@@ -38,8 +38,8 @@ struct SwigluGroupGradTilingData {
 struct SwigluGroupGradSimtTilingData {
     int64_t totalRows;
     int64_t H;
-    float clampLimit;
     int64_t groupIndexG;
+    float clampLimit;
 };
 
 ASCENDC_TPL_ARGS_DECL(
