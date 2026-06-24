@@ -55,7 +55,8 @@ public:
         this->outHW = hOut * wOut;
         this->windowSize = windowSize;
 
-        uint32_t globalBufferIndex = bigCoreDataNum * coreIdx;
+        // Use uint64_t to avoid overflow in large-tensor × high-coreIdx scenarios
+        uint64_t globalBufferIndex = static_cast<uint64_t>(bigCoreDataNum) * coreIdx;
         if (coreIdx < tailBlockNum) {
             this->coreDataNum = bigCoreDataNum;
             this->tileNum = finalBigTileNum;
@@ -64,7 +65,8 @@ public:
             this->coreDataNum = smallCoreDataNum;
             this->tileNum = finalSmallTileNum;
             this->tailDataNum = smallTailDataNum;
-            globalBufferIndex -= (bigCoreDataNum - smallCoreDataNum) * (coreIdx - tailBlockNum);
+            globalBufferIndex -= static_cast<uint64_t>(bigCoreDataNum - smallCoreDataNum) *
+                                 (coreIdx - tailBlockNum);
         }
 
         xGm.SetGlobalBuffer((__gm__ T*)x);
@@ -96,6 +98,7 @@ public:
     __aicore__ inline void Process()
     {
         int32_t loopCount = this->tileNum;
+        if (loopCount == 0) { return; }
         for (int32_t i = 0; i < loopCount - 1; i++) {
             CopyIn(i);
             Compute(i);
@@ -223,7 +226,7 @@ private:
     GlobalTensor<T> yGm;
 
     uint32_t coreDataNum, tileNum, tileDataNum, tailDataNum;
-    uint32_t globalOutOffset;
+    uint64_t globalOutOffset;
     uint32_t nVal, cVal, hIn, wIn, hOut, wOut;
     uint32_t kH, kW, sH, sW;
     uint32_t padT, padL;

@@ -1,6 +1,6 @@
 # max_pool_v3 测试用例文档
 
-> 本文档由 ascendc-operator-testcase-gen 生成，供精度评估 (precision-eval) 和性能评测 (performance-eval) 复用。
+> 本文档由 AscendC-operator-testcase-gen 生成，供精度评估 (precision-eval) 和性能评测 (performance-eval) 复用。
 
 ## 算子标杆
 
@@ -67,7 +67,7 @@ GENERAL_SHAPES = [
 ]
 ```
 
-用例总数 = (18 TEST_SHAPES + 14 GENERAL_SHAPES) × 3 DTYPES = **96 理论用例**（排除平台限制后实际有效 ~60+）
+用例总数 = (18 TEST_SHAPES + 14 GENERAL_SHAPES) × 3 dtypes = **96 理论用例**（排除平台限制后实际有效 ~60+）
 
 ## 典型用例
 
@@ -111,12 +111,13 @@ GENERAL_SHAPES = [
 | G13 | DType | [2,32,64,64] | bf16 | 2×2 | 2×2 | 0 | 0 | bf16大shape |
 | G14 | Error | [1,1,4,4] | float64 | 2×2 | 2×2 | 0 | 0 | 非法dtype(double) |
 | G15 | Error | [1,1,4,4] | int32 | 2×2 | 2×2 | 0 | 0 | 非法dtype(int32) |
-| G16 | Error | [1,1,4,4] | fp32 | — | — | — | — | nullptr x |
-| G17 | Error | [1,1,4,4] | fp32 | — | — | — | — | nullptr ksize |
+| G16 | Error | [1,1,4,4] | fp32 | — | — | — | — | `nullptr` x |
+| G17 | Error | [1,1,4,4] | fp32 | — | — | — | — | `nullptr` `ksize` |
 | G18 | Error | [1,1,4,4] | fp32+fp16 | 2×2 | 2×2 | 0 | 0 | dtype不匹配 |
 
 ## 使用说明
 
 本用例文档同时供以下 skill 消费：
+
 - **精度评估** (`ascendc-operator-precision-eval`): 遍历 `TEST_SHAPES` + `GENERAL_SHAPES`，每个 shape 遍历全部 `SUPPORTED_DTYPES`
 - **性能评测** (`ascendc-operator-performance-eval`): 从 `TEST_SHAPES` 选取代表性 shape（小/中/大/生产），每个 shape 遍历全部 dtype

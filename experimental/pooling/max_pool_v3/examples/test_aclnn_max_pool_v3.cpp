@@ -108,6 +108,15 @@ int main() {
   aclIntArray* pads = nullptr;
   aclScalar* ceilMode = nullptr;
 
+  // 将所有带析构函数的变量提前声明，避免 goto cleanup 跨越初始化
+  std::vector<int64_t> ksizeData = {1, 1, 2, 2};
+  std::vector<int64_t> stridesData = {1, 1, 2, 2};
+  std::vector<int64_t> padsData = {0, 0, 0, 0};
+  int64_t ceilModeValue = 0;
+  uint64_t workspaceSize = 0;
+  int64_t ySize = GetShapeSize(yShape);
+  std::vector<float> yResultData;
+
   // 输入数据: 1x1x4x4 的 float32 矩阵，值范围为 0~15
   std::vector<float> xHostData = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15};
   std::vector<float> yHostData(4, 0);  // 输出有 4 个元素（2x2），初始化为 0
@@ -120,17 +129,12 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
   // 3. 构造算子属性参数
-  std::vector<int64_t> ksizeData = {1, 1, 2, 2};
   ksize = aclCreateIntArray(ksizeData.data(), ksizeData.size());
-  std::vector<int64_t> stridesData = {1, 1, 2, 2};
   strides = aclCreateIntArray(stridesData.data(), stridesData.size());
-  std::vector<int64_t> padsData = {0, 0, 0, 0};
   pads = aclCreateIntArray(padsData.data(), padsData.size());
-  int64_t ceilModeValue = 0;
   ceilMode = aclCreateScalar(&ceilModeValue, aclDataType::ACL_INT64);
 
   // 4. 调用 CANN 算子库 API（两段式接口）
-  uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   ret = aclnnMaxPoolV3GetWorkspaceSize(x, ksize, strides, pads, ceilMode, y, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS,
@@ -147,8 +151,7 @@ int main() {
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
 
   // 6. 获取输出的值，将 device 侧内存上的结果拷贝至 host 侧
-  auto ySize = GetShapeSize(yShape);
-  std::vector<float> yResultData(ySize, 0);
+  yResultData.resize(ySize);
   ret = aclrtMemcpy(yResultData.data(), yResultData.size() * sizeof(yResultData[0]), yDeviceAddr,
                     ySize * sizeof(yResultData[0]), ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy y result from device to host failed. ERROR: %d\n", ret); goto cleanup);

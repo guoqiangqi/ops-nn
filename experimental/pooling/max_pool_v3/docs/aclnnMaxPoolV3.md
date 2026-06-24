@@ -39,7 +39,7 @@ $$
 
 ## 函数原型
 
-每个算子分为[两段式接口](../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxPoolV3GetWorkspaceSize”接口获取执行器和 workspace 大小，再调用“aclnnMaxPoolV3”接口执行计算。
+每个算子分为[两段式接口](../../../../docs/zh/context/两段式接口.md)，必须先调用“aclnnMaxPoolV3GetWorkspaceSize”接口获取执行器和 workspace 大小，再调用“aclnnMaxPoolV3”接口执行计算。
 
 ```Cpp
 aclnnStatus aclnnMaxPoolV3GetWorkspaceSize(
@@ -176,7 +176,7 @@ aclnnStatus aclnnMaxPoolV3(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
 
   第一段接口会完成入参校验，出现以下场景时报错：
 
@@ -253,7 +253,7 @@ aclnnStatus aclnnMaxPoolV3(
 
 - **返回值：**
 
-  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../docs/zh/context/aclnn返回码.md)。
+  aclnnStatus：返回状态码，具体参见[aclnn返回码](../../../../docs/zh/context/aclnn返回码.md)。
 
 ## 约束说明
 
@@ -261,7 +261,7 @@ aclnnStatus aclnnMaxPoolV3(
 - 不支持 broadcast。
 - 不支持隐式类型提升。
 - 输入张量必须为 4 维（NCHW 格式）。
-- ksize 和 strides 的 H、W 维度值必须大于 0。
+- `ksize` 和 `strides` 的 H、W 维度值必须大于 0。
 - BFLOAT16 仅在 Ascend910B 及后续同代 SoC 上支持。
 - 支持非连续 Tensor，内部会执行连续化和 `ViewCopy`。
 

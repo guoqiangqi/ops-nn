@@ -12,7 +12,7 @@ MaxPoolV3 算子实现了二维最大池化（Max Pooling 2D）操作。在输�
 
 - 输入张量 x 支持 4 维（NCHW 格式）
 - 支持的数据类型：float16, float, bfloat16
-- ksize 和 strides 必须为 4 元素列表，分别对应 N、C、H、W 维度
+- `ksize` 和 `strides` 必须为 4 元素列表，分别对应 N、C、H、W 维度
 - pads 为 4 元素列表，对应 [pad_top, pad_bottom, pad_left, pad_right]
 - 输出数据类型与输入一致
 
@@ -21,7 +21,7 @@ MaxPoolV3 算子实现了二维最大池化（Max Pooling 2D）操作。在输�
 | 参数 | 类型 | 输入/输出 | 说明 |
 |------|------|-----------|------|
 | x | Tensor | 输入 | 4 维输入张量（NCHW 格式） |
-| ksize | ListInt | 属性 | 池化窗口大小，长度为 4 |
+| `ksize` | ListInt | 属性 | 池化窗口大小，长度为 4 |
 | strides | ListInt | 属性 | 池化步长，长度为 4 |
 | pads | ListInt | 属性 | 填充大小，长度为 4，默认 [0,0,0,0] |
 | ceil_mode | Bool | 属性 | 是否使用 ceil 模式计算输出尺寸，默认 false |
