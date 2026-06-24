@@ -22,7 +22,6 @@
 #define TPL_REGBASE_KERNEL 0
 #define TPL_SIMT_KERNEL 1
 
-#pragma pack(push, 1)
 struct SwigluGroupGradTilingData {
     int64_t coreNumAll;
     int64_t totalRows;
@@ -35,7 +34,6 @@ struct SwigluGroupGradTilingData {
     int64_t ubChunkH;
     int64_t numChunksPerRow;
 };
-#pragma pack(pop)
 
 ASCENDC_TPL_ARGS_DECL(
     SwigluGroupGrad,
