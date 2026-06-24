@@ -39,9 +39,6 @@ constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t RA_BINARY_ADD_THRESHOLD = 4;
 constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
 constexpr int64_t CACHE_LINE_SIZE = 256;
-constexpr int64_t SPLIT_R_TEMPLATE_A_THRESHOLD = 256;
-constexpr int64_t SPLIT_R_TEMPLATE_R_THRESHOLD = 256 * 16;
-constexpr int64_t SPLIT_R_TEMPLATE_BIG_A_THRESHOLD = 512;
 
 } // namespace
 static int64_t FindBinaryQuotient(int64_t len)
@@ -76,10 +73,14 @@ protected:
                 return false;
             }
         }
-        if (a > SPLIT_R_TEMPLATE_A_THRESHOLD && r1 <= SPLIT_R_TEMPLATE_R_THRESHOLD) {
+        int64_t coreNum = static_cast<int64_t>(aicoreParams_.numBlocks);
+        int64_t splitRTemplateAThreshold = 4 * coreNum;
+        int64_t splitRTemplateRThreshold = 64 * coreNum;
+        int64_t splitRTemplateBigAThreshold = 8 * coreNum;
+        if (a > splitRTemplateAThreshold && r1 <= splitRTemplateRThreshold) {
             return false;
         }
-        if (a > SPLIT_R_TEMPLATE_BIG_A_THRESHOLD) {
+        if (a > splitRTemplateBigAThreshold) {
             return false;
         }
         return true;
