@@ -175,6 +175,9 @@ def {}({}, kernel_name="{}", impl_mode=""):
     else:
         tikcpp_path = os.path.realpath("/usr/local/Ascend/cann/compiler/tikcpp")
     options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api", "impl", "c_api"))
+    options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api", "impl", "basic_api"))
+    options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api", "include", "basic_api"))
+    options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api", "impl"))
     options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api", "include"))
     options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api"))
     options.append("-I" + tikcpp_path)
