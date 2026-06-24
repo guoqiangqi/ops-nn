@@ -1,0 +1,73 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ */
+
+#include "fused_linear_silu.h"
+
+#include "opdev/make_op_executor.h"
+#include "opdev/op_dfx.h"
+#include "opdev/op_log.h"
+#include "opdev/platform.h"
+#include "opdev/shape_utils.h"
+
+using namespace op;
+
+namespace l0op {
+
+OP_TYPE_REGISTER(FusedLinearSilu);
+
+namespace {
+
+bool CheckAiCoreSupport(const aclTensor *x, const aclTensor *weight, const aclTensor *bias)
+{
+    auto arch = GetCurrentPlatformInfo().GetCurNpuArch();
+    OP_CHECK(arch == NpuArch::DAV_2201,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FusedLinearSilu only supports Ascend910B."),
+        return false);
+    OP_CHECK(x->GetDataType() == DataType::DT_BF16,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must be BF16."),
+        return false);
+    OP_CHECK(weight->GetDataType() == DataType::DT_BF16,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weight must be BF16."),
+        return false);
+    OP_CHECK(bias->GetDataType() == DataType::DT_BF16,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "bias must be BF16."),
+        return false);
+    return true;
+}
+
+const aclTensor *LaunchFusedLinearSilu(
+    const aclTensor *x, const aclTensor *weight, const aclTensor *bias, const aclTensor *y, aclOpExecutor *executor)
+{
+    L0_DFX(LaunchFusedLinearSilu, x, weight, bias, y);
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(
+        FusedLinearSilu,
+        OP_INPUT(x),
+        OP_INPUT(weight),
+        OP_INPUT(bias),
+        OP_OUTPUT(y));
+    OP_CHECK(ret == ACLNN_SUCCESS,
+        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "failed to add FusedLinearSilu to launcher list."),
+        return nullptr);
+    return y;
+}
+
+} // namespace
+
+const aclTensor *FusedLinearSilu(
+    const aclTensor *x, const aclTensor *weight, const aclTensor *bias, aclOpExecutor *executor)
+{
+    OP_CHECK(CheckAiCoreSupport(x, weight, bias),
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "FusedLinearSilu support check failed."),
+        return nullptr);
+
+    const auto &xShape = x->GetViewShape();
+    const auto &weightShape = weight->GetViewShape();
+    op::Shape yShape({xShape[0], weightShape[0]});
+    const aclTensor *y = executor->AllocTensor(yShape, x->GetDataType());
+    OP_CHECK(y != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocTensor failed."), return nullptr);
+
+    return LaunchFusedLinearSilu(x, weight, bias, y, executor);
+}
+
+} // namespace l0op
