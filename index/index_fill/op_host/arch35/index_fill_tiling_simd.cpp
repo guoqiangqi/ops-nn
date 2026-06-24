@@ -191,5 +191,5 @@ void IndexFillSimdTiling::DumpTilingInfo()
     OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
 }
 
-REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 1);
+REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 2);
 } // namespace optiling
