@@ -19,28 +19,32 @@
 
 namespace ge {
 /**
-* @brief Multiplies matrix "x1" by matrix "x2", producing "x1 @ x2".
+* @brief Multiplies matrix "a" by matrix "b", producing "a @ b".
 * @par Inputs:
 * Two inputs, including:
 * @li x1: A matrix Tensor. Must be one of the following types: float16,
-* float32, bfloat16, int8. 2D-6D. Has format [ND, NHWC, NCHW].
+* float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
 * @li x2: A matrix Tensor. Must be one of the following types: float16,
-* float32, bfloat16, int8. 2D-6D. Has format [ND, NHWC, NCHW].
+* float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW].
 
 * @par Attributes:
-* @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K] to
-* [B, K, M] before multiplication.
-* @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N] to
-* [B, N, K] before multiplication.
+* @li adj_x1: A bool. If True, changes the shape of "x1" from [B, M, K]
+* to [B, K, M] before multiplication.
+* @li adj_x2: A bool. If True, changes the shape of "x2" from [B, K, N]
+* to [B, N, K] before multiplication.
 
 * @par Outputs:
 * y: The result matrix Tensor. Must be one of the following types: float16,
-* float32, bfloat16, int8. 2D-6D. Has format [ND, NHWC, NCHW].
+* float32, int32, bfloat16, hifloat8. 2D-6D. Has format [ND, NHWC, NCHW]. BatchMatMul supports broadcasting in the batch dimensions.
+
+* @par Third-party framework compatibility
+* Compatible with the TensorFlow operator BatchMatmul.
 */
+
 REG_OP(BatchMatMul)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
+    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
+    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
     .ATTR(adj_x1, Bool, false)
     .ATTR(adj_x2, Bool, false)
     .OP_END_FACTORY_REG(BatchMatMul)

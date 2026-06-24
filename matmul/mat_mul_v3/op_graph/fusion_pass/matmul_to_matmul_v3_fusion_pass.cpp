@@ -143,18 +143,24 @@ Status InferShape(const GraphUniqPtr& replaceGraph,
     return GeUtils::InferShape(*replaceGraph, inputShapes);
 }
 
-PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, bool hasBias)
+PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, bool hasBias, bool hasOffsetW)
 {
     auto graphBuilder = es::EsGraphBuilder(patternName);
     auto x1 = graphBuilder.CreateInput(0);
     auto x2 = graphBuilder.CreateInput(1);
 
     es::EsTensorHolder y;
-    if (isMatMulV2 && hasBias) {
-        auto bias = graphBuilder.CreateInput(2);
-        y = es::MatMulV2(x1, x2, bias, false, false);
-    } else if (isMatMulV2) {
-        y = es::MatMulV2(x1, x2, nullptr, false, false);
+    if (isMatMulV2) {
+        es::EsTensorHolder bias = nullptr;
+        es::EsTensorHolder offsetW = nullptr;
+        int inputIdx = 2;
+        if (hasBias) {
+            bias = graphBuilder.CreateInput(inputIdx++);
+        }
+        if (hasOffsetW) {
+            offsetW = graphBuilder.CreateInput(inputIdx);
+        }
+        y = es::MatMulV2(x1, x2, bias, offsetW, false, false);
     } else {
         y = es::MatMul(x1, x2, nullptr, false, false);
     }
@@ -170,9 +176,11 @@ PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, 
 std::vector<PatternUniqPtr> MatMulToMatmulV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmul", false, false));
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2", true, false));
-    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_bias", true, true));
+    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmul", false, false, false));
+    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2", true, false, false));
+    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_bias", true, true, false));
+    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_offsetw", true, false, true));
+    patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_bias_offsetw", true, true, true));
     return patternGraphs;
 }
 
@@ -229,6 +237,9 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
 
 bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
     int64_t offsetX = 0;
+    if (matchedNode.GetAttr("offset_x", offsetX) != SUCCESS) {
+        OPS_LOG_D(kPassName, "Can't get offset_x, use default 0.");
+    }
 
     DataType x1Dtype = inputDtypes[0];
     DataType x2Dtype = inputDtypes[1];
