@@ -67,12 +67,16 @@ struct EluCustom : public Vec::ElemwiseQuaternaryOP<T, T, float, float, float> {
                     MicroAPI::Muls(vregNeg, vregInput, inputScale, mask);
 
                     // Polynomial expm1(z) = z + z^2/2 + z^3/6 + z^4/24 + z^5/120 for |z| < threshold
-                    // Horner: Axpy(dst, z, coeff) = dst + z * coeff
-                    MicroAPI::Duplicate(vregT1, coeff4, mask);
-                    MicroAPI::Axpy(vregT1, vregNeg, coeff5, mask);
-                    MicroAPI::Axpy(vregT1, vregNeg, coeff3, mask);
-                    MicroAPI::Axpy(vregT1, vregNeg, coeff2, mask);
-                    MicroAPI::Axpy(vregT1, vregNeg, coeff1, mask);
+                    // Horner: T1 = T1 * z + coeff, then poly = T1 * z
+                    MicroAPI::Duplicate(vregT1, coeff5, mask);
+                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
+                    MicroAPI::Adds(vregT1, vregT1, coeff4, mask);
+                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
+                    MicroAPI::Adds(vregT1, vregT1, coeff3, mask);
+                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
+                    MicroAPI::Adds(vregT1, vregT1, coeff2, mask);
+                    MicroAPI::Mul(vregT1, vregT1, vregNeg, mask);
+                    MicroAPI::Adds(vregT1, vregT1, coeff1, mask);
                     MicroAPI::Mul(vregPoly, vregT1, vregNeg, mask);
 
                     // exp(z) - 1 for |z| >= threshold
