@@ -29,6 +29,7 @@
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include "matmul/common/op_host/op_api/cube_util.h"
 #include "matmul/common/op_host/op_api/batch_matmul.h"
+#include "matmul/common/op_host/op_api/batch_matmul_util.h"
 #include "matmul/common/op_host/op_api/matmul.h"
 #include "common/stub/op_api/level0/add.h"
 #include "common/stub/op_api/level0/mul.h"
@@ -197,21 +198,55 @@ static bool CheckGeluBatchShape(const aclTensor* x)
     return false;
 }
 
+static inline bool CheckX3Shape(const aclTensor* x3, const aclTensor* y)
+{
+    OP_CHECK_MAX_DIM(x3, DIM_LEN_MAX, return false);
+    OP_CHECK_MIN_DIM(x3, DIM_LEN_MIN, return false);
+
+    if (y->GetViewShape().GetDimNum() == DIM_LEN_MIN && x3->GetViewShape() != y->GetViewShape()) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID, "Shape of x3 and y should be the same, but x3shape is %s, yshape is %s.",
+            op::ToString(x3->GetViewShape()).GetString(), op::ToString(y->GetViewShape()).GetString());
+        return false;
+    }
+
+    if (x3->GetViewShape().GetDimNum() == DIM_LEN_MAX && x3->GetViewShape()[0] != 1 &&
+        x3->GetViewShape()[0] != y->GetViewShape()[0]) {
+        OP_LOGE(
+            ACLNN_ERR_PARAM_INVALID,
+            "Batch of x3 must be 1 or same as batch of y, but x3batch is %ld, ybatch is %ld.",
+            x3->GetViewShape()[0], y->GetViewShape()[0]);
+        return false;
+    }
+
+    if (y->GetViewShape().GetDimNum() == DIM_LEN_MAX) {
+        int64_t yM = y->GetViewShape()[1];
+        int64_t yN = y->GetViewShape()[2];
+        int64_t x3DimNum = x3->GetViewShape().GetDimNum();
+        int64_t x3M = x3->GetViewShape()[x3DimNum - 2];
+        int64_t x3N = x3->GetViewShape()[x3DimNum - 1];
+        if (x3M != yM || x3N != yN) {
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "x3 tail dims must match y's M/N, but x3[M,N]=[%ld,%ld], y[M,N]=[%ld,%ld].",
+                x3M, x3N, yM, yN);
+            return false;
+        }
+    }
+    return true;
+}
+
 static inline bool CheckShape(
     const aclTensor* x, const aclTensor* x2, const aclTensor* x3, const char* fusedOpType, const aclTensor* y)
 {
     bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
     bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
     size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
-    // check x dims number
     OP_CHECK_MAX_DIM(x, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x, DIM_LEN_MIN, return false);
-
-    // check x2 dims number
     OP_CHECK_MAX_DIM(x2, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
 
-    // check dimensions of x and x2 must be same
     if (x2->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
@@ -219,8 +254,6 @@ static inline bool CheckShape(
             x->GetViewShape().GetDimNum(), x2->GetViewShape().GetDimNum());
         return false;
     }
-
-    // check dimensions of x and y must be same
     if (y->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
@@ -235,28 +268,8 @@ static inline bool CheckShape(
     if (isGelu) {
         CHECK_RET(CheckGeluBatchShape(x), false);
     }
-
     if (x3 != nullptr) {
-        // check x3 dims number is 2 or 3(bmm)
-        OP_CHECK_MAX_DIM(x3, DIM_LEN_MAX, return false);
-        OP_CHECK_MIN_DIM(x3, DIM_LEN_MIN, return false);
-
-        // mm or bmm
-        if (y->GetViewShape().GetDimNum() == DIM_LEN_MIN && x3->GetViewShape() != y->GetViewShape()) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Shape of x3 and y should be the same, but x3shape is %s, yshape is %s.",
-                op::ToString(x3->GetViewShape()).GetString(), op::ToString(y->GetViewShape()).GetString());
-            return false;
-        }
-
-        if (x3->GetViewShape().GetDimNum() == DIM_LEN_MAX && x3->GetViewShape()[0] != 1 &&
-            x3->GetViewShape()[0] != y->GetViewShape()[0]) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "Batch of x3 must be 1 or same as batch of y, but x3batch is %ld, ybatch is %ld.",
-                x3->GetViewShape()[0], y->GetViewShape()[0]);
-            return false;
-        }
+        CHECK_RET(CheckX3Shape(x3, y), false);
     }
     return true;
 }
@@ -311,13 +324,7 @@ static const aclTensor* BuildSplitMatmulOp(
     const aclTensor* splitMmOut = nullptr;
     if (isK1SmallMN) {
         OP_LOGI("FusedMatMul K=1 M*N=%ld, split to Mul(broadcast) + %s", realM * realN, fusedOpType);
-        const aclTensor* mulSelf = selfCastOut;
-        const aclTensor* mulMat2 = mat2CastOut;
-        bool mulTransX1 = mmOpInfo.shapeInfo.transposeX1;
-        bool mulTransX2 = mmOpInfo.shapeInfo.transposeX2;
-        CHECK_RET(IfKEqual1SelfToMK(mulSelf, mulSelf, mulTransX1, executor) == ACLNN_SUCCESS, nullptr);
-        CHECK_RET(IfKEqual1Mat2ToKN(mulMat2, mulMat2, mulTransX2, executor) == ACLNN_SUCCESS, nullptr);
-        splitMmOut = l0op::Mul(mulSelf, mulMat2, executor);
+        splitMmOut = l0op::Mul(selfCastOut, mat2CastOut, executor);
         CHECK_RET(splitMmOut != nullptr, nullptr);
         if (contiguousBias != nullptr) {
             splitMmOut = l0op::Add(splitMmOut, contiguousBias, executor);
@@ -362,6 +369,12 @@ static const aclTensor* BuildSplitEpilogueOp(
     if (contiguousX3 != nullptr) {
         int64_t x3Numel = contiguousX3->GetViewShape().GetShapeSize();
         int64_t mmOutNumel = contiguousMmOut->GetViewShape().GetShapeSize();
+        if (x3Numel <= 0 || mmOutNumel % x3Numel != 0) {
+            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+                "FusedMatMul split epilogue: mmOutNumel(%ld) not divisible by x3Numel(%ld).",
+                mmOutNumel, x3Numel);
+            return nullptr;
+        }
         int64_t batchDim = mmOutNumel / x3Numel;
         auto flatMmOut = l0op::Reshape(contiguousMmOut, {batchDim, x3Numel}, executor);
         CHECK_RET(flatMmOut != nullptr, nullptr);
@@ -429,10 +442,27 @@ static const aclTensor* BuildFusedMatMulGraph(
         contiguousBias = ContiguousBias(x, bias, executor);
         CHECK_RET(contiguousBias != nullptr, nullptr);
     }
+    // Reuse MatMul/BMM handling for k/m/n == 1 reshape and transpose normalization.
+    auto selfReshapeOutput = selfCastOut;
+    auto mat2ReshapeOutput = mat2CastOut;
+    bool ifKEqual1 = false;
+    if (x->GetViewShape().GetDimNum() > DIM_LEN_MIN) {
+        CHECK_RET(
+            ProcessEqual1Cases(
+                selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, mmOpInfo.shapeInfo.transposeX1,
+                mmOpInfo.shapeInfo.transposeX2, selfReshapeOutput, mat2ReshapeOutput, executor, ifKEqual1) != -1,
+            nullptr);
+    } else {
+        CHECK_RET(
+            ProcessSpecialCases(
+                selfCastOut, mat2CastOut, mmOpInfo, contiguousBias, selfReshapeOutput, mat2ReshapeOutput, executor,
+                ifKEqual1) != -1,
+            nullptr);
+    }
     // 全部转成ND
-    selfCastOut = l0op::ReFormat(selfCastOut, op::Format::FORMAT_ND);
+    selfCastOut = l0op::ReFormat(selfReshapeOutput, op::Format::FORMAT_ND);
     CHECK_RET(selfCastOut != nullptr, nullptr);
-    mat2CastOut = l0op::ReFormat(mat2CastOut, op::Format::FORMAT_ND);
+    mat2CastOut = l0op::ReFormat(mat2ReshapeOutput, op::Format::FORMAT_ND);
     CHECK_RET(mat2CastOut != nullptr, nullptr);
     // x3非连续转连续
     auto contiguousX3 = x3;
@@ -450,12 +480,9 @@ static const aclTensor* BuildFusedMatMulGraph(
         int64_t mat2DimNum = mat2CastOut->GetViewShape().GetDimNum();
         const auto& selfShape = selfCastOut->GetViewShape();
         const auto& mat2Shape = mat2CastOut->GetViewShape();
-        int64_t realM = mmOpInfo.shapeInfo.transposeX1 ?
-            selfShape[selfDimNum - 1] : selfShape[selfDimNum - 2];
-        int64_t realK = mmOpInfo.shapeInfo.transposeX1 ?
-            selfShape[selfDimNum - 2] : selfShape[selfDimNum - 1];
-        int64_t realN = mmOpInfo.shapeInfo.transposeX2 ?
-            mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
+        int64_t realM = mmOpInfo.shapeInfo.mDim;
+        int64_t realK = mmOpInfo.shapeInfo.kDim;
+        int64_t realN = mmOpInfo.shapeInfo.nDim;
         bool isK1 = (realK == 1);
         bool isSmallN = (realN < SMALL_N_THRESHOLD);
         bool isK1SmallMN = isK1 && (realM * realN <= K1_MN_THRESHOLD);
