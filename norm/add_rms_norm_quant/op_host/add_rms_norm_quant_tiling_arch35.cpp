@@ -570,7 +570,9 @@ uint64_t AddRmsNormQuantRegbaseTiling::CalUBTotalSize(
     }
     if (TILING_TYPE_NORMAL == tilingType) {
         totalSize += 1 * baseMB32Align * sizeof(float); // rstd
-        totalSize += 1 * baseNReduceAlign * sizeof(float); // xOutFp32Buf (normal kernel only)
+        if (tilingParams.hasResOut) {
+            totalSize += 1 * baseNReduceAlign * sizeof(float); // xOutFp32Buf (normal kernel + hasResOut only)
+        }
     } else {
         totalSize += 1 * B32_BLOCK_NUM * sizeof(float);                   // rstd
         totalSize += LEVEL_BUFFER_CNT * ONCE_VECTOR_SIZE * sizeof(float); // levelbuf
@@ -660,7 +662,8 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
     tmpUBSize = CalUBTotalSize(1, tilingParams.xReduceAlignNum, TILING_TYPE_SPILT);
     if (tmpUBSize <= tilingParams.maxUbSize) {
         uint64_t tmpPowerSize = tilingParams.xReduceAlignNum;
-        while (CalUBTotalSize(1, tmpPowerSize * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
+        while (tmpPowerSize * MULTI_FACTOR_2 <= tilingParams.numN &&
+               CalUBTotalSize(1, tmpPowerSize * MULTI_FACTOR_2, TILING_TYPE_SPILT) <= tilingParams.maxUbSize) {
             tmpPowerSize *= MULTI_FACTOR_2;
         }
         tilingParams.powerSplit = tmpPowerSize;
@@ -672,6 +675,10 @@ ge::graphStatus AddRmsNormQuantRegbaseTiling::SetTilingParams()
         }
         tilingParams.powerLoop = tmpLoop;
         tilingParams.tilingType = TILING_TYPE_SPILT;
+        OP_LOGI(nodeName.c_str(), "[V2-FIX-SPLIT] numN=%lu, powerSplit=%lu, powerLoop=%lu, powerMain=%lu, powerTail=%ld",
+                tilingParams.numN, tilingParams.powerSplit, tilingParams.powerLoop,
+                tilingParams.powerSplit * tilingParams.powerLoop,
+                (int64_t)tilingParams.numN - (int64_t)(tilingParams.powerSplit * tilingParams.powerLoop));
         return ge::GRAPH_SUCCESS;
     }
 
