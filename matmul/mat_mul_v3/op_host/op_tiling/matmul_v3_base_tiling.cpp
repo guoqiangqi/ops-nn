@@ -716,28 +716,28 @@ ge::graphStatus MatmulV3BaseTiling::DoOpTiling()
     }
     SetRunInfo();
     SetParamsV310();
-    if (GetTilingFromRepo()) {
-        DoNd2NzVectorTiling();
-        SetNd2NzInfo();
-        if (args_.hasBias) {
-            runInfo_.baseN = std::min(256UL, runInfo_.baseN); // 有bias时 baseN 小于256
-        }
-        // check multi_core_split k
-        if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::MULTI_CORE_SPLIT_K) {
-            bool isSingleRound =
-                MathUtil::CeilDivision(args_.mValue,
-                    static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) *
-                MathUtil::CeilDivision(args_.nValue,
-                    static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN)) *
-                MathUtil::CeilDivision(args_.kValue,
-                    static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreK)) <= compileInfo_.aicNum;
-            OP_TILING_CHECK(args_.isATrans || !args_.isBTrans || !isSingleRound || args_.aType != ge::DT_FLOAT,
-                CUBE_INNER_ERR_REPORT(args_.opName, "MULTI_CORE_SPLIT_K only support fp322fp32, "
-                "transA=false and transB=true, and multi round is not permitted."),
-                return ge::GRAPH_FAILED);
-        }
-        return ge::GRAPH_SUCCESS;
-    }
+    // if (GetTilingFromRepo()) {
+    //     DoNd2NzVectorTiling();
+    //     SetNd2NzInfo();
+    //     if (args_.hasBias) {
+    //         runInfo_.baseN = std::min(256UL, runInfo_.baseN); // 有bias时 baseN 小于256
+    //     }
+    //     // check multi_core_split k
+    //     if (tilingEnable_.tilingEnableSplitCore == TilingEnableSplitCore::MULTI_CORE_SPLIT_K) {
+    //         bool isSingleRound =
+    //             MathUtil::CeilDivision(args_.mValue,
+    //                 static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreM)) *
+    //             MathUtil::CeilDivision(args_.nValue,
+    //                 static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreN)) *
+    //             MathUtil::CeilDivision(args_.kValue,
+    //                 static_cast<uint64_t>(tilingData_.matmulTiling.singleCoreK)) <= compileInfo_.aicNum;
+    //         OP_TILING_CHECK(args_.isATrans || !args_.isBTrans || !isSingleRound || args_.aType != ge::DT_FLOAT,
+    //             CUBE_INNER_ERR_REPORT(args_.opName, "MULTI_CORE_SPLIT_K only support fp322fp32, "
+    //             "transA=false and transB=true, and multi round is not permitted."),
+    //             return ge::GRAPH_FAILED);
+    //     }
+    //     return ge::GRAPH_SUCCESS;
+    // }
     OP_TILING_CHECK(SelectNZTiling() != ge::GRAPH_SUCCESS, CUBE_INNER_ERR_REPORT(args_.opName, "invalid tiling select"), 
         return ge::GRAPH_FAILED);   
     DoBasicTiling();
