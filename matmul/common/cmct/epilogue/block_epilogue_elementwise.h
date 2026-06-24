@@ -97,12 +97,12 @@ public:
             cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
         if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
             outputLocal = cLocalTmp_;
-            printf("================= matmul add result =============\n");
-            DumpTensor(outputLocal, 0, stageSize);
+            // printf("================= matmul add result =============\n");
+            // DumpTensor(outputLocal, 0, stageSize);
         } else {
             Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
-            printf("================= matmul add  cast result =============\n");
-            DumpTensor(outputLocal, 0, stageSize);
+            // printf("================= matmul add  cast result =============\n");
+            // DumpTensor(outputLocal, 0, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
         }
         return outputLocal;

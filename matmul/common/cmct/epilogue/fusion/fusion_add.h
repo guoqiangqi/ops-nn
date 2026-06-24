@@ -90,31 +90,8 @@ public:
         if constexpr (needUpcast) {
             castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn>();;
             ubOffset += stageSize_;  // MmDataTypeIn 元素数 = stageSize_
-            // if (GetBlockIdx() == 0) {
-            //     printf("=================== npu hign \n");
-            // }
         }
-        if (!needUpcast && GetBlockIdx() == 0) {
-            if constexpr (AscendC::IsSameType<MmDataTypeIn, half>::value) {
-                printf("\n\nMmDataTypeIn == half\n");
-            } else if constexpr (AscendC::IsSameType<MmDataTypeIn, bfloat16_t>::value) {
-                printf("\n\nMmDataTypeIn == bfloat16_t\n");
-            } else if constexpr (AscendC::IsSameType<MmDataTypeIn, float>::value) {
-                printf("\n\nMmDataTypeIn == float\n");
-            } else {
-                printf("\n\nMmDataTypeIn unknown\n");
-            }
 
-            if constexpr (AscendC::IsSameType<X3Type, half>::value) {
-                printf("X3Type == half\n\n");
-            } else if constexpr (AscendC::IsSameType<X3Type, bfloat16_t>::value) {
-                printf("X3Type == bfloat16_t\n\n");
-            } else if constexpr (AscendC::IsSameType<X3Type, float>::value) {
-                printf("X3Type == float\n\n");
-            } else {
-                printf("\n\nX3Type unknown\n");
-            }
-        }
         stageSize = stageSize_;
     }
 
@@ -159,8 +136,8 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         
-        printf("================= matmul result =============\n");
-        DumpTensor(inputLocal_, 0, stageSize);
+        // printf("================= matmul result =============\n");
+        // DumpTensor(inputLocal_, 0, stageSize);
 
         if constexpr (needUpcast) {
             // 升精度：先把 X3Type 的 x3 cast 成 MmDataTypeIn，再做高精度加法
@@ -172,8 +149,8 @@ public:
             AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
         }
 
-        printf("================= matmul add result in fusion =============\n");
-        DumpTensor(inputLocal_, 0, stageSize);
+        // printf("================= matmul add result in fusion =============\n");
+        // DumpTensor(inputLocal_, 0, stageSize);
 
         AscendC::PipeBarrier<PIPE_V>();
     }
