@@ -20,7 +20,7 @@ namespace optiling {
 GruTilingOp::GruTilingOp(gert::TilingContext* context) : context_(context) {}
 
 ge::graphStatus GruTilingOp::GetOpInfo() {
-    OP_CHECK_IF(context_->GetComputeNodeInputNum() < DEFAULT_PARAS_INPUT_SIZE,
+    OP_CHECK_IF(context_->GetComputeNodeInputNum() < DEFAULT_PARAMS_INPUT_SIZE,
                     OP_LOGE(context_->GetNodeName(), "input shape error."),
                     return ge::GRAPH_FAILED);
 

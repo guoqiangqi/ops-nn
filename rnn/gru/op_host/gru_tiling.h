@@ -27,17 +27,15 @@
 constexpr int32_t DEFAULT_SHAPE_LIST_SIZE = 3;
 constexpr int32_t DEFAULT_INDEX_TWO = 2;
 constexpr int32_t DEFAULT_RETURN = -2;
-constexpr int32_t DEFAULT_PARAS_INPUT_SIZE = 2;
+constexpr int32_t DEFAULT_PARAMS_INPUT_SIZE = 2;
 constexpr int32_t DEFAULT_XSHAPE_SIZE = 3;
 constexpr int32_t DEFAULT_WSHAPE_SIZE = 2;
 constexpr int32_t DYNAMIC_DIM = -1;
-constexpr int32_t CEIL_LENTH16 = 16;
 constexpr int32_t BLOCK_DIM = 32;
 constexpr int32_t WORKSPACE_SIZE = 4096;
 constexpr int32_t L1_TO_L0A_MAX_SIZE = 64 * 1024;
 constexpr int64_t MIN_BASE_BUFFER = 8 * 1024;
 constexpr int64_t MIN_BASE_SHAPE = 2048;
-constexpr int32_t UNKNOW_DIM = -2;
 constexpr uint32_t SCHEDULE_MODE = 1;
 constexpr int32_t CONST_TWO = 2;
 constexpr size_t INPUT_LENGTHS_IDX = 5;
@@ -55,7 +53,6 @@ BEGIN_TILING_DATA_DEF(GruTilingData)
     TILING_DATA_FIELD_DEF(int64_t, isBias);
     TILING_DATA_FIELD_DEF(int64_t, isInith);
     TILING_DATA_FIELD_DEF(int64_t, isSeqLength);
-    TILING_DATA_FIELD_DEF(int64_t, isHF32);
     TILING_DATA_FIELD_DEF(int64_t, totalSteps);
 
     // gru attr
