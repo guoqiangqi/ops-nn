@@ -205,7 +205,7 @@ aclnnStatus aclnnDynamicMxQuantV2(
       <td>dstTypeMax（double）</td>
       <td>输入</td>
       <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
-      <td><ul><li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。仅支持在FP4E2M1和blocksize取32时设置该值</li></ul></td>
+      <td><ul><li>支持取值0.0、4.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值；取值为4.0触发per-block 4/6自适应（每个block对D=4与D=6两种量化按var(x-dequant)选优）。取值为4.0触发per-block 4/6自适应。仅支持在FP4E2M1和blocksize取32时设置该值</li></ul></td>
       <td>DOUBLE</td>
       <td>ND</td>
       <td>-</td>

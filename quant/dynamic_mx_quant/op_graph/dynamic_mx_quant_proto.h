@@ -40,7 +40,9 @@ namespace ge {
 * @li scale_alg: An optional int.The algorithm for the scale in quantization.Default to 0.
 * Support MxFP8/MxFP4(OCP Microscaling Formats (Mx) Specification , count 0) or MxFP8(nvidia-cuBLAS , count 1) or MxFP4(Dynamic Dtype Range , count 2).
 * @li dst_type_max: An optional Float.Max_dtype takes the maximum value of the quant_data_type, or the provided value.Defaults to 0.
-* Only support in FP4_E2M1 mode, with a valid range of 6.0 to 12.0. 
+* Only support in FP4_E2M1 mode, with a valid value of 0.0, 4.0, or 6.0-12.0.
+* dst_type_max=4 is overloaded as a per-block 4/6 adaptive trigger: each block computes both
+* D=4 and D=6 quantization and selects the lower-variance(x-dequant) candidate.
 
 * @par Outputs:
 * @li y: Quantized output tensor. It has the same shape and rank as input x.
@@ -58,7 +60,8 @@ namespace ge {
 * @li If dst_type is DT_FLOAT4_E2M1 or DT_FLOAT4_E1M2, the input x last dimension of the shape must be divisible by 2.
 * @li The blocksize must be a multiple of 32 (non-zero) and ≤ 1024.
 * When scale_alg is 2, blocksize must be 32.
-* @li The value of dst_max_value only supports 0.0 or 6.0-12.0 and is effective when scale_alg=2.
+* @li The value of dst_max_value only supports 0.0, 4.0, or 6.0-12.0 and is effective when scale_alg=2.
+* dst_type_max=4 triggers per-block 4/6 adaptive quantization (not a fixed D=4 scale).
 * The default value 0.0 means that maxType corresponds to the maximum value of the target data type.
 * If other values are provided, mxscale is calculated based on the provided value.
 

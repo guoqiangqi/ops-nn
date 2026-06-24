@@ -43,6 +43,7 @@ constexpr int64_t DIGIT_FOUR = 4;
 constexpr int64_t DIGIT_EIGHT = 8;
 constexpr int64_t DIGIT_SIXTY_THREE = 63;
 constexpr float DIGIT_ZERO_FLOAT = 0.0;
+constexpr float DIGIT_FOUR_FLOAT = 4.0; // dst_type_max=4: per-block 4/6 自适应触发值
 constexpr float DIGIT_SIX_FLOAT = 6.0;
 constexpr float DIGIT_SEVEN_FLOAT = 7.0;
 constexpr int64_t ModeZero = 0;
@@ -56,8 +57,9 @@ constexpr uint32_t vfLen32 = platform::GetVRegSize() / sizeof(uint32_t);
 constexpr int64_t UBBlockSize_ = platform::GetUbBlockSize();
 constexpr uint16_t elementAfterReduce_ = platform::GetVRegSize() / UBBlockSize_;
 
-constexpr uint16_t ADD_VALUE_FOR_BF16_MAN1 = 0x003f;
-constexpr uint16_t ADD_VALUE_FOR_BF16_MAN2 = 0x001f;
+constexpr uint16_t ADD_VALUE_FOR_BF16_MAN1 = 0x003f; // dst_type_max=6
+constexpr uint16_t ADD_VALUE_FOR_BF16_MAN2 = 0x001f; // dst_type_max=7
+constexpr uint16_t ADD_VALUE_FOR_BF16_D4 = 0x007f;   // dst_type_max=4 (4/6 自适应)
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK_FP8 = 32;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
