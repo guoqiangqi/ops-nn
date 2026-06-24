@@ -171,9 +171,9 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI);
     } else if (!isVecPostProcess && isBFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI);
-    } else if ((IsTensorapiCapable() && isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix) && !isAFullLoad && isWithoutBatch) {
+    } else if (IsTensorapiCapable() && (isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix) && !isAFullLoad && isWithoutBatch) {
         kernelType = static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH);
-    } else if ((IsTensorapiCapable() && isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix) && isAFullLoad && isWithoutBatch) {
+    } else if (IsTensorapiCapable() && (isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix) && isAFullLoad && isWithoutBatch) {
         kernelType = static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI_WITHOUT_BATCH);
     } else if ((isScaleVecPostProcess || inputParams.isPertoken || isBf16Mix) && !isAFullLoad) {
         kernelType = static_cast<uint64_t>(QMMKernelType::VEC_EPILOGUE_WITH_MMAPI);
