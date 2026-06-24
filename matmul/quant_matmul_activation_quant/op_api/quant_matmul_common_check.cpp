@@ -99,12 +99,14 @@ const aclTensor *SetTensorToNZFormat(const aclTensor *input, op::Shape &shape, a
     return formatTensor;
 }
 
-// 二维及以上的tensor都需要调
 bool TensorContiguousProcess(const aclTensor *&contiguousTensor, bool &transpose, aclOpExecutor *executor) {
     if (contiguousTensor == nullptr) {
         OP_LOGD("QuantMatmul no need to do contiguous process.");
         return true;
     }
+    bool isNZTensor = static_cast<ge::Format>(
+        ge::GetPrimaryFormat(contiguousTensor->GetStorageFormat())) == op::Format::FORMAT_FRACTAL_NZ;
+    auto storageShape = contiguousTensor->GetStorageShape();
     auto transposeFlag = IsTransposeLastTwoDims(contiguousTensor);
     // swap tensor if its viewshape not satisfy request shape without adding a transpose node
     if (transposeFlag) {
@@ -113,6 +115,10 @@ bool TensorContiguousProcess(const aclTensor *&contiguousTensor, bool &transpose
         transpose = !transpose;
     } else {
         contiguousTensor = l0op::Contiguous(contiguousTensor, executor);
+    }
+    if (isNZTensor) {
+        contiguousTensor->SetStorageShape(storageShape); //对NZ的场景需要用原NZshape刷新
+        contiguousTensor->SetOriginalShape(storageShape);
     }
     CHECK_RET(contiguousTensor != nullptr, false);
     return true;

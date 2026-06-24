@@ -119,15 +119,58 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     return true;
 }
 
+static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
+{
+    if (tensor == nullptr) {
+        OP_LOGD("PrintTensorShapes: tensor is nullptr");
+        return;
+    }
+    
+    // ViewShape
+    auto viewShape = tensor->GetViewShape();
+    std::string viewShapeStr = "[";
+    for (size_t i = 0; i < viewShape.GetDimNum(); ++i) {
+        viewShapeStr += std::to_string(viewShape.GetDim(i));
+        if (i < viewShape.GetDimNum() - 1) viewShapeStr += ", ";
+    }
+    viewShapeStr += "]";
+    OP_LOGD("PrintTensorShapes: %s ViewShape = %s", tensorName, viewShapeStr.c_str());
+    
+    // StorageShape
+    auto storageShape = tensor->GetStorageShape();
+    std::string storageShapeStr = "[";
+    for (size_t i = 0; i < storageShape.GetDimNum(); ++i) {
+        storageShapeStr += std::to_string(storageShape.GetDim(i));
+        if (i < storageShape.GetDimNum() - 1) storageShapeStr += ", ";
+    }
+    storageShapeStr += "]";
+    OP_LOGD("PrintTensorShapes: %s StorageShape = %s", tensorName, storageShapeStr.c_str());
+    
+    // OriginalShape
+    auto originalShape = tensor->GetOriginalShape();
+    std::string originalShapeStr = "[";
+    for (size_t i = 0; i < originalShape.GetDimNum(); ++i) {
+        originalShapeStr += std::to_string(originalShape.GetDim(i));
+        if (i < originalShape.GetDimNum() - 1) originalShapeStr += ", ";
+    }
+    originalShapeStr += "]";
+    OP_LOGD("PrintTensorShapes: %s OriginalShape = %s", tensorName, originalShapeStr.c_str());
+}
+
 static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantParams& params, aclOpExecutor* executor)
 {
     params.x2Scale = SetTensorToNDFormat(params.x2Scale);
     params.x1Scale = SetTensorToNDFormat(params.x1Scale);
+
     TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    // TensorContiguousProcess(params.x2, params.transposeX2, executor);
     MxScaleContiguousProcess(params.x1Scale, executor);
     MxScaleContiguousProcess(params.x2Scale, executor);
+
+    // auto retNZProcess = WeightNZCaseProcess(params.x2, params.transposeX2, executor);
+    // CHECK_RET(retNZProcess == ACLNN_SUCCESS, retNZProcess);
+
+    PrintTensorShapes(params.x2, "params.x2");
 
     // 固定写法，参数检查
     auto ret = CheckParams(params);
@@ -172,6 +215,8 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
             x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg,
             dstTypeMax),
         DFX_OUT(y, yScale));
+
+    PrintTensorShapes(params.x2, "params.x2");
 
     // Step 1: 设置original_shape（必须在Contiguous之前）
     auto ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
