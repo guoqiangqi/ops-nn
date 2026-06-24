@@ -12,7 +12,7 @@
  * \file apply_adam_with_amsgrad_v2_tiling_key.h
  * \brief ApplyAdamWithAmsgradV2 TilingKey 模板参数声明（arch35 / DAV_3510）
  *
- * 迭代二：3 dtype（K_FP32 / K_FP16 / K_BF16）。
+ * 3 dtype（K_FP32 / K_FP16 / K_BF16）。
  * 选择走 ASCENDC_TPL_SEL_PARAM 按 DTYPE_X 索引分发，禁用 TILING_KEY_IS 宏。
  *
  * 编码：位 [0:7] DTYPE_X — DataType 在 DECL 列表索引（C_DT_FLOAT/C_DT_FLOAT16/C_DT_BF16）。

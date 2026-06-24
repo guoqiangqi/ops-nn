@@ -14,7 +14,7 @@
  * \file apply_adam_with_amsgrad_v2.cpp
  * \brief ApplyAdamWithAmsgradV2 kernel 入口（arch35 / DAV_3510）
  *
- * 模板参数 DTYPE_X 与 tiling_key.h ASCENDC_TPL_ARGS_DECL 一致（迭代二 fp32/fp16/bf16）。
+ * 模板参数 DTYPE_X 与 tiling_key.h ASCENDC_TPL_ARGS_DECL 一致（fp32/fp16/bf16）。
  * 函数签名与 op_def / proto 输入输出顺序严格对齐：11 输入 + 4 输出 + workspace + tiling。
  */
 

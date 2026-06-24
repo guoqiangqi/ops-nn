@@ -12,7 +12,7 @@
  * \file apply_adam_with_amsgrad_v2_kernel.h
  * \brief ApplyAdamWithAmsgradV2 算子 Kernel 类（arch35 / DAV_3510）
  *
- * 迭代二全 dtype：fp32 直算，fp16/bf16 走 CopyIn → Cast(T→FP32) → 5 步计算 → Cast(FP32→T) → CopyOut。
+ * 全 dtype：fp32 直算，fp16/bf16 走 CopyIn → Cast(T→FP32) → 5 步计算 → Cast(FP32→T) → CopyOut。
  *   lr_t   = lr * sqrt(1 - beta2_power) / (1 - beta1_power)
  *   m_t    = beta1 * m + (1 - beta1) * grad
  *   v_t    = beta2 * v + (1 - beta2) * grad^2
@@ -20,7 +20,7 @@
  *   var_t  = var - lr_t * m_t / (sqrt(vhat_t) + epsilon)   ← epsilon 顺序锁定 sqrt(vhat)+eps
  *
  * lr_t 为标量，host 已读 beta1_power/beta2_power/lr，kernel 内计算；m/v/vhat 四状态 in-place 写回。
- * 中间累加全部 FP32（fp16/bf16 升精度），末端 cast 回 T，承接 numerical_tolerance。
+ * 中间累加全部 FP32（fp16/bf16 升精度），末端 cast 回 T，承接精度容差。
  */
 #ifndef APPLY_ADAM_WITH_AMSGRAD_V2_KERNEL_H
 #define APPLY_ADAM_WITH_AMSGRAD_V2_KERNEL_H
@@ -225,16 +225,16 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::LoadAndUpcast(int64_t currentN
     inQueGrad_.FreeTensor(gradIn);
 }
 
-// 5 步 fp32 数学（逻辑一字不改）：m_t/v_t fused + vhat max + var 先乘 lr_t 后除
+// 5 步 fp32 数学：m_t/v_t 融合式 + vhat 取最大 + var 先乘 lr_t 后除
 template <typename T>
 __aicore__ inline void ApplyAdamWithAmsgradV2<T>::ComputeAmsgrad(int64_t currentNum)
 {
-    // m_t = m + (1 - beta1)(grad - m)   （fused，对齐 TF Eigen functor 舍入序）
+    // m_t = m + (1 - beta1)(grad - m)   （融合差分式，减少中间舍入）
     Sub(tmpA_, gradF_, mF_, currentNum);
     Muls(tmpA_, tmpA_, oneMinusBeta1_, currentNum);
     Add(mF_, mF_, tmpA_, currentNum);  // mF_ 现为 m_t
 
-    // v_t = v + (1 - beta2)(grad^2 - v)   （fused，对齐 TF Eigen functor 舍入序）
+    // v_t = v + (1 - beta2)(grad^2 - v)   （融合差分式，减少中间舍入）
     Mul(tmpA_, gradF_, gradF_, currentNum);
     Sub(tmpA_, tmpA_, vF_, currentNum);
     Muls(tmpA_, tmpA_, oneMinusBeta2_, currentNum);
@@ -244,8 +244,7 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::ComputeAmsgrad(int64_t current
     Max(vhatF_, vhatF_, vF_, currentNum);  // vhatF_ 现为 vhat_t
 
     // var_t = var - (lr_t * m_t) / (sqrt(vhat_t) + epsilon)
-    // 先乘 lr_t 再除（canndev TBE 顺序：var_m=m_t·lr_t → /denom），避免 m_t=FLT_MAX 时
-    // m_t/denom 中间溢出 inf；lr_t≈1e-3 先缩小 m_t 量级后再除，对齐 TF/fp64 有限输出。
+    // 先乘 lr_t 再除：lr_t≈1e-3 先缩小 m_t 量级，避免 m_t 接近上限时中间除法溢出 inf
     Sqrt(tmpA_, vhatF_, currentNum);
     Adds(tmpA_, tmpA_, epsilon_, currentNum);
     Muls(tmpB_, mF_, lrT_, currentNum);

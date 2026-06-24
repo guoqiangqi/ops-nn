@@ -12,7 +12,7 @@
  * \file apply_adam_with_amsgrad_v2_tiling.cpp
  * \brief ApplyAdamWithAmsgradV2 Tiling 实现（arch35 / DAV_3510 / Ascend950PR-DT / UB ≈ 248KB）
  *
- * 迭代一骨架：仅 fp32（K_FP32）。逐元素 5 步路径。
+ * fp32 逐元素 5 步路径。
  *   核数 GetCoreNumAiv 动态获取，UB GetCoreMemSize 动态获取，均禁止硬编码。
  *   UB 占用：5 IO queue + 4 out queue × 4B + 4 fp32 tmp × 4B ≈ 13×4=52 B/elem，保守取 60。
  */
@@ -116,7 +116,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputDesc = context->GetInputDesc(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
-    // 迭代二：fp32 / fp16 / bf16
+    // 支持 fp32 / fp16 / bf16
     OP_CHECK_IF(*dataType != ge::DT_FLOAT && *dataType != ge::DT_FLOAT16 && *dataType != ge::DT_BF16,
                 OP_LOGE(context,
                         "ApplyAdamWithAmsgradV2: only float32/float16/bfloat16 supported, var dtype=%d.",

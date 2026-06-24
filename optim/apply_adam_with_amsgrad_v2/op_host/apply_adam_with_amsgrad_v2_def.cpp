@@ -17,7 +17,7 @@
  * 与 spec.yaml inputs/outputs/attributes、DESIGN.md §2.1 对齐：
  *   11 个输入（var/m/v/vhat 为 state；6 标量；grad）+ 4 个输出（inplace var/m/v/vhat）+ 0 属性。
  *
- * 迭代二：var/m/v/vhat/grad 与 4 输出支持 fp32/fp16/bf16；6 标量恒 fp32（host const）
+ * var/m/v/vhat/grad 与 4 输出支持 fp32/fp16/bf16；6 标量恒 fp32（host const）
  *   + ValueDepend(REQUIRED, TILING) 让 host Tiling 阶段可读取标量值。
  */
 #include "register/op_def_registry.h"

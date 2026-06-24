@@ -13,7 +13,7 @@
  * \brief ApplyAdamWithAmsgradV2 TilingData 结构体（arch35）
  *
  * 与 DESIGN.md §3.3 字段表对应；POD struct，host/kernel 共用。
- * 迭代二：K_FP32/K_FP16/K_BF16 共用；blockFactor=每核基础元素数（含尾），ubFactor=单块元素数。
+ * K_FP32/K_FP16/K_BF16 共用；blockFactor=每核基础元素数（含尾），ubFactor=单块元素数。
  * 6 标量缓存（host Tiling 阶段一次读出，kernel 直取）。
  */
 #ifndef _APPLY_ADAM_WITH_AMSGRAD_V2_TILING_DATA_H_
