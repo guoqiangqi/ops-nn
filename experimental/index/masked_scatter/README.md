@@ -4,7 +4,7 @@
 
 | 产品 | 是否支持 |
 | ---- | :----:|
-|Atlas A2 训练系列产品/Atlas 800I A2 推理产品/A200I A2 Box 异构组件|√|
+|Atlas A2 训练系列产品/Atlas 800I A2 推理产品|√|
 
 ## 功能说明
 
@@ -101,4 +101,10 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_masked_scatter.cpp](./examples/test_aclnn_masked_scatter.cpp) | 通过[test_aclnn_masked_scatter.cpp]接口方式调用MaskedScatter算子。 |
+| aclnn调用 | [test_aclnn_masked_scatter.cpp](./examples/test_aclnn_masked_scatter.cpp) | 通过[aclnnMaskedScatter](./docs/aclnnMaskedScatter.md)文档中描述的 `aclnnInplaceMaskedScatter` 两段式接口调用 MaskedScatter 算子。 |
+
+## 贡献说明
+
+| 贡献者 | 贡献方 | 贡献算子 | 贡献时间 | 贡献内容 |
+| ---- | ---- | ---- | ---- | ---- |
+| TreamTik | 个人开发者 | MaskedScatter | 2026/06/24 | MaskedScatter 算子适配开源仓 |
