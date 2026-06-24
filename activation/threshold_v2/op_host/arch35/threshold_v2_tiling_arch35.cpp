@@ -122,9 +122,6 @@ ge::graphStatus ThresholdTiling::RunTiling()
 {
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
 
-    if (CalcInputDtype() == ge::GRAPH_FAILED || CalcOutputDtype() == ge::GRAPH_FAILED || CheckShape() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
 
@@ -178,6 +175,11 @@ ge::graphStatus TilingForThreshold(gert::TilingContext* tilingContext)
     auto compileInfo = tilingContext->GetCompileInfo<ThresholdCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
     ThresholdTiling baseOpTiling(tilingContext);
+    if (baseOpTiling.CalcInputDtype() == ge::GRAPH_FAILED || 
+        baseOpTiling.CalcOutputDtype() == ge::GRAPH_FAILED || 
+        baseOpTiling.CheckShape() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling RunTiling start.");
     return baseOpTiling.RunTiling();
 }
