@@ -518,8 +518,8 @@ FormatString("%ld, %ld, %ld, %ld", x1KDim_, x1ScaleKDim, x2KDim_, x2ScaleKDim).c
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_,
             FormatString("%s last dimension, %s last dimension", GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
                 .c_str(),
-            FormatString("%ld, %ld", x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1),
-                x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1)).c_str(),
+            FormatString("%ld, %ld", x1Scale_->GetViewShape().GetDim(x1Scale_->GetViewShape().GetDimNum() - 1),
+                x2Scale_->GetViewShape().GetDim(x2Scale_->GetViewShape().GetDimNum() - 1)).c_str(),
             FormatString("when the quantization mode is mx, the last dimension of %s and %s must be 2",
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
