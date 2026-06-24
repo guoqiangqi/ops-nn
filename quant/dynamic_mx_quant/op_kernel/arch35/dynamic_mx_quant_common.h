@@ -58,7 +58,11 @@ constexpr int64_t UB_BLOCK_SIZE_ = platform::GetUbBlockSize() == 0 ? 32 : platfo
 constexpr int64_t FLOAT_PER_UB_BLOCK = UB_BLOCK_SIZE_ / sizeof(float);
 constexpr uint16_t ELEMENT_AFTER_REDUCE_ = platform::GetVRegSize() / UB_BLOCK_SIZE_;
 
+constexpr float DIGIT_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT = 1.875;
+constexpr float DIGIT_ONE_DOT_SEVEN_FIVE_FLOAT = 1.75;
+constexpr float DIGIT_THREE_DOT_FIVE_FLOAT = 3.5;
 constexpr uint16_t BF16_ADD_VALUE_MAN1 = 0x003f;
+constexpr uint16_t BF16_ADD_VALUE_MAN3 = 0x000f;
 constexpr uint16_t BF16_ADD_VALUE_MAN2 = 0x001f;
 constexpr int64_t FP4_OUT_ELE_PER_BLK = 64;
 constexpr int64_t FP8_OUT_ELE_PER_BLK = 32;
