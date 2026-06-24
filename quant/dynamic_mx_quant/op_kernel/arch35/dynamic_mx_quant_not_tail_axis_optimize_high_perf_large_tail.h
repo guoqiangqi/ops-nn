@@ -169,6 +169,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype
         invDtypeMax_ = FP8_E5M2_MAX_FLOAT_BITS;
     } else if constexpr (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value) {
         dtypeYMaxExp_ = FP4_E2M1_BF16_MAX_EXP;
+    } else if constexpr (IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
+        dtypeYMaxExp_ = FP4_E1M2_BF16_MAX_EXP;
     }
 
     if constexpr (calcMode == MODE_TWO) {
@@ -643,10 +645,16 @@ DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>:
         Reg::Sub(reversedShareExpBF16, biasU16, expMaxU16, pregAll16);
         Reg::Select<uint16_t>(reversedShareExpBF16, reversedShareExpBF16, nanU16, infMask);
         Reg::Select<uint16_t>(reversedShareExpBF16, reversedShareExpBF16, zeroU16, zeroMask);
-        Reg::Select<uint16_t>(reversedShareExpBF16, specialExpU16, reversedShareExpBF16, invalidDataMask);
+        if constexpr (calcMode == MODE_THREE && IsSame<yDtype, fp4x2_e1m2_t>::value) {
+            // e1m2 ModeThree：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 0x0040）
+            Reg::Select<uint16_t>(reversedShareExpBF16, zeroU16, reversedShareExpBF16, invalidDataMask);
+        } else {
+            Reg::Select<uint16_t>(reversedShareExpBF16, specialExpU16, reversedShareExpBF16, invalidDataMask);
+        }
         DataCopy(tmpAddr, reversedShareExpBF16, pregAll16);
     }
 }
+
 
 template <typename xDtype, typename yDtype, RoundMode roundMode, const int64_t calcMode>
 __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeLargeTail<xDtype, yDtype, roundMode, calcMode>::ComputeScaleOcp(

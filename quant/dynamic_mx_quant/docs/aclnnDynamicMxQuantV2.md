@@ -57,8 +57,8 @@
     - 计算块缩放因子：$S_{ue8m0}^b=2^{E_{int}^b}$
     - 计算块转换因子：$R_{fp32}^b=\frac{1}{fp32(S_{ue8m0}^b)}$
     - 应用到量化的最终步骤，对于每个块内元素，$d^i = DType(d_{fp32}^i \cdot R_{fp32}^n)$，最终输出的量化结果是$\left(S^b, [d^i]_{i=1}^k\right)$，其中$S^b$代表块的缩放因子，这里指$S_{ue8m0}^b$，$[d^i]_{i=1}^k$代表块内量化后的数据。
-  - 场景3，当scaleAlg为2时，只涉及FP4_E2M1类型：
-    - 当dstTypeMax = 0.0/6.0/7.0时：
+  - 场景3，当scaleAlg为2时，涉及FP4_E2M1和FP4_E1M2类型：
+    - 当dstTypeMax = 0.0/6.0/7.0（FP4_E2M1）或 dstTypeMax = 1.875（FP4_E1M2）时：
       - 将输入x在axis维度上按k = blocksize个数分组，一组k个数  $\{\{V_i\}_{i=1}^{k}\}$ 动态量化为 $\{mxscale1, \{P_i\}_{i=1}^{k}\}$, k = blocksize：
       $$
       shared\_exp = \begin{cases} ceil(log_2(max_i(|V_i|))) - emax, & \text{如果} 尾数位的高比特前一/两位 \text{为1，且尾数不全为0} \\ floor(log_2(max_i(|V_i|))) - emax, & \text{其它} \end{cases} \\
@@ -67,7 +67,7 @@
       P_i = cast\_to\_dst\_type(V_i/mxscale, round\_mode), \space i\space from\space 1\space to\space blocksize\\
       $$
       - ​量化后的 $P_{i}$ 按对应的 $V_{i}$ 的位置组成输出yOut，mxscale按对应的axis维度上的分组组成输出mxscaleOut。
-    - 当dstTypeMax != 0.0/6.0/7.0时：
+    - 当dstTypeMax != 0.0/6.0/7.0（FP4_E2M1）或 dstTypeMax != 1.875（FP4_E1M2）时：
       - 将长向量按块分，每块长度为k，对每块单独计算一个块缩放因子$S_{fp32}^b$，再把块内所有元素用同一个$S_{fp32}^b$映射到目标低精度类型。如果最后一块不足k个元素，把缺失值视为0，按照完整块处理。
       - 找到该块中数值的最大绝对值:
       $$
@@ -195,7 +195,7 @@ aclnnStatus aclnnDynamicMxQuantV2(
       <td>scaleAlg（int64_t）</td>
       <td>输入</td>
       <td>表示mxscaleOut的计算方法，对应公式中的scaleAlg。</td>
-      <td><ul><li>支持取值0、1和2，取值为0代表场景1，为1代表场景2，为2代表场景3。</li><li>当dstType为FLOAT4_E1M2时仅支持取值为0；当dstType为FLOAT4_E2M1时仅支持取值为0和2；当dstType为FLOAT8时仅支持取值为0和1。</li></ul></td>
+      <td><ul><li>支持取值0、1和2，取值为0代表场景1，为1代表场景2，为2代表场景3。</li><li>当dstType为FLOAT4_E1M2时支持取值为0和2；当dstType为FLOAT4_E2M1时支持取值为0和2；当dstType为FLOAT8时仅支持取值为0和1。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>-</td>
@@ -205,7 +205,7 @@ aclnnStatus aclnnDynamicMxQuantV2(
       <td>dstTypeMax（double）</td>
       <td>输入</td>
       <td>表示maxType的取值，对应公式中的Amax(DType)。</td>
-      <td><ul><li>支持取值0.0和6.0-12.0，取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为6.0-12.0代表Amax(DType)为传入值。仅支持在FP4E2M1和blocksize取32时设置该值</li></ul></td>
+      <td><ul><li>支持取值0.0和1.75-3.5（FP4_E1M2）、0.0和6.0-12.0（FP4_E2M1），取值为0.0代表Amax(DType)为量化结果数据类型的最大值；取值为1.75-3.5或6.0-12.0代表Amax(DType)为传入值。仅支持在FP4和blocksize取32时设置该值</li></ul></td>
       <td>DOUBLE</td>
       <td>ND</td>
       <td>-</td>
