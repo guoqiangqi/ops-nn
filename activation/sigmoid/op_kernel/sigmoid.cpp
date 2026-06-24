@@ -30,6 +30,7 @@ __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_A
     REGISTER_TILING_DEFAULT(SigmoidTilingData);
     GET_TILING_DATA_WITH_STRUCT(SigmoidTilingData, tilingData, tiling);
     AscendC::TPipe pipe;
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     if constexpr (schMode == static_cast<uint32_t>(SigmoidTilingKey::TILING_KEY_DB))
     {
         MySigmoid::KernelSigmoid<DTYPE_X, DOUBLE_BUFFER_NUM> op;
