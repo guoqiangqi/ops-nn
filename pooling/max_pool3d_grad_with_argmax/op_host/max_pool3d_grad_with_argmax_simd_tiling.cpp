@@ -141,7 +141,9 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::DoBufferCalculateNC()
         Ops::Base::CeilDiv(splitData.dOutputInner + (inputData.dKernel - 1) * inputData.dDilation, inputData.dStride),
         inputData.dGrad);
     
-    int64_t inputPlaneSizeDHW = Ops::Base::CeilAlign(dInputInner * hInputInner * wInputInner, baseData.maxDataNumInOneBlock);
+    int64_t wInputInnerAligned = Ops::Base::CeilAlign(wInputInner, baseData.maxDataNumInOneBlock);
+
+    int64_t inputPlaneSizeDHW = dInputInner * hInputInner * wInputInnerAligned;
     int64_t outputPlaneSizeDHW = splitData.dOutputInner * splitData.hOutputInner * splitData.wOutputInner;
     outputPlaneSizeDHW = Ops::Base::CeilAlign(outputPlaneSizeDHW, baseData.maxDataNumInOneBlock);
 
@@ -355,7 +357,6 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
         splitData.isFull = 1;
         return;
     }
-    splitData.isCheckRange = 1;
     if (baseData.isPad == 0 && baseData.isOverlap == 0) {
         if (TrySplitAlignD()) {
             return;
@@ -369,6 +370,7 @@ void MaxPool3DGradWithArgmaxNCDHWTiling::SearchBestTiling()
             return;
         }
     }
+    splitData.isCheckRange = 1;
     SplitUnalignDHW();
     return;
 }
