@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <sstream>
 #include <iostream>
+#include <limits>
 
 namespace optiling {
 using namespace AdaptiveAvgPool2dGradOp;
@@ -29,6 +30,8 @@ constexpr int64_t WINSIZE_THRESHOLD = 16;
 constexpr int64_t INPUTW_FLOAT_THRESHOLD = 8;
 constexpr int64_t INPUTW_BFLOAT_THRESHOLD = 16;
 constexpr int64_t LIMIT = 1;
+constexpr int64_t NC_SEARCH_MAX = 256;
+constexpr int64_t SEARCH_HW_SIZE_LIMIT = 200000;
 
 static inline int64_t ShrinkInnerStrict(int64_t total, int64_t curInner)
 {
@@ -68,19 +71,18 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::InitializationVars()
     baseData.proDataNumInOneBeatT2 = baseData.vRegSize / baseData.inputBytes;
     baseData.inputNCSize = gradOutputN * gradOutputC;
 
-    std::cout << "[AAP2D_SMALL][InitializationVars]"
-              << " gradInput(N,C,H,W)=(" << gradInputN << "," << gradInputC << "," << gradInputH << "," << gradInputW << ")"
-              << " gradOutput(N,C,H,W)=(" << gradOutputN << "," << gradOutputC << "," << gradOutputH << "," << gradOutputW << ")"
-              << " inputDtype=" << static_cast<int64_t>(inputData_.inputDtype)
+    const int64_t computeVl = baseData.vRegSize / FLOAT32_SIZE;
+    std::cout << "[AAP2D_SMALL][Init]"
+              << " gradInput=(" << gradInputN << "," << gradInputC << "," << gradInputH << "," << gradInputW << ")"
+              << " gradOutput=(" << gradOutputN << "," << gradOutputC << "," << gradOutputH << "," << gradOutputW << ")"
+              << " dtype=" << static_cast<int64_t>(inputData_.inputDtype)
               << " vRegSize=" << baseData.vRegSize
+              << " computeVl=" << computeVl
+              << " inputVl=" << baseData.proDataNumInOneBeatT2
               << " ubBlockSize=" << baseData.ubBlockSize
-              << " ubSize=" << ubSize_
               << " availableUb=" << baseData.availableUb
               << " totalCoreNum=" << baseData.totalCoreNum
-              << " coreUsedForBestPerformance=" << baseData.coreUsedForBestPerformance
               << " inputBytes=" << baseData.inputBytes
-              << " maxDataNumInOneBlock=" << baseData.maxDataNumInOneBlock
-              << " proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2
               << " inputNCSize=" << baseData.inputNCSize
               << std::endl;
 }
@@ -123,52 +125,6 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBufferCalculate()
         BUFFER_NUM * (splitData.inputQueBufferSize +
                       splitData.transQueBufferSize +
                       splitData.transOutQueBufferSize);
-
-    const int64_t tmpWOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
-    const int64_t tmpHOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
-    const int64_t tmpHighAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
-    const int64_t tmpBlockNum = tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOuter;
-    const int64_t highAxisTotalCapacity = tmpHighAxisOuter * splitData.highAxisInner;
-    const int64_t highAxisPadding = highAxisTotalCapacity - baseData.inputNCSize;
-    const int64_t ubRemain = baseData.availableUb - splitData.totalBufferSize;
-    const double ubUseRate = baseData.availableUb == 0 ? 0.0 :
-        static_cast<double>(splitData.totalBufferSize) / static_cast<double>(baseData.availableUb);
-    const double highAxisValidRate = highAxisTotalCapacity == 0 ? 0.0 :
-        static_cast<double>(baseData.inputNCSize) / static_cast<double>(highAxisTotalCapacity);
-
-    std::cout << "[AAP2D_SMALL][DoBufferCalculate]"
-              << " highAxisInner=" << highAxisInner
-              << " hOutputInner=" << splitData.hOutputInner
-              << " wOutputInner=" << splitData.wOutputInner
-              << " transRowAlign=" << transRowAlign
-              << " transColAlign=" << transColAlign
-              << " hInputInner=" << hInputInner
-              << " wInputInner=" << wInputInner
-              << " wInputInnerAligned=" << wInputInnerAligned
-              << " wOutputInnerAligned=" << wOutputInnerAligned
-              << " inputColNum=" << inputColNum
-              << " inputElemNum=" << inputElemNum
-              << " inputBytesRaw=" << inputBytes
-              << " outputRowNum=" << outputRowNum
-              << " outputRowNumAligned=" << outputRowNumAligned
-              << " outputElemNum=" << outputElemNum
-              << " transQueBytesRaw=" << transQueBytes
-              << " transOutQueBytesRaw=" << transOutQueBytes
-              << " inputQueBufferSize=" << splitData.inputQueBufferSize
-              << " transQueBufferSize=" << splitData.transQueBufferSize
-              << " transOutQueBufferSize=" << splitData.transOutQueBufferSize
-              << " totalBufferSize=" << splitData.totalBufferSize
-              << " availableUb=" << baseData.availableUb
-              << " ubRemain=" << ubRemain
-              << " ubUseRate=" << ubUseRate
-              << " tmpHighAxisOuter=" << tmpHighAxisOuter
-              << " tmpHOutputOuter=" << tmpHOutputOuter
-              << " tmpWOutputOuter=" << tmpWOutputOuter
-              << " tmpBlockNum=" << tmpBlockNum
-              << " highAxisTotalCapacity=" << highAxisTotalCapacity
-              << " highAxisPadding=" << highAxisPadding
-              << " highAxisValidRate=" << highAxisValidRate
-              << std::endl;
 }
 
 bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
@@ -187,17 +143,8 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
         gradOutputW <= 4 &&
         (gradOutputH >= gradInputH * 4 || gradInputH <= 64);
 
-    std::cout << "[AAP2D_SMALL][IsCapable][preferSimtCheck]"
-              << " preferSimtInputAsGradY=" << preferSimtInputAsGradY
-              << " preferSimtOutputAsGradY=" << preferSimtOutputAsGradY
-              << " gradInputH=" << gradInputH
-              << " gradInputW=" << gradInputW
-              << " gradOutputH=" << gradOutputH
-              << " gradOutputW=" << gradOutputW
-              << std::endl;
-
     if (preferSimtInputAsGradY || preferSimtOutputAsGradY) {
-        std::cout << "[AAP2D_SMALL][IsCapable][return false] reason=prefer_simt" << std::endl;
+        std::cout << "[AAP2D_SMALL][IsCapable] capable=0 reason=prefer_simt" << std::endl;
         return false;
     }
 
@@ -206,44 +153,33 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
 
     const int64_t kernelSize = kernelH * kernelW;
     const int64_t inputWinSize = gradInputW * gradInputH;
-    std::cout << "[AAP2D_SMALL][IsCapable][kernelCheck]"
-              << " kernelH=" << kernelH
-              << " kernelW=" << kernelW
-              << " kernelSize=" << kernelSize
-              << " KERNEL_SIZE_MAX=" << KERNEL_SIZE_MAX
-              << " inputNCSize=" << baseData.inputNCSize
-              << " HIGH_THRESHOLD=" << HIGH_THRESHOLD
-              << " inputWinSize=" << inputWinSize
-              << " WINSIZE_THRESHOLD=" << WINSIZE_THRESHOLD
-              << std::endl;
 
     if (kernelSize >= KERNEL_SIZE_MAX) {
-        std::cout << "[AAP2D_SMALL][IsCapable][return false] reason=kernel_size_too_large" << std::endl;
+        std::cout << "[AAP2D_SMALL][IsCapable] capable=0 reason=kernel_size kernelH=" << kernelH
+                  << " kernelW=" << kernelW << " kernelSize=" << kernelSize << std::endl;
         return false;
     }
     if (baseData.inputNCSize < HIGH_THRESHOLD) {
-        std::cout << "[AAP2D_SMALL][IsCapable][return false] reason=input_nc_less_than_threshold" << std::endl;
+        std::cout << "[AAP2D_SMALL][IsCapable] capable=0 reason=low_nc inputNCSize=" << baseData.inputNCSize
+                  << " threshold=" << HIGH_THRESHOLD << std::endl;
         return false;
     }
     if (inputWinSize < WINSIZE_THRESHOLD) {
-        std::cout << "[AAP2D_SMALL][IsCapable][return false] reason=input_window_less_than_threshold" << std::endl;
+        std::cout << "[AAP2D_SMALL][IsCapable] capable=0 reason=small_input_hw inputWinSize=" << inputWinSize
+                  << " threshold=" << WINSIZE_THRESHOLD << std::endl;
         return false;
     }
 
     if (inputData_.inputDtype == ge::DT_FLOAT) {
         if (gradInputW < INPUTW_FLOAT_THRESHOLD) {
-            std::cout << "[AAP2D_SMALL][IsCapable][return false] reason=fp32_input_w_less_than_threshold"
-                      << " gradInputW=" << gradInputW
-                      << " threshold=" << INPUTW_FLOAT_THRESHOLD
-                      << std::endl;
+            std::cout << "[AAP2D_SMALL][IsCapable] capable=0 reason=fp32_small_w gradInputW=" << gradInputW
+                      << " threshold=" << INPUTW_FLOAT_THRESHOLD << std::endl;
             return false;
         }
     } else {
         if (gradInputW < INPUTW_BFLOAT_THRESHOLD) {
-            std::cout << "[AAP2D_SMALL][IsCapable][return false] reason=fp16_bf16_input_w_less_than_threshold"
-                      << " gradInputW=" << gradInputW
-                      << " threshold=" << INPUTW_BFLOAT_THRESHOLD
-                      << std::endl;
+            std::cout << "[AAP2D_SMALL][IsCapable] capable=0 reason=fp16_bf16_small_w gradInputW=" << gradInputW
+                      << " threshold=" << INPUTW_BFLOAT_THRESHOLD << std::endl;
             return false;
         }
     }
@@ -254,13 +190,13 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
     DoBufferCalculate();
 
     const bool capable = splitData.totalBufferSize <= baseData.availableUb;
-    std::cout << "[AAP2D_SMALL][IsCapable][final]"
-              << " initHighAxisInner=" << splitData.highAxisInner
-              << " initHOutputInner=" << splitData.hOutputInner
-              << " initWOutputInner=" << splitData.wOutputInner
-              << " totalBufferSize=" << splitData.totalBufferSize
-              << " availableUb=" << baseData.availableUb
+    std::cout << "[AAP2D_SMALL][IsCapable]"
               << " capable=" << capable
+              << " kernelH=" << kernelH
+              << " kernelW=" << kernelW
+              << " initHighAxisInner=" << splitData.highAxisInner
+              << " initTotalBufferSize=" << splitData.totalBufferSize
+              << " availableUb=" << baseData.availableUb
               << std::endl;
     return capable;
 }
@@ -270,35 +206,15 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsMeetTargetCoreNum()
     const int64_t tmpWOutputOuter = Ops::Base::CeilDiv(gradOutputW, splitData.wOutputInner);
     const int64_t tmpHOutputOuter = Ops::Base::CeilDiv(gradOutputH, splitData.hOutputInner);
     const int64_t tmpHighAxisOutputOuter = Ops::Base::CeilDiv(baseData.inputNCSize, splitData.highAxisInner);
-    const int64_t tmpBlockNum = tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter;
-    const bool meet = tmpBlockNum >= baseData.coreUsedForBestPerformance;
 
-    std::cout << "[AAP2D_SMALL][IsMeetTargetCoreNum]"
-              << " highAxisInner=" << splitData.highAxisInner
-              << " hOutputInner=" << splitData.hOutputInner
-              << " wOutputInner=" << splitData.wOutputInner
-              << " tmpHighAxisOuter=" << tmpHighAxisOutputOuter
-              << " tmpHOutputOuter=" << tmpHOutputOuter
-              << " tmpWOutputOuter=" << tmpWOutputOuter
-              << " tmpBlockNum=" << tmpBlockNum
-              << " targetCoreNum=" << baseData.coreUsedForBestPerformance
-              << " meet=" << meet
-              << std::endl;
-
-    return meet;
+    return tmpWOutputOuter * tmpHOutputOuter * tmpHighAxisOutputOuter >=
+           baseData.coreUsedForBestPerformance;
 }
 
 bool AdaptiveAvgPool2dGradTilingSmallKernel::IsMeetUBSize()
 {
     DoBufferCalculate();
-    const bool meet = splitData.totalBufferSize <= baseData.availableUb;
-    std::cout << "[AAP2D_SMALL][IsMeetUBSize]"
-              << " totalBufferSize=" << splitData.totalBufferSize
-              << " availableUb=" << baseData.availableUb
-              << " ubRemain=" << (baseData.availableUb - splitData.totalBufferSize)
-              << " meet=" << meet
-              << std::endl;
-    return meet;
+    return splitData.totalBufferSize <= baseData.availableUb;
 }
 
 bool AdaptiveAvgPool2dGradTilingSmallKernel::TrySplitNC()
@@ -307,56 +223,20 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::TrySplitNC()
     splitData.hOutputInner = gradOutputH;
     splitData.highAxisInner = baseData.proDataNumInOneBeatT2;
 
-    std::cout << "[AAP2D_SMALL][TrySplitNC][start]"
-              << " highAxisInner=" << splitData.highAxisInner
-              << " hOutputInner=" << splitData.hOutputInner
-              << " wOutputInner=" << splitData.wOutputInner
-              << std::endl;
-
-    const bool meetUb = IsMeetUBSize();
-    const bool meetCore = IsMeetTargetCoreNum();
-    const bool ret = meetUb && meetCore;
-
-    std::cout << "[AAP2D_SMALL][TrySplitNC][end]"
-              << " meetUb=" << meetUb
-              << " meetCore=" << meetCore
-              << " ret=" << ret
-              << std::endl;
-    return ret;
+    return IsMeetUBSize() && IsMeetTargetCoreNum();
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::DynamicAdjustmentHW()
 {
-    const int64_t oldH = splitData.hOutputInner;
-    const int64_t oldW = splitData.wOutputInner;
     if (splitData.hOutputInner > LIMIT) {
         splitData.hOutputInner = ShrinkInnerStrict(gradOutputH, splitData.hOutputInner);
-        std::cout << "[AAP2D_SMALL][DynamicAdjustmentHW]"
-                  << " adjust=H"
-                  << " oldH=" << oldH
-                  << " newH=" << splitData.hOutputInner
-                  << " oldW=" << oldW
-                  << " newW=" << splitData.wOutputInner
-                  << std::endl;
         return;
     }
 
     if (splitData.wOutputInner > LIMIT) {
         splitData.wOutputInner = ShrinkInnerStrict(gradOutputW, splitData.wOutputInner);
-        std::cout << "[AAP2D_SMALL][DynamicAdjustmentHW]"
-                  << " adjust=W"
-                  << " oldH=" << oldH
-                  << " newH=" << splitData.hOutputInner
-                  << " oldW=" << oldW
-                  << " newW=" << splitData.wOutputInner
-                  << std::endl;
         return;
     }
-
-    std::cout << "[AAP2D_SMALL][DynamicAdjustmentHW] adjust=NONE"
-              << " hOutputInner=" << splitData.hOutputInner
-              << " wOutputInner=" << splitData.wOutputInner
-              << std::endl;
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::SplitUnalignHW()
@@ -365,65 +245,169 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::SplitUnalignHW()
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    std::cout << "[AAP2D_SMALL][SplitUnalignHW][start]"
-              << " highAxisInner=" << splitData.highAxisInner
-              << " hOutputInner=" << splitData.hOutputInner
-              << " wOutputInner=" << splitData.wOutputInner
-              << std::endl;
-
-    int64_t iter = 0;
-    while (true) {
-        const bool meetCore = IsMeetTargetCoreNum();
-        const bool meetUb = IsMeetUBSize();
-        std::cout << "[AAP2D_SMALL][SplitUnalignHW][iter]"
-                  << " iter=" << iter
-                  << " meetCore=" << meetCore
-                  << " meetUb=" << meetUb
-                  << " highAxisInner=" << splitData.highAxisInner
-                  << " hOutputInner=" << splitData.hOutputInner
-                  << " wOutputInner=" << splitData.wOutputInner
-                  << std::endl;
-        if (meetCore && meetUb) {
-            break;
-        }
-
+    while (!IsMeetTargetCoreNum() || !IsMeetUBSize()) {
         const int64_t oldH = splitData.hOutputInner;
         const int64_t oldW = splitData.wOutputInner;
 
         DynamicAdjustmentHW();
-        ++iter;
 
         if (oldH == splitData.hOutputInner &&
             oldW == splitData.wOutputInner) {
-            std::cout << "[AAP2D_SMALL][SplitUnalignHW][break] reason=no_change" << std::endl;
             break;
         }
     }
 
     DoBufferCalculate();
-    std::cout << "[AAP2D_SMALL][SplitUnalignHW][end]"
-              << " highAxisInner=" << splitData.highAxisInner
-              << " hOutputInner=" << splitData.hOutputInner
-              << " wOutputInner=" << splitData.wOutputInner
-              << " totalBufferSize=" << splitData.totalBufferSize
-              << std::endl;
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::SearchBestTiling()
 {
-    std::cout << "[AAP2D_SMALL][SearchBestTiling][start]"
-              << " kernelH=" << kernelH
-              << " kernelW=" << kernelW
-              << " gradOutputH=" << gradOutputH
-              << " gradOutputW=" << gradOutputW
-              << " proDataNumInOneBeatT2=" << baseData.proDataNumInOneBeatT2
-              << std::endl;
-
     if (TrySplitNC()) {
-        std::cout << "[AAP2D_SMALL][SearchBestTiling][return] reason=TrySplitNC_success"
+        std::cout << "[AAP2D_SMALL][SearchBestTiling] mode=TrySplitNC"
                   << " highAxisInner=" << splitData.highAxisInner
                   << " hOutputInner=" << splitData.hOutputInner
                   << " wOutputInner=" << splitData.wOutputInner
+                  << " totalBufferSize=" << splitData.totalBufferSize
+                  << std::endl;
+        return;
+    }
+
+    const int64_t computeVl = std::max<int64_t>(TRANS_ADDR_LEN, baseData.vRegSize / FLOAT32_SIZE);
+    const int64_t inputVl = baseData.proDataNumInOneBeatT2;
+    const int64_t searchHwSize = gradOutputH * gradOutputW;
+    bool found = false;
+
+    int64_t bestHighAxisInner = 0;
+    int64_t bestHOutputInner = 0;
+    int64_t bestWOutputInner = 0;
+    int64_t bestBlockNum = 0;
+    int64_t bestUsedCoreNum = 0;
+    int64_t bestHighAxisPadding = 0;
+    int64_t bestHighAxisTail = 0;
+    int64_t bestBufferSize = 0;
+    long double bestCost = std::numeric_limits<long double>::max();
+
+    if (searchHwSize <= SEARCH_HW_SIZE_LIMIT) {
+        int64_t ncSearchMax = std::max<int64_t>(Ops::Base::CeilAlign(baseData.inputNCSize, TRANS_ADDR_LEN), inputVl * 2);
+        ncSearchMax = std::min<int64_t>(ncSearchMax, static_cast<int64_t>(NC_SEARCH_MAX));
+        ncSearchMax = std::max<int64_t>(ncSearchMax, computeVl);
+
+        for (int64_t highAxisInner = computeVl; highAxisInner <= ncSearchMax; highAxisInner += TRANS_ADDR_LEN) {
+            splitData.highAxisInner = highAxisInner;
+            const int64_t highAxisOuter = Ops::Base::CeilDiv(baseData.inputNCSize, highAxisInner);
+            const int64_t highAxisTail =
+                (baseData.inputNCSize % highAxisInner == 0) ? highAxisInner : (baseData.inputNCSize % highAxisInner);
+            const int64_t highAxisTotalCapacity = highAxisOuter * highAxisInner;
+            const int64_t highAxisPadding = highAxisTotalCapacity - baseData.inputNCSize;
+
+            for (int64_t hOutputInner = LIMIT; hOutputInner <= gradOutputH; ++hOutputInner) {
+                splitData.hOutputInner = hOutputInner;
+                const int64_t hOutputOuter = Ops::Base::CeilDiv(gradOutputH, hOutputInner);
+
+                for (int64_t wOutputInner = LIMIT; wOutputInner <= gradOutputW; ++wOutputInner) {
+                    splitData.wOutputInner = wOutputInner;
+                    DoBufferCalculate();
+
+                    if (splitData.totalBufferSize > baseData.availableUb) {
+                        continue;
+                    }
+
+                    const int64_t wOutputOuter = Ops::Base::CeilDiv(gradOutputW, wOutputInner);
+                    const int64_t blockNum = highAxisOuter * hOutputOuter * wOutputOuter;
+                    if (blockNum < baseData.coreUsedForBestPerformance) {
+                        continue;
+                    }
+
+                    const int64_t normalCoreProcessNum = Ops::Base::CeilDiv(blockNum, baseData.totalCoreNum);
+                    const int64_t usedCoreNum = Ops::Base::CeilDiv(blockNum, normalCoreProcessNum);
+                    const int64_t idleCoreNum = baseData.totalCoreNum - usedCoreNum;
+                    const int64_t oneBufferSize =
+                        splitData.inputQueBufferSize + splitData.transQueBufferSize + splitData.transOutQueBufferSize;
+                    const int64_t hInputInner =
+                        Ops::Base::CeilDiv(hOutputInner * gradInputH, gradOutputH) + 1;
+                    const int64_t wInputInner =
+                        Ops::Base::CeilDiv(wOutputInner * gradInputW, gradOutputW) + 1;
+                    const int64_t actualInputElem = highAxisInner * hInputInner * wInputInner;
+                    const int64_t actualOutputElem = highAxisInner * hOutputInner * wOutputInner;
+                    const int64_t oneBlockWork =
+                        oneBufferSize +
+                        actualInputElem * (baseData.inputBytes + FLOAT32_SIZE) +
+                        actualOutputElem * FLOAT32_SIZE * 2 +
+                        baseData.ubBlockSize * 64;
+
+                    long double cost =
+                        static_cast<long double>(normalCoreProcessNum) *
+                        static_cast<long double>(oneBlockWork);
+
+                    cost += static_cast<long double>(highAxisPadding) *
+                            static_cast<long double>(gradOutputH) *
+                            static_cast<long double>(gradOutputW) * 4.0L;
+
+                    if (highAxisOuter > 1 && highAxisTail < computeVl) {
+                        cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+                    }
+
+                    if (highAxisInner % computeVl != 0) {
+                        cost += static_cast<long double>(highAxisInner % computeVl) *
+                                static_cast<long double>(normalCoreProcessNum) * 2048.0L;
+                    }
+
+                    cost += static_cast<long double>(std::max<int64_t>(0, idleCoreNum)) *
+                            static_cast<long double>(oneBlockWork) * 0.15L;
+
+                    if (hOutputInner == LIMIT && gradOutputH > LIMIT) {
+                        cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+                    }
+
+                    bool better = false;
+                    if (!found || cost < bestCost) {
+                        better = true;
+                    } else if (cost == bestCost) {
+                        const int64_t curArea = hOutputInner * wOutputInner;
+                        const int64_t bestArea = bestHOutputInner * bestWOutputInner;
+                        if (blockNum < bestBlockNum ||
+                            (blockNum == bestBlockNum && curArea > bestArea) ||
+                            (blockNum == bestBlockNum && curArea == bestArea && highAxisPadding < bestHighAxisPadding)) {
+                            better = true;
+                        }
+                    }
+
+                    if (better) {
+                        found = true;
+                        bestCost = cost;
+                        bestHighAxisInner = highAxisInner;
+                        bestHOutputInner = hOutputInner;
+                        bestWOutputInner = wOutputInner;
+                        bestBlockNum = blockNum;
+                        bestUsedCoreNum = usedCoreNum;
+                        bestHighAxisPadding = highAxisPadding;
+                        bestHighAxisTail = highAxisTail;
+                        bestBufferSize = splitData.totalBufferSize;
+                    }
+                }
+            }
+        }
+    }
+
+    if (found) {
+        splitData.highAxisInner = bestHighAxisInner;
+        splitData.hOutputInner = bestHOutputInner;
+        splitData.wOutputInner = bestWOutputInner;
+        DoBufferCalculate();
+
+        std::cout << "[AAP2D_SMALL][SearchBestTiling] mode=NC_HW_SEARCH"
+                  << " computeVl=" << computeVl
+                  << " inputVl=" << inputVl
+                  << " highAxisInner=" << splitData.highAxisInner
+                  << " highAxisTail=" << bestHighAxisTail
+                  << " highAxisPadding=" << bestHighAxisPadding
+                  << " hOutputInner=" << splitData.hOutputInner
+                  << " wOutputInner=" << splitData.wOutputInner
+                  << " blockNum=" << bestBlockNum
+                  << " estimatedUsedCoreNum=" << bestUsedCoreNum
+                  << " totalBufferSize=" << bestBufferSize
+                  << " availableUb=" << baseData.availableUb
+                  << " cost=" << static_cast<double>(bestCost)
                   << std::endl;
         return;
     }
@@ -432,73 +416,49 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::SearchBestTiling()
     splitData.hOutputInner = gradOutputH;
     splitData.wOutputInner = gradOutputW;
 
-    int64_t iter = 0;
     while (splitData.hOutputInner > kernelH || splitData.wOutputInner > kernelW) {
-        const bool meetCore = IsMeetTargetCoreNum();
-        const bool meetUb = IsMeetUBSize();
-        std::cout << "[AAP2D_SMALL][SearchBestTiling][iter]"
-                  << " iter=" << iter
-                  << " meetCore=" << meetCore
-                  << " meetUb=" << meetUb
+        if (IsMeetTargetCoreNum() && IsMeetUBSize()) {
+            std::cout << "[AAP2D_SMALL][SearchBestTiling] mode=FALLBACK_KERNEL_STEP"
+                      << " highAxisInner=" << splitData.highAxisInner
+                      << " hOutputInner=" << splitData.hOutputInner
+                      << " wOutputInner=" << splitData.wOutputInner
+                      << " totalBufferSize=" << splitData.totalBufferSize
+                      << std::endl;
+            return;
+        }
+
+        if (splitData.hOutputInner > kernelH) {
+            splitData.hOutputInner -= kernelH;
+            continue;
+        }
+
+        if (splitData.wOutputInner > kernelW) {
+            splitData.wOutputInner -= kernelW;
+            continue;
+        }
+    }
+
+    if (IsMeetUBSize() && IsMeetTargetCoreNum()) {
+        std::cout << "[AAP2D_SMALL][SearchBestTiling] mode=FALLBACK_FINAL"
                   << " highAxisInner=" << splitData.highAxisInner
                   << " hOutputInner=" << splitData.hOutputInner
                   << " wOutputInner=" << splitData.wOutputInner
                   << " totalBufferSize=" << splitData.totalBufferSize
                   << std::endl;
-        if (meetCore && meetUb) {
-            std::cout << "[AAP2D_SMALL][SearchBestTiling][return] reason=meet_core_and_ub_in_kernel_step_loop" << std::endl;
-            return;
-        }
-
-        if (splitData.hOutputInner > kernelH) {
-            const int64_t oldH = splitData.hOutputInner;
-            splitData.hOutputInner -= kernelH;
-            std::cout << "[AAP2D_SMALL][SearchBestTiling][adjust]"
-                      << " adjust=H_BY_KERNEL"
-                      << " oldH=" << oldH
-                      << " newH=" << splitData.hOutputInner
-                      << " kernelH=" << kernelH
-                      << std::endl;
-            ++iter;
-            continue;
-        }
-
-        if (splitData.wOutputInner > kernelW) {
-            const int64_t oldW = splitData.wOutputInner;
-            splitData.wOutputInner -= kernelW;
-            std::cout << "[AAP2D_SMALL][SearchBestTiling][adjust]"
-                      << " adjust=W_BY_KERNEL"
-                      << " oldW=" << oldW
-                      << " newW=" << splitData.wOutputInner
-                      << " kernelW=" << kernelW
-                      << std::endl;
-            ++iter;
-            continue;
-        }
-        ++iter;
-    }
-
-    const bool finalMeetUb = IsMeetUBSize();
-    const bool finalMeetCore = IsMeetTargetCoreNum();
-    std::cout << "[AAP2D_SMALL][SearchBestTiling][after_kernel_step_loop]"
-              << " finalMeetUb=" << finalMeetUb
-              << " finalMeetCore=" << finalMeetCore
-              << " highAxisInner=" << splitData.highAxisInner
-              << " hOutputInner=" << splitData.hOutputInner
-              << " wOutputInner=" << splitData.wOutputInner
-              << std::endl;
-    if (finalMeetUb && finalMeetCore) {
-        std::cout << "[AAP2D_SMALL][SearchBestTiling][return] reason=final_meet_core_and_ub" << std::endl;
         return;
     }
 
-    std::cout << "[AAP2D_SMALL][SearchBestTiling] call SplitUnalignHW" << std::endl;
     SplitUnalignHW();
+    std::cout << "[AAP2D_SMALL][SearchBestTiling] mode=SplitUnalignHW"
+              << " highAxisInner=" << splitData.highAxisInner
+              << " hOutputInner=" << splitData.hOutputInner
+              << " wOutputInner=" << splitData.wOutputInner
+              << " totalBufferSize=" << splitData.totalBufferSize
+              << std::endl;
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::DoUBTiling()
 {
-    std::cout << "[AAP2D_SMALL][DoUBTiling][start]" << std::endl;
     SearchBestTiling();
     DoBufferCalculate();
 
@@ -515,31 +475,6 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoUBTiling()
         (baseData.inputNCSize % splitData.highAxisInner == 0) ?
             splitData.highAxisInner :
             (baseData.inputNCSize % splitData.highAxisInner);
-
-    const int64_t highAxisTotalCapacity = splitData.highAxisOuter * splitData.highAxisInner;
-    const int64_t highAxisPadding = highAxisTotalCapacity - baseData.inputNCSize;
-    const double highAxisValidRate = highAxisTotalCapacity == 0 ? 0.0 :
-        static_cast<double>(baseData.inputNCSize) / static_cast<double>(highAxisTotalCapacity);
-
-    std::cout << "[AAP2D_SMALL][DoUBTiling][end]"
-              << " highAxisInner=" << splitData.highAxisInner
-              << " highAxisOuter=" << splitData.highAxisOuter
-              << " highAxisTail=" << splitData.highAxisTail
-              << " highAxisTotalCapacity=" << highAxisTotalCapacity
-              << " highAxisPadding=" << highAxisPadding
-              << " highAxisValidRate=" << highAxisValidRate
-              << " hOutputInner=" << splitData.hOutputInner
-              << " hOutputOuter=" << splitData.hOutputOuter
-              << " hOutputTail=" << splitData.hOutputTail
-              << " wOutputInner=" << splitData.wOutputInner
-              << " wOutputOuter=" << splitData.wOutputOuter
-              << " wOutputTail=" << splitData.wOutputTail
-              << " inputQueBufferSize=" << splitData.inputQueBufferSize
-              << " transQueBufferSize=" << splitData.transQueBufferSize
-              << " transOutQueBufferSize=" << splitData.transOutQueBufferSize
-              << " totalBufferSize=" << splitData.totalBufferSize
-              << " availableUb=" << baseData.availableUb
-              << std::endl;
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::DoBlockTiling()
@@ -553,23 +488,6 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::DoBlockTiling()
         Ops::Base::CeilDiv(splitData.totalBaseBlockNum, splitData.normalCoreProcessNum);
     splitData.tailCoreProcessNum =
         splitData.totalBaseBlockNum - splitData.normalCoreProcessNum * (splitData.usedCoreNum - 1);
-
-    const int64_t idleCoreNum = baseData.totalCoreNum - splitData.usedCoreNum;
-    const double coreUseRate = baseData.totalCoreNum == 0 ? 0.0 :
-        static_cast<double>(splitData.usedCoreNum) / static_cast<double>(baseData.totalCoreNum);
-
-    std::cout << "[AAP2D_SMALL][DoBlockTiling]"
-              << " totalBaseBlockNum=" << splitData.totalBaseBlockNum
-              << " totalCoreNum=" << baseData.totalCoreNum
-              << " usedCoreNum=" << splitData.usedCoreNum
-              << " idleCoreNum=" << idleCoreNum
-              << " coreUseRate=" << coreUseRate
-              << " normalCoreProcessNum=" << splitData.normalCoreProcessNum
-              << " tailCoreProcessNum=" << splitData.tailCoreProcessNum
-              << " highAxisOuter=" << splitData.highAxisOuter
-              << " hOutputOuter=" << splitData.hOutputOuter
-              << " wOutputOuter=" << splitData.wOutputOuter
-              << std::endl;
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::SetTilingData()
@@ -598,64 +516,52 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::SetTilingData()
     tilingData->inputQueBufferSize = splitData.inputQueBufferSize;
     tilingData->transQueBufferSize = splitData.transQueBufferSize;
     tilingData->transOutQueBufferSize = splitData.transOutQueBufferSize;
-
-    std::cout << "[AAP2D_SMALL][SetTilingData]"
-              << " hInput=" << tilingData->hInput
-              << " wInput=" << tilingData->wInput
-              << " hOutput=" << tilingData->hOutput
-              << " wOutput=" << tilingData->wOutput
-              << " highAxisInner=" << tilingData->highAxisInner
-              << " highAxisTail=" << tilingData->highAxisTail
-              << " highAxisOuter=" << tilingData->highAxisOuter
-              << " hOutputInner=" << tilingData->hOutputInner
-              << " hOutputTail=" << tilingData->hOutputTail
-              << " hOutputOuter=" << tilingData->hOutputOuter
-              << " wOutputInner=" << tilingData->wOutputInner
-              << " wOutputTail=" << tilingData->wOutputTail
-              << " wOutputOuter=" << tilingData->wOutputOuter
-              << " normalCoreProcessNum=" << tilingData->normalCoreProcessNum
-              << " tailCoreProcessNum=" << tilingData->tailCoreProcessNum
-              << " usedCoreNum=" << tilingData->usedCoreNum
-              << " inputQueBufferSize=" << tilingData->inputQueBufferSize
-              << " transQueBufferSize=" << tilingData->transQueBufferSize
-              << " transOutQueBufferSize=" << tilingData->transOutQueBufferSize
-              << std::endl;
 }
 
 void AdaptiveAvgPool2dGradTilingSmallKernel::PrintSplitData() const
 {
-    std::cout << "[AAP2D_SMALL][PrintSplitData][final]"
-              << " availableUb=" << baseData.availableUb
-              << " totalCoreNum=" << baseData.totalCoreNum
-              << " inputNCSize=" << baseData.inputNCSize
+    const int64_t highAxisTotalCapacity = splitData.highAxisOuter * splitData.highAxisInner;
+    const int64_t highAxisPadding = highAxisTotalCapacity - baseData.inputNCSize;
+    const double highAxisValidRate = highAxisTotalCapacity == 0 ? 0.0 :
+        static_cast<double>(baseData.inputNCSize) / static_cast<double>(highAxisTotalCapacity);
+    const double ubUseRate = baseData.availableUb == 0 ? 0.0 :
+        static_cast<double>(splitData.totalBufferSize) / static_cast<double>(baseData.availableUb);
+    const double coreUseRate = baseData.totalCoreNum == 0 ? 0.0 :
+        static_cast<double>(splitData.usedCoreNum) / static_cast<double>(baseData.totalCoreNum);
+
+    std::cout << "[AAP2D_SMALL][FinalTiling]"
               << " highAxisInner=" << splitData.highAxisInner
-              << " highAxisTail=" << splitData.highAxisTail
               << " highAxisOuter=" << splitData.highAxisOuter
+              << " highAxisTail=" << splitData.highAxisTail
+              << " highAxisPadding=" << highAxisPadding
+              << " highAxisValidRate=" << highAxisValidRate
               << " hOutputInner=" << splitData.hOutputInner
-              << " hOutputTail=" << splitData.hOutputTail
               << " hOutputOuter=" << splitData.hOutputOuter
+              << " hOutputTail=" << splitData.hOutputTail
               << " wOutputInner=" << splitData.wOutputInner
-              << " wOutputTail=" << splitData.wOutputTail
               << " wOutputOuter=" << splitData.wOutputOuter
+              << " wOutputTail=" << splitData.wOutputTail
+              << " totalBaseBlockNum=" << splitData.totalBaseBlockNum
+              << " usedCoreNum=" << splitData.usedCoreNum
+              << " totalCoreNum=" << baseData.totalCoreNum
+              << " coreUseRate=" << coreUseRate
               << " normalCoreProcessNum=" << splitData.normalCoreProcessNum
               << " tailCoreProcessNum=" << splitData.tailCoreProcessNum
-              << " usedCoreNum=" << splitData.usedCoreNum
-              << " totalBaseBlockNum=" << splitData.totalBaseBlockNum
               << " inputQueBufferSize=" << splitData.inputQueBufferSize
               << " transQueBufferSize=" << splitData.transQueBufferSize
               << " transOutQueBufferSize=" << splitData.transOutQueBufferSize
               << " totalBufferSize=" << splitData.totalBufferSize
+              << " availableUb=" << baseData.availableUb
+              << " ubUseRate=" << ubUseRate
               << std::endl;
 }
 
 ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::DoOpTiling()
 {
-    std::cout << "[AAP2D_SMALL][DoOpTiling][start]" << std::endl;
     DoUBTiling();
     DoBlockTiling();
     SetTilingData();
     PrintSplitData();
-    std::cout << "[AAP2D_SMALL][DoOpTiling][end]" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -664,7 +570,6 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::GetWorkspaceSize()
     auto workspaces = context_->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context_, workspaces);
     workspaces[0] = WORKSPACE_SIZE;
-    std::cout << "[AAP2D_SMALL][GetWorkspaceSize] WORKSPACE_SIZE=" << WORKSPACE_SIZE << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
@@ -673,15 +578,7 @@ uint64_t AdaptiveAvgPool2dGradTilingSmallKernel::GetTilingKey() const
     const int64_t outDataCount = inputData_.nX * inputData_.cX * inputData_.hX * inputData_.wX;
     const uint32_t idxDtype = outDataCount <= static_cast<int64_t>(MAX_INT32) ? TPL_INT32 : TPL_INT64;
     const uint32_t isChannelLast = 0;
-    const uint64_t tilingKey = GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, idxDtype, isChannelLast);
-    std::cout << "[AAP2D_SMALL][GetTilingKey]"
-              << " outDataCount=" << outDataCount
-              << " MAX_INT32=" << MAX_INT32
-              << " idxDtype=" << idxDtype
-              << " isChannelLast=" << isChannelLast
-              << " tilingKey=" << tilingKey
-              << std::endl;
-    return tilingKey;
+    return GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, idxDtype, isChannelLast);
 }
 
 ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::PostTiling()
@@ -690,15 +587,14 @@ ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::PostTiling()
     context_->SetTilingKey(tilingKey);
     context_->SetBlockDim(tilingData->usedCoreNum);
     std::cout << "[AAP2D_SMALL][PostTiling]"
-              << " tilingKey=" << tilingKey
               << " blockDim=" << tilingData->usedCoreNum
+              << " tilingKey=" << tilingKey
               << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus AdaptiveAvgPool2dGradTilingSmallKernel::DoLibApiTiling()
 {
-    std::cout << "[AAP2D_SMALL][DoLibApiTiling] return GRAPH_SUCCESS" << std::endl;
     return ge::GRAPH_SUCCESS;
 }
 

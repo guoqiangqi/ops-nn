@@ -85,6 +85,7 @@ private:
     uint32_t blockIdx_ = 0;
 
     int64_t highAxisActual_ = 1;
+    int64_t highAxisLocalStride_ = 1;
     int64_t hOutputActual_ = 1;
     int64_t wOutputActual_ = 1;
     int64_t curCoreProcessNum_ = 1;
@@ -157,6 +158,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ScalarCom
 
     highAxisIndex_ = baseBlockIdx / (tiling_->hOutputOuter * tiling_->wOutputOuter);
     highAxisActual_ = (highAxisIndex_ == (tiling_->highAxisOuter - 1)) ? tiling_->highAxisTail : tiling_->highAxisInner;
+    highAxisLocalStride_ = CeilAlign(highAxisActual_, static_cast<int64_t>(TRANS_ADDR_LEN));
 
     int64_t tempTail = baseBlockIdx % (tiling_->hOutputOuter * tiling_->wOutputOuter);
     hAxisIndex_ = tempTail / tiling_->wOutputOuter;
@@ -386,7 +388,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                 const int64_t hRowBase = hRowBase0 + static_cast<int64_t>(oh) * wOutputAligned_;
                 for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
                     const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
-                    const int64_t outBase = outRow * tiling_->highAxisInner;
+                    const int64_t outBase = outRow * highAxisLocalStride_;
                     __local_mem__ COMPUTE_TYPE* dstAddr =
                         (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
 
@@ -417,7 +419,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Accumulat
                 const int64_t hRowBase = hRowBase0 + static_cast<int64_t>(oh) * wOutputAligned_;
                 for (uint16_t ow = 0; ow < wLoopCount; ++ow) {
                     const int64_t outRow = hRowBase + static_cast<int64_t>(stW + ow);
-                    const int64_t outBase = outRow * tiling_->highAxisInner;
+                    const int64_t outBase = outRow * highAxisLocalStride_;
                     __local_mem__ COMPUTE_TYPE* dstAddr =
                         (__local_mem__ COMPUTE_TYPE*)dstLocal[outBase + processed].GetPhyAddr();
 
@@ -523,7 +525,7 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
                     continue;
                 }
 
-                const int64_t inBase = (hBase + swLocal) * tiling_->highAxisInner;
+                const int64_t inBase = (hBase + swLocal) * highAxisLocalStride_;
                 const COMPUTE_TYPE scale = invCoverH / static_cast<COMPUTE_TYPE>(coverW);
                 AccumulateOutputRowsForInputPointRegFp32(srcLocal, dstLocal, inBase, scale, stH, edH, stW, edW);
             }
@@ -536,8 +538,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Compute()
 {
     LocalTensor<T> srcLocalT = transQue_.DeQue<T>();
 
-    const uint32_t srcElemCount = static_cast<uint32_t>(tiling_->highAxisInner * inputColNum_);
-    const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * tiling_->highAxisInner);
+    const uint32_t srcElemCount = static_cast<uint32_t>(highAxisLocalStride_ * inputColNum_);
+    const uint32_t dstElemCount = static_cast<uint32_t>(outputRowNumAligned_ * highAxisLocalStride_);
 
     if constexpr (std::is_same_v<T, float>) {
         LocalTensor<T> dstLocalT = transOutQue_.AllocTensor<T>();
@@ -580,7 +582,7 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::TransOut()
 {
     const uint32_t rowNum = static_cast<uint32_t>(outputRowNumAligned_);
-    const uint32_t colNum = static_cast<uint32_t>(tiling_->highAxisInner);
+    const uint32_t colNum = static_cast<uint32_t>(highAxisLocalStride_);
 
     LocalTensor<T> srcLocal = transOutQue_.DeQue<T>();
     LocalTensor<T> dstLocal = transQue_.AllocTensor<T>();
@@ -638,7 +640,7 @@ template <typename T, typename INDEX>
 __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ProcessPerLoop()
 {
     CopyIn();
-    TransInput(static_cast<uint32_t>(tiling_->highAxisInner), static_cast<uint32_t>(inputColNum_));
+    TransInput(static_cast<uint32_t>(highAxisLocalStride_), static_cast<uint32_t>(inputColNum_));
     Compute();
     TransOut();
     CopyOut();
