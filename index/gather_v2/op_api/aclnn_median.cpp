@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2025-2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,6 +24,7 @@
 #include "level0/equal.h"
 #include "level0/not_equal.h"
 #include "level0/fill.h"
+#include "level0/kth_value.h"
 #include "op_api/gather_v2.h"
 #include "level0/reduce_sum_op.h"
 #include "aclnn_kernels/reshape.h"
@@ -41,7 +42,6 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
-
 using namespace op;
 
 #ifdef __cplusplus
@@ -54,7 +54,7 @@ static const int64_t MIN_INT64 = -9223372036854775807LL - 1;
 static const int32_t MAX_CONVERT_NUM = 16777216;
 static constexpr size_t DIM_ZERO = 0;
 static const int64_t SMALLSORTLIMIT = 16;
-
+static constexpr int64_t KTH_VALUE_DIRECT_AXIS_THRESHOLD = 2048;
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_WITH_INT_AND_BF16 = {
   op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16, op::DataType::DT_UINT8,
   op::DataType::DT_INT8, op::DataType::DT_INT16, op::DataType::DT_INT32, op::DataType::DT_INT64};
@@ -419,6 +419,85 @@ static std::tuple<const aclTensor*, const aclTensor*> GetMedianSortResult(const 
   return std::tie(lastValueResult, lastIndicesResult);
 }
 
+static bool CanMedianDimUseKthValueDirectly(const aclTensor *self, int64_t realDim) {
+  if (!Ops::NN::AclnnUtil::IsRegbase()) {
+    return false;
+  }
+  int64_t dimNum = static_cast<int64_t>(self->GetViewShape().GetDimNum());
+  if (dimNum <= 0 || dimNum > static_cast<int64_t>(MAX_SUPPORT_DIMS_NUMS) || realDim == dimNum - 1) {
+    return false;
+  }
+
+  auto selfShape = self->GetViewShape();
+  int64_t axisLen = selfShape[realDim];
+  if (axisLen < 2 || axisLen > KTH_VALUE_DIRECT_AXIS_THRESHOLD) {
+    return false;
+  }
+
+  int64_t outerSize = 1;
+  int64_t innerSize = 1;
+  for (int64_t i = 0; i < realDim; ++i) {
+    int64_t dimSize = selfShape[i];
+    if (dimSize == 0) {
+      outerSize = 0;
+      break;
+    }
+    if (dimSize < 0) {
+      return false;
+    }
+    outerSize *= dimSize;
+  }
+  for (int64_t i = realDim + 1; i < dimNum; ++i) {
+    int64_t dimSize = selfShape[i];
+    if (dimSize == 0) {
+      innerSize = 0;
+      break;
+    }
+    if (dimSize < 0) {
+      return false;
+    }
+    innerSize *= dimSize;
+  }
+
+  constexpr int64_t kSmallRowLargeOuterThreshold = 1024;
+  int64_t dtypeSize = static_cast<int64_t>(op::TypeSize(self->GetDataType()));
+  int64_t blockBytes = GetCurrentPlatformInfo().GetBlockSize();
+  int64_t blockElems = (blockBytes + dtypeSize - 1) / dtypeSize;
+  // If each GM row copy is smaller than one block, no-transpose pays heavy per-row padding/gather overhead.
+  // With many outer slices, that fixed cost can dominate the transpose traffic saved by the new path.
+  if (innerSize < blockElems && outerSize >= kSmallRowLargeOuterThreshold) {
+    return false;
+  }
+  return true;
+}
+
+static std::tuple<const aclTensor*, const aclTensor*> GetMedianKthValueResult(const aclTensor *self,
+                                                                              int64_t realDim,
+                                                                              aclOpExecutor *executor) {
+  int64_t dimSize = GetTensorDim(self);
+  int64_t medianK = (self->GetViewShape().GetDim(static_cast<size_t>(realDim)) - 1) / 2 + 1;
+  // Use L0 KthValue directly for last-axis cases and for supported small non-last axes.
+  if (realDim == dimSize - 1 || CanMedianDimUseKthValueDirectly(self, realDim)) {
+    auto kthValueResult = l0op::KthValue(self, medianK, realDim, executor);
+    return std::make_tuple(std::get<0>(kthValueResult), std::get<1>(kthValueResult));
+  }
+
+  // Otherwise keep the old layout strategy: move the target axis to the end, compute, then restore.
+  auto valuePerm = GetPermResult(realDim, dimSize, executor);
+  CHECK_RET(valuePerm != nullptr, std::tuple(nullptr, nullptr));
+  auto transposeSelf = l0op::Transpose(self, valuePerm, executor);
+  CHECK_RET(transposeSelf != nullptr, std::tuple(nullptr, nullptr));
+
+  auto kthValueResult = l0op::KthValue(transposeSelf, medianK, -1, executor);
+  auto valueNoTrans = std::get<0>(kthValueResult);
+  auto indicesNoTrans = std::get<1>(kthValueResult);
+  CHECK_RET(valueNoTrans != nullptr && indicesNoTrans != nullptr, std::tuple(nullptr, nullptr));
+
+  auto valueResult = l0op::Transpose(valueNoTrans, valuePerm, executor);
+  auto indicesResult = l0op::Transpose(indicesNoTrans, valuePerm, executor);
+  return std::make_tuple(valueResult, indicesResult);
+}
+
 static aclnnStatus DealMedianEmptyTensor(const aclTensor *self, aclTensor *out, aclOpExecutor *executor) {
   OP_LOGI("start DealMedianEmptyTensor.");
   auto outShape = out->GetViewShape();
@@ -579,7 +658,13 @@ aclnnStatus aclnnMedianDimGetWorkspaceSize(const aclTensor *self, int64_t dim, b
   int64_t sortDimSize = self->GetViewShape().GetDim(static_cast<size_t>(realDim));
   const aclTensor *lastValueResult = nullptr;
   const aclTensor *lastIndicesResult = nullptr;
-  if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002 && dimSize > 1 &&
+  if (Ops::NN::AclnnUtil::IsRegbase()) {
+    auto result = GetMedianKthValueResult(selfReshape, realDim, uniqueExecutor.get());
+    lastValueResult = std::get<0>(result);
+    CHECK_RET(lastValueResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    lastIndicesResult = std::get<1>(result);
+    CHECK_RET(lastIndicesResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+  } else if (GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2002 && dimSize > 1 &&
       self->GetDataType() == op::DataType::DT_FLOAT && sortDimSize <= SMALLSORTLIMIT) {
     // small rank dim
     // Transpose
