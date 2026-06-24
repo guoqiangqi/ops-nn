@@ -13,7 +13,7 @@
  * \brief
  */
 
-#include "../../inc/macro.h"
+#include "../inc/macro.h"
 
 #if (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3510) || __FIXED_POINT_ONLY_CUBE_TO_L0C__
 #include "../mat_mul_v3/mat_mul_v3_common.h"                                     // 共有,BLOCK_SIZE等定义
