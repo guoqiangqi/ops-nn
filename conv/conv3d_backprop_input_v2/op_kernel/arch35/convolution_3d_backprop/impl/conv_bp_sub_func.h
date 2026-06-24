@@ -422,10 +422,10 @@ static __aicore__ inline void LoadL0Zero(
     load3dB.l1H = 1;
     load3dB.l1W = 32;
 
-    load3dB.channelSize = k0B;
+    load3dB.channelSize = AlignUp(baseN, BLOCK_CUBE);
     load3dB.kStartPt = 0;
     load3dB.mStartPt = 0;
-    load3dB.kExtension = k0B;
+    load3dB.kExtension = AlignUp(baseN, BLOCK_CUBE);
 
     LoadDataRepeatParamWithStride repeat = {};
     repeat.repeatTime = 1;
@@ -435,7 +435,7 @@ static __aicore__ inline void LoadL0Zero(
     load3dA.mExtension = AlignUp(baseM, BLOCK_CUBE);
     LoadDataWithStride(l0a, dummyL1A, load3dA);
 
-    load3dB.mExtension = AlignUp(baseN, BLOCK_CUBE);
+    load3dB.mExtension = k0B;
     LoadDataWithStride(l0b, dummyL1B, load3dB);
 }
 
