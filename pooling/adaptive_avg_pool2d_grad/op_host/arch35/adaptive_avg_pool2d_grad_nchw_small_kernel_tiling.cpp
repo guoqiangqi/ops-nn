@@ -344,12 +344,27 @@ void AdaptiveAvgPool2dGradTilingSmallKernel::SearchBestTiling()
                             static_cast<long double>(gradOutputW) * 4.0L;
 
                     if (highAxisOuter > 1 && highAxisTail < computeVl) {
-                        cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+                        if (highAxisOuter >= 8 && gradInputW > gradOutputW) {
+                            cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork) /
+                                    static_cast<long double>(highAxisOuter);
+                        } else {
+                            cost += static_cast<long double>(normalCoreProcessNum) * static_cast<long double>(oneBlockWork);
+                        }
                     }
 
                     if (highAxisInner % computeVl != 0) {
+                        const long double partialVlPenalty = gradInputW > gradOutputW ? 1024.0L : 2048.0L;
                         cost += static_cast<long double>(highAxisInner % computeVl) *
-                                static_cast<long double>(normalCoreProcessNum) * 2048.0L;
+                                static_cast<long double>(normalCoreProcessNum) * partialVlPenalty;
+                    }
+
+                    if (gradInputW > gradOutputW && gradInputW >= gradOutputW * 3) {
+                        const int64_t transRowAlign = TRANS_ADDR_LEN;
+                        const int64_t transColAlign = baseData.maxDataNumInOneBlock;
+                        const int64_t alignedOutputRow =
+                            Ops::Base::CeilAlign(hOutputInner * Ops::Base::CeilAlign(wOutputInner, transColAlign), transRowAlign);
+                        cost += static_cast<long double>(blockNum) * static_cast<long double>(alignedOutputRow) *
+                                static_cast<long double>(highAxisInner) * 0.25L;
                     }
 
                     cost += static_cast<long double>(std::max<int64_t>(0, idleCoreNum)) *
