@@ -86,22 +86,22 @@ bool L1TilingDataCalculator::InitLeftL1Size()
     if (inputParams_.cDtype == ge::DT_INT32) {
         scaleDtypeSize = 0UL;
     }
-    uint64_t singleCoreBiasSize = inputParams_.hasBias ? baseN_ * biasDtypeSize : 0UL;
-    uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize : 0UL;
+    uint64_t biasL1Size = inputParams_.hasBias ? baseN_ * biasDtypeSize * DB_SIZE : 0UL;
+    uint64_t scaleL1Size = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize * DB_SIZE : 0UL;
     OP_TILING_CHECK(
-        compileInfo_.l1Size < singleCoreBiasSize,
+        compileInfo_.l1Size < biasL1Size,
         CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: l1Size(%lu) - singleCoreBiasSize(%lu).", compileInfo_.l1Size,
-            singleCoreBiasSize),
+            inputParams_.opName, "Subtraction underflow: l1Size(%lu) - biasL1Size(%lu).", compileInfo_.l1Size,
+            biasL1Size),
         return false);
-    uint64_t leftL1SizeAfterBias = compileInfo_.l1Size - singleCoreBiasSize;
+    uint64_t leftL1SizeAfterBias = compileInfo_.l1Size - biasL1Size;
     OP_TILING_CHECK(
-        leftL1SizeAfterBias < singleCoreScaleSize,
+        leftL1SizeAfterBias < scaleL1Size,
         CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1SizeAfterBias(%lu) - singleCoreScaleSize(%lu).",
-            leftL1SizeAfterBias, singleCoreScaleSize),
+            inputParams_.opName, "Subtraction underflow: leftL1SizeAfterBias(%lu) - scaleL1Size(%lu).",
+            leftL1SizeAfterBias, scaleL1Size),
         return false);
-    leftL1Size_ = leftL1SizeAfterBias - singleCoreScaleSize;
+    leftL1Size_ = leftL1SizeAfterBias - scaleL1Size;
     return true;
 }
 
@@ -251,7 +251,7 @@ bool L1TilingDataCalculator::CalScaleFactors(
     uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize)
 {
     uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
-    uint64_t baseBiasSize = inputParams_.hasBias ? baseN_ * biasDtypeSize : 0UL;
+    uint64_t biasL1Size = inputParams_.hasBias ? baseN_ * biasDtypeSize * DB_SIZE : 0UL;
     OP_TILING_CHECK(
         baseScaleASize == 0UL || baseScaleBSize == 0UL,
         CUBE_INNER_ERR_REPORT(
@@ -287,12 +287,12 @@ bool L1TilingDataCalculator::CalScaleFactors(
         return false);
     leftL1Size -= usedBSize;
     OP_TILING_CHECK(
-        leftL1Size < baseBiasSize,
+        leftL1Size < biasL1Size,
         CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - baseBiasSize(%lu).", leftL1Size,
-            baseBiasSize),
+            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - biasL1Size(%lu).", leftL1Size,
+            biasL1Size),
         return false);
-    leftL1Size -= baseBiasSize;
+    leftL1Size -= biasL1Size;
     uint64_t scaleADivisor = l1TilingData_.depthKa_ * baseScaleASize;
     uint64_t scaleBDivisor = l1TilingData_.depthKb_ * baseScaleBSize;
     uint64_t scaleInitDivisor = scaleADivisor + scaleBDivisor;
