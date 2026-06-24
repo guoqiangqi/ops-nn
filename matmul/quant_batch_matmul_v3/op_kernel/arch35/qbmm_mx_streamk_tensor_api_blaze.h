@@ -70,7 +70,7 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(
 
     Params params{
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmTilingData_->params.batchC},
-        {aGM, bGM, cGM, bias, perTokenScale, scale, workspaceGm},
+        {aGM, bGM, cGM, bias, perTokenScale, scale},
         {cGM, workspaceGm},
         {matmulTiling.usedCoreNum, matmulTiling.baseM, matmulTiling.baseN, matmulTiling.baseK,
          matmulTiling.singleCoreK, matmulTiling.kL1},
