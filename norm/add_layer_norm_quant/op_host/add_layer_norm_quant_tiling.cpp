@@ -183,7 +183,7 @@ inline TILING_TYPE AddLayerNormQuantTilingImpl(
     return TILING_TYPE::SLICE_EXT;
 }
 
-static inline void AddAlignParams(gert::TilingContext* context, AddLayerNormQuantTilingData* tiling, uint32_t colPerTime, uint32_t colTail, int64_t dtSize)
+static inline void AddAlignParams(AddLayerNormQuantV2TilingData* tiling, uint32_t colPerTime, uint32_t colTail, int64_t dtSize)
 {
     uint32_t sliceSizeAligned = ((colPerTime * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize;
     uint32_t tailSliceSizeAligned = ((colTail * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize;
@@ -250,7 +250,7 @@ inline TILING_TYPE AddLayerNormQuantTilingImplV2(AddLayerNormQuantV2TilingData* 
         colPerTime = colPerTime - ONE_BLK_SIZE;
         colTail = numCol - (CEIL_DIV(numCol, colPerTime) - 1) * colPerTime;
     }
-    AddAlignParams(context, tiling, colPerTime, colTail, dtSize);
+    AddAlignParams(tiling, colPerTime, colTail, dtSize);
     tiling->set_sliceSize(colPerTime);
     tiling->set_sliceNum(colMoveCnt);
     tiling->set_tailSliceSize(colTail);
