@@ -71,11 +71,12 @@ inline bool IsTensorapiCapable()
 
 inline bool IsCubeBasicApiCapable(const QuantBatchMatmulInfo& inputParams)
 {
+    const auto aDtype = (inputParams.aDtype == ge::DT_INT4 && inputParams.bDtype == ge::DT_INT4) ?
+        ge::DT_INT8 : inputParams.aDtype;
     bool isCubePerTensor =
         inputParams.isPerTensor &&
-        ((inputParams.aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
-         ((inputParams.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams.aDtype == ge::DT_FLOAT8_E5M2 ||
-           inputParams.aDtype == ge::DT_HIFLOAT8) &&
+        ((aDtype == ge::DT_INT8 && inputParams.biasDtype == ge::DT_INT32 && !inputParams.isPertoken) ||
+         ((aDtype == ge::DT_FLOAT8_E4M3FN || aDtype == ge::DT_FLOAT8_E5M2 || aDtype == ge::DT_HIFLOAT8) &&
           inputParams.scaleDtype == ge::DT_UINT64));
     bool isCubePerChannel =
         inputParams.isPerChannel && (inputParams.scaleDtype == ge::DT_UINT64 ||
