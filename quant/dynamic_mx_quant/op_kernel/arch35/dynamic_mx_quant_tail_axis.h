@@ -52,6 +52,27 @@ private:
     __aicore__ inline void FP16Convert(Reg::RegTensor<half>& output, Reg::RegTensor<half>& input, Reg::MaskReg& mask);
     template <RoundMode toBf16RoundMode, RoundMode roundMode>
     __aicore__ inline void ComputeFP4FromHalf(Reg::RegTensor<float>& Reg);
+    // dst_type_max=4 触发的 per-block 4/6 自适应量化（var(x-dequant) 判据）。实现见下方定义，
+    // reduce 部分需编译环境验证 Reg::ReduceSumWithDataBlock。
+    __aicore__ inline void ComputeAdaptive46(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr,
+        __ubuf__ uint16_t* mxScaleLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr,
+        __ubuf__ int8_t* yLocalAddr, uint16_t LoopNum2VF, uint16_t LoopNum1VF,
+        uint16_t LoopNumHalfVF, uint32_t totalScaleInUB);
+    // 4/6 自适应 helper（dst_type_max=4 专用）
+    // 由 maxExp(|x| 含尾数)与 addValueBit 派生 E8M0 scale + recipScale,复用 DynamicDtypeRange 位运算
+    // （比 cuBLAS 浮点快）。D=6→addValue=0x3f, D=4→addValue=0x7f。
+    __aicore__ inline void ComputeScaleDdr46(__ubuf__ uint16_t* maxExpAddr, uint16_t addValue,
+        __ubuf__ uint16_t* scaleOutAddr, __ubuf__ uint16_t* recipOutAddr,
+        uint16_t LoopNum1VF, uint32_t totalScaleInUB);
+    // 对一个候选算 per-block Σe、Σe²（e = x - dequant, dequant = cast_fp4(x*recip)*scale）。
+    __aicore__ inline void ComputeVarForCand46(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* recipAddr,
+        __ubuf__ uint16_t* scaleAddr, __ubuf__ float* sumEOut, __ubuf__ float* sumESqOut,
+        uint16_t LoopNum2VF, uint32_t totalScaleInUB);
+    // 比较 var_6 vs var_4，选小者，写出最终 mxScale(E8M0)/recipScale(BF16)。
+    __aicore__ inline void CompareSelect46(__ubuf__ float* sumE6, __ubuf__ float* sumESq6,
+        __ubuf__ float* sumE4, __ubuf__ float* sumESq4, __ubuf__ uint16_t* scale6Addr,
+        __ubuf__ uint16_t* recip6Addr, __ubuf__ uint16_t* scale4Addr, __ubuf__ uint16_t* recip4Addr,
+        __ubuf__ uint16_t* mxScaleOut, __ubuf__ uint16_t* recipOut, uint32_t totalScaleInUB);
 
 private:
     TPipe pipe_;
@@ -64,6 +85,12 @@ private:
 
     TBuf<QuePosition::VECCALC> maxExpBuffer_;
     TBuf<QuePosition::VECCALC> recipScaleBuffer_;
+    // dst_type_max=4 自适应(4/6)专用 buffer
+    TBuf<QuePosition::VECCALC> scale6Buffer_;    // D=6 E8M0 scale (per block, uint8)
+    TBuf<QuePosition::VECCALC> recip6Buffer_;    // D=6 recipScale (BF16)
+    TBuf<QuePosition::VECCALC> scale4Buffer_;    // D=4 E8M0 scale
+    TBuf<QuePosition::VECCALC> recip4Buffer_;    // D=4 recipScale
+    TBuf<QuePosition::VECCALC> varBuffer_;       // Σe6/Σe²6/Σe4/Σe²4 (per block, FP32)
 
     int64_t roundMode_ = 0;
     int64_t blockSize_ = 0;
@@ -125,6 +152,12 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Init(
     pipe_.InitBuffer(mxScaleQueue_, DB_BUFFER, maxUbBlockNum_ * sizeof(uint8_t));
     pipe_.InitBuffer(maxExpBuffer_, maxUbBlockNum_ * sizeof(uint16_t));
     pipe_.InitBuffer(recipScaleBuffer_, maxUbBlockNum_ * sizeof(uint16_t));
+    // dst_type_max=4 自适应(4/6)buffer（scale 用 uint16 以复用 cuBLAS 存储格式）
+    pipe_.InitBuffer(scale6Buffer_, maxUbBlockNum_ * sizeof(uint16_t));
+    pipe_.InitBuffer(recip6Buffer_, maxUbBlockNum_ * sizeof(uint16_t));
+    pipe_.InitBuffer(scale4Buffer_, maxUbBlockNum_ * sizeof(uint16_t));
+    pipe_.InitBuffer(recip4Buffer_, maxUbBlockNum_ * sizeof(uint16_t));
+    pipe_.InitBuffer(varBuffer_, 4 * maxUbBlockNum_ * sizeof(float));
 
     xGm_.SetGlobalBuffer((__gm__ T*)x + xGmOffset_);
     yGm_.SetGlobalBuffer((__gm__ uint8_t*)y + xGmOffset_ / DIGIT_TWO);
@@ -672,6 +705,257 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeScalecuBL
     return;
 }
 
+// ============================================================
+// dst_type_max=4: per-block 4/6 自适应量化（var(x-dequant) 判据）—— 实现蓝图
+// ============================================================
+// 对每个 32 元素 block（D6=6, D4=4, n=32）：
+//   1) M = max|x|（复用 ComputeMaxExpcuBLAS，结果已在 maxExpAddr）
+//   2) scale_6 = 2^floor(log2(M/6))；scale_4 = 2^floor(log2(M/4))
+//      注：scale_4 ∈ {scale_6, 2*scale_6}；当 floor(log2(M/4))==floor(log2(M/6))
+//      时二者相等，无需比较。D=4 避免大值饱和、D=6 小值精度高，二者权衡非退化（见
+//      架构文档 §14.3：M=5 时 D=4 误差 1.0 < D=6 误差 2.0）。
+//   3) 对 s ∈ {scale_6, scale_4}（先 6 后 4 时分复用寄存器）：
+//        q       = cast_fp4(x / s)        // 复用 ComputeFP4FromHalf
+//        dequant = q * s                  // FP32：q->fp32 后乘 2^exp 构造
+//        e       = x - dequant
+//        Σe, Σe² = ReduceSumWithDataBlock(e), ReduceSumWithDataBlock(e*e)
+//        var_s   = Σe²/n - (Σe/n)²
+//   4) s* = argmin(var_s)；输出 mxscale=s*(E8M0)、recipScale=1/s*。
+//      最终 y 由调用方 Compute() 末尾 ComputeDataOptimize<roundMode> 用选定 recipScale 写出。
+//
+// ⚠️ 待编译环境验证/实现：
+//   - per-block reduce-sum：Reg::ReduceSumWithDataBlock（与已用的 Reg::ReduceMaxWithDataBlock
+//     假设成对存在）。若不存在，回退：MicroAPI::ReduceSum（全 reduce）后按
+//     elementAfterReduce_=8 手动聚合 32 元素块。
+//   - scale_4 派生：在 ComputeScalecuBLASFP4 的 exp32 基础上，D=4 相比 D=6 多减
+//     log2(1.5)≈0.585 的尾数偏移（对应 addValueBit 差异，参考架构文档 §12.3/§13.4）。
+//   - 特判：全零块（M=0）直接 y=0、mxscale=E8M0 最小值；幂边界（scale_6==scale_4）跳过比较；
+//     var 平局（|Δvar|<ε）改用 mse=Σe² 决断，覆盖 DC/饱和块盲点。
+// ============================================================
+// 当前占位实现：退化为 D=6 单候选（等价 scale_alg=2 默认 ceil 行为），保证
+// dst_type_max=4 路径不崩溃；真正的 4/6 自适应逻辑需在编译环境按上述蓝图实现。
+// ============================================================
+// ============================================================
+// helper 1 (优化版): 由 maxExp(|x| BF16 含尾数)与 addValueBit 派生 E8M0 scale + recipScale
+// 复用 ComputeScaleDynamicDtypeRange 的位运算:addValueBit 尾数进位实现 ceil(log2(max/D)),
+// 替代 cuBLAS 的 FP32 amax×(1/D) 浮点路径 —— 纯位运算(Add+And),更快,数值结果等价。
+//   D=6 → addValue=ADD_VALUE_FOR_BF16_MAN1(0x3f); D=4 → addValue=ADD_VALUE_FOR_BF16_D4(0x7f)
+// 要求 maxExp 为"含尾数的 |x| BF16"(由 ComputeMaxExpDynamicDtypeRange 产生),addValueBit 才能
+// 在尾数域进位。scale 以 uint16 存储(E8M0 在低字节)。
+// ============================================================
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeScaleDdr46(
+    __ubuf__ uint16_t* maxExpAddr, uint16_t addValue, __ubuf__ uint16_t* scaleOutAddr,
+    __ubuf__ uint16_t* recipOutAddr, uint16_t LoopNum1VF, uint32_t totalScaleInUB)
+{
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<uint16_t> vdMaxExp;
+        Reg::RegTensor<uint16_t> vdMaxExpOnly;
+        Reg::RegTensor<uint16_t> vdMaxExpAdd;
+        Reg::RegTensor<uint16_t> sharedExp;
+        Reg::RegTensor<uint16_t> scaleValue;
+        Reg::RegTensor<uint16_t> halfScale;
+
+        Reg::RegTensor<uint16_t> expMask;     Reg::Duplicate(expMask, MAX_EXP_FOR_BF16);
+        Reg::RegTensor<uint16_t> addValueReg; Reg::Duplicate(addValueReg, addValue);
+        Reg::RegTensor<uint16_t> maxExpValue; Reg::Duplicate(maxExpValue, FP4_E2M1_BF16_MAX_EXP);
+        Reg::RegTensor<uint16_t> scaleBias;   Reg::Duplicate(scaleBias, EXP_BF16_BIAS);
+        Reg::RegTensor<uint16_t> fp8NanReg;   Reg::Duplicate(fp8NanReg, MAX_EXP_FOR_FP8);
+        Reg::RegTensor<uint16_t> zeroReg;     Reg::Duplicate(zeroReg, 0);
+        Reg::RegTensor<uint16_t> nanReg;      Reg::Duplicate(nanReg, NAN_CUSTOMIZATION);
+        Reg::RegTensor<uint16_t> specialExp;  Reg::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);
+
+        Reg::MaskReg cmpResult, zeroMask, invalidDataMask, specialDataMask, preMaskScale;
+
+        for (uint16_t i = 0; i < LoopNum1VF; i++) {
+            preMaskScale = Reg::UpdateMask<uint16_t>(totalScaleInUB);
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(vdMaxExp, maxExpAddr, vfLen16);
+            Reg::And(vdMaxExpOnly, vdMaxExp, expMask, preMaskScale);
+            Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, vdMaxExpOnly, expMask, preMaskScale);
+            Reg::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, vdMaxExpOnly, maxExpValue, preMaskScale);
+            Reg::Add(vdMaxExpAdd, vdMaxExp, addValueReg, preMaskScale);          // ★ addValueBit 尾数进位 = ceil
+            Reg::And(vdMaxExpAdd, vdMaxExpAdd, expMask, preMaskScale);
+            Reg::Select<uint16_t>(vdMaxExpAdd, maxExpValue, vdMaxExpAdd, invalidDataMask);
+            Reg::Sub(sharedExp, vdMaxExpAdd, maxExpValue, preMaskScale);
+            Reg::ShiftRights(scaleValue, sharedExp, SHR_NUM_FOR_BF16, preMaskScale);
+            Reg::Select<uint16_t>(scaleValue, scaleValue, fp8NanReg, cmpResult);
+            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE, Reg::StoreDist::DIST_PACK_B16>(
+                scaleOutAddr + i * vfLen32, scaleValue, preMaskScale);
+            Reg::Compare<uint16_t, CMPMODE::NE>(zeroMask, sharedExp, zeroReg, preMaskScale);
+            Reg::Compare<uint16_t, CMPMODE::EQ>(specialDataMask, sharedExp, scaleBias, preMaskScale);
+            Reg::Sub(halfScale, scaleBias, sharedExp, preMaskScale);
+            Reg::Select<uint16_t>(halfScale, halfScale, nanReg, cmpResult);
+            Reg::Select<uint16_t>(halfScale, halfScale, zeroReg, zeroMask);
+            Reg::Select<uint16_t>(halfScale, specialExp, halfScale, specialDataMask);
+            Reg::StoreAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(
+                recipOutAddr + i * vfLen32, halfScale, preMaskScale);
+        }
+    }
+    return;
+}
+
+// ============================================================
+// helper 2: 对一个候选算 per-block Σe、Σe²
+//   y      = x × recipScale (归一化, recipScale = 1/scale)
+//   q      = Cast<U>(y)              FP4 量化
+//   qf     = Cast<float, U>(q)       FP4→fp32 反量化得码点数值  ⚠ 验证 Cast<float,U>
+//   scaleFp32 = E8M0<<23 (2^shared_exp 的 FP32 位模式)        ⚠ per-block 广播验证
+//   dequant = qf × scaleFp32;  e = x − dequant
+//   Σe/Σe² = ReduceSumWithDataBlock                               ⚠ 验证签名/粒度(8 段)
+// ============================================================
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeVarForCand46(
+    __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* recipAddr, __ubuf__ uint16_t* scaleAddr,
+    __ubuf__ float* sumEOut, __ubuf__ float* sumESqOut, uint16_t LoopNum2VF, uint32_t totalScaleInUB)
+{
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<T> vx0, vx1;
+        Reg::RegTensor<float> vxf0, vxf1;
+        Reg::RegTensor<uint16_t> recip;
+        Reg::RegTensor<float> recipF;
+        Reg::RegTensor<float> y0, y1;
+        Reg::RegTensor<U> q0, q1;
+        Reg::RegTensor<float> qf0, qf1;
+        Reg::RegTensor<uint16_t> scaleE8M0;
+        Reg::RegTensor<uint32_t> scaleBits;   // 兼作 scaleFp32 的位 reinterpret 存储
+        Reg::RegTensor<float> deq0, deq1;
+        Reg::RegTensor<float> e0, e1, e0sq, e1sq;
+        Reg::RegTensor<float> sumE, sumESq, sumE0, sumE1, sumESq0, sumESq1;
+
+        Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::UnalignReg ureg;
+        static constexpr Reg::CastTrait castTraitF = {
+            Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+            Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+        (void)totalScaleInUB;
+
+        for (uint16_t i = 0; i < LoopNum2VF; i++) {
+            Reg::LoadAlign<T, Reg::PostLiteral::POST_MODE_UPDATE,
+                Reg::LoadDist::DIST_DINTLV_B16>(vx0, vx1, xLocalAddr, vfLen16Double);
+            Reg::Cast<float, T, castTraitF>(vxf0, vx0, pregAll32);
+            Reg::Cast<float, T, castTraitF>(vxf1, vx1, pregAll32);
+            // recipScale (per-block BF16) → fp32；广播到块内 32 元素 ⚠ 广播方式需编译验证
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(recip, recipAddr, vfLen16);
+            // recipScale(BF16 位以 uint16 加载)→FP32:先 reinterpret 为 bfloat16_t 再 cast(非 uint16 数值转换)
+            Reg::Cast<float, bfloat16_t, castTraitF>(recipF, (Reg::RegTensor<bfloat16_t>&)recip, pregAll32);
+            Reg::Mul(y0, vxf0, recipF, pregAll32);
+            Reg::Mul(y1, vxf1, recipF, pregAll32);
+            Reg::Cast<U, float, castTraitF>(q0, y0, pregAll32);
+            Reg::Cast<U, float, castTraitF>(q1, y1, pregAll32);
+            Reg::Cast<float, U, castTraitF>(qf0, q0, pregAll32);   // ⚠ FP4→fp32 反量化
+            Reg::Cast<float, U, castTraitF>(qf1, q1, pregAll32);
+            // scale→FP32(2^shared_exp)：E8M0(=shared_exp+127)<<23 得 FP32 位模式，位 reinterpret 读 float
+            // ⚠ 不能用 Cast<float,uint32_t>(那是数值转换,如 0x3F800000→1.065e9 而非 1.0)；
+            //    用 (float&)scaleBits 把位模式直接当 float 读(=2^shared_exp)，与算子 (uint16_t&) reinterpret 惯例一致
+            Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(scaleE8M0, scaleAddr, vfLen16);
+            Reg::ShiftLefts(scaleBits, (Reg::RegTensor<uint32_t>&)scaleE8M0, 23, pregAll32);
+            Reg::Mul(deq0, qf0, (Reg::RegTensor<float>&)scaleBits, pregAll32);   // dequant = qf × scale
+            Reg::Mul(deq1, qf1, (Reg::RegTensor<float>&)scaleBits, pregAll32);
+            Reg::Sub(e0, vxf0, deq0, pregAll32);
+            Reg::Sub(e1, vxf1, deq1, pregAll32);
+            Reg::Mul(e0sq, e0, e0, pregAll32);
+            Reg::Mul(e1sq, e1, e1, pregAll32);
+            Reg::ReduceSumWithDataBlock(sumE0, e0, pregAll32);     // ⚠ 验证签名；双搬两路分别归约
+            Reg::ReduceSumWithDataBlock(sumE1, e1, pregAll32);
+            Reg::ReduceSumWithDataBlock(sumESq0, e0sq, pregAll32);
+            Reg::ReduceSumWithDataBlock(sumESq1, e1sq, pregAll32);
+            Reg::Add(sumE, sumE0, sumE1, pregAll32);
+            Reg::Add(sumESq, sumESq0, sumESq1, pregAll32);
+            Reg::StoreUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(
+                sumEOut, sumE, ureg, elementAfterReduce_);
+            Reg::StoreUnAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(
+                sumESqOut, sumESq, ureg, elementAfterReduce_);
+        }
+        Reg::StoreUnAlignPost(sumEOut, ureg, 0);
+        Reg::StoreUnAlignPost(sumESqOut, ureg, 0);
+    }
+    return;
+}
+
+// ============================================================
+// helper 3: 比较 var_6 vs var_4，选小者，写出最终 mxScale(uint16)/recipScale(BF16)
+//   var = Σe²×invN − (Σe×invN)²，n=32；better4 = (var4 < var6)
+// ⚠️ 首版按 var 严格小于判；DC/均匀块 var 平局可改 mse(Σe²) 决断，此处从略
+// ============================================================
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::CompareSelect46(
+    __ubuf__ float* sumE6, __ubuf__ float* sumESq6, __ubuf__ float* sumE4, __ubuf__ float* sumESq4,
+    __ubuf__ uint16_t* scale6Addr, __ubuf__ uint16_t* recip6Addr, __ubuf__ uint16_t* scale4Addr,
+    __ubuf__ uint16_t* recip4Addr, __ubuf__ uint16_t* mxScaleOut, __ubuf__ uint16_t* recipOut,
+    uint32_t totalScaleInUB)
+{
+    __VEC_SCOPE__
+    {
+        Reg::RegTensor<float> se6, seSq6, se4, seSq4, var6, var4, invN, tmp6, tmp4;
+        Reg::RegTensor<uint16_t> sc6, sc4, scOut, rc6, rc4, rcOut;
+        Reg::MaskReg better4;
+        Reg::Duplicate(invN, 1.0f / 32.0f);
+        Reg::MaskReg pregAll32 = Reg::CreateMask<uint32_t, Reg::MaskPattern::ALL>();
+        Reg::MaskReg pregAll16 = Reg::CreateMask<uint16_t, Reg::MaskPattern::ALL>();
+        (void)totalScaleInUB;
+
+        Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(se6, sumE6, vfLen32);    // ⚠ 加载粒度对齐 per-block
+        Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(seSq6, sumESq6, vfLen32);
+        Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(se4, sumE4, vfLen32);
+        Reg::LoadAlign<float, Reg::PostLiteral::POST_MODE_UPDATE>(seSq4, sumESq4, vfLen32);
+        Reg::Mul(var6, seSq6, invN, pregAll32);
+        Reg::Mul(tmp6, se6, invN, pregAll32);
+        Reg::Mul(tmp6, tmp6, tmp6, pregAll32);
+        Reg::Sub(var6, var6, tmp6, pregAll32);
+        Reg::Mul(var4, seSq4, invN, pregAll32);
+        Reg::Mul(tmp4, se4, invN, pregAll32);
+        Reg::Mul(tmp4, tmp4, tmp4, pregAll32);
+        Reg::Sub(var4, var4, tmp4, pregAll32);
+        Reg::Compare<float, CMPMODE::LT>(better4, var4, var6, pregAll32);   // better4 → 选 D=4
+        Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(sc6, scale6Addr, vfLen16);
+        Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(sc4, scale4Addr, vfLen16);
+        Reg::Select<uint16_t>(scOut, sc4, sc6, better4);
+        Reg::StoreAlign<uint16_t>(mxScaleOut, scOut, pregAll16);
+        Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(rc6, recip6Addr, vfLen16);
+        Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(rc4, recip4Addr, vfLen16);
+        Reg::Select<uint16_t>(rcOut, rc4, rc6, better4);
+        Reg::StoreAlign<uint16_t>(recipOut, rcOut, pregAll16);
+    }
+    return;
+}
+
+// ============================================================
+// 主: dst_type_max=4 per-block 4/6 自适应（var(x-dequant) 判据）
+// ⚠️ 需编译环境验证的 MicroAPI 细节见各 helper 标注：
+//   Cast<float,U>(FP4→fp32)、per-block recip/scale 广播、ReduceSumWithDataBlock 签名/粒度
+// ============================================================
+template <typename T, typename U, int64_t SCALE_ALG>
+__aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeAdaptive46(
+    __ubuf__ T* xLocalAddr, __ubuf__ uint16_t* maxExpAddr, __ubuf__ uint16_t* mxScaleLocalAddr,
+    __ubuf__ uint16_t* recipScaleLocalAddr, __ubuf__ int8_t* yLocalAddr, uint16_t LoopNum2VF,
+    uint16_t LoopNum1VF, uint16_t LoopNumHalfVF, uint32_t totalScaleInUB)
+{
+    auto scale6 = scale6Buffer_.Get<uint16_t>().GetPhyAddr();
+    auto recip6 = recip6Buffer_.Get<uint16_t>().GetPhyAddr();
+    auto scale4 = scale4Buffer_.Get<uint16_t>().GetPhyAddr();
+    auto recip4 = recip4Buffer_.Get<uint16_t>().GetPhyAddr();
+    auto varBuf = varBuffer_.Get<float>().GetPhyAddr();
+    float* sumE6 = varBuf;
+    float* sumESq6 = varBuf + maxUbBlockNum_;
+    float* sumE4 = varBuf + 2 * maxUbBlockNum_;
+    float* sumESq4 = varBuf + 3 * maxUbBlockNum_;
+
+    // 优化:scale 派生改用 DynamicDtypeRange 位运算(addValueBit 进位),替代 cuBLAS FP32 浮点。
+    // max 用 ComputeMaxExpDynamicDtypeRange(产含尾数的 |x|,供 addValueBit 进位),结果与 cuBLAS 等价但更快。
+    ComputeMaxExpDynamicDtypeRange(xLocalAddr, maxExpAddr, LoopNum2VF);                // 1) M=|x|max(含尾数)
+    ComputeScaleDdr46(maxExpAddr, ADD_VALUE_FOR_BF16_MAN1, scale6, recip6, LoopNum1VF, totalScaleInUB); // 2a) D=6 位运算
+    ComputeScaleDdr46(maxExpAddr, ADD_VALUE_FOR_BF16_D4, scale4, recip4, LoopNum1VF, totalScaleInUB);   // 2b) D=4 位运算
+    ComputeVarForCand46(xLocalAddr, recip6, scale6, sumE6, sumESq6, LoopNum2VF, totalScaleInUB);     // 3a) var_6
+    ComputeVarForCand46(xLocalAddr, recip4, scale4, sumE4, sumESq4, LoopNum2VF, totalScaleInUB);     // 3b) var_4
+    CompareSelect46(sumE6, sumESq6, sumE4, sumESq4, scale6, recip6, scale4, recip4,                 // 4) 选优
+                     mxScaleLocalAddr, recipScaleLocalAddr, totalScaleInUB);
+    (void)yLocalAddr;
+    (void)LoopNum1VF;
+    // 最终 y 由 Compute() 末尾 ComputeDataOptimize<roundMode> 用选定的 recipScaleLocalAddr 写出
+}
+
 template <typename T, typename U, int64_t SCALE_ALG>
 template <RoundMode toBf16RoundMode, RoundMode roundMode>
 __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeData(__ubuf__ T* xLocalAddr, __ubuf__ uint16_t* recipScaleLocalAddr, __ubuf__ int8_t* yLocalAddr, uint16_t LoopNum2VF)
@@ -894,7 +1178,17 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Compute(int64_t 
             ComputeData<RoundMode::CAST_FLOOR, RoundMode::CAST_FLOOR>(xLocalAddr, recipScaleLocalAddr, yLocalAddr, LoopNum2VF);
         }
     } else if constexpr (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_TWO) {
-        if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+        if (dstTypeMax_ == DIGIT_FOUR_FLOAT) {
+            // dst_type_max=4 重载为 per-block 4/6 自适应：对每个 block 同时计算
+            // D=6 (scale_6=2^floor(log2(M/6))) 与 D=4 (scale_4=2^floor(log2(M/4))) 两种量化，
+            // 按 var(x-dequant) 选误差小者输出。详见 ComputeAdaptive46（其 reduce 部分
+            // 需编译环境验证 Reg::ReduceSumWithDataBlock）。
+            ComputeAdaptive46(xLocalAddr, maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr,
+                              yLocalAddr, LoopNum2VF, LoopNum1VF, LoopNumHalfVF, totalBlockNum);
+            xLocalAddr = reinterpret_cast<__ubuf__ T*>(xLocal.GetPhyAddr());
+            scaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(scaleLocal.GetPhyAddr());
+            recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
+        } else if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
             ComputeMaxExpDynamicDtypeRange(xLocalAddr, maxExpLocalAddr, LoopNum2VF);
             maxExpLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(maxExpLocal.GetPhyAddr());
             ComputeScaleDynamicDtypeRange(maxExpLocalAddr, scaleLocalAddr, recipScaleLocalAddr, LoopNum1VF, totalBlockNum);

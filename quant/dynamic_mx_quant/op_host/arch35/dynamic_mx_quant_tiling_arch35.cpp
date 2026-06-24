@@ -31,6 +31,7 @@ constexpr int64_t NUM_ZERO = 0;
 constexpr int64_t NUM_ONE = 1;
 constexpr int64_t NUM_TWO = 2;
 constexpr float DST_TYPE_DEFAULT = 0.0;
+constexpr float NUM_FOUR_FLOAT = 4.0; // dst_type_max=4: per-block 4/6 自适应触发值
 constexpr float NUM_SIX_FLOAT = 6.0;
 constexpr float NUM_SEVEN_FLOAT = 7.0;
 constexpr int64_t MODE_ZERO = 0;
@@ -239,9 +240,11 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, DynamicMxQuan
     }
 
     OP_CHECK_IF(
-        tilingParam.dstTypeMax < 0 || (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6) ||
+        tilingParam.dstTypeMax < 0 ||
+            (tilingParam.dstTypeMax > 0 && tilingParam.dstTypeMax < 6 &&
+             !Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_FOUR_FLOAT)) ||
             tilingParam.dstTypeMax > 12,
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type_max", std::to_string(tilingParam.dstTypeMax), "The value of dst_type_max must be within the range [6, 12] or equal to 0"),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type_max", std::to_string(tilingParam.dstTypeMax), "The value of dst_type_max must be 0, 4, or within the range [6, 12]"),
         return ge::GRAPH_FAILED);
 
     return ge::GRAPH_SUCCESS;
@@ -672,6 +675,16 @@ ge::graphStatus Tiling4DynamicMxQuant(gert::TilingContext* context)
     OP_CHECK_IF(
         BaseCalc(context, tilingParam) != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "The base calculation failed."), return ge::GRAPH_FAILED);
+
+    // dst_type_max=4 触发 per-block 4/6 自适应：仅尾轴 + blocksize=32 支持
+    // （自适应 kernel 仅在尾轴模板实现，非尾轴路径不应收到 dst_type_max=4）
+    OP_CHECK_IF(
+        Ops::Base::IsFloatEqual(tilingParam.dstTypeMax, NUM_FOUR_FLOAT) &&
+            (!tilingParam.isTailAxis || tilingParam.blockSize != ATTR_BLOCK_SIZE),
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "dst_type_max",
+            std::to_string(tilingParam.dstTypeMax),
+            "dst_type_max=4 (4/6 adaptive) is only supported on the tail axis with blocksize=32"),
+        return ge::GRAPH_FAILED);
 
     bool isOptimizable = IsOptForNotLastQuantAxis(context, tilingParam);
     // 进入性能优化模板判断
