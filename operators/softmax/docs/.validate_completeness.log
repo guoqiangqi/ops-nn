@@ -1,0 +1,8 @@
+2026-06-22 15:35:10 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Reduction
+2026-06-22 15:35:10 DEBUG __main__: gate funcs: no validate_gates.py for paradigm NumericalStable
+2026-06-22 15:35:10 DEBUG __main__: gate funcs: no validate_gates.py for paradigm FusedComposite
+2026-06-22 15:35:10 INFO __main__: running manifest+gate validation: 0 section rule(s), 0 gate func(s)
+2026-06-22 15:51:08 DEBUG __main__: gate funcs: no validate_gates.py for paradigm Reduction
+2026-06-22 15:51:08 DEBUG __main__: gate funcs: no validate_gates.py for paradigm NumericalStable
+2026-06-22 15:51:08 DEBUG __main__: gate funcs: no validate_gates.py for paradigm FusedComposite
+2026-06-22 15:51:08 INFO __main__: running manifest+gate validation: 0 section rule(s), 0 gate func(s)

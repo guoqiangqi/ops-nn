@@ -1,0 +1,275 @@
+# ============================================================
+# softmax — L0 数学约束 spec
+# 覆盖范式: Reduction, NumericalStable, FusedComposite
+# 由 ops/ops-spec-gen/scripts/generate_spec.py 生成；请手动填充 {{...}} 占位符
+# ============================================================
+schema_version: 1
+
+op:
+  name: softmax
+  version: "1.0"
+  description: "Softmax normalization along a specified axis with max-shift numerical stability"
+  category: ReductionComposite
+  paradigms: [Reduction, NumericalStable, FusedComposite]
+  error_codes:
+    - null_input
+    - shape_mismatch
+    - attribute_value_out_of_range
+  platform_constraints:
+    supported_chips: [Ascend910B, Ascend950PR, Ascend950DT]
+
+inputs:
+  - name: x
+    role: tensor
+    dtype_set: [float16, float32, bfloat16]
+    rank_range: [0, 8]
+    layout: ND
+    shape:
+      symbolic: ["...x"]
+
+attributes:
+  - name: dim
+    type: int64
+    default: -1
+    semantics: "归约轴；负值按 Python 风格折算"
+    machine_constraint:
+      kind: int_in_range_relative_to_rank
+      target: x
+      lower_inclusive: "-rank(x)"
+      upper_exclusive: "rank(x)"
+
+outputs:
+  - name: y
+    shape_rule_kind: numpy_expr
+    shape_rule: |
+      y.shape = x.shape
+    dtype_rule_kind: numpy_expr
+    dtype_rule: |
+      y.dtype = x.dtype
+    layout: ND
+    aliasing: none
+
+
+
+shape_constraints:
+  symbols: {}
+  global_constraints:
+    - "rank(x) <= 8"
+  notes: []
+
+dtype_policy:
+  promotion: same_as_first_input
+  supported_combinations:
+    - {inputs: {x: bfloat16}, outputs: {y: bfloat16}}
+    - {inputs: {x: float16}, outputs: {y: float16}}
+    - {inputs: {x: float32}, outputs: {y: float32}}
+  accumulator_dtype: float32
+
+broadcast:
+  kind: numpy
+
+math_semantics:
+  formula_kind: numpy_expr
+  formula: |
+    # 数值稳定的 softmax: max-shift 后归一化
+    x_shifted = x - np.max(x, axis=dim, keepdims=True)
+    x_exp = np.exp(x_shifted)
+    y = x_exp / np.sum(x_exp, axis=dim, keepdims=True)
+
+  reference_oracle:
+    framework: torch
+    api: torch.nn.functional.softmax
+    kwargs: {}
+    available_for_dtype: [float32]
+    absent: false
+
+  invariants:
+    - name: sum_along_axis_equals_one
+      kind: reduce_equals
+      reducer: sum
+      axis: "${attr.dim}"
+      value: 1.0
+      tolerance_inherit: true
+      notes: "softmax 输出沿 dim 求和应为 1（概率分布归一化）"
+
+    - name: probability_lower_bound
+      kind: elementwise_ge
+      value: 0.0
+      tolerance_inherit: false
+      notes: "softmax 输出每个元素 >= 0"
+
+    - name: probability_upper_bound
+      kind: elementwise_le
+      value: 1.0
+      tolerance_inherit: false
+      notes: "softmax 输出每个元素 <= 1"
+
+    - name: no_leak_intermediates
+      kind: no_leak_intermediates
+      tolerance_inherit: false
+      notes: "FusedComposite: 中间 tensor（x_max, x_shift, x_exp, denom）不在输出中"
+
+  composition:
+    primitives:
+      - id: m
+        op: reduce
+        inputs: [x]
+        outputs: [x_max]
+        notes: "reduce_max along dim: 数值稳定的 max-shift"
+      - id: sub
+        op: elementwise_binary
+        inputs: [x, x_max]
+        outputs: [x_shift]
+        notes: "elementwise sub: x - x_max（广播）"
+      - id: e
+        op: elementwise_unary
+        inputs: [x_shift]
+        outputs: [x_exp]
+        notes: "elementwise exp"
+      - id: s
+        op: reduce
+        inputs: [x_exp]
+        outputs: [denom]
+        notes: "reduce_sum along dim: 分母归一化因子"
+      - id: d
+        op: elementwise_binary
+        inputs: [x_exp, denom]
+        outputs: [y]
+        notes: "elementwise div: x_exp / denom（广播）"
+    dataflow:
+      intermediates: [x_max, x_shift, x_exp, denom]
+      no_leak: true
+      fusable_groups:
+        - [m, sub, e, s, d]
+
+numerical_stability:
+  required: true
+  techniques:
+    - name: max_shift
+      applies_to: "fp16 fp32 bf16"
+      describes: "x_shifted = x - max(x, axis=dim, keepdims=True)"
+      prevents: "exp overflow and NaN propagation from inf-inf"
+      rationale: "max(x) 是该维度上的最大值，减去后所有元素 ≤ 0，exp 结果 ≤ 1，避免 fp16/fp32 上溢"
+      anti_pattern_id: AP-004
+      covers_cases: [exp_overflow_fp16, exp_overflow_fp32]
+  affects_invariants: false
+
+numerical_tolerance:
+  source: "ops-precision-standard/float_compute_community.md"
+  per_dtype:
+    bfloat16: {rtol: 4.0e-03, atol: 4.0e-03, metric: max_relative}
+    float16: {rtol: 1.0e-03, atol: 1.0e-03, metric: max_relative}
+    float32: {rtol: 1.0e-05, atol: 1.0e-05, metric: max_relative}
+
+boundary_conditions:
+  - case: "rank=0 标量输入"
+    synthesize: { x.shape: "[]" }
+    machine_check: {kind: matches_oracle}
+    tags: [rank_zero_scalar]
+    notes: "Reduction 范式必含 case；标量 softmax 返回 1.0（sum=1）"
+
+  - case: "rank=1 最小 rank"
+    synthesize: { x.shape: "[4]" }
+    machine_check: {kind: matches_oracle}
+    notes: "rank 下限（REQUIREMENTS §6: rank 1~8）"
+
+  - case: "rank=5 高维 reduce"
+    synthesize: { x.shape: "[2, 3, 17, 1024, 101]" }
+    machine_check: {kind: matches_oracle}
+    notes: "cann-bench case 20：5D 非对称大值域"
+
+  - case: "reduce 轴长度 = 1"
+    synthesize: { x.shape: "[32, 1]" }
+    machine_check: {kind: matches_oracle}
+    notes: "Reduction 范式必含 case（退化为 identity/constant）"
+
+  - case: "reduce 轴长度 = 2（cann-bench case 13）"
+    synthesize: { x.shape: "[1000003, 2]" }
+    machine_check: {kind: matches_oracle}
+    notes: "极细 reduce 轴；质数 outer_size"
+
+  - case: "dim 为负数索引 (dim=-2)"
+    synthesize: { x.shape: "[127, 257, 1023]" }
+    machine_check: {kind: matches_oracle}
+    notes: "dim=-2 应等价于 dim=rank-2（cann-bench case 9）"
+
+  - case: "dim 不为末维（dim=0）"
+    synthesize: { x.shape: "[8192, 8192]" }
+    machine_check: {kind: matches_oracle}
+    notes: "cann-bench case 4；内存非连续访问"
+
+  - case: "全零输入"
+    synthesize: { x.shape: "[3, 7, 11, 13, 1013]" }
+    machine_check: {kind: matches_oracle}
+    notes: "cann-bench case 15：零值下 exp(0)=1，sum = dim_size，y = 1/dim_size"
+
+  - case: "空 Tensor"
+    synthesize: { x.shape: "[0, 4]" }
+    machine_check: {kind: returns_empty}
+    notes: "Reduction 范式必含 case"
+
+  - case: "dim 取值超出 rank → 报错"
+    synthesize: { x.shape: "[2, 3]" }
+    machine_check: {kind: raises_error, error_type: attribute_value_out_of_range}
+    notes: "dim.range = [-rank, rank-1]；REQUIREMENTS §6"
+
+extreme_inputs:
+  - case: "fp16 上溢边界（cann-bench case 19: value_range=[-65504, 65504]）"
+    synthesize:
+      shapes: { x: "[4, 255, 2049]" }
+      patterns:
+        - {pattern: "all_same(65504.0)", target: x}
+      dtype: float16
+    machine_check: {kind: matches_oracle}
+    notes: "NumericalStable 范式必含 case: exp(65504) 上溢；max-shift 后应为全 1/N"
+
+  - case: "含 +inf（cann-bench case 13）"
+    synthesize:
+      shapes: { x: "[1000003, 2]" }
+      patterns:
+        - {pattern: single_pos_inf, target: x}
+      dtype: float16
+    machine_check: {kind: produces_nan, scope: "含 inf 的切片全部"}
+    notes: "inf - inf = NaN 沿切片传播；REQUIREMENTS §7.1"
+
+  - case: "全 -inf"
+    synthesize:
+      shapes: { x: "[4, 8]" }
+      patterns:
+        - {pattern: "all_same(-inf)", target: x}
+      dtype: float32
+    machine_check: {kind: produces_nan, scope: "整张量"}
+    notes: "max=-inf, -inf-(-inf)=NaN；REQUIREMENTS §7.2"
+
+  - case: "含 -inf 与有限元素混合"
+    synthesize:
+      shapes: { x: "[8, 4]" }
+      patterns:
+        - {pattern: single_neg_inf, target: x}
+      dtype: float16
+    machine_check: {kind: matches_oracle}
+    notes: "-inf 位置输出 0，有限元素按正常归一化；REQUIREMENTS §7.3"
+
+  - case: "含 NaN（cann-bench case 14）"
+    synthesize:
+      shapes: { x: "[11, 13, 17, 67, 67]" }
+      patterns:
+        - {pattern: inject_nan_one_element, target: x}
+      dtype: float32
+    machine_check: {kind: produces_nan, scope: "整张量"}
+    notes: "NaN 沿切片传播；REQUIREMENTS §7.4"
+
+  - case: "极大值域（cann-bench case 17: value_range=[-1000, 1000]）"
+    synthesize:
+      shapes: { x: "[255, 8193]" }
+      patterns:
+        - {pattern: min_max_alternate, target: x}
+      dtype: float32
+    machine_check: {kind: matches_oracle}
+    notes: "max-shift 应抑制 exp overflow"
+
+determinism:
+  required: true
+  accumulation_order: none
+  partition_constraint: ""
+  bitwise_reproducible: true

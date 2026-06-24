@@ -1,0 +1,34 @@
+x:
+  type: aclTensor
+  io_type: input
+  factors:
+    x.exist: [true]
+    x.format: ['ND']
+    x.dimensions: [1, 2, 3, 4, 5, 6, 7, 8]
+    x.dtype: ['float16', 'float32', 'bfloat16']
+
+dim:
+  type: int64
+  io_type: input
+  factors:
+    dim.exist: [true]
+    dim.value_range_int64:
+      - [-8, 7]      # Full range
+      - [-1, -1]     # Last axis (degenerate segment)
+      - [0, 0]       # First axis (degenerate segment)
+      - [1, 1]       # Second axis (degenerate segment)
+      - [-8, -8]     # Most negative (degenerate segment)
+      - [7, 7]       # Most positive (degenerate segment)
+      - [-1, 0]      # Negative to zero transition
+      - [0, 1]       # Zero to positive transition
+      - [-3, -1]     # Negative range
+      - [1, 3]       # Positive range
+
+y:
+  type: aclTensor
+  io_type: output
+  factors:
+    y.exist: [true]
+    y.format: ['ND']
+    y.dimensions: [1, 2, 3, 4, 5, 6, 7, 8]
+    y.dtype: ['float16', 'float32', 'bfloat16']
