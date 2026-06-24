@@ -35,6 +35,10 @@ template <typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline void ScalarDiv1D(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm,
     GlobalTensor<PARAMS_T>& xGm, GlobalTensor<PARAMS_T>& outputGm, ADDR_T M, ADDR_T varFirstDim)
 {
+    // M is bounded by UB capacity: this single-core path stages all M indices + M updates into UB
+    // (idxBuf/updBuf below), so mPad*sizeof <= UB(248KB) => M <= ~31K. Hence M*sizeof(INDICES_T) is well
+    // within uint32_t and the DataCopyExtParams byte-length casts below cannot overflow (the DIV dispatch
+    // has no explicit M cap unlike MUL<=256/MAX-MIN<=512, but the UB stage is the effective bound).
     const uint32_t mPad = (static_cast<uint32_t>(M) + 31) / 32 * 32;
     const uint32_t vPad = (static_cast<uint32_t>(varFirstDim) + 31) / 32 * 32;
     TBuf<TPosition::VECCALC> idxBuf, updBuf, varBuf;

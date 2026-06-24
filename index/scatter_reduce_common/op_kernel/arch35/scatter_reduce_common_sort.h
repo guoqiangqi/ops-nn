@@ -444,6 +444,10 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         ADDR_T ownerSplitEnd = 0;
         SortPhase3aFold(posBegin, posEnd, M, sliceSize, varFirstDim, c0, chunkW, sAlign, accUb, varUb,
                         rowAccUb, tmp, updQue, evMV0, evVM3, evM3M2, cp, cpAcc, pad, ownerSplitRow, ownerSplitEnd);
+        // flush this core's MTE3 partial writes to GM before the barrier, so the owner core's MTE2 reads in
+        // 3b see fresh data (same cross-core consistency guard as SortIndices' sortedIdxGm_ flush).
+        AscendC::DataCacheCleanAndInvalid<int32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,
+            AscendC::DcciDst::CACHELINE_OUT>(partialGm_);
         AscendC::SyncAll();   // #2: every contributing core's partial for this chunk is in the workspace
         SortPhase3bCombine(M, sliceSize, c0, chunkW, sAlign, ownerSplitRow, ownerSplitEnd, accUb, varUb,
                            rowAccUb, tmp, evMV0, evVM3, evM3M2, evVM2, cp, cpAcc, pad, padAcc);

@@ -332,6 +332,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
     // host tiling sizes the workspace unconditionally, so MAX/MIN reuse the same region as DIV.
     if constexpr (Mode == MODE_MUL || Mode == MODE_DIV || Mode == MODE_MAX || Mode == MODE_MIN) {
         GM_ADDR userWs = GetUserWorkspace(workspace);
+        if (userWs == nullptr) { return; }  // workspace not provisioned: bail before SetGlobalBuffer null-deref
         // +128 margin: the parallel merge-sort pads M up to padM = P2*ceil(M/P2) (< M + P2 <= M + coreNum),
         // so each region must hold padM, not just M -- otherwise the padded tail overflows into the next region.
         const ADDR_T mAlign = (totalIdxn_ + 7) / 8 * 8 + 128;  // 32B align (8 x 4B) + padding headroom
