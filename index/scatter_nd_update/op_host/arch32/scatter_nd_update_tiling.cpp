@@ -40,6 +40,7 @@ constexpr uint64_t TILING_KEY_BASE = 10;
 constexpr uint64_t LINEAR_INDEX_COEFF_OFFSET = 3;
 constexpr uint64_t DTYPE_SIZE_BF16 = 2;
 constexpr uint64_t DTYPE_SIZE_FP16 = 2;
+constexpr uint64_t DTYPE_SIZE_BOOL = 1;
 
 inline void ScatterNdUpdateArch32Tiling::SetTilingKeyMode()
 {
@@ -262,7 +263,7 @@ inline void ScatterNdUpdateArch32Tiling::GetDtypeSize()
             dataTypeSize_ = DTYPE_SIZE_FP16;
             break;
         case ge::DT_BOOL:
-            dataTypeSize_ = sizeof(int8_t);
+            dataTypeSize_ = DTYPE_SIZE_BOOL;
             break;
         case ge::DT_INT64:
             dataTypeSize_ = sizeof(int64_t);
