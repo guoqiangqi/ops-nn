@@ -38,7 +38,8 @@ private:
     static __simt_vf__ __aicore__ inline void IndexFillSimtMaskFill(uint64_t blockIdx, uint64_t blockNum, __gm__ INDEX_TYPE* indices, __gm__ int8_t* mask, COM_T indicesNum, uint64_t n);
     __aicore__ inline void InitMask(uint64_t length);
     __aicore__ inline void ProcessCopy();
-    __aicore__ inline int8_t GetMask(uint64_t startIdx, uint64_t endIdx);
+    __aicore__ inline void LoadMaskChunk(uint64_t nIdx);
+    __aicore__ inline int8_t ReadMaskValue(uint64_t nIdx);
 
 private:
     AscendC::GlobalTensor<T> xGm_;
@@ -47,13 +48,13 @@ private:
 
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> xQueue_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> valueQueue_;
-    TBuf<QuePosition::VECCALC> indicesBuf_;
+    TBuf<QuePosition::VECCALC> maskBuf_;
     TPipe& pipe_;
     const IndexFillSimdTilingData& tilingData_;
     uint64_t blockIdx_;
     uint64_t blockNum_;
-    uint64_t indicesOffsetBase_;
-    uint64_t curIndexSize_;
+    uint64_t maskOffsetBase_;
+    uint64_t maskChunkSize_;
 };
 
 __aicore__ inline static uint64_t Div(uint64_t value, uint64_t factor)
@@ -70,6 +71,11 @@ __aicore__ inline static uint64_t Mod(uint64_t value, uint64_t factor)
         return 0;
     }
     return value % factor;
+}
+
+__aicore__ inline static uint64_t Min(uint64_t a, uint64_t b)
+{
+    return a < b ? a : b;
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
@@ -122,8 +128,8 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, 
     this->maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_.n * sizeof(int8_t));
     blockIdx_ = GetBlockIdx();
     blockNum_ = GetBlockNum();
-    indicesOffsetBase_ = -1;
-    curIndexSize_ = 0;
+    maskOffsetBase_ = 0;
+    maskChunkSize_ = 0;
 
     InitMask(tilingData_.n);
     SyncAll();
@@ -161,48 +167,34 @@ __aicore__ inline void CommonCopyOut(GlobalTensor<T> dstGm, LocalTensor<T> srcLo
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
-__aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::GetMask(uint64_t startIdx, uint64_t endIdx)
+__aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::LoadMaskChunk(uint64_t nIdx)
 {
-    uint64_t startNIdx = startIdx % tilingData_.n;
-    //UB中没有所需索引，需重新拷贝
-    if (startNIdx >= indicesOffsetBase_ + curIndexSize_ || startNIdx < indicesOffsetBase_) {
-        uint64_t startPIdx = Div(startIdx, tilingData_.n);
-        uint64_t endPIdx = Div(endIdx, tilingData_.n);
-        uint64_t endNIdx = endIdx % tilingData_.n;
-        uint64_t copyLen = 0;
-        if (tilingData_.blockFactorUbBufferMask >= tilingData_.n) {
-            //拷贝全部索引
-            if (endPIdx == startPIdx) {
-                copyLen = endNIdx - startNIdx + 1;
-                indicesOffsetBase_ = startNIdx;
-            } else if ((endPIdx == startPIdx + 1) && (endNIdx < startNIdx)) {
-                copyLen = tilingData_.n - startNIdx;
-                indicesOffsetBase_ = startNIdx;
-            } else {
-                copyLen = tilingData_.n;
-                indicesOffsetBase_ = 0;
-            }
-        } else {
-            //拷贝部分索引
-            if (endPIdx == startPIdx) {
-                copyLen = min(static_cast<uint64_t>(endNIdx - startNIdx + 1), static_cast<uint64_t>(tilingData_.blockFactorUbBufferMask));
-                indicesOffsetBase_ = startNIdx;
-            } else {
-                copyLen = min(static_cast<uint64_t>(tilingData_.n - startNIdx), static_cast<uint64_t>(tilingData_.blockFactorUbBufferMask));
-                indicesOffsetBase_ = startNIdx;
-            }
-        }
-
-        curIndexSize_ = copyLen;
-        LocalTensor<int8_t> tmpLocal = indicesBuf_.Get<int8_t>();
-        CommonCopyIn<int8_t>(tmpLocal, this->maskGm_, indicesOffsetBase_, copyLen);
-
-        event_t eventIdMTE2toS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
-        WaitFlag<HardEvent::MTE2_S>(eventIdMTE2toS);
+    uint64_t chunkSize = tilingData_.blockFactorUbBufferMask;
+    uint64_t alignedBase = Div(nIdx, chunkSize) * chunkSize;
+    uint64_t actualSize = Min(chunkSize, tilingData_.n - alignedBase);
+    if (alignedBase == maskOffsetBase_ && actualSize == maskChunkSize_) {
+        return;
     }
-    LocalTensor<int8_t> indicesLocal = indicesBuf_.Get<int8_t>();
-    return indicesLocal.GetValue(startNIdx - indicesOffsetBase_);
+
+    maskOffsetBase_ = alignedBase;
+    maskChunkSize_ = actualSize;
+
+    LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
+    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(maskChunkSize_), 0, 0, 0};
+    DataCopyPadExtParams<int8_t> padParams = {false, 0, 0, 0};
+    DataCopyPad(maskLocal, this->maskGm_[maskOffsetBase_], copyParams, padParams);
+
+    PIPE_MTE2_S();
+}
+
+template<typename T, typename INDEX_TYPE, typename COM_T>
+__aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ReadMaskValue(uint64_t nIdx)
+{
+    if (nIdx >= maskOffsetBase_ + maskChunkSize_ || nIdx < maskOffsetBase_) {
+        LoadMaskChunk(nIdx);
+    }
+    LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
+    return maskLocal.GetValue(nIdx - maskOffsetBase_);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
@@ -211,12 +203,21 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
     pipe_.Reset();
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(T));
-    pipe_.InitBuffer(indicesBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));  //分配固定大小索引缓冲区
+    pipe_.InitBuffer(maskBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));
+
+    maskOffsetBase_ = 0;
+    maskChunkSize_ = 0;
+    if (tilingData_.blockFactorUbBufferMask >= tilingData_.n) {
+        maskChunkSize_ = tilingData_.n;
+        LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
+        DataCopyExtParams preloadParams = {1, static_cast<uint32_t>(tilingData_.n), 0, 0, 0};
+        DataCopyPadExtParams<int8_t> preloadPadParams = {false, 0, 0, 0};
+        DataCopyPad(maskLocal, this->maskGm_[0], preloadParams, preloadPadParams);
+        PIPE_MTE2_S();
+    }
 
     T valScalar = varGm_.GetValue(0);
-    event_t eventIdStoV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
-    SetFlag<HardEvent::S_V>(eventIdStoV);
-    WaitFlag<HardEvent::S_V>(eventIdStoV);
+    PIPE_S_V();
 
     LocalTensor<T> valLocal = valueQueue_.AllocTensor<T>();
     Duplicate(valLocal, valScalar, tilingData_.blockFactorUbFactorQ);
@@ -239,7 +240,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             ubFactorTailQ = tilingData_.blockTailUbTailQ;
         }
 
-        if (this->maskGm_.GetValue(nIdx) == 1) {
+        if (ReadMaskValue(nIdx) == 1) {
             for (uint64_t i = 0; i < tileNumQ - 1; i++) {
                 CommonCopyOut(yGm_, valLocal, dstOffset, ubFactorQ);
                 dstOffset += ubFactorQ;
@@ -278,10 +279,9 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         }
 
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
-            uint64_t pnIdx = Div(idx, tilingData_.n);
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
-            int8_t needReplace = GetMask(idx, endIdx);
+            int8_t needReplace = ReadMaskValue(nIdx);
             if (needReplace) {
                 for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
                     CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
