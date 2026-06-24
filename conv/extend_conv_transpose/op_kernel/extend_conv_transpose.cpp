@@ -72,7 +72,7 @@ __global__ __aicore__ void extend_conv_transpose(GM_ADDR input_size, GM_ADDR x, 
 #endif
 
     if constexpr (kernelSplitMode == TPL_NO_SPLIT_KERNEL && groupConvMode == TPL_GROUP_MODE_ORIGIN &&
-          isBasicBlockTiling == true && loadB1Condition == TPL_GM_TO_L1) {
+          isBasicBlockTiling == true && loadB1Condition == TPL_SMALL_KERNEL) {
         EXTEND_CONV_TRANSPOSE_RUN_OP(Conv3dDxSmallKernel<DTYPE_FILTER, FORMAT_FILTER, DTYPE_X, FORMAT_X,
                                                     DTYPE_Y, FORMAT_Y, DTYPE_BIAS, FORMAT_BIAS,
                                                     loadB2Condition, kernelSplitMode, groupConvMode,
