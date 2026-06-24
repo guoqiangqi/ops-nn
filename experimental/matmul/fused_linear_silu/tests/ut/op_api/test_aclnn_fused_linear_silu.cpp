@@ -1,0 +1,50 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ */
+
+#include <iostream>
+#include <vector>
+
+#include "gtest/gtest.h"
+#include "../../../op_host/op_api/aclnn_fused_linear_silu.h"
+#include "op_api_ut_common/op_api_ut.h"
+#include "op_api_ut_common/tensor_desc.h"
+
+class FusedLinearSiluAclnnTest : public testing::Test {};
+
+TEST_F(FusedLinearSiluAclnnTest, valid_bf16_nd)
+{
+    auto xDesc = TensorDesc({2, 256}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto weightDesc = TensorDesc({4096, 256}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto biasDesc = TensorDesc({4096}, ACL_BF16, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto yDesc = TensorDesc({2, 4096}, ACL_BF16, ACL_FORMAT_ND).Precision(0.02, 0.02);
+
+    auto ut = OP_API_UT(aclnnFusedLinearSilu, INPUT(xDesc, weightDesc, biasDesc), OUTPUT(yDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_SUCCESS);
+}
+
+TEST_F(FusedLinearSiluAclnnTest, invalid_dtype)
+{
+    auto xDesc = TensorDesc({2, 256}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4096, 256}, ACL_BF16, ACL_FORMAT_ND);
+    auto biasDesc = TensorDesc({4096}, ACL_BF16, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({2, 4096}, ACL_BF16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnFusedLinearSilu, INPUT(xDesc, weightDesc, biasDesc), OUTPUT(yDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
+TEST_F(FusedLinearSiluAclnnTest, invalid_shape)
+{
+    auto xDesc = TensorDesc({2, 256}, ACL_BF16, ACL_FORMAT_ND);
+    auto weightDesc = TensorDesc({4096, 512}, ACL_BF16, ACL_FORMAT_ND);
+    auto biasDesc = TensorDesc({4096}, ACL_BF16, ACL_FORMAT_ND);
+    auto yDesc = TensorDesc({2, 4096}, ACL_BF16, ACL_FORMAT_ND);
+
+    auto ut = OP_API_UT(aclnnFusedLinearSilu, INPUT(xDesc, weightDesc, biasDesc), OUTPUT(yDesc));
+    uint64_t workspaceSize = 0;
+    EXPECT_EQ(ut.TestGetWorkspaceSize(&workspaceSize), ACLNN_ERR_PARAM_INVALID);
+}
+
