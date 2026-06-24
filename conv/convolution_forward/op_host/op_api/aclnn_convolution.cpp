@@ -5124,7 +5124,7 @@ public:
         }
         auto ret = CommonPreProcess(input, weight, bias, groups, transposed, opInfo, needChangeFormat, true, executor);
         CHECK_RET(ret == ACLNN_SUCCESS, ret);
-        TransposeAdaptParam adptParams = {0};
+        TransposeAdaptParam adptParams = {nullptr};
         GetConv3DTransposeAdapterParam(input, stride, padding, dilation, outputPadding, executor, &adptParams);
         return CheckN2HAndTranspose(input, weight, groups, executor, &adptParams);
     };
@@ -5151,7 +5151,7 @@ public:
 
             // change weight format
             CHECK_RET(weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
-            const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC);
+            const_cast<aclTensor*>(weight)->SetViewFormat(Format::FORMAT_NDHWC); //
         }
         return ACLNN_SUCCESS;
     }
