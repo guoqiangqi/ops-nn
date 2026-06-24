@@ -111,15 +111,16 @@ void AddRmsNormQuantRegbaseTiling::CheckOptionalInput()
     }
     tilingParams.hasY2 = tilingParams.hasScales2 || tilingParams.hasZeroPoints2;
 
-    // V2: Check for resOut output (output index 3)
+    // V2: Check for resOut output via output_res attr (set by l0op from rmsNormOut != nullptr)
     // V1 has 3 outputs (y1=0, y2=1, x=2), V2 has 4 outputs (+ resOut=3)
-    const gert::StorageShape* resOutShape = context_->GetOutputShape(3);
-    if (resOutShape != nullptr) {
-        tilingParams.hasResOut = true;
+    auto resOutAttrs = context_->GetAttrs();
+    if (resOutAttrs != nullptr) {
+        const bool* outputResPtr = resOutAttrs->GetBool(OUTPUT_RES_ATTR_INDEX);
+        tilingParams.hasResOut = (outputResPtr != nullptr) && *outputResPtr;
     } else {
         tilingParams.hasResOut = false;
     }
-    std::cout << "[AddRmsNormQuant Tiling] CheckOptionalInput: hasResOut=" << tilingParams.hasResOut << std::endl;
+    OP_LOGI(nodeName.c_str(), "CheckOptionalInput: hasResOut=%u", tilingParams.hasResOut);
 }
 
 bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
@@ -750,7 +751,7 @@ void AddRmsNormQuantRegbaseTiling::PrintTilingData()
         tilingData.get_baseNDtypeAlign(), tilingData.get_baseNReduceAlign(), tilingData.get_powerSplit(),
         tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(), tilingData.get_epsilon(),
         tilingData.get_avgFactor(), tilingData.get_divMode(), tilingData.get_hasResOut());
-    std::cout << "[AddRmsNormQuant Tiling] PrintTilingData: hasResOut=" << tilingData.get_hasResOut() << std::endl;
+    OP_LOGI(nodeName.c_str(), "PrintTilingData: hasResOut=%u", tilingData.get_hasResOut());
 }
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::DoLibApiTiling()
@@ -789,9 +790,8 @@ uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
     if (tilingParams.hasBeta) {
         tilingKey += TILING_OFFSET_HAS_BETA;
     }
-    std::cout << "[AddRmsNormQuant Tiling] GetTilingKey: hasResOut=" << tilingParams.hasResOut
-              << " hasBeta=" << tilingParams.hasBeta << " tilingType=" << tilingParams.tilingType
-              << " tilingKey=" << tilingKey << std::endl;
+    OP_LOGI(nodeName.c_str(), "GetTilingKey: hasResOut=%u hasBeta=%u tilingType=%u tilingKey=%lu",
+            tilingParams.hasResOut, tilingParams.hasBeta, tilingParams.tilingType, tilingKey);
     OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
 }

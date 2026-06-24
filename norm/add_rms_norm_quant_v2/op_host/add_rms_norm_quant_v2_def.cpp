@@ -117,6 +117,7 @@ public:
         this->Attr("epsilon").AttrType(OPTIONAL).Float(1e-6);
         this->Attr("div_mode").AttrType(OPTIONAL).Bool(true);
         this->Attr("dst_type").AttrType(OPTIONAL).Int(ge::DT_INT8);
+        this->Attr("output_res").AttrType(OPTIONAL).Bool(false);
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");

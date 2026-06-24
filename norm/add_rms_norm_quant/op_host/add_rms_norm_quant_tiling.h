@@ -228,6 +228,7 @@ constexpr uint64_t Y2_INDEX = 1;
 constexpr uint64_t X_INDEX = 2;
 constexpr uint64_t EPS_ATTR_INDEX = 1;
 constexpr uint64_t DIV_MODE_ATTR_INDEX = 2;
+constexpr uint64_t OUTPUT_RES_ATTR_INDEX = 4;
 
 struct AddRmsNormQuantCompileInfo {
     platform_ascendc::SocVersion curSocVersion = platform_ascendc::SocVersion::ASCEND910B;
@@ -277,7 +278,7 @@ struct AddRmsNormQuantRegbaseTilingParams {
     bool hasZeroPoints2{false};
     bool hasY2{false};
     bool hasBeta{false};
-    bool hasResOut{true};
+    bool hasResOut{false};
     bool needGetCompileInfo{false};
 };
 

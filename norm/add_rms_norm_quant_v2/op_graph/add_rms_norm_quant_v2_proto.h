@@ -59,9 +59,11 @@ namespace ge {
 * @li div_mode: An optional attribute. When div_mode is true, the quant operation uses division, otherwise, uses
 multiplication.
 *               The type is bool. Defaults to true.
-* @li dst_type: An optional int32. Output y data type enum value. Support DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2,
-*               DT_FLOAT8_E4M3FN. Defaults to DT_INT8.
-* @par Outputs
+ * @li dst_type: An optional int32. Output y data type enum value. Support DT_INT8, DT_HIFLOAT8, DT_FLOAT8_E5M2,
+ *               DT_FLOAT8_E4M3FN. Defaults to DT_INT8.
+ * @li output_res: An optional bool. Whether to output resOut (rmsnorm result before bias).
+ *                 Defaults to false. When true, resOut output is computed and returned.
+ * @par Outputs
 * @li y1: A tensor. Describing the output of the first quant operation.
 *                   Support dtype: int8/hifloat8/float8e5m2/float8e4m3fn, support format: ND.
 * @li y2: A tensor. Describing the output of the second quant operation.
@@ -89,6 +91,7 @@ REG_OP(AddRmsNormQuantV2)
     .ATTR(epsilon, Float, 1e-6f)
     .ATTR(div_mode, Bool, true)
     .ATTR(dst_type, Int, DT_INT8)
+    .ATTR(output_res, Bool, false)
     .OP_END_FACTORY_REG(AddRmsNormQuantV2)
 } // namespace ge
 
