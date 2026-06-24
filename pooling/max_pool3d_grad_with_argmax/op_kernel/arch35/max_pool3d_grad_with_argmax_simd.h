@@ -132,7 +132,7 @@ __aicore__ inline void IndexConvNcdhwFastDiv(
     MicroAPI::RegTensor<int32_t>& argmaxReg, MicroAPI::RegTensor<int32_t>& dIndexReg,
     MicroAPI::RegTensor<int32_t>& hIndexReg, MicroAPI::RegTensor<int32_t>& wIndexReg,
     MicroAPI::RegTensor<uint32_t>& magicHWReg, int16_t shiftHW, MicroAPI::RegTensor<uint32_t>& magicWReg,
-    int16_t shiftW, int64_t curDIndex, int64_t curHIndex, int64_t curWIndex, int32_t hOutputActual,
+    int16_t shiftW, int64_t curDIndex, int64_t curHIndex, int64_t curWIndex, int32_t hwOutputAligned,
     int32_t wOutputAligned, int32_t wOutput, int32_t hwOutput, int32_t highOutputOffset, int32_t highOutputPlaneActual,
     int32_t highArgmaxPlaneActual, MicroAPI::RegTensor<uint32_t>& magicHighReg, int16_t shiftHigh)
 {
@@ -154,7 +154,7 @@ __aicore__ inline void IndexConvNcdhwFastDiv(
     MicroAPI::Adds(hIndexReg, (MicroAPI::RegTensor<int32_t>&)hTmpU32, int32_t(-curHIndex), allMask);
     MicroAPI::Adds(wIndexReg, (MicroAPI::RegTensor<int32_t>&)wTmpU32, int32_t(-curWIndex), allMask);
 
-    int32_t hwOutputAligned = hOutputActual * wOutputAligned;
+
     MicroAPI::Muls(argmaxReg, hIndexReg, int32_t(wOutputAligned), allMask);
     MicroAPI::Add(argmaxReg, argmaxReg, wIndexReg, allMask);
     MicroAPI::Adds(argmaxReg, argmaxReg, highOutputOffset, allMask);
@@ -195,17 +195,19 @@ __aicore__ inline void FilterMask3D(
     MicroAPI::RegTensor<int32_t>& wIndexReg, MicroAPI::RegTensor<int32_t>& zeroConstReg,
     MicroAPI::RegTensor<int32_t>& dMaxReg, MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& wMaxReg)
 {
-    AscendC::MicroAPI::MaskReg gtMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::MaskReg allMask = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, hIndexReg, zeroConstReg, gtMask);
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, hMaxReg, hIndexReg, gtMask);
-
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, wIndexReg, zeroConstReg, gtMask);
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, wMaxReg, wIndexReg, gtMask);
-
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(gtMask, dIndexReg, zeroConstReg, gtMask);
-    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(gtMask, dMaxReg, dIndexReg, gtMask);
-    AscendC::MicroAPI::MaskAnd(preg, preg, gtMask, allMask);
+    AscendC::MicroAPI::MaskReg hMask;
+    AscendC::MicroAPI::MaskReg wMask;
+    AscendC::MicroAPI::MaskReg dMask;
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(hMask, hIndexReg, zeroConstReg, allMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(wMask, wIndexReg, zeroConstReg, allMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GE>(dMask, dIndexReg, zeroConstReg, allMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(hMask, hMaxReg, hIndexReg, hMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(wMask, wMaxReg, wIndexReg, wMask);
+    AscendC::MicroAPI::Compare<int32_t, CMPMODE::GT>(dMask, dMaxReg, dIndexReg, dMask);
+    AscendC::MicroAPI::MaskAnd(hMask, hMask, wMask, allMask);
+    AscendC::MicroAPI::MaskAnd(dMask, dMask, hMask, allMask);
+    AscendC::MicroAPI::MaskAnd(preg, preg, dMask, allMask);
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
@@ -236,14 +238,21 @@ __aicore__ inline void DoSingleNCNchwFastDiv(
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, pregT1, pregT2);
     IndexConvNcdhwFastDiv<0>(
         argmaxReg, dIndexReg, hIndexReg, wIndexReg, magicHWReg, shiftHW, magicWReg, shiftW, curDIndex, curHIndex,
-        curWIndex, hOutputActual, wOutputAligned, wOutput, hwOutput, highOutputOffset, 0, 0, dummyMagicHighReg,
-        dummyShiftHigh);
-    uint32_t argmaxMask = argmaxMaskCount;
-    AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
-    if constexpr (IS_CHECK_RANGE == 1) {
-        FilterMask3D(pregArgmax, dIndexReg, hIndexReg, wIndexReg, zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+        curWIndex, hOutputActual * wOutputAligned, wOutputAligned, wOutput, hwOutput, highOutputOffset, 0, 0,
+        dummyMagicHighReg, dummyShiftHigh);
+    if constexpr (std::is_same<T2, int32_t>::value) {
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregT2, dIndexReg, hIndexReg, wIndexReg, zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregT2);
+    } else {
+        uint32_t argmaxMask = argmaxMaskCount;
+        AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregArgmax, dIndexReg, hIndexReg, wIndexReg, zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
     }
-    GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
@@ -256,31 +265,10 @@ __aicore__ inline void DoSingleNCNcdhwFastDiv(
     MicroAPI::RegTensor<int32_t>& zeroConstReg, MicroAPI::RegTensor<int32_t>& dMaxReg,
     MicroAPI::RegTensor<int32_t>& hMaxReg, MicroAPI::RegTensor<int32_t>& wMaxReg)
 {
-    AscendC::MicroAPI::RegTensor<computeType> gradReg;
-    AscendC::MicroAPI::RegTensor<int32_t> argmaxReg;
-    AscendC::MicroAPI::RegTensor<int32_t> dIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> hIndexReg;
-    AscendC::MicroAPI::RegTensor<int32_t> wIndexReg;
-
-    MicroAPI::RegTensor<uint32_t> dummyMagicHighReg;
-    int16_t dummyShiftHigh = 0;
-
-    uint32_t maskT1 = argmaxMaskCount;
-    uint32_t maskT2 = argmaxMaskCount;
-    AscendC::MicroAPI::MaskReg pregT1 = AscendC::MicroAPI::UpdateMask<T1>(maskT1);
-    AscendC::MicroAPI::MaskReg pregT2 = GenT2Mask<T2>(maskT2);
-    GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, pregT1, pregT2);
-    IndexConvNcdhwFastDiv<0>(
-        argmaxReg, dIndexReg, hIndexReg, wIndexReg, magicHWReg, shiftHW, magicWReg, shiftW, curDIndex, curHIndex,
-        curWIndex, hOutputActual, wOutputAligned, wOutput, hwOutput, highOutputOffset, 0, 0, dummyMagicHighReg,
-        dummyShiftHigh);
-    uint32_t argmaxMask = argmaxMaskCount;
-    AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
-    if constexpr (IS_CHECK_RANGE == 1) {
-        FilterMask3D(pregArgmax, dIndexReg, hIndexReg, wIndexReg, zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
-    }
-
-    GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
+    DoSingleNCNchwFastDiv<T1, T2, IS_CHECK_RANGE>(
+        yAddr, gradAddr, argmaxAddr, parallelRegIndex, argmaxMaskCount, magicHWReg, shiftHW, magicWReg, shiftW,
+        curDIndex, curHIndex, curWIndex, hOutputActual, wOutputAligned, wOutput, hwOutput, highOutputOffset,
+        zeroConstReg, wMaxReg, hMaxReg, dMaxReg);
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
@@ -307,16 +295,22 @@ __aicore__ inline void DoMulNCNcdhwFastDiv(
 
     IndexConvNcdhwFastDiv<1>(
         argmaxReg, dIndexReg, hIndexReg, wIndexReg, magicHWReg, shiftHW, magicWReg, shiftW, curDIndex, curHIndex,
-        curWIndex, hOutputActual, wOutputAligned, wOutput, hwOutput, highOutputOffset, highOutputPlaneActual,
-        highArgmaxPlaneActual, magicHighReg, shiftHigh);
+        curWIndex, hOutputActual * wOutputAligned, wOutputAligned, wOutput, hwOutput, highOutputOffset,
+        highOutputPlaneActual, highArgmaxPlaneActual, magicHighReg, shiftHigh);
 
-    uint32_t argmaxMask = argmaxMaskCount;
-    AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
-    if constexpr (IS_CHECK_RANGE == 1) {
-        FilterMask3D(pregArgmax, dIndexReg, hIndexReg, wIndexReg, zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+    if constexpr (std::is_same<T2, int32_t>::value) {
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregT2, dIndexReg, hIndexReg, wIndexReg, zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregT2);
+    } else {
+        uint32_t argmaxMask = argmaxMaskCount;
+        AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
+        if constexpr (IS_CHECK_RANGE == 1) {
+            FilterMask3D(pregArgmax, dIndexReg, hIndexReg, wIndexReg, zeroConstReg, dMaxReg, hMaxReg, wMaxReg);
+        }
+        GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
     }
-
-    GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
 }
 
 template <typename T>
@@ -350,30 +344,7 @@ __aicore__ inline void DhwGenInitial2DIndices(
     MicroAPI::RegTensor<T>& indexReg, int64_t colGenRate, int64_t rowGenRate, int64_t colNumAligned,
     int64_t fullBatchColNum)
 {
-    AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::RegTensor<T> segmentScalarReg;
-    AscendC::MicroAPI::RegTensor<T> segmentIncReg;
-    AscendC::MicroAPI::RegTensor<T> constReg;
-    AscendC::MicroAPI::Duplicate(constReg, T(fullBatchColNum));
-    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
-
-    AscendC::MicroAPI::Div(segmentScalarReg, indexReg, constReg, preg);
-
-    AscendC::MicroAPI::Muls(segmentIncReg, segmentScalarReg, T(fullBatchColNum), preg);
-    AscendC::MicroAPI::Sub(segmentIncReg, indexReg, segmentIncReg, preg);
-
-    AscendC::MicroAPI::Muls(segmentIncReg, segmentIncReg, T(colGenRate), preg);
-    AscendC::MicroAPI::Muls(segmentScalarReg, segmentScalarReg, T(rowGenRate * colNumAligned), preg);
-
-    AscendC::MicroAPI::Add(indexReg, segmentScalarReg, segmentIncReg, preg);
-}
-
-template <typename T>
-__aicore__ inline void DhwGen2DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned)
-{
-    AscendC::MicroAPI::Arange(indexReg, 0);
-    AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::Muls(indexReg, indexReg, T(rowGenRate * colNumAligned), preg);
+    GenInitial2DIndices<T>(indexReg, colGenRate, rowGenRate, colNumAligned, fullBatchColNum);
 }
 
 template <typename T>
@@ -382,6 +353,12 @@ __aicore__ inline void Gen2DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t r
     AscendC::MicroAPI::Arange(indexReg, 0);
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<T, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::Muls(indexReg, indexReg, T(rowGenRate * colNumAligned), preg);
+}
+
+template <typename T>
+__aicore__ inline void DhwGen2DIndexOne(MicroAPI::RegTensor<T>& indexReg, int64_t rowGenRate, int64_t colNumAligned)
+{
+    Gen2DIndexOne<T>(indexReg, rowGenRate, colNumAligned);
 }
 
 template <typename T>

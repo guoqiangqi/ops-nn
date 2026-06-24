@@ -797,6 +797,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
         AscendC::MicroAPI::Duplicate(magicHWReg, magicHW);
         AscendC::MicroAPI::Duplicate(magicWReg, magicW);
         AscendC::MicroAPI::RegTensor<uint32_t> magicHighReg;
+        AscendC::MicroAPI::RegTensor<uint32_t> magicHighReg2;
         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOne;
         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexDW;
@@ -832,12 +833,13 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
         AscendC::MicroAPI::MaskReg allMaskU32 =
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dhw);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_dh);
         for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
             uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
             uint32_t highOutputOffset = highBlockIdx * highConcurrentCount * dOutputActual * hOutputActual * wOutputAligned;
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dhw);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset =
                             (wBatchIdx + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned +
@@ -850,7 +852,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
                             highOutputPlaneActual, divisor_dhw, magicHighReg, static_cast<int16_t>(shiftHigh_dhw));
                     }
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dh);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset =
                             (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
@@ -861,18 +862,19 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), curDIndex,
                             curHIndex, curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutput,
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, divisor_dh, magicHighReg, static_cast<int16_t>(shiftHigh_dh));
+                            highOutputPlaneActual, divisor_dh, magicHighReg2, static_cast<int16_t>(shiftHigh_dh));
                     }
                 }
             }
         }
 
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dw);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_d);
         for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
             uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
             uint32_t highOutputOffset = highBlockIdx * highConcurrentCount * dOutputActual * hOutputActual * wOutputAligned;
             for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
                 for (uint16_t hTailIdx = 0; hTailIdx < hRemainTail; hTailIdx++) {
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dw);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset =
                             (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
@@ -885,7 +887,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
                             highOutputPlaneActual, divisor_dw, magicHighReg, static_cast<int16_t>(shiftHigh_dw));
                     }
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_d);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset = wBatchIdx + wProBatchSize * wFullBatchCount +
                                     (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
@@ -896,18 +897,19 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), curDIndex,
                             curHIndex, curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutput,
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, divisor_d, magicHighReg, static_cast<int16_t>(shiftHigh_d));
+                            highOutputPlaneActual, divisor_d, magicHighReg2, static_cast<int16_t>(shiftHigh_d));
                     }
                 }
             }
         }
 
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_hw);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_h);
         for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
             uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
             uint32_t highOutputOffset = highBlockIdx * highConcurrentCount * dOutputActual * hOutputActual * wOutputAligned;
             for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_hw);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset =
                             (wBatchIdx + hProBatchIdx * wArgmaxAligned +
@@ -921,7 +923,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
                             highOutputPlaneActual, divisor_hw, magicHighReg, static_cast<int16_t>(shiftHigh_hw));
                     }
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_h);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset =
                             (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
@@ -933,18 +934,19 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), curDIndex,
                             curHIndex, curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutput,
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, divisor_h, magicHighReg, static_cast<int16_t>(shiftHigh_h));
+                            highOutputPlaneActual, divisor_h, magicHighReg2, static_cast<int16_t>(shiftHigh_h));
                     }
                 }
             }
         }
 
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_w);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_1);
         for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
             uint32_t highArgmaxOffset = highBlockIdx * highConcurrentCount * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
             uint32_t highOutputOffset = highBlockIdx * highConcurrentCount * dOutputActual * hOutputActual * wOutputAligned;
             for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
                 for (uint16_t hTailIdx = 0; hTailIdx < hRemainTail; hTailIdx++) {
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_w);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                         T2 offset =
                             (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
@@ -958,7 +960,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
                             highOutputPlaneActual, divisor_w, magicHighReg, static_cast<int16_t>(shiftHigh_w));
                     }
-                    AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_1);
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                         T2 offset =
                             (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -971,7 +972,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                             static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), curDIndex,
                             curHIndex, curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutput,
                             static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                            highOutputPlaneActual, divisor_1, magicHighReg, static_cast<int16_t>(shiftHigh_1));
+                            highOutputPlaneActual, divisor_1, magicHighReg2, static_cast<int16_t>(shiftHigh_1));
                     }
                 }
             }
@@ -982,9 +983,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
         uint32_t highOutputOffset =
             highBlockConcurrentCount * highConcurrentCount * dOutputActual * hOutputActual * wOutputAligned;
 
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dhw);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_dh);
         for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dhw);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned +
@@ -997,7 +999,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         dMaxReg, hMaxReg, wMaxReg, highOutputPlaneActual, divisor_dhw, magicHighReg,
                         static_cast<int16_t>(shiftHigh_dhw));
                 }
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dh);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
@@ -1007,15 +1008,16 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask9, magicHWReg, static_cast<int16_t>(shiftHW),
                         magicWReg, static_cast<int16_t>(shiftW), curDIndex, curHIndex, curWIndex, wOutputAligned,
                         highOutputOffset, hOutputActual, wOutput, static_cast<int32_t>(hOutput * wOutput), zeroConstReg,
-                        dMaxReg, hMaxReg, wMaxReg, highOutputPlaneActual, divisor_dh, magicHighReg,
+                        dMaxReg, hMaxReg, wMaxReg, highOutputPlaneActual, divisor_dh, magicHighReg2,
                         static_cast<int16_t>(shiftHigh_dh));
                 }
             }
         }
 
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dw);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_d);
         for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_dw);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned +
@@ -1028,7 +1030,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
                         highOutputPlaneActual, divisor_dw, magicHighReg, static_cast<int16_t>(shiftHigh_dw));
                 }
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_d);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1040,14 +1041,15 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), curDIndex, curHIndex,
                         curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutput,
                         static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, divisor_d, magicHighReg, static_cast<int16_t>(shiftHigh_d));
+                        highOutputPlaneActual, divisor_d, magicHighReg2, static_cast<int16_t>(shiftHigh_d));
                 }
             }
         }
 
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_hw);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_h);
         for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_hw);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + hProBatchIdx * wArgmaxAligned +
@@ -1060,7 +1062,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
                         highOutputPlaneActual, divisor_hw, magicHighReg, static_cast<int16_t>(shiftHigh_hw));
                 }
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_h);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
@@ -1071,14 +1072,15 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), curDIndex, curHIndex,
                         curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutput,
                         static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, divisor_h, magicHighReg, static_cast<int16_t>(shiftHigh_h));
+                        highOutputPlaneActual, divisor_h, magicHighReg2, static_cast<int16_t>(shiftHigh_h));
                 }
             }
         }
 
+        AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_w);
+        AscendC::MicroAPI::Duplicate(magicHighReg2, magicHigh_1);
         for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
             for (uint16_t hTailIdx = 0; hTailIdx < hRemainTail; hTailIdx++) {
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_w);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
@@ -1091,7 +1093,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
                         highOutputPlaneActual, divisor_w, magicHighReg, static_cast<int16_t>(shiftHigh_w));
                 }
-                AscendC::MicroAPI::Duplicate(magicHighReg, magicHigh_1);
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                     T2 offset =
                         (wBatchIdx + wProBatchSize * wFullBatchCount +
@@ -1103,7 +1104,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWKernel<T1, T2, IS_CHECK_RANGE
                         static_cast<int16_t>(shiftHW), magicWReg, static_cast<int16_t>(shiftW), curDIndex, curHIndex,
                         curWIndex, wOutputAligned, highOutputOffset, hOutputActual, wOutput,
                         static_cast<int32_t>(hOutput * wOutput), zeroConstReg, dMaxReg, hMaxReg, wMaxReg,
-                        highOutputPlaneActual, divisor_1, magicHighReg, static_cast<int16_t>(shiftHigh_1));
+                        highOutputPlaneActual, divisor_1, magicHighReg2, static_cast<int16_t>(shiftHigh_1));
                 }
             }
         }
