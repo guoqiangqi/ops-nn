@@ -142,11 +142,11 @@ __aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Compute(uint64_t offse
 template <typename TYPE_X, uint64_t BUFFER_NUM>
 __aicore__ inline void KernelSigmoid<TYPE_X, BUFFER_NUM>::Process()
 {
-    int32_t loopCount = this->tileNum;
+    uint64_t loopCount = this->tileNum;
     this->processDataNum = this->tileDataNum;
     
     uint64_t offset = 0;
-    for (int32_t i = 0; i < loopCount - 1; i++, offset+=this->tileDataNum) {
+    for (uint64_t i = 0; i < loopCount - 1; i++, offset+=this->tileDataNum) {
         Compute(offset);
     }
     this->processDataNum = this->tailDataNum;

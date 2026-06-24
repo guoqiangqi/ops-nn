@@ -27,16 +27,16 @@ enum class SigmoidTilingKey : uint32_t
 template <uint32_t schMode>
 __global__ __aicore__ void sigmoid(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR tiling)
 {
-     REGISTER_TILING_DEFAULT(SigmoidTilingData);
-     GET_TILING_DATA_WITH_STRUCT(SigmoidTilingData, tilingData, tiling);
-     AscendC::TPipe pipe;
+    REGISTER_TILING_DEFAULT(SigmoidTilingData);
+    GET_TILING_DATA_WITH_STRUCT(SigmoidTilingData, tilingData, tiling);
+    AscendC::TPipe pipe;
     if constexpr (schMode == static_cast<uint32_t>(SigmoidTilingKey::TILING_KEY_DB))
     {
         MySigmoid::KernelSigmoid<DTYPE_X, DOUBLE_BUFFER_NUM> op;
         op.Init(x, y, &tilingData, &pipe);
         op.Process();
     }
-    if constexpr (schMode == static_cast<uint32_t>(SigmoidTilingKey::TILING_KEY_NDB))
+    else
     {
         MySigmoid::KernelSigmoid<DTYPE_X, SINGLE_BUFFER_NUM> op;
         op.Init(x, y, &tilingData, &pipe);

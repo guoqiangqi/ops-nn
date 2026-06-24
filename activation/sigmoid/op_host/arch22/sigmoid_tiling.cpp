@@ -58,6 +58,7 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_IF(currentWorkspace == nullptr, OP_LOGE(context, "GetWorkspaceSizes failed"), return ge::GRAPH_FAILED);
     currentWorkspace[0] = sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
@@ -93,7 +94,8 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
             ubDataNumber = DATA_NUM_BIT8;
             break;
         default:
-            break;
+            OP_LOGE(context, "unsupported data type for sigmoid tiling");
+            return ge::GRAPH_FAILED;
     }
 
     inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
