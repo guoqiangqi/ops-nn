@@ -249,11 +249,20 @@ public:
     // (Phase-1 sort UB is bounded by SORT_TILE, not M -- the tiled merge-sort means there is no M gate at all.)
     static constexpr uint32_t P3_COL_BYTES = 2u * sizeof(AccT) + (8u + 1u) * sizeof(PARAMS_T);
     static constexpr ADDR_T CHUNK_MAX = static_cast<ADDR_T>(((176u * 1024u) / P3_COL_BYTES) / 32u * 32u);
+    // Shared deep-prefetch fold skeleton for MUL and MAX/MIN (defined in scatter_reduce_common_sort.h): primes
+    // the scattered loads, keeps AHEAD in flight, and applies the Mode-selected fold (MUL product / MAX/MIN
+    // max-min) per row with each path's exact PipeBarrier rhythm. MulRangeIntoAcc / MaxMinRangeIntoAcc are thin
+    // wrappers over it; `tmp` is read only by the MAX/MIN int8 sign-extend (may be empty on the MUL path).
+    __aicore__ inline void FoldRangeIntoAcc(LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb,
+        LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T endJ,
+        ADDR_T rowStride, ADDR_T colOff, ADDR_T width, const DataCopyExtParams& cp,
+        const DataCopyPadExtParams<PARAMS_T>& pad);
     // Deep-prefetch multiply of updates[originPos[startJ..endJ)] columns [colOff,colOff+width) INTO accUb
     // (already initialised by caller). rowStride is the full row width (updates rows are rowStride apart).
     __aicore__ inline void MulRangeIntoAcc(LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb,
-        TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff,
-        ADDR_T width, const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad);
+        LocalTensor<int32_t>& tmp, TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T endJ,
+        ADDR_T rowStride, ADDR_T colOff, ADDR_T width, const DataCopyExtParams& cp,
+        const DataCopyPadExtParams<PARAMS_T>& pad);
     // DivRangeIntoVar divides accUb (= var[row], in the ACC type) by the segment's updates in place. INTEGER
     // uses the exact int32 vector Div with 0-divisors replaced by 1 (so /0 keeps var, matching the reference,
     // and integer division stays order-independent); FLOAT divides in fp32 (/0 -> inf). updAcc holds the

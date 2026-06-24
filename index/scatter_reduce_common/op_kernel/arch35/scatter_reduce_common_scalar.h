@@ -86,6 +86,59 @@ template <uint64_t Mode, typename T> __aicore__ inline T ScalarReduceFold(T a, T
     else { return a * b; }
 }
 
+// ScalarReduce1D phase, fp32/int32 + MAX/MIN: fold DIRECTLY in PARAMS_T (no widen/narrow). Inputs are already
+// staged in UB by ScalarReduce1D; this owns only the MTE2_S->scalar scatter->S_MTE3->store sub-sequence.
+template <uint64_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
+__aicore__ inline void ScalarReduceDirect(TPipe& pipe, GlobalTensor<PARAMS_T>& outputGm,
+    LocalTensor<INDICES_T>& idxUb, LocalTensor<PARAMS_T>& updUb, LocalTensor<PARAMS_T>& varUb,
+    const DataCopyExtParams& cpVar, ADDR_T M, ADDR_T varFirstDim)
+{
+    event_t e2s = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
+    SetFlag<HardEvent::MTE2_S>(e2s); WaitFlag<HardEvent::MTE2_S>(e2s);
+    for (ADDR_T k = 0; k < M; k++) {
+        ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(k));
+        if (r < 0 || r >= varFirstDim) { continue; }
+        varUb.SetValue(r, ScalarReduceFold<Mode>(varUb.GetValue(r), updUb.GetValue(k)));
+    }
+    event_t es3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_MTE3));
+    SetFlag<HardEvent::S_MTE3>(es3); WaitFlag<HardEvent::S_MTE3>(es3);
+    DataCopyPad(outputGm, varUb, cpVar);
+}
+
+// ScalarReduce1D phase, fp16/int8/uint8: widen var into the AccT accumulator, scalar-scatter, narrow back.
+// Inputs are already staged in UB by ScalarReduce1D; this owns the MTE2_V widen -> V_S -> scalar scatter ->
+// S_V -> narrow -> V_MTE3 -> store sub-sequence (unchanged order and pairing from the original branch).
+template <uint64_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T, typename AccT>
+__aicore__ inline void ScalarReduceWiden(TPipe& pipe, GlobalTensor<PARAMS_T>& outputGm,
+    LocalTensor<INDICES_T>& idxUb, LocalTensor<PARAMS_T>& updUb, LocalTensor<PARAMS_T>& varUb,
+    LocalTensor<AccT>& accUb, const DataCopyExtParams& cpVar, ADDR_T M, ADDR_T varFirstDim)
+{
+    event_t e2v = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
+    SetFlag<HardEvent::MTE2_V>(e2v); WaitFlag<HardEvent::MTE2_V>(e2v);
+    if constexpr (sizeof(PARAMS_T) == 1) {  // int8/uint8 -> int32 (MicroAPI; high-level Cast broken)
+        SubwordWidenToI32(accUb, varUb, static_cast<uint32_t>(varFirstDim));
+    } else {  // fp16 -> float
+        Cast(accUb, varUb, RoundMode::CAST_NONE, static_cast<int32_t>(varFirstDim));
+    }
+    event_t evs = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
+    SetFlag<HardEvent::V_S>(evs); WaitFlag<HardEvent::V_S>(evs);
+    for (ADDR_T k = 0; k < M; k++) {
+        ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(k));
+        if (r < 0 || r >= varFirstDim) { continue; }
+        accUb.SetValue(r, ScalarReduceFold<Mode>(accUb.GetValue(r), static_cast<AccT>(updUb.GetValue(k))));
+    }
+    event_t esv = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_V));
+    SetFlag<HardEvent::S_V>(esv); WaitFlag<HardEvent::S_V>(esv);
+    if constexpr (sizeof(PARAMS_T) == 1) {  // int32 -> int8/uint8 (low-byte wrap)
+        SubwordNarrowFromI32(varUb, accUb, static_cast<uint32_t>(varFirstDim));
+    } else {  // float -> half
+        Cast(varUb, accUb, RoundMode::CAST_NONE, static_cast<int32_t>(varFirstDim));
+    }
+    event_t evm3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
+    SetFlag<HardEvent::V_MTE3>(evm3); WaitFlag<HardEvent::V_MTE3>(evm3);
+    DataCopyPad(outputGm, varUb, cpVar);
+}
+
 template <uint64_t Mode, typename PARAMS_T, typename INDICES_T, typename ADDR_T>
 __aicore__ inline void ScalarReduce1D(TPipe& pipe, GlobalTensor<INDICES_T>& idxGm,
     GlobalTensor<PARAMS_T>& xGm, GlobalTensor<PARAMS_T>& outputGm, ADDR_T M, ADDR_T varFirstDim)
@@ -113,41 +166,11 @@ __aicore__ inline void ScalarReduce1D(TPipe& pipe, GlobalTensor<INDICES_T>& idxG
     // The MUL widen (SubwordWidenToI32) does not sign-extend int8, which breaks signed max/min comparison
     // (a negative var widened as unsigned compares larger than a positive update). fp32/int32 also fold direct.
     if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value || Mode == MODE_MAX || Mode == MODE_MIN) {
-        event_t e2s = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_S));
-        SetFlag<HardEvent::MTE2_S>(e2s); WaitFlag<HardEvent::MTE2_S>(e2s);
-        for (ADDR_T k = 0; k < M; k++) {
-            ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(k));
-            if (r < 0 || r >= varFirstDim) { continue; }
-            varUb.SetValue(r, ScalarReduceFold<Mode>(varUb.GetValue(r), updUb.GetValue(k)));
-        }
-        event_t es3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_MTE3));
-        SetFlag<HardEvent::S_MTE3>(es3); WaitFlag<HardEvent::S_MTE3>(es3);
-        DataCopyPad(outputGm, varUb, cpVar);
+        ScalarReduceDirect<Mode, PARAMS_T, INDICES_T, ADDR_T>(
+            pipe, outputGm, idxUb, updUb, varUb, cpVar, M, varFirstDim);
     } else {                                                                     // fp16/int8/uint8: widen acc
-        event_t e2v = static_cast<event_t>(pipe.FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(e2v); WaitFlag<HardEvent::MTE2_V>(e2v);
-        if constexpr (sizeof(PARAMS_T) == 1) {  // int8/uint8 -> int32 (MicroAPI; high-level Cast broken)
-            SubwordWidenToI32(accUb, varUb, static_cast<uint32_t>(varFirstDim));
-        } else {  // fp16 -> float
-            Cast(accUb, varUb, RoundMode::CAST_NONE, static_cast<int32_t>(varFirstDim));
-        }
-        event_t evs = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_S));
-        SetFlag<HardEvent::V_S>(evs); WaitFlag<HardEvent::V_S>(evs);
-        for (ADDR_T k = 0; k < M; k++) {
-            ADDR_T r = static_cast<ADDR_T>(idxUb.GetValue(k));
-            if (r < 0 || r >= varFirstDim) { continue; }
-            accUb.SetValue(r, ScalarReduceFold<Mode>(accUb.GetValue(r), static_cast<AccT>(updUb.GetValue(k))));
-        }
-        event_t esv = static_cast<event_t>(pipe.FetchEventID(HardEvent::S_V));
-        SetFlag<HardEvent::S_V>(esv); WaitFlag<HardEvent::S_V>(esv);
-        if constexpr (sizeof(PARAMS_T) == 1) {  // int32 -> int8/uint8 (low-byte wrap)
-            SubwordNarrowFromI32(varUb, accUb, static_cast<uint32_t>(varFirstDim));
-        } else {  // float -> half
-            Cast(varUb, accUb, RoundMode::CAST_NONE, static_cast<int32_t>(varFirstDim));
-        }
-        event_t evm3 = static_cast<event_t>(pipe.FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(evm3); WaitFlag<HardEvent::V_MTE3>(evm3);
-        DataCopyPad(outputGm, varUb, cpVar);
+        ScalarReduceWiden<Mode, PARAMS_T, INDICES_T, ADDR_T, AccT>(
+            pipe, outputGm, idxUb, updUb, varUb, accUb, cpVar, M, varFirstDim);
     }
 }
 

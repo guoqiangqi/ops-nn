@@ -21,56 +21,16 @@
 #ifndef SCATTER_REDUCE_COMMON_SORT_H
 #define SCATTER_REDUCE_COMMON_SORT_H
 
-// Deep-prefetch multiply: accUb *= product of updates[originPos[startJ..endJ)]. accUb is initialised by the
-// caller (var row, or the first update). PREFETCH_DEPTH-1 loads are kept in flight to hide the scattered DMA
-// latency. Used for the in-range product of every segment, whole or partial.
+// Deep-prefetch fold skeleton shared by MUL and MAX/MIN: prime PREFETCH_DEPTH-1 scattered loads, then walk
+// the range keeping AHEAD loads in flight to hide the DMA latency, applying the Mode-selected fold per row. The
+// prefetch mechanics (prime DataCopyPad + per-iteration AHEAD prefetch DataCopyPad/AllocTensor/EnQue + DeQue/
+// FreeTensor) were duplicated verbatim between MulRangeIntoAcc and MaxMinRangeIntoAcc; only the in-loop fold
+// (and MAX/MIN's trailing PipeBarrier) differed. FoldRangeIntoAcc carries that single skeleton; the per-row
+// fold and the EXACT barrier rhythm of each path are selected by `if constexpr (Mode == MODE_MUL)` -- MUL's
+// native branch emits no barrier, MAX/MIN folds always emit the trailing PipeBarrier<PIPE_V>() they had at the
+// end of every iteration. `tmp` is only read by the MAX/MIN int8 sign-extend (unused, may be empty, for MUL).
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MulRangeIntoAcc(
-    LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb, TQue<QuePosition::VECIN, 8>& updQue,
-    ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff, ADDR_T width,
-    const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad)
-{
-    if (startJ >= endJ) { return; }
-    constexpr ADDR_T AHEAD = 7;  // PREFETCH_DEPTH(8) - 1; leave one buffer for the row being multiplied
-    const ADDR_T cnt = endJ - startJ;
-    const ADDR_T primed = (cnt < AHEAD) ? cnt : AHEAD;
-    for (ADDR_T p = 0; p < primed; p++) {
-        uint32_t pp = originPosGm_.GetValue(startJ + p);
-        LocalTensor<PARAMS_T> b = updQue.template AllocTensor<PARAMS_T>();
-        DataCopyPad(b, xGm_[static_cast<ADDR_T>(pp) * rowStride + colOff], cp, pad);
-        updQue.EnQue(b);
-    }
-    for (ADDR_T j = 0; j < cnt; j++) {
-        LocalTensor<PARAMS_T> curRaw = updQue.template DeQue<PARAMS_T>();
-        if (j + AHEAD < cnt) {
-            uint32_t posN = originPosGm_.GetValue(startJ + j + AHEAD);
-            LocalTensor<PARAMS_T> bn = updQue.template AllocTensor<PARAMS_T>();
-            DataCopyPad(bn, xGm_[static_cast<ADDR_T>(posN) * rowStride + colOff], cp, pad);
-            updQue.EnQue(bn);
-        }
-        if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
-            Mul(accUb, accUb, curRaw, static_cast<int32_t>(width));
-        } else {
-            if constexpr (sizeof(PARAMS_T) == 1) {  // int8/uint8 -> int32 via MicroAPI
-                SubwordWidenToI32(rowAccUb, curRaw, static_cast<uint32_t>(width));
-            } else {  // fp16 -> float
-                Cast(rowAccUb, curRaw, RoundMode::CAST_NONE, static_cast<int32_t>(width));
-            }
-            PipeBarrier<PIPE_V>();
-            Mul(accUb, accUb, rowAccUb, static_cast<int32_t>(width));
-            PipeBarrier<PIPE_V>();
-        }
-        updQue.FreeTensor(curRaw);
-    }
-}
-
-// Deep-prefetch max/min fold: accUb = max/min(accUb, updates[originPos[startJ..endJ)]) over columns
-// [colOff,colOff+width). Mirrors MulRangeIntoAcc but folds by Mode's max/min instead of a product, so the
-// position-split reducer uses it for MAX/MIN exactly where MUL uses MulRangeIntoAcc. int8/uint8 widen to
-// int32 (int8 sign-extended via tmp so the int32 compare is signed-correct); fp16 -> float; fp32/int32 are
-// native. max/min are associative+commutative, so this partial result combines across cores by max/min.
-template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
-__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MaxMinRangeIntoAcc(
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::FoldRangeIntoAcc(
     LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
     TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff,
     ADDR_T width, const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad)
@@ -93,29 +53,71 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Max
             DataCopyPad(bn, xGm_[static_cast<ADDR_T>(posN) * rowStride + colOff], cp, pad);
             updQue.EnQue(bn);
         }
-        if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {       // fp32 / int32: native
-            if constexpr (Mode == MODE_MAX) { Max(accUb, accUb, curRaw, static_cast<int32_t>(width)); }
-            else { Min(accUb, accUb, curRaw, static_cast<int32_t>(width)); }
-        } else if constexpr (sizeof(PARAMS_T) == 1) {                    // int8/uint8 -> int32
-            SubwordWidenToI32(rowAccUb, curRaw, static_cast<uint32_t>(width));
-            if constexpr (AscendC::IsSameType<PARAMS_T, int8_t>::value) {  // sign-extend int8: v -= 256*(v>>7)
+        if constexpr (Mode == MODE_MUL) {
+            // ---- MUL fold (was MulRangeIntoAcc): native vmul has no trailing barrier; widen path barriers ----
+            if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {
+                Mul(accUb, accUb, curRaw, static_cast<int32_t>(width));
+            } else {
+                if constexpr (sizeof(PARAMS_T) == 1) {  // int8/uint8 -> int32 via MicroAPI
+                    SubwordWidenToI32(rowAccUb, curRaw, static_cast<uint32_t>(width));
+                } else {  // fp16 -> float
+                    Cast(rowAccUb, curRaw, RoundMode::CAST_NONE, static_cast<int32_t>(width));
+                }
                 PipeBarrier<PIPE_V>();
-                ShiftRight(tmp, rowAccUb, static_cast<int32_t>(7), static_cast<int32_t>(width));
-                Muls(tmp, tmp, static_cast<int32_t>(256), static_cast<int32_t>(width));
-                Sub(rowAccUb, rowAccUb, tmp, static_cast<int32_t>(width));
+                Mul(accUb, accUb, rowAccUb, static_cast<int32_t>(width));
+                PipeBarrier<PIPE_V>();
+            }
+        } else {
+            // ---- MAX/MIN fold (was MaxMinRangeIntoAcc): every branch ends with a trailing PipeBarrier ----
+            if constexpr (AscendC::IsSameType<PARAMS_T, AccT>::value) {       // fp32 / int32: native
+                if constexpr (Mode == MODE_MAX) { Max(accUb, accUb, curRaw, static_cast<int32_t>(width)); }
+                else { Min(accUb, accUb, curRaw, static_cast<int32_t>(width)); }
+            } else if constexpr (sizeof(PARAMS_T) == 1) {                    // int8/uint8 -> int32
+                SubwordWidenToI32(rowAccUb, curRaw, static_cast<uint32_t>(width));
+                if constexpr (AscendC::IsSameType<PARAMS_T, int8_t>::value) {  // sign-extend int8: v -= 256*(v>>7)
+                    PipeBarrier<PIPE_V>();
+                    ShiftRight(tmp, rowAccUb, static_cast<int32_t>(7), static_cast<int32_t>(width));
+                    Muls(tmp, tmp, static_cast<int32_t>(256), static_cast<int32_t>(width));
+                    Sub(rowAccUb, rowAccUb, tmp, static_cast<int32_t>(width));
+                }
+                PipeBarrier<PIPE_V>();
+                if constexpr (Mode == MODE_MAX) { Max(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
+                else { Min(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
+            } else {                                                         // fp16 -> float
+                Cast(rowAccUb, curRaw, RoundMode::CAST_NONE, static_cast<int32_t>(width));
+                PipeBarrier<PIPE_V>();
+                if constexpr (Mode == MODE_MAX) { Max(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
+                else { Min(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
             }
             PipeBarrier<PIPE_V>();
-            if constexpr (Mode == MODE_MAX) { Max(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
-            else { Min(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
-        } else {                                                         // fp16 -> float
-            Cast(rowAccUb, curRaw, RoundMode::CAST_NONE, static_cast<int32_t>(width));
-            PipeBarrier<PIPE_V>();
-            if constexpr (Mode == MODE_MAX) { Max(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
-            else { Min(accUb, accUb, rowAccUb, static_cast<int32_t>(width)); }
         }
-        PipeBarrier<PIPE_V>();
         updQue.FreeTensor(curRaw);
     }
+}
+
+// Deep-prefetch multiply: accUb *= product of updates[originPos[startJ..endJ)]. accUb is initialised by the
+// caller (var row, or the first update). Thin wrapper over the shared FoldRangeIntoAcc prefetch skeleton (the
+// MODE_MUL fold). `tmp` is unused on the MUL path, so the empty MUL-side scratch is forwarded.
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MulRangeIntoAcc(
+    LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
+    TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff,
+    ADDR_T width, const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad)
+{
+    FoldRangeIntoAcc(accUb, rowAccUb, tmp, updQue, startJ, endJ, rowStride, colOff, width, cp, pad);
+}
+
+// Deep-prefetch max/min fold: accUb = max/min(accUb, updates[originPos[startJ..endJ)]) over columns
+// [colOff,colOff+width). Thin wrapper over the shared FoldRangeIntoAcc prefetch skeleton (the MAX/MIN fold:
+// int8/uint8 widen to int32 with int8 sign-extended via tmp; fp16 -> float; fp32/int32 native; trailing
+// PipeBarrier per iteration). max/min are associative+commutative, so this partial combines across cores.
+template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
+__aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::MaxMinRangeIntoAcc(
+    LocalTensor<AccT>& accUb, LocalTensor<AccT>& rowAccUb, LocalTensor<int32_t>& tmp,
+    TQue<QuePosition::VECIN, 8>& updQue, ADDR_T startJ, ADDR_T endJ, ADDR_T rowStride, ADDR_T colOff,
+    ADDR_T width, const DataCopyExtParams& cp, const DataCopyPadExtParams<PARAMS_T>& pad)
+{
+    FoldRangeIntoAcc(accUb, rowAccUb, tmp, updQue, startJ, endJ, rowStride, colOff, width, cp, pad);
 }
 
 template <typename PARAMS_T, typename INDICES_T, typename ADDR_T, uint8_t Mode>
@@ -481,7 +483,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                 Sub(accUb, accUb, tmp, static_cast<int32_t>(chunkW)); PipeBarrier<PIPE_V>();
             }
             if constexpr (Mode == MODE_MUL) {
-                MulRangeIntoAcc(accUb, rowAccUb, updQue, s + 1, k, sliceSize, c0, chunkW, cp, pad);
+                MulRangeIntoAcc(accUb, rowAccUb, tmp, updQue, s + 1, k, sliceSize, c0, chunkW, cp, pad);
             } else {
                 MaxMinRangeIntoAcc(accUb, rowAccUb, tmp, updQue, s + 1, k, sliceSize, c0, chunkW, cp, pad);
             }
@@ -509,7 +511,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                 Sub(accUb, accUb, tmp, static_cast<int32_t>(chunkW)); PipeBarrier<PIPE_V>();
             }
             if constexpr (Mode == MODE_MUL) {
-                MulRangeIntoAcc(accUb, rowAccUb, updQue, segStart, segEnd, sliceSize, c0, chunkW, cp, pad);
+                MulRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart, segEnd, sliceSize, c0, chunkW, cp, pad);
             } else {
                 MaxMinRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart, segEnd, sliceSize, c0, chunkW, cp, pad);
             }
@@ -525,7 +527,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
                 Sub(accUb, accUb, tmp, static_cast<int32_t>(chunkW)); PipeBarrier<PIPE_V>();
             }
             if constexpr (Mode == MODE_MUL) {
-                MulRangeIntoAcc(accUb, rowAccUb, updQue, segStart + 1, posEnd, sliceSize, c0, chunkW, cp, pad);
+                MulRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart + 1, posEnd, sliceSize, c0, chunkW, cp, pad);
             } else {
                 MaxMinRangeIntoAcc(accUb, rowAccUb, tmp, updQue, segStart + 1, posEnd, sliceSize, c0, chunkW, cp, pad);
             }
