@@ -1,0 +1,160 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License")
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/* !
+ * \file inplace_index_add_simt_tiling.cpp
+ * \brief
+ */
+
+#include "op_common/op_host/util/platform_util.h"
+#include "error_util.h"
+#include "log/log.h"
+#include "op_api/runtime2_util.h"
+#include "op_host/util/math_util.h"
+#include "op_host/tiling_templates_registry.h"
+#include "index_fill_tiling_simd.h"
+#include "index_fill_tiling_common.h"
+
+namespace optiling {
+using namespace IndexFill;
+
+constexpr uint64_t BUFFER_NUM = 2;
+constexpr uint64_t SPLITQ_SIZE = 2048;
+constexpr uint64_t MAX_MASK_SIZE = 8192;
+constexpr uint64_t SIMD_THRESHPLD = 128;
+
+bool IndexFillSimdTiling::IsCapable()
+{
+    CalcUsedCoreNum();
+    CalcUBBlock();
+    if (inputData.numel == 0 || inputData.Q * inputData.dtypeSize <= SIMD_THRESHPLD || !isUseGatherDma_) {
+        return false;
+    }
+    return true;
+}
+
+void IndexFillSimdTiling::CalcUsedCoreNum()
+{
+    // usedCoreNumPN表示PN两个维度使用的核数.
+    usedCoreNumPN_ = coreNum_;
+    uint64_t pn = inputData.P * inputData.N;
+    blockFactorPN_ = pn / usedCoreNumPN_;
+    tailBlockNumPN_ = pn - blockFactorPN_ * usedCoreNumPN_;
+    if (blockFactorPN_ <= 0) {
+        usedCoreNumPN_ = tailBlockNumPN_;
+    }
+
+    normBlockQNum_ = blockFactorPN_ + 1;
+    tailBlockQNum_ = blockFactorPN_;
+    usedCoreNum_ = usedCoreNumPN_;
+}
+
+void IndexFillSimdTiling::CalcUBBlock()
+{
+    ubSize_ = ubSize_ - SIMT_DCACHE_SIZE;
+    uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
+    uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
+
+    blockFactorAlignQ_ = Ops::Base::CeilAlign(inputData.Q, oneBlockNum);
+    uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
+    // uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
+    blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
+    uint64_t remainSize = (ubSize_ - blockFactorUbBufferMask_ - blockFactorAlignQ_ * inputData.dtypeSize - DOUBLE_BUFFER * ubBlock) / DOUBLE_BUFFER;
+    uint64_t blockFactorOneQSize = blockFactorAlignQ_ * inputData.dtypeSize + sizeof(uint64_t);
+    // todo：这里满足了标准，说明要进入这个模板，计算了每个ub能装多少indices和factorq，
+    if (remainSize >= TWO * blockFactorOneQSize) {
+        isUseGatherDma_ = true;
+        indicesUbFactor_ = remainSize / blockFactorOneQSize;
+        indicesUbFactorSizeAlign_ = Ops::Base::CeilAlign(indicesUbFactor_ * sizeof(uint64_t), ubBlock);
+
+        normBlockQNumLoop_ = Ops::Base::CeilAlign(normBlockQNum_, indicesUbFactor_);
+        normBlockQNumTail_ = normBlockQNum_ - (normBlockQNumLoop_ - 1) * indicesUbFactor_;
+        tailBlockQNumLoop_ = Ops::Base::CeilAlign(tailBlockQNum_, indicesUbFactor_);
+        tailBlockQNumTail_ = tailBlockQNum_ - (tailBlockQNumLoop_ - 1) * indicesUbFactor_;
+    }
+}
+
+ge::graphStatus IndexFillSimdTiling::DoOpTiling()
+{
+    SetTilingData();
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus IndexFillSimdTiling::GetWorkspaceSize()
+{
+    uint32_t sysWorkspace = WS_SYS_SIZE;
+    size_t* currentWorkspace = context_->GetWorkspaceSizes(1);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, currentWorkspace);
+    currentWorkspace[0] = (inputData.N * sizeof(int8_t)) + sysWorkspace; // workspace上申请额外申请一片内存，用于存放索引位图
+
+    // 涉及到核间同步，需要设置该模式.
+    context_->SetScheduleMode(1);
+    return ge::GRAPH_SUCCESS;
+}
+
+uint64_t IndexFillSimdTiling::GetTilingKey() const
+{
+    uint64_t templateMode = static_cast<uint64_t>(TPL_MODE_TEMPLATE_SIMD_DMA);
+    uint64_t dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B32);
+    uint64_t indicesNum = inputData.indicesNum;
+    if (indicesNum > MAX_INT32) {
+        dTypeMode = static_cast<uint64_t>(TPL_MODE_DTYPE_B64);
+    }
+    const uint64_t tilingKey = GET_TPL_TILING_KEY(templateMode, dTypeMode);
+    return tilingKey;
+}
+
+void IndexFillSimdTiling::SetTilingData()
+{
+    IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    tilingData->p = static_cast<int64_t>(inputData.P);
+    tilingData->n = static_cast<int64_t>(inputData.N);
+    tilingData->q = static_cast<int64_t>(inputData.Q);
+    tilingData->indicesNum = static_cast<int64_t>(inputData.indicesNum);
+    tilingData->usedCoreNum = static_cast<int64_t>(usedCoreNum_);
+    tilingData->blockFactorPN = static_cast<int64_t>(blockFactorPN_);
+    tilingData->tailBlockNumPN = static_cast<int64_t>(tailBlockNumPN_);
+    tilingData->blockFactorAlignQ = static_cast<int64_t>(blockFactorAlignQ_);
+    tilingData->blockFactorUbBufferMask = static_cast<int64_t>(blockFactorUbBufferMask_);
+    tilingData->indicesUbFactorSizeAlign = indicesUbFactorSizeAlign;
+    tilingData->indicesUbFactor = indicesUbFactor_;
+    tilingData->normBlockQNumLoop = normBlockQNumLoop_;
+    tilingData->normBlockQNumTail = normBlockQNumTail_;
+    tilingData->tailBlockQNumLoop = tailBlockQNumLoop_;
+    tilingData->tailBlockQNumTail = tailBlockQNumTail_;
+}
+
+void IndexFillSimdTiling::DumpTilingInfo()
+{
+    IndexFill::IndexFillSimdTilingData* tilingData = context_->GetTilingData<IndexFill::IndexFillSimdTilingData>();
+    std::ostringstream info;
+    info << "\n p: " << tilingData->p;
+    info << "\n n: " << tilingData->n;
+    info << "\n q: " << tilingData->q;
+    info << "\n coreNum: " << coreNum_;
+    info << "\n dtypeSize: " << inputData.dtypeSize;
+    info << "\n usedCoreNum: " << tilingData->usedCoreNum;
+    info << "\n blockFactorPN: " << tilingData->blockFactorPN;
+    info << "\n tailBlockNumPN: " << tilingData->tailBlockNumPN;
+    info << "\n blockFactorAlignQ: " << tilingData->blockFactorAlignQ;
+    info << "\n ubSize_: " << ubSize_;
+    info << "\n blockFactorUbBufferMask: " << tilingData->blockFactorUbBufferMask;
+    info << "\n indicesUbFactorSizeAlign: " << tilingData->indicesUbFactorSizeAlign;
+    info << "\n indicesUbFactor: " << tilingData->indicesUbFactor;
+    info << "\n normBlockQNumLoop: " << tilingData->normBlockQNumLoop;
+    info << "\n normBlockQNumTail: " << tilingData->normBlockQNumTail;
+    info << "\n tailBlockQNumLoop: " << tilingData->tailBlockQNumLoop;
+    info << "\n tailBlockQNumTail: " << tilingData->tailBlockQNumTail;
+
+    OP_LOGI(context_->GetNodeName(), "IndexFill tilingInfo is: %s", info.str().c_str());
+}
+
+REGISTER_OPS_TILING_TEMPLATE(IndexFill, IndexFillSimdTiling, 1);
+} // namespace optiling
