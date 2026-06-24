@@ -35,6 +35,13 @@ struct SwigluGroupGradTilingData {
     int64_t numChunksPerRow;
 };
 
+struct SwigluGroupGradSimtTilingData {
+    int64_t totalRows;
+    int64_t H;
+    float clampLimit;
+    int64_t groupIndexG;
+};
+
 ASCENDC_TPL_ARGS_DECL(
     SwigluGroupGrad,
     ASCENDC_TPL_UINT_DECL(SCHMODE, 1, ASCENDC_TPL_UI_LIST, TPL_REGBASE_KERNEL, TPL_SIMT_KERNEL),
@@ -51,7 +58,7 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(IS_WEIGHT, ASCENDC_TPL_UI_LIST, 0, 1),
         ASCENDC_TPL_UINT_SEL(IS_Y_ORIGIN, ASCENDC_TPL_UI_LIST, 0),
         ASCENDC_TPL_UINT_SEL(IS_GROUP_INDEX, ASCENDC_TPL_UI_LIST, 0, 1),
-        ASCENDC_TPL_TILING_STRUCT_SEL(SwigluGroupGradTilingData)),
+        ASCENDC_TPL_TILING_STRUCT_SEL(SwigluGroupGradSimtTilingData)),
     ASCENDC_TPL_ARGS_SEL(
         ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
         ASCENDC_TPL_UINT_SEL(SCHMODE, ASCENDC_TPL_UI_LIST, TPL_REGBASE_KERNEL),
