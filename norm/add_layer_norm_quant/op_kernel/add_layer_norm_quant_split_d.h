@@ -112,10 +112,10 @@ public:
         sliceNum = tiling->sliceNum;
         tailSliceSize = tiling->tailSliceSize;
 
-        sliceSizeAligned = ((sliceSize * sizeof(T) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(T);
-        tailSliceSizeAligned = ((tailSliceSize * sizeof(T) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(T);
-        sliceSizeAlignedFp32 = ((sliceSize * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
-        tailSliceSizeAlignedFp32 = ((tailSliceSize * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
+        sliceSizeAligned = tiling->sliceSizeAligned;
+        tailSliceSizeAligned = tiling->tailSliceSizeAligned;
+        sliceSizeAlignedFp32 = tiling->sliceSizeAlignedFp32;
+        tailSliceSizeAlignedFp32 = tiling->tailSliceSizeAlignedFp32;
     }
 
     __aicore__ inline void InitSplitDGlobalTensors(GM_ADDR scales1, GM_ADDR scales2,
@@ -172,8 +172,6 @@ public:
         Ppipe->InitBuffer(xBufFp32, ubFactor * sizeof(float));
         Ppipe->InitBuffer(yBufFp32, ubFactor * sizeof(float));
         Ppipe->InitBuffer(zBufFp32, ubFactor * sizeof(float));
-        Ppipe->InitBuffer(meanBuf, NUM_PER_BLK_FP32_SPLIT_D * sizeof(float));
-        Ppipe->InitBuffer(varBuf, NUM_PER_BLK_FP32_SPLIT_D * sizeof(float));
         Ppipe->InitBuffer(reduceBuf, ELEM_PER_REP_FP32_SPLIT_D * sizeof(float));
         Ppipe->InitBuffer(scalesBuf, ubFactor * sizeof(float));
         if (isZeroPoint1Exist || isZeroPoint2Exist) {
@@ -640,8 +638,6 @@ private:
     TBuf<TPosition::VECCALC> xBufFp32;
     TBuf<TPosition::VECCALC> yBufFp32;
     TBuf<TPosition::VECCALC> zBufFp32;
-    TBuf<TPosition::VECCALC> meanBuf;
-    TBuf<TPosition::VECCALC> varBuf;
     TBuf<TPosition::VECCALC> reduceBuf;
     TBuf<TPosition::VECCALC> scalesBuf;
     TBuf<TPosition::VECCALC> offsetBuf;

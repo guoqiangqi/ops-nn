@@ -55,7 +55,8 @@ static constexpr int32_t ONE_BLK_SIZE = 32;
 static constexpr int32_t INNUM_TWO = 2;
 static constexpr int32_t INNUM_THREE = 3;
 static constexpr int32_t INPUT_TENSOR = 4;
-static constexpr int32_t SLICE_D_BUFFER_NUM = 2;
+static constexpr int32_t SLICE_D_BUFFER_NUM = 1;
+static constexpr int32_t BLOCK_SIZE_SPLIT_D = 32;
 
 const std::string OP_NAME = "AddLayerNormQuant";
 
@@ -218,7 +219,8 @@ inline TILING_TYPE AddLayerNormQuantTilingImplV2(AddLayerNormQuantV2TilingData* 
     }
     rowPerTime = 1;
     int64_t biasUbPerCol = (biasType != BIAS_TYPE::NO_BIAS) ? (dtSize * SLICE_D_BUFFER_NUM) : 0;
-    int64_t ubPerCol = dtSize * 4 * SLICE_D_BUFFER_NUM + biasUbPerCol + SLICE_D_BUFFER_NUM + dtSize * SLICE_D_BUFFER_NUM + 16 + 20;
+    int64_t ubPerCol = dtSize * 2 * SLICE_D_BUFFER_NUM + biasUbPerCol + dtSize * 2 * SLICE_D_BUFFER_NUM + sizeof(int8_t) * SLICE_D_BUFFER_NUM + dtSize * SLICE_D_BUFFER_NUM + 20;
+
     int64_t ubFixed = 352 + UB_RESERVED_BYTE;
     auto tmpCol = static_cast<double>(static_cast<long>(maxUbSize) - ubFixed) / static_cast<double>(ubPerCol);
     colPerTime = floor(tmpCol);
@@ -237,9 +239,17 @@ inline TILING_TYPE AddLayerNormQuantTilingImplV2(AddLayerNormQuantV2TilingData* 
         colTail = numCol - (CEIL_DIV(numCol, colPerTime) - 1) * colPerTime;
     }
 
+    uint32_t sliceSizeAligned = ((colPerTime * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize;
+    uint32_t tailSliceSizeAligned = ((colTail * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize;
+    uint32_t sliceSizeAlignedFp32 = ti((colPerTime * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
+    uint32_t tailSliceSizeAlignedFp32 = ((colTail * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
     tiling->set_sliceSize(colPerTime);
     tiling->set_sliceNum(colMoveCnt);
     tiling->set_tailSliceSize(colTail);
+    tiling->set_sliceSizeAligned(sliceSizeAligned);
+    tiling->set_tailSliceSizeAligned(tailSliceSizeAligned);
+    tiling->set_sliceSizeAlignedFp32(sliceSizeAlignedFp32);
+    tiling->set_tailSliceSizeAlignedFp32(tailSliceSizeAlignedFp32);
 
     return TILING_TYPE::SLICE_EXT;
 }
