@@ -306,6 +306,7 @@ bool CheckInnerPrecise(const gert::TilingContext& context)
     OP_TILING_CHECK(
         *innerPrecise != INNER_PRECISE_HIGH_PRECISION && *innerPrecise != INNER_PRECISE_HIGH_PERFORMANCE,
         CUBE_INNER_ERR_REPORT(context.GetNodeName(), "inner_precise only supports 0 or 1"), return false);
+    OP_LOGI(context.GetNodeName(), "FusedMatMul non-built-in tiling inner_precise is %ld", *innerPrecise);
     return true;
 }
 

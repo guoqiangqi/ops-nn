@@ -421,7 +421,13 @@ ge::graphStatus FusedMatMulBuiltInTiling::CheckArgs()
     }
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX));
-    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX));
+    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, innerPrecise);
+    OP_TILING_CHECK(
+        *innerPrecise != INNER_PRECISE_HIGH_PRECISION && *innerPrecise != INNER_PRECISE_HIGH_PERFORMANCE,
+        CUBE_INNER_ERR_REPORT(context_->GetNodeName(), "inner_precise only supports 0 or 1"),
+        return ge::GRAPH_FAILED);
+    OP_LOGI(context_->GetNodeName(), "FusedMatMul built-in tiling inner_precise is %ld", *innerPrecise);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     if (opType == "mul" || opType == "add") {
         args_.hasX3Input = true;
