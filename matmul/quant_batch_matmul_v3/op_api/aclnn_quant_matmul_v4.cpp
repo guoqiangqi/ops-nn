@@ -1910,6 +1910,44 @@ static aclnnStatus aclnnQuantMatmulGetWorkspaceSizeCommonProcess(TupleTensor man
 }
 }
 
+static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
+{
+    if (tensor == nullptr) {
+        OP_LOGD("PrintTensorShapes: tensor is nullptr");
+        return;
+    }
+    
+    // ViewShape
+    auto viewShape = tensor->GetViewShape();
+    std::string viewShapeStr = "[";
+    for (size_t i = 0; i < viewShape.GetDimNum(); ++i) {
+        viewShapeStr += std::to_string(viewShape.GetDim(i));
+        if (i < viewShape.GetDimNum() - 1) viewShapeStr += ", ";
+    }
+    viewShapeStr += "]";
+    OP_LOGD("PrintTensorShapes: %s ViewShape = %s", tensorName, viewShapeStr.c_str());
+    
+    // StorageShape
+    auto storageShape = tensor->GetStorageShape();
+    std::string storageShapeStr = "[";
+    for (size_t i = 0; i < storageShape.GetDimNum(); ++i) {
+        storageShapeStr += std::to_string(storageShape.GetDim(i));
+        if (i < storageShape.GetDimNum() - 1) storageShapeStr += ", ";
+    }
+    storageShapeStr += "]";
+    OP_LOGD("PrintTensorShapes: %s StorageShape = %s", tensorName, storageShapeStr.c_str());
+    
+    // OriginalShape
+    auto originalShape = tensor->GetOriginalShape();
+    std::string originalShapeStr = "[";
+    for (size_t i = 0; i < originalShape.GetDimNum(); ++i) {
+        originalShapeStr += std::to_string(originalShape.GetDim(i));
+        if (i < originalShape.GetDimNum() - 1) originalShapeStr += ", ";
+    }
+    originalShapeStr += "]";
+    OP_LOGD("PrintTensorShapes: %s OriginalShape = %s", tensorName, originalShapeStr.c_str());
+}
+
 aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor *x1, const aclTensor *x2, const aclTensor *scale,
                                                const aclTensor *offset, const aclTensor *bias, bool transposeX1,
                                                bool transposeX2, const aclTensor *out, uint64_t *workspaceSize,
@@ -1921,6 +1959,7 @@ aclnnStatus aclnnQuantMatmulV3GetWorkspaceSize(const aclTensor *x1, const aclTen
     const aclTensor *tempYScalePtr = nullptr;
     const aclTensor *tempYOffsetPtr = nullptr;
     int64_t groupSize = 0;
+    PrintTensorShapes(x2, "x2")
     auto ret = aclnnQuantMatmulGetWorkspaceSizeCommonProcess(std::tie(x1, x2, scale),
                                                              std::tie(offset, tempPtr, bias, tempYScalePtr, tempYOffsetPtr, groupSize),
                                                              std::tie(transposeX1, transposeX2),
