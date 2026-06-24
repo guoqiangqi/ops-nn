@@ -568,7 +568,7 @@ aclnnStatus aclnnTopkGetWorkspaceSize(const aclTensor *self, int64_t k, int64_t 
       auto selfContiguousCast = l0op::Contiguous(selfCast, uniqueExecutor.get());
       CHECK_RET(selfContiguousCast != nullptr, ACLNN_ERR_INNER_NULLPTR);
       auto viewCopyValues = l0op::ViewCopy(selfContiguousCast, valuesOut, uniqueExecutor.get());
-      CHECK_RET(viewCopyValues != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+      CHECK_RET(viewCopyValues != nullptr, ACLNN_ERR_INNER_NULLPTR);
       auto zeroTensor = GetTensorWithValueZero(indicesOut, uniqueExecutor.get());
       CHECK_RET(zeroTensor != nullptr, ACLNN_ERR_INNER_NULLPTR);
       *workspaceSize = uniqueExecutor->GetWorkspaceSize();
