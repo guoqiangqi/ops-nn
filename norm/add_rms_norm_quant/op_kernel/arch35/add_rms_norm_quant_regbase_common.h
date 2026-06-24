@@ -143,10 +143,7 @@ __aicore__ inline void InitQuantPipeBuffers(
     pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));
-    if constexpr (ALLOC_XOUT_FP32) {
-        pipe->InitBuffer(xOutFp32Buf, baseNReduceAlign * sizeof(float));
-    }
-    pipe->InitBuffer(inQueueGamma, 1, baseNDtypeAlign * sizeof(T_X));
+    pipe->InitBuffer(inQueueGamma, 1, CeilAlign(baseNDtypeAlign * sizeof(T_X), static_cast<uint64_t>(ALIGN_512_FACTOR)));
     if constexpr (HAS_BETA) {
         pipe->InitBuffer(inQueueBeta, 1, baseNDtypeAlign * sizeof(T_X));
     }
@@ -169,6 +166,10 @@ __aicore__ inline void InitQuantPipeBuffers(
     }
     pipe->InitBuffer(rstdBuf, ubFactorRstd * sizeof(float));
     pipe->InitBuffer(reduceBuf, reduceBufAlign * sizeof(float));
+    if constexpr (ALLOC_XOUT_FP32) {
+        uint64_t xOutFp32Size = CeilAlign(baseNReduceAlign * sizeof(float), static_cast<uint64_t>(ALIGN_512_FACTOR));
+        pipe->InitBuffer(xOutFp32Buf, xOutFp32Size);
+    }
 }
 
 /**
