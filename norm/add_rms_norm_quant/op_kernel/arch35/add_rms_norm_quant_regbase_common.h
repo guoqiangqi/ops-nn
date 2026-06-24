@@ -118,7 +118,7 @@ __aicore__ inline void SetQuantGlobalBuffers(
     }
 }
 
-template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY, bool ALLOC_XOUT_FP32 = true>
 __aicore__ inline void InitQuantPipeBuffers(
     TPipe* pipe, TQue<QuePosition::VECIN, 1>& inQueueX1, TQue<QuePosition::VECIN, 1>& inQueueX2,
     TQue<QuePosition::VECOUT, 1>& outQueueX, TQue<QuePosition::VECIN, 1>& inQueueGamma,
@@ -143,7 +143,9 @@ __aicore__ inline void InitQuantPipeBuffers(
     pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));
-    pipe->InitBuffer(xOutFp32Buf, baseNReduceAlign * sizeof(float));
+    if constexpr (ALLOC_XOUT_FP32) {
+        pipe->InitBuffer(xOutFp32Buf, baseNReduceAlign * sizeof(float));
+    }
     pipe->InitBuffer(inQueueGamma, 1, baseNDtypeAlign * sizeof(T_X));
     if constexpr (HAS_BETA) {
         pipe->InitBuffer(inQueueBeta, 1, baseNDtypeAlign * sizeof(T_X));
@@ -176,11 +178,13 @@ __aicore__ inline void InitQuantPipeBuffers(
  */
 template <
     typename T_X, typename T_Y, typename T_SCALES = float, typename T_ZEROPOINTS = float, bool HAS_SCALES = true,
-    bool HAS_ZEROPOINTS = false, bool HAS_BETA = false, bool DIV_MODE = true, bool HAS_RESOUT = false>
+    bool HAS_ZEROPOINTS = false, bool HAS_BETA = false, bool DIV_MODE = true, bool HAS_RESOUT = false,
+    bool COMPUTE_FP32_SUM_ON_THE_FLY = false>
 __aicore__ inline void ComputeY(
     LocalTensor<T_Y>& yLocal, LocalTensor<T_X>& xLocal, LocalTensor<float>& rstdLocal, LocalTensor<T_X>& gammaLocal,
     LocalTensor<T_X>& betaLocal, LocalTensor<T_SCALES>& scalesLocal, LocalTensor<T_ZEROPOINTS>& zeroPointsLocal, uint32_t rstdOffset, uint32_t count,
-    __local_mem__ T_X* resOutAddr = nullptr, __local_mem__ float* xOutFp32Addr = nullptr)
+    __local_mem__ T_X* resOutAddr = nullptr, __local_mem__ float* xOutFp32Addr = nullptr,
+    __local_mem__ T_X* x2Addr = nullptr)
 {
     uint32_t sreg = (uint32_t)count;
     uint16_t repeatTimes = CeilDivision(count, V_LENGTH);
@@ -207,7 +211,14 @@ __aicore__ inline void ComputeY(
             DataCopy<float, LoadDist::DIST_BRC_B32>(rstdReg, rstdAddr + rstdOffset);
             for (uint16_t i = 0; i < (uint16_t)repeatTimes; i++) {
                 maskReg = UpdateMask<float>(sreg);
-                DataCopy(xReg, xOutFp32Addr + i * V_LENGTH);
+                if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
+                    RegTensor<float> x1Fp32Reg, x2Fp32Reg;
+                    DataCopy(x1Fp32Reg, xAddr + i * V_LENGTH);
+                    DataCopy(x2Fp32Reg, x2Addr + i * V_LENGTH);
+                    Add(xReg, x1Fp32Reg, x2Fp32Reg, maskReg);
+                } else {
+                    DataCopy(xReg, xOutFp32Addr + i * V_LENGTH);
+                }
                 DataCopy(gammaReg, gammaAddr + i * V_LENGTH);
                 if constexpr (HAS_BETA) {
                     DataCopy(betaReg, betaAddr + i * V_LENGTH);
@@ -302,8 +313,17 @@ __aicore__ inline void ComputeY(
                             zeroPointsRegFp32, zeroPointsReg, maskReg);
                     }
                 }
-                // Use fp32 sum for all computation (resOut + y1/y2)
-                DataCopy<float>(xRegFp32, xOutFp32Addr + i * V_LENGTH);
+                if constexpr (COMPUTE_FP32_SUM_ON_THE_FLY) {
+                    RegTensor<T_X> x1Reg, x2Reg;
+                    RegTensor<float> x1Fp32Reg, x2Fp32Reg;
+                    DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(x1Reg, xAddr + i * V_LENGTH);
+                    DataCopy<T_X, LoadDist::DIST_UNPACK_B16>(x2Reg, x2Addr + i * V_LENGTH);
+                    Cast<float, T_X, NormCommon::castTraitB162B32>(x1Fp32Reg, x1Reg, maskReg);
+                    Cast<float, T_X, NormCommon::castTraitB162B32>(x2Fp32Reg, x2Reg, maskReg);
+                    Add(xRegFp32, x1Fp32Reg, x2Fp32Reg, maskReg);
+                } else {
+                    DataCopy<float>(xRegFp32, xOutFp32Addr + i * V_LENGTH);
+                }
                 Mul(xRegFp32, xRegFp32, rstdReg, maskReg);
                 Mul(xRegFp32, xRegFp32, gammaRegFp32, maskReg);
                 if constexpr (HAS_RESOUT) {
