@@ -112,9 +112,9 @@ bool Conv3DDXV2SmallShapeTiling::IsCapable()
         return false;
     }
 
-    if (!IsSmallKernelL1Valid()) {
-        return false;
-    }
+    // if (!IsSmallKernelL1Valid()) {
+    //     return false;
+    // }
 
     // 小shape的情况下, 负载均衡的矛盾占主导，优先保证分核的均匀性
     uint64_t expectedMaxCnt = Ops::Base::CeilDiv(
