@@ -74,6 +74,9 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
     simtTiling->clampLimit = inputData.clampLimit;
     simtTiling->groupIndexG = inputData.groupIndexG;
     schMode_ = TPL_SIMT_KERNEL;
+    OP_LOGI(context_->GetNodeName(),
+        "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, groupIndexG=%ld, schMode_=%ld",
+        simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->groupIndexG, schMode_);
 
     return ge::GRAPH_SUCCESS;
 }
