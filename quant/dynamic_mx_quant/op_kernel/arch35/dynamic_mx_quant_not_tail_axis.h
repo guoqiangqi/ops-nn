@@ -313,6 +313,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
         Reg::RegTensor<calcTypeInt> specialExp;
         Reg::RegTensor<calcTypeInt> bias;
         Reg::RegTensor<calcTypeInt> zero;
+        Reg::RegTensor<calcTypeInt> zeroRegTensorCalc;
         Reg::RegTensor<calcTypeInt> nan;
         Reg::RegTensor<calcTypeInt> subNumForScale;
         Reg::RegTensor<uint8_t> out;
@@ -327,6 +328,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
         Reg::Duplicate(fp8Nan, this->f8Emax_);
         Reg::Duplicate(bias, this->maxBias_);
         Reg::Duplicate(zero, 0);
+        Reg::Duplicate(zeroRegTensorCalc, 0);
         Reg::Duplicate(nan, this->nanValue_);
         Reg::Duplicate(specialExp, this->specialExp_);
 
@@ -375,7 +377,12 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 Reg::Sub(scaleReprocal, bias, expMax, p0);
                 Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nan, infMask);
                 Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, zero, zeroMask);
-                Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
+                if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+                    // e1m2 cuBLAS(ModeThree): golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 specialExp）
+                    Reg::Select<calcTypeInt>(scaleReprocal, zeroRegTensorCalc, scaleReprocal, specialDataMask);
+                } else {
+                    Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
+                }
 
                 // 求data value
                 for (uint16_t j = 0; j < static_cast<uint16_t>(blockCount); j++) {
@@ -419,7 +426,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxis<T, U, ISTAIL>::ComputeOcp(
                 Reg::Compare<calcTypeInt, CMPMODE::NE>(zeroMask, expMax, zero, p1);
                 Reg::Compare<calcTypeInt, CMPMODE::EQ>(specialDataMask, expMax, bias, p1);
                 Reg::Sub(scaleReprocal, bias, expMax, p1);
-                Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
+                if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+                    Reg::Select<calcTypeInt>(scaleReprocal, zeroRegTensorCalc, scaleReprocal, specialDataMask);
+                } else {
+                    Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
+                }
                 Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nan, infMask);
                 Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, zero, zeroMask);
                 if constexpr (ISTAIL) {

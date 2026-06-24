@@ -289,6 +289,8 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype
         invDtypeMax_ = FP8_E5M2_MAX_FLOAT_BITS;
     } else if constexpr (IsSame<DTYPE_Y, fp4x2_e2m1_t>::value) {
         dtypeYMaxExp_ = FP4_E2M1_BF16_MAX_EXP;
+    } else if constexpr (IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
+        dtypeYMaxExp_ = FP4_E1M2_BF16_MAX_EXP;
     }
     if (calcMode == MODE_TWO) {
         subNumForScale_ = static_cast<uint16_t>(tilingData->subNumForScale);
@@ -721,13 +723,15 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
             Reg::ShiftRights(regs.absMaxU32, regs.absMaxU32, FP32_PACK_SHR_NUM, auxRegs.p1);
             Reg::Pack<uint16_t, uint32_t, Reg::HighLowPart::LOWEST>(regs.absMaxU16, regs.absMaxU32);
             Reg::And(regs.expMaxU16, regs.absMaxU16, auxRegs.maxEleU16, auxRegs.p0);
-            Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
             Reg::Compare<uint16_t, CMPMODE::LT>(auxRegs.specialMask, regs.expMaxU16, auxRegs.tgtMaxExpU16, auxRegs.p0);
 
             Reg::Sub(regs.expMaxU16, regs.absMaxU16, auxRegs.subNumForScale, auxRegs.p0);
             Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.zeroU16, regs.expMaxU16, auxRegs.specialMask);
             Reg::ShiftRights(regs.mxScale, regs.expMaxU16, BF16_SHR_NUM, auxRegs.p0);
 
+            // INF/NAN/溢出判定必须基于"减 subNumForScale 之后"的指数位
+            Reg::And(regs.yU16, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
+            Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.yU16, auxRegs.maxEleU16, auxRegs.p0);
             Reg::Select<uint16_t>(regs.mxScale, auxRegs.fp8NanU16, regs.mxScale, auxRegs.infMask);
             Reg::And(regs.expMaxU16, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
         } else {
@@ -742,6 +746,11 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
 
             Reg::Select<uint16_t>(regs.mxScale, auxRegs.fp8NanU16, regs.mxScale, auxRegs.infMask);
             Reg::And(regs.expMaxU16, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
+        }
+        if constexpr (calcMode == MODE_THREE && IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
+            // e1m2 ModeThree：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 0x0040）
+            Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.specialMask, regs.expMaxU16, auxRegs.biasU16, auxRegs.p0);
+            Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.zeroU16, regs.expMaxU16, auxRegs.specialMask);
         }
         ComputeReciprocalScale(regs, auxRegs, false);
     }
@@ -767,7 +776,6 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
         if constexpr (calcMode == MODE_TWO) {
             Reg::And(regs.expMaxU16, regs.absMaxU16, auxRegs.maxEleU16, auxRegs.p0);
         }
-        Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
         Reg::Compare<uint16_t, CMPMODE::LT>(auxRegs.specialMask, regs.expMaxU16, auxRegs.tgtMaxExpU16, auxRegs.p0);
 
         if constexpr (calcMode == MODE_TWO) {
@@ -778,9 +786,20 @@ DynamicMxQuantNotTailAxisOptimizeSmallTail<xDtype, yDtype, roundMode, calcMode>:
         Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.zeroU16, regs.expMaxU16, auxRegs.specialMask);
         Reg::ShiftRights(regs.mxScale, regs.expMaxU16, BF16_SHR_NUM, auxRegs.p0);
 
-        Reg::Select<uint16_t>(regs.mxScale, auxRegs.fp8NanU16, regs.mxScale, auxRegs.infMask);
         if constexpr (calcMode == MODE_TWO) {
+            // INF/NAN/溢出判定必须基于"减 subNumForScale 之后"的指数位
+            Reg::And(regs.yU16, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
+            Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.yU16, auxRegs.maxEleU16, auxRegs.p0);
+            Reg::Select<uint16_t>(regs.mxScale, auxRegs.fp8NanU16, regs.mxScale, auxRegs.infMask);
             Reg::And(regs.expMaxU16, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
+        } else {
+            Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.infMask, regs.expMaxU16, auxRegs.maxEleU16, auxRegs.p0);
+            Reg::Select<uint16_t>(regs.mxScale, auxRegs.fp8NanU16, regs.mxScale, auxRegs.infMask);
+        }
+        if constexpr (calcMode == MODE_THREE && IsSame<DTYPE_Y, fp4x2_e1m2_t>::value) {
+            // e1m2 ModeThree：golden 规定 share_exp==127 时输出 0，recip 取 0（而非 2^-127 的 0x0040）
+            Reg::Compare<uint16_t, CMPMODE::EQ>(auxRegs.specialMask, regs.expMaxU16, auxRegs.biasU16, auxRegs.p0);
+            Reg::Select<uint16_t>(regs.expMaxU16, auxRegs.zeroU16, regs.expMaxU16, auxRegs.specialMask);
         }
         ComputeReciprocalScale(regs, auxRegs, false);
     }
