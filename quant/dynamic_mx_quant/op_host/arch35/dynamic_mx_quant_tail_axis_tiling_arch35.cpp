@@ -207,10 +207,16 @@ ge::graphStatus DynamicMxQuantTailAxisTiling::DoTiling()
     // BYTES_OF_INVERSE_SCALE_TYPE)
     // <= ubSize
     if (tilingParam_.dstType == ge::DT_FLOAT4_E2M1 || tilingParam_.dstType == ge::DT_FLOAT4_E1M2) { // Y FP4
-        tilingParam_.maxUbBlockNum =
-            tilingParam_.ubSize /
-            (SLICE_SIZE_256 * (BYTES_OF_INPUT_UINT16_DB_BUFFER_TYPE + BYTES_OF_OUTPUT_FP4_DB_BUFFER_TYPE) +
-             DIGIT_EIGHT * (BYTES_OF_MAX_VALUE_TYPE + BYTES_OF_SCALE_TYPE * DB_BUFFER + BYTES_OF_INVERSE_SCALE_TYPE));
+        // per (1×256=8块) 开销: 原始 5 buffer(in/out DB + scale DB + maxExp + recipScale)
+        int64_t per256Overhead =
+            SLICE_SIZE_256 * (BYTES_OF_INPUT_UINT16_DB_BUFFER_TYPE + BYTES_OF_OUTPUT_FP4_DB_BUFFER_TYPE) +
+            DIGIT_EIGHT * (BYTES_OF_MAX_VALUE_TYPE + BYTES_OF_SCALE_TYPE * DB_BUFFER + BYTES_OF_INVERSE_SCALE_TYPE);
+        // dst_type_max=4(4/6 自适应)额外 buffer: scale6/recip6/scale4/recip4(各 uint16) + varBuffer(4×float)
+        // per 块 = 4×2 + 4×4 = 24B; per 8块 = 192B。不纳入会导致 UB 溢出 ~14.5%
+        if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, 4.0)) {
+            per256Overhead += DIGIT_EIGHT * (4 * 2 + 4 * 4); // +192
+        }
+        tilingParam_.maxUbBlockNum = tilingParam_.ubSize / per256Overhead;
     } else if (tilingParam_.dstType == ge::DT_FLOAT8_E5M2 || tilingParam_.dstType == ge::DT_FLOAT8_E4M3FN) { // Y FP8
         tilingParam_.maxUbBlockNum =
             tilingParam_.ubSize /
