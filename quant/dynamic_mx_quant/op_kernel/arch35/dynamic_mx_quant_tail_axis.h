@@ -175,6 +175,7 @@ private:
 
     uint16_t f4Emax_ = 0;
     uint16_t addValueBit_ = 0;
+    bool isModeTwoOptPoint_ = false;
 };
 
 template <typename T, typename U, int64_t SCALE_ALG>
@@ -202,14 +203,19 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Init(
 
     if constexpr (IsSame<U, fp4x2_e2m1_t>::value) {
         f4Emax_ = FP4_E2M1_BF16_MAX_EXP;
+        if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT) {
+            addValueBit_ = BF16_ADD_VALUE_MAN1;
+            isModeTwoOptPoint_ = true;
+        } else if (dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+            addValueBit_ = BF16_ADD_VALUE_MAN2;
+            isModeTwoOptPoint_ = true;
+        }
     } else {
         f4Emax_ = FP4_E1M2_BF16_MAX_EXP;
-    }
-
-    if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT) {
-        addValueBit_ = BF16_ADD_VALUE_MAN1;
-    } else if (dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
-        addValueBit_ = BF16_ADD_VALUE_MAN2;
+        if (dstTypeMax_ == DIGIT_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT) {
+            addValueBit_ = BF16_ADD_VALUE_MAN3;
+            isModeTwoOptPoint_ = true;
+        }
     }
 }
 
@@ -883,7 +889,7 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeScaleDyna
         Reg::RegTensor<uint16_t> addValue;
         Reg::Duplicate(addValue, addValueBit_);
         Reg::RegTensor<uint16_t> maxExpValue;
-        Reg::Duplicate(maxExpValue, FP4_E2M1_BF16_MAX_EXP);
+        Reg::Duplicate(maxExpValue, f4Emax_);
         Reg::RegTensor<uint16_t> scaleBias;
         Reg::Duplicate(scaleBias, BF16_EXP_BIAS);
         Reg::RegTensor<uint16_t> fp8NanU16;
@@ -904,12 +910,15 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::ComputeScaleDyna
         for (uint16_t i = 0; i < loopNum1VF; i++) {
             preMaskScale = Reg::UpdateMask<uint16_t>(totalScaleInUB);
             Reg::LoadAlign<uint16_t, Reg::PostLiteral::POST_MODE_UPDATE>(xMaxExp, maxExpAddr, VF_LEN_16);
-            Reg::And(xMaxExpOnly, xMaxExp, expMask, preMaskScale);                              // 提取指数位
-            Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, xMaxExpOnly, expMask, preMaskScale); // INF/NAN
+            Reg::And(xMaxExpOnly, xMaxExp, expMask, preMaskScale);  // 提取指数位（进位前，用于fp4下界判定）
             Reg::Compare<uint16_t, CMPMODE::LT>(invalidDataMask, xMaxExpOnly, maxExpValue, preMaskScale);
 
-            Reg::Add(xMaxExpAdd, xMaxExp, addValue, preMaskScale);   // 进位后的结果
-            Reg::And(xMaxExpAdd, xMaxExpAdd, expMask, preMaskScale); // 提取进位结果的指数位
+            Reg::Add(xMaxExpAdd, xMaxExp, addValue, preMaskScale);     // 加 rounding bias，可能进位
+            Reg::And(xMaxExpAdd, xMaxExpAdd, expMask, preMaskScale);      // 提取进位结果的指数位
+            // INF/NAN/溢出判定必须基于"加 bias 进位之后"的指数：接近 ±bf16-max 的输入
+            // (abs 指数 0x7f00) 加 bias 后会进位到 0x7f80(Inf 指数段)，此时应与真 Inf 一样走饱和分支，
+            // 否则 recipScale 会被算成 ±Inf，导致同 block 内正负元素饱和到相反方向而非 golden 期望的 0。
+            Reg::Compare<uint16_t, CMPMODE::NE>(cmpResult, xMaxExpAdd, expMask, preMaskScale); // INF/NAN/溢出
             Reg::Select<uint16_t>(xMaxExpAdd, maxExpValue, xMaxExpAdd, invalidDataMask);
             Reg::Sub(sharedExp, xMaxExpAdd, maxExpValue, preMaskScale);
 
@@ -1560,8 +1569,8 @@ __aicore__ inline void DynamicMxQuantTailAxis<T, U, SCALE_ALG>::Compute(
     auto recipScaleLocalAddr = reinterpret_cast<__ubuf__ uint16_t*>(recipScaleLocal.GetPhyAddr());
     if constexpr (ops::IsSame<U, fp4x2_e1m2_t>::value || (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_ZERO)) {
         ComputeOcp(xLocalAddr, maxExpLocalAddr, scaleLocalAddr, yLocalAddr, recipScaleLocalAddr, loopNum2VF, loopNum1VF, loopNumHalfVF, totalBlockNum);
-    } else if constexpr (ops::IsSame<U, fp4x2_e2m1_t>::value && SCALE_ALG == DIGIT_TWO) {
-        if (dstTypeMax_ == DIGIT_ZERO_FLOAT || dstTypeMax_ == DIGIT_SIX_FLOAT || dstTypeMax_ == DIGIT_SEVEN_FLOAT) {
+    } else if constexpr ((ops::IsSame<U, fp4x2_e1m2_t>::value || ops::IsSame<U, fp4x2_e2m1_t>::value) && SCALE_ALG == DIGIT_TWO) {
+        if (isModeTwoOptPoint_) {
             ComputeCublasFp4Opti(xLocalAddr, maxExpLocalAddr, scaleLocalAddr, yLocalAddr, recipScaleLocalAddr, loopNum2VF, loopNum1VF, loopNumHalfVF, totalBlockNum);
         } else {
             ComputeCublasFp4(xLocalAddr, maxExpLocalAddr, scaleLocalAddr, yLocalAddr, recipScaleLocalAddr, loopNum2VF, loopNum1VF, loopNumHalfVF, totalBlockNum);

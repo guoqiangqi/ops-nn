@@ -29,6 +29,9 @@ constexpr int64_t NUM_TWO = 2;
 constexpr float DST_TYPE_DEFAULT = 0.0;
 constexpr float NUM_SIX_FLOAT = 6.0;
 constexpr float NUM_SEVEN_FLOAT = 7.0;
+constexpr float NUM_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT = 1.875;
+constexpr float NUM_ONE_DOT_SEVEN_FIVE_FLOAT = 1.75;
+constexpr float NUM_THREE_DOT_FIVE_FLOAT = 3.5;
 constexpr int64_t NUM_TEN = 10;
 constexpr int64_t MODE_ZERO = 0;
 constexpr int64_t MODE_ONE = 1;
@@ -137,31 +140,45 @@ void DynamicMxQuantOptimzieTiling::SplitCore()
 
 ge::graphStatus DynamicMxQuantOptimzieTiling::SetCalcMode()
 {
+    auto outputYPtr = context_->GetOutputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, outputYPtr);
+    auto yDtype = outputYPtr->GetDataType();
+
     if (tilingParam_.scaleAlg == NUM_ZERO) {
         tilingParam_.calcMode = MODE_ZERO;
     } else if (tilingParam_.scaleAlg == NUM_ONE) {
         tilingParam_.calcMode = MODE_ONE;
     } else if (tilingParam_.scaleAlg == NUM_TWO) {
-        if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
-            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT) ||
-            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SEVEN_FLOAT)) {
-            tilingParam_.calcMode = MODE_TWO;
+        if (yDtype == ge::DT_FLOAT4_E1M2) {
+            if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT)) {
+                tilingParam_.calcMode = MODE_TWO;
+            } else {
+                tilingParam_.calcMode = MODE_THREE;
+            }
         } else {
-            tilingParam_.calcMode = MODE_THREE;
+            if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
+                Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT) ||
+                Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SEVEN_FLOAT)) {
+                tilingParam_.calcMode = MODE_TWO;
+            } else {
+                tilingParam_.calcMode = MODE_THREE;
+            }
         }
     } else {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            context_->GetNodeName(), "scale_alg", std::to_string(tilingParam_.scaleAlg),
-            "The value of scale_alg must be [0, 1, 2]");
+        OP_LOGE(context_->GetNodeName(), "Invalid scaleAlg value: %ld", tilingParam_.scaleAlg);
         return ge::GRAPH_FAILED;
     }
 
     if (tilingParam_.calcMode == MODE_TWO) {
-        if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
-            Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT)) {
-            tilingParam_.subNumForScale = 0x000000c1;
+        if (yDtype == ge::DT_FLOAT4_E1M2) {
+            tilingParam_.subNumForScale = 0x0000FFF1;
         } else {
-            tilingParam_.subNumForScale = 0x000000e1;
+            if (Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, DST_TYPE_DEFAULT) ||
+                Ops::Base::IsFloatEqual(tilingParam_.dstTypeMax, NUM_SIX_FLOAT)) {
+                tilingParam_.subNumForScale = 0x000000c1;
+            } else {
+                tilingParam_.subNumForScale = 0x000000e1;
+            }
         }
     }
     return ge::GRAPH_SUCCESS;

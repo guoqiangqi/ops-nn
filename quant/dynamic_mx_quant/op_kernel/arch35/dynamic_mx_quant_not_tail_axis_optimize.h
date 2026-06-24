@@ -394,6 +394,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         Reg::RegTensor<calcTypeInt> scaleReprocal;
         Reg::RegTensor<calcTypeInt> bias;
         Reg::RegTensor<calcTypeInt> nan;
+        Reg::RegTensor<calcTypeInt> zeroRegTensorCalc;
         Reg::RegTensor<calcTypeInt> subNumForScale;
         Reg::RegTensor<uint8_t> out;
 
@@ -411,6 +412,7 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
 
         Reg::Duplicate(infForXReg, this->maxExp_);
         Reg::Duplicate(zeroReg, 0);
+        Reg::Duplicate(zeroRegTensorCalc, 0);
         Reg::Duplicate(fp8Nan, this->f8Emax_);
         Reg::Duplicate(fp4MaxExpReg, this->f4Emax_);
         Reg::Duplicate(nan, this->nanValue_);
@@ -532,7 +534,11 @@ __aicore__ inline void DynamicMxQuantNotTailAxisOptimize<T, U, ISTAIL>::ComputeO
         Reg::Sub(scaleReprocal, bias, expMaxReg, mask);
         Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, nan, infMask);
         Reg::Select<calcTypeInt>(scaleReprocal, scaleReprocal, zeroReg, zeroMask);
-        Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
+        if constexpr (IsSame<U, fp4x2_e1m2_t>::value) {
+            Reg::Select<calcTypeInt>(scaleReprocal, zeroRegTensorCalc, scaleReprocal, specialDataMask);
+        } else {
+            Reg::Select<calcTypeInt>(scaleReprocal, specialExp, scaleReprocal, specialDataMask);
+        }
 
         auto scaleAddr = maxExpAddr;
         for (uint16_t i = 0; i < rowsSingleLoop; i++) {
