@@ -45,7 +45,6 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
 
-
     static constexpr bool isFp32 = (AscendC::Std::is_same_v<BType, float>);
     static constexpr bool isNDFormat = !(Blaze::Gemm::IsWeightNz<LayoutB>::value);
     // 定义scheduler类型
@@ -75,13 +74,11 @@ __aicore__ inline void BatchMatMulBroadcastKernel(
         {tilingData.mL1, tilingData.nL1, tilingData.kL1,                       // blockScheduler args
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
          static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
-         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), 
-         tilingData.matMulTilingData.mTailCnt, tilingData.matMulTilingData.nTailCnt, 
-         tilingData.matMulTilingData.mBaseTailSplitCnt, tilingData.matMulTilingData.nBaseTailSplitCnt, 
-         tilingData.matMulTilingData.mTailMain, tilingData.matMulTilingData.nTailMain, 
-         static_cast<uint8_t>(tilingData.matMulTilingData.isHf32),
-         tilingData.matMulTilingData.l2CacheDisable, 
-         tilingData.sliceM, tilingData.srcNdStride, tilingData.innerBatch},
+         static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK), tilingData.matMulTilingData.mTailCnt,
+         tilingData.matMulTilingData.nTailCnt, tilingData.matMulTilingData.mBaseTailSplitCnt,
+         tilingData.matMulTilingData.nBaseTailSplitCnt, tilingData.matMulTilingData.mTailMain,
+         tilingData.matMulTilingData.nTailMain, static_cast<uint8_t>(tilingData.matMulTilingData.isHf32),
+         tilingData.matMulTilingData.l2CacheDisable, tilingData.sliceM, tilingData.srcNdStride, tilingData.innerBatch},
         {tilingData.aBatchDim0, tilingData.bBatchDim0, tilingData.aBatchDim1, tilingData.bBatchDim1,
          tilingData.cBatchDim1, tilingData.aBatchDim2, tilingData.bBatchDim2, tilingData.cBatchDim2,
          tilingData.aBatchDim3, tilingData.bBatchDim3, tilingData.cBatchDim3, tilingData.biasBatchDimAll}};
