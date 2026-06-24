@@ -314,7 +314,8 @@ ge::graphStatus SwigluGroupGradArch35Tiling::ParseAttrs()
 
 ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
 {
-    int64_t HA = ((H_ + 7) / 8) * 8;
+    constexpr int64_t VL_FP32_ARCH35 = 64;
+    int64_t HA = ((H_ + VL_FP32_ARCH35 - 1) / VL_FP32_ARCH35) * VL_FP32_ARCH35;
     int64_t dim2HA = HA * 2;
     constexpr int64_t FP32_ALIGN = 8;
     constexpr int64_t FP32_BYTES = 4;
@@ -509,7 +510,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::CalcTilingStrategy()
     tiling->numChunksPerRow = numChunksPerRow;
     tiling->blockFactor = rFB;
 
-    constexpr int64_t VL_FP32_ARCH35 = 64;
     bool canUseSimt = (isYOrigin_ == 0);
     schMode_ = (canUseSimt && ((totalRows_ < coreNumAll_ / 2) || (H_ < VL_FP32_ARCH35 / 2))) ?
         TPL_SIMT_KERNEL :
@@ -679,11 +679,7 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
         tilingContext->SetBlockDim(1);
         std::cout << "[SwigluGroupGrad Tiling Debug] PostTiling set blockDim=1 for zero shape" << std::endl;
     } else if (schMode_ == TPL_SIMT_KERNEL) {
-        int64_t simtRowsPerCore = CeilDiv(totalRows_, coreNumAll_);
-        if (simtRowsPerCore <= 0) {
-            simtRowsPerCore = 1;
-        }
-        int64_t simtUsedCoreNum = CeilDiv(totalRows_, simtRowsPerCore);
+        int64_t simtUsedCoreNum = std::min(totalRows_, coreNumAll_);
         if (simtUsedCoreNum <= 0) {
             simtUsedCoreNum = 1;
         }
@@ -691,7 +687,6 @@ ge::graphStatus SwigluGroupGradArch35Tiling::PostTiling()
 
         std::cout << "[SwigluGroupGrad Tiling Debug] PostTiling SIMT blockDim: totalRows="
                   << totalRows_ << ", coreNumAll=" << coreNumAll_
-                  << ", simtRowsPerCore=" << simtRowsPerCore
                   << ", simtUsedCoreNum=" << simtUsedCoreNum << std::endl;
     } else {
         int64_t usedCoreNum = CeilDiv(totalRows_, tiling->blockFactor);

@@ -20,17 +20,6 @@
 #ifndef _SWIGLU_GROUP_GRAD_TILINGDATA_
 #define _SWIGLU_GROUP_GRAD_TILINGDATA_
 
-struct SwigluGroupGradTilingData {
-    int64_t coreNumAll;
-    int64_t totalRows;
-    int64_t H;
-    int64_t blkH;
-    int64_t splitHidden;
-    float clampLimit;
-    int64_t blockFactor;
-    int64_t groupIndexG;
-    int64_t ubChunkH;
-    int64_t numChunksPerRow;
-};
+#include "swiglu_group_grad_tiling_key.h"
 
 #endif // _SWIGLU_GROUP_GRAD_TILINGDATA_
