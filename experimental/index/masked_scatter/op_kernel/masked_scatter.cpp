@@ -19,14 +19,8 @@ __global__ __aicore__ void masked_scatter(GM_ADDR x, GM_ADDR mask, GM_ADDR updat
     GM_ADDR workspace, GM_ADDR tiling)
 {
     (void)workspace;
-    (void)tiling;
-    auto paraBase = reinterpret_cast<__gm__ int64_t*>(get_para_base());
-    MaskedScatterTilingData tilingData{
-        paraBase[6],
-        paraBase[7],
-        paraBase[8],
-        paraBase[9],
-    };
+    REGISTER_TILING_DEFAULT(MaskedScatterTilingData);
+    GET_TILING_DATA_WITH_STRUCT(MaskedScatterTilingData, tilingData, tiling);
     NsMaskedScatter::MaskedScatter<DTYPE_X> op;
     op.Init(x, mask, updates, y, &tilingData);
     op.Process();

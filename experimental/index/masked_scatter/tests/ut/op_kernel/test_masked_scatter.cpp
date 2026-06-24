@@ -25,6 +25,15 @@
 
 using namespace std;
 
+namespace {
+constexpr size_t kBlockBytes = 32;
+
+size_t AlignUp(size_t size, size_t align)
+{
+    return ((size + align - 1) / align) * align;
+}
+} // namespace
+
 class MaskedScatterKernelTest : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -52,11 +61,12 @@ TEST_F(MaskedScatterKernelTest, masked_scatter_float32_smoke)
     constexpr size_t elemNum = 8;
     constexpr size_t updatesNum = 3;
     uint32_t blockDim = 1;
+    const vector<float> expected{10.0f, 1.0f, 2.0f, 11.0f, 4.0f, 12.0f, 6.0f, 7.0f};
 
-    size_t xByteSize = elemNum * sizeof(float);
-    size_t maskByteSize = elemNum * sizeof(uint8_t);
-    size_t updatesByteSize = updatesNum * sizeof(float);
-    size_t yByteSize = elemNum * sizeof(float);
+    size_t xByteSize = AlignUp(elemNum * sizeof(float), kBlockBytes);
+    size_t maskByteSize = AlignUp(elemNum * sizeof(uint8_t), kBlockBytes);
+    size_t updatesByteSize = AlignUp(updatesNum * sizeof(float), kBlockBytes);
+    size_t yByteSize = AlignUp(elemNum * sizeof(float), kBlockBytes);
     size_t workspaceByteSize = 1024 * 1024;
     size_t tilingDataSize = sizeof(MaskedScatterTilingData);
 
@@ -73,6 +83,13 @@ TEST_F(MaskedScatterKernelTest, masked_scatter_float32_smoke)
     ASSERT_NE(y, nullptr);
     ASSERT_NE(workspace, nullptr);
     ASSERT_NE(tiling, nullptr);
+
+    memset(x, 0, xByteSize);
+    memset(mask, 0, maskByteSize);
+    memset(updates, 0, updatesByteSize);
+    memset(y, 0, yByteSize);
+    memset(workspace, 0, workspaceByteSize);
+    memset(tiling, 0, tilingDataSize);
 
     CopyToGm(x, vector<float>{0.0f, 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f});
     CopyToGm(mask, vector<uint8_t>{1, 0, 0, 1, 0, 1, 0, 0});
@@ -91,6 +108,11 @@ TEST_F(MaskedScatterKernelTest, masked_scatter_float32_smoke)
     ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(kernel, blockDim, x, mask, updates, y, workspace, tiling);
+
+    auto yData = reinterpret_cast<float*>(y);
+    for (size_t i = 0; i < expected.size(); ++i) {
+        ASSERT_FLOAT_EQ(yData[i], expected[i]) << "mismatch at index " << i;
+    }
 
     AscendC::GmFree(x);
     AscendC::GmFree(mask);
