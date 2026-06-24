@@ -235,7 +235,6 @@ private:
         LocalTensor<float> xFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yFp32 = yBufFp32.Get<float>();
         CastToFloat<T>(xFp32, x1x2Local, curSliceSize);
-        PipeBarrier<PIPE_V>();
         CastToFloat<T>(yFp32, x1x2Local[curSliceAligned], curSliceSize);
         PipeBarrier<PIPE_V>();
         Add(xFp32, xFp32, yFp32, curSliceSize);
@@ -365,10 +364,6 @@ private:
                 WaitFlag<HardEvent::V_MTE3>(eventVMTE3);
                 CopyOutX(colOffset, curSliceSize);
             }
-            
-            event_t eventMTE3V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-            SetFlag<HardEvent::MTE3_V>(eventMTE3V);
-            WaitFlag<HardEvent::MTE3_V>(eventMTE3V);
 
             AccumulateSumAndWriteWorkspace(colOffset, curSliceSize, sumTensor);
         }
@@ -476,7 +471,6 @@ private:
         WaitFlag<HardEvent::MTE2_V>(eventMTE2V);
 
         // 计算 x = (x - mean) * rstd
-        PipeBarrier<PIPE_V>();
         Adds(xFp32, xFp32, -mean, size);
         PipeBarrier<PIPE_V>();
         Muls(xFp32, xFp32, rstd, size);
@@ -559,7 +553,6 @@ private:
         LocalTensor<float> xFp32 = xBufFp32.Get<float>();
         LocalTensor<float> yFp32 = yBufFp32.Get<float>();
         LocalTensor<int8_t> yLocal = outQueY.AllocTensor<int8_t>();
-        PipeBarrier<PIPE_V>();
 
         if (scales1Exist) {
             if (this->isPerTensor) {
