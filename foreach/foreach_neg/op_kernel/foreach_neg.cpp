@@ -48,16 +48,16 @@ extern "C" __global__ __aicore__ void foreach_neg(GM_ADDR x, GM_ADDR y, GM_ADDR 
         op.Init(x, y, userWS, &tilingData, float(0));
         op.Process();
     } else if (TILING_KEY_IS(5)) {
-        ForeachImplictOutputLevelZeroApi<int16_t, float, Sub, 2, 1> op;
+        ForeachNegIntWrapLevelZeroApi<int16_t, float, Sub, 2, 1> op;
         op.Init(x, y, userWS, &tilingData, float(0));
         op.Process();
     } else if (TILING_KEY_IS(7)) {
-        ForeachImplictOutputLevelZeroApi<int8_t, half, Sub, 2, 1> op;
+        ForeachNegIntWrapLevelZeroApi<int8_t, half, Sub, 2, 1> op;
         op.Init(x, y, userWS, &tilingData, half(0));
         op.Process();
     } else if (TILING_KEY_IS(8)) {
-        ForeachImplictOutputLevelZeroApi<uint8_t, half, Sub, 2, 1> op;
-        op.Init(x, y, userWS, &tilingData, half(0));
+        ForeachNegIntWrapLevelZeroApi<uint8_t, half, Sub, 2, 1> op;
+        op.Init(x, y, userWS, &tilingData, half(256));
         op.Process();
     }
 #endif

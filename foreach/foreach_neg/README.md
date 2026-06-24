@@ -28,6 +28,8 @@
   y_i = -x_i (i=0,1,...n-1)
   $$
 
+  当输入数据类型为整数类型时，算子结果与`torch._foreach_neg`保持一致，按输出数据类型的位宽进行回绕。例如`INT16`输入`-32768`时输出仍为`-32768`，`INT8`输入`-128`时输出仍为`-128`，`UINT8`输入`1`时输出为`255`。
+
 ## 参数说明
 
 <table style="undefined;table-layout: fixed; width: 1005px"><colgroup>

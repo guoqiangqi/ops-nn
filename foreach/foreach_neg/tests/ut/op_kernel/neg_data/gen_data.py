@@ -31,13 +31,36 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
+        "int16": np.int16,
+        "int8": np.int8,
+        "uint8": np.uint8,
         "bfloat16_t": tf.bfloat16.as_numpy_dtype
     }
     np_type = d_type_dict[d_type]
+    edge_value_dict = {
+        "int16": [-32768, -32767, -1, 0, 1, 32767],
+        "int8": [-128, -127, -1, 0, 1, 127],
+        "uint8": [0, 1, 2, 127, 128, 255]
+    }
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
-        tmp_input = np.random.rand(*shape) * 2 - 1
-        tmp_golden = ((-tmp_input).astype(np_type))
+        if d_type in ("int32", "int16", "int8"):
+            tmp_input = np.random.randint(-100, 100, size=shape).astype(np_type)
+        elif d_type == "uint8":
+            tmp_input = np.random.randint(0, 100, size=shape).astype(np_type)
+        else:
+            tmp_input = np.random.rand(*shape) * 2 - 1
+
+        if d_type in edge_value_dict:
+            flat_input = tmp_input.reshape(-1)
+            edge_values = np.array(edge_value_dict[d_type], dtype=np_type)
+            edge_count = min(flat_input.size, edge_values.size)
+            flat_input[:edge_count] = edge_values[:edge_count]
+
+        if d_type in ("int32", "int16", "int8", "uint8"):
+            tmp_golden = (-tmp_input).astype(np_type)
+        else:
+            tmp_golden = ((-tmp_input).astype(np_type))
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_neg_{index}.bin")
         tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_neg_{index}.bin")

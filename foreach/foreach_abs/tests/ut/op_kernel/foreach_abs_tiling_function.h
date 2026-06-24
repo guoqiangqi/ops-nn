@@ -30,7 +30,9 @@ constexpr uint64_t TILING_KEY_HALF = 1;
 constexpr uint64_t TILING_KEY_FLOAT = 2;
 constexpr uint64_t TILING_KEY_INT = 3;
 constexpr uint64_t TILING_KEY_BFLOAT16 = 4;
+constexpr uint64_t TILING_KEY_INT16 = 5;
 constexpr uint64_t TILING_KEY_INT8 = 7;
+constexpr uint64_t TILING_KEY_UINT8 = 8;
 constexpr uint64_t TILING_KEY_INT64 = 10;
 constexpr uint64_t TILING_KEY_DOUBLE = 11;
 constexpr uint64_t TILING_KEY_BOOL = 12;
@@ -179,6 +181,12 @@ public:
     uint16_t opCode = 0;
 };
 
+inline bool NeedCastComputeForUt(uint16_t dataType)
+{
+    return dataType == TILING_KEY_BFLOAT16 || dataType == TILING_KEY_INT16 || dataType == TILING_KEY_INT8 ||
+        dataType == TILING_KEY_UINT8;
+}
+
 /**
  ** function: GetTilingN
 */
@@ -237,7 +245,10 @@ inline uint8_t ForeachCommonTiling::GetDataTypeSize() {
             return 4;
         case 4: //bfloat16
             return 2;
+        case 5: //int16
+            return 2;
         case 7: //int8
+        case 8: //uint8
         case 12: //bool
             return 1;
         case 10: //int64
@@ -258,8 +269,12 @@ inline uint64_t ForeachCommonTiling::GetTilingKeyVal() {
             return TILING_KEY_INT;
         case 4:
             return TILING_KEY_BFLOAT16;
+        case 5:
+            return TILING_KEY_INT16;
         case 7:
             return TILING_KEY_INT8;
+        case 8:
+            return TILING_KEY_UINT8;
         case 10:
             return TILING_KEY_INT64;
         case 11:
@@ -449,11 +464,11 @@ inline void ForeachCommonTiling::AssignDataToEachCore(int64_t needCoreNum) {
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == SOLO_NEG_OP_CODE) {  // need extra buffer of one block: 32 bytes  foreach_neg/reciprocal
             uint32_t totalSize = uint32_t(ubSizePlatForm - sizeof(ForeachCommonTilingData));
-            if (dataType == 4) {
+            if (NeedCastComputeForUt(dataType)) {
                 totalSize = totalSize / UB_DIVIDER_FOR_TEMP_CASTING;
             }
             uint32_t canUseUbSize = totalSize / 2 - BYTE_PER_BLOCK;
-            inputsTensorUbSize = (dataType == 4) ?
+            inputsTensorUbSize = NeedCastComputeForUt(dataType) ?
                 canUseUbSize / BYTE_BLOCK_FOR_BF16 * BYTE_BLOCK_FOR_BF16 :
                 canUseUbSize / BYTE_BLOCK * BYTE_BLOCK;
         } else if (opCode == FOREACH_POW_TENSOR_OP_CODE) { // foreach_pow_list
