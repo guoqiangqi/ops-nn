@@ -255,6 +255,53 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dGra
 }
 
 template <typename VALUE_T, typename OFFSET_T>
+__simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dGradHReduceWExpandFast(__ubuf__ OFFSET_T* p, const __gm__ VALUE_T* gradY, OFFSET_T nDims, OFFSET_T cDims, OFFSET_T inH, OFFSET_T inW, OFFSET_T outH, OFFSET_T outW, __gm__ VALUE_T* gradX)
+{
+    using DIV_T = DivForOffset<OFFSET_T>;
+    DIV_T magicInH = 0, shiftInH = 0, magicInW = 0, shiftInW = 0, magicOsizeH = 0, shiftOsizeH = 0, magicOsizeW = 0, shiftOsizeW = 0;
+    LoadSimtParams<OFFSET_T, DIV_T>(p, magicInH, shiftInH, magicInW, shiftInW, magicOsizeH, shiftOsizeH, magicOsizeW, shiftOsizeW);
+    DIV_T count = static_cast<DIV_T>(nDims) * static_cast<DIV_T>(cDims) * static_cast<DIV_T>(inH) * static_cast<DIV_T>(inW);
+    DIV_T outHW = static_cast<DIV_T>(outH) * static_cast<DIV_T>(outW);
+    for (DIV_T index = blockIdx.x * blockDim.x + threadIdx.x; index < count; index += gridDim.x * blockDim.x) {
+        DIV_T tmp = Simt::UintDiv<DIV_T>(index, magicInW, shiftInW);
+        DIV_T w = index - tmp * static_cast<DIV_T>(inW), nc = Simt::UintDiv<DIV_T>(tmp, magicInH, shiftInH), h = tmp - nc * static_cast<DIV_T>(inH);
+        DIV_T base = nc * outHW;
+        OFFSET_T ohStart = StartIndexIn2Out<OFFSET_T, DIV_T>(static_cast<OFFSET_T>(h), outH, magicInH, shiftInH);
+        OFFSET_T ohEnd = EndIndexIn2Out<OFFSET_T, DIV_T>(static_cast<OFFSET_T>(h), inH, outH, magicInH, shiftInH);
+        OFFSET_T owStart = StartIndexIn2Out<OFFSET_T, DIV_T>(static_cast<OFFSET_T>(w), outW, magicInW, shiftInW);
+        OFFSET_T owEnd = EndIndexIn2Out<OFFSET_T, DIV_T>(static_cast<OFFSET_T>(w), inW, outW, magicInW, shiftInW);
+        float gradient = 0.0f;
+        for (OFFSET_T oh = ohStart; oh < ohEnd; ++oh) {
+            OFFSET_T ih0 = StartIndexOut2In<OFFSET_T, DIV_T>(oh, inH, magicOsizeH, shiftOsizeH);
+            OFFSET_T ih1 = EndIndexOut2In<OFFSET_T, DIV_T>(oh, outH, inH, magicOsizeH, shiftOsizeH);
+            float invKH = 1.0f / static_cast<float>(ih1 - ih0);
+            DIV_T yBase = base + static_cast<DIV_T>(oh) * static_cast<DIV_T>(outW);
+            if (owEnd <= owStart) {
+                continue;
+            }
+            if (owEnd == owStart + static_cast<OFFSET_T>(1)) {
+                OFFSET_T iw0 = StartIndexOut2In<OFFSET_T, DIV_T>(owStart, inW, magicOsizeW, shiftOsizeW);
+                OFFSET_T iw1 = EndIndexOut2In<OFFSET_T, DIV_T>(owStart, outW, inW, magicOsizeW, shiftOsizeW);
+                gradient += static_cast<float>(gradY[yBase + static_cast<DIV_T>(owStart)]) * invKH / static_cast<float>(iw1 - iw0);
+                continue;
+            }
+            OFFSET_T firstIw0 = StartIndexOut2In<OFFSET_T, DIV_T>(owStart, inW, magicOsizeW, shiftOsizeW);
+            OFFSET_T firstIw1 = EndIndexOut2In<OFFSET_T, DIV_T>(owStart, outW, inW, magicOsizeW, shiftOsizeW);
+            gradient += static_cast<float>(gradY[yBase + static_cast<DIV_T>(owStart)]) * invKH / static_cast<float>(firstIw1 - firstIw0);
+            OFFSET_T middleEnd = owEnd - static_cast<OFFSET_T>(1);
+            for (OFFSET_T ow = owStart + static_cast<OFFSET_T>(1); ow < middleEnd; ++ow) {
+                gradient += static_cast<float>(gradY[yBase + static_cast<DIV_T>(ow)]) * invKH;
+            }
+            OFFSET_T lastOw = owEnd - static_cast<OFFSET_T>(1);
+            OFFSET_T lastIw0 = StartIndexOut2In<OFFSET_T, DIV_T>(lastOw, inW, magicOsizeW, shiftOsizeW);
+            OFFSET_T lastIw1 = EndIndexOut2In<OFFSET_T, DIV_T>(lastOw, outW, inW, magicOsizeW, shiftOsizeW);
+            gradient += static_cast<float>(gradY[yBase + static_cast<DIV_T>(lastOw)]) * invKH / static_cast<float>(lastIw1 - lastIw0);
+        }
+        gradX[index] = static_cast<VALUE_T>(gradient);
+    }
+}
+
+template <typename VALUE_T, typename OFFSET_T>
 __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dGradNchw(__ubuf__ OFFSET_T* p, const __gm__ VALUE_T* gradY, OFFSET_T nDims, OFFSET_T cDims, OFFSET_T inH, OFFSET_T inW, OFFSET_T outH, OFFSET_T outW, __gm__ VALUE_T* gradX)
 {
     using DIV_T = DivForOffset<OFFSET_T>;
@@ -352,6 +399,8 @@ __aicore__ inline void AdaptiveAvgPool2dGradSimt<VALUE_T, OFFSET_T, CHANNEL_LAST
         asc_vf_call<AdaptiveAvgPool2dGradSmallOutWRow<VALUE_T, OFFSET_T, 2>>(dim3(THREAD_DIM), params, gradData, n, c, hIn, wIn, hOut, wOut, outputData);
     } else if (hOut > hIn && wOut <= wIn) {
         asc_vf_call<AdaptiveAvgPool2dGradOutWSmall<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), params, gradData, n, c, hIn, wIn, hOut, wOut, outputData);
+    } else if (hIn > hOut && wOut >= wIn * static_cast<OFFSET_T>(4)) {
+        asc_vf_call<AdaptiveAvgPool2dGradHReduceWExpandFast<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), params, gradData, n, c, hIn, wIn, hOut, wOut, outputData);
     } else {
         asc_vf_call<AdaptiveAvgPool2dGradNchw<VALUE_T, OFFSET_T>>(dim3(THREAD_DIM), params, gradData, n, c, hIn, wIn, hOut, wOut, outputData);
     }
