@@ -138,6 +138,25 @@ public:
     int64_t blockTailUbTailQ;
 };
 
+class IndexFillSimdDmaTilingData {
+public:
+    int64_t p;
+    int64_t n;
+    int64_t q;
+    int64_t indicesNum;
+    int64_t usedCoreNum;
+    int64_t blockFactorPN;
+    int64_t tailBlockNumPN;                // 表示前tailBlockNumPN个核，多处理一个block.
+    int64_t blockFactorAlignQ;             // blockFactorAlignQ 表示 q 按照32B对齐后的大小
+    int64_t blockFactorUbBufferMask;
+    int64_t indicesUbFactorSizeAlign;
+    int64_t indicesUbFactor;
+    int64_t normBlockQNumLoop;
+    int64_t normBlockQNumTail;
+    int64_t tailBlockQNumLoop;
+    int64_t tailBlockQNumTail;
+};
+
 } // namespace IndexFill
 
 #endif //INDEX_FILL_STRUCT_H
