@@ -3391,6 +3391,16 @@
   </tr>
   <tr>
     <td>optim</td>
+    <td><a href="../../optim/apply_add_sign/README.md">apply_add_sign</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>执行AddSign优化器的单步参数更新，根据当前梯度grad、一阶矩动量m、学习率lr、缩放系数alpha和符号衰减系数sign_decay，利用梯度方向与动量方向的符号一致性自适应调节学习率步长，原地更新权重参数var。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
     <td><a href="../../optim/apply_adamax/README.md">apply_adamax</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -3508,6 +3518,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>结合Adagrad自适应学习率与FOBOS（Forward-Backward Splitting）Proximal近端算法的优化器，基于梯度平方累加器自适应调整学习率，并通过软阈值（L1正则化）与缩放（L2正则化）对模型参数进行原地更新。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/fused_sgd/README.md">fused_sgd</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>AI Core</td>
+    <td>实现FusedSgd融合优化器功能。</td>
   </tr>
   <tr>
     <td>pooling</td>
