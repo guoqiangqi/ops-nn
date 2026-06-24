@@ -1,0 +1,175 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file apply_adagrad_dad_tiling_arch35.cpp
+ * \brief Host-side Tiling function for ApplyAdagradDAD (arch35)
+ *
+ * CACHE-SAFE DESIGN: TilingData only contains shape-related fields.
+ * Scalar values (lr, l1, l2, global_step) are NOT stored in TilingData;
+ * the kernel reads them directly from GM_ADDR (device memory).
+ *
+ * Responsibilities:
+ *   1. Read input shape/dtype
+ *   2. Compute TilingKey (based on var dtype)
+ *   3. Compute TilingData (totalElements, chunkSize, globalStepDtype)
+ *   4. Empty tensor early return
+ */
+
+#include "register/op_def_registry.h"
+#include "op_common/log/log.h"
+#include "op_common/op_host/util/math_util.h"
+#include "op_common/op_host/util/platform_util.h"
+#include "../../op_kernel/arch35/apply_adagrad_dad_tiling_data.h"
+#include "../../op_kernel/arch35/apply_adagrad_dad_tiling_key.h"
+
+#include <cstring>
+
+namespace optiling {
+
+using Ops::Base::CeilDiv;
+
+constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr size_t WORKSPACE_NUM = 1;
+
+// chunkSize constants (derived from UB budget, 256B aligned)
+constexpr uint32_t CHUNK_SIZE_FP32 = 15360U;    // 16 * 15360 = 245760 B
+constexpr uint32_t CHUNK_SIZE_FP16_BF16 = 11008U; // 22 * 11008 = 242176 B
+
+static const gert::Shape g_vec_1_shape = {1};
+
+static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape)
+{
+    if (in_shape.GetDimNum() == 0) {
+        return g_vec_1_shape;
+    }
+    return in_shape;
+}
+
+// Get platform info (ubSize, coreNum)
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
+{
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    *coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
+    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+// Workspace declaration (even if size=0, must declare the slot)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
+{
+    size_t* currentWorkspace = context->GetWorkspaceSizes(WORKSPACE_NUM);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
+    return ge::GRAPH_SUCCESS;
+}
+
+// Main tiling function
+static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGI(context->GetNodeName(), "Enter ApplyAdagradDADTilingFunc");
+    // 1. Get platform info
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
+
+    // 2. Get input shape info (var = input 0)
+    auto varInput = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varInput);
+    auto varShape = EnsureNotScalar(varInput->GetStorageShape());
+    int64_t totalElements = varShape.GetShapeSize();
+
+    // Get dtype from var input
+    auto varDesc = context->GetInputDesc(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
+    ge::DataType dataType = varDesc->GetDataType();
+
+    // Validate dtype
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
+    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
+                OP_LOGE(context, "ApplyAdagradDAD: unsupported dtype %d", static_cast<int>(dataType)),
+                return ge::GRAPH_FAILED);
+
+    // 3. Workspace
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
+
+    // 4. Get tiling data pointer
+    ApplyAdagradDADTilingData* tiling = context->GetTilingData<ApplyAdagradDADTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ApplyAdagradDADTilingData), 0, sizeof(ApplyAdagradDADTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    // 5. Empty tensor check
+    if (totalElements == 0) {
+        context->SetBlockDim(1);
+        uint32_t dTypeVar = static_cast<uint32_t>(dataType);
+        ASCENDC_TPL_SEL_PARAM(context, dTypeVar);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    // 6. Get global_step dtype (for kernel to branch int32/int64)
+    auto gsDesc = context->GetInputDesc(7);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gsDesc);
+    ge::DataType gsDtype = gsDesc->GetDataType();
+
+    // 7. Compute chunkSize based on dtype
+    uint32_t chunkSize;
+    if (dataType == ge::DT_FLOAT) {
+        chunkSize = CHUNK_SIZE_FP32;
+    } else {
+        chunkSize = CHUNK_SIZE_FP16_BF16;
+    }
+
+    // 8. Multi-core partitioning
+    int64_t usedCoreNum = CeilDiv(totalElements, static_cast<int64_t>(chunkSize));
+    if (usedCoreNum > coreNum) {
+        usedCoreNum = coreNum;
+    }
+
+    // 9. Fill tiling data (CACHE-SAFE: only shape-related fields)
+    tiling->totalElements = static_cast<uint32_t>(totalElements);
+    tiling->chunkSize = chunkSize;
+    tiling->globalStepDtype = (gsDtype == ge::DT_INT64) ? 1 : 0;
+
+    context->SetBlockDim(usedCoreNum);
+
+    // 10. Set TilingKey (maps to template parameter D_T_VAR)
+    uint32_t dTypeVar = static_cast<uint32_t>(dataType);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeVar);
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingParseForApplyAdagradDAD([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+struct ApplyAdagradDADCompileInfo {};
+
+// Tiling registration
+// CACHE-SAFE: No TilingInputsDataDependency needed since scalar values
+// are no longer stored in TilingData. The kernel reads them from GM_ADDR.
+IMPL_OP_OPTILING(ApplyAdagradDAD)
+    .Tiling(ApplyAdagradDADTilingFunc)
+    .TilingParse<ApplyAdagradDADCompileInfo>(TilingParseForApplyAdagradDAD);
+
+} // namespace optiling
