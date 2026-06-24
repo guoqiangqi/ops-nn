@@ -44,7 +44,7 @@ constexpr size_t LAST_THIRD_DIM_INDEX = 3;
 constexpr size_t LAST_FOURTH_DIM_INDEX = 4;
 
 constexpr uint32_t X1_MINIMUM_DIMENSION_LENGTH = 2;
-constexpr uint32_t X2_MINIMUM_DIMENSION_LENGTH = 4;
+constexpr uint32_t X2_MINIMUM_DIMENSION_LENGTH = 2;
 
 // 下面的参数是否使用待定
 constexpr uint64_t DEFAULT_VALUE_OF_BATCHC = 1;

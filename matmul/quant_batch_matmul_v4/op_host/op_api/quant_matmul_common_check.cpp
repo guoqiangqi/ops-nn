@@ -122,7 +122,7 @@ aclnnStatus WeightNZCaseProcess(const aclTensor *&x2, bool &transposeX2, aclOpEx
     // if weight is already in nz format, no need to set contiguous
     if (ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ ||
         ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32) {
-        x2->SetOriginalShape(x2->GetViewShape());
+        x2->SetOriginalShape(x2->GetStorageShape());
         if (ge::GetPrimaryFormat(x2->GetStorageFormat()) == op::Format::FORMAT_FRACTAL_NZ_C0_32) {
             CHECK_RET(SetSpecilNZTensorToNormalNZFormat(x2, executor) == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
         }

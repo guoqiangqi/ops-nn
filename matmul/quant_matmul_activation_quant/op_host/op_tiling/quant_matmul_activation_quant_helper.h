@@ -91,11 +91,11 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
         return false;
     }
 
-    // x2维度数量大于等于4
+    // x2维度数量大于等于2
     if (x2ShapeLen < X2_MINIMUM_DIMENSION_LENGTH) {
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             this->inputParams_.opName, "x2", FormatString("%zuD", x2ShapeLen).c_str(),
-            "the shape dim of x2 must be greater than or equal to 4");
+            "the shape dim of x2 must be greater than or equal to 2");
         return false;
     }
 
@@ -294,13 +294,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeVaild(
             FormatString("%zuD", x1ShapeLength).c_str(),
             "the shape dim of x1 must be 2"),
         return false);
-    OP_CHECK_IF(
-        x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
-        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-            this->inputParams_.opName, "x2",
-            FormatString("%zuD", x2ShapeLength).c_str(),
-            "the shape dim of x2 must be 4"),
-        return false);
+    // OP_CHECK_IF(
+    //     x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
+    //     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+    //         this->inputParams_.opName, "x2",
+    //         FormatString("%zuD", x2ShapeLength).c_str(),
+    //         "the shape dim of x2 must be 4"),
+    //     return false);
 
     // 打印 x1Shape
     OP_LOGI(this->inputParams_.opName, "x1Shape dims: %zu", x1ShapeLength);
