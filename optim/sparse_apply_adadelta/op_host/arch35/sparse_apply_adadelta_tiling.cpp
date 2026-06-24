@@ -79,6 +79,31 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static void ComputeAdadeltaCoreNum(int64_t K, int64_t coreNum, gert::TilingContext* context)
+{
+    if (K == 0) {
+        context->SetBlockDim(1);
+        return;
+    }
+    int64_t perCoreK = Ops::Base::CeilDiv(K, coreNum);
+    if (perCoreK < PER_CORE_K_MIN) {
+        perCoreK = PER_CORE_K_MIN;
+    }
+    perCoreK = Ops::Base::CeilDiv(perCoreK, static_cast<int64_t>(32)) * 32;
+    context->SetBlockDim(Ops::Base::CeilDiv(K, perCoreK));
+}
+
+static ge::graphStatus SetLocalMemory(gert::TilingContext* context, uint64_t ubSize)
+{
+    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
+        OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
+        return ge::GRAPH_FAILED);
+    auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
+        OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
@@ -94,15 +119,10 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
 
     auto varShape = EnsureNotScalar(varInput->GetStorageShape());
     auto indicesShape = EnsureNotScalar(indicesInput->GetStorageShape());
-
     int64_t K = indicesShape.GetShapeSize();
     int64_t varShapeSize = varShape.GetShapeSize();
     int64_t varFirstDim = varShape.GetDim(0);
     int64_t rowSize = (varFirstDim > 0) ? (varShapeSize / varFirstDim) : 0;
-
-    float lr = GetScalarFloat(context, IDX_LR);
-    float rho = GetScalarFloat(context, IDX_RHO);
-    float epsilon = GetScalarFloat(context, IDX_EPSILON);
 
     auto indicesDesc = context->GetInputDesc(IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
@@ -113,45 +133,23 @@ static ge::graphStatus SparseApplyAdadeltaTilingFunc(gert::TilingContext* contex
     OP_CHECK_IF(
         memset_s(tiling, sizeof(SparseApplyAdadeltaTilingData), 0, sizeof(SparseApplyAdadeltaTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
     tiling->K = K;
     tiling->rowSize = rowSize;
     tiling->varTotalSize = varShapeSize;
-    tiling->lr = lr;
-    tiling->rho = rho;
-    tiling->epsilon = epsilon;
+    tiling->lr = GetScalarFloat(context, IDX_LR);
+    tiling->rho = GetScalarFloat(context, IDX_RHO);
+    tiling->epsilon = GetScalarFloat(context, IDX_EPSILON);
     tiling->indicesDType = indicesDType;
 
-    if (K == 0) {
-        context->SetBlockDim(1);
-    } else {
-        int64_t perCoreK = Ops::Base::CeilDiv(K, coreNum);
-        if (perCoreK < PER_CORE_K_MIN) {
-            perCoreK = PER_CORE_K_MIN;
-        }
-        perCoreK = Ops::Base::CeilDiv(perCoreK, static_cast<int64_t>(32)) * 32;
-        int64_t needCoreNum = Ops::Base::CeilDiv(K, perCoreK);
-        context->SetBlockDim(needCoreNum);
-    }
-
+    ComputeAdadeltaCoreNum(K, coreNum, context);
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SetLocalMemory error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
-        OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
-        return ge::GRAPH_FAILED);
-    auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "SetLocalMemorySize failed"),
-        return ge::GRAPH_FAILED);
-
-    if (indicesDType == 0) {
-        context->SetTilingKey(GET_TPL_TILING_KEY(TILING_KEY_IDX_INT32));
-    } else {
-        context->SetTilingKey(GET_TPL_TILING_KEY(TILING_KEY_IDX_INT64));
-    }
-
+    context->SetTilingKey(GET_TPL_TILING_KEY(
+        (indicesDType == 0) ? TILING_KEY_IDX_INT32 : TILING_KEY_IDX_INT64));
     return ge::GRAPH_SUCCESS;
 }
 

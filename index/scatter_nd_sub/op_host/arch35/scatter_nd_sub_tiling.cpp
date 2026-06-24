@@ -66,6 +66,58 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+static void ComputeScatterShapes(const gert::Shape& varShape, const gert::Shape& indicesShape,
+                                  int64_t& numSlices, int64_t& sliceSize,
+                                  int64_t& indicesLastDim, int64_t& varRank,
+                                  int64_t varStrides[MAX_VAR_RANK])
+{
+    varRank = varShape.GetDimNum();
+    int64_t indicesRank = indicesShape.GetDimNum();
+    indicesLastDim = (indicesRank > 0) ? indicesShape.GetDim(indicesRank - 1) : 0;
+    numSlices = 1;
+    for (int64_t i = 0; i < indicesRank - 1; i++) {
+        numSlices *= indicesShape.GetDim(i);
+    }
+    sliceSize = 1;
+    for (int64_t i = indicesLastDim; i < varRank; i++) {
+        sliceSize *= varShape.GetDim(i);
+    }
+    if (varRank > 0) {
+        varStrides[varRank - 1] = 1;
+        for (int64_t j = varRank - 2; j >= 0; j--) {
+            varStrides[j] = varStrides[j + 1] * varShape.GetDim(j + 1);
+        }
+    }
+}
+
+static void ComputeScatterCoreNum(int64_t totalVarElements, int64_t numSlices,
+                                   int64_t coreNum, gert::TilingContext* context)
+{
+    if (totalVarElements == 0 && numSlices == 0) {
+        context->SetBlockDim(1);
+        return;
+    }
+    int64_t perCoreVar = Ops::Base::CeilDiv(totalVarElements, coreNum);
+    if (perCoreVar < PER_CORE_MIN) perCoreVar = PER_CORE_MIN;
+    int64_t needCoreVar = (totalVarElements > 0) ? Ops::Base::CeilDiv(totalVarElements, perCoreVar) : 1;
+    int64_t perCoreSlice = Ops::Base::CeilDiv(numSlices, coreNum);
+    if (perCoreSlice < PER_CORE_MIN) perCoreSlice = PER_CORE_MIN;
+    int64_t needCoreSlice = (numSlices > 0) ? Ops::Base::CeilDiv(numSlices, perCoreSlice) : 1;
+    int64_t needCoreNum = std::min(std::max(needCoreVar, needCoreSlice), coreNum);
+    context->SetBlockDim(std::max(needCoreNum, static_cast<int64_t>(1)));
+}
+
+static ge::graphStatus SetLocalMemory(gert::TilingContext* context, uint64_t ubSize)
+{
+    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
+        OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
+        return ge::GRAPH_FAILED);
+    auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
+    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
+        OP_LOGE(context, "SetLocalMemorySize failed"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
@@ -74,7 +126,6 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
         GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    // Get input shapes
     auto varInput = context->GetInputShape(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, varInput);
     auto indicesInput = context->GetInputShape(IDX_INDICES);
@@ -82,40 +133,17 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
 
     auto varShape = EnsureNotScalar(varInput->GetStorageShape());
     auto indicesShape = EnsureNotScalar(indicesInput->GetStorageShape());
-
-    int64_t varRank = varShape.GetDimNum();
-    int64_t indicesRank = indicesShape.GetDimNum();
-    int64_t indicesLastDim = (indicesRank > 0) ? indicesShape.GetDim(indicesRank - 1) : 0;
     int64_t totalVarElements = varShape.GetShapeSize();
 
-    // Compute numSlices = prod(indices.shape[:-1])
-    int64_t numSlices = 1;
-    for (int64_t i = 0; i < indicesRank - 1; i++) {
-        numSlices *= indicesShape.GetDim(i);
-    }
-
-    // Compute sliceSize = prod(var.shape[indicesLastDim:])
-    int64_t sliceSize = 1;
-    for (int64_t i = indicesLastDim; i < varRank; i++) {
-        sliceSize *= varShape.GetDim(i);
-    }
-
-    // Compute var strides
+    int64_t numSlices = 0, sliceSize = 0, indicesLastDim = 0, varRank = 0;
     int64_t varStrides[MAX_VAR_RANK] = {0};
-    if (varRank > 0) {
-        varStrides[varRank - 1] = 1;
-        for (int64_t j = varRank - 2; j >= 0; j--) {
-            varStrides[j] = varStrides[j + 1] * varShape.GetDim(j + 1);
-        }
-    }
+    ComputeScatterShapes(varShape, indicesShape, numSlices, sliceSize, indicesLastDim, varRank, varStrides);
 
-    // Fill tiling data
     ScatterNdSubTilingData* tiling = context->GetTilingData<ScatterNdSubTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(ScatterNdSubTilingData), 0, sizeof(ScatterNdSubTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
     tiling->totalVarElements = totalVarElements;
     tiling->numSlices = numSlices;
     tiling->indicesLastDim = indicesLastDim;
@@ -125,44 +153,16 @@ static ge::graphStatus ScatterNdSubTilingFunc(gert::TilingContext* context)
         tiling->varStrides[i] = varStrides[i];
     }
 
-    // Core count: two-phase max
-    if (totalVarElements == 0 && numSlices == 0) {
-        context->SetBlockDim(1);
-    } else {
-        int64_t perCoreVar = Ops::Base::CeilDiv(totalVarElements, coreNum);
-        if (perCoreVar < PER_CORE_MIN) perCoreVar = PER_CORE_MIN;
-        int64_t needCoreVar = (totalVarElements > 0) ? Ops::Base::CeilDiv(totalVarElements, perCoreVar) : 1;
-
-        int64_t perCoreSlice = Ops::Base::CeilDiv(numSlices, coreNum);
-        if (perCoreSlice < PER_CORE_MIN) perCoreSlice = PER_CORE_MIN;
-        int64_t needCoreSlice = (numSlices > 0) ? Ops::Base::CeilDiv(numSlices, perCoreSlice) : 1;
-
-        int64_t needCoreNum = std::max(needCoreVar, needCoreSlice);
-        needCoreNum = std::min(needCoreNum, coreNum);
-        if (needCoreNum < 1) needCoreNum = 1;
-        context->SetBlockDim(needCoreNum);
-    }
-
-    // SetScheduleMode(1) for SyncAll support
+    ComputeScatterCoreNum(totalVarElements, numSlices, coreNum, context);
     context->SetScheduleMode(1);
 
-    // Workspace
     OP_CHECK_IF(
         GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetLocalMemory(context, ubSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "SetLocalMemory error"), return ge::GRAPH_FAILED);
 
-    // Local memory
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
-        OP_LOGE(context, "ubSize %lu <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
-        return ge::GRAPH_FAILED);
-    auto res = context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "SetLocalMemorySize failed"),
-        return ge::GRAPH_FAILED);
-
-    // Single tiling key (dtype handled by DTYPE_ macros)
     context->SetTilingKey(GET_TPL_TILING_KEY(SCATTER_ND_SUB_SCENE_DEFAULT));
-
     return ge::GRAPH_SUCCESS;
 }
 

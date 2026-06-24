@@ -1,25 +1,19 @@
 # SparseApplyAdadelta
 
-## 贡献说明
-
-| 贡献者      | 贡献算子 | 贡献时间       | 贡献内容     |
-|----------|------|------------|----------|
-| CANN-BOT SIMT | sparse_apply_adadelta | 2026/06/12 | 新增sparse_apply_adadelta算子 |
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
 | <term>Ascend 950PR/Ascend 950DT</term>                     |     √    |
-| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>    |    ×     |
-| <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>    |    ×     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                               |    ×     |
-| <term>Atlas 训练系列产品</term>                               |    ×     |
+| <term>Atlas A3训练系列产品/Atlas A3推理系列产品</term>    |    ×     |
+| <term>Atlas A2训练系列产品/Atlas A2推理系列产品</term>    |    ×     |
+| <term>Atlas 200I/500 A2推理产品</term>                      |    ×     |
+| <term>Atlas推理系列产品</term>                               |    ×     |
+| <term>Atlas训练系列产品</term>                               |    ×     |
 
 ## 功能说明
 
-- 算子功能：SparseApplyAdadelta 是 AdaDelta 优化算法的稀疏版本，用于在训练过程中对 Embedding 等稀疏参数进行自适应学习率更新。仅更新 `indices` 指定的行，适用于 Embedding 层等大规模稀疏参数的梯度更新场景。
+- 算子功能：SparseApplyAdadelta是AdaDelta优化算法的稀疏版本，用于在训练过程中对Embedding等稀疏参数进行自适应学习率更新。仅更新`indices`指定的行，适用于Embedding层等大规模稀疏参数的梯度更新场景。
 
 - 计算公式：
 
@@ -67,14 +61,14 @@ $$
     <tr>
       <td>accum</td>
       <td>输入</td>
-      <td>梯度平方的指数移动平均，与 var 同 shape 同 dtype。</td>
+      <td>梯度平方的指数移动平均，与var同shape同dtype。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>accum_update</td>
       <td>输入</td>
-      <td>更新量平方的指数移动平均，与 var 同 shape 同 dtype。</td>
+      <td>更新量平方的指数移动平均，与var同shape同dtype。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -88,21 +82,21 @@ $$
     <tr>
       <td>rho</td>
       <td>输入</td>
-      <td>衰减率，标量，取值范围 [0, 1]。</td>
+      <td>衰减率，标量，取值范围[0, 1]。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>输入</td>
-      <td>数值稳定性参数，标量，通常很小（如 1e-6）。</td>
+      <td>数值稳定性参数，标量，通常很小（如1e-6）。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad</td>
       <td>输入</td>
-      <td>梯度张量，第一维 N 为 indices 的长度。</td>
+      <td>梯度张量，第一维N为indices的长度。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -116,7 +110,7 @@ $$
     <tr>
       <td>var</td>
       <td>输出</td>
-      <td>更新后的参数张量，与输入 var 同 shape 同 dtype。</td>
+      <td>更新后的参数张量，与输入var同shape同dtype。</td>
       <td>FLOAT</td>
       <td>ND</td>
     </tr>
@@ -137,7 +131,7 @@ $$
     <tr>
       <td>use_locking</td>
       <td>属性</td>
-      <td>是否使用锁保护变量更新（NPU 上未实现锁机制），默认 false。</td>
+      <td>是否使用锁保护变量更新（NPU上未实现锁机制），默认false。</td>
       <td>Bool</td>
       <td>-</td>
     </tr>
@@ -145,10 +139,10 @@ $$
 
 ## 约束说明
 
-- var、accum、accum_update 三者 shape 必须一致。
-- grad 的第一维（N）等于 indices 的长度，其余维度与 var 的后续维度一致。
-- indices 值必须唯一，不支持越界索引。
-- 仅支持 float32 数值类型，indices 支持 int32 和 int64。
+- var、accum、accum_update三者shape必须一致。
+- grad的第一维（N）等于indices的长度，其余维度与var的后续维度一致。
+- indices值必须唯一，不支持越界索引。
+- 仅支持float32数值类型，indices支持int32和int64。
 
 ## 调用说明
 
