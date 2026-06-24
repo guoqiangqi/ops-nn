@@ -15,7 +15,7 @@
 #ifndef QUANT_BATCH_MATMUL_V3_BASE_H
 #define QUANT_BATCH_MATMUL_V3_BASE_H
 
-#include "../../inc/macro.h"
+#include "../inc/macro.h"
 #include <cstdint>
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
