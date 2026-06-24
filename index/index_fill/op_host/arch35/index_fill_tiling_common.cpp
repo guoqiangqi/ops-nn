@@ -79,6 +79,12 @@ ge::graphStatus GetIndexFillShapeAttrsInfo(gert::TilingContext* context, IndexFi
             "shape of x must be same as shape of y");
         return ge::GRAPH_FAILED;
     }
+
+    static const gert::Shape gScalarTo1DShape = {1};
+    if (xShape.GetDimNum() == 0) {
+        xShape = gScalarTo1DShape;
+    }
+
     inputData.dtype = xDtype;
     inputData.dtypeSize = ge::GetSizeByDataType(xDtype);
 
