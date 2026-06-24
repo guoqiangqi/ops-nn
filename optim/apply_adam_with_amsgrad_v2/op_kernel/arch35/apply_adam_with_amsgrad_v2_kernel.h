@@ -161,7 +161,7 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::CopyIn(int64_t progress, int64
     LocalTensor<T> vhatLocal = inQueVhat_.template AllocTensor<T>();
     LocalTensor<T> gradLocal = inQueGrad_.template AllocTensor<T>();
 
-    DataCopyParams copyParams;
+    DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
     copyParams.srcStride = 0;
@@ -292,7 +292,7 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::CopyOut(int64_t progress, int6
     LocalTensor<T> vOut = outQueV_.template DeQue<T>();
     LocalTensor<T> vhatOut = outQueVhat_.template DeQue<T>();
 
-    DataCopyParams copyParams;
+    DataCopyExtParams copyParams;
     copyParams.blockCount = 1;
     copyParams.blockLen = static_cast<uint32_t>(currentNum * sizeof(T));
     copyParams.srcStride = 0;
