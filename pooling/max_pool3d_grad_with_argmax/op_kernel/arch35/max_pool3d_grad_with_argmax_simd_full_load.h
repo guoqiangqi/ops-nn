@@ -278,45 +278,36 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 {
     LocalTensor<T1> gradLocal = gradQue_.AllocTensor<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.AllocTensor<T2>();
-    int64_t planeHW = hArgmax_ * wArgmax_;
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
-    DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
-    LoopModeParams loopModeParamsT1;
-    loopModeParamsT1.loop1Size = dArgmaxActual_;
-    loopModeParamsT1.loop2Size = highAxisActual_;
-    loopModeParamsT1.loop1SrcStride = planeHW * sizeof(T1);
-    loopModeParamsT1.loop2SrcStride = argmaxPlaneSize_ * sizeof(T1);
-    loopModeParamsT1.loop1DstStride = hArgmaxActual_ * wArgmaxActual_ * sizeof(T1);
-    loopModeParamsT1.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_ * sizeof(T1);
 
-    SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
+    int64_t dhwPlaneElems = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_;
+    int64_t dhwPlaneAligned = (dhwPlaneElems + MAX_DATA_NUM_IN_ONE_BLOCK - 1)
+                              / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+
+    int64_t dhwPlaneBytesT1 = dhwPlaneElems * sizeof(T1);
+    int64_t dhwPlaneBytesT2 = dhwPlaneElems * sizeof(T2);
+    int64_t gmSrcStrideT1 = (argmaxPlaneSize_ - dhwPlaneElems) * sizeof(T1);
+    int64_t gmSrcStrideT2 = (argmaxPlaneSize_ - dhwPlaneElems) * sizeof(T2);
+    int64_t ubDstStrideT1 = (dhwPlaneAligned - dhwPlaneElems) * sizeof(T1) / BLOCK_SIZE;
+    int64_t ubDstStrideT2 = (dhwPlaneAligned - dhwPlaneElems) * sizeof(T2) / BLOCK_SIZE;
+
+    DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
     DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+        static_cast<uint16_t>(highAxisActual_),
+        static_cast<uint32_t>(dhwPlaneBytesT1),
+        static_cast<uint32_t>(gmSrcStrideT1),
+        static_cast<uint32_t>(ubDstStrideT1), static_cast<uint32_t>(0)};
 
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
 
     DataCopyPadExtParams<T2> paramsT2 = {false, 0, 0, 0};
-    LoopModeParams loopModeParamsT2;
-    loopModeParamsT2.loop1Size = dArgmaxActual_;
-    loopModeParamsT2.loop2Size = highAxisActual_;
-    loopModeParamsT2.loop1SrcStride = planeHW * sizeof(T2);
-    loopModeParamsT2.loop2SrcStride = argmaxPlaneSize_ * sizeof(T2);
-    loopModeParamsT2.loop1DstStride = hArgmaxActual_ * wArgmaxActual_ * sizeof(T2);
-    loopModeParamsT2.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_ * sizeof(T2);
-
-    uint32_t dstStrideT2 = 0;
-    SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
     DataCopyExtParams copyOutParamT2 = {
-        static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T2)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T2)),
-        static_cast<uint32_t>(dstStrideT2), static_cast<uint32_t>(0)};
+        static_cast<uint16_t>(highAxisActual_),
+        static_cast<uint32_t>(dhwPlaneBytesT2),
+        static_cast<uint32_t>(gmSrcStrideT2),
+        static_cast<uint32_t>(ubDstStrideT2), static_cast<uint32_t>(0)};
 
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyOutParamT2, paramsT2);
-    ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
 
     gradQue_.EnQue(gradLocal);
     argmaxQue_.EnQue(argmaxLocal);
