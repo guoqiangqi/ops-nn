@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+
+from typing import Iterable, Tuple
+
+import numpy as np
+
+
+REFERENCE_SHAPES: Iterable[Tuple[int, int, int]] = (
+    (2, 256, 4096),
+    (2, 4096, 4096),
+    (2, 4096, 2048),
+)
+
+
+def to_bf16_bits(array: np.ndarray) -> np.ndarray:
+    data = np.asarray(array, dtype=np.float32)
+    bits = data.view(np.uint32)
+    rounding = np.uint32(0x7FFF) + ((bits >> 16) & 1)
+    return ((bits + rounding) >> 16).astype(np.uint16)
+
+
+def from_bf16_bits(bits: np.ndarray) -> np.ndarray:
+    return (np.asarray(bits, dtype=np.uint16).astype(np.uint32) << 16).view(np.float32)
+
+
+def fused_linear_silu_reference(m: int, k: int, n: int, seed: int) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    x = rng.normal(0.0, 0.1, size=(m, k)).astype(np.float32)
+    weight = rng.normal(0.0, 0.1, size=(n, k)).astype(np.float32)
+    bias = rng.normal(0.0, 0.1, size=(n,)).astype(np.float32)
+
+    x_bf16 = from_bf16_bits(to_bf16_bits(x))
+    weight_bf16 = from_bf16_bits(to_bf16_bits(weight))
+    bias_bf16 = from_bf16_bits(to_bf16_bits(bias))
+    linear = x_bf16 @ weight_bf16.T + bias_bf16
+    silu = linear / (1.0 + np.exp(-linear))
+    return from_bf16_bits(to_bf16_bits(silu))
+
+
+def main() -> None:
+    for index, (m, k, n) in enumerate(REFERENCE_SHAPES):
+        y = fused_linear_silu_reference(m, k, n, seed=2026 + index)
+        assert y.shape == (m, n)
+        assert np.isfinite(y).all()
+        print(
+            f"shape={(m, k, n)} ok, min={float(y.min()):.6f}, "
+            f"max={float(y.max()):.6f}, mean={float(y.mean()):.6f}"
+        )
+    print("reference shape self-check passed")
+
+
+if __name__ == "__main__":
+    main()
