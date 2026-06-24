@@ -105,6 +105,29 @@ bool AdaptiveAvgPool2dGradTilingSmallKernel::IsCapable()
         return false;
     }
 
+    const bool hExpandSevere = gradOutputH >= gradInputH * 4;
+    const bool wExpandSevere = gradOutputW >= gradInputW * 4;
+    const bool hReduceSevere = gradInputH >= gradOutputH * 3;
+    const bool wReduceSevere = gradInputW >= gradOutputW * 3;
+
+    const bool hExpandMild = gradOutputH * 2 >= gradInputH * 3;
+    const bool wExpandMild = gradOutputW * 2 >= gradInputW * 3;
+    const bool hReduceMild = gradInputH * 2 >= gradOutputH * 3;
+    const bool wReduceMild = gradInputW * 2 >= gradOutputW * 3;
+
+    const bool crossScaleSkew =
+        (hExpandSevere && wReduceMild) ||
+        (wExpandSevere && hReduceMild) ||
+        (hReduceSevere && wExpandMild) ||
+        (wReduceSevere && hExpandMild);
+
+    const bool outputAreaExpandHeavy =
+        gradOutputH * gradOutputW >= gradInputH * gradInputW * 3;
+
+    if (crossScaleSkew || outputAreaExpandHeavy) {
+        return false;
+    }
+
     if (inputData_.inputDtype == ge::DT_FLOAT) {
         if (gradInputW < INPUTW_FLOAT_THRESHOLD) {
             return false;
