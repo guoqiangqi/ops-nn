@@ -27,8 +27,6 @@ namespace {
 constexpr uint32_t CORE_RATIO = 2U;
 }  // namespace
 
-constexpr int64_t ENABLE_UNCACHE_INDEX = 6;
-
 namespace optiling {
 
 constexpr size_t BIAS_INDEX = 6UL;
@@ -290,13 +288,6 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
 
     GetDtype(*matmulInfoPtr_, context_);
     GetAttrs(*matmulInfoPtr_, context_);
-    auto attrs = context_->GetAttrs();
-    if (attrs != nullptr) {
-        auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
-        if (enableUncacheAttr != nullptr) {
-            enableL2Disable_ = (*enableUncacheAttr != 0);
-        }
-    }
     GetInputs(*matmulInfoPtr_, context_);
     GetBatchInfo(*matmulInfoPtr_, context_);
     opName_ = context_->GetNodeName();

@@ -154,8 +154,6 @@ protected:
     // 平台相关信息
     std::unique_ptr<WeightQuantBatchMatmulV2CompileInfo> compileInfoPtr_;
 
-    bool enableL2Disable_ = false;
-
     void ConfigureReuseScenarios();
 };
 
