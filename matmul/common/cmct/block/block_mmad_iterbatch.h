@@ -15,7 +15,7 @@
 
 #pragma once
 
-#include "../../inc/macro.h"
+#include "../../../inc/macro.h"
 #include "./block_mmad.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
