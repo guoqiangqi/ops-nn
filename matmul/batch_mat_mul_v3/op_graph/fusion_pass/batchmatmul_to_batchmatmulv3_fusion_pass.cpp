@@ -546,7 +546,7 @@ bool CheckShape(const GNode& nodeMatmul, int32_t coreNum, const PlatformInfo& pl
     return true;
 }
 
-PatternUniqPtr BuildPattern(const char* patternName, bool isBatchMatMulV2, bool hasBias)
+PatternUniqPtr BuildPattern(const char* patternName, bool isBatchMatMulV2, bool hasBias, bool hasOffsetW)
 {
     auto graphBuilder = es::EsGraphBuilder(patternName);
     auto x1 = graphBuilder.CreateInput(0);
@@ -555,11 +555,17 @@ PatternUniqPtr BuildPattern(const char* patternName, bool isBatchMatMulV2, bool 
     es::EsTensorHolder y;
     if (!isBatchMatMulV2) {
         y = es::BatchMatMul(x1, x2, false, false);
-    } else if (hasBias) {
-        auto bias = graphBuilder.CreateInput(kBiasInputIdx);
-        y = es::BatchMatMulV2(x1, x2, bias, false, false);
     } else {
-        y = es::BatchMatMulV2(x1, x2, nullptr, false, false);
+        es::EsTensorHolder bias = nullptr;
+        es::EsTensorHolder offsetW = nullptr;
+        int inputIdx = kBiasInputIdx;
+        if (hasBias) {
+            bias = graphBuilder.CreateInput(inputIdx++);
+        }
+        if (hasOffsetW) {
+            offsetW = graphBuilder.CreateInput(inputIdx);
+        }
+        y = es::BatchMatMulV2(x1, x2, bias, offsetW, false, false);
     }
 
     auto graph = graphBuilder.BuildAndReset({y});
@@ -591,9 +597,11 @@ bool BatchMatMulToBatchMatmulV3FusionPass::ValidateNodeInputs(const ge::GNode& m
 std::vector<PatternUniqPtr> BatchMatMulToBatchMatmulV3FusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> patternGraphs;
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmul", false, false));
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2", true, false));
-    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_bias", true, true));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmul", false, false, false));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2", true, false, false));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_bias", true, true, false));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_offsetw", true, false, true));
+    patternGraphs.emplace_back(BuildPattern("pattern_batchmatmulv2_bias_offsetw", true, true, true));
     return patternGraphs;
 }
 
@@ -678,6 +686,9 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
               transX1, transX2, haveBias, enableHf32); // jgx_del
 
     int64_t offsetX = 0;
+    if (matchedNode.GetAttr("offset_x", offsetX) != SUCCESS) {
+        OPS_LOG_D(kPassName, "Can't get offset_x, use default 0.");
+    }
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
     TensorDesc matchedInputDesc;

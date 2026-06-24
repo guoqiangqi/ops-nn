@@ -40,12 +40,14 @@ namespace ge {
 * float32, bfloat16, int8. 2D-6D. Has format [ND, NHWC, NCHW].
 */
 REG_OP(BatchMatMulV2)
-    .INPUT(x1, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
-    .INPUT(x2, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8}))
+    .INPUT(x1, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
+    .INPUT(x2, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_INT8, DT_INT4, DT_BF16, DT_HIFLOAT8}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16}))
+    .OPTIONAL_INPUT(offset_w, TensorType({DT_INT8, DT_INT4}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_FLOAT16, DT_INT32, DT_BF16, DT_HIFLOAT8}))
     .ATTR(adj_x1, Bool, false)
     .ATTR(adj_x2, Bool, false)
+    .ATTR(offset_x, Int, 0)
     .OP_END_FACTORY_REG(BatchMatMulV2)
 } // namespace ge
 #endif // OPS_MATMUL_BATCH_MAT_MUL_V2_PROTO_H_
