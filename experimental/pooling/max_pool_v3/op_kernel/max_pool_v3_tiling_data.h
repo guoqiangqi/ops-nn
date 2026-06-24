@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -17,6 +17,10 @@
 #define __MAX_POOL_V3_TILING_DATA_H__
 
 #include <cstdint>
+
+// Double buffer count shared between kernel and tiling host.
+// Must stay in sync with the kernel's inQueueX/outQueueY QUE buffer count.
+constexpr uint32_t MAX_POOL_V3_BUFFER_NUM = 2;
 
 struct MaxPoolV3TilingData {
     // Per-core output element distribution (swish-style core load balancing)

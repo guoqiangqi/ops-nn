@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -24,7 +24,7 @@ namespace NsMaxPoolV3 {
 
 using namespace AscendC;
 
-constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t BUFFER_NUM = ::MAX_POOL_V3_BUFFER_NUM;
 
 template <typename T>
 class KernelMaxPoolV3 {
@@ -188,16 +188,17 @@ private:
         LocalTensor<T> xLocal = inQueueX.DeQue<T>();
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
 
+        // Use windowSize (actual elements) for compute; alignedWindowSize only needed
+        // for UB buffer allocation. All dtypes benefit: fp32 unaffected (windowSize ≥ 8
+        // for sizeof=4), fp16/bf16 skip 32B-alignment padding (e.g. 3×3: 9 vs 16 elems).
         if constexpr (std::is_same_v<T, float>) {
-            // For float: direct element-wise max reduction using WholeReduceMax
-            WholeReduceMax<T, false>(yLocal, xLocal, this->alignedWindowSize, 1, 1, 1, 1);
+            WholeReduceMax<T, false>(yLocal, xLocal, this->windowSize, 1, 1, 1, 1);
         } else {
-            // For half/bf16: cast to float32, compute, cast back
             LocalTensor<float> xFp32 = calcBufIn.Get<float>();
             LocalTensor<float> yFp32 = calcBufOut.Get<float>();
 
-            Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->alignedWindowSize);
-            WholeReduceMax<float, false>(yFp32, xFp32, this->alignedWindowSize, 1, 1, 1, 1);
+            Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->windowSize);
+            WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
             Cast(yLocal, yFp32, RoundMode::CAST_ROUND, 1);
         }
 
