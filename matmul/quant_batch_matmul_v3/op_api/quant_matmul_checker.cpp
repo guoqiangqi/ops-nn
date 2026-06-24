@@ -37,6 +37,7 @@ static const int X2_FIXED_DIM_NUM_A4W4 = 2;
 static const int64_t INT4_NUMS_IN_INT8 = 2;
 static const int64_t MIN_DIM_NUM_ND = 2;
 static const size_t MX_SCALE_DIM = 3;
+static const size_t MX_SCALE_MIN_DIM_WITH_BATCH = 3;
 static const size_t PENULTIMATE_DIM = 2;
 static const size_t BATCH_TAILENDER_DIM = 3;
 static const size_t NZ_K1_INDEX = 3;
@@ -474,10 +475,12 @@ bool QuantMatmulChecker::CheckMXFP4FP8ParamsNDOrNZ() const
 
 bool QuantMatmulChecker::CheckDimValueMicroScaling() const
 {
-    auto x1ScaleMDimIndex = transposeX1_ ? 1 : 0;
- 	auto x1ScaleKDimIndex = transposeX1_ ? 0 : 1;
- 	auto x2ScaleNDimIndex = transposeX2_ ? 0 : 1;
- 	auto x2ScaleKDimIndex = transposeX2_ ? 1 : 0;
+    size_t x1ScaleBatchDimNum = x1Scale_->GetViewShape().GetDimNum() - MX_SCALE_DIM;
+    size_t x2ScaleBatchDimNum = x2Scale_->GetViewShape().GetDimNum() - MX_SCALE_DIM;
+    auto x1ScaleMDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 1 : 0);
+ 	auto x1ScaleKDimIndex = x1ScaleBatchDimNum + (transposeX1_ ? 0 : 1);
+ 	auto x2ScaleNDimIndex = x2ScaleBatchDimNum + (transposeX2_ ? 0 : 1);
+ 	auto x2ScaleKDimIndex = x2ScaleBatchDimNum + (transposeX2_ ? 1 : 0);
  	auto x1ScaleMDim = x1Scale_->GetViewShape().GetDim(x1ScaleMDimIndex);
  	auto x1ScaleKDim = x1Scale_->GetViewShape().GetDim(x1ScaleKDimIndex);
  	auto x2ScaleNDim = x2Scale_->GetViewShape().GetDim(x2ScaleNDimIndex);
@@ -507,8 +510,8 @@ FormatString("%ld, %ld, %ld, %ld", x1KDim_, x1ScaleKDim, x2KDim_, x2ScaleKDim).c
                 GetX1ScaleName().c_str(), GetX2ScaleName().c_str()).c_str());
         return false;
     }
-    if (x1Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE ||
-        x2Scale_->GetViewShape().GetDim(MX_SCALE_DIM - 1) != MXFP_MULTI_BASE_SIZE) {
+    if (x1Scale_->GetViewShape().GetDim(x1Scale_->GetViewShape().GetDimNum() - 1) != MXFP_MULTI_BASE_SIZE ||
+        x2Scale_->GetViewShape().GetDim(x2Scale_->GetViewShape().GetDimNum() - 1) != MXFP_MULTI_BASE_SIZE) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON("aclnnQuantMatmulWeightNzGetWorkspaceSize",
             FormatString("%s last dimension, %s last dimension", GetX1ScaleName().c_str(), GetX2ScaleName().c_str())
                 .c_str(),
@@ -617,7 +620,8 @@ bool QuantMatmulChecker::InferGroupSizeM(
         transX1 ? x1->GetViewShape().GetDim(x1DimNum - 1) : x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM);
     auto scaleSizeM = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
-        scaleSizeM = x1Scale->GetViewShape().GetDim(transX1 ? 1 : 0);
+        size_t batchDimNum = x1Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
+        scaleSizeM = x1Scale->GetViewShape().GetDim(batchDimNum + (transX1 ? 1 : 0));
     } else {
         scaleSizeM = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1) :
                                x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM);
@@ -635,7 +639,8 @@ bool QuantMatmulChecker::InferGroupSizeK(
     auto scaleSizeK = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
         // when scale type is e8m0, scalex1 shape is [m, k/2, 2] or [k/2, m, 2]
-        scaleSizeK = x1Scale->GetViewShape().GetDim(transX1 ? 0 : 1) * MICRO_SCALING_ALIGN_NUM;
+        size_t batchDimNum = x1Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
+        scaleSizeK = x1Scale->GetViewShape().GetDim(batchDimNum + (transX1 ? 0 : 1)) * MICRO_SCALING_ALIGN_NUM;
     } else {
         scaleSizeK = transX1 ? x1Scale->GetViewShape().GetDim(x1ScaleDimNum - PENULTIMATE_DIM) :
                                x1Scale->GetViewShape().GetDim(x1ScaleDimNum - 1);
@@ -653,9 +658,10 @@ bool QuantMatmulChecker::InferGroupSizeN(
         transX2 ? x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) : x2->GetViewShape().GetDim(x2DimNum - 1);
     auto scaleSizeN = 0L;
     if (IsMicroScaling(x1Scale, x2Scale)) {
-        scaleSizeN = x2Scale->GetViewShape().GetDim(transX2 ? 0 : 1);
-        auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(0);
-        auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(1);
+        size_t batchDimNum = x2Scale->GetViewShape().GetDimNum() - MX_SCALE_DIM;
+        scaleSizeN = x2Scale->GetViewShape().GetDim(batchDimNum + (transX2 ? 0 : 1));
+        auto scaleSizeDim0 = x2Scale->GetViewShape().GetDim(batchDimNum);
+        auto scaleSizeDim1 = x2Scale->GetViewShape().GetDim(batchDimNum + 1);
         if((scaleSizeDim0 == 1 && scaleSizeDim1 == inputSizeN) || (scaleSizeDim0 == inputSizeN && scaleSizeDim1 == 1) ||
             (inputSizeN == 1 && (scaleSizeDim0 == 1 || scaleSizeDim1 == 1))){
             scaleSizeN = inputSizeN;
@@ -976,21 +982,41 @@ bool QuantMatmulChecker::CheckShapeInt4() const
 
 bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const
 {
-    if (x1ScaleDim != MX_SCALE_DIM) {
+    if (x1ScaleDim < MX_SCALE_MIN_DIM_WITH_BATCH) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX1ScaleName().c_str(),
             FormatString("%zuD", x1ScaleDim).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of %s must be %zuD",
-                GetX1ScaleName().c_str(), MX_SCALE_DIM).c_str());
+            FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
+                GetX1ScaleName().c_str(), MX_SCALE_MIN_DIM_WITH_BATCH).c_str());
         return false;
     }
-    if (x2ScaleDim != MX_SCALE_DIM) {
+    if (x2ScaleDim < MX_SCALE_MIN_DIM_WITH_BATCH) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(),
             FormatString("%zuD", x2ScaleDim).c_str(),
-            FormatString("when the quantization mode is mx, the shape dim of %s must be %zuD",
-                GetX2ScaleName().c_str(), MX_SCALE_DIM).c_str());
+            FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
+                GetX2ScaleName().c_str(), MX_SCALE_MIN_DIM_WITH_BATCH).c_str());
         return false;
+    }
+    // batch dim count alignment: scale removes MX fixed 3 dims, x removes last 2 dims
+    size_t x1DimNum = x1_->GetViewShape().GetDimNum();
+    size_t x2DimNum = x2_->GetViewShape().GetDimNum();
+    size_t x1BatchDimNum = x1ScaleDim - MX_SCALE_DIM;
+    size_t x2BatchDimNum = x2ScaleDim - MX_SCALE_DIM;
+    size_t x1InputBatchDimNum = (x1DimNum > MIN_DIM_NUM_ND) ? (x1DimNum - MIN_DIM_NUM_ND) : 0;
+    size_t x2InputBatchDimNum = (x2DimNum > MIN_DIM_NUM_ND) ? (x2DimNum - MIN_DIM_NUM_ND) : 0;
+    CHECK_RET(x1BatchDimNum == x1InputBatchDimNum, false);
+    CHECK_RET(x2BatchDimNum == x2InputBatchDimNum, false);
+    // per-batch dim value match
+    const auto& x1Shape = x1_->GetViewShape();
+    const auto& x2Shape = x2_->GetViewShape();
+    const auto& x1ScaleShape = x1Scale_->GetViewShape();
+    const auto& x2ScaleShape = x2Scale_->GetViewShape();
+    for (size_t i = 0; i < x1BatchDimNum; ++i) {
+        CHECK_RET(x1ScaleShape.GetDim(i) == x1Shape.GetDim(i), false);
+    }
+    for (size_t i = 0; i < x2BatchDimNum; ++i) {
+        CHECK_RET(x2ScaleShape.GetDim(i) == x2Shape.GetDim(i), false);
     }
     return true;
 }
