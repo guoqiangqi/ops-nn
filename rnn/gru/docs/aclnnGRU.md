@@ -17,7 +17,7 @@
 
 - 输入输出shape：
   - 定长模式（batchSizes为nullptr）：如果输入张量 input 的shape为(T, B, I)（batchFirst=false）或(B, T, I)（batchFirst=true），则输出张量 output 的shape为(T, B, D * H)（batchFirst=false）或(B, T, D * H)（batchFirst=true），最终隐状态 hy 的shape为(L * D, B, H)。
-  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D * H)，最终隐状态 hy 的shape为(L * D, B, H)。
+  - 不定长模式（batchSizes非nullptr）：输入张量 input 的shape为(sum(batch_size), I)，输出张量 output 的shape为(sum(batch_size), D * H)，最终隐状态 hy 的shape为(L * D, B, H)。当前暂不支持该模式。
 
 - 计算公式：
 
@@ -141,7 +141,7 @@ aclnnStatus aclnnGRU(
       <td>batchSizes（aclTensor*）</td>
       <td>可选输入</td>
       <td>表示不定长序列的batch大小数组，对应PackedSequence模式。</td>
-      <td><ul><li>可选参数，传入空指针表示使用定长模式。</li><li>传入非空指针时，进入PackedSequence模式，input形状必须为2D (sum(batch_size), I)。</li></ul></td>
+      <td><ul><li>可选参数，传入空指针表示使用定长模式。</li><li>传入非空指针时，进入PackedSequence模式，input形状必须为2D (sum(batch_size), I)。当前暂不支持传入非空指针。</li></ul></td>
       <td>INT64</td>
       <td>ND</td>
       <td>1 (T)</td>
@@ -325,8 +325,8 @@ aclnnStatus aclnnGRU(
       <td>传入的input、params、output或hy是空指针，或训练模式下rOut、zOut、nOut、hnOut、hOut是空指针。</td>
     </tr>
     <tr>
-      <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
-      <td rowspan="8">161002</td>
+      <td rowspan="9">ACLNN_ERR_PARAM_INVALID</td>
+      <td rowspan="9">161002</td>
       <td>input、params中元素、hx、output、hy或训练模式下的门控输出数据类型不在支持范围内（仅支持FLOAT32、FLOAT16）。</td>
     </tr>
     <tr>
@@ -349,6 +349,9 @@ aclnnStatus aclnnGRU(
     </tr>
     <tr>
       <td>params中权重或偏置的shape不符合预期：$W_{ih}$ 首层应为 $[3H, I]$、非首层 $[3H, D*H]$，$W_{hh}$ 应为 $[3H, H]$，偏置应为 $[3H]$。</td>
+    </tr>
+    <tr>
+      <td>batchSizes不是空指针，当前暂不支持不定长模式。</td>
     </tr>
   </tbody></table>
 
