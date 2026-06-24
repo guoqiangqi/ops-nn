@@ -185,8 +185,8 @@ inline TILING_TYPE AddLayerNormQuantTilingImpl(
 
 static inline void AddAlignParams(AddLayerNormQuantV2TilingData* tiling, uint32_t colPerTime, uint32_t colTail, int64_t dtSize)
 {
-    uint32_t sliceSizeAligned = ((colPerTime * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize;
-    uint32_t tailSliceSizeAligned = ((colTail * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize;
+    uint32_t sliceSizeAligned = dtSize > 0 ? (((colPerTime * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize) : 0;
+    uint32_t tailSliceSizeAligned = dtSize > 0 ? (((colTail * dtSize + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / dtSize) : 0;
     uint32_t sliceSizeAlignedFp32 = ((colPerTime * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
     uint32_t tailSliceSizeAlignedFp32 = ((colTail * sizeof(float) + BLOCK_SIZE_SPLIT_D - 1) / BLOCK_SIZE_SPLIT_D) * BLOCK_SIZE_SPLIT_D / sizeof(float);
     tiling->set_sliceSizeAligned(sliceSizeAligned);
