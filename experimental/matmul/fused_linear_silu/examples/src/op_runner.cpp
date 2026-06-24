@@ -19,6 +19,11 @@ constexpr int64_t M = 2;
 constexpr int64_t K = 256;
 constexpr int64_t N = 4096;
 constexpr size_t BF16_BYTES = 2;
+#ifdef ACLNN_SUCCESS
+constexpr aclnnStatus kAclnnSuccess = ACLNN_SUCCESS;
+#else
+constexpr aclnnStatus kAclnnSuccess = static_cast<aclnnStatus>(ACL_SUCCESS);
+#endif
 
 void CheckAcl(aclError ret, const char *msg)
 {
@@ -29,7 +34,7 @@ void CheckAcl(aclError ret, const char *msg)
 
 void CheckAclnn(aclnnStatus ret, const char *msg)
 {
-    if (ret != ACL_SUCCESS) {
+    if (ret != kAclnnSuccess) {
         throw std::runtime_error(std::string(msg) + ", ret=" + std::to_string(ret));
     }
 }
@@ -49,6 +54,22 @@ aclTensor *CreateVectorTensor(void *devPtr, int64_t length)
         shape.data(), shape.size(), devPtr);
 }
 
+void FreeDevice(void *&ptr)
+{
+    if (ptr != nullptr) {
+        aclrtFree(ptr);
+        ptr = nullptr;
+    }
+}
+
+void DestroyTensor(aclTensor *&tensor)
+{
+    if (tensor != nullptr) {
+        aclDestroyTensor(tensor);
+        tensor = nullptr;
+    }
+}
+
 } // namespace
 
 int RunFusedLinearSiluExample()
@@ -58,56 +79,84 @@ int RunFusedLinearSiluExample()
     std::vector<uint8_t> bHost = ReadBinaryFile("../input/bias.bin");
     std::vector<uint8_t> yHost(static_cast<size_t>(M * N * BF16_BYTES), 0);
 
-    CheckAcl(aclInit(nullptr), "aclInit failed");
-    CheckAcl(aclrtSetDevice(0), "aclrtSetDevice failed");
     aclrtStream stream = nullptr;
-    CheckAcl(aclrtCreateStream(&stream), "aclrtCreateStream failed");
-
     void *xDev = nullptr;
     void *wDev = nullptr;
     void *bDev = nullptr;
     void *yDev = nullptr;
-    CheckAcl(aclrtMalloc(&xDev, xHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc x failed");
-    CheckAcl(aclrtMalloc(&wDev, wHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc weight failed");
-    CheckAcl(aclrtMalloc(&bDev, bHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc bias failed");
-    CheckAcl(aclrtMalloc(&yDev, yHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc y failed");
-    CheckAcl(aclrtMemcpy(xDev, xHost.size(), xHost.data(), xHost.size(), ACL_MEMCPY_HOST_TO_DEVICE), "copy x failed");
-    CheckAcl(aclrtMemcpy(wDev, wHost.size(), wHost.data(), wHost.size(), ACL_MEMCPY_HOST_TO_DEVICE), "copy weight failed");
-    CheckAcl(aclrtMemcpy(bDev, bHost.size(), bHost.data(), bHost.size(), ACL_MEMCPY_HOST_TO_DEVICE), "copy bias failed");
-
-    aclTensor *x = CreateTensor(xDev, {M, K});
-    aclTensor *weight = CreateTensor(wDev, {N, K});
-    aclTensor *bias = CreateVectorTensor(bDev, N);
-    aclTensor *y = CreateTensor(yDev, {M, N});
-
-    uint64_t workspaceSize = 0;
-    aclOpExecutor *executor = nullptr;
-    CheckAclnn(aclnnFusedLinearSiluGetWorkspaceSize(x, weight, bias, y, &workspaceSize, &executor),
-        "aclnnFusedLinearSiluGetWorkspaceSize failed");
-
     void *workspace = nullptr;
-    if (workspaceSize > 0) {
-        CheckAcl(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "malloc workspace failed");
-    }
-    CheckAclnn(aclnnFusedLinearSilu(workspace, workspaceSize, executor, stream), "aclnnFusedLinearSilu failed");
-    CheckAcl(aclrtSynchronizeStream(stream), "sync failed");
-    CheckAcl(aclrtMemcpy(yHost.data(), yHost.size(), yDev, yHost.size(), ACL_MEMCPY_DEVICE_TO_HOST), "copy y failed");
-    WriteBinaryFile("output_y.bin", yHost.data(), yHost.size());
-    INFO_LOG("execute fused_linear_silu success");
+    aclTensor *x = nullptr;
+    aclTensor *weight = nullptr;
+    aclTensor *bias = nullptr;
+    aclTensor *y = nullptr;
+    bool deviceSet = false;
+    bool aclInitialized = false;
 
-    if (workspace != nullptr) {
-        aclrtFree(workspace);
+    auto cleanup = [&]() {
+        FreeDevice(workspace);
+        DestroyTensor(x);
+        DestroyTensor(weight);
+        DestroyTensor(bias);
+        DestroyTensor(y);
+        FreeDevice(xDev);
+        FreeDevice(wDev);
+        FreeDevice(bDev);
+        FreeDevice(yDev);
+        if (stream != nullptr) {
+            aclrtDestroyStream(stream);
+            stream = nullptr;
+        }
+        if (deviceSet) {
+            aclrtResetDevice(0);
+            deviceSet = false;
+        }
+        if (aclInitialized) {
+            aclFinalize();
+            aclInitialized = false;
+        }
+    };
+
+    try {
+        CheckAcl(aclInit(nullptr), "aclInit failed");
+        aclInitialized = true;
+        CheckAcl(aclrtSetDevice(0), "aclrtSetDevice failed");
+        deviceSet = true;
+        CheckAcl(aclrtCreateStream(&stream), "aclrtCreateStream failed");
+
+        CheckAcl(aclrtMalloc(&xDev, xHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc x failed");
+        CheckAcl(aclrtMalloc(&wDev, wHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc weight failed");
+        CheckAcl(aclrtMalloc(&bDev, bHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc bias failed");
+        CheckAcl(aclrtMalloc(&yDev, yHost.size(), ACL_MEM_MALLOC_HUGE_FIRST), "malloc y failed");
+        CheckAcl(aclrtMemcpy(xDev, xHost.size(), xHost.data(), xHost.size(), ACL_MEMCPY_HOST_TO_DEVICE),
+            "copy x failed");
+        CheckAcl(aclrtMemcpy(wDev, wHost.size(), wHost.data(), wHost.size(), ACL_MEMCPY_HOST_TO_DEVICE),
+            "copy weight failed");
+        CheckAcl(aclrtMemcpy(bDev, bHost.size(), bHost.data(), bHost.size(), ACL_MEMCPY_HOST_TO_DEVICE),
+            "copy bias failed");
+
+        x = CreateTensor(xDev, {M, K});
+        weight = CreateTensor(wDev, {N, K});
+        bias = CreateVectorTensor(bDev, N);
+        y = CreateTensor(yDev, {M, N});
+
+        uint64_t workspaceSize = 0;
+        aclOpExecutor *executor = nullptr;
+        CheckAclnn(aclnnFusedLinearSiluGetWorkspaceSize(x, weight, bias, y, &workspaceSize, &executor),
+            "aclnnFusedLinearSiluGetWorkspaceSize failed");
+
+        if (workspaceSize > 0) {
+            CheckAcl(aclrtMalloc(&workspace, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST), "malloc workspace failed");
+        }
+        CheckAclnn(aclnnFusedLinearSilu(workspace, workspaceSize, executor, stream), "aclnnFusedLinearSilu failed");
+        CheckAcl(aclrtSynchronizeStream(stream), "sync failed");
+        CheckAcl(aclrtMemcpy(yHost.data(), yHost.size(), yDev, yHost.size(), ACL_MEMCPY_DEVICE_TO_HOST),
+            "copy y failed");
+        WriteBinaryFile("output_y.bin", yHost.data(), yHost.size());
+        INFO_LOG("execute fused_linear_silu success");
+        cleanup();
+        return 0;
+    } catch (...) {
+        cleanup();
+        throw;
     }
-    aclDestroyTensor(x);
-    aclDestroyTensor(weight);
-    aclDestroyTensor(bias);
-    aclDestroyTensor(y);
-    aclrtFree(xDev);
-    aclrtFree(wDev);
-    aclrtFree(bDev);
-    aclrtFree(yDev);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(0);
-    aclFinalize();
-    return 0;
 }

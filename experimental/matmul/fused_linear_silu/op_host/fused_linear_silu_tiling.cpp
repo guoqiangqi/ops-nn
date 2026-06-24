@@ -39,11 +39,6 @@ uint64_t CeilDiv(uint64_t value, uint64_t divisor)
     return divisor == 0 ? value : (value + divisor - 1) / divisor;
 }
 
-uint64_t CeilAlign(uint64_t value, uint64_t align)
-{
-    return CeilDiv(value, align) * align;
-}
-
 ge::graphStatus ReadPlatform(gert::TilingContext *context, PlatformInfo &info)
 {
     auto *rawPlatform = context->GetPlatformInfo();
@@ -118,7 +113,7 @@ ge::graphStatus ReadShape(gert::TilingContext *context, ShapeInfo &shape)
     return ge::GRAPH_SUCCESS;
 }
 
-void FillSplit(const PlatformInfo &platform, const ShapeInfo &shape, FusedLinearSiluTilingData &tiling)
+void FillSplit(const ShapeInfo &shape, FusedLinearSiluTilingData &tiling)
 {
     uint64_t baseM = kBaseM;
     uint64_t baseN = kBaseN;
@@ -168,7 +163,7 @@ ge::graphStatus TilingForFusedLinearSilu(gert::TilingContext *context)
     }
 
     FusedLinearSiluTilingData tiling {};
-    FillSplit(platform, shape, tiling);
+    FillSplit(shape, tiling);
 
     auto *raw = context->GetRawTilingData();
     auto ret = memcpy_s(raw->GetData(), raw->GetCapacity(), &tiling, sizeof(FusedLinearSiluTilingData));

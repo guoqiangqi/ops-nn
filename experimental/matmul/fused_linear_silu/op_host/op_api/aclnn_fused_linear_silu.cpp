@@ -112,7 +112,8 @@ extern "C" aclnnStatus aclnnFusedLinearSiluGetWorkspaceSize(
     L2_DFX_PHASE_1(aclnnFusedLinearSilu, DFX_IN(x, weight, bias), DFX_OUT(y));
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
-    CHECK_RET(Validate(x, weight, bias, y) == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
+    auto validateRet = Validate(x, weight, bias, y);
+    CHECK_RET(validateRet == ACLNN_SUCCESS, validateRet);
 
     const aclTensor *xContiguous = l0op::Contiguous(x, uniqueExecutor.get());
     CHECK_RET(xContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);

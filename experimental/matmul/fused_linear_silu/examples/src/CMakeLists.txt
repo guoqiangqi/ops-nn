@@ -10,11 +10,12 @@ else()
     set(ASCEND_INSTALL_PATH "$ENV{ASCEND_INSTALL_PATH}")
 endif()
 
-set(ASCEND_ARCH "$(arch)-linux")
 if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "aarch64")
     set(ASCEND_ARCH "aarch64-linux")
 elseif(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64")
     set(ASCEND_ARCH "x86_64-linux")
+else()
+    message(FATAL_ERROR "Unsupported host architecture: ${CMAKE_HOST_SYSTEM_PROCESSOR}")
 endif()
 
 if(DEFINED ENV{FUSED_LINEAR_SILU_VENDOR_PATH})
