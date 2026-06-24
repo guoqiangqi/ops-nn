@@ -277,7 +277,7 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
 #endif
 
 #if (ORIG_DTYPE_SCALE == DT_FLOAT || ORIG_DTYPE_SCALE == DT_BF16)
-#if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_FRACTAL_NZ && IS_BLAZE
+#if SUPPORT_MIX_WITHOUT_BATCH_TILING_KEY && IS_BLAZE
     if constexpr (TPL_BIASMODE == TPL_EXCLUDE_FROM_TEMPLATE) {
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI) {
             if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 0) {
