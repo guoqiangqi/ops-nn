@@ -86,11 +86,12 @@ public:
         pipe.InitBuffer(inQueueX, BUFFER_NUM, bufBytes);
         pipe.InitBuffer(outQueueY, BUFFER_NUM, sizeof(T));
 
-        // For non-float types, allocate float32 computation buffers
-        if constexpr (!std::is_same_v<T, float>) {
-            pipe.InitBuffer(calcBufIn, this->alignedWindowSize * sizeof(float));
-            pipe.InitBuffer(calcBufOut, sizeof(float));
-        }
+        // Allocate float32 VECCALC buffers for WholeReduceMax computation.
+        // WholeReduceMax is a VECCALC operation; on some hardware (e.g. 910B3),
+        // operating directly on VECIN tensors may cause a device fault (507035).
+        // Always route through VECCALC to keep all dtypes on a safe path.
+        pipe.InitBuffer(calcBufIn, this->alignedWindowSize * sizeof(float));
+        pipe.InitBuffer(calcBufOut, sizeof(float));
 
         this->tileDataNum = tileDataNum;
     }
@@ -191,15 +192,19 @@ private:
         LocalTensor<T> xLocal = inQueueX.DeQue<T>();
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
 
-        // Use windowSize (actual elements) for compute; alignedWindowSize only needed
-        // for UB buffer allocation. All dtypes benefit: fp32 unaffected (windowSize ≥ 8
-        // for sizeof=4), fp16/bf16 skip 32B-alignment padding (e.g. 3×3: 9 vs 16 elems).
-        if constexpr (std::is_same_v<T, float>) {
-            WholeReduceMax<T, false>(yLocal, xLocal, this->windowSize, 1, 1, 1, 1);
-        } else {
-            LocalTensor<float> xFp32 = calcBufIn.Get<float>();
-            LocalTensor<float> yFp32 = calcBufOut.Get<float>();
+        // WholeReduceMax is a VECCALC instruction. Route ALL dtypes through
+        // VECCALC buffers to avoid operating on VECIN tensors directly, which
+        // can cause device fault 507035 on stricter hardware (e.g. 910B3).
+        LocalTensor<float> xFp32 = calcBufIn.Get<float>();
+        LocalTensor<float> yFp32 = calcBufOut.Get<float>();
 
+        if constexpr (std::is_same_v<T, float>) {
+            // fp32: DataCopy (VECIN→VECCALC) then WholeReduceMax on VECCALC
+            DataCopy(xFp32, xLocal, this->windowSize);
+            WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
+            DataCopy(yLocal, yFp32, 1);
+        } else {
+            // fp16 / bf16: Cast to fp32 (VECIN→VECCALC), reduce, cast back
             Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->windowSize);
             WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
             Cast(yLocal, yFp32, RoundMode::CAST_ROUND, 1);
