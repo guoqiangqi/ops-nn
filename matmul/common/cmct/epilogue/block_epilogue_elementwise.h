@@ -183,8 +183,8 @@ public:
             printf("=================== copyout cout:%ld   len:%ld  dststride:%ld", 
                             stageSize / blockShapeN, blockShapeN * sizeof(DataTypeOut), (N - blockShapeN) * sizeof(DataTypeOut));
             AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(stageSize / blockShapeN),
-                // static_cast<uint16_t>(Cmct::Gemm::CeilDiv(stageSize, blockShapeN)),
+                // static_cast<uint16_t>(stageSize / blockShapeN),
+                static_cast<uint16_t>(Cmct::Gemm::CeilDiv(stageSize, blockShapeN)),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[outOffset], outputLocal, copyParams);
