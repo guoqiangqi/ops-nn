@@ -183,8 +183,8 @@ ge::graphStatus SwigluGroupGradRegBaseTiling::CalcTilingStrategy()
     tiling->groupIndexG = inputData.groupIndexG;
     tiling->ubChunkH = ubChunkH;
     tiling->numChunksPerRow = numChunksPerRow;
-    tiling->clampLimit = inputData.clampLimit;
-    tiling->clampLimitRecp = (inputData.clampLimit > 0.0f) ? (1.0f / inputData.clampLimit) : 0.0f;
+    // tiling->clampLimit = inputData.clampLimit;
+    // tiling->clampLimitRecp = (inputData.clampLimit > 0.0f) ? (1.0f / inputData.clampLimit) : 0.0f;
 
     schMode_ = TPL_REGBASE_KERNEL;
 
@@ -210,8 +210,8 @@ ge::graphStatus SwigluGroupGradRegBaseTiling::DoOpTiling()
         tiling->H = 0;
         tiling->blkH = 0;
         tiling->splitHidden = 0;
-        tiling->clampLimit = 0.0f;
-        tiling->clampLimitRecp = 0.0f;
+        // tiling->clampLimit = 0.0f;
+        // tiling->clampLimitRecp = 0.0f;
         tiling->blockFactor = 0;
         tiling->groupIndexG = 0;
         tiling->ubChunkH = 0;
