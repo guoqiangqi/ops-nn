@@ -24,6 +24,7 @@
 #include "platform/platform_ascendc.h"
 #include "platform/platform_info.h"
 #include "log/log.h"
+#include "util/math_util.h"
 #include "foreach_pow_scalar_and_tensor_tiling.h"
 #include "../../op_kernel/arch35/foreach_pow_scalar_and_tensor_tiling_key.h"
 
@@ -125,12 +126,9 @@ static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* 
 
     tilingData->inputsTensorUbSize = static_cast<uint64_t>(ubSize - DCACHE_SIZE);
 
-    int64_t perCoreElements = std::max(SINGLE_CORE_MIN_ELEMENTS,
-        (totalElements + coreNum - 1) / coreNum);
-    OP_CHECK_IF((perCoreElements <= 0),
-        OP_LOGE(context, "perCoreElements %ld <= 0", perCoreElements),
-        return ge::GRAPH_FAILED);
-    int64_t needCoreNum = (totalElements + perCoreElements - 1) / perCoreElements;
+    int64_t perCoreElements = std::max(static_cast<int64_t>(SINGLE_CORE_MIN_ELEMENTS),
+        Ops::Base::CeilDiv(totalElements, coreNum));
+    int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
     needCoreNum = std::min(needCoreNum, static_cast<int64_t>(MAX_CORE_CONT_HOST));
 
