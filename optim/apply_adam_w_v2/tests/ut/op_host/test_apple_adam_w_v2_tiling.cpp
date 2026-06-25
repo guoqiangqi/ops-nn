@@ -28,7 +28,7 @@ using namespace std;
 using namespace ge;
 
 class ApplyAdamWV2Tiling : public testing::Test {
- protected:
+ protected: 
   static void SetUpTestCase() {
     std::cout << "ApplyAdamWV2Tiling SetUp" << std::endl;
   }
