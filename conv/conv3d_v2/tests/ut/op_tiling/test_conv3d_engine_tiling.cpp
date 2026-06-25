@@ -1931,22 +1931,22 @@ static void FillPlatformInfoExtended(Conv3dTilingEngine &engine,
 // // CheckDims Tests
 // // ---------------------------------------------------------------------------
 
-// TEST(TestConv3dTilingEngine, CheckDims_PositiveZeroNegative)
-// {
-//     Conv3dTilingEngine engine;
-//     InitSimpleConv3dEngine(engine);
+TEST(TestConv3dTilingEngine, CheckDims_PositiveZeroNegative)
+{
+    Conv3dTilingEngine engine;
+    InitSimpleConv3dEngine(engine);
 
-//     // Test 1: All positive dimensions (valid)
-//     std::vector<int64_t> okShape = {1, 1, 1, 1, 1};
-//     EXPECT_TRUE(engine.CheckDims(okShape));
+    // Test 1: All positive dimensions (valid)
+    std::vector<int64_t> okShape = {1, 1, 1, 1, 1};
+    EXPECT_TRUE(engine.CheckDims(okShape));
 
-//     // Test 2: Zero dimension (invalid)
-//     std::vector<int64_t> zeroShape = {1, 0, 1, 1, 1};
-//     EXPECT_FALSE(engine.CheckDims(zeroShape));
+    // Test 2: Zero dimension (invalid)
+    std::vector<int64_t> zeroShape = {1, 0, 1, 1, 1};
+    EXPECT_FALSE(engine.CheckDims(zeroShape));
 
-//     // Test 3: Negative dimension (invalid)
-//     std::vector<int64_t> negShape = {1, -1, 1, 1, 1};
-//     EXPECT_FALSE(engine.CheckDims(negShape));
-// }
+    // Test 3: Negative dimension (invalid)
+    std::vector<int64_t> negShape = {1, -1, 1, 1, 1};
+    EXPECT_FALSE(engine.CheckDims(negShape));
+}
 
 } // namespace
