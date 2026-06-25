@@ -19,6 +19,7 @@
 
 namespace l0op {
 
+// L0 API declaration (implementation in .cpp)
 std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ApplyAdagradDAD(
     const aclTensor* varRef,
     const aclTensor* gradientAccumulatorRef,

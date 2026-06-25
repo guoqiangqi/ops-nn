@@ -75,6 +75,27 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// Compute chunkSize and multi-core partitioning (steps 7-8).
+// NOTE: step 6 (global_step dtype retrieval + null check) stays in the main
+// tiling function because OP_CHECK_NULL_WITH_CONTEXT returns ge::GRAPH_FAILED,
+// which is incompatible with a void return type.
+static void ComputeTilingParams(int64_t totalElements, ge::DataType dataType,
+                                int64_t coreNum, uint32_t* chunkSize, int64_t* usedCoreNum)
+{
+    // Compute chunkSize based on dtype
+    if (dataType == ge::DT_FLOAT) {
+        *chunkSize = CHUNK_SIZE_FP32;
+    } else {
+        *chunkSize = CHUNK_SIZE_FP16_BF16;
+    }
+
+    // Multi-core partitioning
+    *usedCoreNum = CeilDiv(totalElements, static_cast<int64_t>(*chunkSize));
+    if (*usedCoreNum > coreNum) {
+        *usedCoreNum = coreNum;
+    }
+}
+
 // Main tiling function
 static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
 {
@@ -130,19 +151,10 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, gsDesc);
     ge::DataType gsDtype = gsDesc->GetDataType();
 
-    // 7. Compute chunkSize based on dtype
+    // 7-8. Compute chunkSize and multi-core partitioning
     uint32_t chunkSize;
-    if (dataType == ge::DT_FLOAT) {
-        chunkSize = CHUNK_SIZE_FP32;
-    } else {
-        chunkSize = CHUNK_SIZE_FP16_BF16;
-    }
-
-    // 8. Multi-core partitioning
-    int64_t usedCoreNum = CeilDiv(totalElements, static_cast<int64_t>(chunkSize));
-    if (usedCoreNum > coreNum) {
-        usedCoreNum = coreNum;
-    }
+    int64_t usedCoreNum;
+    ComputeTilingParams(totalElements, dataType, coreNum, &chunkSize, &usedCoreNum);
 
     // 9. Fill tiling data (CACHE-SAFE: only shape-related fields)
     tiling->totalElements = static_cast<uint32_t>(totalElements);

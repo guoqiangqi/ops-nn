@@ -47,15 +47,17 @@ constexpr int64_t ALIGN_256 = 256;                         // UB 对齐字节数
 
 static const gert::Shape g_vec_1_shape = {1};
 
-static inline const gert::Shape EnsureNotScalar(const gert::Shape& in_shape) {
-    if (in_shape.GetDimNum() == 0) {
+// V2D shape normalization: promote a 0-dim scalar to a 1-element shape so that
+// var/accum/grad (which must share the same flattened dim0) can be tiled uniformly.
+static inline const gert::Shape EnsureNotScalarShape(const gert::Shape& inputShape) {
+    if (inputShape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
-    return in_shape;
+    return inputShape;
 }
 
-// 获取平台信息
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
+// 获取平台信息（V2D 专用：ubSize 用于 UB 切分，coreNum 用于多核切分）
+static ge::graphStatus GetV2dPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -75,17 +77,17 @@ static ge::graphStatus GetShapeAttrsInfo(
     // 获取 var shape（展平为 dim0）
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
-    auto varShape = EnsureNotScalar(inputVar->GetStorageShape());
+    auto varShape = EnsureNotScalarShape(inputVar->GetStorageShape());
     *dim0 = varShape.GetShapeSize();
 
     // shape 一致性校验（var, accum, grad 三者 shape 必须一致）
     auto inputAccum = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
-    auto accumShape = EnsureNotScalar(inputAccum->GetStorageShape());
+    auto accumShape = EnsureNotScalarShape(inputAccum->GetStorageShape());
 
     auto inputGrad = context->GetInputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
-    auto gradShape = EnsureNotScalar(inputGrad->GetStorageShape());
+    auto gradShape = EnsureNotScalarShape(inputGrad->GetStorageShape());
 
     OP_CHECK_IF(
         varShape.GetShapeSize() != accumShape.GetShapeSize() ||
@@ -124,6 +126,55 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// Compute multi-core partitioning and UB tiling, writing results into TilingData (steps 5-6).
+// V2D-specific: splits dim0 across cores (blockFormer/blockNum) and computes
+// per-core UB loop counts (ubFormer/ubLoop*/ubTail*) based on the FP32/FP16
+// buffer divisor derived from the V2D 5-buffer FP16 layout.
+static void ComputeMultiCorePartition(int64_t dim0, ge::DataType dataType,
+                                      int64_t availableCoreNum, uint64_t ubSize,
+                                      ApplyAdagradV2dTilingData* tiling)
+{
+    // 5. 多核切分计算
+    int64_t elemBytes = (dataType == ge::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
+    int64_t minDtypeBits = elemBytes * 8;  // FP32=32, FP16=16
+    int64_t coreNum = (dim0 * minDtypeBits + MIN_TILING_BITS_SIZE_PER_CORE - 1)
+                      / MIN_TILING_BITS_SIZE_PER_CORE;
+    coreNum = std::min(coreNum, availableCoreNum);
+
+    int64_t blockFormer = CeilAlign(CeilDiv(dim0, coreNum), ELEM_ALIGN_FACTOR);
+    int64_t blockNum = CeilDiv(dim0, blockFormer);
+
+    // 6. UB 切分计算
+    int64_t bufferDivisor;
+    if (dataType == ge::DT_FLOAT) {
+        bufferDivisor = 4 * sizeof(float);  // 16
+    } else {
+        bufferDivisor = 5 * elemBytes + 2 * sizeof(float);  // 18
+    }
+    int64_t maxElemNum = (static_cast<int64_t>(ubSize) - ALIGN_256) / bufferDivisor;
+
+    int64_t alignFactor = ALIGN_256 * 8 / minDtypeBits;
+    int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
+
+    // 循环次数计算
+    int64_t ubLoopOfFormerBlock = CeilDiv(blockFormer, ubFormer);
+    int64_t ubTailOfFormerBlock = blockFormer - (ubLoopOfFormerBlock - 1) * ubFormer;
+
+    int64_t blockTail = dim0 - (blockNum - 1) * blockFormer;
+    int64_t ubLoopOfTailBlock = CeilDiv(blockTail, ubFormer);
+    int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * ubFormer;
+
+    // 写入 TilingData 分区字段（CACHE-SAFE: 只存 shape 字段，不存 lr/epsilon）
+    tiling->coreNum = static_cast<int32_t>(coreNum);
+    tiling->blockFormer = blockFormer;
+    tiling->blockNum = blockNum;
+    tiling->ubFormer = ubFormer;
+    tiling->ubLoopOfFormerBlock = ubLoopOfFormerBlock;
+    tiling->ubTailOfFormerBlock = ubTailOfFormerBlock;
+    tiling->ubLoopOfTailBlock = ubLoopOfTailBlock;
+    tiling->ubTailOfTailBlock = ubTailOfTailBlock;
+}
+
 // Tiling 分发入口
 static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
 {
@@ -132,8 +183,8 @@ static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t availableCoreNum;
     OP_CHECK_IF(
-        GetPlatformInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
+        GetV2dPlatformInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetV2dPlatformInfo error"),
         return ge::GRAPH_FAILED);
 
     // 2. 获取 shape/属性信息（CACHE-SAFE: 不读 lr/epsilon）
@@ -168,48 +219,12 @@ static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    // 5. 多核切分计算
-    int64_t elemBytes = (dataType == ge::DT_FLOAT) ? sizeof(float) : sizeof(uint16_t);
-    int64_t minDtypeBits = elemBytes * 8;  // FP32=32, FP16=16
-    int64_t coreNum = (dim0 * minDtypeBits + MIN_TILING_BITS_SIZE_PER_CORE - 1)
-                      / MIN_TILING_BITS_SIZE_PER_CORE;
-    coreNum = std::min(coreNum, availableCoreNum);
-
-    int64_t blockFormer = CeilAlign(CeilDiv(dim0, coreNum), ELEM_ALIGN_FACTOR);
-    int64_t blockNum = CeilDiv(dim0, blockFormer);
-
-    // 6. UB 切分计算
-    int64_t bufferDivisor;
-    if (dataType == ge::DT_FLOAT) {
-        bufferDivisor = 4 * sizeof(float);  // 16
-    } else {
-        bufferDivisor = 5 * elemBytes + 2 * sizeof(float);  // 18
-    }
-    int64_t maxElemNum = (static_cast<int64_t>(ubSize) - ALIGN_256) / bufferDivisor;
-
-    int64_t alignFactor = ALIGN_256 * 8 / minDtypeBits;
-    int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
-
-    // 循环次数计算
-    int64_t ubLoopOfFormerBlock = CeilDiv(blockFormer, ubFormer);
-    int64_t ubTailOfFormerBlock = blockFormer - (ubLoopOfFormerBlock - 1) * ubFormer;
-
-    int64_t blockTail = dim0 - (blockNum - 1) * blockFormer;
-    int64_t ubLoopOfTailBlock = CeilDiv(blockTail, ubFormer);
-    int64_t ubTailOfTailBlock = blockTail - (ubLoopOfTailBlock - 1) * ubFormer;
-
-    // 7. 填充 TilingData（CACHE-SAFE: 只存 shape 字段，不存 lr/epsilon）
+    // 5-7. 多核切分 + UB 切分计算（结果写入 TilingData）+ 填充 dim0
+    //      CACHE-SAFE: 只存 shape 字段，不存 lr/epsilon
     tiling->dim0 = dim0;
-    tiling->coreNum = static_cast<int32_t>(coreNum);
-    tiling->blockFormer = blockFormer;
-    tiling->blockNum = blockNum;
-    tiling->ubFormer = ubFormer;
-    tiling->ubLoopOfFormerBlock = ubLoopOfFormerBlock;
-    tiling->ubTailOfFormerBlock = ubTailOfFormerBlock;
-    tiling->ubLoopOfTailBlock = ubLoopOfTailBlock;
-    tiling->ubTailOfTailBlock = ubTailOfTailBlock;
+    ComputeMultiCorePartition(dim0, dataType, availableCoreNum, ubSize, tiling);
 
-    context->SetBlockDim(static_cast<uint32_t>(blockNum));
+    context->SetBlockDim(static_cast<uint32_t>(tiling->blockNum));
 
     // 8. 设置 TilingKey（编码 dtype + updateSlots = 6 组合）
     // lr/epsilon 已改为 Tensor 输入，无需 TilingKey 编码（CACHE-SAFE）
