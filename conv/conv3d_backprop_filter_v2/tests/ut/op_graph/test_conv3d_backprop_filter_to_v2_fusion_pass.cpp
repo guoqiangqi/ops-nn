@@ -274,3 +274,87 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, largeDivideKCase)
     EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
     EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
 }
+
+// Test 11: x DHWCN format, output NDHWC - x 为 DHWCN 格式，验证 GetInputDepthDim DHWCN 分支
+// x DHWCN {4,8,8,16,2}: D=4(index 0); output NDHWC {2,1,4,4,16}: cin=16, cout=2; product=4*16*2=128 < 16384
+TEST_F(Conv3dBpFilterToV2FusionPassTest, xDhwcnFormatNeedTranspose)
+{
+    auto builder = es::EsGraphBuilder("xDhwcnFormatNeedTranspose");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_DHWCN, {4, 8, 8, 16, 2});
+    auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 4, 4, 16});
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 1, 4, 4, 16}, FORMAT_NDHWC);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
+    EXPECT_TRUE(CheckNodeExists(graph, "Transpose"));
+}
+
+// Test 12: x NDHWC format, output DHWCN - x 为 NDHWC 格式，验证 GetInputDepthDim NDHWC 分支
+// x NDHWC {2,16,8,8,32}: D=16(index 1); output DHWCN {8,8,16,32,2}: cin=32, cout=2; product=16*32*2=1024 < 16384
+TEST_F(Conv3dBpFilterToV2FusionPassTest, xNdhwcFormatOutputDhwcn)
+{
+    auto builder = es::EsGraphBuilder("xNdhwcFormatOutputDhwcn");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NDHWC, {2, 16, 8, 8, 32});
+    auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 4, 4, 64});
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {8, 8, 16, 32, 2}, FORMAT_DHWCN);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
+    EXPECT_TRUE(CheckNodeExists(graph, "Transpose"));
+}
+
+// Test 13: divide K exact boundary - di*cin*cout == 16384, 不需要 Transpose
+// x NCDHW {2,512,16,16,16}: D=16; output NDHWC {2,1,8,8,512}: cin=512, cout=2; product=16*512*2=16384 >= 16384
+TEST_F(Conv3dBpFilterToV2FusionPassTest, divideKExactBoundaryNoTranspose)
+{
+    auto builder = es::EsGraphBuilder("divideKExactBoundaryNoTranspose");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 512, 16, 16, 16});
+    auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 1024});
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 1, 8, 8, 512}, FORMAT_NDHWC);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
+    EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
+}
+
+// Test 14: x NDHWC format, large depth - product > 16384, 不需要 Transpose
+// x NDHWC {2,256,16,16,16}: D=256(index 1); output NDHWC {2,1,8,8,64}: cin=64, cout=2; product=256*64*2=32768 > 16384
+TEST_F(Conv3dBpFilterToV2FusionPassTest, xNdhwcLargeDepthNoTranspose)
+{
+    auto builder = es::EsGraphBuilder("xNdhwcLargeDepthNoTranspose");
+    auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NDHWC, {2, 256, 16, 16, 16});
+    auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
+    auto outBackprop = builder.CreateInput(2, "out_backprop", DT_FLOAT16, FORMAT_NDHWC, {2, 1, 8, 8, 128});
+
+    auto y = CreateConv3dBpFilterNode(
+        builder, "Conv3DBackpropFilter", x, filterSize, outBackprop, {1, 1, 1, 1, 1}, {0, 0, 0, 0, 0, 0},
+        {1, 1, 1, 1, 1}, 1, "NCDHW", DT_FLOAT16, {2, 1, 8, 8, 64}, FORMAT_NDHWC);
+
+    std::shared_ptr<Graph> graph = builder.BuildAndReset({y});
+    CustomPassContext ctx;
+    ops::Conv3DBackpropFilterToV2FusionPass pass({AscendString("Conv3DBackpropFilter")});
+    EXPECT_EQ(pass.Run(graph, ctx), SUCCESS);
+    EXPECT_TRUE(CheckNodeExists(graph, "Conv3DBackpropFilterV2"));
+    EXPECT_FALSE(CheckNodeExists(graph, "Transpose"));
+}

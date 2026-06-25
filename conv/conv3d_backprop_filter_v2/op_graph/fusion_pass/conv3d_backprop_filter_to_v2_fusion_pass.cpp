@@ -30,6 +30,58 @@ AscendString Conv3DBackpropFilterToV2FusionPass::GetNodeType() const
     return CONV_BACKPROP_FILTER_V2_PASS;
 }
 
+bool Conv3DBackpropFilterToV2FusionPass::IsDynamicShape() const
+{
+    return input0Desc.GetShape().GetShapeSize() == -1 ||
+           input2Desc.GetShape().GetShapeSize() == -1 ||
+           outputDesc.GetShape().GetShapeSize() == -1;
+}
+
+bool Conv3DBackpropFilterToV2FusionPass::GetOutputChannelDims(int64_t& cin, int64_t& cout) const
+{
+    auto yShapeVec = outputDesc.GetShape().GetDims();
+    OP_CHECK_IF(yShapeVec.size() != CONV_DIM_LENGTH,
+                OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV_DIM_LENGTH),
+                return false);
+
+    auto outputOriginFormat = outputDesc.GetOriginFormat();
+    if (outputOriginFormat == Format::FORMAT_NDHWC) {
+        cin = yShapeVec[C_DIM_NDHWC_INDEX];
+        cout = yShapeVec[N_DIM_NDHWC_INDEX];
+    } else {
+        cin = yShapeVec[C_DIM_DHWCN_INDEX];
+        cout = yShapeVec[N_DIM_DHWCN_INDEX];
+    }
+    return true;
+}
+
+bool Conv3DBackpropFilterToV2FusionPass::GetInputDepthDim(int64_t& di) const
+{
+    auto xShapeVec = input0Desc.GetShape().GetDims();
+    OP_CHECK_IF(xShapeVec.size() != CONV_DIM_LENGTH,
+                OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d",
+                        xShapeVec.size(), CONV_DIM_LENGTH), return false);
+
+    auto xOriginFormat = input0Desc.GetOriginFormat();
+    if (xOriginFormat == Format::FORMAT_NDHWC) {
+        di = xShapeVec[D_DIM_NDHWC_INDEX];
+    } else if (xOriginFormat == Format::FORMAT_DHWCN) {
+        di = xShapeVec[D_DIM_DHWCN_INDEX];
+    } else {
+        di = xShapeVec[D_DIM_NCDHW_INDEX];
+    }
+    return true;
+}
+
+bool Conv3DBackpropFilterToV2FusionPass::MeetDivideKCondition(int64_t di, int64_t cin, int64_t cout) const
+{
+    int64_t product = di * cin * cout;
+    OP_LOGD(GetNodeType().GetString(),
+            "CheckTransposeNeeded: di=%ld, cin=%ld, cout=%ld, product=%ld, threshold=%ld",
+            di, cin, cout, product, CONDICTION_DIVIDE_K);
+    return product < CONDICTION_DIVIDE_K;
+}
+
 bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
 {
     auto outputOriginFormat = outputDesc.GetOriginFormat();
@@ -38,39 +90,18 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
         return false;
     }
 
-    bool isDynamic = input0Desc.GetShape().GetShapeSize() == -1 || 
-                input2Desc.GetShape().GetShapeSize() == -1 ||
-                outputDesc.GetShape().GetShapeSize() == -1;
-    if (isDynamic) {
+    if (IsDynamicShape()) {
         OP_LOGD(GetNodeType().GetString(), "all shape must be specify.");
         return false;
     }
 
-    auto yShapeVec = outputDesc.GetShape().GetDims();
-    OP_CHECK_IF(yShapeVec.size() != CONV_DIM_LENGTH,
-                OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV_DIM_LENGTH),
-                return false);
-
     int64_t cin = 0, cout = 0, di = 0;
-    if (outputOriginFormat == Format::FORMAT_NDHWC) {
-        cin = yShapeVec[C_DIM_NDHWC_INDEX];
-        cout = yShapeVec[N_DIM_NDHWC_INDEX];
-        auto xShapeVec = input0Desc.GetShape().GetDims();
-        OP_CHECK_IF(xShapeVec.size() != CONV_DIM_LENGTH,
-                    OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for NDHWC format",
-                            xShapeVec.size(), CONV_DIM_LENGTH), return false);
-        di = xShapeVec[D_DIM_NDHWC_INDEX];
-    } else {
-        cin = yShapeVec[C_DIM_DHWCN_INDEX];
-        cout = yShapeVec[N_DIM_DHWCN_INDEX];
-        auto xShapeVec = input0Desc.GetShape().GetDims();
-        OP_CHECK_IF(xShapeVec.size() != CONV_DIM_LENGTH,
-                    OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for DHWCN format",
-                            xShapeVec.size(), CONV_DIM_LENGTH), return false);
-        di = xShapeVec[D_DIM_NCDHW_INDEX];
-    } 
-    
-    if (di * cin * cout >= CONDICTION_DIVIDE_K) {
+    OP_CHECK_IF(!GetOutputChannelDims(cin, cout),
+                OP_LOGE(GetNodeType().GetString(), "GetOutputChannelDims failed"), return false);
+    OP_CHECK_IF(!GetInputDepthDim(di),
+                OP_LOGE(GetNodeType().GetString(), "GetInputDepthDim failed"), return false);
+
+    if (!MeetDivideKCondition(di, cin, cout)) {
         OP_LOGD(GetNodeType().GetString(), "need satisfy divide K condition.");
         return false;
     }
