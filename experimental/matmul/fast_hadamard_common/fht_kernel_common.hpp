@@ -44,6 +44,9 @@ PTO_INTERNAL void DrainPipeEvents()
 PTO_INTERNAL bool ResolveCoreWork(uint32_t batch, uint32_t num_cores, uint32_t vid, uint32_t& sample_offset,
                                   uint32_t& samples_to_process)
 {
+    if (num_cores == 0) {
+        return false;
+    }
     const uint32_t samples_per_core = (batch + num_cores - 1) / num_cores;
     sample_offset = samples_per_core * vid;
     if (sample_offset >= batch) {
