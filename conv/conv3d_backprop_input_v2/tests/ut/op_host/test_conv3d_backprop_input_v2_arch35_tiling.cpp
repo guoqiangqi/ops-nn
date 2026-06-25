@@ -100,13 +100,13 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
 
     // 16个u8类型的值
     uint32_t startField = 0;
-    uint32_t endField = 16 * sizeof(uint32_t);
+    uint32_t endField = 16 * sizeof(uint8_t);
     for (size_t i = startField; i < endField; i += sizeof(uint8_t)) {
         result += std::to_string((reinterpret_cast<const uint8_t*>(tiling_data->GetData())[i / sizeof(uint8_t)]));
         result += " ";
     }
 
-    // 29个u32的dim分核相关参数
+    // 29个u32类型的值
     startField = endField;
     endField += 29 * sizeof(uint32_t);
     for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
@@ -114,7 +114,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
         result += " ";
     }
 
-    // 5个int32的dim分核相关参数
+    // 5个int32类型的值
     startField = endField;
     endField += 5 * sizeof(int32_t);
     for (size_t i = startField; i < endField; i += sizeof(int32_t)) {
@@ -122,7 +122,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
         result += " ";
     }
 
-    // 13个u32的dim分核相关参数(最后有一个地址对齐不需要打印)
+    // 13个u32类型的值(最后有一个地址对齐不需要打印)
     startField = endField;
     endField += 13 * sizeof(uint32_t);
     for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
@@ -131,7 +131,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     }
     endField += 1 * sizeof(uint32_t);
 
-    // 6个u64的dim分核相关参数
+    // 6个u64类型的值
     startField = endField;
     endField += 6 * sizeof(uint64_t);
     for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
@@ -139,7 +139,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
         result += " ";
     }
 
-    // 2个bool的dim分核相关参数
+    // 2个bool类型的值
     startField = endField;
     endField += 2 * sizeof(bool);
     for (size_t i = startField; i < endField; i += sizeof(bool)) {
@@ -156,7 +156,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     }
     endField += 5 * sizeof(int8_t);
 
-    // 1个u64的dim分核相关参数
+    // 1个u64类型的值
     startField = endField;
     endField += 1 * sizeof(uint64_t);
     for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
@@ -164,7 +164,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
         result += " ";
     }
 
-    // 2个u32的dim分核相关参数
+    // 2个u32类型的值
     startField = endField;
     endField += 2 * sizeof(uint32_t);
     for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
@@ -1086,7 +1086,7 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
      {32, 128, 1, 7, 7},
      ge::FORMAT_ND,
      ge::FORMAT_NCDHW,
-     ge::FORMAT_NCDHW,
+     ge::FORMAT_NCDHW,/
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
