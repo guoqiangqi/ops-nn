@@ -134,19 +134,19 @@ ge::graphStatus BatchNormGradV3TilingRASplitR::Stage2UbTiling()
 
 uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
 {
-    // fused快速路径触发条件(与kernel结构假设一一对应)：
-    //  - fp32(dy与weight均为float)；
-    //  - 各核行数一致(blockFactor==tailBlockFactor)，binaryBlockCnt==2、binaryFoldPoint==1；
-    //  - single: aLoopTimes==1；pair: aLoopTimes==2且aFactorTail==aFactor。
+    // fused快速路径触发条件(各核行数一致 binaryBlockCnt==2、binaryFoldPoint==1)：
+    //  - single(aLoopTimes==1, C≤aFactor): dtype无关,fp32/fp16/bf16均可(只驻留1个tile,UB~224KB放得下)；
+    //  - pair(aLoopTimes==2): 仅fp32。fp16/bf16的aFactor=128→aFactorAlign=128使所有buffer翻倍,
+    //    pair驻留2tile+float tmp+stage1归约缓冲≈288KB>248KB UB,会NO_OUTPUT崩;故fp16/bf16的pair退generic。
+    //    fp32 pair含部分尾块(C∈65~127),kernel按aFactorTail处理。
+    // aLoopTimes>2不fuse:跨核SyncAll翻倍开销>省下的(L2吸收的)GM重读,实测反比generic慢16~27%。
     bool isFp32 = (dyDtype == ge::DataType::DT_FLOAT) && (weightDtype == ge::DataType::DT_FLOAT);
     bool uniformFold = (blockFactor_ == tailBlockFactor_) && (binaryBlockCnt_ == 2) && (binaryFoldPoint_ == 1);
-    // fusion仅在A-tile少时划算：实测aLoopTimes>2时(C256/C512)，跨核SyncAll翻倍(4/8次 vs generic 2次)
-    // 的开销超过省下的那遍(被L2吸收的)GM重读，fused-pair反比generic慢16~27%，故限定aLoopTimes∈{1,2}。
-    if (isFp32 && uniformFold) {
+    if (uniformFold) {
         if (aLoopTimes_ == 1) {
             return BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY;
         }
-        if (aLoopTimes_ == 2 && aFactorTail_ == aFactor_) {
+        if (aLoopTimes_ == 2 && isFp32) {
             return BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY;
         }
     }

@@ -240,32 +240,36 @@ private:
     __aicore__ inline void ProcessFusedPairFp32()
     {
         FusedPairFp32InitBuffer();
-        int64_t aLength = tilingData_->aFactor;
         for (uint32_t groupIdx = 0; groupIdx < tilingData_->aLoopTimes; groupIdx += 2) {
             int64_t baseOffset0 = groupIdx * tilingData_->aFactor;
             int64_t baseOffset1 = baseOffset0 + tilingData_->aFactor;
+            // 每个tile按是否为最后一个A-tile取aLength,支持部分尾块(fp32 C∈65~127、fp16 C∈129~255)
+            int64_t aLength0 =
+                (groupIdx == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
+            int64_t aLength1 =
+                (groupIdx + 1 == tilingData_->aLoopTimes - 1) ? tilingData_->aFactorTail : tilingData_->aFactor;
 
             LocalTensor<DY_TYPE> dyMainInput0;
             LocalTensor<DY_TYPE> xMainInput0;
             LocalTensor<DY_TYPE> dyFoldInput0;
             LocalTensor<DY_TYPE> xFoldInput0;
-            ProcessFusedOneAFactorToWs(baseOffset0, aLength, dyMainInput0, xMainInput0, dyFoldInput0, xFoldInput0);
+            ProcessFusedOneAFactorToWs(baseOffset0, aLength0, dyMainInput0, xMainInput0, dyFoldInput0, xFoldInput0);
 
             LocalTensor<DY_TYPE> dyMainInput1;
             LocalTensor<DY_TYPE> xMainInput1;
             LocalTensor<DY_TYPE> dyFoldInput1;
             LocalTensor<DY_TYPE> xFoldInput1;
-            ProcessFusedOneAFactorToWs(baseOffset1, aLength, dyMainInput1, xMainInput1, dyFoldInput1, xFoldInput1);
+            ProcessFusedOneAFactorToWs(baseOffset1, aLength1, dyMainInput1, xMainInput1, dyFoldInput1, xFoldInput1);
 
             SyncAll();
             if (blockIdx_ == 0) {
-                ProcessDbetaDgammaOneAFactor(baseOffset0, aLength);
-                ProcessDbetaDgammaOneAFactor(baseOffset1, aLength);
+                ProcessDbetaDgammaOneAFactor(baseOffset0, aLength0);
+                ProcessDbetaDgammaOneAFactor(baseOffset1, aLength1);
             }
             SyncAll();
 
-            ProcessFusedOneAFactorDx(baseOffset0, aLength, dyMainInput0, xMainInput0, dyFoldInput0, xFoldInput0);
-            ProcessFusedOneAFactorDx(baseOffset1, aLength, dyMainInput1, xMainInput1, dyFoldInput1, xFoldInput1);
+            ProcessFusedOneAFactorDx(baseOffset0, aLength0, dyMainInput0, xMainInput0, dyFoldInput0, xFoldInput0);
+            ProcessFusedOneAFactorDx(baseOffset1, aLength1, dyMainInput1, xMainInput1, dyFoldInput1, xFoldInput1);
         }
     }
 
