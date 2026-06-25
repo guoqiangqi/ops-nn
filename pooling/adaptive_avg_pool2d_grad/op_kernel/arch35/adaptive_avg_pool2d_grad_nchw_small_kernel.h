@@ -76,6 +76,9 @@ private:
     TBuf<QuePosition::VECCALC> stWRegBuf_;
     TBuf<QuePosition::VECCALC> edWRegBuf_;
     TBuf<QuePosition::VECCALC> coverWRegBuf_;
+    TBuf<QuePosition::VECCALC> stHRegBuf_;
+    TBuf<QuePosition::VECCALC> edHRegBuf_;
+    TBuf<QuePosition::VECCALC> coverHRegBuf_;
 
     GlobalTensor<T> gradInputGm_;
     GlobalTensor<T> yGm_;
@@ -149,6 +152,9 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::Init(
     pipe_.InitBuffer(stWRegBuf_, platform::GetVRegSize());
     pipe_.InitBuffer(edWRegBuf_, platform::GetVRegSize());
     pipe_.InitBuffer(coverWRegBuf_, platform::GetVRegSize());
+    pipe_.InitBuffer(stHRegBuf_, platform::GetVRegSize());
+    pipe_.InitBuffer(edHRegBuf_, platform::GetVRegSize());
+    pipe_.InitBuffer(coverHRegBuf_, platform::GetVRegSize());
 }
 
 template <typename T, typename INDEX>
@@ -447,87 +453,147 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
     __local_mem__ INDEX* edWAddr = reinterpret_cast<__local_mem__ INDEX*>(edWLocal.GetPhyAddr());
     __local_mem__ INDEX* coverWAddr = reinterpret_cast<__local_mem__ INDEX*>(coverWLocal.GetPhyAddr());
 
+    LocalTensor<INDEX> stHLocal = stHRegBuf_.Get<INDEX>();
+    LocalTensor<INDEX> edHLocal = edHRegBuf_.Get<INDEX>();
+    LocalTensor<INDEX> coverHLocal = coverHRegBuf_.Get<INDEX>();
+
+    __local_mem__ INDEX* stHAddr = reinterpret_cast<__local_mem__ INDEX*>(stHLocal.GetPhyAddr());
+    __local_mem__ INDEX* edHAddr = reinterpret_cast<__local_mem__ INDEX*>(edHLocal.GetPhyAddr());
+    __local_mem__ INDEX* coverHAddr = reinterpret_cast<__local_mem__ INDEX*>(coverHLocal.GetPhyAddr());
+
     const INDEX wTileStart = static_cast<INDEX>(wAxisIndex_ * tiling_->wOutputInner);
     const INDEX wTileEnd = static_cast<INDEX>(wTileStart + wOutputActual_);
     const INDEX wOutput = static_cast<INDEX>(tiling_->wOutput);
     const INDEX wGradInput = static_cast<INDEX>(tiling_->wInput);
 
-    for (int64_t swLocalBatch = 0; swLocalBatch < wGradInputActual_; swLocalBatch += INDEX_VF_LEN) {
-        int64_t curBatchCount = wGradInputActual_ - swLocalBatch;
-        curBatchCount = curBatchCount > INDEX_VF_LEN ? INDEX_VF_LEN : curBatchCount;
+    const INDEX hTileStart = static_cast<INDEX>(hAxisIndex_ * tiling_->hOutputInner);
+    const INDEX hTileEnd = static_cast<INDEX>(hTileStart + hOutputActual_);
+    const INDEX hOutput = static_cast<INDEX>(tiling_->hOutput);
+    const INDEX hGradInput = static_cast<INDEX>(tiling_->hInput);
 
-        const INDEX wBaseIdx = static_cast<INDEX>(wStLeftCornerIdx_ + swLocalBatch);
-        uint32_t batchCountMask = static_cast<uint32_t>(curBatchCount);
+    for (int64_t shLocalBatch = 0; shLocalBatch < hGradInputActual_; shLocalBatch += INDEX_VF_LEN) {
+        int64_t curHBatchCount = hGradInputActual_ - shLocalBatch;
+        curHBatchCount = curHBatchCount > INDEX_VF_LEN ? INDEX_VF_LEN : curHBatchCount;
+
+        const INDEX hBaseIdx = static_cast<INDEX>(hStLeftCornerIdx_ + shLocalBatch);
+        uint32_t hBatchCountMask = static_cast<uint32_t>(curHBatchCount);
 
         __VEC_SCOPE__
         {
-            MicroAPI::RegTensor<INDEX> idx;
-            MicroAPI::Arange(idx, wBaseIdx);
+            MicroAPI::RegTensor<INDEX> hIdx;
+            MicroAPI::Arange(hIdx, hBaseIdx);
 
-            MicroAPI::MaskReg allMask = MicroAPI::CreateMask<INDEX, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg batchMask = MicroAPI::UpdateMask<INDEX>(batchCountMask);
+            MicroAPI::MaskReg hAllMask = MicroAPI::CreateMask<INDEX, MicroAPI::MaskPattern::ALL>();
+            MicroAPI::MaskReg hBatchMask = MicroAPI::UpdateMask<INDEX>(hBatchCountMask);
 
-            MicroAPI::RegTensor<INDEX> regConstOutput;
-            MicroAPI::Duplicate(regConstOutput, wOutput);
+            MicroAPI::RegTensor<INDEX> hRegOut;
+            MicroAPI::Duplicate(hRegOut, hOutput);
 
-            MicroAPI::RegTensor<INDEX> regConstInput;
-            MicroAPI::Duplicate(regConstInput, wGradInput);
+            MicroAPI::RegTensor<INDEX> hRegIn;
+            MicroAPI::Duplicate(hRegIn, hGradInput);
 
-            MicroAPI::RegTensor<INDEX> stGlobal;
-            MicroAPI::Mul(stGlobal, idx, regConstOutput, allMask);
-            MicroAPI::Div(stGlobal, stGlobal, regConstInput, allMask);
+            MicroAPI::RegTensor<INDEX> hStGlobal;
+            MicroAPI::Mul(hStGlobal, hIdx, hRegOut, hAllMask);
+            MicroAPI::Div(hStGlobal, hStGlobal, hRegIn, hAllMask);
 
-            MicroAPI::RegTensor<INDEX> edGlobal;
-            MicroAPI::Adds(edGlobal, idx, INDEX(1), allMask);
-            MicroAPI::Mul(edGlobal, edGlobal, regConstOutput, allMask);
-            MicroAPI::Add(edGlobal, edGlobal, regConstInput, allMask);
-            MicroAPI::Adds(edGlobal, edGlobal, INDEX(-1), allMask);
-            MicroAPI::Div(edGlobal, edGlobal, regConstInput, allMask);
+            MicroAPI::RegTensor<INDEX> hEdGlobal;
+            MicroAPI::Adds(hEdGlobal, hIdx, INDEX(1), hAllMask);
+            MicroAPI::Mul(hEdGlobal, hEdGlobal, hRegOut, hAllMask);
+            MicroAPI::Add(hEdGlobal, hEdGlobal, hRegIn, hAllMask);
+            MicroAPI::Adds(hEdGlobal, hEdGlobal, INDEX(-1), hAllMask);
+            MicroAPI::Div(hEdGlobal, hEdGlobal, hRegIn, hAllMask);
 
-            MicroAPI::RegTensor<INDEX> cover;
-            MicroAPI::Sub(cover, edGlobal, stGlobal, allMask);
+            MicroAPI::RegTensor<INDEX> hCover;
+            MicroAPI::Sub(hCover, hEdGlobal, hStGlobal, hAllMask);
 
-            MicroAPI::Maxs(stGlobal, stGlobal, wTileStart, allMask);
-            MicroAPI::Adds(stGlobal, stGlobal, INDEX(-wTileStart), allMask);
+            MicroAPI::Maxs(hStGlobal, hStGlobal, hTileStart, hAllMask);
+            MicroAPI::Adds(hStGlobal, hStGlobal, INDEX(-hTileStart), hAllMask);
 
-            MicroAPI::Mins(edGlobal, edGlobal, wTileEnd, allMask);
-            MicroAPI::Adds(edGlobal, edGlobal, INDEX(-wTileStart), allMask);
+            MicroAPI::Mins(hEdGlobal, hEdGlobal, hTileEnd, hAllMask);
+            MicroAPI::Adds(hEdGlobal, hEdGlobal, INDEX(-hTileStart), hAllMask);
 
-            MicroAPI::DataCopy(stWAddr, stGlobal, batchMask);
-            MicroAPI::DataCopy(edWAddr, edGlobal, batchMask);
-            MicroAPI::DataCopy(coverWAddr, cover, batchMask);
+            MicroAPI::DataCopy(stHAddr, hStGlobal, hBatchMask);
+            MicroAPI::DataCopy(edHAddr, hEdGlobal, hBatchMask);
+            MicroAPI::DataCopy(coverHAddr, hCover, hBatchMask);
         }
 
         PIPE_V_S();
 
-        for (int64_t shLocal = 0; shLocal < hGradInputActual_; ++shLocal) {
-            int64_t stH = 0;
-            int64_t edH = 0;
-            int64_t coverH = 0;
-            CalcOutputRangeFromInputIndex(
-                hStLeftCornerIdx_ + shLocal, tiling_->hOutput, tiling_->hInput, hAxisIndex_, tiling_->hOutputInner,
-                hOutputActual_, stH, edH, coverH);
+        for (int64_t swLocalBatch = 0; swLocalBatch < wGradInputActual_; swLocalBatch += INDEX_VF_LEN) {
+            int64_t curBatchCount = wGradInputActual_ - swLocalBatch;
+            curBatchCount = curBatchCount > INDEX_VF_LEN ? INDEX_VF_LEN : curBatchCount;
 
-            if (edH <= stH || coverH <= 0) {
-                continue;
+            const INDEX wBaseIdx = static_cast<INDEX>(wStLeftCornerIdx_ + swLocalBatch);
+            uint32_t batchCountMask = static_cast<uint32_t>(curBatchCount);
+
+            __VEC_SCOPE__
+            {
+                MicroAPI::RegTensor<INDEX> idx;
+                MicroAPI::Arange(idx, wBaseIdx);
+
+                MicroAPI::MaskReg allMask = MicroAPI::CreateMask<INDEX, MicroAPI::MaskPattern::ALL>();
+                MicroAPI::MaskReg batchMask = MicroAPI::UpdateMask<INDEX>(batchCountMask);
+
+                MicroAPI::RegTensor<INDEX> regConstOutput;
+                MicroAPI::Duplicate(regConstOutput, wOutput);
+
+                MicroAPI::RegTensor<INDEX> regConstInput;
+                MicroAPI::Duplicate(regConstInput, wGradInput);
+
+                MicroAPI::RegTensor<INDEX> stGlobal;
+                MicroAPI::Mul(stGlobal, idx, regConstOutput, allMask);
+                MicroAPI::Div(stGlobal, stGlobal, regConstInput, allMask);
+
+                MicroAPI::RegTensor<INDEX> edGlobal;
+                MicroAPI::Adds(edGlobal, idx, INDEX(1), allMask);
+                MicroAPI::Mul(edGlobal, edGlobal, regConstOutput, allMask);
+                MicroAPI::Add(edGlobal, edGlobal, regConstInput, allMask);
+                MicroAPI::Adds(edGlobal, edGlobal, INDEX(-1), allMask);
+                MicroAPI::Div(edGlobal, edGlobal, regConstInput, allMask);
+
+                MicroAPI::RegTensor<INDEX> cover;
+                MicroAPI::Sub(cover, edGlobal, stGlobal, allMask);
+
+                MicroAPI::Maxs(stGlobal, stGlobal, wTileStart, allMask);
+                MicroAPI::Adds(stGlobal, stGlobal, INDEX(-wTileStart), allMask);
+
+                MicroAPI::Mins(edGlobal, edGlobal, wTileEnd, allMask);
+                MicroAPI::Adds(edGlobal, edGlobal, INDEX(-wTileStart), allMask);
+
+                MicroAPI::DataCopy(stWAddr, stGlobal, batchMask);
+                MicroAPI::DataCopy(edWAddr, edGlobal, batchMask);
+                MicroAPI::DataCopy(coverWAddr, cover, batchMask);
             }
 
-            const int64_t hBase = shLocal * wGradInputAligned_;
-            const COMPUTE_TYPE invCoverH = static_cast<COMPUTE_TYPE>(1.0f / static_cast<float>(coverH));
+            PIPE_V_S();
 
-            for (int64_t wInBatch = 0; wInBatch < curBatchCount; ++wInBatch) {
-                const int64_t swLocal = swLocalBatch + wInBatch;
-                const int64_t stW = static_cast<int64_t>(stWAddr[wInBatch]);
-                const int64_t edW = static_cast<int64_t>(edWAddr[wInBatch]);
-                const int64_t coverW = static_cast<int64_t>(coverWAddr[wInBatch]);
+            for (int64_t shLocal = 0; shLocal < curHBatchCount; ++shLocal) {
+                const int64_t stH = static_cast<int64_t>(stHAddr[shLocal]);
+                const int64_t edH = static_cast<int64_t>(edHAddr[shLocal]);
+                const int64_t coverH = static_cast<int64_t>(coverHAddr[shLocal]);
 
-                if (edW <= stW || coverW <= 0) {
+                if (edH <= stH || coverH <= 0) {
                     continue;
                 }
 
-                const int64_t inBase = (hBase + swLocal) * highAxisLocalStride_;
-                const COMPUTE_TYPE scale = invCoverH / static_cast<COMPUTE_TYPE>(coverW);
-                AccumulateOutputRowsForInputPointRegFp32(srcLocal, dstLocal, inBase, scale, stH, edH, stW, edW);
+                const int64_t hIdxGlobal = shLocalBatch + shLocal;
+                const int64_t hBase = hIdxGlobal * wGradInputAligned_;
+                const COMPUTE_TYPE invCoverH = static_cast<COMPUTE_TYPE>(1.0f / static_cast<float>(coverH));
+
+                for (int64_t wInBatch = 0; wInBatch < curBatchCount; ++wInBatch) {
+                    const int64_t swLocal = swLocalBatch + wInBatch;
+                    const int64_t stW = static_cast<int64_t>(stWAddr[wInBatch]);
+                    const int64_t edW = static_cast<int64_t>(edWAddr[wInBatch]);
+                    const int64_t coverW = static_cast<int64_t>(coverWAddr[wInBatch]);
+
+                    if (edW <= stW || coverW <= 0) {
+                        continue;
+                    }
+
+                    const int64_t inBase = (hBase + swLocal) * highAxisLocalStride_;
+                    const COMPUTE_TYPE scale = invCoverH / static_cast<COMPUTE_TYPE>(coverW);
+                    AccumulateOutputRowsForInputPointRegFp32(srcLocal, dstLocal, inBase, scale, stH, edH, stW, edW);
+                }
             }
         }
     }
