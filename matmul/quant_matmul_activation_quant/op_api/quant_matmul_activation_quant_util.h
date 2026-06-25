@@ -25,8 +25,8 @@ struct QuantMatmulActivationQuantParams {
 
     bool transposeX1;
     bool transposeX2;
+    int64_t groupSize;
     const char* activationType;
-    int64_t axis;
     const char* roundMode;
     int64_t scaleAlg;
     double dstTypeMax;

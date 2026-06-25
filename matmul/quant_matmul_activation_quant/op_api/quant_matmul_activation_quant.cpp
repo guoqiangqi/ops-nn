@@ -25,17 +25,17 @@ OP_TYPE_REGISTER(QuantMatmulActivationQuant);
 
 const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulActivationQuant(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, const char* activationType, int64_t axis,
+    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
     const char* roundMode, int64_t scaleAlg, double dstTypeMax, aclOpExecutor* executor)
 {
     L0_DFX(
         QuantMatmulActivationQuant, x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2,
-        activationType, axis, roundMode, scaleAlg, dstTypeMax);
+        groupSize, activationType, roundMode, scaleAlg, dstTypeMax);
 
     // 运行QuantMatmulActivationQuant算子的InferShape函数，推导输出shape
     auto ret = INFER_SHAPE(
         QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(y, yScale),
-        OP_ATTR(transposeX1, transposeX2, activationType, axis, roundMode, scaleAlg, dstTypeMax));
+        OP_ATTR(transposeX1, transposeX2, groupSize, activationType, roundMode, scaleAlg, dstTypeMax));
 
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "InferShape failed.");
@@ -44,7 +44,7 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
 
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(y, yScale),
-        OP_ATTR(transposeX1, transposeX2, activationType, axis, roundMode, scaleAlg, dstTypeMax));
+        OP_ATTR(transposeX1, transposeX2, groupSize, activationType, roundMode, scaleAlg, dstTypeMax));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return {nullptr, nullptr};

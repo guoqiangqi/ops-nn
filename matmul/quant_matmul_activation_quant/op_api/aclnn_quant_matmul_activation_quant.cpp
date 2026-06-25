@@ -81,7 +81,7 @@ static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     // Invoke l0 operator QuantMatmulActivationQuant for calculation.
     auto quantMatmulActivationQuantResults = l0op::QuantMatmulActivationQuant(
         params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.y, params.yScale, params.transposeX1, params.transposeX2,
-        params.activationType, params.axis, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
+        params.groupSize, params.activationType, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
     
     auto yComputeOut = std::get<IDX_0>(quantMatmulActivationQuantResults);
     auto yScaleComputeOut = std::get<IDX_1>(quantMatmulActivationQuantResults);
@@ -107,15 +107,15 @@ extern "C" {
 #endif
 aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, const char* activationType, int64_t axis,
+    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, params.groupSize, const char* activationType,
     const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    QBMMActivationQuant::QuantMatmulActivationQuantParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, activationType, axis, roundMode, scaleAlg, dstTypeMax};
+    QBMMActivationQuant::QuantMatmulActivationQuantParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, roundMode, scaleAlg, dstTypeMax};
 
     L2_DFX_PHASE_1(
         aclnnQuantMatmulActivationQuant,
         DFX_IN(
-            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, activationType, axis, roundMode, scaleAlg,
+            x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, roundMode, scaleAlg,
             dstTypeMax),
         DFX_OUT(y, yScale));
 
