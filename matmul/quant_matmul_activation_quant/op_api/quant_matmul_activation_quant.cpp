@@ -16,25 +16,44 @@
 #include "opdev/op_log.h"
 #include "opdev/shape_utils.h"
 #include "quant_matmul_activation_quant.h"
+#include "util/math_util.h"
 
 using namespace op;
 
 namespace l0op {
 
 OP_TYPE_REGISTER(QuantMatmulActivationQuant);
+constexpr int64_t DIM_TWO = 2L;
+constexpr int64_t BLOCKSIZE = 32L;
 
 const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulActivationQuant(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
-    aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
+    bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, aclOpExecutor* executor)
 {
     L0_DFX(
-        QuantMatmulActivationQuant, x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2,
+        QuantMatmulActivationQuant, x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2,
         groupSize, activationType, roundMode, scaleAlg, dstTypeMax);
+
+    Format format = Format::FORMAT_ND;
+    op::Shape yOutShape;
+    auto yOutDim0 = x1->GetViewShape().GetDim(0);
+    auto yOutDim1 = transposeX2 ? x2->GetViewShape().GetDim(0) : x2->GetViewShape().GetDim(1);
+    yOutShape.AppendDim(yOutDim0);
+    yOutShape.AppendDim(yOutDim1);
+
+    op::Shape yScaleOutShape;
+    auto yScaleOutDim1 = (Ops::Base::CeilDiv(yOutDim1, BLOCKSIZE) + 2 - 1) / 2;
+    yScaleOutShape.AppendDim(yOutDim0);
+    yScaleOutShape.AppendDim(yScaleOutDim1);
+    yScaleOutShape.AppendDim(DIM_TWO);
+    
+    auto yOut = executor->AllocTensor(yOutShape, x1->GetDataType(), format);
+    auto yScaleOut = executor->AllocTensor(yScaleOutShape, x1Scale->GetDataType(), format);
 
     // 运行QuantMatmulActivationQuant算子的InferShape函数，推导输出shape
     auto ret = INFER_SHAPE(
-        QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(y, yScale),
+        QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(yOut, yScaleOut),
         OP_ATTR(transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax));
 
     if (ret != ACLNN_SUCCESS) {
@@ -43,13 +62,13 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
     }
 
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
-        QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(y, yScale),
+        QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(yOut, yScaleOut),
         OP_ATTR(transposeX1, transposeX2, groupSize, activationType, roundMode, scaleAlg, dstTypeMax));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return {nullptr, nullptr};
     }
-    return {y, yScale};
+    return {yOut, yScaleOut};
 }
 
 } // namespace l0op
