@@ -69,6 +69,31 @@ static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, con
     return true;
 }
 
+static bool CheckGradOutputShape(
+    const op::Shape& selfShape, const op::Shape& gradOutputShape, size_t gradOutputDimNum)
+{
+    size_t offset = gradOutputDimNum - DHW_SHAPE_SIZES;
+    for (size_t i = 0; i < offset; i++) {
+        if (selfShape.GetDim(i) != gradOutputShape.GetDim(i)) {
+            std::string shapeMsg = ShapeToString(selfShape) + " and " + ShapeToString(gradOutputShape);
+            std::string reason = ParamDimName("gradOutput", i) + " must match " + ParamDimName("self", i);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                ACLNN_ADAPTIVE_AVG_POOL3D_BACKWARD_NAME, "self and gradOutput", shapeMsg.c_str(), reason.c_str());
+            return false;
+        }
+    }
+    for (size_t i = offset; i < gradOutputDimNum; i++) {
+        if (gradOutputShape.GetDim(i) <= 0) {
+            std::string reason = ParamDimName("gradOutput", i) + " must be greater than 0";
+            std::string gradOutputShapeStr = ShapeToString(gradOutputShape);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ADAPTIVE_AVG_POOL3D_BACKWARD_NAME, "gradOutput", gradOutputShapeStr.c_str(), reason.c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
 static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
 {
     auto selfDimNum = self->GetViewShape().GetDimNum();
@@ -110,26 +135,7 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
             return false;
         }
     }
-    size_t offset = gradOutputDimNum - DHW_SHAPE_SIZES;
-    for (size_t i = 0; i < offset; i++) {
-        if (selfShape.GetDim(i) != gradOutputShape.GetDim(i)) {
-            std::string shapeMsg = ShapeToString(selfShape) + " and " + ShapeToString(gradOutputShape);
-            std::string reason = ParamDimName("gradOutput", i) + " must match " + ParamDimName("self", i);
-            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
-                ACLNN_ADAPTIVE_AVG_POOL3D_BACKWARD_NAME, "self and gradOutput", shapeMsg.c_str(), reason.c_str());
-            return false;
-        }
-    }
-    for (size_t i = offset; i < gradOutputDimNum; i++) {
-        if (gradOutputShape.GetDim(i) <= 0) {
-            std::string reason = ParamDimName("gradOutput", i) + " must be greater than 0";
-            std::string gradOutputShapeStr = ShapeToString(gradOutputShape);
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                ACLNN_ADAPTIVE_AVG_POOL3D_BACKWARD_NAME, "gradOutput", gradOutputShapeStr.c_str(), reason.c_str());
-            return false;
-        }
-    }
-    return true;
+    return CheckGradOutputShape(selfShape, gradOutputShape, gradOutputDimNum);
 }
 
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_LIST = {
