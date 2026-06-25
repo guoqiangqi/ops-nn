@@ -46,6 +46,9 @@ using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTen
 using TupleAttr = std::tuple<bool, bool>;
 
 namespace {
+static constexpr int MX_SCALE_LAST_DIM_INDEX = 2;
+static constexpr int MX_SCALE_LAST_DIM = 2;
+
 static constexpr int INDEX_X1_IN_MANDTORY_TUPLE = 0;
 static constexpr int INDEX_X2_IN_MANDTORY_TUPLE = 1;
 static constexpr int INDEX_SCALE_IN_MANDTORY_TUPLE = 2;
