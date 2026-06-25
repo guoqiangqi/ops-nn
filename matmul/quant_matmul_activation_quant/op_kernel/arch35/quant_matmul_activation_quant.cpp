@@ -21,7 +21,7 @@ __global__ __aicore__ void quant_matmul_activation_quant(
     GM_ADDR tilingGM)
 {
     TPipe tPipe;
-    KERNEL_TASK_TYPE_DEFAULT(ASCENDC_TYPE_MIX_AIC_1_2);
+    // KERNEL_TASK_TYPE_DEFAULT(ASCENDC_TYPE_MIX_AIC_1_2);
     REGISTER_TILING_DEFAULT(QMMAQ::QuantMatmulActivationQuantTilingData);
     GET_TILING_DATA(tilingData, tilingGM);
 

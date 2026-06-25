@@ -14,9 +14,9 @@
  */
 #pragma once
 #include "blaze/gemm/block/block_scheduler_qbmm.h"
-#include "blaze/epilogue/block/block_gelu_mx_quant.h"
-#include "blaze/gemm/block/block_mmad_qbmm_mx.h"
-#include "blaze/gemm/kernel/kernel_activation_quant.h"
+#include "blaze/epilogue/block/block_epilogue_gelu_mx_quant.h"
+#include "blaze/gemm/block/block_mmad_qbmm_mx_dualdst.h"
+#include "blaze/gemm/kernel/kernel_qbmm_mx_activation_quant.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 #include "quant_matmul_activation_quant_tiling_data.h"
 #if ASC_DEVKIT_MAJOR >= 9
@@ -36,9 +36,9 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     using BType = B_TYPE;
     using BiasType = float;
     using OutType = C_TYPE;
-    using MamtulOutType = float;
+    using MatmulOutType = float;
     // 定义BlockEpilogue类型
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGeluQuant<MamtulOutType>;
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueGeluQuant<OutType, MatmulOutType>;
 
     // 定义shape的形状，tuple保存 m n k batch
     using ProblemShape = AscendC::Te::Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -50,7 +50,7 @@ __aicore__ inline void QuantMatmulActivationQuantKernel(
     // 定义MMAD类型
     using DispatchPolicy = MatmulWithScaleMx<FULL_LOAD_MODE, false>;
     using BlockMmad =
-        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MamtulOutType, cLayout, BiasType, cLayout>;
+        Block::BlockMmad<DispatchPolicy, AType, aLayout, BType, bLayout, MatmulOutType, cLayout, BiasType, cLayout>;
 
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
