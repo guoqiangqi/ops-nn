@@ -49,7 +49,7 @@ static const gert::Shape g_vec_1_shape = {1};
 
 // V2D shape normalization: promote a 0-dim scalar to a 1-element shape so that
 // var/accum/grad (which must share the same flattened dim0) can be tiled uniformly.
-static inline const gert::Shape EnsureNotScalarShape(const gert::Shape& inputShape) {
+static inline const gert::Shape NormalizeScalarShape(const gert::Shape& inputShape) {
     if (inputShape.GetDimNum() == 0) {
         return g_vec_1_shape;
     }
@@ -57,7 +57,7 @@ static inline const gert::Shape EnsureNotScalarShape(const gert::Shape& inputSha
 }
 
 // 获取平台信息（V2D 专用：ubSize 用于 UB 切分，coreNum 用于多核切分）
-static ge::graphStatus GetV2dPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
+static ge::graphStatus QueryV2dPlatInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
@@ -77,17 +77,17 @@ static ge::graphStatus GetShapeAttrsInfo(
     // 获取 var shape（展平为 dim0）
     auto inputVar = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputVar);
-    auto varShape = EnsureNotScalarShape(inputVar->GetStorageShape());
+    auto varShape = NormalizeScalarShape(inputVar->GetStorageShape());
     *dim0 = varShape.GetShapeSize();
 
     // shape 一致性校验（var, accum, grad 三者 shape 必须一致）
     auto inputAccum = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
-    auto accumShape = EnsureNotScalarShape(inputAccum->GetStorageShape());
+    auto accumShape = NormalizeScalarShape(inputAccum->GetStorageShape());
 
     auto inputGrad = context->GetInputShape(2);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
-    auto gradShape = EnsureNotScalarShape(inputGrad->GetStorageShape());
+    auto gradShape = NormalizeScalarShape(inputGrad->GetStorageShape());
 
     OP_CHECK_IF(
         varShape.GetShapeSize() != accumShape.GetShapeSize() ||
@@ -183,8 +183,8 @@ static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
     uint64_t ubSize;
     int64_t availableCoreNum;
     OP_CHECK_IF(
-        GetV2dPlatformInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetV2dPlatformInfo error"),
+        QueryV2dPlatInfo(context, &ubSize, &availableCoreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "QueryV2dPlatInfo error"),
         return ge::GRAPH_FAILED);
 
     // 2. 获取 shape/属性信息（CACHE-SAFE: 不读 lr/epsilon）

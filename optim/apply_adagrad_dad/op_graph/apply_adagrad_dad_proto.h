@@ -16,7 +16,7 @@
 
 namespace ge {
 
-REG_OP(ApplyAdagradDA)
+REG_OP(ApplyAdagradDAD)
     .INPUT(var, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
     .INPUT(gradient_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
     .INPUT(gradient_squared_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
@@ -29,7 +29,7 @@ REG_OP(ApplyAdagradDA)
     .OUTPUT(gradient_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
     .OUTPUT(gradient_squared_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
     .ATTR(use_locking, Bool, false)
-    .OP_END_FACTORY_REG(ApplyAdagradDA)
+    .OP_END_FACTORY_REG(ApplyAdagradDAD)
 
 } // namespace ge
 
