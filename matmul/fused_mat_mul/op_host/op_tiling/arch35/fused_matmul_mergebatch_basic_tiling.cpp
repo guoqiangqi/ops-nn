@@ -40,6 +40,15 @@ bool FusedMatMulMergeBatchBasicApiTiling::IsCapable()
             OP_LOGD(args_.opName, "FusedMatMul MergeBatch add/mul only supports ND format");
             return false;
         }
+        auto x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);
+        if (x3Desc == nullptr) {
+            OP_LOGD(args_.opName, "FusedMatMul MergeBatch add/mul requires x3 input");
+            return false;
+        }
+        if (x3Desc->GetStorageFormat() != ge::FORMAT_ND) {
+            OP_LOGD(args_.opName, "FusedMatMul MergeBatch add/mul only supports ND x3 format");
+            return false;
+        }
     } else if (opType != "relu" && !opType.empty()) {
         OP_LOGD(args_.opName, "MergeBatch model only supports add, mul, relu or empty op type in FusedMatMul");
         return false;

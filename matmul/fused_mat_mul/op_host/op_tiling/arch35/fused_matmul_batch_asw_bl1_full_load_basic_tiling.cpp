@@ -37,7 +37,12 @@ bool IsAddMulX3BatchBroadcastSupported(const gert::TilingContext* context, const
         OP_LOGD(args.opName, "FusedMatMul MatmulAct BL1 FullLoad add/mul only supports ND x3 format");
         return false;
     }
-    const gert::Shape& x3Shape = context->GetOptionalInputShape(INPUT_X3_IDX)->GetOriginShape();
+    auto x3ShapePtr = context->GetOptionalInputShape(INPUT_X3_IDX);
+    if (x3ShapePtr == nullptr) {
+        OP_LOGD(args.opName, "FusedMatMul MatmulAct add/mul requires x3 shape");
+        return false;
+    }
+    const gert::Shape& x3Shape = x3ShapePtr->GetOriginShape();
     if (x3Shape.GetDimNum() == NUM_THREE &&
         x3Shape[0] != 1 && x3Shape[0] != static_cast<int64_t>(args.batchInfo->batchC)) {
         OP_LOGW(

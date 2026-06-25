@@ -139,16 +139,24 @@ public:
         if (b > INT32_MAX) {
             return Status::batchErrorExcceedsLimit;
         }
+        // Check m, n, k overlimit data type
         if (m > INT32_MAX || n > INT32_MAX || k > INT32_MAX) {
             return Status::mnkErrorExceedsLimit;
         }
-        bool aOverLimit = transA ? (m > MATRIX_INNER_DIM_LIMIT_SIZE) : (k > MATRIX_INNER_DIM_LIMIT_SIZE);
-        if (aOverLimit) {
-            return transA ? Status::kmErrorMatrixExceedsLimit : Status::mkErrorMatrixExceedsLimit;
+        // Check matrix size exceeds limit
+        if (!transA && k > MATRIX_INNER_DIM_LIMIT_SIZE) { // mk matrix k limit
+            return Status::mkErrorMatrixExceedsLimit;
         }
-        bool bOverLimit = transB ? (k > MATRIX_INNER_DIM_LIMIT_SIZE) : (n > MATRIX_INNER_DIM_LIMIT_SIZE);
-        if (bOverLimit) {
-            return transB ? Status::nkErrorMatrixExceedsLimit : Status::knErrorMatrixExceedsLimit;
+
+        if (transA && m > MATRIX_INNER_DIM_LIMIT_SIZE) { // km matrix m limit
+            return Status::kmErrorMatrixExceedsLimit;
+        }
+        if (!transB && n > MATRIX_INNER_DIM_LIMIT_SIZE) { // kn matrix n limit
+            return Status::knErrorMatrixExceedsLimit;
+        }
+
+        if (transB && k > MATRIX_INNER_DIM_LIMIT_SIZE) { // nk matrix k limit
+            return Status::nkErrorMatrixExceedsLimit;
         }
         return Status::success;
     }
@@ -156,29 +164,27 @@ public:
     __host_aicore__ static Status CanImplement(Arguments const &args)
     {
         // Check shape in kernel
-        Status shapeStatus = CheckShape(args.problemShape);
-        if (shapeStatus != Status::success) {
-            return shapeStatus;
-        }
+        CHECK_AND_RETURN(CheckShape(args.problemShape));
         // Check mmad args
-        return BlockMmadBuilder::CanImplement(args.mmadArgs);
+        CHECK_AND_RETURN(BlockMmadBuilder::CanImplement(args.mmadArgs));
+
+        return Status::success;
     }
 
     __host_aicore__ static size_t GetWorkspaceSize(ProblemShape shape, int64_t blockNum)
     {
-        (void)shape;
-        (void)blockNum;
+        size_t workSpaceSize = 0;
         // Calculate extra workspace size for mmad
-        return BlockMmadBuilder::GetWorkspaceSize();
+        workSpaceSize += BlockMmadBuilder::GetWorkspaceSize();
+
+        return workSpaceSize;
     }
 
     __host_aicore__ static Params InitParams(Arguments const &args, GM_ADDR workspace)
     {
-        (void)workspace;
-        Params params;
-        params.problemShape = args.problemShape;
-        params.mmadParams = BlockMmadBuilder::InitParams(args.mmadArgs);
-        params.epilogueParams = {};
+        BlockMmadParams mmadParams = BlockMmadBuilder::InitParams(args.mmadArgs);
+        // mmad params with epiligue takes workspaceGm as output
+        Params params = {args.problemShape, mmadParams, {}};
         return params;
     }
 
@@ -282,6 +288,10 @@ public:
         for (int64_t rowOffset = 0; rowOffset < range.rowCount; rowOffset += stageRows) {
             int64_t curRows = AscendC::Std::min(stageRows, range.rowCount - rowOffset);
             int64_t curOffset = offset + rowOffset * n_;
+            if (rowOffset > 0) {
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+            }
             CopyFusionInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
                 padParams);
             ApplyFusionAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);

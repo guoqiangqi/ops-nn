@@ -44,6 +44,8 @@ const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST_BUILT_IN = {
 static constexpr size_t DIM_LEN_MIN = 2;
 static constexpr size_t DIM_LEN_MAX = 3;
 static constexpr size_t DIM_LEN_MAX_RELU = 6;
+static constexpr int64_t OP_IMPL_MODE_DEFAULT = 0x1;
+static constexpr int64_t OP_IMPL_MODE_HF32 = 0x40;
 
 static const std::vector<const char*> kAllSupportedOpTypes = {"", "16cast32", "add", "mul", "gelu_erf",
     "gelu_tanh", "relu"};
@@ -357,7 +359,7 @@ static const aclTensor* BuildSplitMatmulOp(
                                    mat2CastOut->GetViewShape()[2]}, executor);
             CHECK_RET(mmMat2 != nullptr, nullptr);
         }
-        int64_t opImplMode = mmOpInfo.enableHf32 ? 0x40 : 0x1;
+        int64_t opImplMode = mmOpInfo.enableHf32 ? OP_IMPL_MODE_HF32 : OP_IMPL_MODE_DEFAULT;
         splitMmOut = l0op::MatMulV3Nd(
             mmSelf, mmMat2, mmBias,
             mmOpInfo.shapeInfo.transposeX1, mmOpInfo.shapeInfo.transposeX2,
