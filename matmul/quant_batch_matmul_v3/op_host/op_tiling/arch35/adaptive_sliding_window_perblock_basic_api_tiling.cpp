@@ -86,6 +86,11 @@ const void* AdaptiveSlidingWindowPerblockBasicAPITiling::GetTilingData() const
     return &tilingData_;
 }
 
+uint64_t AdaptiveSlidingWindowPerblockBasicAPITiling::GetApiLevel(NpuArch) const
+{
+    return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+}
+
 bool AdaptiveSlidingWindowPerblockBasicAPITiling::CalcBasicBlock()
 {
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());

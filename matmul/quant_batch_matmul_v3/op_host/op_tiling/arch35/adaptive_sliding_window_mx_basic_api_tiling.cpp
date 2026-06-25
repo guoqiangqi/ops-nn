@@ -85,6 +85,12 @@ const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
     return &tilingData_;
 }
 
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetApiLevel(NpuArch) const
+{
+    return IsTensorapiCapable() ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                  static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+}
+
 bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
 {
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
