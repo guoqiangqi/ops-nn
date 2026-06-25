@@ -205,7 +205,7 @@ protected:
     }
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData) {
-        tiling_ = &(tilingData->conv3DDxTiling);
+        this->tiling_ = &(tilingData->conv3DDxTiling);
         this->singleShapeM_ = this->tiling_->singleCoreM;
         if(unlikely(this->tiling_->group > 1)) {
             if constexpr (b1Condition == TPL_GM_TO_L1) {
@@ -326,8 +326,8 @@ protected:
     __aicore__ inline void CalBasicBlock() {
         uint64_t blockIdx = GetAicBlockIdx();
         // 拖尾的部分依次分配到前面的核计算，这些核会多算一轮
-        if (blockIdx < tailCnt_) {
-            ++calRound_;
+        if (blockIdx < this->tailCnt_) {
+            ++this->calRound_;
         }
 
         uint64_t blockNum = this->usedCoreNum_;
