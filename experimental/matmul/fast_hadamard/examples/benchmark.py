@@ -12,14 +12,15 @@
 
 Self-contained: the copy baseline is a plain torch device-to-device copy (no external
 deps). One optional column, rotq_us, times the installed rotate_quant op (cube-matmul
-rotate + int8 dynamic quant) as an apples-to-apples baseline for the dynamic op; it shows
-'-' unless rotate_quant is built+installed:
+rotate + int8 dynamic quant) through a small PyTorch ACLNN launcher; it shows '-'
+unless rotate_quant is built+installed:
     bash build.sh --pkg --soc=ascend910b --ops=rotate_quant && ./build_out/*.run
 
 Run on the NPU server, after installing the ascend_ops_nn extension:
     ASCEND_RT_VISIBLE_DEVICES=<free-id> python3 benchmark.py
 """
 import os
+from pathlib import Path
 
 import torch
 import torch_npu  # noqa: F401  (registers the npu backend)
@@ -56,69 +57,17 @@ def hadamard_matrix(n, dev):
     return h.to(dev)
 
 
-# Optional rotate_quant baseline: a tiny aclnn-from-torch binding, JIT-compiled at runtime
-# (no .cpp under the op dir). It calls the installed aclnnRotateQuant; the acl stream is
-# passed from Python so it links only -lascendcl -lcust_opapi.
-_ROTATE_BINDING_SRC = r"""
-#include <torch/extension.h>
-#include <cstdint>
-#include <tuple>
-#include <vector>
-#include "acl/acl.h"
-#include "aclnnop/aclnn_rotate_quant.h"
-namespace {
-aclTensor* WrapTensor(const at::Tensor& t, aclDataType dt) {
-  std::vector<int64_t> shape(t.sizes().begin(), t.sizes().end());
-  std::vector<int64_t> strides(shape.size(), 1);
-  for (int64_t i = (int64_t)shape.size() - 2; i >= 0; --i) strides[i] = shape[i + 1] * strides[i + 1];
-  return aclCreateTensor(shape.data(), shape.size(), dt, strides.data(), 0, ACL_FORMAT_ND,
-                         shape.data(), shape.size(), const_cast<void*>(t.data_ptr()));
-}
-void* EnsureWs(uint64_t need, void*& buf, uint64_t& cap) {
-  if (need > cap) { if (buf) aclrtFree(buf); aclrtMalloc(&buf, need, ACL_MEM_MALLOC_HUGE_FIRST); cap = need; }
-  return need ? buf : nullptr;
-}
-std::tuple<at::Tensor, at::Tensor> RotateQuant(const at::Tensor& x_in, const at::Tensor& rot_in,
-                                               int64_t stream_ptr) {
-  at::Tensor x = x_in.contiguous(), rot = rot_in.contiguous();
-  auto stream = reinterpret_cast<aclrtStream>(stream_ptr);
-  const int64_t b = x.size(0), n = x.size(1);
-  at::Tensor y = at::empty({b, n}, x.options().dtype(at::kChar));
-  at::Tensor scale = at::empty({b}, x.options().dtype(at::kFloat));
-  aclTensor* xt = WrapTensor(x, ACL_FLOAT16);
-  aclTensor* rt = WrapTensor(rot, ACL_FLOAT16);
-  aclTensor* yt = WrapTensor(y, ACL_INT8);
-  aclTensor* st = WrapTensor(scale, ACL_FLOAT);
-  char roundMode[] = "rint";
-  uint64_t ws = 0; aclOpExecutor* exec = nullptr;
-  aclnnRotateQuantGetWorkspaceSize(xt, rt, nullptr, -1, roundMode, 0, 0.0, false, yt, st, &ws, &exec);
-  static void* buf = nullptr; static uint64_t cap = 0;
-  aclnnRotateQuant(EnsureWs(ws, buf, cap), ws, exec, stream);
-  aclDestroyTensor(xt); aclDestroyTensor(rt); aclDestroyTensor(yt); aclDestroyTensor(st);
-  return std::make_tuple(y, scale);
-}
-}  // namespace
-TORCH_LIBRARY(rotate_baseline, m) {
-  m.def("rotate_quant(Tensor x, Tensor rotation, int stream) -> (Tensor, Tensor)");
-}
-TORCH_LIBRARY_IMPL(rotate_baseline, PrivateUse1, m) { m.impl("rotate_quant", &RotateQuant); }
-"""
-
-
 def load_rotate_quant():
     """JIT-build the optional rotate_quant baseline binding. Returns the op or None."""
-    import tempfile
     from torch.utils.cpp_extension import load
 
     ascend = os.environ.get("ASCEND_TOOLKIT_HOME") or os.environ.get("ASCEND_HOME_PATH") \
         or "/usr/local/Ascend/cann"
     api = f"{ascend}/opp/vendors/custom_nn/op_api"
     try:
-        src = os.path.join(tempfile.mkdtemp(prefix="rotate_baseline_"), "rotate_quant_binding.cpp")
-        with open(src, "w") as f:
-            f.write(_ROTATE_BINDING_SRC)
+        src = Path(__file__).with_name("rotate_quant_binding.cpp")
         load(
-            name="rotate_baseline_ext", sources=[src],
+            name="rotate_baseline_ext", sources=[str(src)],
             extra_include_paths=[f"{ascend}/include", f"{api}/include"],
             extra_ldflags=[f"-L{ascend}/lib64", "-lascendcl", "-lnnopbase", "-lacl_op_compiler",
                            f"-L{api}/lib", "-lcust_opapi", f"-Wl,-rpath,{api}/lib"],
@@ -157,7 +106,10 @@ def main():
         rotq_us = -1.0
         if rotate_quant is not None and 128 <= n <= 1024:
             rot = hadamard_matrix(n, dev)
-            rotq_us = bench_us(lambda i: rotate_quant(x[i % POOL], rot, npu_stream))
+            rq_y = pool(lambda: torch.empty(b, n, device=dev, dtype=torch.int8))
+            rq_s = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32))
+            rotq_us = bench_us(
+                lambda i: rotate_quant(x[i % POOL], rot, rq_y[i % POOL], rq_s[i % POOL], npu_stream))
 
         rotq = f"{rotq_us:>8.2f}" if rotq_us >= 0 else f"{'-':>8}"
         print(f"{b:>6} {n:>6} {copy_us:>8.2f} {fht_us:>8.2f} {dyn_us:>8.2f} {rotq}")
