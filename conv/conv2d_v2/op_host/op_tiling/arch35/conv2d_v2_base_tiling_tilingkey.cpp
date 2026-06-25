@@ -125,7 +125,7 @@ uint64_t Conv2dBaseTiling::GetOutputOrderVal()
 
 uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 {
-    // Not support group conv, c04, weight ub, multi-bath.
+    // Not support c04, weight ub, multi-batch. Group conv is supported.
     if ((tilingData_.get_bUbNStep() > 0 && tilingData_.get_bUbKStep() > 0) ||
         static_cast<uint64_t>(tilingData_.get_singleCoreBatch()) != 1 ||
         tilingData_.get_nL0() != tilingData_.get_nBL1() ||
@@ -158,8 +158,7 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
 
     bool al1Fullload = kAL1FullloadFlag && mL1FullloadFlag;
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
-    if (flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload &&
-        (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1)) {
+    if (flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload) {
         return CONV_SMALL_KERNEL;
     }
 
