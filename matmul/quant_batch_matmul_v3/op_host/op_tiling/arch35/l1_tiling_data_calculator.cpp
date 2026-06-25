@@ -64,12 +64,9 @@ namespace optiling {
 
 L1TilingDataCalculator::L1TilingDataCalculator(
     const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-    uint64_t baseN, uint64_t baseK)
-    : inputParams_(inputParams),
-      compileInfo_(compileInfo),
-      baseM_(baseM),
-      baseN_(baseN),
-      baseK_(baseK)
+    uint64_t baseN, uint64_t baseK, uint64_t singleCoreK)
+    : inputParams_(inputParams), compileInfo_(compileInfo), baseM_(baseM), baseN_(baseN), baseK_(baseK),
+      singleCoreK_(singleCoreK)
 {}
 
 bool L1TilingDataCalculator::Compute(L1TilingMode mode)
@@ -103,6 +100,8 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
         case L1TilingMode::DEPTH_MAXIMIZED_A_FULL_LOAD:
             isAFullLoad_ = true;
             return ComputeL1TilingMmadS8S4LUT();
+        case L1TilingMode::STREAMK:
+            return ComputeL1TilingStreamK();
         case L1TilingMode::DEFAULT:
         default:
             return ComputeL1TilingDefault();
@@ -274,6 +273,40 @@ bool L1TilingDataCalculator::ComputeL1TilingBL1FullLoad()
     return true;
 }
 
+bool L1TilingDataCalculator::ComputeL1TilingStreamK()
+{
+    uint64_t targetK = singleCoreK_ == 0UL ? inputParams_.kSize : singleCoreK_;
+    uint64_t stepKMax = std::max(ops::CeilDiv(targetK, baseK_), 1UL);
+    if (inputParams_.isMxPerGroup) {
+        stepKMax = std::min(stepKMax, 4UL);
+    }
+    for (uint64_t stepK = stepKMax; stepK >= 1UL; --stepK) {
+        uint64_t kL1 = std::min(stepK * baseK_, targetK);
+        uint64_t baseASize = GetSizeWithDataType(baseM_ * kL1, inputParams_.aDtype);
+        uint64_t baseBSize = GetSizeWithDataType(baseN_ * kL1, inputParams_.bDtype);
+        uint64_t usedL1Size = (baseASize + baseBSize) * DB_SIZE;
+        if (inputParams_.isMxPerGroup) {
+            uint64_t scaleBaseK = ops::CeilAlign(ops::CeilDiv(kL1, MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE);
+            uint64_t baseScaleASize = GetSizeWithDataType(scaleBaseK * baseM_, inputParams_.perTokenScaleDtype);
+            uint64_t baseScaleBSize = GetSizeWithDataType(scaleBaseK * baseN_, inputParams_.scaleDtype);
+            usedL1Size += (baseScaleASize + baseScaleBSize) * DB_SIZE;
+        }
+        if (usedL1Size <= leftL1Size_) {
+            l1TilingData_.stepKa_ = stepK;
+            l1TilingData_.stepKb_ = stepK;
+            l1TilingData_.depthKa_ = stepK * DB_SIZE;
+            l1TilingData_.depthKb_ = stepK * DB_SIZE;
+            l1TilingData_.scaleFactorA_ = 1UL;
+            l1TilingData_.scaleFactorB_ = 1UL;
+            OP_LOGI(inputParams_.opName,
+                    "QBMM StreamK L1 result: stepK=%lu depthA1=%lu depthB1=%lu kL1=%lu usedL1Size=%lu leftL1Size=%lu.",
+                    stepK, l1TilingData_.depthKa_, l1TilingData_.depthKb_, kL1, usedL1Size, leftL1Size_);
+            return true;
+        }
+    }
+    OP_LOGE(inputParams_.opName, "Failed to find valid QBMM StreamK L1 tiling.");
+    return false;
+}
 bool L1TilingDataCalculator::CalStepKs()
 {
     l1TilingData_.stepKa_ = l1TilingData_.depthKa_ / DB_SIZE;

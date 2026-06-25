@@ -7,58 +7,51 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
-set(OPTENSOR_TAG_ID 751b32e477e2a71915b3d91ec4a4946403135d3e)
+set(OPTENSOR_TAG_ID e26d04d4af676bff8ddac8242f39e01b8ec98a39)
+set(OPTENSOR_GIT_URL https://gitcode.com/guiruoyu/ops-tensor.git)
 
-if(EXISTS "${PROJECT_SOURCE_DIR}/../ops-tensor")
-  get_filename_component(OPTENSOR_SOURCE_PATH
-                         ${PROJECT_SOURCE_DIR}/../ops-tensor REALPATH)
-  message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
-elseif(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
+if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor/.git")
   get_filename_component(OPTENSOR_SOURCE_PATH
                          ${CANN_3RD_LIB_PATH}/ops-tensor REALPATH)
   message(STATUS "Find ops-tensor source dir: ${OPTENSOR_SOURCE_PATH}")
-
+  execute_process(
+    COMMAND git remote set-url origin ${OPTENSOR_GIT_URL}
+    WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
+    RESULT_VARIABLE SET_URL_RESULT
+    ERROR_VARIABLE SET_URL_ERROR
+    OUTPUT_QUIET
+  )
+  if(NOT SET_URL_RESULT EQUAL 0)
+    message(WARNING "Set ops-tensor origin failed: ${SET_URL_ERROR}")
+  endif()
   execute_process(
     COMMAND git fetch origin ${OPTENSOR_TAG_ID} --depth=1
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    TIMEOUT 20
+    TIMEOUT 60
     RESULT_VARIABLE FETCH_RESULT
     ERROR_VARIABLE FETCH_ERROR
     OUTPUT_QUIET
   )
-
   if(FETCH_RESULT EQUAL 0)
-    set(CHECKOUT_REF "FETCH_HEAD")
-    message(STATUS "ops-tensor fetched ${OPTENSOR_TAG_ID}")
+    set(CHECKOUT_REF FETCH_HEAD)
+    message(STATUS "ops-tensor fetched ${OPTENSOR_TAG_ID} from ${OPTENSOR_GIT_URL}")
   else()
-    set(CHECKOUT_REF "${OPTENSOR_TAG_ID}")
-    message(WARNING "Git fetch failed (network unavailable?), checkout to cached ${OPTENSOR_TAG_ID}")
+    set(CHECKOUT_REF ${OPTENSOR_TAG_ID})
+    message(WARNING "Git fetch failed, checkout cached ${OPTENSOR_TAG_ID}: ${FETCH_ERROR}")
   endif()
-
   execute_process(
     COMMAND git checkout ${CHECKOUT_REF}
     WORKING_DIRECTORY ${OPTENSOR_SOURCE_PATH}
-    RESULT_VARIABLE CHECKOUT_RESULT
-    ERROR_VARIABLE CHECKOUT_ERROR
-    OUTPUT_QUIET
+    RESULT_VARIABLE EXEC_RESULT
+    OUTPUT_VARIABLE EXEC_INFO
+    ERROR_VARIABLE EXEC_ERROR
   )
-  if(NOT CHECKOUT_RESULT EQUAL 0)
-    message(FATAL_ERROR "Git checkout failed: ${CHECKOUT_ERROR}")
+  if(${EXEC_RESULT})
+    message(FATAL_ERROR "Git checkout failed! error: ${EXEC_ERROR}")
   endif()
 else()
-  execute_process(
-    COMMAND git remote get-url origin
-    WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
-    OUTPUT_VARIABLE GIT_REMOTE_URL
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-  )
-  if(GIT_REMOTE_URL MATCHES "^git@|^ssh://")
-    set(OPTENSOR_GIT_URL "git@gitcode.com:cann/ops-tensor.git")
-    message(STATUS "[ThirdPartyLib][ops-tensor] using SSH protocol: ${OPTENSOR_GIT_URL}")
-  else()
-    set(OPTENSOR_GIT_URL "https://gitcode.com/cann/ops-tensor.git")
-    message(STATUS "[ThirdPartyLib][ops-tensor] using HTTPS protocol: ${OPTENSOR_GIT_URL}")
+  if(EXISTS "${CANN_3RD_LIB_PATH}/ops-tensor")
+    file(REMOVE_RECURSE ${CANN_3RD_LIB_PATH}/ops-tensor)
   endif()
   include(FetchContent)
 

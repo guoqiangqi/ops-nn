@@ -124,6 +124,9 @@ struct BasicAPICubeTiling {
     uint32_t baseN = 0;
     uint32_t baseK = 0;
     uint32_t scaleKL1 = 0;
+    uint32_t singleCoreK = 0;
+    uint32_t kL1 = 0;
+    uint32_t usedCoreNum = 0;
     uint16_t stepKa = 0;
     uint16_t stepKb = 0;
     uint16_t scaleFactorA = 0;
@@ -141,7 +144,10 @@ struct QuantBatchMatmulV3BasicAPITilingData {
     QuantBatchMatmulV3BasicAPIDataParams params;
     BasicAPICubeTiling matmulTiling;
     SlidingWindowParams adaptiveSlidingWin;
+    uint32_t reserved = 0;
 };
+static_assert(sizeof(QuantBatchMatmulV3BasicAPITilingData) % 8U == 0U,
+              "QuantBatchMatmulV3BasicAPITilingData must be 8-byte aligned.");
 #pragma pack(pop)
 
 #pragma pack(push, 8)
