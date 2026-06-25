@@ -66,6 +66,11 @@ static void LocateTensorAndOffset(
     uint16_t& tensorIdx,
     int64_t& offset)
 {
+    if (tensorDataCounts.empty()) {
+        tensorIdx = 0;
+        offset = 0;
+        return;
+    }
     int64_t cumSum = 0;
     for (uint64_t t = 0; t < tensorDataCounts.size(); t++) {
         int64_t nextCumSum = cumSum + tensorDataCounts[t];
@@ -158,6 +163,7 @@ static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = static_cast<size_t>(
         userWorkspaceSize + static_cast<int64_t>(sysWorkspaceSize));
 
