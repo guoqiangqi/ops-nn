@@ -437,7 +437,7 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
     }
     return true;
 }
-static bool CheckBatchAndKDimsValid(op::Shape x1Shape, op::Shape x2Shape, int64_t x1KDim, int64_t x2KDim,
+static bool CheckBatchAndKDimsValid(op::Shape& x1Shape, op::Shape& x2Shape, int64_t x1KDim, int64_t x2KDim,
                                     int64_t x1BatchDim, int64_t x2BatchDim)
 {
     if (x1BatchDim != x2BatchDim) {
