@@ -513,3 +513,16 @@ TEST_F(
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
     EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
 }
+
+TEST_F(l2_adaptive_avg_pool3d_backward_test, adaptive_avg_pool3d_backward_gradoutput_spatial_zero_dim_invalid_31)
+{
+    auto grad_output_tensor_desc = TensorDesc({2, 2, 0, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-50, 50);
+    auto input_tensor_desc = TensorDesc({2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
+    auto output_tensor = TensorDesc({2, 2, 2, 2}, ACL_FLOAT, ACL_FORMAT_ND);
+    auto ut = OP_API_UT(
+        aclnnAdaptiveAvgPool3dBackward, INPUT(grad_output_tensor_desc, input_tensor_desc), OUTPUT(output_tensor));
+
+    uint64_t workspace_size = 0;
+    aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspace_size);
+    EXPECT_EQ(aclRet, ACLNN_ERR_PARAM_INVALID);
+}
