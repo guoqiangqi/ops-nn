@@ -196,7 +196,7 @@ void AdaptiveSlidingWindowMixBasicAPITiling::UpdateAFullLoadStatus()
     uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
-                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchA == 1;
+                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
     if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
         adaptiveWin_.baseM = realBaseMSize;
         adaptiveWin_.mBaseTailSplitCnt = 1UL;
