@@ -11,7 +11,7 @@
  technically reviewed for functional accuracy and security
 -->
 
-# ApplyRmsProp
+# ApplyRMSProp
 
 > TensorFlow `ApplyRMSProp`（RMSProp 优化器，非 centered 版本）算子在 Ascend 950 上的自定义实现。
 
@@ -81,7 +81,7 @@
 
 | 调用方式 | 调用样例 |
 |----------|----------|
-| aclnn 调用 | [examples/test_aclnn_apply_rms_prop.cpp](./examples/test_aclnn_apply_rms_prop.cpp) |
+| aclnn 调用 | [examples/arch35/test_aclnn_apply_rms_prop.cpp](./examples/arch35/test_aclnn_apply_rms_prop.cpp) |
 
 ## 目录结构
 
