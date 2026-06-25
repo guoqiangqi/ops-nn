@@ -200,9 +200,11 @@ static bool CheckGeluBatchShape(const aclTensor* x)
 
 static inline bool CheckX3Shape(const aclTensor* x3, const aclTensor* y)
 {
+    // check x3 dims number is 2 or 3(bmm)
     OP_CHECK_MAX_DIM(x3, DIM_LEN_MAX, return false);
     OP_CHECK_MIN_DIM(x3, DIM_LEN_MIN, return false);
 
+    // mm or bmm
     if (y->GetViewShape().GetDimNum() == DIM_LEN_MIN && x3->GetViewShape() != y->GetViewShape()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID, "Shape of x3 and y should be the same, but x3shape is %s, yshape is %s.",
@@ -242,11 +244,15 @@ static inline bool CheckShape(
     bool isReluOrEmpty = (strcmp(fusedOpType, "relu") == 0 || strcmp(fusedOpType, "") == 0);
     bool isGelu = (strcmp(fusedOpType, "gelu_erf") == 0 || strcmp(fusedOpType, "gelu_tanh") == 0);
     size_t dimLenMax = isReluOrEmpty ? DIM_LEN_MAX_RELU : DIM_LEN_MAX;
+    // check x dims number
     OP_CHECK_MAX_DIM(x, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x, DIM_LEN_MIN, return false);
+
+    // check x2 dims number
     OP_CHECK_MAX_DIM(x2, dimLenMax, return false);
     OP_CHECK_MIN_DIM(x2, DIM_LEN_MIN, return false);
 
+    // check dimensions of x and x2 must be same
     if (x2->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
@@ -254,6 +260,8 @@ static inline bool CheckShape(
             x->GetViewShape().GetDimNum(), x2->GetViewShape().GetDimNum());
         return false;
     }
+
+    // check dimensions of x and y must be same
     if (y->GetViewShape().GetDimNum() != x->GetViewShape().GetDimNum()) {
         OP_LOGE(
             ACLNN_ERR_PARAM_INVALID,
