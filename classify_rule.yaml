@@ -552,8 +552,6 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/conv/convolution_backward/op_api/convtbc_backward_checker.h
         - ops/ops-nn/conv/convolution_backward/README.md
         - ops/ops-nn/conv/convolution_backward/CMakeLists.txt
-        - ops/ops-nn/matmul/quant_batch_matmul_v3/examples/
-        - ops/ops-nn/matmul/quant_batch_matmul_v4/examples/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -605,6 +603,8 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/common/inc/
         - ops/ops-nn/common/stub/
         - ops/ops-nn/common/src/legacy_common_manager.cpp
+        - ops/ops-nn/matmul/quant_batch_matmul_v3/examples/
+        - ops/ops-nn/matmul/quant_batch_matmul_v4/examples/
       non_delivery: null
       open_source: null
 conv_forward_ascendc@ops-nn:
