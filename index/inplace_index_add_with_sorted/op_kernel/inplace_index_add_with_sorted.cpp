@@ -60,4 +60,5 @@ extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(
         InplaceIndexAddWithSortedFix<float> op(&pipe, &tilingData);
         INIT_AND_PROCESS;
     }
+
 }
