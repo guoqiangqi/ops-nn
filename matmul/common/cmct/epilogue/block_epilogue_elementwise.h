@@ -121,13 +121,30 @@ public:
     }
 
     // 连续整块从 workspaceGm 拷入 cLocal_：把 copyElems 个 DataTypeIn 看作单段连续数据，
-    // 一次 DataCopyPad 完成 GM->UB，并完成 MTE2->V 的同步。
+    // 一次 DataCopyPad 完成 GM->UB，并完成 MTE2->V 的同步。N<=blockShapeN 时使用（无行间 stride）。
     __aicore__ inline void LoadCFromWorkspace(int64_t wsBase, int64_t copyElems)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::DataCopyExtParams loadParams{
             1, static_cast<uint32_t>(copyElems * sizeof(DataTypeIn)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
+        AscendC::DataCopyPad(cLocal_, workspaceGlobal_[wsBase], loadParams, padParams);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+    }
+
+    // 带 padding 的 workspace 加载：N>blockShapeN 时，每行在 UB 中对齐到 32B 边界，
+    // 使后续 x3 的非连续路径（!needNdDma_ / NDdma）能正确按 stride 搬运。
+    __aicore__ inline void LoadCFromWorkspacePadded(int64_t wsBase, int64_t copyElems, int64_t rowLen)
+    {
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+        // dstStride=1 dataBlock(32B)：UB 中每行起始间隔 32B，GM 源数据连续
+        AscendC::DataCopyExtParams loadParams{
+            static_cast<uint16_t>(copyElems / rowLen),
+            static_cast<uint32_t>(rowLen * sizeof(DataTypeIn)),
+            0, 1, 0};
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
         AscendC::DataCopyPad(cLocal_, workspaceGlobal_[wsBase], loadParams, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
@@ -163,32 +180,48 @@ public:
             int64_t x3Offset = baseOffset + stageOffset;
             int64_t outOffset = baseOffset + stageOffset / blockShapeN * N;
 
-            LoadCFromWorkspace(wsBase + stageOffset, stageSize);
-
-            // fusionOp 走连续路径（详见 fusion_add/mul 的 contiguous 重载）
-            fusionOp_(cLocal_, cLocalTmp_, x3Offset, blockShapeM, blockShapeN, N, stageSize, true);
-            AscendC::LocalTensor<DataTypeOut> outputLocal = cLocal_.template ReinterpretCast<DataTypeOut>();
-            if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-                Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
-                printf("================= matmul add result =============\n");
-                DumpTensor(outputLocal, 0, stageSize);
-                AscendC::PipeBarrier<PIPE_V>();
+            if (N <= blockShapeN) {
+                // N <= blockShapeN: GM 中行间无间隔，整块连续搬运
+                LoadCFromWorkspace(wsBase + stageOffset, stageSize);
+                // fusionOp 走连续路径
+                fusionOp_(cLocal_, cLocalTmp_, x3Offset, blockShapeM, blockShapeN, N, stageSize, true);
+                AscendC::LocalTensor<DataTypeOut> outputLocal =
+                    cLocal_.template ReinterpretCast<DataTypeOut>();
+                if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+                    Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                    AscendC::PipeBarrier<PIPE_V>();
+                } else {
+                    outputLocal = cLocalTmp_;
+                }
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                // 整块连续数据一次拷出（无行间 stride）
+                AscendC::DataCopyExtParams copyParams{
+                    1, static_cast<uint32_t>(stageSize * sizeof(DataTypeOut)), 0, 0, 0};
+                AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[outOffset], outputLocal, copyParams);
             } else {
-                outputLocal = cLocalTmp_;
+                // N > blockShapeN: 输入 pad，UB 中每行对齐到 32B 边界
+                LoadCFromWorkspacePadded(wsBase + stageOffset, stageSize, blockShapeN);
+                // x3 走非连续路径（!needNdDma_ / NDdma），与正常 path 一致
+                fusionOp_(cLocal_, cLocalTmp_, x3Offset, blockShapeM, blockShapeN, N, stageSize);
+                AscendC::LocalTensor<DataTypeOut> outputLocal =
+                    cLocal_.template ReinterpretCast<DataTypeOut>();
+                if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+                    Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                    AscendC::PipeBarrier<PIPE_V>();
+                } else {
+                    outputLocal = cLocalTmp_;
+                }
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                // 按行步长拷出：UB 中行间距为 32B（1 dataBlock），GM 中行间距 = N * sizeof(DTOut)
+                AscendC::DataCopyExtParams copyParams{
+                    static_cast<uint16_t>(stageSize / blockShapeN),
+                    static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
+                    static_cast<uint32_t>(1),  // srcStride=1 dataBlock(32B)，UB 中 padding 后的行间距
+                    static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
+                AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[outOffset], outputLocal, copyParams);
             }
-
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-            // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
-            printf("=================== stageSize:%ld   blockShapeN :%ld  N:%ld", stageSize, blockShapeN, N);
-            printf("=================== copyout cout:%ld   len:%ld  dststride:%ld", 
-                            stageSize / blockShapeN, blockShapeN * sizeof(DataTypeOut), (N - blockShapeN) * sizeof(DataTypeOut));
-            AscendC::DataCopyExtParams copyParams{
-                // static_cast<uint16_t>(stageSize / blockShapeN),
-                static_cast<uint16_t>(Cmct::Gemm::CeilDiv(stageSize, blockShapeN)),
-                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
-                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
-            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[outOffset], outputLocal, copyParams);
 
             stageOffset += stageSize;
         }
