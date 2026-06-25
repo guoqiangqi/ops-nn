@@ -135,41 +135,59 @@ public:
     }
 
     // INNER_PRECISE=0 且当前块 n%16∈(0,8) 时启用：cube 已把结果写入 workspaceGm，
-    // 这里把 baseM*baseN 连续整块从 workspaceGm 拷入 cLocal_，fusion 走连续路径，
+    // 这里按 stageSize_ 分块搬入 cLocal_，fusion 走连续路径，
     // 输出按 GM 行步长写回。仅在 useWorkspaceForC=true（add/mul 升精度场景）时编译生成。
     __aicore__ inline void RunFromWorkspace(
         BlockShape const& blockShape, int64_t blockShapeM, int64_t halfBlockShapeM, int64_t blockShapeN,
         int64_t dstOffset, int64_t N, int64_t flagId)
     {
         if constexpr (useWorkspaceForC) {
+            printf("===============  tail small 8 element ============\n");
             // 每个 AIC 一份 workspace 槽；AIV0/AIV1 各取一半行
             int64_t aicBlockIdx = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
             int64_t fullM = Get<0>(blockShape);
             int64_t slotSize = fullM * blockShapeN;
             int64_t wsBase = aicBlockIdx * slotSize +
                              AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
-            int64_t copyElems = blockShapeM * blockShapeN;
-            LoadCFromWorkspace(wsBase, copyElems);
+            int64_t inputSize = blockShapeM * blockShapeN;
 
-            int64_t offset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
-            // fusionOp 走连续路径（详见 fusion_add/mul 的 contiguous 重载）
-            fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, copyElems, /*contiguous=*/true);
-            AscendC::LocalTensor<DataTypeOut> outputLocal =
-                cLocal_.template ReinterpretCast<DataTypeOut>();
-            if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-                Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, copyElems);
-                AscendC::PipeBarrier<PIPE_V>();
-            } else {
-                outputLocal = cLocalTmp_;
+            // 一次计算最多取Min(blockShapeM * blockShapeN, stageSize_)，按 blockShapeN 对齐
+            int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / blockShapeN * blockShapeN;
+            ASCENDC_ASSERT(stageSize > 0, {
+                KERNEL_LOG(KERNEL_EORROR, "RunFromWorkspace stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
+            });
+            int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
+            int64_t stageOffset = 0;
+            while (stageOffset < inputSize) {
+                stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
+                // x3 连续路径使用平面偏移，输出按行步长偏移
+                int64_t x3Offset = baseOffset + stageOffset;
+                int64_t outOffset = baseOffset + stageOffset / blockShapeN * N;
+
+                LoadCFromWorkspace(wsBase + stageOffset, stageSize);
+
+                // fusionOp 走连续路径（详见 fusion_add/mul 的 contiguous 重载）
+                fusionOp_(cLocal_, cLocalTmp_, x3Offset, blockShapeM, blockShapeN, N, stageSize, /*contiguous=*/true);
+                AscendC::LocalTensor<DataTypeOut> outputLocal = cLocal_.template ReinterpretCast<DataTypeOut>();
+                if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+                    Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                    AscendC::PipeBarrier<PIPE_V>();
+                } else {
+                    outputLocal = cLocalTmp_;
+                }
+
+                AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+                // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
+                AscendC::DataCopyExtParams copyParams{
+                    static_cast<uint16_t>(stageSize / blockShapeN),
+                    static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
+                    static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
+                AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[outOffset], outputLocal, copyParams);
+
+                stageOffset += stageSize;
             }
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-            // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
-            AscendC::DataCopyExtParams copyParams{
-                static_cast<uint16_t>(blockShapeM),
-                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
-                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
-            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
+            // Notify aic
             AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
         }
     }
@@ -197,13 +215,11 @@ public:
         ASCENDC_ASSERT(stageSize > 0, {
             KERNEL_LOG(KERNEL_EORROR, "stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
         });
-        int64_t loop = 0;
+        int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
         int64_t stageOffset = 0;
         while (stageOffset < inputSize) {
-            int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
-            // Aiv1需要多偏移aiv0所处理的数据
-            offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
+            int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
             AscendC::LocalTensor<DataTypeOut> outputLocal =
                 DoFusionAndCast(stageOffset, offset, blockShapeM, blockShapeN, N, stageSize);
 
@@ -216,7 +232,6 @@ public:
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
             stageOffset += stageSize;
-            loop++;
         }
         // Notify aic
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);

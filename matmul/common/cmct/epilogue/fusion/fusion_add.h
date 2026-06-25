@@ -103,6 +103,7 @@ public:
     {
         int64_t curAivNAlign = fixp1v2_? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<X3Type>(curAivN);
         if (contiguous) {
+            printf("===============  tail x3 copy in ============\n");
             // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入（无步长、无对齐 padding）
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
