@@ -1,0 +1,332 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file embedding_dense_grad_kernel.h
+ * \brief EmbeddingDenseGrad ascend310p kernel（按已排序索引段累加）
+ *
+ * 输入 grad 行与升序 sort_indices 同序，同索引段在 grad 上连续：
+ * 段内 UB Add 累加，段切换/核尾 SetAtomicAdd<float>+DataCopy 写 out[idx*D]。
+ * D%8==0 走 32B 对齐主路径；非对齐 D 单核标量 fallback。
+ * SCALE（频次缩放）单核强制：FlushSegment/ScalarFlushSegment 在段累加写回时按 1/segCnt 缩放。
+ */
+
+#ifndef __EMBEDDING_DENSE_GRAD_H__
+#define __EMBEDDING_DENSE_GRAD_H__
+
+#include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
+#include "embedding_dense_grad_tiling_data.h"
+#include "embedding_dense_grad_tiling_key.h"
+
+namespace NsEmbeddingDenseGrad {
+using namespace AscendC;
+
+constexpr int64_t EDG_INVALID_IDX = -0x7FFFFFFF;
+constexpr uint64_t EDG_BLOCK_FP32 = 8;    // 32B / sizeof(float)
+constexpr uint64_t EDG_FLUSH_LIMIT = 256; // 段内累加上限，兼顾长段写回次数与精度漂移
+
+template <bool SCALE, bool UNIQUE>
+class EmbeddingDenseGradKernel {
+public:
+    __aicore__ inline EmbeddingDenseGradKernel() {}
+
+    __aicore__ inline void Init(
+        GM_ADDR grad, GM_ADDR sortIndices, GM_ADDR out, [[maybe_unused]] GM_ADDR usrWs,
+        const EmbeddingDenseGradTilingData* t)
+    {
+        t_ = t;
+        blockIdx_ = static_cast<uint64_t>(GetBlockIdx());
+        dim_ = t_->embeddingDim;
+        if (blockIdx_ < t_->formerRowRepTime) {
+            rowCnt_ = t_->formerRowNum;
+            rowStart_ = blockIdx_ * t_->formerRowNum;
+        } else {
+            rowCnt_ = t_->tailRowNum;
+            rowStart_ = t_->formerRowRepTime * t_->formerRowNum + (blockIdx_ - t_->formerRowRepTime) * t_->tailRowNum;
+        }
+        chunkCnt_ = t_->formerDimRepTime + (t_->tailEmbeddingDim > 0 ? 1 : 0);
+
+        gradGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(grad));
+        idxGm_.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sortIndices));
+        outGm_.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(out));
+
+        pipe_.InitBuffer(idxBuf_, (t_->idxPerLoop + 2 * EDG_BLOCK_FP32) * sizeof(int32_t));
+        pipe_.InitBuffer(rowBuf_, t_->rowsPerLoop * t_->formerEmbeddingDim * sizeof(float));
+        pipe_.InitBuffer(accBuf_, t_->formerEmbeddingDim * sizeof(float));
+    }
+
+    __aicore__ inline void Process()
+    {
+        if (t_->tailDim == 0) {
+            AlignedAccumulate();
+        } else {
+            ScalarAccumulate();
+        }
+    }
+
+private:
+    // ------------------ 对齐主路径：D%8==0，多核 ------------------
+    __aicore__ inline void AlignedAccumulate()
+    {
+        if (rowCnt_ == 0) {
+            return;
+        }
+        LocalTensor<int32_t> idxLocal = idxBuf_.Get<int32_t>();
+        LocalTensor<float> row = rowBuf_.Get<float>();
+        LocalTensor<float> acc = accBuf_.Get<float>();
+        for (uint64_t c = 0; c < chunkCnt_; ++c) {
+            const uint64_t cOff = c * t_->formerEmbeddingDim;
+            const uint64_t w = (c == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
+            int64_t curIdx = EDG_INVALID_IDX;
+            uint64_t segCnt = 0;
+            uint64_t accRows = 0;
+            Duplicate(acc, 0.0f, w);
+            PipeBarrier<PIPE_ALL>();
+            ProcessChunk(cOff, w, idxLocal, row, acc, curIdx, segCnt, accRows);
+            FlushSegment(acc, curIdx, segCnt, accRows, cOff, w);
+        }
+    }
+
+    __aicore__ inline void ProcessChunk(
+        uint64_t cOff, uint64_t w, LocalTensor<int32_t>& idxLocal, LocalTensor<float>& row, LocalTensor<float>& acc,
+        int64_t& curIdx, uint64_t& segCnt, uint64_t& accRows)
+    {
+        uint64_t done = 0;
+        while (done < rowCnt_) {
+            uint64_t n = rowCnt_ - done;
+            if (n > t_->idxPerLoop) {
+                n = t_->idxPerLoop;
+            }
+            if (n > t_->rowsPerLoop) {
+                n = t_->rowsPerLoop;
+            }
+            const uint64_t blkStart = rowStart_ + done;
+            const uint64_t base = blkStart / EDG_BLOCK_FP32 * EDG_BLOCK_FP32;
+            const uint64_t lead = blkStart - base;
+            const uint64_t copyLen = (lead + n + EDG_BLOCK_FP32 - 1) / EDG_BLOCK_FP32 * EDG_BLOCK_FP32;
+            const bool contiguousChunk = (w == dim_);
+            DataCopy(idxLocal, idxGm_[base], copyLen);
+            if (contiguousChunk) {
+                DataCopy(row, gradGm_[blkStart * dim_ + cOff], n * w);
+            }
+            PipeBarrier<PIPE_ALL>();
+            bool rowDirty = false;
+            if constexpr (UNIQUE) {
+                ProcessUniqueBlock(
+                    idxLocal, row, acc, n, lead, blkStart, cOff, w, contiguousChunk, curIdx, segCnt, accRows, rowDirty);
+            } else if (contiguousChunk && !SCALE) {
+                ProcessShortSegBlock(idxLocal, row, n, lead, w, rowDirty);
+            } else {
+                ProcessDefaultBlock(
+                    idxLocal, row, acc, n, lead, blkStart, cOff, w, contiguousChunk, curIdx, segCnt, accRows, rowDirty);
+            }
+            if (rowDirty) {
+                PipeBarrier<PIPE_ALL>();
+            }
+            done += n;
+        }
+    }
+
+    // 处理 contiguous-increasing-by-1 run（连续唯一 id 批量 / 孤立 singleton）。
+    // 返回 true 表示该 run 已消费（调用方 continue）；false 表示落到 accumulate。
+    __aicore__ inline bool TryUniqueContiguousRun(
+        LocalTensor<int32_t>& idxLocal, LocalTensor<float>& row, LocalTensor<float>& acc, uint64_t n, uint64_t lead,
+        uint64_t cOff, uint64_t w, uint64_t& i, int64_t id, int64_t& curIdx, uint64_t& segCnt, uint64_t& accRows,
+        bool& rowDirty);
+
+    __aicore__ inline void ProcessUniqueBlock(
+        LocalTensor<int32_t>& idxLocal, LocalTensor<float>& row, LocalTensor<float>& acc, uint64_t n, uint64_t lead,
+        uint64_t blkStart, uint64_t cOff, uint64_t w, bool contiguousChunk, int64_t& curIdx, uint64_t& segCnt,
+        uint64_t& accRows, bool& rowDirty);
+
+    __aicore__ inline void ProcessShortSegBlock(
+        LocalTensor<int32_t>& idxLocal, LocalTensor<float>& row, uint64_t n, uint64_t lead, uint64_t w, bool& rowDirty);
+
+    __aicore__ inline void ProcessDefaultBlock(
+        LocalTensor<int32_t>& idxLocal, LocalTensor<float>& row, LocalTensor<float>& acc, uint64_t n, uint64_t lead,
+        uint64_t blkStart, uint64_t cOff, uint64_t w, bool contiguousChunk, int64_t& curIdx, uint64_t& segCnt,
+        uint64_t& accRows, bool& rowDirty);
+
+    // Pairwise in-place tree reduction of `runLen` contiguous rows starting at
+    // row[startRow*w]; the summed [w] vector ends up at row[startRow*w .. +w).
+    // All VEC ops on the row buffer are in-pipe ordered, no barrier needed between folds.
+    __aicore__ inline void TreeReduceRun(LocalTensor<float>& row, uint64_t startRow, uint64_t runLen, uint64_t w)
+    {
+        const uint64_t a = startRow * w;
+        uint64_t L = runLen;
+        while (L > 1) {
+            const uint64_t h = L >> 1;
+            Add(row[a], row[a], row[a + h * w], h * w);
+            if (L & 1) {
+                Add(row[a], row[a], row[a + (L - 1) * w], w);
+            }
+            PipeBarrier<PIPE_ALL>(); // next level's src1 reads this level's just-written region
+            L = h;
+        }
+    }
+
+    // Light tree reduction: the last fold's V->MTE3 ordering is left to a
+    // SetFlag/WaitFlag<HardEvent::V_MTE3> issued by the caller's atomic copy,
+    // not a full PIPE_ALL. Inter-fold reads still need ordering (level N+1 reads
+    // level N's write) so keep PIPE_ALL between non-final folds only.
+    __aicore__ inline void TreeReduceRunLight(LocalTensor<float>& row, uint64_t startRow, uint64_t runLen, uint64_t w)
+    {
+        const uint64_t a = startRow * w;
+        uint64_t L = runLen;
+        while (L > 1) {
+            const uint64_t h = L >> 1;
+            Add(row[a], row[a], row[a + h * w], h * w);
+            if (L & 1) {
+                Add(row[a], row[a], row[a + (L - 1) * w], w);
+            }
+            const uint64_t nextL = h;
+            if (nextL > 1) {
+                PipeBarrier<PIPE_ALL>(); // intermediate level: next fold reads this write
+            }
+            L = nextL;
+        }
+    }
+
+    // Atomic-add a reduced row to out[id*dim] without toggling atomic mode.
+    // Caller sets SetAtomicAdd once per block and SetAtomicNone after the loop.
+    // V->MTE3 ordering via a lightweight V_MTE3 flag when the row was VEC-folded.
+    __aicore__ inline void AtomicCopyRowNoToggle(
+        LocalTensor<float>& row, uint64_t rowOff, int64_t idx, uint64_t w, bool reduced)
+    {
+        if (reduced) {
+            const event_t e = static_cast<event_t>(EVENT_ID0);
+            SetFlag<HardEvent::V_MTE3>(e);
+            WaitFlag<HardEvent::V_MTE3>(e);
+        }
+        DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_], row[rowOff], w);
+    }
+
+    __aicore__ inline void AtomicAddOutput(LocalTensor<float>& acc, int64_t idx, uint64_t cOff, uint64_t w)
+    {
+        SetAtomicAdd<float>();
+        DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_ + cOff], acc, w);
+        SetAtomicNone();
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    // Direct atomic writeback of one grad row (length-1 segment), skipping the
+    // accumulator and the per-row PIPE_ALL barrier. Only valid when w == dim_ (contiguous
+    // single chunk, cOff == 0). Atomic keeps cross-core segment-split correctness; the
+    // block-end PIPE_ALL barrier protects the row UB from WAR on reload.
+    __aicore__ inline void AtomicAddRowDirect(LocalTensor<float>& row, uint64_t rowOff, int64_t idx, uint64_t w)
+    {
+        SetAtomicAdd<float>();
+        DataCopy(outGm_[static_cast<uint64_t>(idx) * dim_], row[rowOff], w);
+        SetAtomicNone();
+    }
+
+    // Atomic-add a contiguous block of grad rows to the contiguous out region
+    // out[startId .. startId+count/w). Used for runs of contiguous unique ids.
+    __aicore__ inline void AtomicAddChunk(LocalTensor<float>& row, uint64_t rowOff, int64_t startId, uint64_t count)
+    {
+        SetAtomicAdd<float>();
+        DataCopy(outGm_[static_cast<uint64_t>(startId) * dim_], row[rowOff], count);
+        SetAtomicNone();
+    }
+
+    __aicore__ inline void FlushSegment(
+        LocalTensor<float>& acc, int64_t idx, uint64_t segCnt, uint64_t accRows, uint64_t cOff, uint64_t w)
+    {
+        if (idx == EDG_INVALID_IDX || segCnt == 0) {
+            return;
+        }
+        if (accRows > 0) {
+            if constexpr (SCALE) {
+                if (segCnt > 1) {
+                    Muls(acc, acc, 1.0f / static_cast<float>(static_cast<int64_t>(segCnt)), w);
+                    PipeBarrier<PIPE_ALL>();
+                }
+            }
+            AtomicAddOutput(acc, idx, cOff, w);
+            Duplicate(acc, 0.0f, w);
+            PipeBarrier<PIPE_ALL>();
+        }
+    }
+
+    // ------------------ 非对齐 D fallback：单核标量（可粗糙但正确） ------------------
+    __aicore__ inline void ScalarAccumulate()
+    {
+        if (blockIdx_ != 0 || rowCnt_ == 0) {
+            return;
+        }
+        LocalTensor<float> acc = accBuf_.Get<float>();
+        for (uint64_t c = 0; c < chunkCnt_; ++c) {
+            const uint64_t cOff = c * t_->formerEmbeddingDim;
+            const uint64_t w = (c == t_->formerDimRepTime) ? t_->tailEmbeddingDim : t_->formerEmbeddingDim;
+            int64_t curIdx = EDG_INVALID_IDX;
+            uint64_t segCnt = 0;
+            Duplicate(acc, 0.0f, w);
+            PipeBarrier<PIPE_ALL>();
+            for (uint64_t r = 0; r < rowCnt_; ++r) {
+                const int64_t id = static_cast<int64_t>(idxGm_.GetValue(r));
+                if (id == t_->paddingIdx) {
+                    continue;
+                }
+                if (id != curIdx) {
+                    ScalarFlushSegment(acc, curIdx, segCnt, cOff, w);
+                    curIdx = id;
+                    segCnt = 0;
+                }
+                for (uint64_t j = 0; j < w; ++j) {
+                    acc.SetValue(j, acc.GetValue(j) + gradGm_.GetValue(r * dim_ + cOff + j));
+                }
+                ++segCnt;
+            }
+            ScalarFlushSegment(acc, curIdx, segCnt, cOff, w);
+        }
+    }
+
+    __aicore__ inline void ScalarFlushSegment(
+        LocalTensor<float>& acc, int64_t idx, uint64_t segCnt, uint64_t cOff, uint64_t w)
+    {
+        if (idx == EDG_INVALID_IDX || segCnt == 0) {
+            return;
+        }
+        const uint64_t outOff = static_cast<uint64_t>(idx) * dim_ + cOff;
+        float scale = 1.0f;
+        if constexpr (SCALE) {
+            if (segCnt > 1) {
+                scale = 1.0f / static_cast<float>(static_cast<int64_t>(segCnt));
+            }
+        }
+        for (uint64_t j = 0; j < w; ++j) {
+            outGm_.SetValue(outOff + j, outGm_.GetValue(outOff + j) + acc.GetValue(j) * scale);
+            acc.SetValue(j, 0.0f);
+        }
+        PipeBarrier<PIPE_ALL>();
+    }
+
+    TPipe pipe_;
+    GlobalTensor<float> gradGm_;
+    GlobalTensor<int32_t> idxGm_;
+    GlobalTensor<float> outGm_;
+    TBuf<TPosition::VECCALC> idxBuf_;
+    TBuf<TPosition::VECCALC> rowBuf_;
+    TBuf<TPosition::VECCALC> accBuf_;
+    const EmbeddingDenseGradTilingData* t_ = nullptr;
+    uint64_t blockIdx_ = 0;
+    uint64_t rowStart_ = 0;
+    uint64_t rowCnt_ = 0;
+    uint64_t dim_ = 0;
+    uint64_t chunkCnt_ = 0;
+};
+} // namespace NsEmbeddingDenseGrad
+
+// 按 tiling key 拆分的各路径成员函数实现（out-of-line，需在类声明之后 include）。
+#include "embedding_dense_grad_default.h"
+#include "embedding_dense_grad_unique.h"
+
+#endif // __EMBEDDING_DENSE_GRAD_H__
