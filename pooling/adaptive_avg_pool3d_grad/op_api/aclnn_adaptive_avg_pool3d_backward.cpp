@@ -69,16 +69,8 @@ static bool CheckNotNull(const aclTensor* gradOutput, const aclTensor* self, con
     return true;
 }
 
-static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
+static bool CheckInputRank(size_t selfDimNum, size_t gradOutputDimNum, size_t outDimNum)
 {
-    auto selfDimNum = self->GetViewShape().GetDimNum();
-    auto gradOutputDimNum = gradOutput->GetViewShape().GetDimNum();
-    auto outDimNum = out->GetViewShape().GetDimNum();
-
-    const op::Shape selfShape = self->GetViewShape();
-    const op::Shape gradOutputShape = gradOutput->GetViewShape();
-    const op::Shape outShape = out->GetViewShape();
-
     if (selfDimNum != CDHW_SHAPE_SIZES && selfDimNum != NCDHW_SHAPE_SIZES) {
         std::string dimNum = std::to_string(selfDimNum);
         OP_LOGE_FOR_INVALID_SHAPEDIM(
@@ -93,7 +85,11 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
             "self, gradOutput and out must have the same rank");
         return false;
     }
+    return true;
+}
 
+static bool CheckSelfAndOutShape(const op::Shape& selfShape, const op::Shape& outShape, size_t selfDimNum)
+{
     for (size_t i = Ops::NN::AclnnUtil::IsRegbase() ? 1 : 0; i < selfDimNum; i++) {
         if (selfShape.GetDim(i) <= 0) {
             std::string reason = ParamDimName("self", i) + " must be greater than 0";
@@ -110,7 +106,13 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
             return false;
         }
     }
-    size_t offset = gradOutputDimNum - DHW_SHAPE_SIZES;
+    return true;
+}
+
+static bool CheckGradOutputShape(
+    const op::Shape& selfShape, const op::Shape& gradOutputShape, size_t gradOutputDimNum)
+{
+    const size_t offset = gradOutputDimNum - DHW_SHAPE_SIZES;
     for (size_t i = 0; i < offset; i++) {
         if (selfShape.GetDim(i) != gradOutputShape.GetDim(i)) {
             std::string shapeMsg = ShapeToString(selfShape) + " and " + ShapeToString(gradOutputShape);
@@ -130,6 +132,20 @@ static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self
         }
     }
     return true;
+}
+
+static bool CheckInputOutDims(const aclTensor* gradOutput, const aclTensor* self, const aclTensor* out)
+{
+    const op::Shape selfShape = self->GetViewShape();
+    const op::Shape gradOutputShape = gradOutput->GetViewShape();
+    const op::Shape outShape = out->GetViewShape();
+    auto selfDimNum = selfShape.GetDimNum();
+    auto gradOutputDimNum = gradOutputShape.GetDimNum();
+    auto outDimNum = outShape.GetDimNum();
+
+    return CheckInputRank(selfDimNum, gradOutputDimNum, outDimNum) &&
+        CheckSelfAndOutShape(selfShape, outShape, selfDimNum) &&
+        CheckGradOutputShape(selfShape, gradOutputShape, gradOutputDimNum);
 }
 
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_DTYPE_SUPPORT_LIST = {
