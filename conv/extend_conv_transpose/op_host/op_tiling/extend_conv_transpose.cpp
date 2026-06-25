@@ -53,6 +53,8 @@ static ge::graphStatus TilingParseForExtendConvTranspose(gert::TilingParseContex
     PlatformUtil::ParseRuntimePlatformInfo(*compileInfoPtr, context->GetNodeName(), *platformInfoPtr);
     compileInfoPtr->core_num = ascendcPlatform.GetCoreNumAic();
     compileInfoPtr->shortSocVersion = ascendcPlatform.GetSocVersion();
+    OP_LOGD(context->GetNodeName(), "compileInfoPtr shortSocVersion: %d", compileInfoPtr->shortSocVersion);
+    OP_LOGD(context->GetNodeName(), "compileInfoPtr soc_version: %d", compileInfoPtr->soc_version);
 	compileInfoPtr->npuArch = ascendcPlatform.GetCurNpuArch();
     OP_LOGD(context->GetNodeName(), "compileInfoPtr npuarch: %d", compileInfoPtr->npuArch);
     return ge::GRAPH_SUCCESS;
