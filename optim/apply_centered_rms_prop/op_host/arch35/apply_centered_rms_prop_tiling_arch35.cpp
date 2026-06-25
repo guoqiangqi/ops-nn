@@ -109,40 +109,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     return ge::GRAPH_SUCCESS;
 }
 
-// Helper: convert fp16 (uint16_t raw bits) to float
-static inline float Fp16ToFloat(uint16_t h)
-{
-    uint32_t sign = (h & 0x8000) << 16;
-    uint32_t exp = (h >> 10) & 0x1F;
-    uint32_t frac = h & 0x3FF;
-    uint32_t f32;
-    if (exp == 0) {
-        if (frac == 0) { f32 = sign; }
-        else {
-            exp = 1;
-            while (!(frac & 0x400)) { frac <<= 1; exp--; }
-            frac &= 0x3FF;
-            f32 = sign | ((exp + 127 - 15) << 23) | (frac << 13);
-        }
-    } else if (exp == 31) {
-        f32 = sign | 0x7F800000 | (frac << 13);
-    } else {
-        f32 = sign | ((exp + 127 - 15) << 23) | (frac << 13);
-    }
-    float result;
-    memcpy(&result, &f32, sizeof(float));
-    return result;
-}
-
-// Helper: convert bf16 (uint16_t raw bits) to float
-static inline float Bf16ToFloat(uint16_t h)
-{
-    uint32_t f32 = static_cast<uint32_t>(h) << 16;
-    float result;
-    memcpy(&result, &f32, sizeof(float));
-    return result;
-}
-
 // ReadScalarInput - DISABLED for NPU Real mode.
 //
 // ROOT CAUSE: In the aclnn tiling context, tensor->GetAddr() returns a DEVICE
