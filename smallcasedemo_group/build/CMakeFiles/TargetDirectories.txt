@@ -1,0 +1,3 @@
+/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/conv2d_small.dir
+/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/edit_cache.dir
+/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/rebuild_cache.dir
