@@ -112,9 +112,15 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>第一个输出张量，返回消除连续重复元素后的结果。</td>
       <td>数据类型与self一致</td>
       <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX64、COMPLEX128、BOOL、BFLOAT16。</td>
+<<<<<<< HEAD
       <td>ND</td>
       <td>与self保持一致</td>
       <td>-</td>
+=======
+      <td>-</td>
+      <td>-</td>
+      <td>√</td>
+>>>>>>> b907c3062 (aclnnUniqueConsecutive支持输出非连续)
     </tr>
     <tr>
       <td>inverseOut（aclTensor*）</td>
@@ -123,8 +129,13 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut和countsOut的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
+<<<<<<< HEAD
       <td>与valueOut保持一致</td>
       <td>-</td>
+=======
+      <td>-</td>
+      <td>√</td>
+>>>>>>> b907c3062 (aclnnUniqueConsecutive支持输出非连续)
     </tr>
     <tr>
       <td>countsOut（aclTensor*）</td>
@@ -133,8 +144,13 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut和countsOut的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
+<<<<<<< HEAD
       <td>与valueOut保持一致</td>
       <td>-</td>
+=======
+      <td>-</td>
+      <td>√</td>
+>>>>>>> b907c3062 (aclnnUniqueConsecutive支持输出非连续)
     </tr>
     <tr>
       <td>workspaceSize（uint64_t*）</td>
