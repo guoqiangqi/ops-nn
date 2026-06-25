@@ -117,9 +117,10 @@ aclnnStatus aclnnConvolutionBackward(
       <td>Gradient of the loss L with respect to the output tensor y.</a></td>
       <td>  
        <ul><li>Empty tensors are supported.</li>
-       <li>The data type must be mutually inferable with those of input and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
+       <li>The data type must be mutually inferable with those of input and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="# Constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as those of input and gradInput.</li>
+       </ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>NCL, NCHW, NCDHW</td>
@@ -135,6 +136,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data type must be mutually inferable with those of gradOutput and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as those of gradOutput and gradInput.</li>
+       </ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>NCL, NCHW, NCDHW</td>
@@ -150,6 +152,7 @@ aclnnStatus aclnnConvolutionBackward(
        <li>The data type must be mutually inferable with with those of gradOutput and input (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as that of gradWeight.</li>
+       </ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>NCL, NCHW, NCDHW</td>
@@ -164,6 +167,7 @@ aclnnStatus aclnnConvolutionBackward(
        <ul><li>The array length is 1.</li>
        <li>It is equivalent to [weight.shape[0]] in a regular convolution and equivalent to [weight.shape[1] * groups] in a transposed convolution.</li>
        <li>In the empty tensor scenario, biasSizes must not be nullptr when outputMask specifies that the gradient of the bias requires computation.</li>
+       </ul>
       </td>
       <td>INT64</td>
       <td>-</td>
@@ -191,6 +195,7 @@ aclnnStatus aclnnConvolutionBackward(
        <ul><li>For 1D convolution backward pass, the array length must be 1.</li>
        <li>The array length can be the number of dimensions of weight minus 2. In 2D scenarios, the array length can be 4.</li>
        <li>Each element in the array must be greater than or equal to 0.</li>
+       </ul>
       </td>
       <td>INT64</td>
       <td>-</td>
@@ -205,6 +210,7 @@ aclnnStatus aclnnConvolutionBackward(
        <ul><li>For 1D convolution backward pass, the array length must be 1.</li>
        <li>The array length can be the number of dimensions of weight minus 2.</li>
        <li>Each element in the array must be greater than 0.</li>
+       </ul>
       </td>
       <td>INT64</td>
       <td>-</td>
@@ -442,7 +448,7 @@ aclnnStatus aclnnConvolutionBackward(
 
     **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
-## Constraints
+op## Constraints
   
 - Deterministic computation:
   - **aclnnConvolutionBackward** is non-deterministic by default. Deterministic mode can be enabled via **aclrtCtxSetSysParamOpt**.

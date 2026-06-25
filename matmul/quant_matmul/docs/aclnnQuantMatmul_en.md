@@ -238,7 +238,7 @@ aclnnStatus aclnnQuantMatmul(
 
 To migrate this API to the **aclnnQuantMatmulV4** API, perform the following steps:
 - **x1**, **x2**, and **bias** can be directly converted to **x1**, **x2**, and **bias** in **aclnnQuantMatmulV4**.
-- If the input **deqScale** is of the FLOAT type, construct the FLOAT number into a FLOAT aclTensor with the shape of (1,) (for details, see CreateAclTensor in [Example](#Example)). Then, use **aclnnTransQuantParamV2** to convert the aclTensor into a uint64_t aclTensor with the shape of (1,) (for details, see [aclnnQuantMatmulV4 Calling Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md#Example)). Record it as **scale**, which corresponds to **scale** in **aclnnQuantMatmulV4**.
+- If the input **deqScale** is of the FLOAT type, construct the FLOAT number into a FLOAT aclTensor with the shape of (1,) (for details, see CreateAclTensor in [Example](#Example)). Then, use **aclnnTransQuantParamV2** to convert the aclTensor into a uint64_t aclTensor with the shape of (1,) (for details, see [aclnnQuantMatmulV4 Calling Example](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md #Example)). Record it as **scale**, which corresponds to **scale** in **aclnnQuantMatmulV4**.
 - Set the optional input **offset** or **pertokenScaleOptional** of **aclnnQuantMatmulV4** to **nullptr**, and set **transposeX1** and **transposeX2** to **false**.
 - Set the API parameters to `aclnnQuantMatmulV4GetWorkspaceSize(x1, x2, scale, nullptr, nullptr, bias, false, false, out, workspaceSize, executor)`.
 

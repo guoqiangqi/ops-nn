@@ -333,7 +333,7 @@ aclnnStatus aclnnInplaceBaddbmm(
       <td>Input/Output</td>
       <td>Input and output tensor, that is, input self and out in the formula.</td>
       <td><ul>
-      <li>Its data type and the data type of batch1@batch2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). <li>The shape must be consistent with the shape of the last two dimensions of batch1@batch2.</li>
+      <li>Its data type and the data type of batch1@batch2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The shape must be consistent with the shape of the last two dimensions of batch1@batch2.</li>
       <li>Empty tensors are supported.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>

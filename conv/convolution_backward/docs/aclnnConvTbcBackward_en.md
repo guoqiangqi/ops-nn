@@ -106,6 +106,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
        <ul><li>Empty tensors are supported.</li>
        <li>The shape can be represented by Formula 1 (see the description below the table).</li>
+       </ul>
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
@@ -117,6 +118,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>Input</td>
      <td>input in the formula.</td>
      <td>
+     
        <ul><li>Empty tensors are supported.</li>
        <li>The shape can be represented by Formula 2 (see the description below the table).</li>
      </td>
@@ -132,6 +134,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
        <ul><li>Empty tensors are supported.</li>
        <li>The shape can be represented by Formula 3 (see the description below the table).</li>
+       </ul>
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
@@ -145,6 +148,7 @@ aclnnStatus aclnnConvTbcBackward(
      <td>
        <ul><li>Empty tensors are supported.</li>
        <li>The shape can be represented by Formula 4 (see the description below the table).</li>
+       </ul>
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
@@ -189,6 +193,7 @@ aclnnStatus aclnnConvTbcBackward(
        <ul><li>Empty tensors are supported.</li>
        <li>The data type must be the same as that of input.</li>
        <li>The shape can be represented by Formula 5 (see the description below the table).</li>
+       </ul>
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
@@ -203,6 +208,7 @@ aclnnStatus aclnnConvTbcBackward(
        <ul><li>Empty tensors are supported.</li>
        <li>The data type must be the same as that of weight.</li>
        <li>The shape can be represented by Formula 6 (see the description below the table).</li>
+       </ul>
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, FLOAT8_E4M3FN</td>
      <td>ND, NCL</td>
@@ -217,6 +223,7 @@ aclnnStatus aclnnConvTbcBackward(
       <ul><li>Empty tensors are supported.</li>
       <li>The data type must be the same as that of bias.</li>
       <li>The shape can be represented by Formula 7 (see the description below the table).</li>
+      </ul>
     </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
@@ -416,7 +423,7 @@ aclnnStatus aclnnConvTbcBackward(
      </td>
    </tr>
    </tbody>
-</table>
+  </table>
 
 Due to hardware resource limitations, the operator may fail for certain parameter combinations. Analyze the error logs to diagnose the issue. If the error persists, click [Link](https://www.hiascend.com/support) to obtain technical support.
 
