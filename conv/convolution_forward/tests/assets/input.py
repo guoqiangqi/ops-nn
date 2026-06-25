@@ -127,6 +127,17 @@ def aclnn_quant_conv2d_input(
                                           stride, padding, dilation, transposed,
                                           outputPadding, groups, offsetx, roundMode)
     """
+    if scale is not None and not isinstance(scale, (int, float)):
+        n_channels = scale.shape[0] if hasattr(scale, 'shape') else len(scale)
+        scale_float = np.random.uniform(0.01, 1.0, size=n_channels).astype(np.float32)
+        scale_float = np.bitwise_and(scale_float.view(np.uint32), 0xffffe000).view(np.float32)
+        scale_encoded = torch.from_numpy(scale_float.view(np.uint32).astype(np.int64))
+        if isinstance(scale, torch.Tensor):
+            scale.copy_(scale_encoded)
+        else:
+            scale[:] = scale_encoded.numpy()
+
+    return [x, weight, bias, scale, offset]
 
 
 def torch_npu_quant_conv2d_input(

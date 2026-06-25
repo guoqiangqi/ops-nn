@@ -157,8 +157,10 @@ def convert_output_dtype(out, output_dtype):
 
 
 def decode_scale_tensor(scale_tensor):
-    if scale_tensor is None or isinstance(scale_tensor, (int, float)):
-        return np.ones(1, dtype=np.float32)
+    if scale_tensor is None:
+        return None
+    if isinstance(scale_tensor, (int, float)):
+        return np.array([float(scale_tensor)], dtype=np.float32)
 
     if isinstance(scale_tensor, np.ndarray):
         if scale_tensor.dtype == np.int64 or scale_tensor.dtype == np.uint64:
@@ -170,8 +172,6 @@ def decode_scale_tensor(scale_tensor):
         if np_arr.dtype == np.int64 or np_arr.dtype == np.uint64:
             return np_arr.astype(np.uint32).view(np.float32)
         return np_arr.astype(np.float32)
-    
-    return np.array(scale_tensor, dtype=np.float32)
     
     return np.array(scale_tensor, dtype=np.float32)
 
@@ -433,10 +433,6 @@ def aclnn_quant_conv_golden(
     x_shape = x.shape if isinstance(x, torch.Tensor) or hasattr(x, 'shape') else None
     w_shape = weight.shape if isinstance(weight, torch.Tensor) or hasattr(weight, 'shape') else None
     conv_dim = get_conv_dim(x_shape, w_shape)
-
-    x_dtype = str(x.dtype).split('.')[-1] if isinstance(x, torch.Tensor) else (str(x.dtype) if hasattr(x, 'dtype') else '')
-    w_dtype = str(weight.dtype).split('.')[-1] if isinstance(weight, torch.Tensor) else (str(weight.dtype) if hasattr(weight, 'dtype') else '')
-    is_int8 = ('int8' in x_dtype or 'int8' in w_dtype)
 
     x_np = to_float32(x)
     w_np = to_float32(weight)

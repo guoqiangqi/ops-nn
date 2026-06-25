@@ -292,7 +292,7 @@ def process_formats_a5(x, filter, input_formats, input_ori_shapes=None, groups=1
     if input_data_format == NDHWC_FORMAT:
         # NDHWC -> NCDHW: (N, D, H, W, C) -> (N, C, D, H, W)
         x = x.transpose(0, 4, 1, 2, 3)
-    elif input_data_format == NCDHW_FORMAT and x.ndim == 6 and input_ori_shapes is not None:
+    elif input_data_format == NCDHW_FORMAT and x.ndim == 6 and input_ori_shapes and len(input_ori_shapes) > 1:
         # NDC1HWC0 (6D physical) -> NCDHW (5D logical)
         x = to_NCDHW_from_NDC1HWC0(x, input_ori_shapes[1])
 
@@ -302,7 +302,7 @@ def process_formats_a5(x, filter, input_formats, input_ori_shapes=None, groups=1
     elif input_filter_format == NDHWC_FORMAT:
         # NDHWC -> NCDHW: (N, D, H, W, C) -> (N, C, D, H, W)
         filter = filter.transpose(0, 4, 1, 2, 3)
-    elif input_filter_format == NCDHW_FORMAT and filter.ndim == 4 and input_ori_shapes is not None:
+    elif input_filter_format == NCDHW_FORMAT and filter.ndim == 4 and input_ori_shapes and len(input_ori_shapes) > 2:
         # FRACTAL_Z_3D (4D physical) -> NCDHW (5D logical)
         filter = to_NCDHW_from_FRACTAL_Z_3D(filter, input_ori_shapes[2], groups)
 
@@ -337,7 +337,7 @@ def process_output_format_a5(out, output_format, input_format, output_ori_shapes
     elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
         # NDHWC -> NCDHW: (N, D, H, W, C) -> (N, C, D, H, W)
         out = out.transpose((0, 4, 1, 2, 3))
-    elif output_format == NCDHW_FORMAT and input_was_6d and output_ori_shapes is not None:
+    elif output_format == NCDHW_FORMAT and input_was_6d and output_ori_shapes and len(output_ori_shapes) > 0:
         # NCDHW (5D logical) -> NDC1HWC0 (6D physical) to match kernel output
         out = to_NDC1HWC0_from_NCDHW(out, output_ori_shapes[0])
 
