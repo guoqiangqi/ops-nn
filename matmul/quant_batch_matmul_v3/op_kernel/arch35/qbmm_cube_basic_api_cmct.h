@@ -77,8 +77,8 @@ __aicore__ inline void QbmmCubeBasicApiKernel(
         quantBmmTilingData_->params.biasThreeDim,
         quantBmmTilingData_->params.x1QuantMode,
         quantBmmTilingData_->params.x2QuantMode,
-        matmulTiling.stepKa * matmulTiling.baseK,
-        matmulTiling.stepKb * matmulTiling.baseK,
+        matmulTiling.kAL1,
+        matmulTiling.kBL1,
         matmulTiling.nBufferNum,
         matmulTiling.baseM,
         matmulTiling.baseN,
@@ -95,4 +95,3 @@ __aicore__ inline void QbmmCubeBasicApiKernel(
     MatmulKernel qbmm;
     qbmm(params);
 }
-

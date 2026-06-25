@@ -182,15 +182,14 @@ __aicore__ inline void MatMulPerBlock<MATMUL_PERBLOCK_FUNC_PARAMS>::InitAic(
         if (static_cast<bool>(matmulTiling_->isBias)) {
             biasGlobal_.SetGlobalBuffer((__gm__ biasType *)bias);
         }
-        orderAL1BL1_ = matmulTiling_->stepKa >= matmulTiling_->stepKb;
-        maxStepK_ = (orderAL1BL1_ ? matmulTiling_->stepKa : matmulTiling_->stepKb) * matmulTiling_->baseK;
-        minStepK_ = (orderAL1BL1_ ? matmulTiling_->stepKb : matmulTiling_->stepKa) * matmulTiling_->baseK;
+        orderAL1BL1_ = matmulTiling_->kAL1 >= matmulTiling_->kBL1;
+        maxStepK_ = orderAL1BL1_ ? matmulTiling_->kAL1 : matmulTiling_->kBL1;
+        minStepK_ = orderAL1BL1_ ? matmulTiling_->kBL1 : matmulTiling_->kAL1;
         // L1 默认开乒乓
-        auto aL1ElementNum = matmulTiling_->baseM * matmulTiling_->baseK * matmulTiling_->stepKa;
+        auto aL1ElementNum = matmulTiling_->baseM * matmulTiling_->kAL1;
         aL1BlockNum_ = static_cast<uint16_t>(aL1ElementNum * sizeof(aType) / static_cast<uint64_t>(DATA_BLOCK));
         pipe_->InitBuffer(inQueueTensorAL1, BUFFER_NUM, aL1ElementNum);
-        pipe_->InitBuffer(inQueueTensorBL1, BUFFER_NUM,
-                            matmulTiling_->baseN * matmulTiling_->baseK * matmulTiling_->stepKb);
+        pipe_->InitBuffer(inQueueTensorBL1, BUFFER_NUM, matmulTiling_->baseN * matmulTiling_->kBL1);
         // L0 默认开乒乓
         pipe_->InitBuffer(inQueueTensorAL0, BUFFER_NUM, matmulTiling_->baseM * matmulTiling_->baseK);
         pipe_->InitBuffer(inQueueTensorBL0, BUFFER_NUM, matmulTiling_->baseN * matmulTiling_->baseK);
@@ -782,4 +781,3 @@ __aicore__ inline void MatMulPerBlock<MATMUL_PERBLOCK_FUNC_PARAMS>::AicEnd()
 }
 
 }  // namespace QuantBatchMatmulV3
-

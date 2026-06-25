@@ -60,6 +60,18 @@ struct AswPlatformInfoCache {
 };
 
 thread_local AswPlatformInfoCache g_aswPlatformInfoCache;
+
+bool NormalizeFullyMergedAxis(uint64_t axisSize, uint64_t& baseSize, uint64_t blockCnt,
+                              uint64_t& baseTailSplitCnt, uint64_t& tailMain)
+{
+    if (tailMain == 0UL || baseTailSplitCnt != blockCnt || ops::CeilDiv(axisSize, tailMain) != blockCnt) {
+        return false;
+    }
+    baseSize = tailMain;
+    baseTailSplitCnt = 1UL;
+    tailMain = 0UL;
+    return true;
+}
 } // namespace
 
 namespace optiling {
@@ -740,6 +752,16 @@ bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
     if (nBaseTail > 0UL && inputParams_.transB && !balanceAfterFixp && !inputParams_.isPerBlock && !isMxfp4 &&
         (isInnerAxisAlign || (inputParams_.nSize >= LOAD_BALANCE_THRESHOLD))) {
         GetOuterNAxisTailCnt(adaptiveWin_.nBaseTailSplitCnt, adaptiveWin_.nTailMain);
+    }
+
+    const bool isBaseMUpdated = NormalizeFullyMergedAxis(
+        inputParams_.mSize, adaptiveWin_.baseM, adaptiveWin_.mBlockCnt, adaptiveWin_.mBaseTailSplitCnt,
+        adaptiveWin_.mTailMain);
+    const bool isBaseNUpdated = NormalizeFullyMergedAxis(
+        inputParams_.nSize, adaptiveWin_.baseN, adaptiveWin_.nBlockCnt, adaptiveWin_.nBaseTailSplitCnt,
+        adaptiveWin_.nTailMain);
+    if (isBaseMUpdated || isBaseNUpdated) {
+        CalcBlockWindowInfo();
     }
     return true;
 }
