@@ -108,12 +108,15 @@ __aicore__ inline void Nz2NdMulsAndGatherMask(LocalTensor<C_T> tensorND, LocalTe
 
     PipeBarrier<PIPE_V>();
 
-    uint64_t rsvdCnt = 0;
-    params.src0BlockStride = 1;
-    params.src0RepeatStride = alignedN / c0Size;
-    params.src1RepeatStride = 0;
-    params.repeatTimes = ubProcessM;
-    GatherMask(tensorND, tensorND, 7, true, nBlocks, params, rsvdCnt);
+    if(alignedN != nBlocks){
+        uint64_t rsvdCnt = 0;
+        params.src0BlockStride = 1;
+        params.src0RepeatStride = alignedN / c0Size;
+        params.src1RepeatStride = 0;
+        params.repeatTimes = ubProcessM;
+        GatherMask(tensorND, tensorND, 7, true, nBlocks, params, rsvdCnt);
+    }
+
 
     SetFlag<HardEvent::V_MTE3>(static_cast<event_t>(pingPongId));
     WaitFlag<HardEvent::V_MTE3>(static_cast<event_t>(pingPongId));
