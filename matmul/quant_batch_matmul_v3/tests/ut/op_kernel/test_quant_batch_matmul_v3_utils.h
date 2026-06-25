@@ -36,7 +36,7 @@
 using QuantBatchMatmulAptFunc = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR);
 
 static std::unordered_map<uint64_t, QuantBatchMatmulAptFunc> s_funcMapApt =
-    {{260UL, quant_batch_matmul_v3<0, 1, 0, 1>}};
+    {{260UL, quant_batch_matmul_v3<0, 1, 0, 1, 0>}};
 #else
 #include "quant_batch_matmul_v3.cpp"
 using QuantBatchMatmulFunc = void (*)(GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR, GM_ADDR);
@@ -55,13 +55,13 @@ struct TupleHash {
     }
 };
 static std::unordered_map<std::tuple<uint64_t, uint64_t, uint64_t, uint64_t>, QuantBatchMatmulFunc, TupleHash> funcMap =
-    {{{1UL, 2UL, 0UL, 0UL}, &::quant_batch_matmul_v3<0, 2, 0, 0>},
-     {{2UL, 2UL, 0UL, 0UL}, &::quant_batch_matmul_v3<2, 2, 0, 0>},
-     {{1UL, 1UL, 0UL, 0UL}, &::quant_batch_matmul_v3<1, 1, 0, 0>},
-     {{1UL, 1UL, 1UL, 0UL}, &::quant_batch_matmul_v3<1, 1, 1, 0>},
-     {{0UL, 0UL, 1UL, 0UL}, &::quant_batch_matmul_v3<0, 0, 1, 0>},
-     {{0UL, 0UL, 0UL, 0UL}, &::quant_batch_matmul_v3<0, 0, 0, 0>},
-     {{0UL, 2UL, 1UL, 0UL}, &::quant_batch_matmul_v3<0, 2, 1, 0>}};
+    {{{1UL, 2UL, 0UL, 0UL}, &::quant_batch_matmul_v3<0, 2, 0, 0, 0>},
+     {{2UL, 2UL, 0UL, 0UL}, &::quant_batch_matmul_v3<2, 2, 0, 0, 0>},
+     {{1UL, 1UL, 0UL, 0UL}, &::quant_batch_matmul_v3<1, 1, 0, 0, 0>},
+     {{1UL, 1UL, 1UL, 0UL}, &::quant_batch_matmul_v3<1, 1, 1, 0, 0>},
+     {{0UL, 0UL, 1UL, 0UL}, &::quant_batch_matmul_v3<0, 0, 1, 0, 0>},
+     {{0UL, 0UL, 0UL, 0UL}, &::quant_batch_matmul_v3<0, 0, 0, 0, 0>},
+     {{0UL, 2UL, 1UL, 0UL}, &::quant_batch_matmul_v3<0, 2, 1, 0, 0>}};
 #endif
 
 using namespace std;
