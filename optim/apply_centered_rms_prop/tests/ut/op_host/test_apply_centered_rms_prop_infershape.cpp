@@ -18,11 +18,11 @@
  *   Inputs  (9): var, mg, ms, mom, lr, rho, momentum, epsilon, grad
  *     - var / mg / ms / mom / grad: share var.shape
  *     - lr / rho / momentum / epsilon: scalar tensors (shape == {1})
- *   Outputs (4): var_out, mg_out, ms_out, mom_out (all inferred from var, input 0)
- *   Attrs   (0): none
+ *   Outputs (1): var (inferred from var, input 0; mg/ms/mom updated in-place)
+ *   Attrs   (1): use_locking (optional bool, default false)
  *
- * The InferShape impl copies var.shape to every one of the 4 outputs and
- * has no dtype / rank validation, so each case asserts all 4 outputs.
+ * The InferShape impl copies var.shape to the single output var and
+ * has no rank validation, so each case asserts the lone output.
  */
 
 #include <gtest/gtest.h>
@@ -55,7 +55,7 @@ static std::vector<int64_t> ShapeToVec(const gert::Shape* s)
     return v;
 }
 
-// Drive InferShape via the Faker holder, then read all 4 output shapes back
+// Drive InferShape via the Faker holder, then read the single output shape back
 // through the holder's context (writes inside InferShape don't propagate to
 // caller-side StorageShape arguments — they must be read from the context).
 static ge::graphStatus RunAndGetOutputShapes(
@@ -73,31 +73,26 @@ static ge::graphStatus RunAndGetOutputShapes(
     }
 
     gert::StorageShape o0 = {{}, {}};
-    gert::StorageShape o1 = {{}, {}};
-    gert::StorageShape o2 = {{}, {}};
-    gert::StorageShape o3 = {{}, {}};
     auto holder = gert::InferShapeContextFaker()
-                      .NodeIoNum(9, 4)
+                      .NodeIoNum(9, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(
                           {&tensorShape, &tensorShape, &tensorShape, &tensorShape,
                            &scalarShape, &scalarShape, &scalarShape, &scalarShape,
                            &tensorShape})
-                      .OutputShapes({&o0, &o1, &o2, &o3})
+                      .OutputShapes({&o0})
                       .Build();
 
     auto* ctx = holder.GetContext<gert::InferShapeContext>();
     auto status = inferShapeFunc(ctx);
     if (status == ge::GRAPH_SUCCESS) {
         outputDims.clear();
-        for (uint32_t i = 0; i < 4; ++i) {
-            outputDims.push_back(ShapeToVec(ctx->GetOutputShape(i)));
-        }
+        outputDims.push_back(ShapeToVec(ctx->GetOutputShape(0)));
     }
     return status;
 }
 
-// case_0: 2D shape, all 4 outputs share var shape.
+// case_0: 2D shape, single output shares var shape.
 TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_0)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyCenteredRMSProp"), nullptr);
@@ -106,12 +101,10 @@ TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_0)
     std::vector<std::vector<int64_t>> outDims;
 
     ASSERT_EQ(RunAndGetOutputShapes(varShape, scalarShape, outDims), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(outDims.size(), 4u);
-    for (const auto& d : outDims) {
-        ASSERT_EQ(d.size(), 2u);
-        EXPECT_EQ(d[0], 96);
-        EXPECT_EQ(d[1], 256);
-    }
+    ASSERT_EQ(outDims.size(), 1u);
+    ASSERT_EQ(outDims[0].size(), 2u);
+    EXPECT_EQ(outDims[0][0], 96);
+    EXPECT_EQ(outDims[0][1], 256);
 }
 
 // case_1: 1D shape.
@@ -123,9 +116,8 @@ TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_1)
     std::vector<std::vector<int64_t>> outDims;
 
     ASSERT_EQ(RunAndGetOutputShapes(varShape, scalarShape, outDims), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(outDims.size(), 4u);
+    ASSERT_EQ(outDims.size(), 1u);
     EXPECT_EQ(outDims[0][0], 16);
-    EXPECT_EQ(outDims[3][0], 16);
 }
 
 // case_2: 4D shape.
@@ -138,12 +130,12 @@ TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_2)
 
     ASSERT_EQ(RunAndGetOutputShapes(varShape, scalarShape, outDims), ge::GRAPH_SUCCESS);
     ASSERT_EQ(outDims[0].size(), 4u);
-    EXPECT_EQ(outDims[2][0], 2);
-    EXPECT_EQ(outDims[2][3], 16);
+    EXPECT_EQ(outDims[0][0], 2);
+    EXPECT_EQ(outDims[0][3], 16);
 }
 
 // case_3: Empty Tensor (dim 0). InferShape is a pure shape copy and must
-// propagate the empty shape to all outputs.
+// propagate the empty shape to the output.
 TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_3_empty)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyCenteredRMSProp"), nullptr);
@@ -152,8 +144,8 @@ TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_3_empty)
     std::vector<std::vector<int64_t>> outDims;
 
     ASSERT_EQ(RunAndGetOutputShapes(varShape, scalarShape, outDims), ge::GRAPH_SUCCESS);
-    ASSERT_EQ(outDims[1].size(), 1u);
-    EXPECT_EQ(outDims[1][0], 0);
+    ASSERT_EQ(outDims[0].size(), 1u);
+    EXPECT_EQ(outDims[0][0], 0);
 }
 
 // case_4: 8D shape upper boundary.
@@ -166,11 +158,10 @@ TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_4_8d)
 
     ASSERT_EQ(RunAndGetOutputShapes(varShape, scalarShape, outDims), ge::GRAPH_SUCCESS);
     EXPECT_EQ(outDims[0].size(), 8u);
-    EXPECT_EQ(outDims[3].size(), 8u);
 }
 
-// case_5: 9D shape. InferShape has no rank cap (pure copy), so all 4 outputs
-// still mirror var's 9 dims.
+// case_5: 9D shape. InferShape has no rank cap (pure copy), so the output
+// still mirrors var's 9 dims.
 TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_5_9d)
 {
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyCenteredRMSProp"), nullptr);
@@ -195,6 +186,6 @@ TEST_F(ApplyCenteredRMSProp, ApplyCenteredRMSProp_infershape_case_6_3d)
     ASSERT_EQ(RunAndGetOutputShapes(varShape, scalarShape, outDims), ge::GRAPH_SUCCESS);
     ASSERT_EQ(outDims[0].size(), 3u);
     EXPECT_EQ(outDims[0][0], 8);
-    EXPECT_EQ(outDims[1][1], 32);
-    EXPECT_EQ(outDims[3][2], 64);
+    EXPECT_EQ(outDims[0][1], 32);
+    EXPECT_EQ(outDims[0][2], 64);
 }

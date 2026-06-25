@@ -18,8 +18,8 @@
  *   Inputs  (9): var, mg, ms, mom, lr, rho, momentum, epsilon, grad
  *     - var / mg / ms / mom / grad: share var.shape, dtype ∈ {FP32, FP16, BF16}
  *     - lr / rho / momentum / epsilon: scalar tensors, same dtype as var
- *   Outputs (4): var_out, mg_out, ms_out, mom_out
- *   Attrs   (0): none
+ *   Outputs (1): var (mg/ms/mom updated in-place)
+ *   Attrs   (1): use_locking (optional bool, default false)
  *
  * TilingKey: a single key per dtype (no buffer-mode dimension). Encoded via
  * ASCENDC_TPL_SEL_PARAM(dataType) where the framework dtype codes are
@@ -157,13 +157,13 @@ static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropT
 
     auto holder = gert::TilingContextFaker()
                       .SetOpType(opType)
-                      .NodeIoNum(9, 4)
+                      .NodeIoNum(9, 1)
                       .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1})
                       .InputShapes(
                           {&varStorage, &mgStorage, &msStorage, &momStorage,
                            &lrStorage, &rhoStorage, &momentumStorage,
                            &epsilonStorage, &gradStorage})
-                      .OutputShapes({&varStorage, &varStorage, &varStorage, &varStorage})
+                      .OutputShapes({&varStorage})
                       .CompileInfo(&compileInfo)
                       .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
                       .NodeInputTd(0, args.tensorDtype, args.inputFormat, args.inputFormat)  // var
@@ -175,10 +175,7 @@ static ApplyCenteredRMSPropTilingResult DoTilingCase(const ApplyCenteredRMSPropT
                       .NodeInputTd(6, args.tensorDtype, args.inputFormat, args.inputFormat)  // momentum
                       .NodeInputTd(7, args.tensorDtype, args.inputFormat, args.inputFormat)  // epsilon
                       .NodeInputTd(8, args.tensorDtype, args.inputFormat, args.inputFormat)  // grad
-                      .NodeOutputTd(0, args.tensorDtype, args.inputFormat, args.inputFormat) // var_out
-                      .NodeOutputTd(1, args.tensorDtype, args.inputFormat, args.inputFormat) // mg_out
-                      .NodeOutputTd(2, args.tensorDtype, args.inputFormat, args.inputFormat) // ms_out
-                      .NodeOutputTd(3, args.tensorDtype, args.inputFormat, args.inputFormat) // mom_out
+                      .NodeOutputTd(0, args.tensorDtype, args.inputFormat, args.inputFormat) // var
                       .TilingData(param.get())
                       .Workspace(ws_size)
                       .Build();

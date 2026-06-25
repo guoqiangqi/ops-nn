@@ -14,7 +14,7 @@
  * \file apply_centered_rms_prop_infershape.cpp
  * \brief ApplyCenteredRMSProp shape inference
  *
- * All 4 outputs have the same shape and dtype as var (input 0).
+ * Single output var has the same shape and dtype as var (input 0).
  */
 #include <set>
 #include "register/op_impl_registry.h"
@@ -31,12 +31,10 @@ static ge::graphStatus InferShape4ApplyCenteredRMSProp(gert::InferShapeContext* 
     const gert::Shape* varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
-    // All 4 outputs have the same shape and dtype as var
-    for (uint32_t i = 0; i < 4; i++) {
-        gert::Shape* outShape = context->GetOutputShape(i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
-        *outShape = *varShape;
-    }
+    // Single output var has the same shape as input var
+    gert::Shape* outShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
+    *outShape = *varShape;
 
     return ge::GRAPH_SUCCESS;
 }
@@ -53,9 +51,7 @@ static ge::graphStatus InferDataType4ApplyCenteredRMSProp(gert::InferDataTypeCon
                     return ge::GRAPH_FAILED);
     }
     ge::DataType varDt = context->GetInputDataType(0);
-    for (size_t i = 0; i < 4; i++) {
-        context->SetOutputDataType(i, varDt);
-    }
+    context->SetOutputDataType(0, varDt);
     return ge::GRAPH_SUCCESS;
 }
 

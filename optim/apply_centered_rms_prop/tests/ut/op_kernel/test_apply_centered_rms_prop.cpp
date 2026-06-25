@@ -19,18 +19,17 @@
  *   __global__ __aicore__ void apply_centered_rms_prop(
  *       GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
  *       GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
- *       GM_ADDR grad, GM_ADDR varOut, GM_ADDR mgOut, GM_ADDR msOut, GM_ADDR momOut,
- *       GM_ADDR workspace, GM_ADDR tiling);
+ *       GM_ADDR grad, GM_ADDR varOut, GM_ADDR workspace, GM_ADDR tiling);
  *
- * 9 inputs, 4 outputs; outputs alias inputs (in-place: varOut==var, etc.).
- * Single dtype template parameter D_T (no buffer-mode dimension).
+ * 9 inputs, 1 output (var); varOut aliases var (in-place); mg/ms/mom updated
+ * in-place on their own input GM. Single dtype template parameter D_T.
  *
  * Test coverage:
  *   T01 FP32 small-shape end-to-end run (no crash, correct output size)
  *   T02 FP32 large shape (multi-loop tiling)
  *   T03 FP16 Cast path (fp16->fp32 compute->fp16 RINT)
  *   T04 BF16 Cast path
- *   T05 9-in / 4-out in-place write-back (var/mg/ms/mom updated through GM)
+ *   T05 9-in / 1-out in-place write-back (var/mg/ms/mom updated through GM)
  *   T06 Scalar GM read robustness (lr/rho/momentum/epsilon distinct addresses)
  *   T07 Empty tensor (blockLength == 0) -> Process is a no-op, must not crash
  */
@@ -132,7 +131,7 @@ protected:
     static void TearDownTestCase() { cout << "apply_centered_rms_prop_kernel_test TearDown\n" << endl; }
 };
 
-// Launch helper: allocate 9 inputs + 4 outputs, fill tiling, run kernel.
+// Launch helper: allocate 9 inputs + 1 output (var alias), fill tiling, run kernel.
 // outVar/outMg/outMs/outMom hold the in-place-updated state for the caller.
 template <typename T>
 static void LaunchOnce(
@@ -157,11 +156,8 @@ static void LaunchOnce(
     uint8_t* momentum = (uint8_t*)AscendC::GmAlloc(scalarBytes);
     uint8_t* epsilon  = (uint8_t*)AscendC::GmAlloc(scalarBytes);
     uint8_t* grad     = (uint8_t*)AscendC::GmAlloc(mainBytes);
-    // 4 outputs alias the 4 state inputs (in-place), so reuse their GM.
+    // 1 output var aliases input var (in-place); mg/ms/mom written back in-place.
     uint8_t* varOut = var;
-    uint8_t* mgOut  = mg;
-    uint8_t* msOut  = ms;
-    uint8_t* momOut = mom;
 
     uint8_t* workspace = (uint8_t*)AscendC::GmAlloc(16 * 1024 * 1024);
     uint8_t* tiling    = (uint8_t*)AscendC::GmAlloc(sizeof(ApplyCenteredRMSPropTilingData));
@@ -190,13 +186,13 @@ static void LaunchOnce(
     uint32_t blockDim = 1;
     auto Kernel = [](GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR d,
                      GM_ADDR e, GM_ADDR f, GM_ADDR g, GM_ADDR h,
-                     GM_ADDR i, GM_ADDR j, GM_ADDR k, GM_ADDR l, GM_ADDR m,
+                     GM_ADDR i, GM_ADDR j,
                      GM_ADDR ws, GM_ADDR t) {
-        ::apply_centered_rms_prop<T>(a, b, c, d, e, f, g, h, i, j, k, l, m, ws, t);
+        ::apply_centered_rms_prop<T>(a, b, c, d, e, f, g, h, i, j, ws, t);
     };
     ICPU_RUN_KF(Kernel, blockDim,
                 var, mg, ms, mom, lr, rho, momentum, epsilon, grad,
-                varOut, mgOut, msOut, momOut, workspace, tiling);
+                varOut, workspace, tiling);
 
     outVar.assign(var, var + mainBytes);
     outMg.assign(mg,   mg + mainBytes);
@@ -256,9 +252,9 @@ TEST_F(apply_centered_rms_prop_kernel_test, test_bf16_cast_path)
     EXPECT_EQ(v.size(), totalNum * sizeof(bfloat16_t));
 }
 
-// T05 9-in / 4-out in-place write-back. All four state buffers must come back
+// T05 9-in / 1-out in-place write-back. All four state buffers must come back
 // the right size (var/mg/ms/mom updated through their input GM addresses).
-TEST_F(apply_centered_rms_prop_kernel_test, test_9in_4out_inplace)
+TEST_F(apply_centered_rms_prop_kernel_test, test_9in_1out_inplace)
 {
     constexpr size_t totalNum = 256;
     std::vector<uint8_t> v, mg, ms, mom;

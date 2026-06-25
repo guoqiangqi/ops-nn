@@ -12,12 +12,12 @@
 
 /**
  * @file test_geir_apply_centered_rms_prop.cpp
- * @brief ApplyCenteredRMSProp 算子 GE IR 图模式调用示例（对齐 REG_OP(ApplyCenteredRMSProp) 9 输入 / 4 输出原型）
+ * @brief ApplyCenteredRMSProp 算子 GE IR 图模式调用示例（对齐 REG_OP(ApplyCenteredRMSProp) 9 输入 / 1 输出原型）
  *
- * 构图并运行单算子子图；ApplyCenteredRMSProp 有 9 个输入 / 4 个输出（var / mg / ms / mom 通过 in-place 输出更新）：
+ * 构图并运行单算子子图；ApplyCenteredRMSProp 有 9 个输入 / 1 个输出 var（mg / ms / mom 原地更新）：
  *   - 输入：var, mg, ms, mom, lr, rho, momentum, epsilon, grad
- *   - 输出：var_out, mg_out, ms_out, mom_out（与 var / mg / ms / mom in-place 更新）
- *   - 无属性
+ *   - 输出：var（mg / ms / mom 原地更新，对齐 canndev IR）
+ *   - 属性：use_locking（可选 bool，默认 false）
  *
  * 目标平台：Ascend950 PR / Ascend950 DT（arch35 / DAV_3510）
  */
@@ -183,12 +183,9 @@ int CreateOppInGraph(
     if (AddDataInput(idx++, [&](Operator& d) { centered.set_input_grad(d); }, inDtype, tensorShape, 0.2f,
                      graph, input, inputs) != SUCCESS) return FAILED;
 
-    // 4 outputs (var_out / mg_out / ms_out / mom_out)
+    // 1 output (var); mg/ms/mom updated in-place
     TensorDesc varOutDesc = TensorDesc(ge::Shape(tensorShape), FORMAT_ND, inDtype);
-    centered.update_output_desc_var_out(varOutDesc);
-    centered.update_output_desc_mg_out(varOutDesc);
-    centered.update_output_desc_ms_out(varOutDesc);
-    centered.update_output_desc_mom_out(varOutDesc);
+    centered.update_output_desc_var(varOutDesc);
 
     outputs.push_back(centered);
     return SUCCESS;
