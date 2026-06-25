@@ -11,6 +11,7 @@
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "aclnn_kernels/reshape.h"
+#include "op_common/log/log.h"
 #include "opdev/common_types.h"
 #include "opdev/format_utils.h"
 #include "opdev/op_dfx.h"
@@ -24,6 +25,7 @@
 #include "aclnn_kernels/reshape.h"
 #include "aclnn_adaptive_avg_pool3d.h"
 #include "op_api/aclnn_util.h"
+#include <string>
 
 using namespace op;
 #ifdef __cplusplus
@@ -43,6 +45,22 @@ static const std::initializer_list<op::DataType> dtypeSupportList310P = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
 static const std::initializer_list<op::DataType> dtypeSupportListOrigin = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+static constexpr const char* ACLNN_ADAPTIVE_AVG_POOL3D_NAME = "aclnnAdaptiveAvgPool3dGetWorkspaceSize";
+
+static std::string ShapeToString(const op::Shape& shape)
+{
+    return op::ToString(shape).GetString();
+}
+
+static std::string ParamDimName(const char* paramName, size_t index)
+{
+    return std::string(paramName) + " dim[" + std::to_string(index + 1) + "]";
+}
+
+static std::string ParamElementName(const char* paramName, size_t index)
+{
+    return std::string(paramName) + "[" + std::to_string(index) + "]";
+}
 
 static bool CheckNotNull(const aclTensor* self, const aclIntArray* outputSize, const aclTensor* out)
 {
@@ -60,18 +78,23 @@ static bool CheckInputOutputDims(const aclTensor* self, const aclTensor* out)
     size_t inputDimNum = inputShape.GetDimNum();
     size_t outputDimNum = outputShape.GetDimNum();
     if (inputDimNum != static_cast<size_t>(cdhwShapeSize) && inputDimNum != static_cast<size_t>(ncdhwShapeSize)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Self dims %zu should be in 4 or 5.", inputDimNum);
+        std::string dimNum = std::to_string(inputDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self", dimNum.c_str(), "4 or 5");
         return false;
     }
     if (inputDimNum != outputDimNum) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Out dims %zu should equal to self dims %zu.", outputDimNum, inputDimNum);
+        std::string dimMsg = std::to_string(inputDimNum) + " and " + std::to_string(outputDimNum);
+        OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
+            ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self and out", dimMsg.c_str(), "self and out must have the same rank");
         return false;
     }
     // ncdhw n = 0, cdhw c= 0 is ok!
     for (size_t i = Ops::NN::AclnnUtil::IsRegbase() ? 1 : 0 ; i < inputDimNum; i++) {
         if (inputShape.GetDim(i) <= 0) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "self'dims is invalid, self No.[%lu] dim is not bigger than [%d].", i + 1, 0);
+            std::string reason = ParamDimName("self", i) + " must be greater than 0";
+            std::string inputShapeStr = ShapeToString(inputShape);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self", inputShapeStr.c_str(), reason.c_str());
             return false;
         }
     }
@@ -79,15 +102,19 @@ static bool CheckInputOutputDims(const aclTensor* self, const aclTensor* out)
     size_t offset = outputDimNum - outputSizeLimit;
     for (size_t i = 0; i < offset; i++) {
         if (inputShape.GetDim(i) != outputShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Out dims No.[%lu] must match self dims.", i + 1);
+            std::string shapeMsg = ShapeToString(inputShape) + " and " + ShapeToString(outputShape);
+            std::string reason = ParamDimName("out", i) + " must match " + ParamDimName("self", i);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self and out", shapeMsg.c_str(), reason.c_str());
             return false;
         }
     }
     for (size_t i = offset; i < outputDimNum; i++) {
         if (outputShape.GetDim(i) <= 0) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Out dims is invalid, out No.[%lu] dim is not bigger than [%d].",
-                i + 1, 0);
+            std::string reason = ParamDimName("out", i) + " must be greater than 0";
+            std::string outputShapeStr = ShapeToString(outputShape);
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "out", outputShapeStr.c_str(), reason.c_str());
             return false;
         }
     }
@@ -107,10 +134,28 @@ static const std::initializer_list<DataType>& GetDtypeSupportList()
 static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 {
     const auto& dtypeSupportList = GetDtypeSupportList();
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, dtypeSupportList, return false);
-    OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeSupportList, return false);
+    std::string supportDtypes = op::ToString(dtypeSupportList).GetString();
+    if (!CheckType(self->GetDataType(), dtypeSupportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE(
+            ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self", op::ToString(self->GetDataType()).GetString(),
+            supportDtypes.c_str());
+        return false;
+    }
+    if (!CheckType(out->GetDataType(), dtypeSupportList)) {
+        OP_LOGE_FOR_INVALID_DTYPE(
+            ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "out", op::ToString(out->GetDataType()).GetString(),
+            supportDtypes.c_str());
+        return false;
+    }
     // 检查out和self数据类型是否一致
-    OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);
+    if (out->GetDataType() != self->GetDataType()) {
+        std::string dtypeMsg = std::string(op::ToString(self->GetDataType()).GetString()) + " and " +
+            op::ToString(out->GetDataType()).GetString();
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self and out", dtypeMsg.c_str(),
+            "self and out must have the same dtype");
+        return false;
+    }
     return true;
 }
 
@@ -118,23 +163,26 @@ static bool CheckDtypeValid(const aclTensor* self, const aclTensor* out)
 static bool CheckFormat(const aclTensor* self, const aclTensor* out)
 {
     if (self->GetStorageFormat() != out->GetStorageFormat()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Format of input and out should be equal, input [%s], out [%s].",
-            op::ToString(self->GetStorageFormat()).GetString(), op::ToString(out->GetStorageFormat()).GetString());
+        std::string formatMsg = std::string(op::ToString(self->GetStorageFormat()).GetString()) + " and " +
+            op::ToString(out->GetStorageFormat()).GetString();
+        OP_LOGE_FOR_INVALID_FORMATS_WITH_REASON(
+            ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self and out", formatMsg.c_str(), "self and out must have same format");
         return false;
     }
 
     if (Ops::NN::AclnnUtil::IsRegbase()) {
         if (self->GetStorageFormat() != ge::FORMAT_NCDHW && self->GetStorageFormat() != ge::FORMAT_NCHW && self->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID, "Format of input is not supported, self [%s].",
-                op::ToString(self->GetStorageFormat()).GetString());
+            OP_LOGE_FOR_INVALID_FORMAT(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self", op::ToString(self->GetStorageFormat()).GetString(),
+                "NCDHW, NCHW or ND");
             return false;
         }
     }else {
         // 如果输入格式是私有格式，记录日志，直接报错
         if (op::IsPrivateFormat(self->GetStorageFormat())) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Format don't support private format.");
+            OP_LOGE_FOR_INVALID_FORMAT(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self", op::ToString(self->GetStorageFormat()).GetString(),
+                "non-private format");
             return false;
         }
     }
@@ -145,7 +193,8 @@ static bool CheckOutShape(const aclTensor* self, const aclIntArray* outputSize, 
 {
     uint64_t size = outputSize->Size();
     if (size != static_cast<size_t>(outputSizeLimit)) {
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outputSize length should be 3.");
+        std::string actualSize = std::to_string(size);
+        OP_LOGE_FOR_INVALID_LISTSIZE(ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "outputSize", actualSize.c_str(), "3");
         return false;
     }
     auto selfShape = self->GetViewShape();
@@ -154,13 +203,28 @@ static bool CheckOutShape(const aclTensor* self, const aclIntArray* outputSize, 
     size_t offset = outputDimNum == static_cast<size_t>(cdhwShapeSize) ? 1UL : 2UL;
     for (size_t i = 0; i < offset; ++i) {
         if (selfShape.GetDim(i) != outputShape.GetDim(i)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "The [%lu] dim of outShape value should match the selfShape's.", i);
+            std::string shapeMsg = ShapeToString(selfShape) + " and " + ShapeToString(outputShape);
+            std::string reason = ParamDimName("out", i) + " must match " + ParamDimName("self", i);
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, "self and out", shapeMsg.c_str(), reason.c_str());
             return false;
         }
     }
     for (size_t i = 0; i < size; ++i) {
-        if ((*outputSize)[i] <= 0 || (*outputSize)[i] != outputShape.GetDim(i + offset)) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID, "outShape value should match the outputSize value and greater than 0.");
+        int64_t outputSizeValue = (*outputSize)[i];
+        if (outputSizeValue <= 0) {
+            std::string outputSizeName = ParamElementName("outputSize", i);
+            std::string actualValue = std::to_string(outputSizeValue);
+            OP_LOGE_FOR_INVALID_VALUE(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, outputSizeName.c_str(), actualValue.c_str(), "> 0");
+            return false;
+        }
+        if (outputSizeValue != outputShape.GetDim(i + offset)) {
+            std::string outputSizeName = ParamElementName("outputSize", i);
+            std::string actualValue = std::to_string(outputSizeValue);
+            std::string expectedValue = std::to_string(outputShape.GetDim(i + offset));
+            OP_LOGE_FOR_INVALID_VALUE(
+                ACLNN_ADAPTIVE_AVG_POOL3D_NAME, outputSizeName.c_str(), actualValue.c_str(), expectedValue.c_str());
             return false;
         }
     }
