@@ -1,0 +1,91 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+/**
+ * NOTE: Portions of this code were AI-generated and have been
+ * technically reviewed for functional accuracy and security
+ */
+#include "log/log.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
+#include "tiling/platform/platform_ascendc.h"
+#include "../op_kernel/multilabel_margin_loss_tiling_data.h"
+#include "../op_kernel/multilabel_margin_loss_tiling_key.h"
+
+namespace optiling {
+
+struct MultilabelMarginLossCompileInfo {};
+
+static ge::graphStatus MultilabelMarginLossTilingFunc(gert::TilingContext* context)
+{
+    MultilabelMarginLossTilingData tiling;
+
+    const gert::StorageShape* x1_shape = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, x1_shape);
+    uint32_t N = 1;
+    uint32_t C = 1;
+    int dimNum = x1_shape->GetStorageShape().GetDimNum();
+    if (dimNum >= 2) {
+        N = static_cast<uint32_t>(x1_shape->GetStorageShape().GetDim(0));
+        C = static_cast<uint32_t>(x1_shape->GetStorageShape().GetDim(1));
+    } else if (dimNum == 1) {
+        N = 1;
+        C = static_cast<uint32_t>(x1_shape->GetStorageShape().GetDim(0));
+    }
+
+    int32_t reduction = 1;
+    auto attrs = context->GetAttrs();
+    if (attrs != nullptr) {
+        const int64_t* reductionPtr = attrs->GetAttrPointer<int64_t>(0);
+        if (reductionPtr != nullptr) {
+            reduction = static_cast<int32_t>(*reductionPtr);
+        }
+    }
+
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
+    if (coreNum == 0) {
+        coreNum = 1;
+    }
+
+    // Empty batch (N == 0): keep N == 0 so the kernel processes zero rows; use a single
+    // block for a valid grid. Do NOT fake N = 1, which would read an unallocated phantom row.
+    uint32_t usedCoreNum = (N == 0) ? 1u : ((N < coreNum) ? N : coreNum);
+    context->SetBlockDim(usedCoreNum);
+
+    uint32_t basePerCore = N / usedCoreNum;
+    uint32_t pivot = N % usedCoreNum;
+
+    tiling.N = N;
+    tiling.C = C;
+    tiling.basePerCore = basePerCore;
+    tiling.pivot = pivot;
+    tiling.usedCoreNum = usedCoreNum;
+    tiling.reduction = reduction;
+
+    auto* tilingData = context->GetTilingData<MultilabelMarginLossTilingData>();
+    *tilingData = tiling;
+
+    uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
+    size_t partialBytes = (reduction == 0) ? 0 : static_cast<size_t>(usedCoreNum) * sizeof(float);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    currentWorkspace[0] = partialBytes + sysWorkspaceSize;
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus TilingParseForMultilabelMarginLoss([[maybe_unused]] gert::TilingParseContext* context)
+{
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_OPTILING(MultilabelMarginLoss)
+    .Tiling(MultilabelMarginLossTilingFunc)
+    .TilingParse<MultilabelMarginLossCompileInfo>(TilingParseForMultilabelMarginLoss);
+} // namespace optiling
