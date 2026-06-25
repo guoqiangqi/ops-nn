@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -28,6 +28,58 @@ namespace optiling {
 
 struct MaxPoolV3CompileInfo {};
 
+// Compute per-core distribution for output elements.
+static inline uint64_t ComputeCoreDistribution(
+    uint64_t totalElements, uint64_t coreNum, uint64_t tileDataNum,
+    MaxPoolV3TilingData* tiling)
+{
+    uint64_t usedCoreNum = (coreNum < totalElements) ? coreNum : totalElements;
+    if (usedCoreNum < 1) { usedCoreNum = 1; }
+    uint64_t formerNum = totalElements % usedCoreNum;
+    uint64_t formerLength = (totalElements + usedCoreNum - 1) / usedCoreNum;
+    uint64_t tailLength = totalElements / usedCoreNum;
+    uint64_t bigCoreDataNum = formerLength;
+    uint64_t smallCoreDataNum = tailLength;
+    uint64_t smallTileNum = smallCoreDataNum / tileDataNum;
+    uint64_t finalSmallTileNum = (smallCoreDataNum % tileDataNum == 0) ? smallTileNum : smallTileNum + 1;
+    uint64_t smallTailDataNum = smallCoreDataNum - tileDataNum * smallTileNum;
+    smallTailDataNum = (smallTailDataNum == 0) ? tileDataNum : smallTailDataNum;
+    uint64_t bigTileNum = bigCoreDataNum / tileDataNum;
+    uint64_t finalBigTileNum = (bigCoreDataNum % tileDataNum == 0) ? bigTileNum : bigTileNum + 1;
+    uint64_t bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
+    bigTailDataNum = (bigTailDataNum == 0) ? tileDataNum : bigTailDataNum;
+    tiling->smallCoreDataNum = static_cast<uint32_t>(smallCoreDataNum);
+    tiling->bigCoreDataNum = static_cast<uint32_t>(bigCoreDataNum);
+    tiling->tileDataNum = static_cast<uint32_t>(tileDataNum);
+    tiling->smallTailDataNum = static_cast<uint32_t>(smallTailDataNum);
+    tiling->bigTailDataNum = static_cast<uint32_t>(bigTailDataNum);
+    tiling->finalSmallTileNum = static_cast<uint32_t>(finalSmallTileNum);
+    tiling->finalBigTileNum = static_cast<uint32_t>(finalBigTileNum);
+    tiling->tailBlockNum = static_cast<uint32_t>(formerNum);
+    return usedCoreNum;
+}
+
+static inline void PopulateTilingFields(
+    MaxPoolV3TilingData* tiling, int64_t n, int64_t c, int64_t hIn, int64_t wIn,
+    int64_t hOut, int64_t wOut, int64_t kH, int64_t kW, int64_t sH, int64_t sW,
+    int64_t padT, int64_t padL)
+{
+    tiling->n = static_cast<uint32_t>(n);
+    tiling->c = static_cast<uint32_t>(c);
+    tiling->hIn = static_cast<uint32_t>(hIn);
+    tiling->wIn = static_cast<uint32_t>(wIn);
+    tiling->hOut = static_cast<uint32_t>(hOut);
+    tiling->wOut = static_cast<uint32_t>(wOut);
+    tiling->kH = static_cast<uint32_t>(kH);
+    tiling->kW = static_cast<uint32_t>(kW);
+    tiling->sH = static_cast<uint32_t>(sH);
+    tiling->sW = static_cast<uint32_t>(sW);
+    tiling->padT = static_cast<uint32_t>(padT);
+    tiling->padL = static_cast<uint32_t>(padL);
+    tiling->inHW = static_cast<uint32_t>(hIn * wIn);
+    tiling->outHW = static_cast<uint32_t>(hOut * wOut);
+}
+
 static constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
 static constexpr size_t INDEX_KSIZE = 0;
 static constexpr size_t INDEX_STRIDES = 1;
@@ -40,8 +92,6 @@ static constexpr size_t PAD_RIGHT = 3;
 
 static ge::graphStatus MaxPoolV3TilingFunc(gert::TilingContext* context)
 {
-    constexpr uint64_t BUFFER_NUM = 2;
-
     uint64_t blockSize = Ops::Base::GetUbBlockSize(context);
     OP_CHECK_IF(blockSize == 0, OP_LOGE(context, "blockSize is 0"), return ge::GRAPH_FAILED);
 
@@ -107,6 +157,12 @@ static ge::graphStatus MaxPoolV3TilingFunc(gert::TilingContext* context)
     int64_t padL = padsData[PAD_LEFT];
     int64_t padR = padsData[PAD_RIGHT];
 
+    // Validate ksize and strides spatial dims > 0 (fixes Issue #2: prevents
+    // negative -> uint64_t overflow in windowElements computation below)
+    if (!ValidateSpatialDims(ksizeData, stridesData, 2, 3, "MaxPoolV3", "")) {
+        return ge::GRAPH_FAILED;
+    }
+
     // Compute output spatial dimensions
     int64_t hOut = CalculateUpdateDim(kH, padT, padB, sH, ceilMode, hIn);
     int64_t wOut = CalculateUpdateDim(kW, padL, padR, sW, ceilMode, wIn);
@@ -133,62 +189,15 @@ static ge::graphStatus MaxPoolV3TilingFunc(gert::TilingContext* context)
 
     // Check if window fits in UB
     uint64_t ubDataNumber = (dataType == ge::DT_FLOAT) ? 2 : 4;
-    uint64_t tileBlockNum = (ubSize / blockSize / BUFFER_NUM) / ubDataNumber;
+    uint64_t tileBlockNum = (ubSize / blockSize / MAX_POOL_V3_BUFFER_NUM) / ubDataNumber;
     uint64_t maxUbElements = (tileBlockNum * blockSize) / typeLength;
     OP_CHECK_IF(windowElements > maxUbElements,
                 OP_LOGE(context, "Kernel window too large for UB: %lu > %lu", windowElements, maxUbElements),
                 return ge::GRAPH_FAILED);
 
     // Pooling tiling: distribute output ELEMENTS directly across cores
-    // Reference: pooling-tiling.md Block级Tiling (按输出点数量划分)
-    uint64_t usedCoreNum = (coreNum < totalElements) ? coreNum : totalElements;
-    if (usedCoreNum < 1) { usedCoreNum = 1; }
-
-    // former = big cores, tail = small cores
-    uint64_t formerNum = totalElements % usedCoreNum;
-    uint64_t formerLength = (totalElements + usedCoreNum - 1) / usedCoreNum;  // ceil division
-    uint64_t tailLength = totalElements / usedCoreNum;  // floor division
-
-    uint64_t bigCoreDataNum = formerLength;
-    uint64_t smallCoreDataNum = tailLength;
-    uint64_t tailBlockNum = formerNum;  // number of big cores
-
-    uint64_t smallTileNum = smallCoreDataNum / tileDataNum;
-    uint64_t finalSmallTileNum = (smallCoreDataNum % tileDataNum == 0) ? smallTileNum : smallTileNum + 1;
-    uint64_t smallTailDataNum = smallCoreDataNum - tileDataNum * smallTileNum;
-    smallTailDataNum = (smallTailDataNum == 0) ? tileDataNum : smallTailDataNum;
-
-    uint64_t bigTileNum = bigCoreDataNum / tileDataNum;
-    uint64_t finalBigTileNum = (bigCoreDataNum % tileDataNum == 0) ? bigTileNum : bigTileNum + 1;
-    uint64_t bigTailDataNum = bigCoreDataNum - tileDataNum * bigTileNum;
-    bigTailDataNum = (bigTailDataNum == 0) ? tileDataNum : bigTailDataNum;
-
-    // Populate tiling data
-    tiling->smallCoreDataNum = static_cast<uint32_t>(smallCoreDataNum);
-    tiling->bigCoreDataNum = static_cast<uint32_t>(bigCoreDataNum);
-    tiling->tileDataNum = static_cast<uint32_t>(tileDataNum);
-    tiling->smallTailDataNum = static_cast<uint32_t>(smallTailDataNum);
-    tiling->bigTailDataNum = static_cast<uint32_t>(bigTailDataNum);
-    tiling->finalSmallTileNum = static_cast<uint32_t>(finalSmallTileNum);
-    tiling->finalBigTileNum = static_cast<uint32_t>(finalBigTileNum);
-    tiling->tailBlockNum = static_cast<uint32_t>(tailBlockNum);
-
-    tiling->n = static_cast<uint32_t>(n);
-    tiling->c = static_cast<uint32_t>(c);
-    tiling->hIn = static_cast<uint32_t>(hIn);
-    tiling->wIn = static_cast<uint32_t>(wIn);
-    tiling->hOut = static_cast<uint32_t>(hOut);
-    tiling->wOut = static_cast<uint32_t>(wOut);
-
-    tiling->kH = static_cast<uint32_t>(kH);
-    tiling->kW = static_cast<uint32_t>(kW);
-    tiling->sH = static_cast<uint32_t>(sH);
-    tiling->sW = static_cast<uint32_t>(sW);
-    tiling->padT = static_cast<uint32_t>(padT);
-    tiling->padL = static_cast<uint32_t>(padL);
-
-    tiling->inHW = static_cast<uint32_t>(hIn * wIn);
-    tiling->outHW = static_cast<uint32_t>(hOut * wOut);
+    uint64_t usedCoreNum = ComputeCoreDistribution(totalElements, coreNum, tileDataNum, tiling);
+    PopulateTilingFields(tiling, n, c, hIn, wIn, hOut, wOut, kH, kW, sH, sW, padT, padL);
 
     context->SetBlockDim(usedCoreNum);
     context->SetTilingKey(GET_TPL_TILING_KEY(TPL_SCH_MODE_0));
