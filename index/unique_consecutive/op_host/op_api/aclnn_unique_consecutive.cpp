@@ -97,13 +97,13 @@ aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(const aclTensor* self, bool r
   auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
   CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  aclTensor* valueOutContiguous = l0op::Contiguous(valueOut, uniqueExecutor.get());
+  aclTensor* valueOutContiguous = const_cast<aclTensor*>(l0op::Contiguous(valueOut, uniqueExecutor.get()));
   CHECK_RET(valueOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  aclTensor* inverseOutContiguous = l0op::Contiguous(inverseOut, uniqueExecutor.get());
+  aclTensor* inverseOutContiguous = const_cast<aclTensor*>(l0op::Contiguous(inverseOut, uniqueExecutor.get()));
   CHECK_RET(inverseOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  aclTensor* countsOutContiguous = l0op::Contiguous(countsOut, uniqueExecutor.get());
+  aclTensor* countsOutContiguous = const_cast<aclTensor*>(l0op::Contiguous(countsOut, uniqueExecutor.get()));
   CHECK_RET(countsOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 调用UniqueConsecutive算子
