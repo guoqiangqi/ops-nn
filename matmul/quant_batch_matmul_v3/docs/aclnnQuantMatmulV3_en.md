@@ -65,7 +65,7 @@ Each operator has [two-phase API](../../../docs/en/context/two_phase_api.md) cal
 
     - <term>Atlas inference series products</term>: The data type can be UINT64 or INT64.
     - <term>Atlas A2 training series products/Atlas A2 inference series products</term> and <term>Atlas A3 training series products/Atlas A3 inference series products</term>: The data type can be UINT64, INT64, FLOAT32, or BFLOAT16.
-    - If the original input type does not conform with the data type combinations described in [Constraints](#Constraints), call the **aclnn** API of the TransQuantParamV2 operator to convert **scale** to the INT64 or UINT64 type in advance.
+    - If the original input type does not conform with the data type combinations described in [Constraints](#constraints), call the **aclnn** API of the TransQuantParamV2 operator to convert **scale** to the INT64 or UINT64 type in advance.
 
   - **offset** (aclTensor*, compute input): **offset** in the formula, aclTensor on the device. The data type can be FLOAT32. The [data format](../../../docs/en/context/data_formats.md) can be ND. The shape is one-dimensional (t,), and t = 1 or n, where **n** is the same as **n** of **x2**. If the output data type is INT8, the offset can exist. For other input types, nullptr needs to be passed.
 

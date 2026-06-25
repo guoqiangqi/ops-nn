@@ -110,7 +110,7 @@ aclnnStatus aclnnConvTbcBackward(
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
-     <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+     <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
      <td>√</td>
     </tr>
     <tr>
@@ -124,7 +124,7 @@ aclnnStatus aclnnConvTbcBackward(
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
-     <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+     <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
      <td>√</td>
     </tr>
     <tr>
@@ -138,7 +138,7 @@ aclnnStatus aclnnConvTbcBackward(
      </td>
      <td>FLOAT, FLOAT16, BFLOAT16</td>
      <td>ND, NCL</td>
-     <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+     <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
      <td>√</td>
     </tr>
     <tr>

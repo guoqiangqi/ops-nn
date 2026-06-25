@@ -449,7 +449,7 @@ aclnnStatus aclnnQuantMatmulV5(
   - The constraints for **x2Scale** are as follows:
     - The shape is two-dimensional and is represented by (k / groupSize, n), where **n** is the same as that of **x2**.
     - The data type can be UINT64, INT64, FLOAT32, or BFLOAT16.
-    - **TransQuantParamV2** can only be one-dimensional. Therefore, if the original input type does not conform with the data type combinations described in [Constraints](#Constraints), you need to convert x2_scale view to one-dimensional (k / groupSize * n), call the **aclnn** API of the TransQuantParamV2 operator to convert **x2Scale** to the UINT64 data type, and then convert the output view to two-dimensional (k / groupSize, n).
+    - **TransQuantParamV2** can only be one-dimensional. Therefore, if the original input type does not conform with the data type combinations described in [Constraints](#constraints), you need to convert x2_scale view to one-dimensional (k / groupSize * n), call the **aclnn** API of the TransQuantParamV2 operator to convert **x2Scale** to the UINT64 data type, and then convert the output view to two-dimensional (k / groupSize, n).
     - When A8W8 perblock symmetric quantization is used, the data type is FLOAT32. If **transpose** of **x2** is **true**, the shape is (ceil(n/128), ceil(k/128)). If **transpose** of **x2** is **false**, the shape is (ceil(k/128), ceil(n/128)).
     - When A4W4 pergroup asymmetric quantization is used, the data type is FLOAT32. If **transpose** of **x2** is **false**, the shape is (ceil(k / 256), n).
   - **yScale** is not supported in the current version. Pass **nullptr**.

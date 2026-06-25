@@ -91,7 +91,7 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>scale</td>
       <td>Input</td>
       <td>scale value for quantization. It corresponds to `scale` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>Ensure that NaN and inf do not exist in the data of scale. </li><li>For details about the constraints for shape, see <a href="#Constraints">Constraints</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>Ensure that NaN and inf do not exist in the data of scale. </li><li>For details about the constraints for shape, see <a href="#constraints">Constraints</a>.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-2</td>
@@ -101,7 +101,7 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>offset</td>
       <td>Input</td>
       <td>(Optional) offset value for quantization. It corresponds to `offset` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>Ensure that NaN and inf do not exist in the data of offset. </li><li>For details about the constraints for shape, see <a href="#Constraints">Constraints</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>Ensure that NaN and inf do not exist in the data of offset. </li><li>For details about the constraints for shape, see <a href="#constraints">Constraints</a>.</li></ul></td>
       <td>FLOAT32</td>
       <td>ND</td>
       <td>1-2</td>
@@ -111,7 +111,7 @@ aclnnStatus aclnnTransQuantParamV2(
       <td>out</td>
       <td>Output</td>
       <td>Compute output for quantization. It corresponds to `out` in the formula.</td>
-      <td><ul><li>Empty tensors are not supported. </li><li>For details about the constraints for shape, see <a href="#Constraints">Constraints</a>.</li></ul></td>
+      <td><ul><li>Empty tensors are not supported. </li><li>For details about the constraints for shape, see <a href="#constraints">Constraints</a>.</li></ul></td>
       <td>UINT64, INT64</td>
       <td>ND</td>
       <td>1-2</td>

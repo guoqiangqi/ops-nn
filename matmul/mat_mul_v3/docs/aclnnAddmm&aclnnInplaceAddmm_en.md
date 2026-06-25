@@ -102,7 +102,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>self</td>
       <td>Input</td>
       <td>Bias matrix, which is self in the formula.</td>
-      <td><ul><li>The data types of self and mat1@mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <td><ul><li>The data types of self and mat1@mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat1@mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li> </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -113,7 +113,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat1</td>
       <td>Input</td>
       <td>First matrix for matrix multiplication, which is mat1 in the formula.</td>
-      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li> </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -124,7 +124,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat2</td>
       <td>Input</td>
       <td>Second matrix for matrix multiplication, which is mat2 in the formula.</td>
-      <td><ul><li>The data types of self and mat1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of mat1. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2.</li> </ul>
+      <td><ul><li>The data types of self and mat1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of mat1. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -155,7 +155,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>out</td>
       <td>Output</td>
       <td>Output matrix of matrix multiplication, which is out in the formula.</td>
-      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
+      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -320,7 +320,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>selfRef</td>
       <td>Input</td>
       <td>Inputs self and out in the formula.</td>
-      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <td><ul><li>The data types of self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat2.</li></ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
@@ -331,7 +331,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat1</td>
       <td>Input</td>
       <td>First matrix for matrix multiplication, which is mat1 in the formula.</td>
-      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat1 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat2.</li> </ul></td>
+      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat1 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat2.</li> </ul></td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
@@ -341,14 +341,14 @@ aclnnStatus aclnnInplaceAddmm(
       <td>mat2</td>
       <td>Input</td>
       <td>Second matrix for matrix multiplication, which is mat2 in the formula.</td>
-      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat1.</li> </ul>
+      <td><ul><li>Its data type and the data type of selfRef must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of selfRef. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat1.</li> </ul>
       </td>
       <td>BFLOAT16, FLOAT16, FLOAT32</td>
       <td>ND</td>
       <td>2</td>
       <td>√</td>
     </tr>
-    <tr>
+    
     <tr>
       <td>beta(β)</td>
       <td>Input</td>
@@ -368,6 +368,7 @@ aclnnStatus aclnnInplaceAddmm(
       <td>-</td>
       <td>-</td>
       <td>-</td>
+    </tr>
     <tr>
       <td>cubeMathType</td>
       <td>Input</td>

@@ -71,7 +71,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <th><a href="../../../docs/en/context/data_formats.md" target="_blank"> Data Format</a></th>
         <th style="white-space: nowrap">Dimension</th>
         <th><a href="../../../docs/en/context/non_contiguous_tensors.md" target="_blank">Non-Contiguous Tensor</a></th>
-      <tr>
+      </tr>
     </thead>
     <tbody>
       <tr>
@@ -80,7 +80,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>First matrix for matrix multiplication, which is an aclTensor on the device.</td>
         <td>
           <ul>
-            <li>Its data type and the data type of x2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>.</li>
+            <li>Its data type and the data type of x2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>.</li>
             <li>The data type can be BFLOAT16, FLOAT16, or FLOAT32.</li>
             <li>If the data types of the input x1 and x2 are BFLOAT16 and FLOAT16, respectively, the data type cannot be deduced.</li>
             <li>If the data types of the input x1 and x2 are BFLOAT16 and FLOAT32, respectively, the data type cannot be deduced.</li>
@@ -97,7 +97,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>Second matrix for matrix multiplication, which is an aclTensor on the device.</td>
         <td>
         <ul>
-            <li>Its data type and the data type of x1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>.</li>
+            <li>Its data type and the data type of x1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>.</li>
             <li>The size of the Reduce dimension of x2 must be the same as the size of the Reduce dimension of x1.</li>
             <li>The data type can be BFLOAT16, FLOAT16, or FLOAT32.</li>
             <li>If the data types of the input x1 and x2 are BFLOAT16 and FLOAT16, respectively, the data type cannot be deduced.</li>
@@ -211,13 +211,13 @@ aclnnStatus aclnnTransposeBatchMatMul(
         <td>Output matrix for matrix multiplication, which is out in the formula and is an aclTensor on the device.</td>
         <td>
         <ul>
-          <li>Its data type and the data type deduced from x1 and x2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+          <li>Its data type and the data type deduced from x1 and x2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
           <li>If scale has a value, the output shape is (M, 1, B * N).</li>
         </ul>
         <ul>
           If batchSplitFactor is greater than 1, the output shape of out is (batchSplitFactor, M, B * N / batchSplitFactor).
           <li>Example 1: If M, K, N, B = 32, 512, 128, 16 and batchSplitFactor = 2, the output shape of out is (2, 32, 1024).</li>
-          <li>Example 2: If M, K, N, B = 32, 512, 128, 16 and batchSplitFactor = 4, the output shape of out is (4, 32, 512).</li></ul>
+          <li>Example 2: If M, K, N, B = 32, 512, 128, 16 and batchSplitFactor = 4, the output shape of out is (4, 32, 512).</li>
         </ul>
         </td>
         <td>BFLOAT16, FLOAT16, FLOAT32, INT8</td>
@@ -240,7 +240,7 @@ aclnnStatus aclnnTransposeBatchMatMul(
   <col style="width: 130px">
   <col style="width: 650px">
   </colgroup>
-  <thead>
+   <thead>
     <tr>
       <th>Return</th>
       <th>Error Code</th>
@@ -281,12 +281,12 @@ aclnnStatus aclnnTransposeBatchMatMul(
 - **Parameters:**
 
   <div style="overflow-x: auto;">
-  <table style="undefined;table-layout: fixed; width: 1030px"><colgroup>
+  <table style="undefined;table-layout: fixed; width: 1030px" ><colgroup>
   <col style="width: 250px">
   <col style="width: 130px">
   <col style="width: 650px">
   </colgroup>
-  <table><thead>
+  <thead>
     <tr>
       <th>Name</th>
       <th>Input/Output</th>

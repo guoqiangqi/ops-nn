@@ -117,14 +117,14 @@ aclnnStatus aclnnConvolutionBackward(
       <td>Gradient of the loss L with respect to the output tensor y.</a></td>
       <td>  
        <ul><li>Empty tensors are supported.</li>
-       <li>The data type must be mutually inferable with those of input and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="# Constraints" target="_blank">Constraints</a>).</li>
+       <li>The data type must be mutually inferable with those of input and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as those of input and gradInput.</li>
        </ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>NCL, NCHW, NCDHW</td>
-      <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+      <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>√</td>
     </tr>
     <tr>
@@ -133,14 +133,14 @@ aclnnStatus aclnnConvolutionBackward(
       <td>x in the formula.</td>
       <td>
        <ul><li>Empty tensors are supported.</li>
-       <li>The data type must be mutually inferable with those of gradOutput and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
+       <li>The data type must be mutually inferable with those of gradOutput and weight (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as those of gradOutput and gradInput.</li>
        </ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>NCL, NCHW, NCDHW</td>
-      <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+      <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>√</td>
     </tr>
     <tr>
@@ -149,14 +149,14 @@ aclnnStatus aclnnConvolutionBackward(
       <td>w in the formula.</td>
       <td>
        <ul><li>Empty tensors are supported.</li>
-       <li>The data type must be mutually inferable with with those of gradOutput and input (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#Constraints" target="_blank">Constraints</a>).</li>
+       <li>The data type must be mutually inferable with with those of gradOutput and input (see <a href="../../../docs/en/context/deduction_relationship.md" target="_blank">Deduction Relationship</a> and <a href="#constraints" target="_blank">Constraints</a>).</li>
        <li>The shape does not support broadcasting; must satisfy convolution shape rules.</li>
        <li>The data format must be the same as that of gradWeight.</li>
        </ul>
       </td>
       <td>FLOAT, FLOAT16, BFLOAT16</td>
       <td>NCL, NCHW, NCDHW</td>
-      <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+      <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>√</td>
     </tr>
     <tr>
@@ -184,7 +184,7 @@ aclnnStatus aclnnConvolutionBackward(
       </td>
       <td>INT64</td>
       <td>-</td>
-      <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+      <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>×</td>
     </tr>
     <tr>
@@ -199,7 +199,7 @@ aclnnStatus aclnnConvolutionBackward(
       </td>
       <td>INT64</td>
       <td>-</td>
-      <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+      <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>×</td>
     </tr>
     <tr>
@@ -214,7 +214,7 @@ aclnnStatus aclnnConvolutionBackward(
       </td>
       <td>INT64</td>
       <td>-</td>
-      <td>See <a href="#Constraints" target="_blank">Constraints.</a></td>
+      <td>See <a href="#constraints" target="_blank">Constraints.</a></td>
       <td>×</td>
     </tr>
     <tr>
@@ -448,7 +448,7 @@ aclnnStatus aclnnConvolutionBackward(
 
     **aclnnStatus**: status code. For details, see [aclnn Return Codes](../../../docs/en/context/aclnn_return_codes_nn.md).
 
-op## Constraints
+## Constraints
   
 - Deterministic computation:
   - **aclnnConvolutionBackward** is non-deterministic by default. Deterministic mode can be enabled via **aclrtCtxSetSysParamOpt**.

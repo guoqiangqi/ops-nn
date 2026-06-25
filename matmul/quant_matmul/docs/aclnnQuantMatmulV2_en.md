@@ -1,6 +1,6 @@
 # aclnnQuantMatmulV2
 
-**This API will be deprecated in later versions. Use the latest API [aclnnQuantMatmulV4](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md). For details about how to migrate the API, see [Constraints](#Constraints) below.**
+**This API will be deprecated in later versions. Use the latest API [aclnnQuantMatmulV4](../../quant_batch_matmul_v3/docs/aclnnQuantMatmulV4_en.md). For details about how to migrate the API, see [Constraints](#constraints) below.**
 [📄 View source code](https://gitcode.com/cann/ops-nn/tree/master/matmul/quant_matmul)
 
 ## Supported Products

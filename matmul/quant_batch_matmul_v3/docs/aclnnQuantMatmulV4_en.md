@@ -160,7 +160,7 @@ aclnnStatus aclnnQuantMatmulV4(
       <td>
         <ul>     
             <li>The shape is one-dimensional (t,), and t = 1 or n, where n is the same as n of x2.</li>
-            <li>If the original input type does not conform with the data type combinations described in <a href="#Constraints">Constraints</a>, call the aclnn API of the TransQuantParamV2 operator to convert scale to the INT64 or UINT64 type in advance.</li>
+            <li>If the original input type does not conform with the data type combinations described in <a href="#constraints">Constraints</a>, call the aclnn API of the TransQuantParamV2 operator to convert scale to the INT64 or UINT64 type in advance.</li>
         </ul>
       </td>
       <td>UINT64, INT64, FLOAT32, BFLOAT16</td>

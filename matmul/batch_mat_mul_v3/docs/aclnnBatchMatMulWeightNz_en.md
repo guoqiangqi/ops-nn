@@ -71,7 +71,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
       <td>self</td>
       <td>Input</td>
       <td>First matrix for matrix multiplication, which is self in the formula.</td>
-      <td><ul><li>Its data type and the data type of mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <td><ul><li>Its data type and the data type of mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>When self is not transposed, the dimensions are (b, m, k).</li>
       <li>When self is transposed, the dimensions are (b, k, m).</li>
       <li>The first dimension b of self must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with the first dimension b of mat2.</li>
@@ -85,7 +85,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
       <td>mat2</td>
       <td>Input</td>
       <td>Second matrix for matrix multiplication, which is mat2 in the formula.</td>
-      <td><ul><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of self.</li> 
+      <td><ul><li>Its data type and the data type of self must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of self.</li> 
       <li>When matrix B is not transposed, the dimensions of the AI processor affinity data layout are (b, n1, k1, k0, n0), where k0 = 16 and n0 = 16. k in the shape of self and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.</li>
       <li>When matrix B is transposed, the dimensions of the AI processor affinity data layout are (b, k1, n1, n0, k0), where n0 = 16 and k0 = 16. k in the shape of self and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.</li>
       <li>The first dimension b of mat2 must meet the <a href="../../../docs/en/context/broadcast_relationship.md">broadcast relationship</a> with the first dimension b of self.</li>
@@ -99,7 +99,7 @@ aclnnStatus aclnnBatchMatMulWeightNZ(
       <td>out</td>
       <td>Output</td>
       <td>Output matrix of matrix multiplication, which is out in the formula.</td>
-      <td><ul><li>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <td><ul><li>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>The dimensions are represented as (b, m, n). m is the same as that of self. n and n1 and n0 of mat2 meet the relationship ceil(n/n0) = n1. b must be consistent with the result generated after broadcast deduction of b of self and b of mat2.</li>
       </ul></td>
       <td>BFLOAT16, FLOAT16</td>

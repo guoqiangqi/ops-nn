@@ -82,7 +82,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>self</td>
       <td>Input</td>
       <td>Bias matrix, which is self in the formula.</td>
-      <td><ul><li>The data types of self and mat1@mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <td><ul><li>The data types of self and mat1@mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with mat1@mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li> </ul></td>
       <td>BFLOAT16, FLOAT16</td>
       <td>ND</td>
@@ -93,7 +93,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>mat1</td>
       <td>Input</td>
       <td>First matrix for matrix multiplication, which is mat1 in the formula.</td>
-      <td><ul><li>Its data type and the data type of mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li>
+      <td><ul><li>Its data type and the data type of mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li>
       <li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2. </li> <li>When mat1 is not transposed, the dimensions are (m, k). </li><li>When mat1 is transposed, the dimensions are (k, m).</li></ul></td>
       <td>BFLOAT16, FLOAT16</td>
       <td>ND</td>
@@ -104,9 +104,9 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>mat2</td>
       <td>Input</td>
       <td>Second matrix for matrix multiplication, which is mat2 in the formula.</td>
-      <td><ul><li>Its data type and the data type of mat1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of mat1. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2.</li> 
-      </li><li>When mat2 is not transposed, the dimensions of the AI processor affinity data layout are (n1, k1, k0, n0), where k0 = 16 and n0 = 16. k in the shape of mat1 and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.</li> 
-     </li><li>When mat2 is transposed, the dimensions of the AI processor affinity data format are (k1, n1, n0, k0), where n0 = 16 and k0 = 16. k in the shape of mat1 and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.</li> 
+      <td><ul><li>Its data type and the data type of mat1 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>). </li><li>The size of the Reduce dimension of mat2 must be the same as the size of the Reduce dimension of mat1. </li><li>It must meet the <a href="../../../docs/en/context/broadcast_relationship.md">Broadcast Relationship</a> with self and mat2.</li> </ul>
+      <li>When mat2 is not transposed, the dimensions of the AI processor affinity data layout are (n1, k1, k0, n0), where k0 = 16 and n0 = 16. k in the shape of mat1 and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.</li> 
+     <li>When mat2 is transposed, the dimensions of the AI processor affinity data format are (k1, n1, n0, k0), where n0 = 16 and k0 = 16. k in the shape of mat1 and k1 in the shape of mat2 must meet the following relationship: ceil(k, k0) = k1. n1 in the shape of mat2 and n of out must meet the following relationship: ceil(n, n0) = n1.</li> 
       </td>
       <td>BFLOAT16, FLOAT16</td>
       <td>ND</td>
@@ -137,7 +137,7 @@ aclnnStatus aclnnAddmmWeightNz(
       <td>out</td>
       <td>Output</td>
       <td>Output matrix of matrix multiplication, which is out in the formula.</td>
-      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</td>
+      <td>Its data type and the data type deduced from self and mat2 must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</td>
       <td>BFLOAT16, FLOAT16</td>
       <td>ND</td>
       <td>2</td>

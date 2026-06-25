@@ -94,7 +94,7 @@ aclnnStatus aclnnConvolution(
   <td>input</td>
   <td>Input</td>
   <td>input in the formula, indicating the convolution input.</td>
-  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>). </li><li>N ≥ 0, C ≥ 1, and other dimensions ≥ 0.</li></ul></td>
+  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of weight must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>). </li><li>N ≥ 0, C ≥ 1, and other dimensions ≥ 0.</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, FLOAT8_E4M3FN</td>
   <td>NCL, NCHW, NCDHW</td>
   <td>3–5</td>
@@ -104,7 +104,7 @@ aclnnStatus aclnnConvolution(
   <td>weight</td>
   <td>Input</td>
   <td>weight in the formula, indicating the convolution weight.</td>
-  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of input must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#Constraints">Constraints</a>).</li></ul></td>
+  <td><ul><li>Empty tensors are supported. </li><li>Its data type and the data type of input must meet the type deduction rules (see <a href="../../../docs/en/context/deduction_relationship.md">Deduction Relationship</a> and <a href="#constraints">Constraints</a>).</li></ul></td>
   <td>FLOAT, FLOAT16, BFLOAT16, HIFLOAT8, FLOAT8_E4M3FN</td>
   <td>NCL, NCHW, NCDHW</td>
   <td>3–5</td>
