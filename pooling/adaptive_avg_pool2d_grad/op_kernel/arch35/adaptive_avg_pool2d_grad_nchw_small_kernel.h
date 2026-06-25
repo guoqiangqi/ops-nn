@@ -56,10 +56,6 @@ public:
     __aicore__ inline void TransposeB32(LocalTensor<I> dst, LocalTensor<I> src, uint32_t rowNum, uint32_t colNum);
 
 private:
-    __aicore__ inline void CalcOutputRangeFromInputIndex(
-        int64_t inputIdxGlobal, int64_t outputSize, int64_t inputSize, int64_t axisTileIndex, int64_t axisInner,
-        int64_t axisOutputActual, int64_t& stLocal, int64_t& edLocal, int64_t& coverCount) const;
-
     __aicore__ inline void AccumulateOutputRowsForInputPointRegFp32(
         LocalTensor<COMPUTE_TYPE> srcLocal, LocalTensor<COMPUTE_TYPE> dstLocal, int64_t inBase, COMPUTE_TYPE scale,
         int64_t stH, int64_t edH, int64_t stW, int64_t edW);
@@ -341,25 +337,6 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::TransInpu
 
     inputQue_.FreeTensor(srcLocal);
     transQue_.EnQue(dstLocal);
-}
-
-template <typename T, typename INDEX>
-__aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::CalcOutputRangeFromInputIndex(
-    int64_t inputIdxGlobal, int64_t outputSize, int64_t inputSize, int64_t axisTileIndex, int64_t axisInner,
-    int64_t axisOutputActual, int64_t& stLocal, int64_t& edLocal, int64_t& coverCount) const
-{
-    const int64_t stGlobal = GetStartFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
-    const int64_t edGlobal = GetEndFromOutputInputSize(inputIdxGlobal, outputSize, inputSize);
-
-    const int64_t tileStart = axisTileIndex * axisInner;
-    const int64_t tileEnd = tileStart + axisOutputActual;
-
-    const int64_t stClamped = stGlobal > tileStart ? stGlobal : tileStart;
-    const int64_t edClamped = edGlobal < tileEnd ? edGlobal : tileEnd;
-
-    stLocal = stClamped - tileStart;
-    edLocal = edClamped - tileStart;
-    coverCount = edGlobal - stGlobal;
 }
 
 template <typename T, typename INDEX>
