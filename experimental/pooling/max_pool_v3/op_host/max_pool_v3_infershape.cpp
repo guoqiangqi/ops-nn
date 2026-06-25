@@ -14,6 +14,7 @@
  */
 #include "register/op_impl_registry.h"
 #include "log/log.h"
+#include "max_pool_v3_util.h"
 
 using namespace ge;
 
@@ -30,35 +31,6 @@ static constexpr size_t PAD_TOP = 0;
 static constexpr size_t PAD_BOTTOM = 1;
 static constexpr size_t PAD_LEFT = 2;
 static constexpr size_t PAD_RIGHT = 3;
-
-// Integer division rounding to -Infinity
-static inline int64_t DivRtn(int64_t x, int64_t y)
-{
-    int64_t q = x / y;
-    int64_t r = x % y;
-    if ((r != 0) && ((r < 0) != (y < 0))) {
-        --q;
-    }
-    return q;
-}
-
-// Calculate output dimension for one spatial axis
-// output = floor((dim_size + pad_before + pad_after - ksize + (ceil_mode ? stride - 1 : 0)) / stride) + 1
-static inline int64_t CalculateUpdateDim(
-    int64_t ksize, int64_t padL, int64_t padR, int64_t stride, bool ceil_mode, int64_t& dim_size)
-{
-    if (dim_size == UNKNOWN_DIM_VALUE) {
-        return UNKNOWN_DIM_VALUE;
-    }
-    int64_t outputSize = DivRtn(dim_size + padL + padR - ksize + (ceil_mode ? stride - 1 : 0), stride) + 1;
-    if (ceil_mode) {
-        // Clamp: if the last pooling window starts beyond the input + padL, reduce output size
-        if ((outputSize - 1) * stride >= dim_size + padL) {
-            --outputSize;
-        }
-    }
-    return outputSize;
-}
 
 static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
 {
@@ -110,9 +82,9 @@ static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
     }
     auto padsData = static_cast<const int64_t*>(pads->GetData());
 
-    // Get ceil_mode (optional, default false)
-    auto ceilMode = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ceilMode);
+    // Get ceil_mode (optional, default false — consistent with tiling)
+    auto ceilModeAttr = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
+    bool ceilMode = (ceilModeAttr != nullptr) ? *ceilModeAttr : false;
 
     // Copy input shape as base
     *outShape = *inShape;
@@ -131,13 +103,13 @@ static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
     // Update H dimension
     int64_t dimSize = inShape->GetDim(hDim);
     dimSize = CalculateUpdateDim(ksizeData[hDim], padsData[PAD_TOP], padsData[PAD_BOTTOM],
-                                  stridesData[hDim], *ceilMode, dimSize);
+                                  stridesData[hDim], ceilMode, dimSize);
     outShape->SetDim(hDim, dimSize);
 
     // Update W dimension
     dimSize = inShape->GetDim(wDim);
     dimSize = CalculateUpdateDim(ksizeData[wDim], padsData[PAD_LEFT], padsData[PAD_RIGHT],
-                                  stridesData[wDim], *ceilMode, dimSize);
+                                  stridesData[wDim], ceilMode, dimSize);
     outShape->SetDim(wDim, dimSize);
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeMaxPoolV3");
