@@ -16,7 +16,6 @@
 
 #include "es_nn_ops.h"
 #include "es_math_ops.h"
-#include "ge/ge_utils.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 
@@ -42,6 +41,10 @@ constexpr int64_t kCaptureTensorIdx = 0;
 constexpr int64_t kX1InputIdx = 0;
 constexpr int64_t kX2InputIdx = 1;
 constexpr int kBaseNodeNum = 2;
+constexpr char kOpTypeMatMul[] = "MatMul";
+constexpr char kOpTypeMatMulV2[] = "MatMulV2";
+constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
+constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
 
 bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
 {
@@ -50,6 +53,14 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
         return false;
     }
     return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
+}
+
+bool IsBatchMatMulType(const GNode& node)
+{
+    AscendString opType;
+    node.GetType(opType);
+    std::string typeStr = opType.GetString();
+    return typeStr == kOpTypeBatchMatMul || typeStr == kOpTypeBatchMatMulV2;
 }
 
 bool CheckInputDtype(const GNode& nodeMatmul)
@@ -67,14 +78,6 @@ bool CheckInputDtype(const GNode& nodeMatmul)
 
 bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node)
 {
-    int64_t opImplModeEnum = 0;
-    if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_op_impl_mode_enum", opImplModeEnum) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _op_impl_mode_enum failed."), return false);
-    } else {
-        OPS_LOG_W(kPassName, "Get _op_impl_mode_enum failed.");
-    }
-
     AscendString userLabel;
     if (matchedNode.GetAttr("_user_stream_label", userLabel) == GRAPH_SUCCESS) {
         FUSION_PASS_CHECK(v3Node.SetAttr("_user_stream_label", userLabel) != GRAPH_SUCCESS,
@@ -129,20 +132,6 @@ void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
     }
 }
 
-Status InferShape(const GraphUniqPtr& replaceGraph,
-                  const std::vector<ge::fusion::SubgraphInput>& subgraphInputs)
-{
-    OPS_LOG_D(kPassName, "Begin infershape for replacements.");
-    std::vector<Shape> inputShapes;
-    for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
-        TensorDesc tensorDesc;
-        matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
-    }
-    return GeUtils::InferShape(*replaceGraph, inputShapes);
-}
-
 PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, bool hasBias, bool hasOffsetW)
 {
     auto graphBuilder = es::EsGraphBuilder(patternName);
@@ -160,9 +149,37 @@ PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, 
         if (hasOffsetW) {
             offsetW = graphBuilder.CreateInput(inputIdx);
         }
-        y = es::MatMulV2(x1, x2, bias, offsetW, false, false);
+        y = es::MatMulV2(x1, x2, bias, offsetW, false, false, 0);
     } else {
         y = es::MatMul(x1, x2, nullptr, false, false);
+    }
+
+    auto graph = graphBuilder.BuildAndReset({y});
+    auto pattern = std::make_unique<Pattern>(std::move(*graph));
+    pattern->CaptureTensor({*y.GetProducer(), kCaptureTensorIdx});
+    return pattern;
+}
+
+PatternUniqPtr BuildBatchMatMulLikePattern(const char* patternName, bool isBatchMatMulV2, bool hasBias, bool hasOffsetW)
+{
+    auto graphBuilder = es::EsGraphBuilder(patternName);
+    auto x1 = graphBuilder.CreateInput(0);
+    auto x2 = graphBuilder.CreateInput(1);
+
+    es::EsTensorHolder y;
+    if (isBatchMatMulV2) {
+        es::EsTensorHolder bias = nullptr;
+        es::EsTensorHolder offsetW = nullptr;
+        int inputIdx = 2;
+        if (hasBias) {
+            bias = graphBuilder.CreateInput(inputIdx++);
+        }
+        if (hasOffsetW) {
+            offsetW = graphBuilder.CreateInput(inputIdx);
+        }
+        y = es::BatchMatMulV2(x1, x2, bias, offsetW, false, false, 0);
+    } else {
+        y = es::BatchMatMul(x1, x2, false, false);
     }
 
     auto graph = graphBuilder.BuildAndReset({y});
@@ -181,6 +198,11 @@ std::vector<PatternUniqPtr> MatMulToMatmulV3FusionPass::Patterns()
     patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_bias", true, true, false));
     patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_offsetw", true, false, true));
     patternGraphs.emplace_back(BuildMatMulLikePattern("pattern_matmulv2_bias_offsetw", true, true, true));
+    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmul", false, false, false));
+    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2", true, false, false));
+    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2_bias", true, true, false));
+    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2_offsetw", true, false, true));
+    patternGraphs.emplace_back(BuildBatchMatMulLikePattern("pattern_batchmatmulv2_bias_offsetw", true, true, true));
     return patternGraphs;
 }
 
@@ -223,23 +245,25 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     std::vector<Format> inputFormats;
     GetInputsInfo(subgraphInputs, inputShapes, inputDtypes, inputFormats);
 
+    bool isBatch = IsBatchMatMulType(matchedNode);
+    const char* transStrX1 = isBatch ? "adj_x1" : "transpose_x1";
+    const char* transStrX2 = isBatch ? "adj_x2" : "transpose_x2";
+
     bool transX1 = false;
     bool transX2 = false;
-    FUSION_PASS_CHECK(matchedNode.GetAttr("transpose_x1", transX1) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get transpose_x1 from MatMul failed."), return nullptr);
-    FUSION_PASS_CHECK(matchedNode.GetAttr("transpose_x2", transX2) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get transpose_x2 from MatMul failed."), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetAttr(transStrX1, transX1) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX1), return nullptr);
+    FUSION_PASS_CHECK(matchedNode.GetAttr(transStrX2, transX2) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX2), return nullptr);
 
-    int64_t opImplModeEnum = 0x1;
+    int64_t opImplModeEnum = 0;
     if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
         OPS_LOG_D(kPassName, "Can't get opImplModeEnum.");
     }
+    bool enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & 0x40UL) != 0UL;
 
-bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
+    bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
     int64_t offsetX = 0;
-    if (matchedNode.GetAttr("offset_x", offsetX) != SUCCESS) {
-        OPS_LOG_D(kPassName, "Can't get offset_x, use default 0.");
-    }
 
     DataType x1Dtype = inputDtypes[0];
     DataType x2Dtype = inputDtypes[1];
@@ -259,12 +283,22 @@ bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
     }
 
     es::EsTensorHolder rY;
-    if (haveBias) {
-        auto rBias = replaceGraphBuilder.CreateInput(2, "bias", inputDtypes[2], inputFormats[2],
-                                                      inputShapes[2].GetDims());
-        rY = es::MatMulV3(rX1ForV3, rX2ForV3, rBias, nullptr, transX1, transX2, offsetX, opImplModeEnum);
+    if (isBatch) {
+        if (haveBias) {
+            auto rBias = replaceGraphBuilder.CreateInput(2, "bias", inputDtypes[2], inputFormats[2],
+                                                          inputShapes[2].GetDims());
+            rY = es::BatchMatMulV3(rX1ForV3, rX2ForV3, rBias, nullptr, transX1, transX2, offsetX, enableHf32);
+        } else {
+            rY = es::BatchMatMulV3(rX1ForV3, rX2ForV3, nullptr, nullptr, transX1, transX2, offsetX, enableHf32);
+        }
     } else {
-        rY = es::MatMulV3(rX1ForV3, rX2ForV3, nullptr, nullptr, transX1, transX2, offsetX, opImplModeEnum);
+        if (haveBias) {
+            auto rBias = replaceGraphBuilder.CreateInput(2, "bias", inputDtypes[2], inputFormats[2],
+                                                          inputShapes[2].GetDims());
+            rY = es::MatMulV3(rX1ForV3, rX2ForV3, rBias, nullptr, transX1, transX2, offsetX, opImplModeEnum);
+        } else {
+            rY = es::MatMulV3(rX1ForV3, rX2ForV3, nullptr, nullptr, transX1, transX2, offsetX, opImplModeEnum);
+        }
     }
 
     GNode v3Node = *rY.GetProducer();
@@ -285,12 +319,7 @@ bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node),
                       OPS_LOG_E(kPassName, "Copy other attrs failed."), return nullptr);
 
-    std::unique_ptr<Graph> replaceGraph = replaceGraphBuilder.BuildAndReset(std::vector<EsTensorHolder>{rY});
-    if (InferShape(replaceGraph, subgraphInputs) != SUCCESS) {
-        OPS_LOG_E(kPassName, "InferShape for replacement failed.");
-        return nullptr;
-    }
-    return replaceGraph;
+    return replaceGraphBuilder.BuildAndReset({rY});
 }
 
 REG_FUSION_PASS(MatMulToMatmulV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);

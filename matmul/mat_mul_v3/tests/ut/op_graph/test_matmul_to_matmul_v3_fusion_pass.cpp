@@ -50,20 +50,7 @@ int32_t rtGetSocSpec(const char* label, const char* key, char* val, const uint32
 namespace {
 
 constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
-
-void SetPlatformInfo910B2()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    optionalInfo.soc_version = "Ascend910B2";
-    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
-    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
-    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_l12bt"] = {"bf16"};
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    PlatformInfoManager::Instance().platform_info_map_["Ascend910B2"] = platformInfo;
-    PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
-}
+constexpr int64_t kOpImplModeHf32 = 0x40;
 
 void SetPlatformInfo910B1()
 {
@@ -78,16 +65,19 @@ void SetPlatformInfo910B1()
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
-void SetPlatformInfo91095()
+void SetPlatformInfo950()
 {
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 24;
-    optionalInfo.soc_version = "Ascend910_95";
-    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2ub"] = {"float16"};
+    platformInfo.ai_core_spec.l1_size = 512 * 1024;
+    platformInfo.soc_info.l2_size = 192 * 1024 * 1024;
+    optionalInfo.soc_version = "Ascend950";
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_fix_pipe_l0c2out"] = {"float16"};
+    platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_out2l1_nd2nz"] = {"float16"};
     platformInfo.ai_core_intrinsic_dtype_map["Intrinsic_data_move_l12bt"] = {"bf16"};
-    platformInfo.str_info.short_soc_version = "Ascend910_95";
-    PlatformInfoManager::Instance().platform_info_map_["Ascend910_95"] = platformInfo;
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
     PlatformInfoManager::Instance().SetOptionalCompilationInfo(optionalInfo);
 }
 
@@ -110,6 +100,19 @@ int CountNodes(const std::shared_ptr<Graph>& graph, const char* nodeType)
         }
     }
     return count;
+}
+
+bool FindFirstNodeByOpType(const std::shared_ptr<Graph>& graph, const char* opType, GNode& outNode)
+{
+    for (auto node : graph->GetAllNodes()) {
+        AscendString type;
+        node.GetType(type);
+        if (type == opType) {
+            outNode = node;
+            return true;
+        }
+    }
+    return false;
 }
 
 std::shared_ptr<Graph> BuildMatMulGraph(const std::string& name,
@@ -206,20 +209,184 @@ std::shared_ptr<Graph> BuildMatMulV2Graph(const std::string& name,
     return graphBuilder.BuildAndReset({output});
 }
 
+std::shared_ptr<Graph> BuildBatchMatMulGraph(const std::string& name,
+    const std::vector<int64_t>& aDims, const std::vector<int64_t>& bDims,
+    const std::vector<int64_t>& outDims, DataType dtype, bool adjX1, bool adjX2)
+{
+    auto graphBuilder = EsGraphBuilder(name.c_str());
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1Desc = MakeTensorDesc(aDims, dtype);
+    auto x2Desc = MakeTensorDesc(bDims, dtype);
+    auto outDesc = MakeTensorDesc(outDims, dtype);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", dtype, FORMAT_ND, aDims);
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", dtype, FORMAT_ND, bDims);
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    auto bmmNode = CompliantNodeBuilder(graph)
+        .OpType("BatchMatMul")
+        .Name("batch_matmul")
+        .IrDefInputs({
+            {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        })
+        .IrDefOutputs({
+            {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
+        })
+        .IrDefAttrs({
+            {"adj_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+            {"adj_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+        })
+        .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), bmmNode, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), bmmNode, 1);
+    bmmNode.UpdateInputDesc(0, x1Desc);
+    bmmNode.UpdateInputDesc(1, x2Desc);
+    bmmNode.UpdateOutputDesc(0, outDesc);
+    bool transX1 = adjX1;
+    bool transX2 = adjX2;
+    bmmNode.SetAttr("adj_x1", transX1);
+    bmmNode.SetAttr("adj_x2", transX2);
+
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bmmNode, 0));
+    return graphBuilder.BuildAndReset({output});
+}
+
+std::shared_ptr<Graph> BuildBatchMatMulV2Graph(const std::string& name,
+    const std::vector<int64_t>& aDims, const std::vector<int64_t>& bDims,
+    const std::vector<int64_t>& outDims, DataType dtype, bool adjX1, bool adjX2,
+    int64_t opImplModeEnum = -1)
+{
+    auto graphBuilder = EsGraphBuilder(name.c_str());
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
+
+    auto x1Desc = MakeTensorDesc(aDims, dtype);
+    auto x2Desc = MakeTensorDesc(bDims, dtype);
+    auto outDesc = MakeTensorDesc(outDims, dtype);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", dtype, FORMAT_ND, aDims);
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", dtype, FORMAT_ND, bDims);
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    auto bmmV2Node = CompliantNodeBuilder(graph)
+        .OpType("BatchMatMulV2")
+        .Name("batch_matmul_v2")
+        .IrDefInputs({
+            {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        })
+        .IrDefOutputs({
+            {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
+        })
+        .IrDefAttrs({
+            {"adj_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+            {"adj_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+        })
+        .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), bmmV2Node, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), bmmV2Node, 1);
+    bmmV2Node.UpdateInputDesc(0, x1Desc);
+    bmmV2Node.UpdateInputDesc(1, x2Desc);
+    bmmV2Node.UpdateOutputDesc(0, outDesc);
+    bool transX1 = adjX1;
+    bool transX2 = adjX2;
+    bmmV2Node.SetAttr("adj_x1", transX1);
+    bmmV2Node.SetAttr("adj_x2", transX2);
+    if (opImplModeEnum >= 0) {
+        bmmV2Node.SetAttr("_op_impl_mode_enum", opImplModeEnum);
+    }
+
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(bmmV2Node, 0));
+    return graphBuilder.BuildAndReset({output});
+}
+
+struct BatchFusionAttrExpect {
+    bool adjX1 = false;
+    bool adjX2 = false;
+    int64_t offsetX = 0;
+    bool enableHf32 = false;
+};
+
+void CheckFusedBatchMatMulV3Node(const BatchFusionAttrExpect& expect, const std::shared_ptr<Graph>& graph)
+{
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "BatchMatMulV3", v3Node));
+
+    bool adjX1 = false;
+    bool adjX2 = false;
+    int64_t offsetX = 0;
+    bool enableHf32 = false;
+    v3Node.GetAttr("adj_x1", adjX1);
+    v3Node.GetAttr("adj_x2", adjX2);
+    v3Node.GetAttr("offset_x", offsetX);
+    v3Node.GetAttr("enable_hf32", enableHf32);
+    EXPECT_EQ(adjX1, expect.adjX1);
+    EXPECT_EQ(adjX2, expect.adjX2);
+    EXPECT_EQ(offsetX, expect.offsetX);
+    EXPECT_EQ(enableHf32, expect.enableHf32);
+}
+
+struct FusionAttrExpect {
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    int64_t offsetX = 0;
+    int64_t opImplMode = 0;
+};
+
+void CheckFusedV3Node(const FusionAttrExpect& expect, const std::shared_ptr<Graph>& graph)
+{
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV3", v3Node));
+
+    bool transposeX1 = false;
+    bool transposeX2 = false;
+    int64_t offsetX = 0;
+    int64_t opImplMode = 0;
+    v3Node.GetAttr("transpose_x1", transposeX1);
+    v3Node.GetAttr("transpose_x2", transposeX2);
+    v3Node.GetAttr("offset_x", offsetX);
+    v3Node.GetAttr("opImplMode", opImplMode);
+    EXPECT_EQ(transposeX1, expect.transposeX1);
+    EXPECT_EQ(transposeX2, expect.transposeX2);
+    EXPECT_EQ(offsetX, expect.offsetX);
+    EXPECT_EQ(opImplMode, expect.opImplMode);
+}
+
+void CheckInputDtype(const std::shared_ptr<Graph>& graph, size_t inputIdx, DataType expectedDtype)
+{
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV3", v3Node));
+    TensorDesc desc;
+    ASSERT_EQ(v3Node.GetInputDesc(inputIdx, desc), GRAPH_SUCCESS);
+    EXPECT_EQ(desc.GetDataType(), expectedDtype);
+}
+
+void CheckOutputDtype(const std::shared_ptr<Graph>& graph, DataType expectedDtype)
+{
+    GNode v3Node;
+    ASSERT_TRUE(FindFirstNodeByOpType(graph, "MatMulV3", v3Node));
+    TensorDesc desc;
+    ASSERT_EQ(v3Node.GetOutputDesc(0, desc), GRAPH_SUCCESS);
+    EXPECT_EQ(desc.GetDataType(), expectedDtype);
+}
+
 } // namespace
 
 class MatMulToMatmulV3FusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
     {
-        SetPlatformInfo910B2();
+        SetPlatformInfo950();
     }
 
     static void TearDownTestCase() {}
 
     void SetUp() override
     {
-        SetPlatformInfo910B2();
+        SetPlatformInfo950();
     }
 
     void TearDown() override {}
@@ -246,10 +413,79 @@ TEST_F(MatMulToMatmulV3FusionPassTest, unsupportedPlatform910B1Fp16Fail)
     EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }
 
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16FusionSuccess)
+{
+    auto graph = BuildMatMulGraph("matMulFp16FusionSuccess",
+        {10832, 4224}, {4224, 1408}, {10832, 1408}, DT_FLOAT16, false, false, kOpImplModeHf32);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    CheckInputDtype(graph, 0, DT_FLOAT16);
+    CheckInputDtype(graph, 1, DT_FLOAT16);
+    CheckOutputDtype(graph, DT_FLOAT16);
+    CheckFusedV3Node({false, false, 0, kOpImplModeHf32}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32FusionSuccess)
+{
+    auto graph = BuildMatMulGraph("matMulFp32FusionSuccess",
+        {122872, 6}, {6, 2}, {122872, 2}, DT_FLOAT, false, false, kOpImplModeHf32);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    CheckInputDtype(graph, 0, DT_FLOAT);
+    CheckOutputDtype(graph, DT_FLOAT);
+    CheckFusedV3Node({false, false, 0, kOpImplModeHf32}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulBf16FusionSuccess)
+{
+    auto graph = BuildMatMulGraph("matMulBf16FusionSuccess",
+        {62080, 1536}, {1536, 384}, {62080, 384}, DT_BF16, false, false, kOpImplModeHf32);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    CheckInputDtype(graph, 0, DT_BF16);
+    CheckOutputDtype(graph, DT_BF16);
+    CheckFusedV3Node({false, false, 0, kOpImplModeHf32}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulTransposeFp16FusionSuccess)
+{
+    auto graph = BuildMatMulGraph("matMulTransposeFp16FusionSuccess",
+        {27392, 1024}, {2048, 27392}, {1024, 2048}, DT_FLOAT16, true, true, kOpImplModeHf32);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    CheckFusedV3Node({true, true, 0, kOpImplModeHf32}, graph);
+}
+
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8FusionSuccess)
 {
-    SetPlatformInfo91095();
-
     auto graph = BuildMatMulGraph("matMulInt8FusionSuccess",
         {16, 16}, {16, 16}, {16, 16}, DT_INT8, false, false);
 
@@ -257,99 +493,193 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8FusionSuccess)
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
-    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
     EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
-}
 
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp16FusionSuccess)
-{
-    SetPlatformInfo91095();
-
-    auto graph = BuildMatMulGraph("matMulFp16FusionSuccess",
-        {10832, 4224}, {4224, 1408}, {10832, 1408}, DT_FLOAT16, false, false, 0x40);
-
-    CustomPassContext passContext;
-    passContext.SetPassName(kPassName);
-    MatMulToMatmulV3FusionPass pass;
-    Status status = pass.Run(graph, passContext);
-    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
-    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
-}
-
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulFp32FusionSuccess)
-{
-    SetPlatformInfo91095();
-
-    auto graph = BuildMatMulGraph("matMulFp32FusionSuccess",
-        {122872, 6}, {6, 2}, {122872, 2}, DT_FLOAT, false, false, 0x40);
-
-    CustomPassContext passContext;
-    passContext.SetPassName(kPassName);
-    MatMulToMatmulV3FusionPass pass;
-    Status status = pass.Run(graph, passContext);
-    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
-    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
-}
-
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulBf16FusionSuccess)
-{
-    SetPlatformInfo91095();
-
-    auto graph = BuildMatMulGraph("matMulBf16FusionSuccess",
-        {62080, 1536}, {1536, 384}, {62080, 384}, DT_BF16, false, false, 0x40);
-
-    CustomPassContext passContext;
-    passContext.SetPassName(kPassName);
-    MatMulToMatmulV3FusionPass pass;
-    Status status = pass.Run(graph, passContext);
-    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
-}
-
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulTransposeFp16FusionSuccess)
-{
-    SetPlatformInfo91095();
-
-    auto graph = BuildMatMulGraph("matMulTransposeFp16FusionSuccess",
-        {27392, 1024}, {2048, 27392}, {1024, 2048}, DT_FLOAT16, true, true, 0x40);
-
-    CustomPassContext passContext;
-    passContext.SetPassName(kPassName);
-    MatMulToMatmulV3FusionPass pass;
-    Status status = pass.Run(graph, passContext);
-    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
-    EXPECT_EQ(CountNodes(graph, "MatMul"), 0);
-    EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+    CheckInputDtype(graph, 0, DT_INT8);
+    CheckOutputDtype(graph, DT_INT8);
+    CheckFusedV3Node({false, false, 0, 0}, graph);
 }
 
 TEST_F(MatMulToMatmulV3FusionPassTest, matMulV2Fp16FusionSuccess)
 {
-    SetPlatformInfo91095();
-
     auto graph = BuildMatMulV2Graph("matMulV2Fp16FusionSuccess",
-        {10832, 4224}, {4224, 1408}, {10832, 1408}, DT_FLOAT16, false, false, 0x40);
+        {10832, 4224}, {4224, 1408}, {10832, 1408}, DT_FLOAT16, false, false, kOpImplModeHf32);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
-    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
     EXPECT_EQ(CountNodes(graph, "MatMulV2"), 0);
     EXPECT_EQ(CountNodes(graph, "MatMulV3"), 1);
+
+    CheckInputDtype(graph, 0, DT_FLOAT16);
+    CheckOutputDtype(graph, DT_FLOAT16);
+    CheckFusedV3Node({false, false, 0, kOpImplModeHf32}, graph);
 }
 
-TEST_F(MatMulToMatmulV3FusionPassTest, matMulUserLabelFusionSuccess)
+TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8CastFp16FusionSuccess)
 {
-    SetPlatformInfo91095();
+    auto graphBuilder = EsGraphBuilder("matMulInt8CastFp16");
+    auto* graph = graphBuilder.GetCGraphBuilder()->GetGraph();
 
-    auto graph = BuildMatMulGraph("matMulUserLabelFusionSuccess",
-        {10832, 4224}, {4224, 1408}, {10832, 1408}, DT_FLOAT16, false, false, 0x40);
+    auto x1Desc = MakeTensorDesc({16, 16}, DT_INT8);
+    auto x2Desc = MakeTensorDesc({16, 16}, DT_FLOAT16);
+    auto outDesc = MakeTensorDesc({16, 16}, DT_FLOAT16);
+
+    auto dataX1 = graphBuilder.CreateInput(0, "dataX1", DT_INT8, FORMAT_ND, {16, 16});
+    auto dataX2 = graphBuilder.CreateInput(1, "dataX2", DT_FLOAT16, FORMAT_ND, {16, 16});
+    dataX1.GetProducer()->UpdateOutputDesc(0, x1Desc);
+    dataX2.GetProducer()->UpdateOutputDesc(0, x2Desc);
+
+    auto matMulNode = CompliantNodeBuilder(graph)
+        .OpType("MatMul")
+        .Name("matmul_int8_cast")
+        .IrDefInputs({
+            {"x1", CompliantNodeBuilder::kEsIrInputRequired, ""},
+            {"x2", CompliantNodeBuilder::kEsIrInputRequired, ""},
+        })
+        .IrDefOutputs({
+            {"y", CompliantNodeBuilder::kEsIrOutputRequired, ""},
+        })
+        .IrDefAttrs({
+            {"transpose_x1", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+            {"transpose_x2", CompliantNodeBuilder::kEsAttrRequired, "Bool", CreateFrom(false)},
+        })
+        .Build();
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX1.GetProducer(), dataX1.GetProducerOutIndex(), matMulNode, 0);
+    AddEdgeAndUpdatePeerDesc(*graph, *dataX2.GetProducer(), dataX2.GetProducerOutIndex(), matMulNode, 1);
+    matMulNode.UpdateInputDesc(0, x1Desc);
+    matMulNode.UpdateInputDesc(1, x2Desc);
+    matMulNode.UpdateOutputDesc(0, outDesc);
+    bool adjX1 = false;
+    bool adjX2 = false;
+    matMulNode.SetAttr("transpose_x1", adjX1);
+    matMulNode.SetAttr("transpose_x2", adjX2);
+
+    auto output = EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(matMulNode, 0));
+    std::shared_ptr<Graph> graphPtr = graphBuilder.BuildAndReset({output});
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graphPtr, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graphPtr, "MatMul"), 0);
+    EXPECT_EQ(CountNodes(graphPtr, "MatMulV3"), 1);
+    EXPECT_EQ(CountNodes(graphPtr, "Cast"), 1);
+}
+
+// ===================== BatchMatMul -> BatchMatMulV3 =====================
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulFp16FusionSuccess)
+{
+    auto graph = BuildBatchMatMulGraph("batchMatMulFp16",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT16, false, false);
 
     CustomPassContext passContext;
     passContext.SetPassName(kPassName);
     MatMulToMatmulV3FusionPass pass;
     Status status = pass.Run(graph, passContext);
-    EXPECT_TRUE(status == SUCCESS || status == GRAPH_NOT_CHANGED);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulTransX1Fp16FusionSuccess)
+{
+    auto graph = BuildBatchMatMulGraph("batchMatMulTransX1Fp16",
+        {2, 3, 64, 32}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT16, true, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMul"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    CheckFusedBatchMatMulV3Node({true, false, 0, false}, graph);
+}
+
+// ===================== BatchMatMulV2 -> BatchMatMulV3, different dtype =====================
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp16FusionSuccess)
+{
+    auto graph = BuildBatchMatMulV2Graph("batchMatMulV2Fp16",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Bf16FusionSuccess)
+{
+    auto graph = BuildBatchMatMulV2Graph("batchMatMulV2Bf16",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_BF16, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Fp32FusionSuccess)
+{
+    auto graph = BuildBatchMatMulV2Graph("batchMatMulV2Fp32",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_FLOAT, false, false, kOpImplModeHf32);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, true}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2Int8FusionSuccess)
+{
+    auto graph = BuildBatchMatMulV2Graph("batchMatMulV2Int8",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_INT8, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_NE(status, GRAPH_NOT_CHANGED);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV2"), 0);
+    EXPECT_EQ(CountNodes(graph, "BatchMatMulV3"), 1);
+
+    CheckFusedBatchMatMulV3Node({false, false, 0, false}, graph);
+}
+
+TEST_F(MatMulToMatmulV3FusionPassTest, batchMatMulV2UnsupportedDtypeInt32Fail)
+{
+    auto graph = BuildBatchMatMulV2Graph("batchMatMulV2Int32",
+        {2, 3, 32, 64}, {2, 3, 64, 128}, {2, 3, 32, 128}, DT_INT32, false, false);
+
+    CustomPassContext passContext;
+    passContext.SetPassName(kPassName);
+    MatMulToMatmulV3FusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
 }

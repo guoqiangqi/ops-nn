@@ -565,7 +565,7 @@ PatternUniqPtr BuildPattern(const char* patternName, bool isBatchMatMulV2, bool 
         if (hasOffsetW) {
             offsetW = graphBuilder.CreateInput(inputIdx);
         }
-        y = es::BatchMatMulV2(x1, x2, bias, offsetW, false, false);
+        y = es::BatchMatMulV2(x1, x2, bias, offsetW, false, false, 0);
     }
 
     auto graph = graphBuilder.BuildAndReset({y});
@@ -686,9 +686,6 @@ std::unique_ptr<Graph> BatchMatMulToBatchMatmulV3FusionPass::Replacement(
               transX1, transX2, haveBias, enableHf32); // jgx_del
 
     int64_t offsetX = 0;
-    if (matchedNode.GetAttr("offset_x", offsetX) != SUCCESS) {
-        OPS_LOG_D(kPassName, "Can't get offset_x, use default 0.");
-    }
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
     TensorDesc matchedInputDesc;
