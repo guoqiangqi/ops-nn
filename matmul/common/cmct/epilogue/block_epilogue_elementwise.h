@@ -170,6 +170,8 @@ public:
             AscendC::LocalTensor<DataTypeOut> outputLocal = cLocal_.template ReinterpretCast<DataTypeOut>();
             if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
                 Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
+                printf("================= matmul add result =============\n");
+                DumpTensor(outputLocal, 0, stageSize);
                 AscendC::PipeBarrier<PIPE_V>();
             } else {
                 outputLocal = cLocalTmp_;
@@ -178,6 +180,8 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
+            printf("=================== copyout cout:%ld   len:%ld  dststride:%ld", 
+                            stageSize / blockShapeN, blockShapeN * sizeof(DataTypeOut), (N - blockShapeN) * sizeof(DataTypeOut));
             AscendC::DataCopyExtParams copyParams{
                 static_cast<uint16_t>(stageSize / blockShapeN),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
@@ -201,11 +205,13 @@ public:
         ASCENDC_ASSERT(stageSize > 0, {
             KERNEL_LOG(KERNEL_EORROR, "stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
         });
-        int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
+        int64_t loop = 0;
         int64_t stageOffset = 0;
         while (stageOffset < inputSize) {
+            int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
+            // Aiv1需要多偏移aiv0所处理的数据 
+            offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
-            int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
             AscendC::LocalTensor<DataTypeOut> outputLocal =
                 DoFusionAndCast(stageOffset, offset, blockShapeM, blockShapeN, N, stageSize);
 
@@ -218,6 +224,7 @@ public:
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
             stageOffset += stageSize;
+            loop++;
         }
         // Notify aic
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
