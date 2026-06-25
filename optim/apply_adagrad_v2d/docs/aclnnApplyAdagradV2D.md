@@ -38,8 +38,8 @@ aclnnStatus aclnnApplyAdagradV2DGetWorkspaceSize(
   const aclTensor  *var,
   const aclTensor  *accum,
   const aclTensor  *grad,
-  double            lr,
-  double            epsilon,
+  const aclTensor  *lr,
+  const aclTensor  *epsilon,
   bool              updateSlots,
   aclTensor        *outVar,
   aclTensor        *outAccum,
@@ -112,23 +112,23 @@ aclnnStatus aclnnApplyAdagradV2D(
       <td>√</td>
     </tr>
     <tr>
-      <td>lr（double）</td>
+      <td>lr（aclTensor*）</td>
       <td>输入</td>
-      <td>学习率标量，对应公式中lr。</td>
-      <td>默认值0.01。</td>
-      <td>DOUBLE</td>
+      <td>学习率标量Tensor，对应公式中lr。shape=[]（标量）。</td>
       <td>-</td>
-      <td>-</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+      <td>0</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>epsilon（double）</td>
+      <td>epsilon（aclTensor*）</td>
       <td>输入</td>
-      <td>数值稳定性参数，对应公式中epsilon，防止除零。典型值1e-10。</td>
+      <td>数值稳定性参数标量Tensor，对应公式中epsilon，防止除零。典型值1e-10。shape=[]（标量）。</td>
       <td>需保证epsilon > 0。</td>
-      <td>DOUBLE</td>
-      <td>-</td>
-      <td>-</td>
+      <td>FLOAT</td>
+      <td>ND</td>
+      <td>0</td>
       <td>-</td>
     </tr>
     <tr>

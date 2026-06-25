@@ -12,9 +12,12 @@
  * \file apply_adagrad_v2d_def.cpp
  * \brief ApplyAdagradV2D 算子定义（输入输出、dtype、format 配置）
  *
- * 输入：var, accum, grad（三者 shape/dtype 一致）
+ * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入（非属性），
+ * kernel 从 GM_ADDR 运行时读取，避免 TilingData 缓存碰撞。
+ *
+ * 输入：var, accum, grad, lr, epsilon（lr/epsilon 为标量 Tensor, shape=[]）
  * 输出：out_var, out_accum（shape/dtype 与对应输入一致）
- * 属性：lr(float), epsilon(float), update_slots(bool)
+ * 属性：update_slots(bool)
  */
 
 #include "register/op_def_registry.h"
@@ -45,6 +48,22 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
+        // lr: 标量 Tensor (shape=[])，CACHE-SAFE 设计：kernel 从 GM_ADDR 读取
+        this->Input("lr")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+
+        // epsilon: 标量 Tensor (shape=[])，CACHE-SAFE 设计：kernel 从 GM_ADDR 读取
+        this->Input("epsilon")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT, ge::DT_FLOAT, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .AutoContiguous();
+
         this->Output("out_var")
             .ParamType(REQUIRED)
             .DataType({ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16})
@@ -59,8 +78,6 @@ public:
             .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
 
-        this->Attr("lr").Float(0.01f);
-        this->Attr("epsilon").Float(1.0e-10f);
         this->Attr("update_slots").Bool(true);
 
         OpAICoreConfig aiCoreConfig;

@@ -10,7 +10,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -19,7 +21,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -28,7 +32,27 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "lr",
+          "index": 3,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "epsilon",
+          "index": 4,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [],
           "format_match_mode": "FormatAgnostic"
         }
       ],
@@ -39,7 +63,9 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -48,21 +74,13 @@
           "dtype": "float32",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
-        {
-          "name": "lr",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "epsilon",
-          "dtype": "float",
-          "value": null
-        },
         {
           "name": "update_slots",
           "dtype": "bool",
@@ -79,7 +97,9 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -88,7 +108,9 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -97,7 +119,27 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "lr",
+          "index": 3,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "epsilon",
+          "index": 4,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [],
           "format_match_mode": "FormatAgnostic"
         }
       ],
@@ -108,7 +150,9 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -117,21 +161,13 @@
           "dtype": "float16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
-        {
-          "name": "lr",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "epsilon",
-          "dtype": "float",
-          "value": null
-        },
         {
           "name": "update_slots",
           "dtype": "bool",
@@ -148,7 +184,9 @@
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -157,7 +195,9 @@
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -166,7 +206,27 @@
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "lr",
+          "index": 3,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [],
+          "format_match_mode": "FormatAgnostic"
+        },
+        {
+          "name": "epsilon",
+          "index": 4,
+          "dtype": "float32",
+          "format": "ND",
+          "paramType": "required",
+          "shape": [],
           "format_match_mode": "FormatAgnostic"
         }
       ],
@@ -177,7 +237,9 @@
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         },
         {
@@ -186,21 +248,13 @@
           "dtype": "bfloat16",
           "format": "ND",
           "paramType": "required",
-          "shape": [-2],
+          "shape": [
+            -2
+          ],
           "format_match_mode": "FormatAgnostic"
         }
       ],
       "attrs": [
-        {
-          "name": "lr",
-          "dtype": "float",
-          "value": null
-        },
-        {
-          "name": "epsilon",
-          "dtype": "float",
-          "value": null
-        },
         {
           "name": "update_slots",
           "dtype": "bool",

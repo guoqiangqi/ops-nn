@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,14 +12,8 @@
  * @file aclnn_apply_adagrad_v2d.cpp
  * @brief ACLNN L2 API 实现 - ApplyAdagradV2D
  *
- * 标准流程：
- * 1. CREATE_EXECUTOR()         - 创建执行器
- * 2. CheckParams()             - 参数检查
- * 3. HasEmptyTensor()          - 空 Tensor 快速返回
- * 4. Contiguous()              - 非连续 Tensor 转换
- * 5. l0op::ApplyAdagradV2D()   - 调用 L0 算子
- * 6. ViewCopy()                - 输出非连续处理
- * 7. GetWorkspaceSize()        - 获取 workspace 大小
+ * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（aclTensor*），非属性。
+ * 标准流程：CREATE_EXECUTOR → CheckParams → HasEmptyTensor → Contiguous → L0 → Workspace
  */
 
 #include "aclnn_apply_adagrad_v2d.h"
@@ -52,11 +46,14 @@ static bool HasEmptyTensor(const aclTensor* var, const aclTensor* accum, const a
 
 static bool CheckNotNull(
     const aclTensor* var, const aclTensor* accum, const aclTensor* grad,
+    const aclTensor* lr, const aclTensor* epsilon,
     const aclTensor* outVar, const aclTensor* outAccum)
 {
     OP_CHECK_NULL(var, return false);
     OP_CHECK_NULL(accum, return false);
     OP_CHECK_NULL(grad, return false);
+    OP_CHECK_NULL(lr, return false);
+    OP_CHECK_NULL(epsilon, return false);
     OP_CHECK_NULL(outVar, return false);
     OP_CHECK_NULL(outAccum, return false);
     return true;
@@ -89,7 +86,6 @@ static bool CheckShape(
     OP_CHECK_MAX_DIM(outVar, ACLNN_MAX_SHAPE_RANK, return false);
     OP_CHECK_MAX_DIM(outAccum, ACLNN_MAX_SHAPE_RANK, return false);
 
-    // shape 一致性校验
     auto varShape = var->GetViewShape();
     auto accumShape = accum->GetViewShape();
     auto gradShape = grad->GetViewShape();
@@ -104,7 +100,6 @@ static bool CheckShape(
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "Shape mismatch: var and grad shapes differ."),
              return false);
-    // output shape 一致性校验 (outVar.shape == var.shape, outAccum.shape == accum.shape)
     OP_CHECK(outVarShape == varShape,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID,
                      "Shape mismatch: outVar and var shapes differ."),
@@ -118,9 +113,10 @@ static bool CheckShape(
 
 static aclnnStatus CheckParams(
     const aclTensor* var, const aclTensor* accum, const aclTensor* grad,
+    const aclTensor* lr, const aclTensor* epsilon,
     const aclTensor* outVar, const aclTensor* outAccum)
 {
-    CHECK_COND(CheckNotNull(var, accum, grad, outVar, outAccum),
+    CHECK_COND(CheckNotNull(var, accum, grad, lr, epsilon, outVar, outAccum),
                ACLNN_ERR_PARAM_NULLPTR, "CheckNotNull failed");
     CHECK_COND(CheckDtypeValid(var, accum, grad, outVar, outAccum),
                ACLNN_ERR_PARAM_INVALID, "CheckDtypeValid failed");
@@ -133,8 +129,8 @@ extern "C" aclnnStatus aclnnApplyAdagradV2DGetWorkspaceSize(
     const aclTensor* var,
     const aclTensor* accum,
     const aclTensor* grad,
-    double lr,
-    double epsilon,
+    const aclTensor* lr,
+    const aclTensor* epsilon,
     bool updateSlots,
     aclTensor* outVar,
     aclTensor* outAccum,
@@ -146,7 +142,7 @@ extern "C" aclnnStatus aclnnApplyAdagradV2DGetWorkspaceSize(
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
-    auto ret = CheckParams(var, accum, grad, outVar, outAccum);
+    auto ret = CheckParams(var, accum, grad, lr, epsilon, outVar, outAccum);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     if (HasEmptyTensor(var, accum, grad)) {
@@ -165,8 +161,7 @@ extern "C" aclnnStatus aclnnApplyAdagradV2DGetWorkspaceSize(
     CHECK_RET(gradContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto result = l0op::ApplyAdagradV2D(
-        varContiguous, accumContiguous, gradContiguous, lr,
-        epsilon, updateSlots,
+        varContiguous, accumContiguous, gradContiguous, lr, epsilon, updateSlots,
         outVar, outAccum, uniqueExecutor.get());
     CHECK_RET(result, ACLNN_ERR_INNER_NULLPTR);
 

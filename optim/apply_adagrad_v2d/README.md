@@ -72,17 +72,17 @@
     </tr>
     <tr>
     <td>lr</td>
-    <td>属性</td>
-    <td>学习率，默认值为0.01。</td>
-    <td>Float</td>
-    <td>-</td>
+    <td>输入</td>
+    <td>学习率标量Tensor，典型值0.01。</td>
+    <td>FLOAT</td>
+    <td>ND</td>
     </tr>
     <tr>
     <td>epsilon</td>
-    <td>属性</td>
-    <td>用于数值稳定性的小常数，默认值为1e-10。</td>
-    <td>Float</td>
-    <td>-</td>
+    <td>输入</td>
+    <td>用于数值稳定性的小常数标量Tensor，典型值1e-10。</td>
+    <td>FLOAT</td>
+    <td>ND</td>
     </tr>
     <tr>
     <td>update_slots</td>

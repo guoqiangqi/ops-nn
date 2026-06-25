@@ -12,22 +12,18 @@
  * \file apply_adagrad_v2d.h
  * \brief ApplyAdagradV2DKernel 算子 Kernel 类定义（arch35 架构，RegBase EleWise）
  *
- * 迭代三 scope：全 dtype 支持
- *   - FP32 直算分支（T = float）
- *   - FP16 升精度分支（T = half）
- *   - BF16 升精度分支（T = bfloat16_t）
+ * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
+ * 运行时读取（DataCopyPad + GetValue），不存入 TilingData，避免缓存碰撞。
+ * 对标 DAD 算子（apply_adagrad_dad.cpp 行 53-89）已验证的方案。
  *
  * 模板参数：
  *   - T: 数据类型（float / half / bfloat16_t）
- *   - UPDATE_SLOTS: 是否更新 accum（编译期 bool，防框架 TilingData 缓存污染）
- *   - LR_ZERO: 学习率是否为零（编译期 bool，将 lr==0 编码到 TilingKey，
- *     使框架为 lr==0 和 lr!=0 维护独立缓存，解决 lr 缓存碰撞问题）
+ *   - UPDATE_SLOTS: 是否更新 accum（编译期 bool，编码到 TilingKey）
  *
  * 计算公式（DESIGN.md §1.3）：
  *   accum_new = (accum + grad²) if updateSlots else accum
  *   out_accum = accum_new
  *   out_var   = var - lr * grad / (sqrt(accum_new) + epsilon)
- *   当 LR_ZERO=true 时：out_var = var（跳过 lr 乘法和减法）
  *
  * Buffer 规划（DESIGN.md §3.9）：
  *   FP32 直算（穿刺优化 4-buffer）:
@@ -38,19 +34,10 @@
  *     + accumOutQueue(VECOUT,T), outVarHalfQueue(VECOUT,T)
  *     + bufAQueue(VECOUT,float), bufBQueue(VECOUT,float) 中间计算缓冲
  *     总 UB: 5 × ubFormer × 2B + 2 × ubFormer × 4B = 18 × ubFormer ≤ 248 KB
- *     grad² 和 accum+grad² 在 FP32 下计算（先 Cast→FP32 再 Mul/Add），精度不降级
- *
- *   穿刺修复：新增独立 varHalfQueue 和 outVarHalfQueue，避免 TQue 缓冲别名问题。
  *
  * 已知限制（P3-2）：
  *   所有 TQue 使用 bufferNum=1（Single Buffer），搬运和计算无法重叠。
- *   FP32 路径 4 buffer × 4B = 16B/elem，FP16/BF16 路径 7 buffer = 18B/elem，
- *   UB 空间已接近上限（253952B），无法使用 Double Buffer（bufferNum=2）。
- *   性能影响：大数据量场景 MTE/V 无法重叠，但优化器算子数据量通常适中，影响有限。
- *
- * BF16 说明：
- *   bfloat16_t 与 half 共享升精度计算路径（Template 2），Cast API 支持
- *   bfloat16_t ↔ float 双向转换（CAST_NONE / CAST_ROUND），sizeof(bfloat16_t) == 2。
+ *   UB 空间已接近上限，无法使用 Double Buffer。
  */
 
 #ifndef APPLY_ADAGRAD_V2D_H
@@ -65,12 +52,13 @@ namespace NsApplyAdagradV2D {
 
 using namespace AscendC;
 
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
+template <typename T, bool UPDATE_SLOTS>
 class ApplyAdagradV2DKernel {
 public:
     __aicore__ inline ApplyAdagradV2DKernel() {}
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
+                                GM_ADDR lr, GM_ADDR epsilon,
                                 GM_ADDR outVar, GM_ADDR outAccum,
                                 const ApplyAdagradV2DTilingData* tilingData);
     __aicore__ inline void Process();
@@ -89,6 +77,9 @@ private:
 private:
     TPipe pipe;
 
+    // === 标量读取队列（CACHE-SAFE: 从 GM_ADDR 读取 lr/epsilon） ===
+    TQue<QuePosition::VECIN, 1> queSc;
+
     // === FP32 路径队列（T=float 时使用） ===
     TQue<QuePosition::VECIN, 1> varQueue;
     TQue<QuePosition::VECIN, 1> gradQueue;
@@ -96,14 +87,12 @@ private:
     TQue<QuePosition::VECOUT, 1> outAccumQueue;
 
     // === FP16/BF16 路径队列（T=half/bfloat16_t 时使用） ===
-    // 穿刺修复：每个输入/输出使用独立 TQue，避免队列复用导致的缓冲别名问题
-    TQue<QuePosition::VECIN, 1> varHalfQueue;    // var 输入（独立队列）
-    TQue<QuePosition::VECIN, 1> accumQueue;      // accum 输入
-    // gradSqQueue 已移除（方案 B 回退：grad² 在 FP32 下计算，无需 half 精度临时缓冲）
-    TQue<QuePosition::VECOUT, 1> accumOutQueue;   // accumOut 输出
-    TQue<QuePosition::VECOUT, 1> outVarHalfQueue; // outVar 输出（独立队列）
-    TQue<QuePosition::VECOUT, 1> bufAQueue;       // FP32 中间缓冲 A
-    TQue<QuePosition::VECOUT, 1> bufBQueue;       // FP32 中间缓冲 B
+    TQue<QuePosition::VECIN, 1> varHalfQueue;
+    TQue<QuePosition::VECIN, 1> accumQueue;
+    TQue<QuePosition::VECOUT, 1> accumOutQueue;
+    TQue<QuePosition::VECOUT, 1> outVarHalfQueue;
+    TQue<QuePosition::VECOUT, 1> bufAQueue;
+    TQue<QuePosition::VECOUT, 1> bufBQueue;
 
     GlobalTensor<T> varGM;
     GlobalTensor<T> accumGM;
@@ -111,7 +100,7 @@ private:
     GlobalTensor<T> outVarGM;
     GlobalTensor<T> outAccumGM;
 
-    // TilingData 缓存
+    // TilingData 缓存（不含 lr/epsilon，CACHE-SAFE）
     int64_t blockFormer_ = 0;
     int64_t blockNum_ = 0;
     int64_t ubFormer_ = 0;
@@ -119,23 +108,23 @@ private:
     int64_t ubTailOfFormerBlock_ = 0;
     int64_t ubLoopOfTailBlock_ = 0;
     int64_t ubTailOfTailBlock_ = 0;
+    // lr/epsilon: 从 GM_ADDR 读取（CACHE-SAFE，不存入 TilingData）
     float lr_ = 0.0f;
     float epsilon_ = 0.0f;
-    // updateSlots: 使用编译期模板参数 UPDATE_SLOTS（bool），而非运行时 TilingData 字段。
-    // 原因：框架 TilingData 缓存可能复用前序调用的 updateSlots 值（issue_20260618），
-    // 编译期常量不受缓存污染影响。
+    // updateSlots: 编译期模板参数 UPDATE_SLOTS
 };
 
 // =============================================================================
 // Init
 // =============================================================================
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::Init(
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::Init(
     GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
+    GM_ADDR lr, GM_ADDR epsilon,
     GM_ADDR outVar, GM_ADDR outAccum,
     const ApplyAdagradV2DTilingData* tilingData)
 {
-    // 缓存 TilingData（不含 updateSlots/lr，使用编译期模板参数）
+    // 缓存 TilingData（CACHE-SAFE: 不含 lr/epsilon）
     blockFormer_ = tilingData->blockFormer;
     blockNum_ = tilingData->blockNum;
     ubFormer_ = tilingData->ubFormer;
@@ -143,11 +132,40 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::Init(
     ubTailOfFormerBlock_ = tilingData->ubTailOfFormerBlock;
     ubLoopOfTailBlock_ = tilingData->ubLoopOfTailBlock;
     ubTailOfTailBlock_ = tilingData->ubTailOfTailBlock;
-    // lr: 当 LR_ZERO=true 时强制为 0（不依赖 TilingData 缓存值），
-    // 当 LR_ZERO=false 时从 TilingData 读取（缓存不会碰撞，因为 TilingKey 已区分）
-    lr_ = LR_ZERO ? 0.0f : tilingData->lr;
-    epsilon_ = tilingData->epsilon;
-    // updateSlots 使用编译期模板参数 UPDATE_SLOTS，不从 TilingData 读取
+
+    // === CACHE-SAFE: 从 GM_ADDR 读取 lr/epsilon 标量 ===
+    // lr/epsilon 为标量 Tensor 输入（非属性），每次调用从 device memory 读取新值，
+    // 不受 TilingData 缓存碰撞影响。对标 DAD apply_adagrad_dad.cpp 行 53-89。
+    pipe.InitBuffer(queSc, 1, 64);
+
+    DataCopyParams cpSc;
+    cpSc.blockCount = 1;
+    cpSc.blockLen = 32;  // MTE2 minimum block size on dav-3510
+    cpSc.srcStride = 0;
+    cpSc.dstStride = 0;
+
+    // Read lr (float scalar tensor)
+    {
+        LocalTensor<float> scBuf = queSc.template AllocTensor<float>();
+        GlobalTensor<float> lrGM;
+        lrGM.SetGlobalBuffer((__gm__ float*)lr, 1);
+        DataCopyPad(scBuf, lrGM[0], cpSc, {false, 0, 0, 0});
+        PipeBarrier<PIPE_ALL>();
+        lr_ = scBuf.GetValue(0);
+        queSc.FreeTensor(scBuf);
+    }
+
+    // Read epsilon (float scalar tensor)
+    {
+        LocalTensor<float> scBuf = queSc.template AllocTensor<float>();
+        GlobalTensor<float> epsGM;
+        epsGM.SetGlobalBuffer((__gm__ float*)epsilon, 1);
+        DataCopyPad(scBuf, epsGM[0], cpSc, {false, 0, 0, 0});
+        PipeBarrier<PIPE_ALL>();
+        epsilon_ = scBuf.GetValue(0);
+        queSc.FreeTensor(scBuf);
+    }
+    // updateSlots 使用编译期模板参数 UPDATE_SLOTS
 
     // 计算当前核处理的元素范围
     int64_t blockIdx = AscendC::GetBlockIdx();
@@ -163,16 +181,13 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::Init(
 
     // 初始化 UB Buffer
     if constexpr (std::is_same_v<T, float>) {
-        // FP32 直算：4 份 FP32 队列（穿刺优化 4-buffer 方案）
-        // outVarQueue 复用为 workBuf（Mul dst / Sqrt dst / Adds dst）
+        // FP32 直算：4 份 FP32 队列
         pipe.InitBuffer(varQueue, 1, ubFormer_ * sizeof(float));
         pipe.InitBuffer(gradQueue, 1, ubFormer_ * sizeof(float));
         pipe.InitBuffer(outVarQueue, 1, ubFormer_ * sizeof(float));
         pipe.InitBuffer(outAccumQueue, 1, ubFormer_ * sizeof(float));
     } else {
         // FP16/BF16 升精度（方案 B）：3 T VECIN + 2 T VECOUT + 2 FP32 VECOUT = 7 buffers
-        // 所有中间计算（grad², accum+grad², sqrt, div）在 FP32 下完成，精度不降级
-        // bufferDivisor = 5×sizeof(T) + 2×sizeof(float) = 18 bytes/elem (T=half/bf16)
         pipe.InitBuffer(varHalfQueue, 1, ubFormer_ * sizeof(T));
         pipe.InitBuffer(accumQueue, 1, ubFormer_ * sizeof(T));
         pipe.InitBuffer(gradQueue, 1, ubFormer_ * sizeof(T));
@@ -186,8 +201,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::Init(
 // =============================================================================
 // Process — 主循环
 // =============================================================================
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::Process()
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::Process()
 {
     int64_t blockIdx = AscendC::GetBlockIdx();
     bool isLastBlock = (blockIdx == blockNum_ - 1);
@@ -215,8 +230,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::Process(
 // =============================================================================
 // ProcessTile — 分发到 FP32 或 FP16/BF16 路径
 // =============================================================================
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::ProcessTile(int64_t offset, int64_t tileSize)
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ProcessTile(int64_t offset, int64_t tileSize)
 {
     if constexpr (std::is_same_v<T, float>) {
         CopyIn(offset, tileSize);
@@ -232,8 +247,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::ProcessT
 // =============================================================================
 // FP32 直算路径
 // =============================================================================
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::CopyIn(int64_t offset, int64_t tileSize)
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyIn(int64_t offset, int64_t tileSize)
 {
     AscendC::LocalTensor<T> varLocal = varQueue.template AllocTensor<T>();
     AscendC::LocalTensor<T> gradLocal = gradQueue.template AllocTensor<T>();
@@ -255,8 +270,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::CopyIn(i
     gradQueue.EnQue(gradLocal);
 }
 
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::ComputeFP32(int64_t tileSize)
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ComputeFP32(int64_t tileSize)
 {
     AscendC::LocalTensor<T> varLocal = varQueue.template DeQue<T>();
     AscendC::LocalTensor<T> gradLocal = gradQueue.template DeQue<T>();
@@ -264,11 +279,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::ComputeF
 
     AscendC::LocalTensor<T> outVarLocal = outVarQueue.template AllocTensor<T>();
 
-    // 完整计算路径（lr 从 TilingData 读取，TilingKey 已区分 lr=0/lr≠0 缓存）
-    // LR_ZERO 仅用于 TilingKey 缓存分离，不跳过计算
-    // 原因：LR_ZERO 快速路径（Adds 复制 var→outVar）在 NPU 上产生约 0.01 的数值差异，
-    //   可能是 TilingData 缓存中 lr 被污染（TilingKey 虽区分但 executor 缓存未完全隔离）。
-    //   完整路径中 Muls(grad, lr=0) 返回 0，Sub(var, 0) = var，数学等价且 NPU 行为正确。
+    // CACHE-SAFE: lr/epsilon 从 GM_ADDR 读取（不受 TilingData 缓存碰撞影响）
     // Step 1: workBuf = grad²
     AscendC::Mul(outVarLocal, gradLocal, gradLocal, tileSize);
 
@@ -299,8 +310,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::ComputeF
     gradQueue.FreeTensor(gradLocal);
 }
 
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::CopyOut(int64_t offset, int64_t tileSize)
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyOut(int64_t offset, int64_t tileSize)
 {
     AscendC::LocalTensor<T> outVarLocal = outVarQueue.template DeQue<T>();
     AscendC::LocalTensor<T> outAccumLocal = outAccumQueue.template DeQue<T>();
@@ -327,8 +338,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::CopyOut(
 // FP16/BF16 升精度路径（DESIGN.md §3.5 FP16/BF16 升精度路径）
 // T = half 或 bfloat16_t，共享同一计算逻辑
 // =============================================================================
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::CopyInHalf(int64_t offset, int64_t tileSize)
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyInHalf(int64_t offset, int64_t tileSize)
 {
     // 穿刺修复：var 在 CopyIn 阶段通过独立 varHalfQueue 加载，避免 CopyOut 中复用 accumQueue
     LocalTensor<T> varLocal = varHalfQueue.template AllocTensor<T>();
@@ -351,8 +362,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::CopyInHa
     gradQueue.EnQue(gradLocal);
 }
 
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::ComputeHalf(int64_t tileSize)
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ComputeHalf(int64_t tileSize)
 {
     // DeQue 所有 3 个输入（var, accum, grad），各自来自独立队列
     LocalTensor<T> varLocal = varHalfQueue.template DeQue<T>();
@@ -434,8 +445,8 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::ComputeH
     bufBQueue.template EnQue<float>(bufB);
 }
 
-template <typename T, bool UPDATE_SLOTS, bool LR_ZERO>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS, LR_ZERO>::CopyOutHalf(int64_t offset, int64_t tileSize)
+template <typename T, bool UPDATE_SLOTS>
+__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyOutHalf(int64_t offset, int64_t tileSize)
 {
     // 所有输出已在 ComputeHalf 中计算完成，CopyOut 仅负责 GM 写回
     LocalTensor<T> outVarHalf = outVarHalfQueue.template DeQue<T>();

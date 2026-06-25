@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,8 +12,11 @@
  * \file apply_adagrad_v2d_tiling_data.h
  * \brief TilingData 结构体定义（RegBase 标准 C++ struct）
  *
- * 包含多核切分参数、UB 切分参数和标量参数。
- * 详见 DESIGN.md §3.3 TilingData 结构体。
+ * CACHE-SAFE DESIGN: Only shape-related fields are stored here.
+ * Scalar values (lr, epsilon) are read directly from GM_ADDR (device memory)
+ * by the kernel at runtime, avoiding tiling data cache issues.
+ * update_slots is a bool attribute encoded in TilingKey (no cache collision
+ * for discrete bool values).
  */
 
 #ifndef _APPLY_ADAGRAD_V2D_TILING_DATA_H_
@@ -33,11 +36,8 @@ struct ApplyAdagradV2DTilingData {
     int64_t ubLoopOfTailBlock = 0;   // 尾 block UB 循环次数
     int64_t ubTailOfTailBlock = 0;   // 尾 block 尾部元素数
 
-    // === 标量参数 ===
-    float lr = 0.01f;                // 学习率标量
-    float epsilon = 1.0e-10f;        // 数值稳定性参数（> 0）
-    int32_t updateSlots = 1;         // 是否更新 accum（1=true, 0=false）
-                                    // 使用 int32_t 而非 bool 以确保 Tiling 序列化对齐
+    // lr/epsilon 不存入 TilingData（CACHE-SAFE: kernel 从 GM_ADDR 读取）
+    // update_slots 不存入 TilingData（编译期模板参数 UPDATE_SLOTS，编码到 TilingKey）
 };
 
 #endif // _APPLY_ADAGRAD_V2D_TILING_DATA_H_

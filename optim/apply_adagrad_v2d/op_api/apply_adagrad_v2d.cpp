@@ -3,7 +3,7 @@
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
@@ -12,8 +12,8 @@
  * @file apply_adagrad_v2d.cpp
  * @brief ACLNN L0 API 实现 - ApplyAdagradV2D
  *
+ * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（aclTensor*），kernel 从 GM_ADDR 读取。
  * L0 API 职责：平台检查、Kernel 调度
- * 本算子为 in-place 更新（outVar/outAccum 由用户传入），无需 AllocTensor。
  */
 
 #include "apply_adagrad_v2d.h"
@@ -51,16 +51,16 @@ static bool IsAiCoreSupport(const aclTensor* var)
 
 static bool ApplyAdagradV2DAiCore(
     const aclTensor* var, const aclTensor* accum, const aclTensor* grad,
-    double lr,
-    double epsilon, bool updateSlots,
+    const aclTensor* lr, const aclTensor* epsilon, bool updateSlots,
     aclTensor* outVar, aclTensor* outAccum,
     aclOpExecutor* executor)
 {
-    L0_DFX(ApplyAdagradV2DAiCore, var, accum, grad, outVar, outAccum);
+    L0_DFX(ApplyAdagradV2DAiCore, var, accum, grad, lr, epsilon, outVar, outAccum);
 
     auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ApplyAdagradV2D,
-        OP_INPUT(var, accum, grad),
-        OP_OUTPUT(outVar, outAccum));
+        OP_INPUT(var, accum, grad, lr, epsilon),
+        OP_OUTPUT(outVar, outAccum),
+        OP_ATTR(updateSlots));
     OP_CHECK(
         ret == ACLNN_SUCCESS,
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ApplyAdagradV2DAiCore failed."),
@@ -70,8 +70,7 @@ static bool ApplyAdagradV2DAiCore(
 
 bool ApplyAdagradV2D(
     const aclTensor* var, const aclTensor* accum, const aclTensor* grad,
-    double lr,
-    double epsilon, bool updateSlots,
+    const aclTensor* lr, const aclTensor* epsilon, bool updateSlots,
     aclTensor* outVar, aclTensor* outAccum,
     aclOpExecutor* executor)
 {

@@ -12,6 +12,7 @@
  * \file apply_adagrad_v2d_infershape.cpp
  * \brief ApplyAdagradV2D 形状推导
  *
+ * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（input 3/4），不影响输出 shape。
  * 输出 shape = 对应输入 shape（无广播）：
  *   out_var.shape = var.shape
  *   out_accum.shape = accum.shape
@@ -27,8 +28,8 @@ namespace ops {
 
 static ge::graphStatus InferShape4ApplyAdagradV2D(gert::InferShapeContext* context)
 {
-    // E-1: Format 校验 — 仅支持 ND format（检查 3 个输入: var, accum, grad）
-    for (uint32_t i = 0; i < 3; ++i) {
+    // Format 校验 — 仅支持 ND format（检查 5 个输入: var, accum, grad, lr, epsilon）
+    for (uint32_t i = 0; i < 5; ++i) {
         const auto* inputTensor = context->GetInputTensor(i);
         if (inputTensor != nullptr) {
             auto format = inputTensor->GetStorageFormat();

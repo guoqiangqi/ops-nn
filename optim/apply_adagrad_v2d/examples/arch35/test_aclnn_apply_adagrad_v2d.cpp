@@ -74,12 +74,13 @@ static void ComputeGolden(const float* var, const float* accum, const float* gra
 static int TestFloat32(aclrtStream stream)
 {
     const int64_t numElements = 8;
-    const double lr = 0.01;
-    const double epsilon = 1e-10;
+    const float lrVal = 0.01f;
+    const float epsilonVal = 1e-10f;
     const bool updateSlots = true;
 
     std::vector<int64_t> shape = {numElements};
     int64_t numDims = 1;
+    std::vector<int64_t> scalarShape = {};
 
     std::vector<float> hVar(numElements);
     std::vector<float> hAccum(numElements);
@@ -96,7 +97,7 @@ static int TestFloat32(aclrtStream stream)
     std::vector<float> hExpectedVar(numElements);
     std::vector<float> hExpectedAccum(numElements);
     ComputeGolden(hVar.data(), hAccum.data(), hGrad.data(),
-                  lr, epsilon, updateSlots,
+                  lrVal, epsilonVal, updateSlots,
                   hExpectedVar.data(), hExpectedAccum.data(), numElements);
 
     int64_t tensorSize = numElements * sizeof(float);
@@ -105,12 +106,16 @@ static int TestFloat32(aclrtStream stream)
     void* dGrad = nullptr;
     void* dOutVar = nullptr;
     void* dOutAccum = nullptr;
+    void* dLr = nullptr;
+    void* dEpsilon = nullptr;
 
     ACL_CHECK(aclrtMalloc(&dVar, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dVar");
     ACL_CHECK(aclrtMalloc(&dAccum, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dAccum");
     ACL_CHECK(aclrtMalloc(&dGrad, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dGrad");
     ACL_CHECK(aclrtMalloc(&dOutVar, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOutVar");
     ACL_CHECK(aclrtMalloc(&dOutAccum, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOutAccum");
+    ACL_CHECK(aclrtMalloc(&dLr, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLr");
+    ACL_CHECK(aclrtMalloc(&dEpsilon, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dEpsilon");
 
     ACL_CHECK(aclrtMemcpy(dVar, tensorSize, hVar.data(), tensorSize,
                           ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dVar");
@@ -118,6 +123,10 @@ static int TestFloat32(aclrtStream stream)
                           ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dAccum");
     ACL_CHECK(aclrtMemcpy(dGrad, tensorSize, hGrad.data(), tensorSize,
                           ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dGrad");
+    ACL_CHECK(aclrtMemcpy(dLr, sizeof(float), &lrVal, sizeof(float),
+                          ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dLr");
+    ACL_CHECK(aclrtMemcpy(dEpsilon, sizeof(float), &epsilonVal, sizeof(float),
+                          ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dEpsilon");
 
     aclDataType dataType = ACL_FLOAT;
     aclFormat format = ACL_FORMAT_ND;
@@ -128,6 +137,10 @@ static int TestFloat32(aclrtStream stream)
                                           nullptr, 0, format, shape.data(), numDims, dAccum);
     aclTensor* aclGrad = aclCreateTensor(shape.data(), numDims, dataType,
                                          nullptr, 0, format, shape.data(), numDims, dGrad);
+    aclTensor* aclLr = aclCreateTensor(scalarShape.data(), 0, dataType,
+                                       nullptr, 0, format, scalarShape.data(), 0, dLr);
+    aclTensor* aclEpsilon = aclCreateTensor(scalarShape.data(), 0, dataType,
+                                            nullptr, 0, format, scalarShape.data(), 0, dEpsilon);
     aclTensor* aclOutVar = aclCreateTensor(shape.data(), numDims, dataType,
                                            nullptr, 0, format, shape.data(), numDims, dOutVar);
     aclTensor* aclOutAccum = aclCreateTensor(shape.data(), numDims, dataType,
@@ -137,7 +150,7 @@ static int TestFloat32(aclrtStream stream)
     aclOpExecutor* executor = nullptr;
 
     ACLNN_CHECK(aclnnApplyAdagradV2DGetWorkspaceSize(
-                    aclVar, aclAccum, aclGrad, lr, epsilon, updateSlots,
+                    aclVar, aclAccum, aclGrad, aclLr, aclEpsilon, updateSlots,
                     aclOutVar, aclOutAccum, &workspaceSize, &executor),
                 "aclnnApplyAdagradV2DGetWorkspaceSize");
 
@@ -162,7 +175,7 @@ static int TestFloat32(aclrtStream stream)
     bool passed = true;
 
     std::cout << "--- Test: float32, shape=[" << numElements << "] ---" << std::endl;
-    std::cout << "lr=" << lr << ", epsilon=" << epsilon
+    std::cout << "lr=" << lrVal << ", epsilon=" << epsilonVal
               << ", updateSlots=" << (updateSlots ? "true" : "false") << std::endl;
 
     for (int64_t i = 0; i < numElements; ++i) {
@@ -192,6 +205,8 @@ static int TestFloat32(aclrtStream stream)
     aclDestroyTensor(aclVar);
     aclDestroyTensor(aclAccum);
     aclDestroyTensor(aclGrad);
+    aclDestroyTensor(aclLr);
+    aclDestroyTensor(aclEpsilon);
     aclDestroyTensor(aclOutVar);
     aclDestroyTensor(aclOutAccum);
 
@@ -201,6 +216,8 @@ static int TestFloat32(aclrtStream stream)
     aclrtFree(dGrad);
     aclrtFree(dOutVar);
     aclrtFree(dOutAccum);
+    aclrtFree(dLr);
+    aclrtFree(dEpsilon);
 
     return passed ? 0 : 1;
 }
@@ -238,12 +255,13 @@ static float HalfToFloat(uint16_t h)
 static int TestFloat16(aclrtStream stream)
 {
     const int64_t numElements = 8;
-    const double lr = 0.01;
-    const double epsilon = 1e-10;
+    const float lrVal = 0.01f;
+    const float epsilonVal = 1e-10f;
     const bool updateSlots = true;
 
     std::vector<int64_t> shape = {numElements};
     int64_t numDims = 1;
+    std::vector<int64_t> scalarShape = {};
 
     std::vector<uint16_t> hVar(numElements);
     std::vector<uint16_t> hAccum(numElements);
@@ -264,7 +282,7 @@ static int TestFloat16(aclrtStream stream)
     std::vector<float> hExpectedVar(numElements);
     std::vector<float> hExpectedAccum(numElements);
     ComputeGolden(fVar.data(), fAccum.data(), fGrad.data(),
-                  lr, epsilon, updateSlots,
+                  lrVal, epsilonVal, updateSlots,
                   hExpectedVar.data(), hExpectedAccum.data(), numElements);
 
     int64_t tensorSize = numElements * sizeof(uint16_t);
@@ -273,12 +291,16 @@ static int TestFloat16(aclrtStream stream)
     void* dGrad = nullptr;
     void* dOutVar = nullptr;
     void* dOutAccum = nullptr;
+    void* dLr = nullptr;
+    void* dEpsilon = nullptr;
 
     ACL_CHECK(aclrtMalloc(&dVar, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dVar");
     ACL_CHECK(aclrtMalloc(&dAccum, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dAccum");
     ACL_CHECK(aclrtMalloc(&dGrad, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dGrad");
     ACL_CHECK(aclrtMalloc(&dOutVar, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOutVar");
     ACL_CHECK(aclrtMalloc(&dOutAccum, tensorSize, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dOutAccum");
+    ACL_CHECK(aclrtMalloc(&dLr, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dLr");
+    ACL_CHECK(aclrtMalloc(&dEpsilon, sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc dEpsilon");
 
     ACL_CHECK(aclrtMemcpy(dVar, tensorSize, hVar.data(), tensorSize,
                           ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dVar");
@@ -286,6 +308,10 @@ static int TestFloat16(aclrtStream stream)
                           ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dAccum");
     ACL_CHECK(aclrtMemcpy(dGrad, tensorSize, hGrad.data(), tensorSize,
                           ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dGrad");
+    ACL_CHECK(aclrtMemcpy(dLr, sizeof(float), &lrVal, sizeof(float),
+                          ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dLr");
+    ACL_CHECK(aclrtMemcpy(dEpsilon, sizeof(float), &epsilonVal, sizeof(float),
+                          ACL_MEMCPY_HOST_TO_DEVICE), "aclrtMemcpy dEpsilon");
 
     aclDataType dataType = ACL_FLOAT16;
     aclFormat format = ACL_FORMAT_ND;
@@ -296,8 +322,13 @@ static int TestFloat16(aclrtStream stream)
                                           nullptr, 0, format, shape.data(), numDims, dAccum);
     aclTensor* aclGrad = aclCreateTensor(shape.data(), numDims, dataType,
                                          nullptr, 0, format, shape.data(), numDims, dGrad);
+    // lr/epsilon 为 FLOAT 标量 Tensor（即使 var 是 FP16，lr/epsilon 仍是 FLOAT）
+    aclTensor* aclLr = aclCreateTensor(scalarShape.data(), 0, ACL_FLOAT,
+                                       nullptr, 0, format, scalarShape.data(), 0, dLr);
+    aclTensor* aclEpsilon = aclCreateTensor(scalarShape.data(), 0, ACL_FLOAT,
+                                            nullptr, 0, format, scalarShape.data(), 0, dEpsilon);
     aclTensor* aclOutVar = aclCreateTensor(shape.data(), numDims, dataType,
-                                            nullptr, 0, format, shape.data(), numDims, dOutVar);
+                                           nullptr, 0, format, shape.data(), numDims, dOutVar);
     aclTensor* aclOutAccum = aclCreateTensor(shape.data(), numDims, dataType,
                                              nullptr, 0, format, shape.data(), numDims, dOutAccum);
 
@@ -305,7 +336,7 @@ static int TestFloat16(aclrtStream stream)
     aclOpExecutor* executor = nullptr;
 
     ACLNN_CHECK(aclnnApplyAdagradV2DGetWorkspaceSize(
-                    aclVar, aclAccum, aclGrad, lr, epsilon, updateSlots,
+                    aclVar, aclAccum, aclGrad, aclLr, aclEpsilon, updateSlots,
                     aclOutVar, aclOutAccum, &workspaceSize, &executor),
                 "aclnnApplyAdagradV2DGetWorkspaceSize");
 
@@ -330,7 +361,7 @@ static int TestFloat16(aclrtStream stream)
     bool passed = true;
 
     std::cout << "--- Test: float16, shape=[" << numElements << "] ---" << std::endl;
-    std::cout << "lr=" << lr << ", epsilon=" << epsilon
+    std::cout << "lr=" << lrVal << ", epsilon=" << epsilonVal
               << ", updateSlots=" << (updateSlots ? "true" : "false") << std::endl;
 
     for (int64_t i = 0; i < numElements; ++i) {
@@ -362,6 +393,8 @@ static int TestFloat16(aclrtStream stream)
     aclDestroyTensor(aclVar);
     aclDestroyTensor(aclAccum);
     aclDestroyTensor(aclGrad);
+    aclDestroyTensor(aclLr);
+    aclDestroyTensor(aclEpsilon);
     aclDestroyTensor(aclOutVar);
     aclDestroyTensor(aclOutAccum);
 
@@ -371,6 +404,8 @@ static int TestFloat16(aclrtStream stream)
     aclrtFree(dGrad);
     aclrtFree(dOutVar);
     aclrtFree(dOutAccum);
+    aclrtFree(dLr);
+    aclrtFree(dEpsilon);
 
     return passed ? 0 : 1;
 }
