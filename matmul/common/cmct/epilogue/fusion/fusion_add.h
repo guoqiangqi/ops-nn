@@ -112,13 +112,14 @@ public:
             AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
             AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
         } else if (!needNdDma_) {
+            printf("===============  !needNdDma_ x3 copy in ============\n");
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
-            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(MmDataTypeIn));
+            uint16_t blockLen = static_cast<uint32_t>(curAivN * sizeof(X3Type));
             uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(X3Type));
             uint32_t dstSrtide =
-                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(MmDataTypeIn) / UB_ALIGN_SIZE) : 0;
+                fixp1v2_ ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(X3Type) / UB_ALIGN_SIZE) : 0;
             AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstSrtide, 0};
             AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
             // x3Gm -> x3local

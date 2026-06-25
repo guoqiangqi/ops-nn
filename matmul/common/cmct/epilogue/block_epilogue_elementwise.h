@@ -166,7 +166,7 @@ public:
             LoadCFromWorkspace(wsBase + stageOffset, stageSize);
 
             // fusionOp 走连续路径（详见 fusion_add/mul 的 contiguous 重载）
-            fusionOp_(cLocal_, cLocalTmp_, x3Offset, blockShapeM, blockShapeN, N, stageSize, /*contiguous=*/true);
+            fusionOp_(cLocal_, cLocalTmp_, x3Offset, blockShapeM, blockShapeN, N, stageSize, true);
             AscendC::LocalTensor<DataTypeOut> outputLocal = cLocal_.template ReinterpretCast<DataTypeOut>();
             if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
                 Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
@@ -238,6 +238,7 @@ public:
                           (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
+        printf("=============== blockShapeN: %ld\n", blockShapeN);
         int64_t N = Get<MNK_N>(problemShape_);
         if constexpr (useWorkspaceForC) {
             if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) < 8)) {
