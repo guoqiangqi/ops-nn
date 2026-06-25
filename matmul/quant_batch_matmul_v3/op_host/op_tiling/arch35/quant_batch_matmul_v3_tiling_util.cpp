@@ -22,7 +22,7 @@
 namespace optiling {
 namespace {
 constexpr double CUBE_BOUND_GM_BW = 1.6;
-constexpr double CUBE_BOUND_MMAD_K = 256.0;
+constexpr double CUBE_BOUND_BLOCK_SIZE = 256.0;
 constexpr double CUBE_BOUND_FIXPIPE_BW = 5.2;
 constexpr double CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728.0;
 
@@ -156,8 +156,8 @@ bool QuantBatchMatMulV3TilingUtil::IsCubeBound(const QuantBatchMatmulInfo& input
     const double cubeThroughput =
         isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP4_CUBE_THROUGHPUT / 2.0;
     const double nonCubeCost =
-        (m * k + n * k) / CUBE_BOUND_GM_BW + (m * k * n / CUBE_BOUND_MMAD_K) +
-        (n * k * m / CUBE_BOUND_MMAD_K / CUBE_BOUND_FIXPIPE_BW);
+        m * k / CUBE_BOUND_GM_BW + m * k * (n / CUBE_BOUND_BLOCK_SIZE - 1.0) / CUBE_BOUND_FIXPIPE_BW +
+        n * k / CUBE_BOUND_GM_BW + n * k * (m / CUBE_BOUND_BLOCK_SIZE - 1.0) / CUBE_BOUND_FIXPIPE_BW;
     const double cubeCost = 2.0 * m * n * k / cubeThroughput;
     return nonCubeCost > cubeCost;
 }
