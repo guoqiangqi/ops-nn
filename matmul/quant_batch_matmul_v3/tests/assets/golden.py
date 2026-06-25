@@ -48,9 +48,10 @@ __golden__ = {
 #   offset不从uint64 scale中提取, 保留原始输入参数(与TTK框架行为一致:
 #   原始offset输入为None时不参与requant计算, 仅当显式提供时才使用).
 #   golden()接收的x2_scale在两种T-C场景下均为float32/bf16,
-#   区别仅在于bias位置: scale_dtype=uint64时bias在×x2Scale前加入(bias前加),
-#   scale_dtype=float32/bf16时bias在×x2Scale后加入(bias后加).
-#   因此T-C-static和T-C-dynamic合并为单个_compute_tc函数, 用bias_before_scale参数控制bias位置.
+#   bias位置由is_bias_vec决定(与TTK golden及_compute_pertoken一致):
+#   非is_bias_vec时bias在×x2Scale前加入(int32域/float32域加法),
+#   is_bias_vec时bias在×x2Scale后加入(fixpipe后处理).
+#   T-C-static(uint64)和T-C-dynamic(float32/bf16)合并为单个_compute_tc函数.
 
 def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken_scale=None,
                                  *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
@@ -73,7 +74,6 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken
     is_bias_vec = x1_dtype in ('int8', 'int4') and \
                   bias_dtype is not None and \
                   bias_dtype in ('bfloat16', 'float16', 'float32')
-    bias_before_scale = scale_dtype in ("uint64", "int64")
     if offset is not None:
         offset = offset.astype(np.float32)
         if x2_scale.shape[-1] < offset.shape[-1]:
@@ -98,16 +98,15 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken
             x2 = np.transpose(x2, _gen_axes_for_transpose(len(x2.shape) - 2, [1, 0]))
         matmul_out = np.matmul(x1, x2)
         if y_dtype == 'int8':
-            y = _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype,
-                                 bias_before_scale)
+            y = _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype)
         elif y_dtype == 'int32':
-            y = _compute_int32(matmul_out, bias, bias_dtype, bias_before_scale)
+            y = _compute_int32(matmul_out, bias, bias_dtype)
         elif quant_mode == "K-C":
             y = _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
-                                  is_bias_vec, y_dtype)
+                                  is_bias_vec, y_dtype, x1_dtype)
         elif quant_mode == "T-C":
             y = _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
-                            bias_before_scale, do_scale_gen, is_bias_vec, y_dtype)
+                            do_scale_gen, is_bias_vec, y_dtype)
         else:
             if matmul_out.dtype == np.int32:
                 matmul_out = matmul_out.astype(np.float32)
@@ -119,14 +118,16 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken
 def customize_inputs(x1, x2, scale, offset=None, bias=None, pertoken_scale=None,
                      *, dtype: int, transpose_x1: bool = False, transpose_x2: bool = False,
                      group_size: int = 0, **kwargs):
-    if scale.dtype == np.uint64:
+    if scale.dtype in (np.uint64, np.int64):
         deq_scale = _u64_to_deq_scale(scale)
+        if offset is not None:
+            offset = _u64_to_offset(scale)
     else:
         deq_scale = scale
     if kwargs.get("x2_format") == "FRACTAL_NZ":
         ori_shape = kwargs.get("x2_ori_shape", None)
         x2 = _nz_to_nd(x2, ori_shape)
-    if kwargs.get("scale_format") == "FRACTAL_NZ" and kwargs.get('scale_dtype') != "uint64":
+    if kwargs.get("scale_format") == "FRACTAL_NZ" and kwargs.get('scale_dtype') not in ("uint64", "int64"):
         ori_shape = kwargs.get("scale_ori_shape", None)
         deq_scale = _nz_to_nd(deq_scale, ori_shape)
     return x1, x2, deq_scale, offset, bias, pertoken_scale
@@ -187,9 +188,11 @@ def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
 
     if transpose_x1:
         x1 = np.swapaxes(x1, -1, -2)
+        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
         if len(x1_scale_mx.shape) == 3:
             x1_scale_mx = x1_scale_mx.reshape(
-                x1_scale_mx.shape[0], x1_scale_mx.shape[1] * x1_scale_mx.shape[2])
+                x1_scale_mx.shape[0] * x1_scale_mx.shape[1], x1_scale_mx.shape[2])
+        x1_scale_mx = np.swapaxes(x1_scale_mx, -1, -2)
     else:
         if len(x1_scale_mx.shape) == 3:
             x1_scale_mx = x1_scale_mx.reshape(
@@ -202,10 +205,10 @@ def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
                 x2_scale_mx.shape[0], x2_scale_mx.shape[1] * x2_scale_mx.shape[2])
         x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
     else:
+        x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
         if len(x2_scale_mx.shape) == 3:
             x2_scale_mx = x2_scale_mx.reshape(
-                x2_scale_mx.shape[0], x2_scale_mx.shape[1] * x2_scale_mx.shape[2])
-        x2_scale_mx = np.swapaxes(x2_scale_mx, -1, -2)
+                x2_scale_mx.shape[0] * x2_scale_mx.shape[1], x2_scale_mx.shape[2])
 
     k_dim = x1.shape[-1]
     if _ceil_div(k_dim, 32) % 2 != 0:
@@ -314,6 +317,8 @@ def _compute_perblock(x1, x2, x2_scale, x1_scale,
                 x2_s_row = np.expand_dims(x2_scale_n[i, k_idx, :], axis=0)
                 scale_mul = x1_s_col * x2_s_row
                 y[i] += np.matmul(x1[i, :, k_start:k_end], x2[i, k_start:k_end, :]) * scale_mul
+        if batch_out:
+            y = y.reshape(batch_out + [m, n])
     else:
         y = np.zeros((m, n), dtype=np.float32)
         for k_idx in range(_ceil_div(k, group_size_k)):
@@ -328,27 +333,31 @@ def _compute_perblock(x1, x2, x2_scale, x1_scale,
 
 
 def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
-                      is_bias_vec, y_dtype):
+                      is_bias_vec, y_dtype, x1_dtype):
     # K-C(PerToken参与) 计算流程:
-    # 1. INT32 bias前加 (int32域加法, 与TTK一致); float32 bias在float32域加法
+    # 1. INT32 bias前加 (int32域加法, 与硬件fixpipe一致)
     # 2. 转float32: 判断isDoubleScale → merged_scale或分离scale乘法 (float32域)
-    # 3. is_bias_vec时在scale乘法后加bias (INT8/INT4+bf16/fp16/fp32 bias)
+    # 3. float32 bias(非is_bias_vec)和is_bias_vec的bias均在scale乘法后加入
     # 4. cast到y_dtype
     out = matmul_out
     if bias is not None and bias_dtype == "int32":
         out = out + bias
-    if not is_bias_vec and bias is not None and bias_dtype == "float32":
-        out = out.astype(np.float32) + bias.astype(np.float32)
 
     out = out.astype(np.float32)
-    if x1_scale.shape[0] == 1 and x2_scale.shape[0] == 1:
-        merged_scale = _scale_generate(x1_scale * x2_scale)
-        merged_scale_slice = np.expand_dims(merged_scale, axis=1).astype(np.float32)
+    is_two_scale = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and \
+                   x1_scale.shape[0] == 1 and x2_scale.shape[0] == 1
+    if is_two_scale:
+        merged_scale = (x1_scale * x2_scale).astype(np.float32)
+        if x1_dtype in ("float8_e4m3fn", "float8_e5m2"):
+            merged_scale = _scale_generate(merged_scale)
+        merged_scale_slice = np.expand_dims(merged_scale, axis=1)
         out = out * merged_scale_slice
     else:
         x1_scale_slice = np.expand_dims(x1_scale, axis=1).astype(np.float32)
         out = out * x2_scale.astype(np.float32) * x1_scale_slice
 
+    if not is_bias_vec and bias is not None and bias_dtype == "float32":
+        out = out + bias.astype(np.float32)
     if is_bias_vec and bias is not None:
         return _cast_output_dtype(out + bias.astype(np.float32), y_dtype)
     if y_dtype == 'float32':
@@ -357,29 +366,25 @@ def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
 
 
 def _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
-                bias_before_scale, do_scale_gen, is_bias_vec, y_dtype):
+                do_scale_gen, is_bias_vec, y_dtype):
     # T-C(PerTensor/PerChannel, x1Scale不参与) 计算流程:
-    # customize_inputs已将UINT64 scale转为float32 deq_scale, 两种T-C子场景合并处理:
-    #   scale_dtype=uint64/int64 → bias_before_scale=True:  bias在×x2Scale前加入 (原T-C-static)
-    #   scale_dtype=float32/bf16 → bias_before_scale=False: bias在×x2Scale后加入 (原T-C-dynamic)
+    # customize_inputs已将UINT64 scale转为float32 deq_scale,
+    # T-C-static(uint64)和T-C-dynamic(float32/bf16)合并处理, bias位置由is_bias_vec决定.
     #
     # 计算流程:
-    # 1. 若bias_before_scale=True: +bias (int32域加法与TTK一致; 反量化前加入)
-    #    若bias_before_scale=False: 不加bias (反量化后加入, 在步骤4处理)
+    # 1. 非is_bias_vec: +bias (int32域/float32域加法, 反量化前加入, 与TTK golden及_compute_pertoken一致)
     # 2. 转float32
     # 3. 若do_scale_gen=True: 截断x2Scale高19位
     # 4. x2Scale若1维则expand到2维; out = out × x2Scale (float32域乘法)
-    # 5. 若bias_before_scale=False: +bias (float32域, 反量化后加入)
-    # 6. is_bias_vec时额外+bf16/fp16/fp32 bias
-    # 7. cast到y_dtype
+    # 5. is_bias_vec时+bf16/fp16/fp32 bias (fixpipe后处理, 反量化后加入)
+    # 6. cast到y_dtype
     out = matmul_out
 
-    if bias_before_scale:
-        if bias is not None:
-            if bias_dtype == "int32":
-                out = out + bias
-            elif bias_dtype in ("float32", "bfloat16"):
-                out = out.astype(np.float32) + bias.astype(np.float32)
+    if not is_bias_vec and bias is not None:
+        if bias_dtype == "int32":
+            out = out + bias
+        elif bias_dtype in ("float32", "bfloat16"):
+            out = out.astype(np.float32) + bias.astype(np.float32)
 
     out = out.astype(np.float32)
     if do_scale_gen:
@@ -388,10 +393,6 @@ def _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
         x2_scale = np.expand_dims(x2_scale, axis=0)
     out = out * x2_scale.astype(np.float32)
 
-    if not bias_before_scale:
-        if bias is not None:
-            out = out + bias.astype(np.float32)
-
     if is_bias_vec and bias is not None:
         return _cast_output_dtype(out + bias.astype(np.float32), y_dtype)
     if y_dtype == 'float32':
@@ -399,16 +400,15 @@ def _compute_tc(matmul_out, x2_scale, bias, bias_dtype,
     return _cast_output_dtype(out, y_dtype)
 
 
-def _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype,
-                     bias_before_scale):
+def _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype):
     # Requant(y=INT8) 计算流程 — T-C的输出dtype变体:
-    # 1. 若bias_before_scale=True(原T-C-static): +INT32 bias (int32域加法, 与TTK一致)
+    # 1. +INT32 bias (int32域加法, 与TTK一致, 反量化前加入)
     # 2. 转float32: f32_2_s9(out × x2Scale) — float32域乘法 + 9bit量化截断
     # 3. +f32_2_s9(offset) (若有)
     # 4. clip[-128, 127] → int8
-    # 注: 仅INT8×INT8+UINT64 scale支持requant; bias_before_scale=False时不含bias
+    # 注: 仅INT8×INT8+UINT64 scale支持requant
     out = matmul_out
-    if bias_before_scale and bias is not None and bias_dtype == "int32":
+    if bias is not None and bias_dtype == "int32":
         out = out + bias
 
     out = out.astype(np.float32)
@@ -418,7 +418,7 @@ def _compute_requant(matmul_out, x2_scale, offset, bias, bias_dtype,
     return np.clip(out, -128, 127).astype(np.int8)
 
 
-def _compute_int32(matmul_out, bias, bias_dtype, bias_before_scale):
+def _compute_int32(matmul_out, bias, bias_dtype):
     # 纯整数(y=INT32) 计算流程 — scale不参与计算的输出dtype变体:
     # 1. +INT32 bias (int32域加法, 与TTK一致); float32 bias在float32域加法
     # 2. cast到int32
@@ -444,14 +444,14 @@ def _determine_quant_mode(x1_dtype, x2_dtype, x1_scale, x2_scale,
     # Step3组合映射 → 量化场景名 + 公式
     # 输出dtype变体(y=INT8/INT32)不影响量化模式判定, 由_compute_requant/_compute_int32处理
     # T-C不再区分static/dynamic子模式: customize_inputs已将UINT64转为float32 deq_scale,
-    #   bias位置由golden()中bias_before_scale参数控制(scale_dtype=uint64→True, else→False)
+    #   bias位置由is_bias_vec决定(非is_bias_vec→scale前加, is_bias_vec→scale后加)
     #
     # 模式名(与op_tiling代码boolean flags的对应):
     #   G-G   = isMxPerGroup  (MX_PERGROUP+MX_PERGROUP)
     #   B-B   = isPerBlock    (PERBLOCK+PERBLOCK, 仅FP8/HIF8)
     #   K-C   = isPertoken+isPerChannel/isPerTensor (PERTOKEN+PERCHANNEL/PERTENSOR,
     #           或PERTENSOR+PERTENSOR(isDoubleScale); 公式统一, numpy广播无需区分)
-    #   T-C   = isPerTensor/isPerChannel (DEFAULT+PERTENSOR/PERCHANNEL, bias位置由scale_dtype决定)
+    #   T-C   = isPerTensor/isPerChannel (DEFAULT+PERTENSOR/PERCHANNEL, bias位置由is_bias_vec决定)
     fp8_hif8 = ("float8_e4m3fn", "float8_e5m2", "hifloat8")
     fp4_fp8 = ("float4_e2m1", "float4_e1m2", "float8_e4m3fn", "float8_e5m2")
 
@@ -481,9 +481,9 @@ def _determine_quant_mode(x1_dtype, x2_dtype, x1_scale, x2_scale,
         return "K-C"
 
     # Step2 P0: x1Scale不参与(pertoken_scale=null) — T-C
-    # bias位置由scale_dtype决定, 在golden()中通过bias_before_scale传入_compute_tc:
-    #   scale_dtype=uint64/int64 → bias_before_scale=True (原T-C-static, bias前加)
-    #   scale_dtype=float32/bf16  → bias_before_scale=False (原T-C-dynamic, bias后加)
+    # bias位置由is_bias_vec决定(与TTK golden及_compute_pertoken一致):
+    #   非is_bias_vec → bias在scale前加入 (int32域/float32域加法)
+    #   is_bias_vec   → bias在scale后加入 (fixpipe后处理)
     return "T-C"
 
 
@@ -511,8 +511,9 @@ def _u64_to_deq_scale(u64_scale):
 
 def _u64_to_offset(u64_scale):
     raw = (u64_scale.astype(np.uint64) >> np.uint64(37)) & np.uint64(0x1FF)
-    sign_mask = np.uint64(0x100)
-    raw = np.where(raw & sign_mask, raw - np.uint64(0x200), raw)
+    raw = raw.astype(np.int64)
+    sign_mask = np.int64(0x100)
+    raw = np.where(raw & sign_mask, raw - np.int64(0x200), raw)
     return raw.astype(np.float32).reshape(u64_scale.shape)
 
 
