@@ -31,7 +31,7 @@ __global__ __aicore__ void swiglu_group_grad(
 {
     AscendC::TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(SwigluGroupGradTilingData);
+    // REGISTER_TILING_DEFAULT(SwigluGroupGradTilingData);
     if constexpr (SCHMODE == TPL_SIMT_KERNEL) {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradSimtTilingData, tilingData, tiling);
         SwigluGroupGradSimt<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_GROUP_INDEX> op;
