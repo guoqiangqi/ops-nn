@@ -29,10 +29,6 @@ constexpr uint64_t WINDOW_LEN = 4UL;
 constexpr uint32_t DB_SIZE = 2;
 constexpr uint32_t DATA_SIZE_L0C = 4;
 
-constexpr uint32_t SCALER_FACTOR_MAX = 127;
-constexpr uint32_t SCALER_FACTOR_MIN = 1;
-constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
-
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
 
@@ -170,14 +166,6 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
         basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
         basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
     CalculateNBufferNum4MX();
-    if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
-        basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
-        tilingData_.matmulTiling.scaleFactorA = basicTiling_.scaleFactorA;
-        tilingData_.matmulTiling.scaleFactorB = basicTiling_.scaleFactorB;
-    } else {
-        tilingData_.matmulTiling.scaleFactorA = SCALER_FACTOR_DEFAULT;
-        tilingData_.matmulTiling.scaleFactorB = SCALER_FACTOR_DEFAULT;
-    }
     if (useWithoutBatchTilingData_) {
         SetWithoutBatchTilingData();
     }
