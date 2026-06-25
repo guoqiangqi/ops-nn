@@ -33,3 +33,4 @@ IMPL_OP_INFERSHAPE(BatchMatMulV3)
     .InferShapeRange(InferShapeRangeForBatchMatMulV3)
     .PrivateAttr("enable_uncache", (int64_t)0);
 }
+

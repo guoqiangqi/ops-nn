@@ -57,3 +57,4 @@ IMPL_OP_INFERSHAPE(QuantBatchMatmulV3)
     .InferShapeRange(InferShapeRangeForQuantBatchMatmulV3)
     .PrivateAttr("enable_uncache", (int64_t)0);
 }
+

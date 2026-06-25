@@ -169,3 +169,4 @@ struct alignas(8) WeightQuantBatchMatmulV2TilingData
 #pragma pack(pop)
 } // namespace wqbmmv2_tiling
 
+

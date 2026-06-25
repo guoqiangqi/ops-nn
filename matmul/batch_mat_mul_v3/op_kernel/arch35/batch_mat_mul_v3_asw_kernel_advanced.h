@@ -163,3 +163,4 @@ __aicore__ inline void BatchMatMulAswKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, B
 
 } // namespace BatchMatMulV3Advanced
 
+

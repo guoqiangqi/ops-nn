@@ -212,3 +212,4 @@ bool CheckAntiQuantShape(
 bool CheckAttr(gert::TilingContext* context, WeightQuantBatchMatmulInfo* inputParams);
 } // namespace optiling
 #endif // WEIGHT_QUANT_BATCH_MATMUL_V2_TILING_H
+

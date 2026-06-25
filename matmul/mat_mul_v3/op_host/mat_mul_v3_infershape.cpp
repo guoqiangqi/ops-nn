@@ -206,3 +206,4 @@ static ge::graphStatus InferShapeForMatMulV3(InferShapeContext* context)
 namespace ops {
     IMPL_OP_INFERSHAPE(MatMulV3).InferShape(InferShapeForMatMulV3).PrivateAttr("enable_uncache", (int64_t)0);
 }
+

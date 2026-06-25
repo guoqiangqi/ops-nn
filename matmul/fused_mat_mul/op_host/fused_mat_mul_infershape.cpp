@@ -202,3 +202,4 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(FusedMatMul).InferShape(InferShapeForFusedMatMul).PrivateAttr("enable_uncache", (int64_t)0);
 }
+
