@@ -20,21 +20,8 @@ using namespace ge;
 
 namespace ops {
 
-static constexpr int64_t UNKNOWN_DIM_VALUE = -1LL;
-static constexpr int64_t UNKNOWN_RANK_DIM_VALUE = -2LL;
-static constexpr size_t INDEX_KSIZE = 0;
-static constexpr size_t INDEX_STRIDES = 1;
-static constexpr size_t INDEX_PADS = 2;
-static constexpr size_t INDEX_CEIL_MODE = 3;
-static constexpr size_t SHAPE_4D_SIZE = 4;
-static constexpr size_t PAD_TOP = 0;
-static constexpr size_t PAD_BOTTOM = 1;
-static constexpr size_t PAD_LEFT = 2;
-static constexpr size_t PAD_RIGHT = 3;
-
 static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
 {
-    const char* opName = "MaxPoolV3";
     auto inShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inShape);
     auto outShape = context->GetOutputShape(0);
@@ -49,53 +36,38 @@ static ge::graphStatus InferShapeMaxPoolV3(gert::InferShapeContext* context)
     auto attrs = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
 
-    auto ksize = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_KSIZE);
-    OP_CHECK_NULL_WITH_CONTEXT(context, ksize);
-    if (ksize->GetSize() != SHAPE_4D_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(opName, "Length of ksize",
-            std::to_string(ksize->GetSize()).c_str(), "4");
-        return GRAPH_FAILED;
-    }
-    auto ksizeData = static_cast<const int64_t*>(ksize->GetData());
-
-    auto strides = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_STRIDES);
-    OP_CHECK_NULL_WITH_CONTEXT(context, strides);
-    if (strides->GetSize() != SHAPE_4D_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(opName, "Length of strides",
-            std::to_string(strides->GetSize()).c_str(), "4");
-        return GRAPH_FAILED;
-    }
-    auto stridesData = static_cast<const int64_t*>(strides->GetData());
-
-    auto pads = attrs->GetAttrPointer<gert::ContinuousVector>(INDEX_PADS);
-    OP_CHECK_NULL_WITH_CONTEXT(context, pads);
-    if (pads->GetSize() != SHAPE_4D_SIZE) {
-        OP_LOGE_FOR_INVALID_LISTSIZE(opName, "Length of pads",
-            std::to_string(pads->GetSize()).c_str(), "4");
-        return GRAPH_FAILED;
-    }
-    auto padsData = static_cast<const int64_t*>(pads->GetData());
+    // Lambda: fetch and validate one int-array attribute.
+    // Returns nullptr if the attribute is not present (only valid for optional attrs).
+    auto getArr = [&](size_t idx, const char* name) -> const int64_t* {
+        auto arr = attrs->GetAttrPointer<gert::ContinuousVector>(idx);
+        if (arr == nullptr) { return nullptr; }
+        if (arr->GetSize() != SHAPE_4D_SIZE) {
+            OP_LOGE_FOR_INVALID_LISTSIZE("MaxPoolV3", name,
+                std::to_string(arr->GetSize()).c_str(), "4");
+            return nullptr;
+        }
+        return static_cast<const int64_t*>(arr->GetData());
+    };
+    auto ksizeData = getArr(INDEX_KSIZE, "Length of ksize");
+    if (!ksizeData) { return GRAPH_FAILED; }
+    auto stridesData = getArr(INDEX_STRIDES, "Length of strides");
+    if (!stridesData) { return GRAPH_FAILED; }
+    auto padsData = getArr(INDEX_PADS, "Length of pads");
+    // pads is OPTIONAL (default {0,0,0,0}); fall back to DEFAULT_PADS if not provided
+    if (!padsData) { padsData = DEFAULT_PADS; }
 
     auto ceilModeAttr = attrs->GetAttrPointer<bool>(INDEX_CEIL_MODE);
     bool ceilMode = (ceilModeAttr != nullptr) ? *ceilModeAttr : false;
-
     *outShape = *inShape;
-    size_t hDim = 2, wDim = 3;
 
-    // Validate ksize + strides spatial dims > 0 (fixes Issue #1)
-    if (!ValidateSpatialDims(ksizeData, stridesData, hDim, wDim, opName, "")) {
+    size_t hDim = 2, wDim = 3;
+    if (!ValidateSpatialDims(ksizeData, stridesData, hDim, wDim, "MaxPoolV3")) {
         return GRAPH_FAILED;
     }
-
-    int64_t dimH = inShape->GetDim(hDim);
-    dimH = CalculateUpdateDim(ksizeData[hDim], padsData[PAD_TOP], padsData[PAD_BOTTOM],
-                               stridesData[hDim], ceilMode, dimH);
-    outShape->SetDim(hDim, dimH);
-
-    int64_t dimW = inShape->GetDim(wDim);
-    dimW = CalculateUpdateDim(ksizeData[wDim], padsData[PAD_LEFT], padsData[PAD_RIGHT],
-                               stridesData[wDim], ceilMode, dimW);
-    outShape->SetDim(wDim, dimW);
+    outShape->SetDim(hDim, CalculateUpdateDim(ksizeData[hDim], padsData[PAD_TOP], padsData[PAD_BOTTOM],
+                        stridesData[hDim], ceilMode, inShape->GetDim(hDim)));
+    outShape->SetDim(wDim, CalculateUpdateDim(ksizeData[wDim], padsData[PAD_LEFT], padsData[PAD_RIGHT],
+                        stridesData[wDim], ceilMode, inShape->GetDim(wDim)));
     return GRAPH_SUCCESS;
 }
 
