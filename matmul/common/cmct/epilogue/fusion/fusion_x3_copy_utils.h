@@ -17,6 +17,7 @@ namespace Detail {
 static constexpr int32_t FIRST_DIM = 0;
 static constexpr int32_t SECOND_DIM = 1;
 static constexpr int32_t THIRD_DIM = 2;
+static constexpr uint16_t ZERO_FLAG = 0;
 
 template <typename DataTypeIn, typename DataTypeOut, typename LocalTensor>
 __aicore__ inline bool CopyFusionX3NdDma(
