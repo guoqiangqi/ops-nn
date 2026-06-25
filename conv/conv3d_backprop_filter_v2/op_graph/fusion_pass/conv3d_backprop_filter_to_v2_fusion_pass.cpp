@@ -76,9 +76,6 @@ bool Conv3DBackpropFilterToV2FusionPass::GetInputDepthDim(int64_t& di) const
 bool Conv3DBackpropFilterToV2FusionPass::MeetDivideKCondition(int64_t di, int64_t cin, int64_t cout) const
 {
     int64_t product = di * cin * cout;
-    OP_LOGD(GetNodeType().GetString(),
-            "CheckTransposeNeeded: di=%ld, cin=%ld, cout=%ld, product=%ld, threshold=%ld",
-            di, cin, cout, product, CONDICTION_DIVIDE_K);
     return product < CONDICTION_DIVIDE_K;
 }
 
