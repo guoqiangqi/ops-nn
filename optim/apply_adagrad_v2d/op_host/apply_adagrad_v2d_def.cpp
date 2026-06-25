@@ -10,7 +10,7 @@
 
 /*!
  * \file apply_adagrad_v2d_def.cpp
- * \brief ApplyAdagradV2D 算子定义（输入输出、dtype、format 配置）
+ * \brief ApplyAdagradV2d 算子定义（输入输出、dtype、format 配置）
  *
  * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入（非属性），
  * kernel 从 GM_ADDR 运行时读取，避免 TilingData 缓存碰撞。
@@ -23,9 +23,9 @@
 #include "register/op_def_registry.h"
 
 namespace ops {
-class ApplyAdagradV2D : public OpDef {
+class ApplyAdagradV2d : public OpDef {
 public:
-    explicit ApplyAdagradV2D(const char* name) : OpDef(name)
+    explicit ApplyAdagradV2d(const char* name) : OpDef(name)
     {
         this->Input("var")
             .ParamType(REQUIRED)
@@ -90,5 +90,5 @@ public:
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };
-OP_ADD(ApplyAdagradV2D);
+OP_ADD(ApplyAdagradV2d);
 } // namespace ops

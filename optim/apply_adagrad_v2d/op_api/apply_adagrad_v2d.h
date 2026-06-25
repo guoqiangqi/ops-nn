@@ -10,7 +10,7 @@
 
 /**
  * @file apply_adagrad_v2d.h
- * @brief ACLNN L0 API 接口声明 - ApplyAdagradV2D
+ * @brief ACLNN L0 API 接口声明 - ApplyAdagradV2d
  *
  * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（aclTensor*），非属性。
  */
@@ -22,7 +22,7 @@
 
 namespace l0op {
 
-bool ApplyAdagradV2D(
+bool ApplyAdagradV2d(
     const aclTensor* var, const aclTensor* accum, const aclTensor* grad,
     const aclTensor* lr, const aclTensor* epsilon, bool updateSlots,
     aclTensor* outVar, aclTensor* outAccum,

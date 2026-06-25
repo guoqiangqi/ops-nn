@@ -1,8 +1,8 @@
 {
-  "op_type": "ApplyAdagradV2D",
+  "op_type": "ApplyAdagradV2d",
   "op_list": [
     {
-      "bin_filename": "ApplyAdagradV2D_float32",
+      "bin_filename": "ApplyAdagradV2d_float32",
       "inputs": [
         {
           "name": "var",
@@ -89,7 +89,7 @@
       ]
     },
     {
-      "bin_filename": "ApplyAdagradV2D_float16",
+      "bin_filename": "ApplyAdagradV2d_float16",
       "inputs": [
         {
           "name": "var",
@@ -176,7 +176,7 @@
       ]
     },
     {
-      "bin_filename": "ApplyAdagradV2D_bfloat16",
+      "bin_filename": "ApplyAdagradV2d_bfloat16",
       "inputs": [
         {
           "name": "var",

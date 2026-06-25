@@ -10,7 +10,7 @@
 
 /**
  * @file aclnn_apply_adagrad_v2d.cpp
- * @brief ACLNN L2 API 实现 - ApplyAdagradV2D
+ * @brief ACLNN L2 API 实现 - ApplyAdagradV2d
  *
  * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（aclTensor*），非属性。
  * 标准流程：CREATE_EXECUTOR → CheckParams → HasEmptyTensor → Contiguous → L0 → Workspace
@@ -160,7 +160,7 @@ extern "C" aclnnStatus aclnnApplyAdagradV2DGetWorkspaceSize(
     auto gradContiguous = l0op::Contiguous(grad, uniqueExecutor.get());
     CHECK_RET(gradContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto result = l0op::ApplyAdagradV2D(
+    auto result = l0op::ApplyAdagradV2d(
         varContiguous, accumContiguous, gradContiguous, lr, epsilon, updateSlots,
         outVar, outAccum, uniqueExecutor.get());
     CHECK_RET(result, ACLNN_ERR_INNER_NULLPTR);

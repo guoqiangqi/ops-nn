@@ -30,7 +30,7 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-ASCENDC_TPL_ARGS_DECL(ApplyAdagradV2D,
+ASCENDC_TPL_ARGS_DECL(ApplyAdagradV2d,
     ASCENDC_TPL_DATATYPE_DECL(D_T_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0)),
     ASCENDC_TPL_BOOL_DECL(UPDATE_SLOTS, 0, 1)
 );

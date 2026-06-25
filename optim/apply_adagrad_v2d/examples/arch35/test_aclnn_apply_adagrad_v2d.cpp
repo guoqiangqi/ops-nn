@@ -9,7 +9,7 @@
  */
 
 /**
- * ApplyAdagradV2D ACLNN 调用示例
+ * ApplyAdagradV2d ACLNN 调用示例
  *
  * 演示 ACLNN 两段式接口调用流程：
  * 1. aclInit() 初始化
@@ -420,7 +420,7 @@ int main()
     aclrtStream stream = nullptr;
     ACL_CHECK(aclrtCreateStream(&stream), "aclrtCreateStream");
 
-    std::cout << "=== ApplyAdagradV2D ACLNN Test ===" << std::endl << std::endl;
+    std::cout << "=== ApplyAdagradV2d ACLNN Test ===" << std::endl << std::endl;
 
     int ret32 = TestFloat32(stream);
     int ret16 = TestFloat16(stream);

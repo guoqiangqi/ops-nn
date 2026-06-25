@@ -22,7 +22,7 @@
 #ifndef _APPLY_ADAGRAD_V2D_TILING_DATA_H_
 #define _APPLY_ADAGRAD_V2D_TILING_DATA_H_
 
-struct ApplyAdagradV2DTilingData {
+struct ApplyAdagradV2dTilingData {
     // === 多核切分参数 ===
     int64_t dim0 = 0;                // 元素总数量（所有维度展平）
     int32_t coreNum = 0;             // 实际使用核数

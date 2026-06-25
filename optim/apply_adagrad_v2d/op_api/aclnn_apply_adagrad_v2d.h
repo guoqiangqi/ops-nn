@@ -10,7 +10,7 @@
 
 /**
  * @file aclnn_apply_adagrad_v2d.h
- * @brief ACLNN L2 API 接口声明 - ApplyAdagradV2D
+ * @brief ACLNN L2 API 接口声明 - ApplyAdagradV2d
  *
  * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（aclTensor*），非属性。
  */
@@ -55,7 +55,7 @@ ACLNN_API aclnnStatus aclnnApplyAdagradV2DGetWorkspaceSize(
     aclOpExecutor **executor);
 
 /**
- * @brief 执行 ApplyAdagradV2D 算子计算
+ * @brief 执行 ApplyAdagradV2d 算子计算
  */
 ACLNN_API aclnnStatus aclnnApplyAdagradV2D(
     void *workspace,

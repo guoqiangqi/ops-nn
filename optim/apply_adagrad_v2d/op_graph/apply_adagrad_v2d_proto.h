@@ -10,7 +10,7 @@
 
 /*!
  * \file apply_adagrad_v2d_proto.h
- * \brief ApplyAdagradV2D GEIR 算子注册（REG_OP）
+ * \brief ApplyAdagradV2d GEIR 算子注册（REG_OP）
  *
  * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入（非属性），
  * kernel 从 GM_ADDR 运行时读取，避免 TilingData 缓存碰撞。
@@ -50,7 +50,7 @@ namespace ge {
  * @par Third-party framework compatibility:
  * Compatible with TensorFlow ApplyAdagradV2.
  */
-REG_OP(ApplyAdagradV2D)
+REG_OP(ApplyAdagradV2d)
     .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
@@ -59,7 +59,7 @@ REG_OP(ApplyAdagradV2D)
     .OUTPUT(out_var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(out_accum, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .ATTR(update_slots, Bool, true)
-    .OP_END_FACTORY_REG(ApplyAdagradV2D)
+    .OP_END_FACTORY_REG(ApplyAdagradV2d)
 
 } // namespace ge
 

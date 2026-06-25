@@ -10,7 +10,7 @@
 
 /*!
  * \file apply_adagrad_v2d.cpp
- * \brief ApplyAdagradV2D 算子 Kernel 入口（arch35 / DAV_3510 架构）
+ * \brief ApplyAdagradV2d 算子 Kernel 入口（arch35 / DAV_3510 架构）
  *
  * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
  * 运行时读取，不存入 TilingData，避免缓存碰撞。
@@ -32,9 +32,9 @@ __global__ __aicore__ void apply_adagrad_v2d(
     GM_ADDR outVar, GM_ADDR outAccum,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(ApplyAdagradV2DTilingData);
-    GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2DTilingData, tilingData, tiling);
-    NsApplyAdagradV2D::ApplyAdagradV2DKernel<D_T_X, UPDATE_SLOTS> op;
+    REGISTER_TILING_DEFAULT(ApplyAdagradV2dTilingData);
+    GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2dTilingData, tilingData, tiling);
+    NsApplyAdagradV2d::ApplyAdagradV2dKernel<D_T_X, UPDATE_SLOTS> op;
     op.Init(var, accum, grad, lr, epsilon, outVar, outAccum, &tilingData);
     op.Process();
 }

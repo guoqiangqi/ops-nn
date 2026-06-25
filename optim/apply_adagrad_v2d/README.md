@@ -1,4 +1,4 @@
-# ApplyAdagradV2D
+# ApplyAdagradV2d
 
 ## 产品支持情况
 
@@ -117,4 +117,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_apply_adagrad_v2d](./examples/arch35/test_aclnn_apply_adagrad_v2d.cpp) | 通过[aclnnApplyAdagradV2D](./docs/aclnnApplyAdagradV2D.md)接口方式调用ApplyAdagradV2D算子。 |
+| aclnn调用 | [test_aclnn_apply_adagrad_v2d](./examples/arch35/test_aclnn_apply_adagrad_v2d.cpp) | 通过[aclnnApplyAdagradV2D](./docs/aclnnApplyAdagradV2D.md)接口方式调用ApplyAdagradV2d算子。 |

@@ -10,7 +10,7 @@
 
 /*!
  * \file apply_adagrad_v2d_infershape.cpp
- * \brief ApplyAdagradV2D 形状推导
+ * \brief ApplyAdagradV2d 形状推导
  *
  * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（input 3/4），不影响输出 shape。
  * 输出 shape = 对应输入 shape（无广播）：
@@ -26,7 +26,7 @@ using namespace ge;
 
 namespace ops {
 
-static ge::graphStatus InferShape4ApplyAdagradV2D(gert::InferShapeContext* context)
+static ge::graphStatus InferShape4ApplyAdagradV2d(gert::InferShapeContext* context)
 {
     // Format 校验 — 仅支持 ND format（检查 5 个输入: var, accum, grad, lr, epsilon）
     for (uint32_t i = 0; i < 5; ++i) {
@@ -34,7 +34,7 @@ static ge::graphStatus InferShape4ApplyAdagradV2D(gert::InferShapeContext* conte
         if (inputTensor != nullptr) {
             auto format = inputTensor->GetStorageFormat();
             OP_CHECK_IF(format != ge::FORMAT_ND,
-                        OP_LOGE(context, "ApplyAdagradV2D: unsupported format on input %u: %d, only ND is supported",
+                        OP_LOGE(context, "ApplyAdagradV2d: unsupported format on input %u: %d, only ND is supported",
                                 i, static_cast<int>(format)),
                         return ge::GRAPH_FAILED);
         }
@@ -59,6 +59,6 @@ static ge::graphStatus InferShape4ApplyAdagradV2D(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdagradV2D).InferShape(InferShape4ApplyAdagradV2D);
+IMPL_OP_INFERSHAPE(ApplyAdagradV2d).InferShape(InferShape4ApplyAdagradV2d);
 
 } // namespace ops

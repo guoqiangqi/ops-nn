@@ -10,7 +10,7 @@
 
 /*!
  * \file apply_adagrad_v2d.h
- * \brief ApplyAdagradV2DKernel 算子 Kernel 类定义（arch35 架构，RegBase EleWise）
+ * \brief ApplyAdagradV2dKernel 算子 Kernel 类定义（arch35 架构，RegBase EleWise）
  *
  * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
  * 运行时读取（DataCopyPad + GetValue），不存入 TilingData，避免缓存碰撞。
@@ -48,19 +48,19 @@
 #include "apply_adagrad_v2d_tiling_data.h"
 #include "apply_adagrad_v2d_tiling_key.h"
 
-namespace NsApplyAdagradV2D {
+namespace NsApplyAdagradV2d {
 
 using namespace AscendC;
 
 template <typename T, bool UPDATE_SLOTS>
-class ApplyAdagradV2DKernel {
+class ApplyAdagradV2dKernel {
 public:
-    __aicore__ inline ApplyAdagradV2DKernel() {}
+    __aicore__ inline ApplyAdagradV2dKernel() {}
 
     __aicore__ inline void Init(GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
                                 GM_ADDR lr, GM_ADDR epsilon,
                                 GM_ADDR outVar, GM_ADDR outAccum,
-                                const ApplyAdagradV2DTilingData* tilingData);
+                                const ApplyAdagradV2dTilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -118,11 +118,11 @@ private:
 // Init
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::Init(
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
     GM_ADDR lr, GM_ADDR epsilon,
     GM_ADDR outVar, GM_ADDR outAccum,
-    const ApplyAdagradV2DTilingData* tilingData)
+    const ApplyAdagradV2dTilingData* tilingData)
 {
     // 缓存 TilingData（CACHE-SAFE: 不含 lr/epsilon）
     blockFormer_ = tilingData->blockFormer;
@@ -202,7 +202,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::Init(
 // Process — 主循环
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::Process()
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Process()
 {
     int64_t blockIdx = AscendC::GetBlockIdx();
     bool isLastBlock = (blockIdx == blockNum_ - 1);
@@ -231,7 +231,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::Process()
 // ProcessTile — 分发到 FP32 或 FP16/BF16 路径
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ProcessTile(int64_t offset, int64_t tileSize)
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::ProcessTile(int64_t offset, int64_t tileSize)
 {
     if constexpr (std::is_same_v<T, float>) {
         CopyIn(offset, tileSize);
@@ -248,7 +248,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ProcessTile(int64
 // FP32 直算路径
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyIn(int64_t offset, int64_t tileSize)
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyIn(int64_t offset, int64_t tileSize)
 {
     AscendC::LocalTensor<T> varLocal = varQueue.template AllocTensor<T>();
     AscendC::LocalTensor<T> gradLocal = gradQueue.template AllocTensor<T>();
@@ -271,7 +271,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyIn(int64_t of
 }
 
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ComputeFP32(int64_t tileSize)
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::ComputeFP32(int64_t tileSize)
 {
     AscendC::LocalTensor<T> varLocal = varQueue.template DeQue<T>();
     AscendC::LocalTensor<T> gradLocal = gradQueue.template DeQue<T>();
@@ -311,7 +311,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ComputeFP32(int64
 }
 
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyOut(int64_t offset, int64_t tileSize)
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyOut(int64_t offset, int64_t tileSize)
 {
     AscendC::LocalTensor<T> outVarLocal = outVarQueue.template DeQue<T>();
     AscendC::LocalTensor<T> outAccumLocal = outAccumQueue.template DeQue<T>();
@@ -339,7 +339,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyOut(int64_t o
 // T = half 或 bfloat16_t，共享同一计算逻辑
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyInHalf(int64_t offset, int64_t tileSize)
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyInHalf(int64_t offset, int64_t tileSize)
 {
     // 穿刺修复：var 在 CopyIn 阶段通过独立 varHalfQueue 加载，避免 CopyOut 中复用 accumQueue
     LocalTensor<T> varLocal = varHalfQueue.template AllocTensor<T>();
@@ -363,7 +363,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyInHalf(int64_
 }
 
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ComputeHalf(int64_t tileSize)
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::ComputeHalf(int64_t tileSize)
 {
     // DeQue 所有 3 个输入（var, accum, grad），各自来自独立队列
     LocalTensor<T> varLocal = varHalfQueue.template DeQue<T>();
@@ -446,7 +446,7 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::ComputeHalf(int64
 }
 
 template <typename T, bool UPDATE_SLOTS>
-__aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyOutHalf(int64_t offset, int64_t tileSize)
+__aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyOutHalf(int64_t offset, int64_t tileSize)
 {
     // 所有输出已在 ComputeHalf 中计算完成，CopyOut 仅负责 GM 写回
     LocalTensor<T> outVarHalf = outVarHalfQueue.template DeQue<T>();
@@ -477,6 +477,6 @@ __aicore__ inline void ApplyAdagradV2DKernel<T, UPDATE_SLOTS>::CopyOutHalf(int64
     bufBQueue.FreeTensor(bufB);
 }
 
-} // namespace NsApplyAdagradV2D
+} // namespace NsApplyAdagradV2d
 
 #endif // APPLY_ADAGRAD_V2D_H

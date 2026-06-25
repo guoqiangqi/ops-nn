@@ -10,7 +10,7 @@
 
 /*!
  * \file apply_adagrad_v2d_tiling_arch35.cpp
- * \brief ApplyAdagradV2D Host 侧 Tiling 计算（arch35 / DAV_3510）
+ * \brief ApplyAdagradV2d Host 侧 Tiling 计算（arch35 / DAV_3510）
  *
  * CACHE-SAFE DESIGN: TilingData only contains shape-related fields.
  * lr/epsilon are scalar Tensor inputs (not attributes), read by kernel
@@ -90,7 +90,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     OP_CHECK_IF(
         varShape.GetShapeSize() != accumShape.GetShapeSize() ||
         varShape.GetShapeSize() != gradShape.GetShapeSize(),
-        OP_LOGE(context, "ApplyAdagradV2D: input shape mismatch: var=%lld, accum=%lld, grad=%lld",
+        OP_LOGE(context, "ApplyAdagradV2d: input shape mismatch: var=%lld, accum=%lld, grad=%lld",
                 varShape.GetShapeSize(), accumShape.GetShapeSize(), gradShape.GetShapeSize()),
         return ge::GRAPH_FAILED);
 
@@ -100,7 +100,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
     OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
-                OP_LOGE(context, "ApplyAdagradV2D: unsupported dtype"),
+                OP_LOGE(context, "ApplyAdagradV2d: unsupported dtype"),
                 return ge::GRAPH_FAILED);
 
     // 获取 update_slots 属性（lr/epsilon 已改为 Tensor 输入，不在属性中）
@@ -125,9 +125,9 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 }
 
 // Tiling 分发入口
-static ge::graphStatus ApplyAdagradV2DTilingFunc(gert::TilingContext* context)
+static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
 {
-    OP_LOGI(context, "Enter ApplyAdagradV2DTilingFunc");
+    OP_LOGI(context, "Enter ApplyAdagradV2dTilingFunc");
     // 1. 获取平台信息
     uint64_t ubSize;
     int64_t availableCoreNum;
@@ -152,10 +152,10 @@ static ge::graphStatus ApplyAdagradV2DTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_FAILED);
 
     // 4. 设置 TilingData
-    ApplyAdagradV2DTilingData* tiling = context->GetTilingData<ApplyAdagradV2DTilingData>();
+    ApplyAdagradV2dTilingData* tiling = context->GetTilingData<ApplyAdagradV2dTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
-        memset_s(tiling, sizeof(ApplyAdagradV2DTilingData), 0, sizeof(ApplyAdagradV2DTilingData)) != EOK,
+        memset_s(tiling, sizeof(ApplyAdagradV2dTilingData), 0, sizeof(ApplyAdagradV2dTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
@@ -220,16 +220,16 @@ static ge::graphStatus ApplyAdagradV2DTilingFunc(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForApplyAdagradV2D([[maybe_unused]] gert::TilingParseContext* context)
+static ge::graphStatus TilingParseForApplyAdagradV2d([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-struct ApplyAdagradV2DCompileInfo {};
+struct ApplyAdagradV2dCompileInfo {};
 
 // Tiling 注册入口
-IMPL_OP_OPTILING(ApplyAdagradV2D)
-    .Tiling(ApplyAdagradV2DTilingFunc)
-    .TilingParse<ApplyAdagradV2DCompileInfo>(TilingParseForApplyAdagradV2D);
+IMPL_OP_OPTILING(ApplyAdagradV2d)
+    .Tiling(ApplyAdagradV2dTilingFunc)
+    .TilingParse<ApplyAdagradV2dCompileInfo>(TilingParseForApplyAdagradV2d);
 
 } // namespace optiling
