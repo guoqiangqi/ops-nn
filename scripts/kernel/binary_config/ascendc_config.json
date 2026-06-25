@@ -335,6 +335,7 @@
     {"name":"AddRmsNormCast", "compute_units": ["ascend910_93", "ascend910b", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name": "DuaQuantizeAddLayerNorm", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : false},
     {"name":"InplaceAddRmsNorm", "compute_units": ["ascend910_93", "ascend910b", "ascend310p", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
+    {"name":"InplaceUpdate", "compute_units": ["ascend950"], "auto_sync" : false},
     {"name":"AddRmsNormQuant", "compute_units": ["ascend910_93", "ascend910b", "ascend310p", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
     {"name":"AddRmsNormQuantV2", "compute_units": ["ascend910_93", "ascend910b", "ascend310p"], "auto_sync" : false},
     {"name":"AddRmsNormDynamicQuant", "compute_units": ["ascend910b", "ascend910_93", "ascend950", "kirinx90", "kirin9030"], "auto_sync" : false, "compile_options": {"ascend950": ["--cce-no-dcache-flush"]}},
@@ -694,5 +695,6 @@
     {"name":"ApplyAdamWQuant", "compute_units": ["ascend910b", "ascend910_93"], "auto_sync" : true},
     {"name":"ForeachEXp", "compute_units": ["ascend910_93"], "auto_sync" : true},
     {"name":"IFMR", "compute_units": ["ascend950"], "auto_sync" : true},
-    {"name":"ThresholdV2", "compute_units": ["ascend950"], "auto_sync" : false}
+    {"name":"ThresholdV2", "compute_units": ["ascend950"], "auto_sync" : false},
+    {"name":"Threshold", "compute_units": ["ascend950"], "auto_sync" : false}
 ]
