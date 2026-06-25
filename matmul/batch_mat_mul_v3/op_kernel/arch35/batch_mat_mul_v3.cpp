@@ -225,7 +225,6 @@ __global__ __aicore__ void batch_mat_mul_v3(
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBasicTilingData, tilingData, tilingGM);
         BatchMatMulActIterBatchKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor>(
             aGM, bGM, biasGM, cGM, workspaceGM, tilingData);
-#if IS_BLAZE
     } else if constexpr (
         BATCH_API_LEVEL == MAT_MUL_TENSOR_LEVEL && BMODEL == MAT_MUL_BASIC &&
         BATCH_FULL_LOAD == MAT_MUL_NO_FULL_LOAD &&
@@ -233,10 +232,17 @@ __global__ __aicore__ void batch_mat_mul_v3(
         (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_A ||
          BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_B)) {
         GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBroadcastBasicTilingData, tilingData, tilingGM);
-        BatchMatMulActIterBatchBroadcastKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS,
-            layoutA, layoutB, layoutC,
-            (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_A),
-            (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_B)>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
+#if IS_BLAZE
+        if constexpr (format_x2 == CubeFormat::NZ) {
+            BMMV3_IMPL_CLASS_COMMON_TRNAS(
+                aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulAswBlock,
+                MM_CFG_NO_PRELOAD);
+        } else {
+            BatchMatMulIterBatchBroadcastKernel<DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS,
+                layoutA, layoutB, layoutC,
+                (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_A),
+                (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_B)>(aGM, bGM, biasGM, cGM, nullptr, tilingData);
+        }
 #else
         BMMV3_IMPL_CLASS_COMMON_TRNAS(
             aTran, bTran, BatchMatMulV3Advanced::BatchMatMulAswKernel, BatchMatMulV3Advanced::BatchMatMulAswBlock,
