@@ -161,12 +161,13 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::NeedRearrangeWeight() const
     return convDescInfo.fmapDtype == DataType::DT_FLOAT16 && convDescInfo.filterDtype == DataType::DT_INT8;
 }
 
-es::EsTensorHolder Conv2DPostCubeToExtendConv2DFusionPass::CreateRearrangeA16W8WeightFzOp(
-    es::EsGraphBuilder &graphBuilder, const es::EsTensorHolder &filter, const int64_t groups) const
+bool Conv2DPostCubeToExtendConv2DFusionPass::CreateRearrangeA16W8WeightFzOp(
+    es::EsGraphBuilder &graphBuilder, const es::EsTensorHolder &filter, int64_t groups,
+    es::EsTensorHolder &rearrangedFilter) const
 {
     auto *graph = graphBuilder.GetCGraphBuilder()->GetGraph();
     FUSION_PASS_CHECK(graph == nullptr,
-        OP_LOGE(convDescInfo.nodeNameStr, "Get graph from graphBuilder failed."), return es::EsTensorHolder());
+        OP_LOGE(convDescInfo.nodeNameStr, "Get graph from graphBuilder failed."), return false);
 
     std::string rearrangeNodeName = convDescInfo.nodeNameStr + std::string(REARRANGE_NODE_SUFFIX.GetString());
     auto rearrangeNode = es::CompliantNodeBuilder(graph)
@@ -179,30 +180,31 @@ es::EsTensorHolder Conv2DPostCubeToExtendConv2DFusionPass::CreateRearrangeA16W8W
     FUSION_PASS_CHECK(es::AddEdgeAndUpdatePeerDesc(*graph, *filter.GetProducer(), filter.GetProducerOutIndex(),
         rearrangeNode, 0) != GRAPH_SUCCESS,
         OP_LOGE(convDescInfo.nodeNameStr, "AddEdgeAndUpdatePeerDesc for rearrange filter failed."),
-        return es::EsTensorHolder());
+        return false);
 
     // Set groups attribute
-    FUSION_PASS_CHECK(rearrangeNode.SetAttr(GROUPS, const_cast<int64_t &>(groups)) != GRAPH_SUCCESS,
+    FUSION_PASS_CHECK(rearrangeNode.SetAttr(GROUPS, groups) != GRAPH_SUCCESS,
         OP_LOGE(convDescInfo.nodeNameStr, "Set groups for RearrangeA16W8WeightFzOp failed."),
-        return es::EsTensorHolder());
+        return false);
 
     // Set output desc: dtype is DT_INT8, inherit shape/format from input
     TensorDesc filterDesc;
     FUSION_PASS_CHECK(filter.GetProducer()->GetOutputDesc(filter.GetProducerOutIndex(), filterDesc) != GRAPH_SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "Get filter output desc failed."), return es::EsTensorHolder());
+        OP_LOGE(convDescInfo.nodeNameStr, "Get filter output desc failed."), return false);
     TensorDesc rearrangeOutDesc = filterDesc;
     rearrangeOutDesc.SetDataType(DataType::DT_INT8);
     FUSION_PASS_CHECK(rearrangeNode.UpdateOutputDesc(0, rearrangeOutDesc) != GRAPH_SUCCESS,
         OP_LOGE(convDescInfo.nodeNameStr, "Update output desc for RearrangeA16W8WeightFzOp failed."),
-        return es::EsTensorHolder());
+        return false);
 
     auto *yHolder = graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(rearrangeNode, 0);
     FUSION_PASS_CHECK(yHolder == nullptr,
         OP_LOGE(convDescInfo.nodeNameStr, "Get tensor holder from rearrange node failed."),
-        return es::EsTensorHolder());
+        return false);
 
+    rearrangedFilter = es::EsTensorHolder(yHolder);
     OP_LOGD(convDescInfo.nodeNameStr, "Insert a16w8 weight rearrange node %s success.", rearrangeNodeName.c_str());
-    return es::EsTensorHolder(yHolder);
+    return true;
 }
 
 GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &convNode)
@@ -215,10 +217,10 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &co
     auto [fmap, filter] = replace_graph_builder.CreateInputs<REQUIRED_INPUT_NUMS>();
 
     // A16W8 scene: insert RearrangeA16W8WeightFzOp before ExtendConv2D filter input
-    es::EsTensorHolder rearrangedFilter = filter;
+    es::EsTensorHolder extendConvFilter = filter;
     if (NeedRearrangeWeight()) {
-        rearrangedFilter = CreateRearrangeA16W8WeightFzOp(replace_graph_builder, filter, baseAttrs.groups);
-        FUSION_PASS_CHECK_NOLOG(!rearrangedFilter.GetProducer(), return nullptr);
+        FUSION_PASS_CHECK_NOLOG(!CreateRearrangeA16W8WeightFzOp(replace_graph_builder, filter,
+            baseAttrs.groups, extendConvFilter), return nullptr);
     }
 
     auto bias = convDescInfo.hasBias ?
@@ -239,7 +241,7 @@ GraphUniqPtr Conv2DPostCubeToExtendConv2DFusionPass::Replacement(const GNode &co
     bool dualOutput = outputCase != OutputCase::SINGLE;
 
     // fmap, filter, bias, offset_w, scale0, relu_weight0, clip_value0, scale1, relu_weight1, clip_value1
-    auto extendConv2D = es::ExtendConv2D(fmap, rearrangedFilter, bias, nullptr, scale0, relu0, nullptr, scale1, relu1,
+    auto extendConv2D = es::ExtendConv2D(fmap, extendConvFilter, bias, nullptr, scale0, relu0, nullptr, scale1, relu1,
         nullptr, baseAttrs.strides, baseAttrs.pads, baseAttrs.dilations, baseAttrs.groups,
         baseAttrs.dataFormat.GetString(), baseAttrs.offsetX, RINT.GetString(), baseAttrs.padMode.GetString(),
         baseAttrs.enableHf32, enableRelu0, enableRelu1, dualOutput);
