@@ -117,6 +117,7 @@ static inline bool CheckMMV3NzNzNdSupport(MmOpInfo& mmOpInfo)
 {
     // 当前切换场景不支持输入self、mat2混精度场景，且输入类型只支持fp16、bf16、fp32
     if (mmOpInfo.support_info.self_dtype != mmOpInfo.support_info.mat2_dtype ||
+        mmOpInfo.support_info.self_dtype != mmOpInfo.support_info.output_dtype ||
         ALIGN_UNIT_MAP.find(mmOpInfo.support_info.self_dtype) == ALIGN_UNIT_MAP.end()) {
         return false;
     }
@@ -470,29 +471,29 @@ static const aclTensor* GetMatMulOp(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor)
 {
-    auto npuArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     bool enable16In32Out = NeedEnableFp32Output(
         mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
         KEEP_DTYPE, bias);
-    bool supportNdNz = mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
-                       mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
-    bool isBiasDtypeFp32 = bias == nullptr ? false : bias->GetDataType() == DataType::DT_FLOAT;
-    bool addmm16In32Out = enable16In32Out && ((bias != nullptr && !isBiasDtypeFp32) || supportNdNz);
     bool isFp32Out = mmOpInfo.support_info.output_dtype == DataType::DT_FLOAT;
     bool bothMatFp16Bf16 = (mmOpInfo.support_info.self_dtype == DataType::DT_FLOAT16 &&
                             mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||
                            (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
                             mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
+    bool supportNdNz = mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
+                       mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
+    bool isA2A3 = npuArch == NpuArch::DAV_2201;
+    bool addmmWeightNz16In32OutForA2 = enable16In32Out && supportNdNz && isA2A3;
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
-        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || addmm16In32Out) {
+        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || addmmWeightNz16In32OutForA2) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
         if ((enable16In32Out && IsNpuArch3510Series())) {
             const aclTensor* mmOut =
                 l0op::MatMulV3NdFp162Fp32(x1, x2, bias, transposeX1, transposeX2, offsetX, opImplModeEnum, executor);
             return mmOut;
-        } else if (enable16In32Out) {
-            if (CheckSupportInfoFormatNzNzNd(mmOpInfo) && bias == nullptr) {
+        } else if (enable16In32Out && bias == nullptr) {
+            if (CheckSupportInfoFormatNzNzNd(mmOpInfo)) {
                 OP_LOGD("check SocVersion, call MatMulV3NzNzNdFp162Fp32.");
                 x1 = l0op::ReFormat(x1, op::Format::FORMAT_FRACTAL_NZ);
                 x2 = l0op::ReFormat(x2, op::Format::FORMAT_FRACTAL_NZ);
@@ -938,22 +939,10 @@ static inline string PrintIndex(const vector<int> idx)
     return oss.str();
 }
 
-/*
-   判断Tensor是否满足非连续Transpose
-*/
-bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim)
+static bool CheckTransposeNonContiguousStridePattern(
+    const op::Shape& viewShape, const op::Strides& viewStrides, bool& isNeedSwapInnerTwoDim)
 {
-    int64_t dimNum = tensor->GetViewShape().GetDimNum();
-    if (!IsUseNonContiguous(tensor) || dimNum != 3) { // only support 3D && NonContiguous
-        return false;
-    }
-    const auto& viewStrides = tensor->GetViewStrides();
-    const auto& viewShape = tensor->GetViewShape();
-    auto storageSize = tensor->GetStorageShape().GetShapeSize();
-    // Validate view params
-    if (dimNum != static_cast<int64_t>(viewStrides.size()) || storageSize <= 0) {
-        return false;
-    }
+    int64_t dimNum = viewShape.GetDimNum();
     StrideIndexPairs strideIndexPairs;
     strideIndexPairs.reserve(dimNum);
     auto lastStride = INT64_MAX;
@@ -993,6 +982,30 @@ bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoD
         isNeedSwapInnerTwoDim = true; // 如果场景2则需要转置
     }
     return true;
+}
+
+/*
+   判断Tensor是否满足非连续Transpose
+*/
+bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim)
+{
+    int64_t dimNum = tensor->GetViewShape().GetDimNum();
+    if (!IsUseNonContiguous(tensor) || dimNum != 3) { // only support 3D && NonContiguous
+        return false;
+    }
+    const auto& viewStrides = tensor->GetViewStrides();
+    const auto& viewShape = tensor->GetViewShape();
+    auto storageSize = tensor->GetStorageShape().GetShapeSize();
+    auto viewSize = viewShape.GetShapeSize();
+    // Validate view params
+    if (dimNum != static_cast<int64_t>(viewStrides.size()) || storageSize <= 0) {
+        return false;
+    }
+    if (storageSize != viewSize) {
+        OP_LOGI("The storageShape size does not match the viewShape size in non-contiguous transpose scenario.");
+        return false;
+    }
+    return CheckTransposeNonContiguousStridePattern(viewShape, viewStrides, isNeedSwapInnerTwoDim);
 }
 
 /*
@@ -1941,11 +1954,23 @@ bool IsSupportNzNzNd(const aclTensor* self, const aclTensor* mat2)
 {
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
-    int64_t dimNum = selfShape.GetDimNum();
-    auto isNAligin = [mat2Shape, dimNum]() {
+    int64_t dimNum = static_cast<int64_t>(selfShape.GetDimNum());
+    if (dimNum < NUM_TWO) {
+        return false;
+    }
+    auto isKAligned = [mat2Shape, dimNum]() {
+        return ((static_cast<uint64_t>(mat2Shape.GetDim(dimNum - NUM_TWO)) & 0x0000000F) == 0);
+    };
+    auto isNAligned = [mat2Shape, dimNum]() {
         return ((static_cast<uint64_t>(mat2Shape.GetDim(dimNum - 1)) & 0x0000000F) == 0);
     };
-    if (isNAligin() && self->GetDataType() == op::DataType::DT_FLOAT16) {
+    // 310p weightnz input only supports k and n both 32B(16 element for fp16) aligned.
+    bool isMat2NzNotAligned = (mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ) && (!isNAligned() || !isKAligned());
+    if (isMat2NzNotAligned){
+        OP_LOGD("NzNzNd is not supported for mat2 format nz and k(or n) not aligned scenario.");
+        return false;
+    }
+    if (isNAligned() && self->GetDataType() == op::DataType::DT_FLOAT16) {
         return true;
     }
     return false;
@@ -2032,7 +2057,6 @@ aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType)
         mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT || mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
     bool tensorBfloat16 =
         mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 || mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16;
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
 
     bool lowPrecisionInput =
         (mmOpInfo.ori_info.self_dtype == DataType::DT_BF16 && mmOpInfo.ori_info.mat2_dtype == DataType::DT_BF16) ||
