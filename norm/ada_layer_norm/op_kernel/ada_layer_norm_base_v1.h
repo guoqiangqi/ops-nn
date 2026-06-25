@@ -38,8 +38,6 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::ComputeVa
     WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
     Mul(tmpFloat, tmpFloat, tmpFloat, dataCount);
     PipeBarrier<PIPE_V>();
-    Muls(tmpFloat, tmpFloat, aveFactor, dataCount);
-    PipeBarrier<PIPE_V>();
     ReduceSum(tmpFloat, tmpFloat, tmpFloat, dataCount);
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
@@ -165,11 +163,11 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::MultiCalM
     PipeBarrier<PIPE_V>();
     Mul(xFloat, meanFloat, meanFloat, range.dataCount);
     PipeBarrier<PIPE_V>();
-    Muls(xFloat, xFloat, aveFactor, range.dataCount);
-    PipeBarrier<PIPE_V>();
     for (int64_t rowIdx = 0; rowIdx < range.actualRowNum; rowIdx++) {
         ReduceSum(reduceFloat[rowIdx], xFloat[rowIdx * hiddenDimCeil], xFloat[rowIdx * hiddenDimCeil], hiddenDim);
     }
+    PipeBarrier<PIPE_V>();
+    Muls(reduceFloat, reduceFloat, aveFactor, range.actualRowNum);
     PipeBarrier<PIPE_V>();
     Adds(reduceFloat, reduceFloat, epsilon, range.actualRowNum);
     PipeBarrier<PIPE_V>();
@@ -197,13 +195,13 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::MultiLaye
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
         WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
     }
-    if (hasWeight) {
+    if (hasWeight && !combineFused) {
         for (int64_t rowIdx = 0; rowIdx < range.actualRowNum; rowIdx++) {
             Mul(yFloat[rowIdx * hiddenDimCeil], yFloat[rowIdx * hiddenDimCeil], weightFloat, hiddenDim);
         }
         PipeBarrier<PIPE_V>();
     }
-    if (hasBias) {
+    if (hasBias && !combineFused) {
         for (int64_t rowIdx = 0; rowIdx < range.actualRowNum; rowIdx++) {
             Add(yFloat[rowIdx * hiddenDimCeil], yFloat[rowIdx * hiddenDimCeil], biasFloat, hiddenDim);
         }
@@ -228,8 +226,6 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::SingleLay
     PipeBarrier<PIPE_V>();
     Mul(xFloat, meanFloat, meanFloat, hiddenDim);
     PipeBarrier<PIPE_V>();
-    Muls(xFloat, xFloat, aveFactor, hiddenDim);
-    PipeBarrier<PIPE_V>();
     ReduceSum(reduceFloat, xFloat, xFloat, hiddenDim);
     if constexpr (OP_CODE != QUANT_OP_CODE) {
         SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
@@ -237,7 +233,7 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::SingleLay
     }
     SetFlag<HardEvent::V_S>(eventIdVToS);
     WaitFlag<HardEvent::V_S>(eventIdVToS);
-    float rstdValue = ONE_FLOAT / sqrt(reduceFloat.GetValue(0) + epsilon);
+    float rstdValue = ONE_FLOAT / sqrt(reduceFloat.GetValue(0) * aveFactor + epsilon);
     if constexpr (OP_CODE == BASE_V2_OP_CODE) {
         rstdOutFloat.SetValue(batchIdx, rstdValue);
     }
@@ -246,11 +242,11 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::SingleLay
     WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
     Muls(yFloat, meanFloat, rstdValue, hiddenDim);
     PipeBarrier<PIPE_V>();
-    if (hasWeight) {
+    if (hasWeight && !combineFused) {
         Mul(yFloat, yFloat, weightFloat, hiddenDim);
         PipeBarrier<PIPE_V>();
     }
-    if (hasBias) {
+    if (hasBias && !combineFused) {
         Add(yFloat, yFloat, biasFloat, hiddenDim);
         PipeBarrier<PIPE_V>();
     }
@@ -440,4 +436,115 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::CopyMeanR
     DataCopyPad(rstdGm[offset], rstdOutFloat.ReinterpretCast<X_DTYPE>(), copyOutParams);
     SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
     WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
+}
+
+// 载入整行输入（必要时转 float）。bf16/fp16 经 stage 暂存后 Cast，fp32 直接搬入。
+template <typename X_DTYPE, typename WEIGHT_DTYPE, uint8_t OP_CODE>
+__aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::LoadFull(
+    const LocalTensor<float>& dst, const GlobalTensor<X_DTYPE>& src, int64_t off, const LocalTensor<float>& stage)
+{
+    PIPE_V_MTE2();
+    DataCopyExtParams copyInParams{1, static_cast<uint32_t>(hiddenDim * sizeof(X_DTYPE)), 0, 0, 0};
+    DataCopyPadExtParams<X_DTYPE> padParams{false, 0, 0, 0};
+    if constexpr (std::is_same_v<X_DTYPE, float>) {
+        DataCopyPad(dst, src[off], copyInParams, padParams);
+        PIPE_MTE2_V();
+    } else {
+        DataCopyPad(stage.ReinterpretCast<X_DTYPE>(), src[off], copyInParams, padParams);
+        PIPE_MTE2_V();
+        Cast(dst, stage.ReinterpretCast<X_DTYPE>(), RoundMode::CAST_NONE, hiddenDim);
+        PipeBarrier<PIPE_V>();
+    }
+}
+
+// 写出整行结果（必要时转回输入 dtype）。
+template <typename X_DTYPE, typename WEIGHT_DTYPE, uint8_t OP_CODE>
+__aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::StoreFull(
+    int64_t off, const LocalTensor<float>& src, const LocalTensor<float>& stage)
+{
+    DataCopyExtParams copyOutParams{1, static_cast<uint32_t>(hiddenDim * sizeof(X_DTYPE)), 0, 0, 0};
+    if constexpr (std::is_same_v<X_DTYPE, float>) {
+        PIPE_V_MTE3();
+        DataCopyPad(outGm[off], src, copyOutParams);
+    } else {
+        Cast(stage.ReinterpretCast<X_DTYPE>(), src, RoundMode::CAST_RINT, hiddenDim);
+        PIPE_V_MTE3();
+        DataCopyPad(outGm[off], stage.ReinterpretCast<X_DTYPE>(), copyOutParams);
+    }
+}
+
+// 常驻融合切片路径：weight/bias/scale/shift 按 batch 融合为 combinedW/combinedB 并常驻复用，
+// x 每行只读一次，显著降低切片场景的 MTE2 搬运量。
+template <typename X_DTYPE, typename WEIGHT_DTYPE, uint8_t OP_CODE>
+__aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::ResidentSliceProcess()
+{
+    LocalTensor<float> base = tmpBuf.Get<float>();
+    LocalTensor<float> combinedW = base;
+    LocalTensor<float> combinedB = base[hiddenDimCeil];
+    LocalTensor<float> xRes = base[hiddenDimCeil * 2];
+    LocalTensor<float> work = base[hiddenDimCeil * 3];
+    LocalTensor<float> castStage = base[hiddenDimCeil * 4];
+    LocalTensor<float> storeStage = base[hiddenDimCeil * 5];
+
+    int64_t lastBatch = -1;
+    // 与 StoreFull 中 MTE3->V 复用 storeStage/work 的栅栏配对，循环前预置一次。
+    SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+    for (int64_t rowIdx = rowStart; rowIdx < rowEnd; rowIdx++) {
+        // 等待上一行写出对 storeStage/work 的占用释放，再复用这些缓冲。
+        WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+        int64_t batch = rowIdx / seqLen;
+        if (batch != lastBatch) {
+            // combinedW = weight * (1 + scale)
+            LoadFull(work, scaleGm, batch * hiddenDim, castStage);
+            Adds(work, work, ONE_FLOAT, hiddenDim);
+            PipeBarrier<PIPE_V>();
+            if (hasWeight) {
+                LoadFull(xRes, weightGm, 0, castStage);
+                Mul(combinedW, xRes, work, hiddenDim);
+            } else {
+                Adds(combinedW, work, 0.0f, hiddenDim);
+            }
+            PipeBarrier<PIPE_V>();
+            // combinedB = bias * (1 + scale) + shift
+            if (hasBias) {
+                LoadFull(xRes, biasGm, 0, castStage);
+                Mul(xRes, xRes, work, hiddenDim);
+                PipeBarrier<PIPE_V>();
+                LoadFull(combinedB, shiftGm, batch * hiddenDim, castStage);
+                Add(combinedB, combinedB, xRes, hiddenDim);
+            } else {
+                LoadFull(combinedB, shiftGm, batch * hiddenDim, castStage);
+            }
+            PipeBarrier<PIPE_V>();
+            lastBatch = batch;
+        }
+
+        LoadFull(xRes, xGm, rowIdx * hiddenDim, castStage);
+        // mean
+        Muls(work, xRes, aveFactor, hiddenDim);
+        PipeBarrier<PIPE_V>();
+        ReduceSum(reduceFloat, work, work, hiddenDim);
+        SetFlag<HardEvent::V_S>(eventIdVToS);
+        WaitFlag<HardEvent::V_S>(eventIdVToS);
+        float meanValue = reduceFloat.GetValue(0);
+        // var
+        Adds(work, xRes, -meanValue, hiddenDim);
+        PipeBarrier<PIPE_V>();
+        Mul(xRes, work, work, hiddenDim);
+        PipeBarrier<PIPE_V>();
+        ReduceSum(reduceFloat, xRes, xRes, hiddenDim);
+        SetFlag<HardEvent::V_S>(eventIdVToS);
+        WaitFlag<HardEvent::V_S>(eventIdVToS);
+        float rstdValue = ONE_FLOAT / sqrt(reduceFloat.GetValue(0) * aveFactor + epsilon);
+        // normalize + 融合调制
+        Muls(work, work, rstdValue, hiddenDim);
+        PipeBarrier<PIPE_V>();
+        Mul(work, work, combinedW, hiddenDim);
+        PipeBarrier<PIPE_V>();
+        Add(work, work, combinedB, hiddenDim);
+        PipeBarrier<PIPE_V>();
+        StoreFull(rowIdx * hiddenDim, work, storeStage);
+        SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+    }
+    WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
 }

@@ -25,6 +25,8 @@ constexpr uint8_t BASE_V2_OP_CODE = 12;
 constexpr uint8_t QUANT_OP_CODE = 2;
 constexpr int32_t MAX_X_SIZE = 16384;
 constexpr int32_t TENSOR_NUM = 7;
+// 常驻切片路径所需的整行缓冲个数：combinedW/combinedB/xRes/work/castStage/storeStage
+constexpr int32_t RESIDENT_BUF_NUM = 6;
 constexpr int32_t DATA_COUNT = 6144;
 constexpr int32_t BATCH_COUNT = 1024;
 constexpr int32_t INT8_BLOCK_NUM = 32;
