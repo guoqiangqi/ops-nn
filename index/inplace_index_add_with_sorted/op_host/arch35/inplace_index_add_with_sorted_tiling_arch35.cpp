@@ -271,29 +271,29 @@ void InplaceIndexAddWithSortedTiling::TilingDataSet()
 
 void InplaceIndexAddWithSortedTiling::TilingDataPrint() const
 {
-    OP_LOGD(tilingContext, "usedCoreNum: %u.", usedCoreNum);
-    OP_LOGD(tilingContext, "enableAlpha: %u.", enableAlpha);
-    OP_LOGD(tilingContext, "eachIndexCount: %ld.", eachIndexCount);
-    OP_LOGD(tilingContext, "lastIndexCount: %ld.", lastIndexCount);
-    OP_LOGD(tilingContext, "batchNum: %ld.", batchNum);
-    OP_LOGD(tilingContext, "eachBatchNum: %ld.", eachBatchNum);
-    OP_LOGD(tilingContext, "lastBatchNum: %ld.", lastBatchNum);
-    OP_LOGD(tilingContext, "inputCount: %ld.", inputCount);
-    OP_LOGD(tilingContext, "indicesCount: %ld.", indicesCount);
-    OP_LOGD(tilingContext, "updatesCount: %ld.", updatesCount);
-    OP_LOGD(tilingContext, "updatesOneTime: %ld.", updatesOneTime);
-    OP_LOGD(tilingContext, "maxSize: %ld.", maxSize);
-    OP_LOGD(tilingContext, "eachNum: %ld.", eachNum);
-    OP_LOGD(tilingContext, "eachLoop: %ld.", eachLoop);
-    OP_LOGD(tilingContext, "eachTail: %ld.", eachTail);
-    OP_LOGD(tilingContext, "varDimNum: %ld.", varDimNum);
-    OP_LOGD(tilingContext, "eachUBIndexRound: %ld.", eachUBIndexRound);
-    OP_LOGD(tilingContext, "eachUBIndexCount: %ld.", eachUBIndexCount);
-    OP_LOGD(tilingContext, "eachUBIndexTail: %ld.", eachUBIndexTail);
-    OP_LOGD(tilingContext, "lastUBIndexRound: %ld.", lastUBIndexRound);
-    OP_LOGD(tilingContext, "lastUBIndexCount: %ld.", lastUBIndexCount);
-    OP_LOGD(tilingContext, "lastUBIndexTail: %ld.", lastUBIndexTail);
-    OP_LOGD(tilingContext, "tilingKey: %u.", tilingKey);
+    OP_LOGI(tilingContext, "usedCoreNum: %u.", usedCoreNum);
+    OP_LOGI(tilingContext, "enableAlpha: %u.", enableAlpha);
+    OP_LOGI(tilingContext, "eachIndexCount: %ld.", eachIndexCount);
+    OP_LOGI(tilingContext, "lastIndexCount: %ld.", lastIndexCount);
+    OP_LOGI(tilingContext, "batchNum: %ld.", batchNum);
+    OP_LOGI(tilingContext, "eachBatchNum: %ld.", eachBatchNum);
+    OP_LOGI(tilingContext, "lastBatchNum: %ld.", lastBatchNum);
+    OP_LOGI(tilingContext, "inputCount: %ld.", inputCount);
+    OP_LOGI(tilingContext, "indicesCount: %ld.", indicesCount);
+    OP_LOGI(tilingContext, "updatesCount: %ld.", updatesCount);
+    OP_LOGI(tilingContext, "updatesOneTime: %ld.", updatesOneTime);
+    OP_LOGI(tilingContext, "maxSize: %ld.", maxSize);
+    OP_LOGI(tilingContext, "eachNum: %ld.", eachNum);
+    OP_LOGI(tilingContext, "eachLoop: %ld.", eachLoop);
+    OP_LOGI(tilingContext, "eachTail: %ld.", eachTail);
+    OP_LOGI(tilingContext, "varDimNum: %ld.", varDimNum);
+    OP_LOGI(tilingContext, "eachUBIndexRound: %ld.", eachUBIndexRound);
+    OP_LOGI(tilingContext, "eachUBIndexCount: %ld.", eachUBIndexCount);
+    OP_LOGI(tilingContext, "eachUBIndexTail: %ld.", eachUBIndexTail);
+    OP_LOGI(tilingContext, "lastUBIndexRound: %ld.", lastUBIndexRound);
+    OP_LOGI(tilingContext, "lastUBIndexCount: %ld.", lastUBIndexCount);
+    OP_LOGI(tilingContext, "lastUBIndexTail: %ld.", lastUBIndexTail);
+    OP_LOGI(tilingContext, "tilingKey: %u.", tilingKey);
 }
 
 ge::graphStatus TilingInplaceIndexAddWithSorted(gert::TilingContext* context)
