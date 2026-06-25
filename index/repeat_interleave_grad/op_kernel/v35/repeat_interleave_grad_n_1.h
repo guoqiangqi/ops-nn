@@ -186,7 +186,6 @@ private:
             int64_t inputDataOffset = 0;
             int64_t outputDataOffset = 0;
             r = repeatTensor.GetValue(k);
-
             if (r == 0) {
                 for (int32_t m = 0; m < mCount - 1; m++) {
                     mOffset = m * mFactor;
