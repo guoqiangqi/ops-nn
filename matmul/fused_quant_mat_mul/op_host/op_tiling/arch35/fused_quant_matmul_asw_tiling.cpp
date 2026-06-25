@@ -352,3 +352,4 @@ uint64_t FusedQuantMatMulASWTiling::GetTilingKey() const {
                               biasMode, kernelType, static_cast<uint64_t>(fusedOpType_));
 }
 } // namespace optiling
+

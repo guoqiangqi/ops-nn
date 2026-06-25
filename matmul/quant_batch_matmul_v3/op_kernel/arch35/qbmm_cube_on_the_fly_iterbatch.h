@@ -173,3 +173,4 @@ __aicore__ inline void QbmmIterBatchKernel<LOCAL_TEMPLATE_FUNC_PARAMS_V2>::Proce
 }
 }  // namespace QuantBatchMatmulV3
 
+

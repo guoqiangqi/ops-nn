@@ -155,3 +155,4 @@ __aicore__ inline void WeightQuantBatchMatmulV2IterBatchKernel<ITERBATCH_LOCAL_T
 }
 }  // namespace WeightQuantBatchMatmulV2::Arch35
 
+

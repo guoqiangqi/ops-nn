@@ -248,3 +248,4 @@ uint64_t WeightQuantBatchMatmulV2IterbatchTiling::GetTilingKey() const
 REGISTER_TILING_TEMPLATE("WeightQuantBatchMatmulV2", WeightQuantBatchMatmulV2IterbatchTiling, ITERBATCH_PRIORITY);
 }  // namespace weight_quant_batch_matmul_v2
 }  // namespace optiling
+

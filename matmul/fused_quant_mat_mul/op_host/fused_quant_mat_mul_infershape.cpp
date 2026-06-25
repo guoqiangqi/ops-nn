@@ -82,3 +82,4 @@ namespace Ops::NN::MatMul
 IMPL_OP_INFERSHAPE(FusedQuantMatMul).InferShape(InferShapeForFusedQuantMatMul);
 } // namespace name
 
+

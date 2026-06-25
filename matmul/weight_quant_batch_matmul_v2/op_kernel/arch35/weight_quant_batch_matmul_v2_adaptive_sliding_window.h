@@ -225,3 +225,4 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
 }
 }  // namespace WeightQuantBatchMatmulV2::Arch35
 
+
