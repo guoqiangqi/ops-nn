@@ -99,7 +99,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using Params = typename MatmulKernel::Params;
     Params params = {
         {tilingData.m, tilingData.n, tilingData.k, batch},                                              // shape
-        {aGM, bGM, cGM, biasGM, nullptr, workspaceGM}, // gm addr
+        {aGM, bGM, yGM, biasGM, nullptr, workspaceGM}, // gm addr
         {yGM, workspaceGM, {x3GM}},                                                                     // epilogue and fusion args
         {&tilingData}};
 
