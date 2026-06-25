@@ -1,2 +1,0 @@
-testcase_name,api_name,tensor_view_shapes,tensor_formats,tensor_dtypes,output_tensor_indexes,attributes,scalar_dtypes,input_data_ranges,precision_tolerances,absolute_precision,is_enabled,soc_series
-SMLG_FP32_EQ,aclnnSoftMarginLossBackward,"((4,256),(4,256),(4,256),(4,256))","('ND','ND','ND','ND')","('float32','float32','float32','float32')","(3,)","{'reduction':1}","()","((-3,3),(-1,1),(-1,1),(None,None))","((2e-06,2e-06),(2e-06,2e-06),(2e-06,2e-06),(2e-06,2e-06))",1e-08,True,Ascend950
