@@ -15,10 +15,16 @@ unpacked nibbles by each row's scale and compares (cosine) against the normalize
 transform.
 """
 import logging
+import importlib
 
 import torch
-import torch_npu  # noqa: F401
-import ascend_ops_nn  # noqa: F401
+
+def load_torch_extensions():
+    importlib.import_module("torch_npu")
+    importlib.import_module("ascend_ops_nn")
+
+
+load_torch_extensions()
 
 logging.basicConfig(level=logging.INFO)
 

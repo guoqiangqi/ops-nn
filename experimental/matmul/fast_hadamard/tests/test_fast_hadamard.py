@@ -14,10 +14,16 @@ The kernel computes the UNNORMALIZED Hadamard transform: out[row] = H_n @ x[row]
 where H_n is the n x n Sylvester (+-1) matrix (no 1/sqrt(n) scaling).
 """
 import logging
+import importlib
 
 import torch
-import torch_npu  # noqa: F401  (registers the npu backend)
-import ascend_ops_nn  # noqa: F401  (imports _C -> runs TORCH_LIBRARY registration)
+
+def load_torch_extensions():
+    importlib.import_module("torch_npu")
+    importlib.import_module("ascend_ops_nn")
+
+
+load_torch_extensions()
 
 logging.basicConfig(level=logging.INFO)
 

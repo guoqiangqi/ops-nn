@@ -15,11 +15,17 @@ q_offset), -8, 7), packed two-per-byte (even idx -> low nibble, odd idx -> high 
 The reference runs the same fp16 butterfly on-device, so the bytes match exactly.
 """
 import logging
+import importlib
 import math
 
 import torch
-import torch_npu  # noqa: F401
-import ascend_ops_nn  # noqa: F401
+
+def load_torch_extensions():
+    importlib.import_module("torch_npu")
+    importlib.import_module("ascend_ops_nn")
+
+
+load_torch_extensions()
 
 logging.basicConfig(level=logging.INFO)
 DTYPE = torch.float16

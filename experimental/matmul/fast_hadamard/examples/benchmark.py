@@ -20,11 +20,17 @@ Run on the NPU server, after installing the ascend_ops_nn extension:
     ASCEND_RT_VISIBLE_DEVICES=<free-id> python3 benchmark.py
 """
 import os
+import importlib
 from pathlib import Path
 
 import torch
-import torch_npu  # noqa: F401  (registers the npu backend)
-import ascend_ops_nn  # noqa: F401  (registers torch.ops.ascend_ops_nn.*)
+
+def load_torch_extensions():
+    importlib.import_module("torch_npu")
+    importlib.import_module("ascend_ops_nn")
+
+
+load_torch_extensions()
 
 WARMUP, REPEATS, POOL = 10, 50, 8
 BATCH = 8192
@@ -74,7 +80,7 @@ def load_rotate_quant():
             extra_cflags=["-O2", "-std=c++17"], verbose=False, is_python_module=False,
         )
         return torch.ops.rotate_baseline.rotate_quant
-    except Exception as e:  # noqa: BLE001
+    except (ImportError, OSError, RuntimeError) as e:
         print(f"[INFO] rotate_quant baseline off ({type(e).__name__}); "
               f"build it with: build.sh --pkg --soc=ascend910b --ops=rotate_quant")
         return None
