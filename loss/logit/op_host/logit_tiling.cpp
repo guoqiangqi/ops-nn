@@ -137,6 +137,12 @@ ge::graphStatus LogitTiling::RunBigKernelTiling()
     if (tilingContext->GetInputDesc(0)->GetDataType() == ge::DT_INT8 || tilingContext->GetInputDesc(0)->GetDataType() == ge::DT_UINT8) {
         typeLength = 1U;
     }
+
+    if (0 == BLOCK_SIZE || 0 == coreNum || 0 == inputNum) {
+        OP_LOGE(context, "BLOCK_SIZE or coreNum or inputNum is 0");
+        return ge::GRAPH_FAILED;
+    }
+
     uint64_t inputLength = typeLength * inputNum;
     uint64_t inputBytes = inputLength / inputNum;
     uint64_t inputLengthAlgin = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
@@ -158,6 +164,12 @@ ge::graphStatus LogitTiling::RunBigKernelTiling()
             ubDataNumber = UB_NUM_INT8_UINT8_TWO;
         }
     }
+
+    if (0 == inputBytes) {
+        OP_LOGE(context, "inputBytes is 0");
+        return ge::GRAPH_FAILED;
+    }
+
     uint64_t tileBlockNum = (ubSize / BLOCK_SIZE) / ubDataNumber;
     uint64_t tileDataNum = (tileBlockNum * BLOCK_SIZE) / inputBytes;
 
