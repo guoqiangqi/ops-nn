@@ -27,13 +27,6 @@ protected:
     ge::AscendString GetNodeType() const override;
     bool CheckTransposeNeeded() override;
     ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convBpFilterNode) override;
-
-private:
-    bool CreateOutputWithTranspose(
-        ge::es::EsGraphBuilder& builder, 
-        const ge::es::EsTensorHolder& conv3dBackpropFilterV2, 
-        ge::GNode* conv3dBackpropFilterV2Node,
-        ge::es::EsTensorHolder& transOutput);
 };
 
 } // namespace ops
