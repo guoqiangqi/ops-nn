@@ -189,9 +189,6 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process(__gm__ T
     // 将x复制搬运到y上
     CopyTensor();
 
-    // 同步等待
-    SyncAll();
-
     COM_T p = static_cast<COM_T>(tilingData_->p);
     COM_T q = static_cast<COM_T>(tilingData_->q);
     COM_T n = static_cast<COM_T>(tilingData_->n);
@@ -207,6 +204,9 @@ __aicore__ inline void IndexFillSimtImpl<T, INDEX_TYPE, COM_T>::Process(__gm__ T
         COM_T shift_q = 0;
         COM_T magic_q = 0;
         GetUintDivMagicAndShift(magic_q, shift_q, q);
+
+        // 同步等待
+        SyncAll();
 
         asc_vf_call<IndexFillSimtComputeByIndices<T, INDEX_TYPE, COM_T>>(dim3{THREAD_NUM}, y,
             (__gm__ INDEX_TYPE*)indices_.GetPhyAddr(), fillValue, process_num, p, n, q, slice_size, shift, magic, shift_q, magic_q);
