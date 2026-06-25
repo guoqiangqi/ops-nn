@@ -146,12 +146,19 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         
-        // printf("================= matmul result =============\n");
-        // DumpTensor(inputLocal_, 0, stageSize);
+        printf("================= matmul result =============\n");
+        DumpTensor(srcLocal, 0, stageSize);
+
+        printf("================= x3 in =============\n");
+        DumpTensor(inputLocal_, 0, stageSize);
 
         if constexpr (needUpcast) {
             // 升精度：先把 X3Type 的 x3 cast 成 MmDataTypeIn，再做高精度加法
             AscendC::Cast(castedInputLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
+
+            printf("================= x3 cast =============\n");
+            DumpTensor(castedInputLocal_, 0, stageSize);
+
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(outputLocal, castedInputLocal_, srcLocal, stageSize);
         } else {
@@ -159,8 +166,8 @@ public:
             AscendC::Add(outputLocal, inputLocal_, srcLocal, stageSize);
         }
 
-        // printf("================= matmul add result in fusion =============\n");
-        // DumpTensor(inputLocal_, 0, stageSize);
+        printf("================= matmul add result in fusion =============\n");
+        DumpTensor(outputLocal, 0, stageSize);
 
         AscendC::PipeBarrier<PIPE_V>();
     }
