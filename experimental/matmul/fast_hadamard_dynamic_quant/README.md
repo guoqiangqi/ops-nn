@@ -37,10 +37,12 @@ fast_hadamard_dynamic_quant/
 ├── CMakeLists.txt                               // add_sources()
 ├── README.md
 ├── fast_hadamard_dynamic_quant.cpp              // device kernel（pto ISA）+ <<<>>> 启动 + torch 注册
-├── int4_cvt.hpp                                 // fp16 -> packed int4 转换模板（pto）
 └── tests
     └── test_fast_hadamard_dynamic_quant.py      // torch.ops 正确性测试（scale + int4 码对照 CPU 参考）
 ```
+
+公共的 Hadamard tile helper 与 fp16 -> packed int4 转换模板位于
+`experimental/matmul/fast_hadamard_common/`。
 
 ## 编译与安装
 
