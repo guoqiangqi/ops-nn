@@ -145,8 +145,9 @@ private:
     bool UpdateScaleReluDesc(ge::GNodePtr postCube, ge::GNode *extendConv2D,
         const int32_t getIndex, const int32_t updateIndex, const ge::AscendString &name) const;
     bool NeedRearrangeWeight() const;
-    ge::es::EsTensorHolder CreateRearrangeA16W8WeightFzOp(ge::es::EsGraphBuilder &graphBuilder,
-        const ge::es::EsTensorHolder &filter, const int64_t groups) const;
+    bool CreateRearrangeA16W8WeightFzOp(ge::es::EsGraphBuilder &graphBuilder,
+        const ge::es::EsTensorHolder &filter, const int64_t groups,
+        ge::es::EsTensorHolder &rearrangedFilter) const;
 
     std::vector<std::vector<ge::AscendString>> postCubeFusionOps = {};
     std::vector<ge::GNodePtr> postCubeNodes = {};
