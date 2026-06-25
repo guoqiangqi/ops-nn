@@ -50,7 +50,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
         !IsSupportedDtype(this->inputDtype),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "x",
             ge::TypeUtils::DataTypeToSerialString(this->inputDtype).c_str(),
-            "The dtype of x must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_UINT16, DT_INT32, DT_FLOAT and DT_INT64"),
+            "The dtype of x must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_FLOAT and DT_INT64"),
         return ge::GRAPH_FAILED);
 
     auto thresholdDesc = tilingContext->GetInputDesc(1);
@@ -60,7 +60,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
         !IsSupportedDtype(thresholdDtype),
         OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "threshold",
             ge::TypeUtils::DataTypeToSerialString(thresholdDtype).c_str(),
-            "The dtype of threshold must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_UINT16, DT_INT32, DT_FLOAT and DT_INT64"),
+            "The dtype of threshold must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_FLOAT and DT_INT64"),
         return ge::GRAPH_FAILED);
 
     auto valueDesc = tilingContext->GetOptionalInputDesc(2);
@@ -70,7 +70,7 @@ ge::graphStatus ThresholdTiling::CalcInputDtype()
             !IsSupportedDtype(valueDtype),
             OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(tilingContext->GetNodeName(), "value",
                 ge::TypeUtils::DataTypeToSerialString(valueDtype).c_str(),
-                "The dtype of value must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_UINT16, DT_INT32, DT_FLOAT and DT_INT64"),
+                "The dtype of value must be within the range DT_FLOAT16, DT_BF16, DT_INT8, DT_UINT8, DT_INT16, DT_INT32, DT_FLOAT and DT_INT64"),
             return ge::GRAPH_FAILED);
     }
 
@@ -118,8 +118,19 @@ ge::graphStatus ThresholdTiling::CheckShape()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus ThresholdTiling::ValidateParams()
+{
+    if (CalcInputDtype() == ge::GRAPH_FAILED || CalcOutputDtype() == ge::GRAPH_FAILED || CheckShape() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus ThresholdTiling::RunTiling()
 {
+    if (ValidateParams() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
     ElewiseBaseTiling elewiseBaseTiling(tilingContext);
 
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
