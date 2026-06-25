@@ -29,6 +29,9 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
+        "int16": np.int16,
+        "int8": np.int8,
+        "uint8": np.uint8,
         "bfloat16_t": tf.bfloat16.as_numpy_dtype
     }
     np_type = d_type_dict[d_type]
