@@ -259,9 +259,9 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
         inputParams_, basicTiling_, isBf16Mix_, isAFullLoad_, isBFullLoad_, isABFullLoad_);
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
+uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch) const
 {
-    return QuantBatchMatMulV3TilingUtil::GetApiLevel(inputParams_, npuArch);
+    return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
