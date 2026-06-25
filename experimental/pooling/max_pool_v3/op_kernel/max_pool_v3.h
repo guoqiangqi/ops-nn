@@ -198,17 +198,17 @@ private:
         LocalTensor<float> xFp32 = calcBufIn.Get<float>();
         LocalTensor<float> yFp32 = calcBufOut.Get<float>();
 
-        if constexpr (std::is_same_v<T, float>) {
-            // fp32: DataCopy (VECIN→VECCALC) then WholeReduceMax on VECCALC
-            DataCopy(xFp32, xLocal, this->windowSize);
-            WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
-            DataCopy(yLocal, yFp32, 1);
-        } else {
-            // fp16 / bf16: Cast to fp32 (VECIN→VECCALC), reduce, cast back
-            Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->windowSize);
-            WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
-            Cast(yLocal, yFp32, RoundMode::CAST_ROUND, 1);
-        }
+        // Route input from VECIN → VECCALC via Cast (NOT DataCopy).
+        // - fp16/bf16: Cast does type conversion to fp32.
+        // - fp32:     Cast with CAST_NONE is a no-op that routes through the
+        //             vector pipeline. DataCopy across queue positions
+        //             (VECIN→VECCALC) causes 507035 on 910B3 hardware.
+        Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->windowSize);
+        WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
+        // Route result from VECCALC → VECOUT via Cast (NOT DataCopy).
+        // - fp16/bf16: Cast converts fp32 back to the original dtype.
+        // - fp32:     Cast with CAST_ROUND is a no-op (already fp32).
+        Cast(yLocal, yFp32, RoundMode::CAST_ROUND, 1);
 
         outQueueY.EnQue<T>(yLocal);
         inQueueX.FreeTensor(xLocal);
