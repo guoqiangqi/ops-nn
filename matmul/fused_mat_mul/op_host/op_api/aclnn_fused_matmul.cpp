@@ -332,7 +332,13 @@ static const aclTensor* BuildSplitMatmulOp(
     const aclTensor* splitMmOut = nullptr;
     if (isK1SmallMN) {
         OP_LOGI("FusedMatMul K=1 M*N=%ld, split to Mul(broadcast) + %s", realM * realN, fusedOpType);
-        splitMmOut = l0op::Mul(selfCastOut, mat2CastOut, executor);
+        const aclTensor* mulSelf = selfCastOut;	 
+        const aclTensor* mulMat2 = mat2CastOut; 
+        bool mulTransX1 = mmOpInfo.shapeInfo.transposeX1; 
+        bool mulTransX2 = mmOpInfo.shapeInfo.transposeX2; 
+        CHECK_RET(IfKEqual1SelfToMK(mulSelf, mulSelf, mulTransX1, executor) == ACLNN_SUCCESS, nullptr); 
+        CHECK_RET(IfKEqual1Mat2ToKN(mulMat2, mulMat2, mulTransX2, executor) == ACLNN_SUCCESS, nullptr); 
+        splitMmOut = l0op::Mul(mulSelf, mulMat2, executor);
         CHECK_RET(splitMmOut != nullptr, nullptr);
         if (contiguousBias != nullptr) {
             splitMmOut = l0op::Add(splitMmOut, contiguousBias, executor);
@@ -488,9 +494,9 @@ static const aclTensor* BuildFusedMatMulGraph(
         int64_t mat2DimNum = mat2CastOut->GetViewShape().GetDimNum();
         const auto& selfShape = selfCastOut->GetViewShape();
         const auto& mat2Shape = mat2CastOut->GetViewShape();
-        int64_t realM = mmOpInfo.shapeInfo.mDim;
-        int64_t realK = mmOpInfo.shapeInfo.kDim;
-        int64_t realN = mmOpInfo.shapeInfo.nDim;
+        int64_t realM = mmOpInfo.shapeInfo.transposeX1 ? selfShape[selfDimNum - 1] : selfShape[selfDimNum - 2];
+        int64_t realK = mmOpInfo.shapeInfo.transposeX1 ? selfShape[selfDimNum - 2] : selfShape[selfDimNum - 1];
+        int64_t realN = mmOpInfo.shapeInfo.transposeX2 ? mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
         bool isK1 = (realK == 1);
         bool isSmallN = (realN < SMALL_N_THRESHOLD);
         bool isK1SmallMN = isK1 && (realM * realN <= K1_MN_THRESHOLD);
