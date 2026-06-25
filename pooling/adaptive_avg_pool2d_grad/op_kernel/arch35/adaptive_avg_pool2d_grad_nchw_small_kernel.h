@@ -500,8 +500,6 @@ __aicore__ inline void AdaptiveAvgPool2dGradNCHWSmallKernel<T, INDEX>::ComputeFp
             MicroAPI::DataCopy(coverHAddr, hCover, hBatchMask);
         }
 
-        PIPE_V_S();
-
         for (int64_t swLocalBatch = 0; swLocalBatch < wGradInputActual_; swLocalBatch += INDEX_VF_LEN) {
             int64_t curBatchCount = wGradInputActual_ - swLocalBatch;
             curBatchCount = curBatchCount > INDEX_VF_LEN ? INDEX_VF_LEN : curBatchCount;
