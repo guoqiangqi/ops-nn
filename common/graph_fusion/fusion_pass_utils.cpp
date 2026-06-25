@@ -18,7 +18,7 @@ namespace ge {
 bool IsRegBase()
 {
     static const std::set<NpuArch> supportNpuArchList = {NpuArch::DAV_3510, NpuArch::DAV_5102};
-    NpuArch npuArch = Ops::Base::GetNpuArch();
+    NpuArch npuArch = Ops::Base::GetCurNpuArch();
     if (supportNpuArchList.count(npuArch) == 0) {
         OP_LOGI("fusion_pass_utils", "npu arch is: %u, not regbase npu arch", npuArch);
         return false;
