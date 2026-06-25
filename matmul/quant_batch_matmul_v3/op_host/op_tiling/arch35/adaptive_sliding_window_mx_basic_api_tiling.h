@@ -33,7 +33,7 @@ private:
     void CalculateNBufferNum4MX();
     uint64_t GetAdjustedScaleKL1(
         uint64_t scaleKL1, uint64_t kL1, uint64_t baseM, uint64_t baseN, bool isAFullLoad) const;
-    uint64_t CalcUsedL1Size4MX(
+    uint64_t CalcFourBufferUsedL1Size4MX(
         uint64_t kL1, uint64_t scaleKL1, uint64_t baseM, uint64_t baseN, bool isAFullLoad) const;
     void UpdateAFullLoadStatus();
     bool CanOpenFourBufferByL1Estimate(bool isAFullLoad) const;

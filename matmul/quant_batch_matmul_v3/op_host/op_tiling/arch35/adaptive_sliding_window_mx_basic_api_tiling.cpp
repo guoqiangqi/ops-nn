@@ -181,7 +181,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
     uint64_t scaleKL1 = GetAdjustedScaleKL1(
         tilingData_.matmulTiling.scaleKL1, kL1, tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN,
         isAFullLoad_);
-    uint64_t usedL1Size = CalcUsedL1Size4MX(
+    uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(
         kL1, scaleKL1, tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, isAFullLoad_);
     if (usedL1Size <= aicoreParams_.l1Size) {
         tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
@@ -195,7 +195,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
         uint64_t candidateScaleKL1 = GetAdjustedScaleKL1(
             tilingData_.matmulTiling.scaleKL1, kL1, tilingData_.matmulTiling.baseM,
             tilingData_.matmulTiling.baseN, isAFullLoad_);
-        usedL1Size = CalcUsedL1Size4MX(
+        usedL1Size = CalcFourBufferUsedL1Size4MX(
             kL1, candidateScaleKL1, tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, isAFullLoad_);
         if (usedL1Size <= aicoreParams_.l1Size) {
             tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(candidateScaleKL1);
@@ -221,11 +221,11 @@ uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetAdjustedScaleKL1(
     if (fullCoverScaleKL1 <= scaleKL1) {
         return scaleKL1;
     }
-    uint64_t usedL1Size = CalcUsedL1Size4MX(kL1, fullCoverScaleKL1, baseM, baseN, isAFullLoad);
+    uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(kL1, fullCoverScaleKL1, baseM, baseN, isAFullLoad);
     return usedL1Size <= aicoreParams_.l1Size ? fullCoverScaleKL1 : scaleKL1;
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcUsedL1Size4MX(
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcFourBufferUsedL1Size4MX(
     uint64_t kL1, uint64_t scaleKL1, uint64_t baseM, uint64_t baseN, bool isAFullLoad) const
 {
     uint64_t usedL1Size = GetSizeWithDataType(baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
@@ -253,9 +253,10 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CanOpenFourBufferByL1Estimate(bool i
 {
     uint64_t estimatedKL1 = static_cast<uint64_t>(STEP_K_TWO) * adaptiveWin_.baseK;
     uint64_t estimatedScaleKL1 =
-        ops::CeilDiv(std::min(inputParams_.kSize, ESTIMATED_SCALE_K), MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
+        ops::CeilAlign(std::min(inputParams_.kSize, ESTIMATED_SCALE_K), estimatedKL1);
     uint64_t usedL1Size =
-        CalcUsedL1Size4MX(estimatedKL1, estimatedScaleKL1, adaptiveWin_.baseM, adaptiveWin_.baseN, isAFullLoad);
+        CalcFourBufferUsedL1Size4MX(estimatedKL1, estimatedScaleKL1, adaptiveWin_.baseM, adaptiveWin_.baseN,
+            isAFullLoad);
     return usedL1Size <= aicoreParams_.l1Size;
 }
 
