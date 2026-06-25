@@ -14,7 +14,7 @@
  * \file selu_grad_tiling.cpp
  * \brief SeluGrad 算子 Tiling 实现（arch35 架构）
  *
- * 迭代二：TilingKey_0 (OneDim) + TilingKey_1 (Broadcast)
+ * TilingKey_0 (OneDim) + TilingKey_1 (Broadcast)
  * 支持 float16, float32, bfloat16
  *
  * TilingKey 判定：
@@ -43,6 +43,7 @@ constexpr int32_t MAX_RANK = 8;
 
 // Buffer 数量常量
 constexpr int64_t SELECT_UB_RESERVE = 8192; // Select 8K 预留
+constexpr int64_t DEFAULT_BYTES_PER_ELEM = 40; // 默认每元素 UB 字节数（兜底）
 
 static const gert::Shape g_vec_1_shape = {1};
 
@@ -194,7 +195,7 @@ static int64_t GetBytesPerElem(ge::DataType dataType)
         case ge::DT_INT32:   return 3 * 4 + 2 * 2 + 7 * 4; // 44: 3 int32 队列 + 2 half + 7 float
         case ge::DT_INT8:    return 3 * 1 + 2 * 2 + 7 * 4; // 35: 3 int8 队列 + 2 half + 7 float
         case ge::DT_UINT8:   return 3 * 1 + 3 * 2 + 7 * 4; // 37: 3 uint8 队列 + 3 half + 7 float
-        default:             return 40;
+        default:             return DEFAULT_BYTES_PER_ELEM;
     }
 }
 
