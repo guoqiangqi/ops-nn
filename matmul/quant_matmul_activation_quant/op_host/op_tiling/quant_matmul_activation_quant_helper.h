@@ -207,7 +207,7 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeDtype()
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             this->inputParams_.opName, "output", "null", "output can not be null"),
         return false);
-    this->inputParams_.cDtype = outDesc->GetDataType();
+    this->inputParams_.cDtype = ge::DT_FLOAT;
 
     auto outScaleDesc = this->context_->GetOutputDesc(Y_SCALE_OUTPUT_INDEX);
     OP_CHECK_IF(
