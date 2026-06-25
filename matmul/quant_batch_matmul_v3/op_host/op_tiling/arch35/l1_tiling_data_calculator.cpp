@@ -21,8 +21,6 @@ namespace {
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 constexpr uint64_t L1_ALIGN_SIZE = 32UL;
-constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
-constexpr uint64_t BASIC_BLOCK_SIZE_512 = 512UL;
 constexpr uint64_t MTE2_MIN_LOAD_SIZE = 32768UL;
 constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
@@ -31,6 +29,8 @@ constexpr uint64_t MIN_CARRY_DATA_SIZE_32K = 32 * 1024UL;
 constexpr uint64_t FULL_LOAD_DATA_SIZE_64K = 64 * 1024UL;
 constexpr uint64_t CACHE_LINE_512B = 512UL;
 constexpr uint32_t MAX_STEPK_With_BL1_FULL = 8U;
+constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
+constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
 constexpr uint32_t DB_SIZE = 2U;
 constexpr uint32_t NUM_HALF = 2U;
 constexpr uint32_t SCALER_FACTOR_MAX = 127U;
@@ -133,22 +133,22 @@ bool L1TilingDataCalculator::InitLeftL1Size()
     if (inputParams_.cDtype == ge::DT_INT32) {
         scaleDtypeSize = 0UL;
     }
-    uint64_t singleCoreBiasSize = inputParams_.hasBias ? baseN_ * biasDtypeSize : 0UL;
-    uint64_t singleCoreScaleSize = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize : 0UL;
+    uint64_t biasL1Size = inputParams_.hasBias ? baseN_ * biasDtypeSize * DB_SIZE : 0UL;
+    uint64_t scaleL1Size = inputParams_.isPerChannel ? baseN_ * scaleDtypeSize * DB_SIZE : 0UL;
     OP_TILING_CHECK(
-        compileInfo_.l1Size < singleCoreBiasSize,
+        compileInfo_.l1Size < biasL1Size,
         CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: l1Size(%lu) - singleCoreBiasSize(%lu).", compileInfo_.l1Size,
-            singleCoreBiasSize),
+            inputParams_.opName, "Subtraction underflow: l1Size(%lu) - biasL1Size(%lu).", compileInfo_.l1Size,
+            biasL1Size),
         return false);
-    uint64_t leftL1SizeAfterBias = compileInfo_.l1Size - singleCoreBiasSize;
+    uint64_t leftL1SizeAfterBias = compileInfo_.l1Size - biasL1Size;
     OP_TILING_CHECK(
-        leftL1SizeAfterBias < singleCoreScaleSize,
+        leftL1SizeAfterBias < scaleL1Size,
         CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1SizeAfterBias(%lu) - singleCoreScaleSize(%lu).",
-            leftL1SizeAfterBias, singleCoreScaleSize),
+            inputParams_.opName, "Subtraction underflow: leftL1SizeAfterBias(%lu) - scaleL1Size(%lu).",
+            leftL1SizeAfterBias, scaleL1Size),
         return false);
-    leftL1Size_ = leftL1SizeAfterBias - singleCoreScaleSize;
+    leftL1Size_ = leftL1SizeAfterBias - scaleL1Size;
     return true;
 }
 
@@ -166,24 +166,10 @@ bool L1TilingDataCalculator::ComputeL1TilingDefault()
             CUBE_INNER_ERR_REPORT(
                 inputParams_.opName, "Invalid MX L1 divisor: baseL1Size(%lu) should be greater than 0.", baseL1Size),
             return false);
-        uint64_t depthInit = GetDepthA1B1(leftL1Size_, baseL1Size, 1UL);
-        OP_TILING_CHECK(
-            baseL1Size > leftL1Size_ / depthInit,
-            CUBE_INNER_ERR_REPORT(
-                inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - depthInit(%lu) * baseL1Size(%lu).",
-                leftL1Size_, depthInit, baseL1Size),
-            return false);
-        uint64_t usedL1SizeByDepthInit = depthInit * baseL1Size;
-        uint64_t leftL1SizeByDepthInit = leftL1Size_ - usedL1SizeByDepthInit;
-        uint64_t depthASec = GetDepthA1B1(leftL1SizeByDepthInit, (baseASize + baseScaleASize) * depthInit, depthInit);
-        uint64_t depthBSec = GetDepthA1B1(leftL1SizeByDepthInit, (baseBSize + baseScaleBSize) * depthInit, depthInit);
-        l1TilingData_.depthKa_ = std::max(depthASec, depthBSec);
-        l1TilingData_.depthKb_ = l1TilingData_.depthKa_;
-        if (l1TilingData_.depthKa_ * baseL1Size > leftL1Size_) {
-            l1TilingData_.depthKa_ = depthASec >= depthBSec ? depthASec : depthInit;
-            l1TilingData_.depthKb_ = depthASec < depthBSec ? depthBSec : depthInit;
-        }
-        if (!CalStepKs() || !CalScaleFactors(baseASize, baseBSize, baseScaleASize, baseScaleBSize)) {
+        uint64_t depthInit = GetDepthA1B1();
+        l1TilingData_.depthKa_ = depthInit;
+        l1TilingData_.depthKb_ = depthInit;
+        if (!CalStepKs() || !CalScaleFactors(baseASize, baseBSize)) {
             return false;
         }
     } else {
@@ -312,109 +298,63 @@ bool L1TilingDataCalculator::CalStepKs()
     return true;
 }
 
-bool L1TilingDataCalculator::CalScaleFactors(
-    uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize)
+bool L1TilingDataCalculator::CalScaleFactors(uint64_t baseASize, uint64_t baseBSize)
 {
-    uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
-    uint64_t baseBiasSize = inputParams_.hasBias ? baseN_ * biasDtypeSize : 0UL;
+    uint64_t usedABSize = l1TilingData_.depthKa_ * baseASize + l1TilingData_.depthKb_ * baseBSize;
     OP_TILING_CHECK(
-        baseScaleASize == 0UL || baseScaleBSize == 0UL,
+        leftL1Size_ < usedABSize,
         CUBE_INNER_ERR_REPORT(
-            inputParams_.opName,
-            "Invalid scale factor divisor: baseScaleASize(%lu) and baseScaleBSize(%lu) should be greater than 0.",
-            baseScaleASize, baseScaleBSize),
+            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - usedABSize(%lu).", leftL1Size_,
+            usedABSize),
+        return false);
+    uint64_t leftL1Size = leftL1Size_ - usedABSize;
+
+    uint64_t stepK = std::min(l1TilingData_.stepKa_, l1TilingData_.stepKb_);
+    uint64_t kL1 = stepK * baseK_;
+
+    uint64_t scaleGroupL1Size =
+        (GetSizeWithDataType(baseM_, inputParams_.perTokenScaleDtype) +
+            GetSizeWithDataType(baseN_, inputParams_.scaleDtype)) *
+        MXFP_MULTI_BASE_SIZE * DB_SIZE;
+    uint64_t maxScaleKL1ByL1 = leftL1Size / scaleGroupL1Size * MXFP_DIVISOR_SIZE;
+    uint64_t maxScaleKL1 = ops::CeilAlign(inputParams_.kSize, kL1);
+    uint64_t scaleKL1 = std::min(maxScaleKL1ByL1, maxScaleKL1);
+    scaleKL1 = scaleKL1 / kL1 * kL1;
+
+    OP_TILING_CHECK(
+        scaleKL1 == 0UL,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "Insufficient L1 for MX scale buffer. leftL1Size(%lu), kL1(%lu).", leftL1Size,
+            kL1),
         return false);
 
-    // Compute scaleFactorA/scaleFactorB from K-axis constraints first.
-    uint64_t scaleFactorAMax = std::min(MTE2_MIN_LOAD_SIZE / baseScaleASize, static_cast<uint64_t>(SCALER_FACTOR_MAX));
-    uint64_t scaleFactorBMax = std::min(MTE2_MIN_LOAD_SIZE / baseScaleBSize, static_cast<uint64_t>(SCALER_FACTOR_MAX));
-    uint64_t scaleFactorA = inputParams_.kSize / (l1TilingData_.stepKa_ * baseK_);
-    uint64_t scaleFactorB = inputParams_.kSize / (l1TilingData_.stepKb_ * baseK_);
-    l1TilingData_.scaleFactorA_ = std::max(static_cast<uint64_t>(SCALER_FACTOR_MIN), scaleFactorA);
-    l1TilingData_.scaleFactorB_ = std::max(static_cast<uint64_t>(SCALER_FACTOR_MIN), scaleFactorB);
-    l1TilingData_.scaleFactorA_ = std::min(scaleFactorAMax, l1TilingData_.scaleFactorA_);
-    l1TilingData_.scaleFactorB_ = std::min(scaleFactorBMax, l1TilingData_.scaleFactorB_);
-
-    // Then apply the L1 size constraint.
-    uint64_t usedASize = l1TilingData_.depthKa_ * baseASize;
-    uint64_t usedBSize = l1TilingData_.depthKb_ * baseBSize;
-    OP_TILING_CHECK(
-        compileInfo_.l1Size < usedASize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: l1Size(%lu) - usedASize(%lu).", compileInfo_.l1Size,
-            usedASize),
-        return false);
-    uint64_t leftL1Size = compileInfo_.l1Size - usedASize;
-    OP_TILING_CHECK(
-        leftL1Size < usedBSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - usedBSize(%lu).", leftL1Size, usedBSize),
-        return false);
-    leftL1Size -= usedBSize;
-    OP_TILING_CHECK(
-        leftL1Size < baseBiasSize,
-        CUBE_INNER_ERR_REPORT(
-            inputParams_.opName, "Subtraction underflow: leftL1Size(%lu) - baseBiasSize(%lu).", leftL1Size,
-            baseBiasSize),
-        return false);
-    leftL1Size -= baseBiasSize;
-    uint64_t scaleADivisor = l1TilingData_.depthKa_ * baseScaleASize;
-    uint64_t scaleBDivisor = l1TilingData_.depthKb_ * baseScaleBSize;
-    uint64_t scaleInitDivisor = scaleADivisor + scaleBDivisor;
-    uint64_t scaleInit = leftL1Size / scaleInitDivisor;
-    if (l1TilingData_.scaleFactorA_ <= scaleInit && l1TilingData_.scaleFactorB_ > scaleInit) {
-        uint64_t usedScaleASize = l1TilingData_.scaleFactorA_ * l1TilingData_.depthKa_ * baseScaleASize;
-        leftL1Size -= usedScaleASize;
-        l1TilingData_.scaleFactorB_ = std::min(leftL1Size / scaleBDivisor, l1TilingData_.scaleFactorB_);
-    } else if (l1TilingData_.scaleFactorB_ <= scaleInit && l1TilingData_.scaleFactorA_ > scaleInit) {
-        uint64_t usedScaleBSize = l1TilingData_.scaleFactorB_ * l1TilingData_.depthKb_ * baseScaleBSize;
-        leftL1Size -= usedScaleBSize;
-        l1TilingData_.scaleFactorA_ = std::min(leftL1Size / scaleADivisor, l1TilingData_.scaleFactorA_);
-    } else if (l1TilingData_.scaleFactorA_ > scaleInit && l1TilingData_.scaleFactorB_ > scaleInit) {
-        uint64_t usedScaleInitSize =
-            scaleInit * l1TilingData_.depthKb_ * baseScaleBSize + scaleInit * l1TilingData_.depthKa_ * baseScaleASize;
-        leftL1Size -= usedScaleInitSize;
-        uint64_t scaleASec = std::min(leftL1Size / scaleADivisor, l1TilingData_.scaleFactorA_ - scaleInit);
-        uint64_t scaleBSec = std::min(leftL1Size / scaleBDivisor, l1TilingData_.scaleFactorB_ - scaleInit);
-        l1TilingData_.scaleFactorA_ = scaleASec >= scaleBSec ? scaleASec + scaleInit : scaleInit;
-        l1TilingData_.scaleFactorB_ = scaleASec < scaleBSec ? scaleBSec + scaleInit : scaleInit;
-    }
+    uint64_t scaleFactor = scaleKL1 / kL1;
+    l1TilingData_.scaleFactorA_ = scaleFactor;
+    l1TilingData_.scaleFactorB_ = scaleFactor;
     return true;
 }
 
-uint64_t L1TilingDataCalculator::GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const
+uint64_t L1TilingDataCalculator::GetDepthA1B1() const
 {
-    if (perDepthSize == 0UL) {
-        return depthInit;
+    constexpr uint64_t INDEX = 2UL;
+    uint64_t depth = 1UL;
+    uint64_t scaleKL1 = std::min(inputParams_.kSize, ESTIMATED_SCALE_K);
+    uint64_t baseABSize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype) +
+                          GetSizeWithDataType(baseN_ * baseK_, inputParams_.bDtype);
+    uint64_t baseScaleSize = GetSizeWithDataType(baseM_, inputParams_.perTokenScaleDtype) +
+                             GetSizeWithDataType(baseN_, inputParams_.scaleDtype);
+    uint64_t scaleL1Size = baseScaleSize * ops::CeilDiv(scaleKL1, MXFP_DIVISOR_SIZE) *
+                           MXFP_MULTI_BASE_SIZE * DB_SIZE;
+    while (depth * baseABSize + scaleL1Size <= leftL1Size_) {
+        depth *= INDEX;
+        uint64_t kL1 = depth / DB_SIZE * baseK_;
+        if (kL1 > scaleKL1) {
+            scaleKL1 = kL1;
+            scaleL1Size = baseScaleSize * ops::CeilDiv(scaleKL1, MXFP_DIVISOR_SIZE) *
+                          MXFP_MULTI_BASE_SIZE * DB_SIZE;
+        }
     }
-    if (depthInit > 1UL && perDepthSize > DB_SIZE * MTE2_MIN_LOAD_SIZE) {
-        return depthInit;
-    }
-    uint64_t depthScale = leftSize / perDepthSize;
-    if (depthInit > 1UL) {
-        uint64_t baseKSize = GetSizeWithDataType(baseK_, inputParams_.aDtype);
-        if (baseKSize == 0UL) {
-            return depthInit;
-        }
-        while ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL &&
-               (depthScale * baseKSize) > BASIC_BLOCK_SIZE_512) {
-            depthScale -= 1UL;
-        }
-        if ((depthScale * baseKSize) % BASIC_BLOCK_SIZE_512 != 0UL &&
-            (depthScale * baseKSize) >= BASIC_BLOCK_SIZE_256) {
-            depthScale = BASIC_BLOCK_SIZE_256 / baseKSize;
-        }
-        depthScale = std::max(depthScale, 1UL);
-    } else {
-        // Depth grows by powers of two.
-        constexpr uint64_t INDEX = 2UL;
-        depthScale = 1UL;
-        while (depthScale * perDepthSize < leftSize) {
-            depthScale *= INDEX;
-        }
-        depthScale = depthScale == 1UL ? depthScale : depthScale / INDEX;
-    }
-    return depthInit * depthScale;
+    return depth == 1UL ? depth : depth / INDEX;
 }
 
 uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
@@ -571,6 +511,10 @@ bool L1TilingDataCalculator::ComputeL1TilingMmadS8S4LUT()
 
 uint64_t L1TilingDataCalculator::GetSingleCoreAFullLoadSize() const
 {
+    if (inputParams_.isMxPerGroup) {
+        return GetSizeWithDataType(baseM_ * ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE),
+            inputParams_.aDtype);
+    }
     return baseM_ *
            (inputParams_.transA ?
                 GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK), inputParams_.aDtype) :
@@ -579,6 +523,10 @@ uint64_t L1TilingDataCalculator::GetSingleCoreAFullLoadSize() const
 
 uint64_t L1TilingDataCalculator::GetSingleCoreBFullLoadSize() const
 {
+    if (inputParams_.isMxPerGroup) {
+        return GetSizeWithDataType(baseN_ * ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE),
+            inputParams_.bDtype);
+    }
     return baseN_ *
            (inputParams_.transB ?
                 ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.bDtype), CUBE_REDUCE_BLOCK) :

@@ -79,8 +79,8 @@
          kA1C0_ = K0_INT8;
          mA1C0_ = BMM_BLOCK_NUM;
      }
-     kA1_ = matmulTiling_->baseK * matmulTiling_->stepKa;
-     kB1_ = matmulTiling_->baseK * matmulTiling_->stepKb;
+     kA1_ = matmulTiling_->kAL1;
+     kB1_ = matmulTiling_->kBL1;
      kB1Tail_ = matmulTiling_->Kb % kB1_ == 0 ? kB1_ : matmulTiling_->Kb % kB1_;
      kA1Tail_ = matmulTiling_->Ka % kA1_ == 0 ? kA1_ : matmulTiling_->Ka % kA1_;
  }
@@ -238,4 +238,3 @@
      }
  }
  }  // namespace QuantBatchMatmulV3
-
