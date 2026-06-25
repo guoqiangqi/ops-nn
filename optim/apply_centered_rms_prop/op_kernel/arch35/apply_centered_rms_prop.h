@@ -51,6 +51,9 @@ private:
     __aicore__ inline void CopyIn(int64_t progress, int64_t currentNum);
     __aicore__ inline void ComputeFp32(int64_t currentNum);
     __aicore__ inline void CopyOut(int64_t progress, int64_t currentNum);
+    __aicore__ inline void CastInputsToFp32(int64_t currentNum);
+    __aicore__ inline void ComputeUpdate(int32_t n);
+    __aicore__ inline void CastResultsFromFp32(int64_t currentNum);
 
     TPipe pipe;
 
@@ -75,6 +78,15 @@ private:
     TQue<QuePosition::VECIN, 1> gradF32Q;
     TQue<QuePosition::VECIN, 1> tmp1Q;
     TQue<QuePosition::VECIN, 1> tmp2Q;
+
+    // FP32 compute buffers (per-tile, shared across ComputeFp32 helpers)
+    AscendC::LocalTensor<float> varF32;
+    AscendC::LocalTensor<float> mgF32;
+    AscendC::LocalTensor<float> msF32;
+    AscendC::LocalTensor<float> momF32;
+    AscendC::LocalTensor<float> gradF32;
+    AscendC::LocalTensor<float> tmp1;
+    AscendC::LocalTensor<float> tmp2;
 
     // Global tensors for GM access
     GlobalTensor<T> varGM;
@@ -240,33 +252,36 @@ template <typename T>
 __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeFp32(int64_t currentNum)
 {
     int32_t n = static_cast<int32_t>(currentNum);
+    CastInputsToFp32(currentNum);
+    ComputeUpdate(n);
+    CastResultsFromFp32(currentNum);
+}
 
-    // Dequeue input tensors (original dtype)
+// Cast/copy original-dtype inputs to FP32 compute buffers and free inputs.
+template <typename T>
+__aicore__ inline void ApplyCenteredRMSProp<T>::CastInputsToFp32(int64_t currentNum)
+{
     AscendC::LocalTensor<T> varIn = varInQ.template DeQue<T>();
     AscendC::LocalTensor<T> mgIn = mgInQ.template DeQue<T>();
     AscendC::LocalTensor<T> msIn = msInQ.template DeQue<T>();
     AscendC::LocalTensor<T> momIn = momInQ.template DeQue<T>();
     AscendC::LocalTensor<T> gradIn = gradInQ.template DeQue<T>();
 
-    // Allocate FP32 compute buffers
-    AscendC::LocalTensor<float> varF32 = varF32Q.template AllocTensor<float>();
-    AscendC::LocalTensor<float> mgF32 = mgF32Q.template AllocTensor<float>();
-    AscendC::LocalTensor<float> msF32 = msF32Q.template AllocTensor<float>();
-    AscendC::LocalTensor<float> momF32 = momF32Q.template AllocTensor<float>();
-    AscendC::LocalTensor<float> gradF32 = gradF32Q.template AllocTensor<float>();
-    AscendC::LocalTensor<float> tmp1 = tmp1Q.template AllocTensor<float>();
-    AscendC::LocalTensor<float> tmp2 = tmp2Q.template AllocTensor<float>();
+    varF32 = varF32Q.template AllocTensor<float>();
+    mgF32 = mgF32Q.template AllocTensor<float>();
+    msF32 = msF32Q.template AllocTensor<float>();
+    momF32 = momF32Q.template AllocTensor<float>();
+    gradF32 = gradF32Q.template AllocTensor<float>();
+    tmp1 = tmp1Q.template AllocTensor<float>();
+    tmp2 = tmp2Q.template AllocTensor<float>();
 
-    // Step 1: Cast inputs to FP32 (for fp16/bf16) or copy (for fp32)
     if constexpr (std::is_same_v<T, float>) {
-        // fp32 path: direct copy via DataCopy within UB
         AscendC::DataCopy(varF32, varIn, currentNum);
         AscendC::DataCopy(mgF32, mgIn, currentNum);
         AscendC::DataCopy(msF32, msIn, currentNum);
         AscendC::DataCopy(momF32, momIn, currentNum);
         AscendC::DataCopy(gradF32, gradIn, currentNum);
     } else {
-        // fp16/bf16 path: Cast to FP32
         AscendC::Cast(varF32, varIn, RoundMode::CAST_NONE, static_cast<uint32_t>(currentNum));
         AscendC::Cast(mgF32, mgIn, RoundMode::CAST_NONE, static_cast<uint32_t>(currentNum));
         AscendC::Cast(msF32, msIn, RoundMode::CAST_NONE, static_cast<uint32_t>(currentNum));
@@ -274,93 +289,72 @@ __aicore__ inline void ApplyCenteredRMSProp<T>::ComputeFp32(int64_t currentNum)
         AscendC::Cast(gradF32, gradIn, RoundMode::CAST_NONE, static_cast<uint32_t>(currentNum));
     }
 
-    // Free input tensors (no longer needed in original dtype)
     varInQ.FreeTensor(varIn);
     mgInQ.FreeTensor(mgIn);
     msInQ.FreeTensor(msIn);
     momInQ.FreeTensor(momIn);
     gradInQ.FreeTensor(gradIn);
+}
 
-    // Precompute scalar constants
+// Core optimizer update on FP32 buffers (mg/ms/mom/var in-place).
+template <typename T>
+__aicore__ inline void ApplyCenteredRMSProp<T>::ComputeUpdate(int32_t n)
+{
     float oneMinusRho = 1.0f - rhoVal;
 
-    // Step 2: mg_out = mg + (1 - rho) * (grad - mg)   [TF compute order]
-    //   TF: mg += (1-rho)*(grad-mg). Match exactly so non-finite (INF/NAN)
-    //   propagation is bit-identical to tf.raw_ops.ResourceApplyCenteredRMSProp
-    //   instead of the algebraically-equal rho*mg+(1-rho)*grad form.
-    //   tmp1 = grad - mg
+    // mg_out = mg + (1 - rho) * (grad - mg)  [TF compute order]
     AscendC::Sub(tmp1, gradF32, mgF32, n);
-    //   tmp1 = (1 - rho) * (grad - mg)
     AscendC::Muls(tmp1, tmp1, oneMinusRho, n);
-    //   mgF32 += tmp1
     AscendC::Add(mgF32, mgF32, tmp1, n);
 
-    // Step 3: ms_out = ms + (1 - rho) * (grad^2 - ms)   [TF compute order]
-    //   TF: ms += (1-rho)*(grad^2-ms)
-    //   tmp1 = grad * grad
+    // ms_out = ms + (1 - rho) * (grad^2 - ms)
     AscendC::Mul(tmp1, gradF32, gradF32, n);
-    //   tmp1 = grad^2 - ms
     AscendC::Sub(tmp1, tmp1, msF32, n);
-    //   tmp2 = (1 - rho) * (grad^2 - ms)
     AscendC::Muls(tmp2, tmp1, oneMinusRho, n);
-    //   msF32 += tmp2
     AscendC::Add(msF32, msF32, tmp2, n);
 
-    // Step 4: variance = ms_out - mg_out^2 (no clamp; matches TF/canndev TBE)
-    //   tmp1 = mg_out * mg_out
+    // variance = ms_out - mg_out^2 ; denom = sqrt(variance + epsilon)
     AscendC::Mul(tmp1, mgF32, mgF32, n);
-    //   tmp2 = ms_out - mg_out^2
     AscendC::Sub(tmp2, msF32, tmp1, n);
-
-    // Step 5: denom = sqrt(variance + epsilon)
-    //   tmp2 = variance + epsilon
     AscendC::Adds(tmp2, tmp2, epsVal, n);
-    //   tmp1 = sqrt(tmp2)
     AscendC::Sqrt(tmp1, tmp2, n);
 
-    // Step 6: step = grad / denom
-    //   tmp2 = grad / denom
+    // step = grad / denom ; mom_out = momentum * mom + lr * step
     AscendC::Div(tmp2, gradF32, tmp1, n);
-
-    // Step 7: mom_out = momentum * mom + lr * step
-    //   momF32 = momentum * momF32 (in-place)
     AscendC::Muls(momF32, momF32, momVal, n);
-    //   tmp1 = lr * step
     AscendC::Muls(tmp1, tmp2, lrVal, n);
-    //   momF32 += tmp1
     AscendC::Add(momF32, momF32, tmp1, n);
 
-    // Step 8: var_out = var - mom_out
-    //   varF32 = varF32 - momF32
+    // var_out = var - mom_out
     AscendC::Sub(varF32, varF32, momF32, n);
+}
 
-    // Step 9: Cast results back to original dtype and enqueue for CopyOut
+// Cast FP32 results back to original dtype, enqueue outputs and free FP32 buffers.
+template <typename T>
+__aicore__ inline void ApplyCenteredRMSProp<T>::CastResultsFromFp32(int64_t currentNum)
+{
     AscendC::LocalTensor<T> varOut = varOutQ.template AllocTensor<T>();
     AscendC::LocalTensor<T> mgOut = mgOutQ.template AllocTensor<T>();
     AscendC::LocalTensor<T> msOut = msOutQ.template AllocTensor<T>();
     AscendC::LocalTensor<T> momOut = momOutQ.template AllocTensor<T>();
 
     if constexpr (std::is_same_v<T, float>) {
-        // fp32 path: copy back
         AscendC::DataCopy(varOut, varF32, currentNum);
         AscendC::DataCopy(mgOut, mgF32, currentNum);
         AscendC::DataCopy(msOut, msF32, currentNum);
         AscendC::DataCopy(momOut, momF32, currentNum);
     } else {
-        // fp16/bf16 path: Cast back with RINT rounding
         AscendC::Cast(varOut, varF32, RoundMode::CAST_RINT, static_cast<uint32_t>(currentNum));
         AscendC::Cast(mgOut, mgF32, RoundMode::CAST_RINT, static_cast<uint32_t>(currentNum));
         AscendC::Cast(msOut, msF32, RoundMode::CAST_RINT, static_cast<uint32_t>(currentNum));
         AscendC::Cast(momOut, momF32, RoundMode::CAST_RINT, static_cast<uint32_t>(currentNum));
     }
 
-    // Enqueue output tensors for CopyOut
     varOutQ.template EnQue<T>(varOut);
     mgOutQ.template EnQue<T>(mgOut);
     msOutQ.template EnQue<T>(msOut);
     momOutQ.template EnQue<T>(momOut);
 
-    // Free FP32 compute buffers
     varF32Q.FreeTensor(varF32);
     mgF32Q.FreeTensor(mgF32);
     msF32Q.FreeTensor(msF32);
