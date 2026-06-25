@@ -35,10 +35,6 @@ private:
     __aicore__ inline void ReleaseEventId();
     __aicore__ inline void ParseTilingData(const AdaLayerNormTilingData *tilingData);
     __aicore__ inline void SliceProcess();
-    __aicore__ inline void ResidentSliceProcess();
-    __aicore__ inline void LoadFull(const LocalTensor<float>& dst, const GlobalTensor<X_DTYPE>& src, int64_t off,
-        const LocalTensor<float>& stage);
-    __aicore__ inline void StoreFull(int64_t off, const LocalTensor<float>& src, const LocalTensor<float>& stage);
     __aicore__ inline void FastProcess();
 
     __aicore__ inline void ComputeMean(int64_t dataCount, float &meanValue);
@@ -120,7 +116,6 @@ private:
     int32_t hasWeight = 0;
     int32_t hasBias = 0;
     int32_t hasSmooth = 0;
-    bool combineFused = false;
 };
 
 template <typename X_DTYPE, typename WEIGHT_DTYPE, uint8_t OP_CODE>
@@ -186,15 +181,6 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::Process()
     InitEventId();
 
     if (sliceSize < hiddenDim) {
-        // 当一行系数可常驻 UB 时，使用常驻融合切片路径：weight/bias/scale/shift 每个 batch
-        // 只载入并融合一次，x 每行只读一次，避免原切片路径逐切片重复搬运。
-        if constexpr (OP_CODE == BASE_OP_CODE) {
-            if (RESIDENT_BUF_NUM * hiddenDimCeil <= TENSOR_NUM * DATA_COUNT) {
-                ResidentSliceProcess();
-                ReleaseEventId();
-                return;
-            }
-        }
         SliceProcess();
     } else {
         CopyInOtherData(0, hiddenDim);
@@ -294,7 +280,7 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::SliceProc
             ComputeMean(hiddenDim, meanValue);
             ComputeVar(hiddenDim, meanValue, varValue);
         }
-        float rstdValue = ONE_FLOAT / sqrt(varValue * aveFactor + epsilon);
+        float rstdValue = ONE_FLOAT / sqrt(varValue + epsilon);
 
         if constexpr (OP_CODE == QUANT_OP_CODE) {
             QuantSliceCompute(rowIdx, batchCount, meanValue, rstdValue);
@@ -336,26 +322,6 @@ __aicore__ inline void AdaLayerNormND<X_DTYPE, WEIGHT_DTYPE, OP_CODE>::FastProce
             SetFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             WaitFlag<HardEvent::V_MTE2>(eventIdVToMte2);
             CopyInScaleShift(range.batchStart * hiddenDim, range.batchEnd - range.batchStart, hiddenDim);
-            // 当一组只对应单个 batch 的 scale/shift 时，将 weight/bias 提前融合进调制系数，
-            // 复用 scaleFloat 存放 weight*(1+scale)，shiftFloat 存放 bias*(1+scale)+shift，
-            // 后续每行只需 normalized*scaleFloat + shiftFloat，省去逐行的 weight/bias 计算。
-            if constexpr (OP_CODE != QUANT_OP_CODE) {
-                if (range.batchEnd - range.batchStart == 1) {
-                    combineFused = true;
-                    if (hasBias) {
-                        Mul(meanFloat, biasFloat, scaleFloat, hiddenDim);
-                        PipeBarrier<PIPE_V>();
-                        Add(shiftFloat, meanFloat, shiftFloat, hiddenDim);
-                        PipeBarrier<PIPE_V>();
-                    }
-                    if (hasWeight) {
-                        Mul(scaleFloat, weightFloat, scaleFloat, hiddenDim);
-                        PipeBarrier<PIPE_V>();
-                    }
-                } else {
-                    combineFused = false;
-                }
-            }
         }
         CopyInX(range.rowStart * hiddenDim, range.actualRowNum, hiddenDim);
 
