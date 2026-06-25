@@ -33,11 +33,17 @@ __global__ __aicore__ void swiglu_group_grad(
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     REGISTER_TILING_DEFAULT(SwigluGroupGradSimtTilingData);
     if constexpr (SCHMODE == TPL_SIMT_KERNEL) {
+        REGISTER_TILING_FOR_TILINGKEY("SCHMODE == TPL_SIMT_KERNEL", SwigluGroupGradSimtTilingData);
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradSimtTilingData, tilingData, tiling);
+        AscendC::PRINTF("======================totalRows=%ld============================\n",tilingData.totalRows);
+        AscendC::PRINTF("======================H=%ld============================\n",tilingData.H);
+        AscendC::PRINTF("======================groupIndexG=%ld============================\n",tilingData.groupIndexG);
+        AscendC::PRINTF("======================clampLimit=%f============================\n",tilingData.clampLimit);
         SwigluGroupGradSimt<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_GROUP_INDEX> op;
         op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
         op.Process();
     } else if constexpr (SCHMODE == TPL_REGBASE_KERNEL) {
+        REGISTER_TILING_FOR_TILINGKEY("SCHMODE == TPL_REGBASE_KERNEL", SwigluGroupGradTilingData);
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradTilingData, tilingData, tiling);
         SwigluGroupGradBase<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_Y_ORIGIN, IS_GROUP_INDEX> op;
         op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
