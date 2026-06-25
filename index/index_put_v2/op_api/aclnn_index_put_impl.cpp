@@ -383,15 +383,6 @@ static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* in
   int64_t consumedDims = 0;
   for (int64_t i = 0; i < indicesSize; i++) {
     const aclTensor* curIndex = (*indices)[i];
-    if (curIndex == nullptr || curIndex->GetViewShape().GetShapeSize() == 0) {
-      continue;
-    }
-    if (curIndex->GetDataType() != op::DataType::DT_BOOL) {
-      OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-              "All indices tensors must have the same dtype. indices[0] is BOOL "
-              "but indices[%ld] is not BOOL.", i);
-      return false;
-    }
     int64_t indexDimNum = static_cast<int64_t>(curIndex->GetViewShape().GetDimNum());
     if (consumedDims + indexDimNum > selfDimNum) {
       OP_LOGE(ACLNN_ERR_PARAM_INVALID,
