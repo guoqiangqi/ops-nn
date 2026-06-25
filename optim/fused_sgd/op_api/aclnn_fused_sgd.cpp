@@ -197,11 +197,9 @@ static bool CheckShape(
             return false;
         }
     }
-    if (gradScaleOptional != nullptr && !(gradScaleOptional->IsEmpty())) {
-        op::Shape shape = gradScaleOptional->GetViewShape();
-        if (shape.GetDimNum() != 1 || shape.GetDim(0) != 1) {
-            return false;
-        }
+    if (gradScaleOptional != nullptr && gradScaleOptional->IsEmpty()) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradScaleOptional is empty.");
+        return false;
     }
     return true;
 }
