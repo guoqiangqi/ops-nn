@@ -373,7 +373,7 @@ void QuantBatchMatmulV3TilingTestParam::Prepare(QuantBatchMatmulV3CompileInfo &c
     } else if (quantMode == 2) {
         int64_t scaleK = (k + 63) / 64 * 2;
         scaleShape.MutableStorageShape() = (batchB >= 1) ? gert::Shape({batchB, n, scaleK}) : gert::Shape({n, scaleK});
-        pertokenShape.MutableStorageShape() = (batchA >= 1) ? gert::Shape({batchA, m, scaleK} : gert::Shape({m, scaleK}));
+        pertokenShape.MutableStorageShape() = (batchA >= 1) ? gert::Shape({batchA, m, scaleK}) : gert::Shape({m, scaleK});
     } else if (quantMode == 3 || quantMode == 4) {
         int64_t scaleM = (m + 127) / 128;
         if (quantMode == 4) {
