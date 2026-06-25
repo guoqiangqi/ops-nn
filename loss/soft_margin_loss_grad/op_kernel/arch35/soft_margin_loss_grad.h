@@ -53,6 +53,7 @@ __aicore__ inline bool FlatToEffectiveCoord(int64_t flat, const int64_t* max_bro
 {
     for (int64_t d = 0; d < rank; d++)
         eff_coord[d] = 0;
+    if (a_o <= 0) return false;        // 除0保护：a_o 非法直接返回
     int64_t a_o_off = flat % a_o;
     int64_t outer = flat / a_o;
     for (int64_t d = split_axis - 1; d >= 0; d--) {
