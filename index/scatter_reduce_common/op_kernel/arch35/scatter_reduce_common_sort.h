@@ -422,9 +422,12 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
     // -------- Phase 3: every core reduces its count-balanced segments --------
     const ADDR_T posBegin = blockIdx_ * M / static_cast<ADDR_T>(tiling_.blockNum);
     const ADDR_T posEnd = (blockIdx_ + 1) * M / static_cast<ADDR_T>(tiling_.blockNum);
-    if (posBegin >= posEnd) {
-        return;
-    }
+    // Under the tiling invariant blockNum <= M every core owns >=1 sorted position (posBegin < posEnd). We do
+    // NOT early-return on an empty range: the per-chunk SyncAll barriers below are collective, so a core that
+    // bailed here would hang every core that still has work. If a future tiling change ever breaks the
+    // invariant, ownsRange keeps the empty core OUT of the fold (which would otherwise emit a spurious
+    // left-edge partial) but still INSIDE every barrier -- degrading to alive-but-wrong, never to deadlock.
+    const bool ownsRange = posBegin < posEnd;
     // Deep-prefetch double-buffer for the update-row loads (scattered, latency-bound: keep PREFETCH_DEPTH
     // DMAs in flight). The product is PER-COLUMN independent, so a wide row is processed in column chunks of
     // CHUNK = min(sliceSize, CHUNK_MAX), where CHUNK_MAX is the widest chunk that fits the phase-3 UB budget.
@@ -462,8 +465,12 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Sor
         DataCopyExtParams cpAcc{1, static_cast<uint32_t>(chunkW * sizeof(ACC)), 0, 0, 0};
         int32_t ownerSplitRow = -1;
         ADDR_T ownerSplitEnd = 0;
-        SortPhase3aFold(posBegin, posEnd, M, sliceSize, varFirstDim, c0, chunkW, sAlign, accUb, varUb,
-                        rowAccUb, tmp, updQue, evMV0, evVM3, evM3M2, cp, cpAcc, pad, ownerSplitRow, ownerSplitEnd);
+        // empty-range core (only reachable if blockNum <= M is ever violated): skip the fold but still hit the
+        // barriers below. ownerSplitRow stays -1, so SortPhase3bCombine is a no-op for it too.
+        if (ownsRange) {
+            SortPhase3aFold(posBegin, posEnd, M, sliceSize, varFirstDim, c0, chunkW, sAlign, accUb, varUb,
+                            rowAccUb, tmp, updQue, evMV0, evVM3, evM3M2, cp, cpAcc, pad, ownerSplitRow, ownerSplitEnd);
+        }
         // flush this core's MTE3 partial writes to GM before the barrier, so the owner core's MTE2 reads in
         // 3b see fresh data (same cross-core consistency guard as SortIndices' sortedIdxGm_ flush).
         AscendC::DataCacheCleanAndInvalid<int32_t, AscendC::CacheLine::ENTIRE_DATA_CACHE,

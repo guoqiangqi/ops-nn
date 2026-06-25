@@ -344,7 +344,14 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Ini
     // host tiling sizes the workspace unconditionally, so MAX/MIN reuse the same region as DIV.
     if constexpr (Mode == MODE_MUL || Mode == MODE_DIV || Mode == MODE_MAX || Mode == MODE_MIN) {
         GM_ADDR userWs = GetUserWorkspace(workspace);
-        if (userWs == nullptr) { return; }  // workspace not provisioned: bail before SetGlobalBuffer null-deref
+        if (userWs == nullptr) {
+            // workspace not provisioned (no kernel entry hits this today -- host sizes it unconditionally):
+            // the sort-scratch GlobalTensors below stay unbound. Force blockIdx_ past blockNum so Process's
+            // `blockIdx_ >= blockNum` guard returns BEFORE any sort path dereferences them, instead of
+            // deferring the null-deref into SortReduceProcess/SortDivRowProcess.
+            blockIdx_ = static_cast<uint32_t>(tiling_.blockNum);
+            return;
+        }
         // +128 margin: the parallel merge-sort pads M up to padM = P2*ceil(M/P2) (< M + P2 <= M + coreNum),
         // so each region must hold padM, not just M -- otherwise the padded tail overflows into the next region.
         const ADDR_T mAlign = (totalIdxn_ + 7) / 8 * 8 + 128;  // 32B align (8 x 4B) + padding headroom
@@ -390,8 +397,11 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
             return;  // single core owns the whole 1D reduction (separate file: scatter_reduce_common_scalar.h)
         }
         // sliceSize column-tiled (CHUNK_MAX) so it never limits; M handled by the tiled merge-sort (any M, no
-        // gate). Always take the sort path for sliceSize>=2.
-        if (totalIdxn_ > 0 && varFirstDim > 0) {
+        // gate). Sort path is for sliceSize>=2 ONLY: at sliceSize==1 the fold tiles to a width-1 column and the
+        // vector Mul there crashes at width 1 (see scalar.h). sliceSize==1 && M>256 therefore falls through to
+        // the SIMT-atomic fallback below (software CAS, order-independent), as the dispatch summary at the
+        // bottom of Process already states ("any oversized/sliceSize==1 MUL ... -> SIMT atomic").
+        if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
             SortReduceProcess(totalIdxn_, sliceSize, varFirstDim);
             return;
         }
@@ -420,11 +430,12 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
     if constexpr (Mode == MODE_MAX || Mode == MODE_MIN) {
         // var[row] = max/min(var[row], updates...) is associative+commutative, so the sort groups a row's
         // updates and the position-split reducer folds them contention-free (no atomics, no SIMT serialisation).
-        // Routing mirrors MUL's 256 threshold: sliceSize>=2 always sorts; sliceSize==1 sorts too once M>256,
-        // because a high-collision width-1 reduction on SIMT degenerates into an atomic/CAS storm (fp16/int8
-        // subword has no hardware atomic -> CAS retries -> ms-scale on hot rows). sliceSize==1 && M<=256 stays
-        // on SIMT below: small, low-contention, and the multi-core sort overhead would dwarf the tiny work.
-        // sliceSize==1 && M<=256: single-core scalar max/min (mirrors MUL's ScalarReduce1D). The SIMT atomic
+        // The sort fold is sliceSize>=2 ONLY: at sliceSize==1 its column tile is width 1 and the vector Max/Min
+        // there crashes at width 1 (see scalar.h). So sliceSize==1 routes by M: M<=512 to the single-core
+        // scalar scan below; M>512 falls through to the SIMT-atomic fallback (MAX/MIN map to hardware atomics
+        // for fp32/int32; fp16/int8 subword pay CAS retries -- correct, slightly slower on hot rows, but the
+        // width-1 sort fold would crash). This matches the dispatch summary at the bottom of Process.
+        // sliceSize==1 && M<=512: single-core scalar max/min (mirrors MUL's ScalarReduce1D). The SIMT atomic
         // grid-stride launch is pure overhead for tiny M -- one core's scalar scan beats it. Caller -> blockIdx 0.
         if (sliceSize == 1 && totalIdxn_ > 0 && totalIdxn_ <= 512 && varFirstDim > 0) {
             if (blockIdx_ == 0) {
@@ -433,7 +444,7 @@ __aicore__ inline void ScatterReduceSimt<PARAMS_T, INDICES_T, ADDR_T, Mode>::Pro
             }
             return;
         }
-        if (totalIdxn_ > 0 && varFirstDim > 0 && (sliceSize >= 2 || totalIdxn_ > 256)) {
+        if (sliceSize >= 2 && totalIdxn_ > 0 && varFirstDim > 0) {
             SortReduceProcess(totalIdxn_, sliceSize, varFirstDim);
             return;
         }

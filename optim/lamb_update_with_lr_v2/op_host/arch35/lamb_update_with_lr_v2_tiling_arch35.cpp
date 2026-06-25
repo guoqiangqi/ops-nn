@@ -91,7 +91,7 @@ bool LambUpdateWithLrV2Tiling::IsCapable()
 ge::graphStatus LambUpdateWithLrV2Tiling::DoOpTiling()
 {
 
-    // 空 tensor 应对(空进空出): 输出为空(0元素)时设 0 核, kernel 不启动, 直接成功。
+    // 空 tensor 应对(空进空出): 输出为空(0元素)时设 1 核(空转), 配合全0 tiling 数据(blockFormer=0)使 kernel 空转退出, 直接成功。
     auto emptyTensorOutShape0 = context_->GetOutputShape(0);
     if (emptyTensorOutShape0 != nullptr && emptyTensorOutShape0->GetStorageShape().GetShapeSize() == 0) {
         auto emptyRawTiling = context_->GetRawTilingData();
