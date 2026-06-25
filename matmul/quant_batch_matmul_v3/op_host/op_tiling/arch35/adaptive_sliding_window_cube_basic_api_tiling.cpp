@@ -115,6 +115,28 @@ const void* AdaptiveSlidingWindowCubeBasicAPITiling::GetTilingData() const
     return &tilingData_;
 }
 
+uint64_t AdaptiveSlidingWindowCubeBasicAPITiling::GetApiLevel(NpuArch npuArch) const
+{
+    switch (npuArch) {
+        case NpuArch::DAV_3510: {
+            const bool isTensorapiCapable = IsTensorapiCapable();
+            if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && !isTensorapiCapable) {
+                return AdaptiveSlidingWindowTiling::GetApiLevel(npuArch);
+            }
+            return isTensorapiCapable ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                        static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+        }
+        case NpuArch::DAV_RESV:
+            if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+                inputParams_.bFormat == ge::FORMAT_ND) {
+                return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            }
+            return AdaptiveSlidingWindowTiling::GetApiLevel(npuArch);
+        default:
+            return AdaptiveSlidingWindowTiling::GetApiLevel(npuArch);
+    }
+}
+
 bool AdaptiveSlidingWindowCubeBasicAPITiling::CalL1Tiling()
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
