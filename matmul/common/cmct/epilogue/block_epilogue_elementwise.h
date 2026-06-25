@@ -47,17 +47,21 @@ public:
 
     struct Arguments {
         GM_ADDR outGmAddr{nullptr};
+        GM_ADDR workspaceGmAddr{nullptr};
         FusionArguments fusionArgs{};
     };
 
     struct Params {
         GM_ADDR outGmAddr{nullptr};
+        GM_ADDR workspaceGmAddr{nullptr};
         FusionParams fusionParams{};
     };
 
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
+    // INNER_PRECISE=0：DataTypeIn(=float) 与 DataTypeOut(=C_TYPE) 不同；其它情况下不走 workspace 路径
+    static constexpr bool useWorkspaceForC = !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value;
     static constexpr uint16_t ZERO_FLAG = 0;
     static constexpr int64_t l0M = GetIntegralConstant<MNK_M, L0TileShape_>();
     static constexpr int64_t l0N = GetIntegralConstant<MNK_N, L0TileShape_>();
@@ -70,6 +74,7 @@ public:
     AscendC::LocalTensor<DataTypeIn> cLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
     AscendC::LocalTensor<DataTypeIn> cLocalTmp_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(DataTypeIn)};
     AscendC::GlobalTensor<DataTypeOut> outputGlobal_;
+    AscendC::GlobalTensor<DataTypeIn> workspaceGlobal_;
     // vector核一次最多计算多少个元素
     int64_t stageSize_ = 0;
     // attribute
@@ -86,6 +91,9 @@ public:
         problemShape_ = problemShape;
         cLocalTmp_ = cLocal_[ubOffset].template ReinterpretCast<DataTypeIn>();;
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
+        if constexpr (useWorkspaceForC) {
+            workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.workspaceGmAddr));
+        }
     }
 
     __aicore__ inline AscendC::LocalTensor<DataTypeOut> DoFusionAndCast(
@@ -108,6 +116,58 @@ public:
         return outputLocal;
     }
 
+    // 连续整块从 workspaceGm 拷入 cLocal_：把 copyElems 个 DataTypeIn 看作单段连续数据，
+    // 一次 DataCopyPad 完成 GM->UB，并完成 MTE2->V 的同步。
+    __aicore__ inline void LoadCFromWorkspace(int64_t wsBase, int64_t copyElems)
+    {
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+        AscendC::DataCopyExtParams loadParams{
+            1, static_cast<uint32_t>(copyElems * sizeof(DataTypeIn)), 0, 0, 0};
+        AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
+        AscendC::DataCopyPad(cLocal_, workspaceGlobal_[wsBase], loadParams, padParams);
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
+    }
+
+    // INNER_PRECISE=0 且当前块 n%16∈(0,8) 时启用：cube 已把结果写入 workspaceGm，
+    // 这里把 baseM*baseN 连续整块从 workspaceGm 拷入 cLocal_，fusion 走连续路径，
+    // 输出按 GM 行步长写回。
+    __aicore__ inline void RunFromWorkspace(
+        BlockShape const& blockShape, int64_t blockShapeM, int64_t halfBlockShapeM, int64_t blockShapeN,
+        int64_t dstOffset, int64_t N, int64_t flagId)
+    {
+        // 每个 AIC 一份 workspace 槽；AIV0/AIV1 各取一半行
+        int64_t aicBlockIdx = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
+        int64_t fullM = Get<0>(blockShape);
+        int64_t slotSize = fullM * blockShapeN;
+        int64_t wsBase = aicBlockIdx * slotSize +
+                         AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
+        int64_t copyElems = blockShapeM * blockShapeN;
+        LoadCFromWorkspace(wsBase, copyElems);
+
+        int64_t offset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
+        // fusionOp 走连续路径（详见 fusion_add/mul 的 contiguous 重载）
+        fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, copyElems, /*contiguous=*/true);
+        AscendC::LocalTensor<DataTypeOut> outputLocal =
+            cLocal_.template ReinterpretCast<DataTypeOut>();
+        if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+            Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, copyElems);
+            AscendC::PipeBarrier<PIPE_V>();
+        } else {
+            outputLocal = cLocalTmp_;
+        }
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+        // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
+        AscendC::DataCopyExtParams copyParams{
+            static_cast<uint16_t>(blockShapeM),
+            static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
+            static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
+        AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
+        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
+    }
+
     __aicore__ inline void Run(BlockShape const& blockShape, int64_t dstOffset, int64_t flagId = 5)
     {
         // 默认1-2不再基于splitM区分, aiv 0~1分别搬运blockShapeM/2
@@ -117,6 +177,12 @@ public:
                           (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
+        int64_t N = Get<MNK_N>(problemShape_);
+        if (useWorkspaceForC && ((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) < 8)) {
+            RunFromWorkspace(blockShape, blockShapeM, halfBlockShapeM, blockShapeN, dstOffset, N, flagId);
+            return;
+        }
+
         int64_t blockShapeNAlign = AlignBlock<DataTypeOut>(blockShapeN); // 对齐16
         int64_t inputSize = blockShapeM * blockShapeNAlign;
 
@@ -127,7 +193,6 @@ public:
         });
         int64_t loop = 0;
         int64_t stageOffset = 0;
-        int64_t N = Get<MNK_N>(problemShape_);
         while (stageOffset < inputSize) {
             int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
             // Aiv1需要多偏移aiv0所处理的数据
@@ -167,7 +232,7 @@ public:
     __host_aicore__ static Params InitParams(Arguments const& args, GM_ADDR x3Gm)
     {
         FusionParams fusionParams = FusionOp::InitParams(args.fusionArgs, x3Gm);
-        Params params = {args.outGmAddr, fusionParams};
+        Params params = {args.outGmAddr, args.workspaceGmAddr, fusionParams};
         return params;
     }
 

@@ -41,11 +41,23 @@ struct FusionOpSelector<0, MmOutType, X3Type> {
     using type = Block::DefaultFusion<MmOutType, MmOutType>;
 };
 
-// 1. 将核心计算逻辑提取为独立的模板函数，将 OutType 作为模板参数
-template <class MMOUT_Type, class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
-          class A_LAYOUT, class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE, uint64_t FUSED_OP_TYPE>
-__aicore__ inline void ExecuteMatMulMix(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch) 
+template<uint64_t InnerPrecise, class C_TYPE>
+struct MmOutTypeSelector;
+
+template<class C_TYPE>
+struct MmOutTypeSelector<0, C_TYPE> {
+    using type = float;
+};
+
+template<class C_TYPE>
+struct MmOutTypeSelector<1, C_TYPE> {
+    using type = C_TYPE;
+};
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
+          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0, uint64_t INNER_PRECISE = 0>
+__aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
+    GM_ADDR yGM, GM_ADDR x3GM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -56,7 +68,7 @@ __aicore__ inline void ExecuteMatMulMix(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
-    using MmOutType = MMOUT_Type;
+    using MmOutType = typename MmOutTypeSelector<INNER_PRECISE, C_TYPE>::type;
     
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
@@ -86,30 +98,13 @@ __aicore__ inline void ExecuteMatMulMix(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using MatmulKernel = Kernel::KernelMatmulMixWithoutQue<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {aGM, bGM, yGM, biasGM},                           // gm addr
-        {yGM, {x3GM}},                                     // epilogue and fusion args
+        {tilingData.m, tilingData.n, tilingData.k, batch},                                              // shape
+        {.aGmAddr = aGM, .bGmAddr = bGM, .cGmAddr = yGM, .biasGmAddr = biasGM, .workspaceGmAddr = workspaceGM}, // gm addr
+        {yGM, workspaceGM, {x3GM}},                                                                     // epilogue and fusion args
         {&tilingData}};
 
     MatmulKernel mm;
     mm(params);
-}
-
-// 2. 外部入口函数：负责在运行时根据 innerPrecise 进行分发
-template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
-          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0>
-__aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
-{
-    // todo 运行时变量：后续改成从 tilingData 中获取
-    bool innerPrecise = true; 
-    if (innerPrecise) {
-        ExecuteMatMulMix<float, A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, A_LAYOUT, B_LAYOUT, C_LAYOUT, FULL_LOAD_MODE, FUSED_OP_TYPE>(
-            aGM, bGM, biasGM, yGM, x3GM, tilingData, batch);
-    } else {
-        ExecuteMatMulMix<C_TYPE, A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, A_LAYOUT, B_LAYOUT, C_LAYOUT, FULL_LOAD_MODE, FUSED_OP_TYPE>(
-            aGM, bGM, biasGM, yGM, x3GM, tilingData, batch);
-    }
 }
 
 } // namespace MatmulV3Advanced

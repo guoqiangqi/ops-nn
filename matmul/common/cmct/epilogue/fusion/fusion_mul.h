@@ -107,17 +107,25 @@ public:
 
     __aicore__ inline void operator()(const AscendC::LocalTensor<MmDataTypeIn>& srcLocal,
                                       AscendC::LocalTensor<DataTypeOut>& outputLocal, int64_t offset, int64_t curAivM,
-                                      int64_t curAivN, int strideN, int64_t stageSize)
+                                      int64_t curAivN, int strideN, int64_t stageSize, bool contiguous = false)
     {
         int64_t curAivNAlign = AlignBlock<X3Type>(curAivN);
 
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-        AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(stageSize / curAivNAlign),
-                                     static_cast<uint32_t>(curAivN * sizeof(X3Type)),
-                                     static_cast<uint32_t>((strideN - curAivN) * sizeof(X3Type)), 0, 0};
-        AscendC::DataCopyPadExtParams<X3Type> padParams{true, 0, 0, 0};
-        AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+        if (contiguous) {
+            // 连续路径：单次拷入 baseM*baseN 个 X3Type，无行步长
+            AscendC::DataCopyExtParams copyParams{
+                1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
+            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+        } else {
+            AscendC::DataCopyExtParams copyParams{static_cast<uint16_t>(stageSize / curAivNAlign),
+                                         static_cast<uint32_t>(curAivN * sizeof(X3Type)),
+                                         static_cast<uint32_t>((strideN - curAivN) * sizeof(X3Type)), 0, 0};
+            AscendC::DataCopyPadExtParams<X3Type> padParams{true, 0, 0, 0};
+            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+        }
 
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);

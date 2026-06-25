@@ -97,10 +97,18 @@ public:
 
     __aicore__ inline void operator()(
         const AscendC::LocalTensor<MmDataTypeIn>& srcLocal, AscendC::LocalTensor<DataTypeOut>& outputLocal,
-        int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize)
+        int64_t offset, int64_t curAivM, int64_t curAivN, int64_t strideN, int64_t stageSize, bool contiguous = false)
     {
         int64_t curAivNAlign = fixp1v2_? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<X3Type>(curAivN);
-        if (!needNdDma_) {
+        if (contiguous) {
+            // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入（无步长、无对齐 padding）
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+            AscendC::DataCopyExtParams copyParams{
+                1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
+            AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
+            AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
+        } else if (!needNdDma_) {
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
