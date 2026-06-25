@@ -64,11 +64,12 @@ TEST_F(swiglu_group_grad_test, test_case_fp32_no_clamp_no_topk_no_avail)
     td->H = H;
     td->blkH = T;
     td->splitHidden = 0;
-    td->clampLimit = 0.0f;
     td->blockFactor = T;
     td->groupIndexG = 0;
     td->ubChunkH = 16;
     td->numChunksPerRow = 1;
+    td->clampLimit = 0.0f;
+    td->clampLimitRecp = 0.0f;
 
     ReadFile("./swiglu_group_grad_data/input_dy.bin", dySize, dy, dySize);
     ReadFile("./swiglu_group_grad_data/input_x.bin", xSize, x, xSize);
@@ -111,11 +112,12 @@ TEST_F(swiglu_group_grad_test, test_case_fp16_no_clamp_no_topk_no_avail)
     td->H = H;
     td->blkH = T;
     td->splitHidden = 0;
-    td->clampLimit = 0.0f;
     td->blockFactor = T;
     td->groupIndexG = 0;
     td->ubChunkH = 16;
     td->numChunksPerRow = 1;
+    td->clampLimit = 0.0f;
+    td->clampLimitRecp = 0.0f;
 
     ReadFile("./swiglu_group_grad_data/input_dy_fp16.bin", dySize, dy, dySize);
     ReadFile("./swiglu_group_grad_data/input_x_fp16.bin", xSize, x, xSize);
@@ -158,11 +160,12 @@ TEST_F(swiglu_group_grad_test, test_case_fp32_with_clamp)
     td->H = H;
     td->blkH = T;
     td->splitHidden = 0;
-    td->clampLimit = 3.0f;
     td->blockFactor = T;
     td->groupIndexG = 0;
     td->ubChunkH = 16;
     td->numChunksPerRow = 1;
+    td->clampLimit = 3.0f;
+    td->clampLimitRecp = 1.0f / 3.0f;
 
     ReadFile("./swiglu_group_grad_data/input_dy.bin", dySize, dy, dySize);
     ReadFile("./swiglu_group_grad_data/input_x.bin", xSize, x, xSize);

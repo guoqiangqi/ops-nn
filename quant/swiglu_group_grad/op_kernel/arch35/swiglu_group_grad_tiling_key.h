@@ -28,11 +28,12 @@ struct SwigluGroupGradTilingData {
     int64_t H;
     int64_t blkH;
     int64_t splitHidden;
-    float clampLimit;
     int64_t blockFactor;
     int64_t groupIndexG;
     int64_t ubChunkH;
     int64_t numChunksPerRow;
+    float clampLimit;
+    float clampLimitRecp;
 };
 
 struct SwigluGroupGradSimtTilingData {
@@ -40,7 +41,7 @@ struct SwigluGroupGradSimtTilingData {
     int64_t H;
     int64_t groupIndexG;
     float clampLimit;
-    float reserved_;  // padding to align struct to 8 bytes
+    float clampLimitRecp;
 };
 
 ASCENDC_TPL_ARGS_DECL(

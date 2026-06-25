@@ -62,11 +62,13 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
         simtTiling->H = 0;
         simtTiling->groupIndexG = 0;
         simtTiling->clampLimit = 0.0f;
+        simtTiling->clampLimitRecp = 0.0f;
         schMode_ = TPL_SIMT_KERNEL;
         context_->SetBlockDim(1);
         OP_LOGI(context_->GetNodeName(),
-        "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, groupIndexG=%ld, schMode_=%ld",
-        simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->groupIndexG, schMode_);
+        "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, clampLimitRecp=%f, groupIndexG=%ld, schMode_=%ld",
+        simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->clampLimitRecp,
+        simtTiling->groupIndexG, schMode_);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -74,10 +76,12 @@ ge::graphStatus SwigluGroupGradSimtTiling::DoOpTiling()
     simtTiling->H = inputData.H;
     simtTiling->groupIndexG = inputData.groupIndexG;
     simtTiling->clampLimit = inputData.clampLimit;
+    simtTiling->clampLimitRecp = (inputData.clampLimit > 0.0f) ? (1.0f / inputData.clampLimit) : 0.0f;
     schMode_ = TPL_SIMT_KERNEL;
     OP_LOGI(context_->GetNodeName(),
-        "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, groupIndexG=%ld, schMode_=%ld",
-        simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->groupIndexG, schMode_);
+        "Simt simtTiling: totalRows=%ld, H=%ld, clampLimit=%f, clampLimitRecp=%f, groupIndexG=%ld, schMode_=%ld",
+        simtTiling->totalRows, simtTiling->H, simtTiling->clampLimit, simtTiling->clampLimitRecp,
+        simtTiling->groupIndexG, schMode_);
 
     return ge::GRAPH_SUCCESS;
 }
