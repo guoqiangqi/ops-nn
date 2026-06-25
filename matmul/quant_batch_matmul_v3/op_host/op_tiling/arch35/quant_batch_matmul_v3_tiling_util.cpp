@@ -21,19 +21,12 @@
 
 namespace optiling {
 namespace {
-constexpr uint64_t CUBE_BOUND_BW_SCALE = 10UL;
-constexpr uint64_t CUBE_BOUND_GM_BW = 16UL;
+constexpr double CUBE_BOUND_GM_BW = 1.6;
 constexpr uint64_t CUBE_BOUND_BLOCK_SIZE = 256UL;
-constexpr uint64_t CUBE_BOUND_L2_BW = 52UL;
+constexpr double CUBE_BOUND_L2_BW = 5.2;
 constexpr uint64_t CUBE_BOUND_SCALE_GROUP_SIZE = 32UL;
-constexpr uint64_t CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728UL;
-constexpr uint64_t CUBE_BOUND_FP8_CUBE_THROUGHPUT = 864UL;
-
-uint64_t CeilDivByScaledBandwidth(uint64_t value, uint64_t bandwidth)
-{
-    return value / bandwidth * CUBE_BOUND_BW_SCALE +
-           ops::CeilDiv(value % bandwidth * CUBE_BOUND_BW_SCALE, bandwidth);
-}
+constexpr double CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728.0;
+constexpr double CUBE_BOUND_FP8_CUBE_THROUGHPUT = 864.0;
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
@@ -67,7 +60,7 @@ bool IsCubeBound(const QuantBatchMatmulInfo& inputParams)
     const uint64_t n = inputParams.nSize;
     const uint64_t k = inputParams.kSize;
     const bool isFp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    const uint64_t cubeThroughput = isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP8_CUBE_THROUGHPUT;
+    const double cubeThroughput = isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP8_CUBE_THROUGHPUT;
     const uint64_t aGmCost = m * k;
     const uint64_t bGmCost = n * k;
     const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, CUBE_BOUND_BLOCK_SIZE) - 1UL);
@@ -78,10 +71,10 @@ bool IsCubeBound(const QuantBatchMatmulInfo& inputParams)
     const uint64_t l2Cost =
         aL2Cost + ops::CeilDiv(aL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE) +
         bL2Cost + ops::CeilDiv(bL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE);
-    const uint64_t transferCost =
-        CeilDivByScaledBandwidth(gmCost, CUBE_BOUND_GM_BW) +
-        CeilDivByScaledBandwidth(l2Cost, CUBE_BOUND_L2_BW);
-    const uint64_t cubeCost = ops::CeilDiv(2UL * m * n * k, cubeThroughput);
+    const double transferCost =
+        static_cast<double>(gmCost) / CUBE_BOUND_GM_BW + static_cast<double>(l2Cost) / CUBE_BOUND_L2_BW;
+    const double cubeCost = 2.0 * static_cast<double>(m) * static_cast<double>(n) * static_cast<double>(k) /
+                            cubeThroughput;
     return cubeCost > transferCost;
 }
 
