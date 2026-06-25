@@ -1,0 +1,10 @@
+build/
+dist/
+operators/softmax/build/
+operators/softmax/dist/
+*.so
+*.o
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile

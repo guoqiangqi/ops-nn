@@ -1,0 +1,21 @@
+case_id,x_shape,x_dtype,dim,expected_behavior,precision_requirements
+L0_001,"[1024, 2048]",float32,-1,basic_softmax,atol=1e-5
+L0_002,"[1024, 2048]",float32,0,basic_softmax_dim0,atol=1e-5
+L0_003,"[1024, 2048]",float32,1,basic_softmax_dim1,atol=1e-5
+L0_004,"[1024, 2048]",float16,-1,basic_softmax_fp16,atol=1e-3
+L0_005,"[1024, 2048]",bfloat16,-1,basic_softmax_bf16,atol=1e-2
+L0_006,"[1]",float32,0,single_element,atol=1e-5
+L0_007,"[1, 1]",float32,0,two_dim_single,atol=1e-5
+L0_008,"[10]",float32,0,vector_softmax,atol=1e-5
+L0_009,"[100, 200, 300]",float32,-1,three_dim_basic,atol=1e-5
+L0_010,"[1, 1, 1, 1]",float32,0,four_dim_single,atol=1e-5
+L0_011,"[1024, 2048]",float32,-1,basic_softmax_neg_dim,atol=1e-5
+L0_012,"[10, 20, 30]",float32,-2,middle_dim_softmax,atol=1e-5
+L0_013,"[100, 100]",float32,0,first_dim_softmax,atol=1e-5
+L0_014,"[50, 60, 70]",float32,2,last_dim_explicit,atol=1e-5
+L0_015,"[1000, 1000]",float64,-1,high_precision,atol=1e-6
+L0_016,"[2, 3, 4, 5]",float32,1,four_dim_middle,atol=1e-5
+L0_017,"[10, 20]",float32,-1,sum_equals_one,atol=1e-4
+L0_018,"[100, 200]",float32,0,all_positive_output,atol=1e-5
+L0_019,"[50, 60]",float32,-1,output_range_valid,atol=1e-5
+L0_020,"[10, 20, 30]",float32,1,probability_distribution,atol=1e-4
