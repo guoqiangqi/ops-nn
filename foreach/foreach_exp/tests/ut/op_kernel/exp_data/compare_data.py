@@ -24,8 +24,10 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
         precision = 1/1000
     elif d_type == "float32":
         precision = 1/10000
-    else:
+    elif d_type == "bfloat16_t":
         precision = 1/10
+    else:
+        precision = 0
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
