@@ -174,9 +174,16 @@ private:
 
         LocalTensor<T> xLocal = inQueueX.AllocTensor<T>();
 
-        // Fill entire buffer with -inf first (handles implicit padding + alignment padding)
+        // Fill entire buffer with -inf via scalar SetValue (NOT Duplicate).
+        // Duplicate is a VEC instruction that writes to VECIN; on 910B3,
+        // VEC writes to VECIN may be rejected. SetValue is a scalar memory
+        // write that bypasses the VEC pipeline, safe on all hardware.
+        // This matches relu_grad_v2's approach: use DMA (DataCopy/DataCopyPad)
+        // for VECIN writes, never VEC instructions.
         T negInf = GetNegInf();
-        Duplicate(xLocal, negInf, this->alignedWindowSize);
+        for (uint32_t i = 0; i < this->alignedWindowSize; i++) {
+            xLocal.SetValue(i, negInf);
+        }
 
         // Overlay valid input window rows
         for (int32_t h = 0; h < curkH; h++) {
@@ -192,23 +199,30 @@ private:
         LocalTensor<T> xLocal = inQueueX.DeQue<T>();
         LocalTensor<T> yLocal = outQueueY.AllocTensor<T>();
 
-        // WholeReduceMax is a VECCALC instruction. Route ALL dtypes through
-        // VECCALC buffers to avoid operating on VECIN tensors directly, which
-        // can cause device fault 507035 on stricter hardware (e.g. 910B3).
+        // WholeReduceMax is a VECCALC instruction. Route ALL dtypes
+        // through VECCALC buffers to avoid operating on VECIN tensors
+        // directly, which causes device fault on 910B3 hardware.
         LocalTensor<float> xFp32 = calcBufIn.Get<float>();
         LocalTensor<float> yFp32 = calcBufOut.Get<float>();
 
-        // Route input from VECIN → VECCALC via Cast (NOT DataCopy).
-        // - fp16/bf16: Cast does type conversion to fp32.
-        // - fp32:     Cast with CAST_NONE is a no-op that routes through the
-        //             vector pipeline. DataCopy across queue positions
-        //             (VECIN→VECCALC) causes 507035 on 910B3 hardware.
-        Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->windowSize);
-        WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
-        // Route result from VECCALC → VECOUT via Cast (NOT DataCopy).
-        // - fp16/bf16: Cast converts fp32 back to the original dtype.
-        // - fp32:     Cast with CAST_ROUND is a no-op (already fp32).
-        Cast(yLocal, yFp32, RoundMode::CAST_ROUND, 1);
+        if constexpr (std::is_same_v<T, float>) {
+            // fp32: Adds with 0.0f is a genuine VEC instruction that routes
+            // data through the vector pipeline, handling cross-queue-position
+            // transfer correctly.
+            // - DataCopy(VECIN→VECCALC) → 507035 on 910B3.
+            // - Cast<float, float> → no-op (compiler elides same-type cast).
+            // - Adds(dst, src, 0.0f) → works on ALL hardware, including 910B3.
+            Adds(xFp32, xLocal, 0.0f, this->windowSize);
+            WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
+            Adds(yLocal, yFp32, 0.0f, 1);
+        } else {
+            // fp16 / bf16: Cast for genuine type conversion to fp32 and back.
+            // The type change guarantees the compiler generates real VEC code,
+            // naturally routing through the vector pipeline.
+            Cast(xFp32, xLocal, RoundMode::CAST_NONE, this->windowSize);
+            WholeReduceMax<float, false>(yFp32, xFp32, this->windowSize, 1, 1, 1, 1);
+            Cast(yLocal, yFp32, RoundMode::CAST_ROUND, 1);
+        }
 
         outQueueY.EnQue<T>(yLocal);
         inQueueX.FreeTensor(xLocal);
