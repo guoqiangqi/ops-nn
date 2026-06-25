@@ -254,7 +254,9 @@ private:
     __aicore__ inline void CopyIn(int32_t progress);
     __aicore__ inline void CopyOut(int32_t progress);
     __aicore__ inline void Compute(int32_t progress);
-
+    __aicore__ inline void ComputeUint8(int32_t progress);
+    __aicore__ inline void ComputeInt8(int32_t progress);
+    __aicore__ inline void ComputeInt16(int32_t progress);
 private:
     AscendC::TPipe pipe;
     AscendC::TQue<AscendC::TPosition::VECIN, DOUBLE_BUFFER_NUM> inQueueX;
