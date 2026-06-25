@@ -71,22 +71,24 @@ public:
             {
                 ComputeRmsNormAndSmoothMax(baseGmOffset, rowGmOffset, this->lastDimSliceLenTail, rstdLocalTemp);
             }
-            this->localMax1 = this->quantMaxVal / this->localMax1;
+            // 修复: 分离倒数与量化因子, 避免 quantMaxVal/localMax1 fp32 上溢
+            float invMaxVal = 1.0f / this->localMax1;                 // 1/maxTemp, safe (maxTemp≥min_bf16>0)
+            float scaleOutput = this->localMax1 / this->quantMaxVal;  // scale = maxTemp/127
             PIPE_S_V();
             PIPE_MTE3_MTE2();
 
             rowGmOffset = 0;
             for (int32_t colIdx = 0; colIdx < this->lastDimLoopNum; ++colIdx) {
-                ComputeDynamicQuant(rowGmOffset, this->lastDimSliceLen);
+                ComputeDynamicQuant(rowGmOffset, this->lastDimSliceLen, invMaxVal);
                 CopyOutQuant(baseGmOffset, rowGmOffset, this->lastDimSliceLen);
                 rowGmOffset += this->lastDimSliceLen;
             }
             {
-                ComputeDynamicQuant(rowGmOffset, this->lastDimSliceLenTail);
+                ComputeDynamicQuant(rowGmOffset, this->lastDimSliceLenTail, invMaxVal);
                 CopyOutQuant(baseGmOffset, rowGmOffset, this->lastDimSliceLenTail);
             }
             LocalTensor<float> scalesTensor = scalesQue.template AllocTensor<float>();
-            scalesTensor.SetValue(0, 1 / this->localMax1);
+            scalesTensor.SetValue(0, scaleOutput);
             scalesQue.EnQue(scalesTensor);
             CopyOutScale(rowIdx);
 
@@ -95,11 +97,14 @@ public:
     }
 
 private:
-    __aicore__ inline void ComputeDynamicQuant(int32_t rowGmOffset, int32_t elementCount)
+    __aicore__ inline void ComputeDynamicQuant(int32_t rowGmOffset, int32_t elementCount, float invMaxVal)
     {
         LocalTensor<float> xLocalFp32 = xBufFp32.Get<float>();
         LocalTensor<T_Y> y12Local = outRowQue.template AllocTensor<T_Y>();
-        CopyInSmoothNorm(xLocalFp32, rowGmOffset, elementCount, this->localMax1);
+        CopyInSmoothNorm(xLocalFp32, rowGmOffset, elementCount, invMaxVal);
+        // 修复: 分两步乘, ratio = row/maxTemp ∈ [-1,1] 安全, 再 ×127
+        Muls(xLocalFp32, xLocalFp32, this->quantMaxVal, elementCount);
+        PipeBarrier<PIPE_V>();
         auto y1Local = y12Local[0];
         RoundFloat2IntQuant<T_Y>(y1Local, xLocalFp32, elementCount);
         outRowQue.template EnQue<T_Y>(y12Local);
@@ -120,16 +125,16 @@ private:
     }
 
     __aicore__ inline void CopyInSmoothNorm(
-        LocalTensor<float>& dstLocal, int32_t rowGmOffset, int32_t elementCount, float localMaxVal)
+        LocalTensor<float>& dstLocal, int32_t rowGmOffset, int32_t elementCount, float invMaxVal)
     {
         LocalTensor<T> smoothLocal = inRowsQue.template AllocTensor<T>();
         if (this->smoothExist) {
             DataCopyEx(smoothLocal[0], this->smoothGm[rowGmOffset], elementCount);
             Cast(dstLocal, smoothLocal, RoundMode::CAST_NONE, elementCount);
             PipeBarrier<PIPE_V>();
-            Muls(dstLocal, dstLocal, localMaxVal, elementCount);
+            Muls(dstLocal, dstLocal, invMaxVal, elementCount);
         } else {
-            Muls(dstLocal, dstLocal, localMaxVal, elementCount);
+            Muls(dstLocal, dstLocal, invMaxVal, elementCount);
         }
         PipeBarrier<PIPE_V>();
         inRowsQue.FreeTensor(smoothLocal);
