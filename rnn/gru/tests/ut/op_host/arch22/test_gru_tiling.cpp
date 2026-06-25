@@ -70,7 +70,7 @@ TEST_F(GruTiling, case_fixed_length_fp16_with_bias_init_h) {
         kInputIrInstanceBiasInitH, kOutputIrInstance,
         &compileInfo, "Ascend910B", 1U, 262144ULL, 8192);
 
-    uint64_t expectTilingKey = 0; // GRU_TPL_GRU_TPL_MM_FP16_SPLIT
+    uint64_t expectTilingKey = 0; // GRU_TPL_MM_FP16_SPLIT
     ExecuteTestCase(para, ge::GRAPH_SUCCESS, expectTilingKey);
 }
 

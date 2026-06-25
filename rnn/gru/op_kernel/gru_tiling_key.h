@@ -14,7 +14,7 @@
  */
 
 #ifndef __GRU_TILING_KEY_H__
-#define __GRU_TILING_KEY_H__s
+#define __GRU_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
