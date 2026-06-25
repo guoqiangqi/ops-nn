@@ -184,6 +184,7 @@ public:
                             stageSize / blockShapeN, blockShapeN * sizeof(DataTypeOut), (N - blockShapeN) * sizeof(DataTypeOut));
             AscendC::DataCopyExtParams copyParams{
                 static_cast<uint16_t>(stageSize / blockShapeN),
+                // static_cast<uint16_t>(Cmct::Gemm::CeilDiv(stageSize, blockShapeN)),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[outOffset], outputLocal, copyParams);
@@ -248,7 +249,7 @@ public:
         printf("=============== blockShapeN: %ld\n", blockShapeN);
         int64_t N = Get<MNK_N>(problemShape_);
         if constexpr (useWorkspaceForC) {
-            if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) < 8)) {
+            if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) < 9)) {
                 RunFromWorkspace(blockShape, blockShapeM, halfBlockShapeM, blockShapeN, dstOffset, N, flagId);
                 return;
             }

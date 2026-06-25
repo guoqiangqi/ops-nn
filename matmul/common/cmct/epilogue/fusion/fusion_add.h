@@ -107,8 +107,7 @@ public:
             // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入（无步长、无对齐 padding）
             AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-            AscendC::DataCopyExtParams copyParams{
-                1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
+            AscendC::DataCopyExtParams copyParams{1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
             AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
             AscendC::DataCopyPad(inputLocal_, inputGlobal_[offset], copyParams, padParams);
         } else if (!needNdDma_) {
