@@ -20,31 +20,28 @@
 
 using namespace op;
 
-#ifdef __cplusplus
-extern "C" {
-#endif
+namespace {
 
 constexpr size_t MAX_DIM_LEN = 8;
 
-static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
+const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16};
-static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
+const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
 
-static inline const std::initializer_list<op::DataType> &GetDtypeSupportList()
+inline bool CheckNpuArchSupportsBf16()
 {
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        return ASCEND910B_DTYPE_SUPPORT_LIST;
-    }
-    return ASCEND910_DTYPE_SUPPORT_LIST;
+    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
 }
 
-static bool CheckNotNull(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *buffer,
-                         const aclTensor *gradInput)
+inline const std::initializer_list<op::DataType> &GetDtypeSupportList()
+{
+    return CheckNpuArchSupportsBf16() ? ASCEND910B_DTYPE_SUPPORT_LIST : ASCEND910_DTYPE_SUPPORT_LIST;
+}
+
+bool CheckNotNull(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *buffer,
+                  const aclTensor *gradInput)
 {
     OP_CHECK_NULL(gradOutput, return false);
     OP_CHECK_NULL(self, return false);
@@ -53,9 +50,9 @@ static bool CheckNotNull(const aclTensor *gradOutput, const aclTensor *self, con
     return true;
 }
 
-static bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *gradInput)
+bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *gradInput)
 {
-    auto supportList = GetDtypeSupportList();
+    const auto supportList = GetDtypeSupportList();
     OP_CHECK_DTYPE_NOT_SUPPORT(gradOutput, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(gradInput, supportList, return false);
@@ -64,7 +61,7 @@ static bool CheckDtypeValid(const aclTensor *gradOutput, const aclTensor *self, 
     return true;
 }
 
-static bool CheckShape(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *gradInput)
+bool CheckShape(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *gradInput)
 {
     OP_CHECK_MAX_DIM(gradOutput, MAX_DIM_LEN, return false);
     OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
@@ -74,8 +71,8 @@ static bool CheckShape(const aclTensor *gradOutput, const aclTensor *self, const
     return true;
 }
 
-static aclnnStatus CheckParams(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *buffer,
-                               aclTensor *gradInput)
+aclnnStatus CheckParams(const aclTensor *gradOutput, const aclTensor *self, const aclTensor *buffer,
+                        aclTensor *gradInput)
 {
     CHECK_RET(CheckNotNull(gradOutput, self, buffer, gradInput), ACLNN_ERR_PARAM_NULLPTR);
     CHECK_RET(CheckDtypeValid(gradOutput, self, gradInput), ACLNN_ERR_PARAM_INVALID);
@@ -83,9 +80,9 @@ static aclnnStatus CheckParams(const aclTensor *gradOutput, const aclTensor *sel
     return ACLNN_SUCCESS;
 }
 
-static aclnnStatus ExecLogSigmoidBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self,
-                                                          const aclTensor *buffer, aclTensor *gradInput,
-                                                          uint64_t *workspaceSize, aclOpExecutor **executor)
+aclnnStatus ExecLogSigmoidBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self,
+                                                   const aclTensor *buffer, aclTensor *gradInput,
+                                                   uint64_t *workspaceSize, aclOpExecutor **executor)
 {
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
@@ -116,6 +113,12 @@ static aclnnStatus ExecLogSigmoidBackwardGetWorkspaceSize(const aclTensor *gradO
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
+
+}  // namespace
+
+#ifdef __cplusplus
+extern "C" {
+#endif
 
 aclnnStatus aclnnLogSigmoidBackwardGetWorkspaceSize(const aclTensor *gradOutput, const aclTensor *self,
                                                     const aclTensor *buffer, aclTensor *gradInput,

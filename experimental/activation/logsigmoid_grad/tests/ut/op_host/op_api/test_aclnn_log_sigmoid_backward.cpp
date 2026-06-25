@@ -14,9 +14,20 @@
 
 #include "op_api_ut_common/op_api_ut.h"
 #include "op_api_ut_common/tensor_desc.h"
+#include "op_api/aclnn_util.h"
 #include "opdev/platform.h"
 
 using namespace op;
+
+namespace {
+
+bool CheckCurrentArchSupportsBf16()
+{
+    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+    return curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
+}
+
+}  // namespace
 
 class l2_log_sigmoid_backward_test : public testing::Test {
 protected:
@@ -59,8 +70,7 @@ TEST_F(l2_log_sigmoid_backward_test, case_003_bfloat16)
     auto ut = OP_API_UT(aclnnLogSigmoidBackward, INPUT(gradOutputDesc, selfDesc, bufferDesc), OUTPUT(gradInputDesc));
     uint64_t workspaceSize = 0;
     aclnnStatus aclRet = ut.TestGetWorkspaceSize(&workspaceSize);
-    if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-        GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+    if (CheckCurrentArchSupportsBf16()) {
         EXPECT_EQ(aclRet, ACLNN_SUCCESS);
         ut.TestPrecision();
     } else {

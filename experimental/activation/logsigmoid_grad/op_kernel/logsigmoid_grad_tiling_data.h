@@ -18,7 +18,6 @@ struct LogsigmoidGradTilingData {
     int64_t formerLength;
     int64_t tailLength;
     int64_t tileLength;
-    int64_t dtypeId;
 };
 
 #endif

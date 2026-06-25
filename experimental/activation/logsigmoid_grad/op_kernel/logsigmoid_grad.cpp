@@ -12,21 +12,22 @@
 
 #include "logsigmoid_grad.h"
 
-template <typename D_T_X>
+template <uint32_t schMode>
 __global__ __aicore__ void logsigmoid_grad(
     GM_ADDR gradOutput, GM_ADDR self, GM_ADDR buffer, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling)
 {
+    (void)schMode;
     (void)workspace;
     REGISTER_TILING_DEFAULT(LogsigmoidGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(LogsigmoidGradTilingData, tilingData, tiling);
     AscendC::TPipe pipe;
 
-    if constexpr (std::is_same_v<D_T_X, float>) {
+    if constexpr (std::is_same_v<DTYPE_GRAD_OUTPUT, float>) {
         NsLogsigmoidGrad::KernelLogSigmoidGradFp32<float> op;
         op.Init(gradOutput, self, buffer, out, &tilingData, &pipe);
         op.Process();
     } else {
-        NsLogsigmoidGrad::KernelLogSigmoidGradCast<D_T_X> op;
+        NsLogsigmoidGrad::KernelLogSigmoidGradCast<DTYPE_GRAD_OUTPUT> op;
         op.Init(gradOutput, self, buffer, out, &tilingData, &pipe);
         op.Process();
     }

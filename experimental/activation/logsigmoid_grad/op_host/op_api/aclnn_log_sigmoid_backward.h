@@ -18,6 +18,17 @@
 extern "C" {
 #endif
 
+/**
+ * @brief Build the executor for `aclnnLogSigmoidBackward` and return workspace size.
+ *
+ * @param gradOutput Upstream gradient tensor.
+ * @param self Forward input tensor.
+ * @param buffer Reserved tensor input kept for interface compatibility.
+ * @param gradInput Output gradient tensor.
+ * @param workspaceSize Output workspace size in bytes.
+ * @param executor Output executor handle for the second-stage launch.
+ * @return `ACLNN_SUCCESS` on success, otherwise an ACLNN error code.
+ */
 ACLNN_API aclnnStatus aclnnLogSigmoidBackwardGetWorkspaceSize(
     const aclTensor *gradOutput,
     const aclTensor *self,
@@ -26,6 +37,15 @@ ACLNN_API aclnnStatus aclnnLogSigmoidBackwardGetWorkspaceSize(
     uint64_t *workspaceSize,
     aclOpExecutor **executor);
 
+/**
+ * @brief Launch `aclnnLogSigmoidBackward` with the executor created in stage 1.
+ *
+ * @param workspace Workspace buffer returned by `aclnnLogSigmoidBackwardGetWorkspaceSize`.
+ * @param workspaceSize Workspace size in bytes.
+ * @param executor Executor returned by `aclnnLogSigmoidBackwardGetWorkspaceSize`.
+ * @param stream Runtime stream used to launch the operator.
+ * @return `ACLNN_SUCCESS` on success, otherwise an ACLNN error code.
+ */
 ACLNN_API aclnnStatus aclnnLogSigmoidBackward(
     void *workspace,
     uint64_t workspaceSize,

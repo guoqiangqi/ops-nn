@@ -221,7 +221,6 @@ static ge::graphStatus FillTilingData(LogsigmoidGradTilingData *tiling, int64_t 
     tiling->formerLength = formerLength;
     tiling->tailLength = tailLength;
     tiling->tileLength = tileLength;
-    tiling->dtypeId = dtypeId;
     blockDim = static_cast<uint32_t>(usedCoreNum);
     return ge::GRAPH_SUCCESS;
 }
@@ -251,8 +250,7 @@ static ge::graphStatus LogsigmoidGradTilingFunc(gert::TilingContext *context)
                 OP_LOGE(context, "FillTilingData error"), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(blockDim);
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX);
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(LOGSIGMOID_GRAD_TPL_SCH_MODE_0));
     return ge::GRAPH_SUCCESS;
 }
 

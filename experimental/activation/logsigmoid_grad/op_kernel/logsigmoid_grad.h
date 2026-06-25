@@ -206,6 +206,7 @@ __aicore__ inline void RunCoreMath(LocalTensor<float> gradTensor, LocalTensor<fl
                            static_cast<uint32_t>(compareLength));
     PipeBarrier<PIPE_V>();
     Adds(tmp1, tmp0, 1.0f, static_cast<uint32_t>(compareLength));
+    PipeBarrier<PIPE_V>();
     Div(tmp2, tmp2, tmp1, static_cast<uint32_t>(compareLength));
     PipeBarrier<PIPE_V>();
     Mul(resultTensor, gradTensor, tmp2, static_cast<uint32_t>(compareLength));
