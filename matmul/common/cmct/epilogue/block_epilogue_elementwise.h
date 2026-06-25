@@ -246,6 +246,7 @@ public:
             }
         }
         Run(blockShapeM, halfBlockShapeM, blockShapeN, N, dstOffset, flagId);
+        return;
     }
 
     // static init
