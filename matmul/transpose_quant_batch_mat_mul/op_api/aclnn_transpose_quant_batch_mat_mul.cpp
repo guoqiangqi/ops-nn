@@ -587,7 +587,7 @@ inline static aclnnStatus CheckParams(
             OP_NAME, "x1, out, x1Scale, x2Scale",
             Ops::NN::FormatString("%s, %s, %s, %s", op::ToString(x1->GetStorageFormat()).GetString(),
                                   op::ToString(out->GetStorageFormat()).GetString(),
-                                  op::ToString(x1Scale->GetStorageFormat()).GetString(),
+                                  x1Scale != nullptr ? op::ToString(x1Scale->GetStorageFormat()).GetString() : "null",
                                   op::ToString(x2Scale->GetStorageFormat()).GetString())
                 .c_str(),
             Ops::NN::FormatString("The formats of %s cannot be %s", "x1, out, x1Scale, x2Scale", "FRACTAL_NZ").c_str());
