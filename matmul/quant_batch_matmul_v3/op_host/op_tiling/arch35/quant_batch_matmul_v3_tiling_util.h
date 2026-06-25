@@ -124,5 +124,6 @@ public:
     static uint64_t GetKernelType(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
     static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
+    static bool IsCubeBound(const QuantBatchMatmulInfo& inputParams);
 };
 } // namespace optiling

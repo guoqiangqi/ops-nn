@@ -21,6 +21,11 @@
 
 namespace optiling {
 namespace {
+constexpr double CUBE_BOUND_GM_BW = 1.6;
+constexpr double CUBE_BOUND_MMAD_K = 256.0;
+constexpr double CUBE_BOUND_FIXPIPE_BW = 5.2;
+constexpr double CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728.0;
+
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
 {
@@ -140,6 +145,21 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& i
         }
     }
     return biasMode;
+}
+
+bool QuantBatchMatMulV3TilingUtil::IsCubeBound(const QuantBatchMatmulInfo& inputParams)
+{
+    const double m = static_cast<double>(inputParams.mSize);
+    const double n = static_cast<double>(inputParams.nSize);
+    const double k = static_cast<double>(inputParams.kSize);
+    const bool isFp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
+    const double cubeThroughput =
+        isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP4_CUBE_THROUGHPUT / 2.0;
+    const double nonCubeCost =
+        (m * k + n * k) / CUBE_BOUND_GM_BW + (m * k * n / CUBE_BOUND_MMAD_K) +
+        (n * k * m / CUBE_BOUND_MMAD_K / CUBE_BOUND_FIXPIPE_BW);
+    const double cubeCost = 2.0 * m * n * k / cubeThroughput;
+    return nonCubeCost > cubeCost;
 }
 
 uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
