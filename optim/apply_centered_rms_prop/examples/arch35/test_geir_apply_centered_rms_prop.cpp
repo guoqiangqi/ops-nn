@@ -61,34 +61,34 @@ string GetTime()
 
 uint32_t GetDataTypeSize(DataType dt)
 {
-    uint32_t dilation = 1;
+    uint32_t typeSize = 1;
     uint32_t oneByte = 1;
     uint32_t twoByte = 2;
     uint32_t fourByte = 4;
     uint32_t eightByte = 8;
 
     if (dt == ge::DT_FLOAT) {
-        dilation = fourByte;
+        typeSize = fourByte;
     } else if (dt == ge::DT_FLOAT16) {
-        dilation = twoByte;
+        typeSize = twoByte;
     } else if (dt == ge::DT_BF16) {
-        dilation = twoByte;
+        typeSize = twoByte;
     } else if (dt == ge::DT_INT16) {
-        dilation = twoByte;
+        typeSize = twoByte;
     } else if (dt == ge::DT_UINT16) {
-        dilation = twoByte;
+        typeSize = twoByte;
     } else if (dt == ge::DT_INT32) {
-        dilation = fourByte;
+        typeSize = fourByte;
     } else if (dt == ge::DT_UINT32) {
-        dilation = fourByte;
+        typeSize = fourByte;
     } else if (dt == ge::DT_INT64) {
-        dilation = eightByte;
+        typeSize = eightByte;
     } else if (dt == ge::DT_UINT64) {
-        dilation = eightByte;
+        typeSize = eightByte;
     } else if (dt == ge::DT_INT8) {
-        dilation = oneByte;
+        typeSize = oneByte;
     }
-    return dilation;
+    return typeSize;
 }
 
 int32_t GenFloatData(
@@ -247,6 +247,12 @@ int main(int argc, char* argv[])
     };
     uint32_t graph_id = 0;
     ret = session->AddGraph(graph_id, graph, graph_options);
+    if (ret != SUCCESS) {
+        printf("%s - ERROR - [XIR]: Add graph failed\n", GetTime().c_str());
+        delete session;
+        GEFinalize();
+        return FAILED;
+    }
 
     printf("%s - INFO - [XIR]: Session add ir compute graph to ir session success\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: dump graph to txt\n", GetTime().c_str());
@@ -293,6 +299,7 @@ int main(int argc, char* argv[])
     std::cout << "Warning message: " << warning_str << std::endl;
     printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
     printf("%s - INFO - [XIR]: Start to finalize ir graph session\n", GetTime().c_str());
+    delete session;
     ret = ge::GEFinalize();
     if (ret != SUCCESS) {
         printf("%s - INFO - [XIR]: Finalize ir graph session failed\n", GetTime().c_str());
