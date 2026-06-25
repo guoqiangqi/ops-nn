@@ -151,8 +151,9 @@ private:
         uint32_t localHoStart = 0;
         uint32_t localHoSize = 0;
         uint32_t localPadUp = 0;
+        uint32_t localPadDown = 0;
         uint32_t localMStart = 0;
-        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
+        CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localPadDown, localMStart);
         LoadDedyL1(a1, batchIdx, localHoStart, localHoSize);
         LoadWeightL1(b1, nStart, curN, curNAlign);
         LoadBiasScaleL1(nStart, curN);
@@ -183,7 +184,7 @@ private:
             LocalTensor<filterType> b0(TPosition::B2, buf * tiling_->bl0BufBytes,
                 tiling_->bl0BufBytes / sizeof(filterType));
             WaitFlag<HardEvent::M_MTE1>(eventId);
-            LoadAL0(a0, a1, localHoSize, localPadUp, localMStart, curMAlign, kOff, curK);
+            LoadAL0(a0, a1, localHoSize, localPadUp, localPadDown, localMStart, curMAlign, kOff, curK);
             LoadBL0(b0, b1, kOff, curK, curNAlign);
             SetFlag<HardEvent::MTE1_M>(eventId);
             WaitFlag<HardEvent::MTE1_M>(eventId);
@@ -246,7 +247,7 @@ private:
     }
 
     __aicore__ inline void CalcLocalA1Params(uint32_t mStart, uint32_t curM, uint32_t& localHoStart,
-        uint32_t& localHoSize, uint32_t& localPadUp, uint32_t& localMStart) const
+        uint32_t& localHoSize, uint32_t& localPadUp, uint32_t& localPadDown, uint32_t& localMStart) const
     {
         uint32_t hiStart = mStart / tiling_->wi;
         localMStart = mStart - hiStart * tiling_->wi;
@@ -264,16 +265,27 @@ private:
         localHoStart = hasValidDedy ? static_cast<uint32_t>(validStart) : static_cast<uint32_t>(hoExpand);
         localHoSize = hasValidDedy ? static_cast<uint32_t>(validEnd - validStart) : 1;
         localPadUp = receptiveStart < 0 ? static_cast<uint32_t>(-receptiveStart) : 0;
+        localPadDown = receptiveEnd > hoExpand ? static_cast<uint32_t>(receptiveEnd - hoExpand) : 0;
     }
 
     __aicore__ inline void LoadDedyL1(const LocalTensor<dedyType>& a1, uint32_t batchIdx,
         uint32_t localHoStart, uint32_t localHoSize)
     {
         InitL1ZeroDedy(a1);
+
+        // 当前 A1 覆盖的 expanded dedy H 范围：
+        // [localHoStart, localHoStart + localHoSize)
+        uint32_t localHoEnd = localHoStart + localHoSize;
+
+        // 真实 dedy 的 ho 只有在 expanded 坐标 ho * strideH 落在上述范围内才需要搬运。
+        // start = ceil(localHoStart / strideH)
+        // end   = floor((localHoEnd - 1) / strideH) + 1
         uint32_t srcHoStart = DivCeil(localHoStart, tiling_->strideH);
-        uint32_t srcHoEnd = DivCeil(localHoStart + localHoSize, tiling_->strideH);
+        uint32_t srcHoEnd = DivCeil(localHoEnd, tiling_->strideH);
+
         srcHoStart = srcHoStart > tiling_->ho ? tiling_->ho : srcHoStart;
         srcHoEnd = srcHoEnd > tiling_->ho ? tiling_->ho : srcHoEnd;
+
         if (srcHoStart >= srcHoEnd) {
             return;
         }
@@ -286,12 +298,19 @@ private:
         params.srcDValue = static_cast<uint32_t>(tiling_->doHoWo);
         params.dstNzC0Stride = localHoSize * static_cast<uint32_t>(tiling_->woExpand);
         params.dstNzNStride = tiling_->strideW;
-        params.dstNzMatrixStride = static_cast<uint32_t>(tiling_->strideH * tiling_->woExpand) << tiling_->c0BitsA;
-        uint64_t srcOffset = static_cast<uint64_t>(batchIdx) * tiling_->cout * tiling_->doHoWo +
+        params.dstNzMatrixStride =
+            static_cast<uint32_t>(tiling_->strideH * tiling_->woExpand) << tiling_->c0BitsA;
+
+        uint64_t srcOffset =
+            static_cast<uint64_t>(batchIdx) * tiling_->cout * tiling_->doHoWo +
             static_cast<uint64_t>(srcHoStart) * tiling_->wo;
-        // Preserve the expanded-dedy stride phase after rebasing the current M block to local A1.
+
+        // A1 的 H 起点已经被 localHoStart rebase了，所以真实 dedy 的第一个 ho 要放到：
+        // expanded_h = srcHoStart * strideH
+        // local_h    = expanded_h - localHoStart
         uint32_t dstHoStart = srcHoStart * tiling_->strideH - localHoStart;
-        uint64_t dstOffset = (static_cast<uint64_t>(dstHoStart) * tiling_->woExpand) << tiling_->c0BitsA;
+        uint64_t dstOffset =
+            (static_cast<uint64_t>(dstHoStart) * tiling_->woExpand) << tiling_->c0BitsA;
         DataCopy(a1[dstOffset], dedyGm_[srcOffset], params);
     }
 
@@ -350,7 +369,7 @@ private:
     }
 
     __aicore__ inline void LoadAL0(LocalTensor<dedyType>& a0, const LocalTensor<dedyType>& a1,
-        uint32_t localHoSize, uint32_t localPadUp, uint32_t localMStart, uint32_t curMAlign,
+        uint32_t localHoSize, uint32_t localPadUp, uint32_t localPadDown, uint32_t localMStart, uint32_t curMAlign,
         uint32_t kOff, uint32_t curK)
     {
         LoadData3DParamsV2<dedyType> params;
@@ -366,7 +385,7 @@ private:
         params.padList[0] = static_cast<uint8_t>(tiling_->backpropPadLeft);
         params.padList[1] = static_cast<uint8_t>(tiling_->backpropPadRight);
         params.padList[2] = static_cast<uint8_t>(localPadUp);
-        params.padList[3] = 255;
+        params.padList[3] = static_cast<uint8_t>(localPadDown);
         params.strideW = 1;
         params.strideH = 1;
         params.mStartPt = localMStart;
