@@ -208,6 +208,7 @@ std::vector<PatternUniqPtr> MatMulToMatmulV3FusionPass::Patterns()
 
 bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
 {
+    OPS_LOG_I(kPassName, "jgx_2 MeetRequirements entry"); // jgx_del
     NodeIo nodeIo;
     FUSION_PASS_CHECK(matchResult->GetCapturedTensor(kCaptureTensorIdx, nodeIo) != SUCCESS,
                       OPS_LOG_E(kPassName, "Failed to get captured tensor."), return false);
@@ -219,6 +220,7 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
                       OPS_LOG_D(kPassName, "Can't get platformInfo."), return false);
 
     bool supportL12btBf16 = IsSupportL12BtBf16(platformInfo);
+    OPS_LOG_I(kPassName, "jgx_3 supportL12btBf16=%i", supportL12btBf16); // jgx_del
     FUSION_PASS_CHECK(!supportL12btBf16,
                       OPS_LOG_D(kPassName, "This fusion pass is not supported on this platform."),
                       return false);
@@ -227,6 +229,7 @@ bool MatMulToMatmulV3FusionPass::MeetRequirements(const std::unique_ptr<MatchRes
                       OPS_LOG_W(kPassName, "Input data type must be FP16, BF16, FP32 or INT8 when TransferOpTypeV1V2ToV3."),
                       return false);
 
+    OPS_LOG_I(kPassName, "jgx_5 MeetRequirements return true, will do Replacement"); // jgx_del
     return true;
 }
 
@@ -264,6 +267,9 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
 
     bool haveBias = matchedNode.GetInputsSize() > kBaseNodeNum;
     int64_t offsetX = 0;
+
+    OPS_LOG_I(kPassName, "jgx_9 Replacement entry, isBatch=%i transX1=%i transX2=%i haveBias=%i opImplModeEnum=%lld enableHf32=%i",
+              isBatch, transX1, transX2, haveBias, opImplModeEnum, enableHf32); // jgx_del
 
     DataType x1Dtype = inputDtypes[0];
     DataType x2Dtype = inputDtypes[1];
