@@ -261,7 +261,38 @@ uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
 
 uint64_t AdaptiveSlidingWindowTiling::GetApiLevel(NpuArch npuArch) const
 {
-    return QuantBatchMatMulV3TilingUtil::GetApiLevel(inputParams_, npuArch);
+    constexpr auto highLevel = static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
+    switch (npuArch) {
+        case NpuArch::DAV_3510: {
+            const bool isTensorapiCapable = IsTensorapiCapable();
+            if (IsPerblockBasicApiCapable(inputParams_)) {
+                return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            }
+            if (IsMxBasicApiCapable(inputParams_)) {
+                return isTensorapiCapable ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                            static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            }
+            if (IsNonMxCubeBasicApiCapable(inputParams_)) {
+                if (inputParams_.bFormat == ge::FORMAT_ND) {
+                    return isTensorapiCapable ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
+                                                static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+                }
+                if (inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && isTensorapiCapable) {
+                    return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
+                }
+            }
+            break;
+        }
+        case NpuArch::DAV_RESV:
+            if (inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8 &&
+                inputParams_.bFormat == ge::FORMAT_ND) {
+                return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
+            }
+            break;
+        default:
+            break;
+    }
+    return highLevel;
 }
 
 uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
