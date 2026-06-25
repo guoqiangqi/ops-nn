@@ -27,7 +27,7 @@ using namespace ConvKey;
 #define CONV2D_SCALAR_OPT_SEL(...)                                                                                   \
 ,                                                                                                                    \
 ASCENDC_TPL_UINT_SEL(BatchOne, ASCENDC_TPL_UI_LIST,                                                                  \
-    CONV_MULTI_BATCH, CONV_ONE_BATCH),                                                                               \
+    CONV_BATCH_ONE_DISABLE, CONV_ONE_BATCH),                                                                               \
 ASCENDC_TPL_UINT_SEL(NoPad, ASCENDC_TPL_UI_LIST,                                                                     \
     CONV_HAS_PAD, CONV_NO_PAD),                                                                                      \
 ASCENDC_TPL_UINT_SEL(SmallWeight, ASCENDC_TPL_UI_LIST, __VA_ARGS__)                                                  \
