@@ -175,32 +175,4 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo&
     return kernelType;
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetApiLevel(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch)
-{
-    constexpr auto highLevel = static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
-    const bool isTensorapiCapable = IsTensorapiCapable();
-    switch (npuArch) {
-        case NpuArch::DAV_3510:
-            if (IsPerblockBasicApiCapable(inputParams)) {
-                return static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-            }
-            if (IsMxBasicApiCapable(inputParams)) {
-                return isTensorapiCapable ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                            static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-            }
-            if (IsNonMxCubeBasicApiCapable(inputParams)) {
-                if (inputParams.bFormat == ge::FORMAT_ND) {
-                    return isTensorapiCapable ? static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL) :
-                                                static_cast<uint64_t>(QMMApiLevel::BASIC_LEVEL);
-                }
-                if (inputParams.bFormat == ge::FORMAT_FRACTAL_NZ && isTensorapiCapable) {
-                    return static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL);
-                }
-            }
-            break;
-        default:
-            break;
-    }
-    return highLevel;
-}
 }

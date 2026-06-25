@@ -308,9 +308,9 @@ uint64_t QuantBatchMatmulV3IterbatchTiling::GetKernelType() const
     return QuantBatchMatMulV3TilingUtil::GetKernelType(inputParams_, basicTiling_, false, false, false, false);
 }
 
-uint64_t QuantBatchMatmulV3IterbatchTiling::GetApiLevel(NpuArch npuArch) const
+uint64_t QuantBatchMatmulV3IterbatchTiling::GetApiLevel(NpuArch) const
 {
-    return QuantBatchMatMulV3TilingUtil::GetApiLevel(inputParams_, npuArch);
+    return static_cast<uint64_t>(QMMApiLevel::HIGH_LEVEL);
 }
 
 uint64_t QuantBatchMatmulV3IterbatchTiling::GetTilingKey() const
