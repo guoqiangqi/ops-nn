@@ -75,8 +75,8 @@ __aicore__ inline void QbmmCmctPertileKernel(
         dataParams.batchC3,
         dataParams.batchC4,
 
-        matmulTiling.stepKa * matmulTiling.baseK,
-        matmulTiling.stepKb * matmulTiling.baseK,
+        matmulTiling.kAL1,
+        matmulTiling.kBL1,
         matmulTiling.nBufferNum,
         dataParams.biasThreeDim,
         matmulTiling.isBias
@@ -93,4 +93,3 @@ __aicore__ inline void QbmmCmctPertileKernel(
     QbmmKernel qbmm;
     qbmm(params);
 }
-
