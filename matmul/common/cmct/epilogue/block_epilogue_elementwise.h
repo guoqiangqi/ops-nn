@@ -209,7 +209,7 @@ public:
         int64_t stageOffset = 0;
         while (stageOffset < inputSize) {
             int64_t offset = dstOffset + loop * stageSize / blockShapeNAlign * N;
-            // Aiv1需要多偏移aiv0所处理的数据 
+            // Aiv1需要多偏移aiv0所处理的数据
             offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
