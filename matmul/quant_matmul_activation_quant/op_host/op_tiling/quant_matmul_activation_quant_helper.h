@@ -99,16 +99,12 @@ bool QuantMatmulActivationQuantHelper<BaseT>::InitMatmulSize(
         return false;
     }
 
+    // 根据x1和x2的originalShape解析M/K/N
     // 维度提取，x1 shape: [x1Outer, x1Inner]
     auto x1Inner = x1Shape.GetDim(x1ShapeLen - LAST_FIRST_DIM_INDEX);
     auto x1Outer = x1Shape.GetDim(x1ShapeLen - LAST_SECOND_DIM_INDEX);
-    // x2 是 NZ 格式：[N0, N1, N2, N3]
-    auto x2N3 = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
-    auto x2N2 = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
-    auto x2N1 = x2Shape.GetDim(x2ShapeLen - LAST_THIRD_DIM_INDEX);
-    auto x2N0 = x2Shape.GetDim(x2ShapeLen - LAST_FOURTH_DIM_INDEX);
-    auto x2Outer = x2N1 * x2N2;
-    auto x2Inner = x2N0 * x2N3;
+    auto x2Inner = x2Shape.GetDim(x2ShapeLen - LAST_FIRST_DIM_INDEX);
+    auto x2Outer = x2Shape.GetDim(x2ShapeLen - LAST_SECOND_DIM_INDEX);
 
     OP_LOGI(this->inputParams_.opName, 
         "x1Inner: %ld, x1Outer: %ld, x2Inner: %ld, x2Outer: %ld, transA: %s, transB: %s",

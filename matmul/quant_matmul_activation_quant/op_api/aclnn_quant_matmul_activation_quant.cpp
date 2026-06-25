@@ -155,6 +155,16 @@ static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
     }
     originalShapeStr += "]";
     OP_LOGD("PrintTensorShapes: %s OriginalShape = %s", tensorName, originalShapeStr.c_str());
+
+    // Format
+    auto viewFormat = tensor->GetViewFormat();
+    auto storageFormat = tensor->GetStorageFormat();
+    auto originalFormat = tensor->GetOriginalFormat();
+    OP_LOGD("PrintTensorShapes: %s ViewFormat = %d, StorageFormat = %d, OriginalFormat = %d", 
+            tensorName, 
+            static_cast<int32_t>(viewFormat),
+            static_cast<int32_t>(storageFormat),
+            static_cast<int32_t>(originalFormat));
 }
 
 static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
@@ -167,8 +177,9 @@ static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     MxScaleContiguousProcess(params.x1Scale, executor);
     MxScaleContiguousProcess(params.x2Scale, executor);
 
-    // auto retNZProcess = WeightNZCaseProcess(params.x2, params.transposeX2, executor);
-    // CHECK_RET(retNZProcess == ACLNN_SUCCESS, retNZProcess);
+    // 设置x2的OriginalShape为它的ViewShape
+    auto retNZProcess = WeightNZCaseProcess(params.x2, params.transposeX2, executor);
+    CHECK_RET(retNZProcess == ACLNN_SUCCESS, retNZProcess);
 
     PrintTensorShapes(params.x2, "params.x2");
 
@@ -222,8 +233,25 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
     auto ret = PreProcessOriginalShape(params.x1, params.x1Scale, params.x2Scale);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
+    // 暂时先用x2的StorageShape，不执行GetWeightNzShape
+    // op::Shape weightNzShape = GetWeightNzShape(x2, transposeX2, isA8W4Float(x1, x2));
+    op::Shape weightNzShape = x2->GetStorageShape();
+//     if (!CheckWeightNzStorageShape(weightNzShape, x2->GetStorageShape())) {
+//       OP_LOGE(ACLNN_ERR_PARAM_INVALID,
+//               "x2'format only support NZ, but now x2's format is not NZ(Ascend affinity format). \
+// aclnnCalculateMatmulWeightSizeV2 and aclnnTransMatmulWeight can be used to convert the input format from ND to Ascend \
+// affinity format.");
+//       return ACLNN_ERR_PARAM_INVALID;
+//     }
+
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
+    // 设置x2的格式为NZ
+    x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    params.x2 = x2;
+    PrintTensorShapes(params.x2, "params.x2");
+    PrintTensorShapes(x2, "x2");
+
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();
     ret = aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(params, executorPtr);
