@@ -18,7 +18,7 @@
 struct InplaceScatterAddTilingData {
     uint64_t M;                    // var.shape[0]
     uint64_t N;                    // innerSize = product(var.shape[1:])
-    uint64_t K;                    // indices count
+    uint64_t K;                    // indices.shape[0] (number of index rows)
     uint64_t NAligned;             // N aligned to 32 bytes
     uint64_t frontCoreNum;         // cores processing front indices
     uint64_t tailCoreNum;          // cores processing tail indices
@@ -26,6 +26,7 @@ struct InplaceScatterAddTilingData {
     uint64_t tailCoreIndicesNum;   // indices per tail core
     uint64_t ubSize;               // UB size in elements
     uint64_t tilingKey;            // tiling key (ops_nn format)
+    uint64_t indicesInnerSize;     // product(indices.shape[1:]), 1 for 1D indices
 };
 
 #endif // INPLACE_SCATTER_ADD_TILING_DATA_H

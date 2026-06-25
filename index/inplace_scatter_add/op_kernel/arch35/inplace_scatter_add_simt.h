@@ -32,14 +32,14 @@ template <typename T, typename IDX_T>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
 inline void ScatterAddCompute32(
     uint32_t M, uint32_t N, uint32_t coreStartIdx, uint32_t coreIndicesNum,
-    uint32_t magic, uint32_t shift,
+    uint32_t magic, uint32_t shift, uint32_t indicesInnerSize,
     __gm__ T* var, __gm__ IDX_T* indices, __gm__ T* updates)
 {
     uint32_t totalElements = coreIndicesNum * N;
     if (N == 1) {
         for (uint32_t i = threadIdx.x; i < totalElements; i += blockDim.x) {
             uint32_t globalIdx = coreStartIdx + i;
-            IDX_T idx = indices[globalIdx];
+            IDX_T idx = indices[globalIdx * indicesInnerSize];
             if (idx >= 0 && static_cast<uint64_t>(idx) < static_cast<uint64_t>(M)) {
                 asc_atomic_add(&var[static_cast<uint64_t>(idx)], updates[globalIdx]);
             }
@@ -49,7 +49,7 @@ inline void ScatterAddCompute32(
             uint32_t localRow = Simt::UintDiv<uint32_t>(i, magic, shift);
             uint32_t col = i - localRow * N;
             uint32_t globalRow = coreStartIdx + localRow;
-            IDX_T idx = indices[globalRow];
+            IDX_T idx = indices[globalRow * indicesInnerSize];
             if (idx >= 0 && static_cast<uint64_t>(idx) < static_cast<uint64_t>(M)) {
                 uint64_t varOffset = static_cast<uint64_t>(idx) * static_cast<uint64_t>(N) + static_cast<uint64_t>(col);
                 uint64_t updatesOffset = static_cast<uint64_t>(globalRow) * static_cast<uint64_t>(N) + static_cast<uint64_t>(col);
@@ -63,7 +63,7 @@ template <typename T, typename IDX_T>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
 inline void ScatterAddCompute64(
     uint64_t M, uint64_t N, uint64_t coreStartIdx, uint64_t coreIndicesNum,
-    uint64_t magic, uint64_t shift,
+    uint64_t magic, uint64_t shift, uint64_t indicesInnerSize,
     __gm__ T* var, __gm__ IDX_T* indices, __gm__ T* updates)
 {
     uint64_t totalElements = coreIndicesNum * N;
@@ -71,7 +71,7 @@ inline void ScatterAddCompute64(
         for (uint64_t i = static_cast<uint64_t>(threadIdx.x); i < totalElements;
              i += static_cast<uint64_t>(blockDim.x)) {
             uint64_t globalIdx = coreStartIdx + i;
-            IDX_T idx = indices[globalIdx];
+            IDX_T idx = indices[globalIdx * indicesInnerSize];
             if (idx >= 0 && static_cast<uint64_t>(idx) < M) {
                 asc_atomic_add(&var[static_cast<uint64_t>(idx)], updates[globalIdx]);
             }
@@ -82,7 +82,7 @@ inline void ScatterAddCompute64(
             uint64_t localRow = Simt::UintDiv<uint64_t>(i, magic, shift);
             uint64_t col = i - localRow * N;
             uint64_t globalRow = coreStartIdx + localRow;
-            IDX_T idx = indices[globalRow];
+            IDX_T idx = indices[globalRow * indicesInnerSize];
             if (idx >= 0 && static_cast<uint64_t>(idx) < M) {
                 uint64_t varOffset = static_cast<uint64_t>(idx) * N + col;
                 uint64_t updatesOffset = globalRow * N + col;
@@ -106,6 +106,7 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
     int64_t frontCoreNum = tilingData->frontCoreNum;
     int64_t frontCoreIndicesNum = tilingData->frontCoreIndicesNum;
     int64_t tailCoreIndicesNum = tilingData->tailCoreIndicesNum;
+    int64_t indicesInnerSize = tilingData->indicesInnerSize;
 
     int64_t blockIdx = static_cast<int64_t>(AscendC::GetBlockIdx());
     int64_t coreStartIdx = blockIdx * frontCoreIndicesNum; 
@@ -139,10 +140,11 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
             AscendC::GetUintDivMagicAndShift<uint32_t>(magic, shift, N32);
         }
 
+        uint32_t indicesInnerSize32 = static_cast<uint32_t>(indicesInnerSize);
         asc_vf_call<ScatterAddCompute32<T, IDX_T>>(
             dim3(THREAD_NUM),
             M32, N32, coreStartIdx32, coreIndicesNum32,
-            magic, shift,
+            magic, shift, indicesInnerSize32,
             (__gm__ T*)var, (__gm__ IDX_T*)indices, (__gm__ T*)updates);
     } else {
         uint64_t M64 = static_cast<uint64_t>(M);
@@ -156,10 +158,11 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
             AscendC::GetUintDivMagicAndShift<uint64_t>(magic, shift, N64);
         }
 
+        uint64_t indicesInnerSize64 = static_cast<uint64_t>(indicesInnerSize);
         asc_vf_call<ScatterAddCompute64<T, IDX_T>>(
             dim3(THREAD_NUM),
             M64, N64, coreStartIdx64, coreIndicesNum64,
-            magic, shift,
+            magic, shift, indicesInnerSize64,
             (__gm__ T*)var, (__gm__ IDX_T*)indices, (__gm__ T*)updates);
     }
 }

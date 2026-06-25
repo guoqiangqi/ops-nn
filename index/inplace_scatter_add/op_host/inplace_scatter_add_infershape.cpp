@@ -35,30 +35,47 @@ static ge::graphStatus InferShapeInplaceScatterAdd(gert::InferShapeContext* cont
     const gert::Shape* updatesShape = context->GetInputShape(IDX_UPDATES);
     OP_CHECK_NULL_WITH_CONTEXT(context, updatesShape);
 
-    // Constraint: indices must be 1D
-    if (indicesShape->GetDimNum() != 1) {
-        OP_LOGE(context->GetNodeName(), "indices must be 1D, got %zu", indicesShape->GetDimNum());
+    // Constraint: indices.ndim >= 1
+    if (indicesShape->GetDimNum() < 1) {
+        OP_LOGE(context->GetNodeName(), "indices must have at least 1 dimension");
         return ge::GRAPH_FAILED;
     }
 
-    // Constraint: updates.shape == [indices.shape[0]] + var.shape[1:]
     int64_t N = indicesShape->GetDim(0);
     size_t varDimNum = varShape->GetDimNum();
-    if (updatesShape->GetDimNum() != varDimNum) {
-        OP_LOGE(context->GetNodeName(), "updates rank %zu != var rank %zu",
-            updatesShape->GetDimNum(), varDimNum);
-        return ge::GRAPH_FAILED;
-    }
-    if (updatesShape->GetDim(0) != N) {
-        OP_LOGE(context->GetNodeName(), "updates.shape[0]=%ld != N=%ld",
-            updatesShape->GetDim(0), N);
-        return ge::GRAPH_FAILED;
-    }
-    for (size_t i = 1; i < varDimNum; i++) {
-        if (updatesShape->GetDim(i) != varShape->GetDim(i)) {
-            OP_LOGE(context->GetNodeName(), "updates.shape[%zu]=%ld != var.shape[%zu]=%ld",
-                i, updatesShape->GetDim(i), i, varShape->GetDim(i));
+
+    if (indicesShape->GetDimNum() == 1) {
+        // 1D indices: updates.shape == [N] + var.shape[1:]
+        if (updatesShape->GetDimNum() != varDimNum) {
+            OP_LOGE(context->GetNodeName(), "updates rank %zu != var rank %zu",
+                updatesShape->GetDimNum(), varDimNum);
             return ge::GRAPH_FAILED;
+        }
+        if (updatesShape->GetDim(0) != N) {
+            OP_LOGE(context->GetNodeName(), "updates.shape[0]=%ld != N=%ld",
+                updatesShape->GetDim(0), N);
+            return ge::GRAPH_FAILED;
+        }
+        for (size_t i = 1; i < varDimNum; i++) {
+            if (updatesShape->GetDim(i) != varShape->GetDim(i)) {
+                OP_LOGE(context->GetNodeName(), "updates.shape[%zu]=%ld != var.shape[%zu]=%ld",
+                    i, updatesShape->GetDim(i), i, varShape->GetDim(i));
+                return ge::GRAPH_FAILED;
+            }
+        }
+    } else {
+        // Multi-dim indices: indices.shape == updates.shape
+        if (indicesShape->GetDimNum() != updatesShape->GetDimNum()) {
+            OP_LOGE(context->GetNodeName(), "indices rank %zu != updates rank %zu",
+                indicesShape->GetDimNum(), updatesShape->GetDimNum());
+            return ge::GRAPH_FAILED;
+        }
+        for (size_t i = 0; i < indicesShape->GetDimNum(); i++) {
+            if (indicesShape->GetDim(i) != updatesShape->GetDim(i)) {
+                OP_LOGE(context->GetNodeName(), "indices.shape[%zu]=%ld != updates.shape[%zu]=%ld",
+                    i, indicesShape->GetDim(i), i, updatesShape->GetDim(i));
+                return ge::GRAPH_FAILED;
+            }
         }
     }
 

@@ -45,7 +45,9 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
     for (size_t i = 1; i < varShape.GetDimNum(); i++) {
         N *= static_cast<uint64_t>(varShape.GetDim(i));
     }
-    uint64_t K = static_cast<uint64_t>(indicesShape.GetShapeSize());
+    uint64_t indicesTotalSize = static_cast<uint64_t>(indicesShape.GetShapeSize());
+    uint64_t K = (indicesShape.GetDimNum() >= 1) ? static_cast<uint64_t>(indicesShape.GetDim(0)) : indicesTotalSize;
+    uint64_t indicesInnerSize = (K > 0) ? (indicesTotalSize / K) : 1;
 
     if (K == 0 || M == 0) {
         InplaceScatterAddTilingData* tiling = context->GetTilingData<InplaceScatterAddTilingData>();
@@ -54,6 +56,7 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
         tiling->M = M;
         tiling->N = N;
         tiling->K = K;
+        tiling->indicesInnerSize = indicesInnerSize;
         context->SetBlockDim(1);
         context->SetTilingKey(0);
         size_t* currentWorkspace = context->GetWorkspaceSizes(1);
@@ -105,6 +108,7 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
     tiling->tailCoreIndicesNum = tailCoreIndicesNum;
     tiling->ubSize = ubSize;
     tiling->tilingKey = tilingKey;
+    tiling->indicesInnerSize = indicesInnerSize;
 
     context->SetBlockDim(static_cast<uint32_t>(frontCoreNum + tailCoreNum));
     context->SetTilingKey(tilingKey);
