@@ -206,6 +206,8 @@ private:
         LocalTensor<int32_t> targetLocal = targetQueue.AllocTensor<int32_t>();
 
         uint64_t rowOff = static_cast<uint64_t>(row) * static_cast<uint64_t>(cnt);
+        // Compute block lengths as uint32_t locals first: feeding cnt * sizeof(...) directly
+        // into the DataCopyExtParams brace-init narrows unsigned long -> uint32_t (-Wc++11-narrowing).
         uint32_t inputBlockLen = cnt * sizeof(T);
         uint32_t targetBlockLen = cnt * sizeof(int32_t);
 
