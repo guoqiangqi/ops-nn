@@ -136,30 +136,29 @@ ge::graphStatus ThresholdTiling::RunTiling()
     auto tiling = tilingContext->GetTilingData<EleBaseTilingDataV2>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, tiling);
 
-    dType = GetOrDefault(dtypeToTplMap, this->inputDtype, TPL_DEFAULT);
     ge::graphStatus res = ge::GRAPH_FAILED;
     if (this->inputDtype == ge::DT_BF16) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdCastDag<bfloat16_t, float>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdCastDagNoValue<bfloat16_t, float>::OpDag>(*tiling);
-    } else if (dType == ge::DT_FLOAT16) {
+    } else if (this->inputDtype == ge::DT_FLOAT16) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<half>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<half>::OpDag>(*tiling);
-    } else if (dType == ge::DT_FLOAT) {
+    } else if (this->inputDtype == ge::DT_FLOAT) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<float>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<float>::OpDag>(*tiling);
-    } else if (dType == ge::DT_INT8) {
+    } else if (this->inputDtype == ge::DT_INT8) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int8_t>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int8_t>::OpDag>(*tiling);
-    } else if (dType == ge::DT_UINT8) {
+    } else if (this->inputDtype == ge::DT_UINT8) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<uint8_t>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<uint8_t>::OpDag>(*tiling);
-    } else if (dType == ge::DT_INT16) {
+    } else if (this->inputDtype == ge::DT_INT16) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int16_t>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int16_t>::OpDag>(*tiling);
-    } else if (dType == ge::DT_INT32) {
+    } else if (this->inputDtype == ge::DT_INT32) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int32_t>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int32_t>::OpDag>(*tiling);
-    } else if (dType == ge::DT_INT64) {
+    } else if (this->inputDtype == ge::DT_INT64) {
         res = hasValue ? elewiseBaseTiling.DoTiling<ThresholdDag<int64_t>::OpDag>(*tiling)
             : elewiseBaseTiling.DoTiling<ThresholdDagNoValue<int64_t>::OpDag>(*tiling);
     } else {
@@ -171,7 +170,7 @@ ge::graphStatus ThresholdTiling::RunTiling()
 
     tilingContext->GetWorkspaceSizes(1)[0] = 0;
     tilingContext->SetTilingKey(GET_TPL_TILING_KEY(tiling->scheMode, 
-        hasValue ? TPL_HAS_VALUE : TPL_NO_VALUE, dType));
+        hasValue ? TPL_HAS_VALUE : TPL_NO_VALUE));
     tilingContext->SetBlockDim(tiling->blockNum);
     return res;
 }
@@ -182,11 +181,6 @@ ge::graphStatus TilingForThreshold(gert::TilingContext* tilingContext)
     auto compileInfo = tilingContext->GetCompileInfo<ThresholdCompileInfo>();
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, compileInfo);
     ThresholdTiling baseOpTiling(tilingContext);
-    if (baseOpTiling.CalcInputDtype() == ge::GRAPH_FAILED || 
-        baseOpTiling.CalcOutputDtype() == ge::GRAPH_FAILED || 
-        baseOpTiling.CheckShape() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
     OP_LOGD(tilingContext->GetNodeName(), "ThresholdV2Tiling RunTiling start.");
     return baseOpTiling.RunTiling();
 }
