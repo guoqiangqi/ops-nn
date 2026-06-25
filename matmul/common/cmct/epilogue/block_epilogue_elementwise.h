@@ -180,6 +180,7 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
             // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
+            printf("=================== stageSize:%ld   blockShapeN :%ld  N:%ld", stageSize, blockShapeN, N);
             printf("=================== copyout cout:%ld   len:%ld  dststride:%ld", 
                             stageSize / blockShapeN, blockShapeN * sizeof(DataTypeOut), (N - blockShapeN) * sizeof(DataTypeOut));
             AscendC::DataCopyExtParams copyParams{
