@@ -5,13 +5,18 @@
 |产品             |  是否支持  |
 |:-------------------------|:----------:|
 |  <term>Ascend 950PR/Ascend 950DT</term>   |     √    |
+|  <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>   |     √    |
+|  <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |     √    |
+|  <term>Atlas 200I/500 A2 推理产品</term>    |     ×    |
+|  <term>Atlas 推理系列产品</term>     |     ×    |
+|  <term>Atlas 训练系列产品</term>    |     √    |
 
 ## 功能说明
 
-- 算子功能：求 Soft Margin Loss 反向传播的梯度值。
+- 算子功能：求SoftMarginLoss反向传播的梯度值。
 - 计算公式：
 
-  Soft Margin Loss 的前向计算公式如下：
+  SoftMarginLoss的前向计算公式如下：
 
   $$
   loss_i = ln(1 + exp(-self_i \cdot target_i))
@@ -23,7 +28,7 @@
   out = cof \cdot \frac{-target \cdot exp(-self \cdot target)}{1 + exp(-self \cdot target)} \cdot grad\_output
   $$
 
-  其中 reduction 为 mean 时 $cof = 1/N$，否则 $cof = 1.0$。
+  其中reduction为mean时 $cof = 1/N$，否则 $cof = 1.0$。
 
 ## 参数说明
 
