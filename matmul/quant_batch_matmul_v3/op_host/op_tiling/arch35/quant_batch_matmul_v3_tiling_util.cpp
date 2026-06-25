@@ -21,19 +21,11 @@
 
 namespace optiling {
 namespace {
-constexpr uint64_t CUBE_BOUND_MX_GROUP_SIZE_K = 32UL;
-constexpr double CUBE_BOUND_MXFP4_BYTES = 0.5;
-constexpr double CUBE_BOUND_MXFP8_BYTES = 1.0;
-constexpr double CUBE_BOUND_E8M0_BYTES = 1.0;
 constexpr double CUBE_BOUND_GM_BW = 1.6;
 constexpr double CUBE_BOUND_BLOCK_SIZE = 256.0;
 constexpr double CUBE_BOUND_FIXPIPE_BW = 5.2;
 constexpr double CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728.0;
-
-uint64_t CeilDiv(uint64_t value, uint64_t factor)
-{
-    return factor == 0UL ? 0UL : (value + factor - 1UL) / factor;
-}
+constexpr double CUBE_BOUND_MX_SCALE_RATIO = 33.0 / 32.0;
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
@@ -158,39 +150,19 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& i
 
 bool QuantBatchMatMulV3TilingUtil::IsCubeBound(const QuantBatchMatmulInfo& inputParams)
 {
-    if (!inputParams.isMxPerGroup || inputParams.scaleDtype != ge::DT_FLOAT8_E8M0) {
-        return false;
-    }
     const double m = static_cast<double>(inputParams.mSize);
     const double n = static_cast<double>(inputParams.nSize);
     const double k = static_cast<double>(inputParams.kSize);
     const bool isFp4Input = inputParams.aDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT4_E2M1;
-    const bool isFp8Input = (inputParams.aDtype == ge::DT_FLOAT8_E4M3FN ||
-                             inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
-                            (inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
-                             inputParams.bDtype == ge::DT_FLOAT8_E5M2);
-    if (!isFp4Input && !isFp8Input) {
-        return false;
-    }
-    const double dataBytes = isFp4Input ? CUBE_BOUND_MXFP4_BYTES : CUBE_BOUND_MXFP8_BYTES;
     const double cubeThroughput =
         isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP4_CUBE_THROUGHPUT / 2.0;
-    const uint64_t groupSizeM = inputParams.groupSizeM == 0UL ? 1UL : inputParams.groupSizeM;
-    const uint64_t groupSizeN = inputParams.groupSizeN == 0UL ? 1UL : inputParams.groupSizeN;
-    const uint64_t groupSizeK = inputParams.groupSizeK == 0UL ? CUBE_BOUND_MX_GROUP_SIZE_K : inputParams.groupSizeK;
-    const double scaleBytes =
-        static_cast<double>(
-            (CeilDiv(inputParams.mSize, groupSizeM) + CeilDiv(inputParams.nSize, groupSizeN)) *
-            CeilDiv(inputParams.kSize, groupSizeK) * 2UL) *
-        CUBE_BOUND_E8M0_BYTES;
-    const double aBytes = m * k * dataBytes;
-    const double bBytes = n * k * dataBytes;
-    const double nonCubeCost =
-        (aBytes + bBytes + scaleBytes) / CUBE_BOUND_GM_BW +
-        aBytes * (n / CUBE_BOUND_BLOCK_SIZE - 1.0) / CUBE_BOUND_FIXPIPE_BW +
-        bBytes * (m / CUBE_BOUND_BLOCK_SIZE - 1.0) / CUBE_BOUND_FIXPIPE_BW;
+    const double transferCost =
+        (m * k + n * k) / CUBE_BOUND_GM_BW * CUBE_BOUND_MX_SCALE_RATIO +
+        (m * k * (n / CUBE_BOUND_BLOCK_SIZE - 1.0) * CUBE_BOUND_MX_SCALE_RATIO +
+         n * k * (m / CUBE_BOUND_BLOCK_SIZE - 1.0) * CUBE_BOUND_MX_SCALE_RATIO) /
+            CUBE_BOUND_FIXPIPE_BW;
     const double cubeCost = 2.0 * m * n * k / cubeThroughput;
-    return nonCubeCost > cubeCost;
+    return cubeCost > transferCost;
 }
 
 uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
