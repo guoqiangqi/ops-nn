@@ -15,8 +15,9 @@
 #ifndef INPLACE_INDEX_ADD_WITH_SORTED_ARCH35_FIX_H_
 #define INPLACE_INDEX_ADD_WITH_SORTED_ARCH35_FIX_H_
 
+#include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "arch35/inplace_index_add_with_sorted_struct.h"
+#include "inplace_index_add_with_sorted_struct.h"
 
 using namespace AscendC;
 
@@ -25,6 +26,20 @@ constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t INDEX_UB_NUM = 1536;
 constexpr uint32_t B32_REP_SIZE = 256 / sizeof(float);  // = 64
+
+constexpr MicroAPI::CastTrait castTraitB162B32 = {
+    MicroAPI::RegLayout::ZERO,
+    MicroAPI::SatMode::UNKNOWN,
+    MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::UNKNOWN,
+};
+
+constexpr MicroAPI::CastTrait castTraitB322B16 = {
+    MicroAPI::RegLayout::ZERO,
+    MicroAPI::SatMode::NO_SAT,
+    MicroAPI::MaskMergeMode::ZEROING,
+    RoundMode::CAST_RINT,
+};
 
 // ============================================================================
 // VF Helper: ceil alignment
@@ -99,7 +114,7 @@ __simd_vf__ inline void IndexAddSimdVfAlphaMain(
         MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueB16, valueUb + offset);
         MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  maskB32);
         MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, maskB32);
-        MicroAPI::Mul(scaledB32, valueB32, alphaVal, maskB32);
+        MicroAPI::Muls(scaledB32, valueB32, alphaVal, maskB32);
         MicroAPI::Add(outB32, selfB32, scaledB32, maskB32);
         MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, maskB32);
         MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + offset, outB16, maskB32);
@@ -121,7 +136,7 @@ __simd_vf__ inline void IndexAddSimdVfAlphaTail(
     MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueB16, valueUb + tailOffset);
     MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  maskTail);
     MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, maskTail);
-    MicroAPI::Mul(scaledB32, valueB32, alphaVal, maskTail);
+    MicroAPI::Muls(scaledB32, valueB32, alphaVal, maskTail);
     MicroAPI::Add(outB32, selfB32, scaledB32, maskTail);
     MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, maskTail);
     MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + tailOffset, outB16, maskTail);
@@ -321,7 +336,7 @@ private:
         uint32_t tailOffset = repeat * B32_REP_SIZE;
 
         if (enableAlpha == 1) {
-            IndexAddSimdVfAlphaMain<T>(selfUb, valueUb, outUb, repeat);
+            IndexAddSimdVfAlphaMain<T>(selfUb, valueUb, outUb, repeat, alphaDataFix);
             if (tail > 0) {
                 IndexAddSimdVfAlphaTail<T>(selfUb, valueUb, outUb, tailOffset, tail, alphaDataFix);
             }

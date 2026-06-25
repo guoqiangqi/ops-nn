@@ -24,10 +24,9 @@ extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(
 {
     AscendC::TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    REGISTER_TILING_DEFAULT(InplaceIndexAddWithSortedTilingData);
+    REGISTER_NONE_TILING;
 
     if (TILING_KEY_IS(TILING_KEY_FIX_F16)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_IS(TILING_KEY_FIX_F16)", InplaceIndexAddWithSortedTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddWithSortedTilingData, tilingData, tiling);
         InplaceIndexAddWithSortedFix<half> op(&pipe, &tilingData);
         op.Init(var, value, sorted_indices, pos, alpha);
@@ -35,7 +34,6 @@ extern "C" __global__ __aicore__ void inplace_index_add_with_sorted(
     }
 
     if (TILING_KEY_IS(TILING_KEY_FIX_BF16)) {
-        REGISTER_TILING_FOR_TILINGKEY("TILING_KEY_IS(TILING_KEY_FIX_BF16)", InplaceIndexAddWithSortedTilingData);
         GET_TILING_DATA_WITH_STRUCT(InplaceIndexAddWithSortedTilingData, tilingData, tiling);
         InplaceIndexAddWithSortedFix<bfloat16_t> op(&pipe, &tilingData);
         op.Init(var, value, sorted_indices, pos, alpha);
