@@ -18,6 +18,7 @@
 #include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_big_kernel.h"
 #include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_simt.h"
 #include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_parall_pool.h"
+#include "../adaptive_pool3d_common/arch35/adaptive_avg_pool3d_multi_w.h"
 #include "../adaptive_pool3d_common/arch35/adaptive_pool3d_tiling_struct.h"
 
 template <uint64_t TEMPLATE_MODE, uint64_t DYTPE_MODE, uint64_t MULTI_MODE, uint64_t FORMAT_MODE>
@@ -51,6 +52,11 @@ __global__ __aicore__ void adaptive_avg_pool3d(
     } else if constexpr (TEMPLATE_MODE == TPL_MODE_1 && DYTPE_MODE == TPL_DTYPE_0 && MULTI_MODE == TPL_MULTI_MODE_0) {
         GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dBigKernelTilingData, tilingData, tiling);
         AdaptivePool3d::AdaptiveAvgPool3dBigKernel<DTYPE_X> op(tilingData, pipeBase);
+        op.Init(x, y);
+        op.Process();
+    } else if constexpr (TEMPLATE_MODE == TPL_MODE_0 && DYTPE_MODE == TPL_DTYPE_0 && MULTI_MODE == TPL_MULTI_MODE_1) {
+        GET_TILING_DATA_WITH_STRUCT(AdaptivePool3DTiling::AdaptivePool3dMultiWTilingData, tilingData, tiling);
+        AdaptivePool3d::AdaptiveAvgPool3dMultiW<DTYPE_X> op(tilingData, pipeBase);
         op.Init(x, y);
         op.Process();
     }
