@@ -578,9 +578,13 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, 
     aclTensor* resComputeOut = nullptr;
     aclTensor* xComputeOut = nullptr;
 
+    int dstType = IsSocVersion950()
+                      ? static_cast<int>(outputTensor.y1Out->GetDataType())
+                      : static_cast<int>(op::DataType::DT_INT8);
+
     auto AddRmsNormQuantV2Outs = l0op::AddRmsNormQuantV2(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.betaOptional, inputTensor.scales1, inputTensor.scales2Optional,
                                                     inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, outputTensor.xOut, outputTensor.resOut,
-                                                    mode, paramStruct.epsilon, paramStruct.divMode, executor);
+                                                    mode, paramStruct.epsilon, paramStruct.divMode, dstType, executor);
     y1ComputeOut = std::get<IDX_0>(AddRmsNormQuantV2Outs);
     xComputeOut = std::get<IDX_2>(AddRmsNormQuantV2Outs);
     resComputeOut = std::get<IDX_3>(AddRmsNormQuantV2Outs);
