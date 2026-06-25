@@ -40,7 +40,8 @@ __aicore__ inline bool CopyFusionX3NdDma(
     ndDmaParams.loopInfo.loopLpSize[FIRST_DIM] = 0;
     ndDmaParams.loopInfo.loopLpSize[SECOND_DIM] = 0;
     ndDmaParams.loopInfo.loopLpSize[THIRD_DIM] = 0;
-    ndDmaParams.loopInfo.loopRpSize[FIRST_DIM] = static_cast<uint8_t>(curAivNAlign - strideN);
+    ndDmaParams.loopInfo.loopRpSize[FIRST_DIM] = static_cast<uint8_t>(
+        AscendC::Std::max(curAivNAlign - strideN, 0L));
     ndDmaParams.loopInfo.loopRpSize[SECOND_DIM] = 0;
     ndDmaParams.loopInfo.loopRpSize[THIRD_DIM] = 0;
     AscendC::DataCopy(inputLocal, inputGlobal, ndDmaParams);
@@ -85,6 +86,8 @@ __aicore__ inline bool CopyFusionX3(
             inputLocal, inputGlobal, curAivM, curAivNAlign, strideN, stageSize);
     }
 
+    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
     uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
     uint32_t blockLen = static_cast<uint32_t>(curAivN * sizeof(DataTypeOut));
     uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn));

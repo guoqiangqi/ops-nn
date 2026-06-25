@@ -207,7 +207,7 @@ public:
             return 0;
         }
         int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
-        return ubElems / NUM_TWO / nAlign;
+        return AscendC::Std::min(ubElems / NUM_TWO / nAlign, static_cast<int64_t>(UINT16_MAX));
     }
 
     __aicore__ inline void CopyBroadcastX3(AscendC::LocalTensor<CType> x3Local, int64_t curRows, int64_t curOffset,
