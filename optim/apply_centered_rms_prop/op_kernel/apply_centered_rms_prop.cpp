@@ -17,10 +17,12 @@
  * Template parameters (matching apply_centered_rms_prop_tiling_key.h):
  *   - D_T: Data type (half, float, bfloat16_t)
  *
- * Kernel parameters (9 tensor inputs + workspace + tiling):
- *   var, mg, ms, mom: ND state tensors (in-place updated)
+ * Kernel parameters (9 tensor inputs + single output var + workspace + tiling):
+ *   var, mg, ms, mom: ND state tensors (in-place updated; mg/ms/mom write back
+ *                     to their own input GM, matching canndev 1-output IR)
  *   lr, rho, momentum, epsilon: 0-D scalar tensors
  *   grad: ND gradient tensor
+ *   varOut: sole output; aliases var (in-place), so var GM is reused directly
  */
 
 #include "arch35/apply_centered_rms_prop.h"
@@ -30,14 +32,14 @@ __global__ __aicore__ void apply_centered_rms_prop(
     GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
     GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
     GM_ADDR grad,
-    GM_ADDR varOut, GM_ADDR mgOut, GM_ADDR msOut, GM_ADDR momOut,
+    GM_ADDR varOut,
     GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(ApplyCenteredRMSPropTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyCenteredRMSPropTilingData, tilingData, tiling);
 
-    // In-place: outputs share memory with inputs (varOut==var, mgOut==mg, etc.)
-    // Use the input addresses for computation and write-back
+    // Single output var aliases input var (in-place); mg/ms/mom updated in-place
+    // on their own input GM. Compute/write-back uses the input addresses.
     NsApplyCenteredRMSProp::ApplyCenteredRMSProp<D_T> op;
     op.Init(var, mg, ms, mom, lr, rho, momentum, epsilon, grad, &tilingData);
     op.Process();
