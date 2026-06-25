@@ -46,6 +46,8 @@ public:
     static const int32_t FIRST_DIM = 0;
     static const int32_t SECOND_DIM = 1;
     static const int32_t THIRD_DIM = 2;
+    // 是否支持 epilogue 的 baseM*baseN 连续 workspace 路径
+    static constexpr bool kSupportsWorkspaceCopy = true;
     // 升精度判定：MmDataTypeIn 与 X3Type 不同时，需要把 X3 cast 到 MmDataTypeIn 再相加
     static constexpr bool needUpcast = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
     AscendC::LocalTensor<X3Type> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};

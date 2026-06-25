@@ -92,10 +92,10 @@ public:
     AscendC::GlobalTensor<BType> bGlobal_;
     AscendC::GlobalTensor<CType> cGlobal_;
     AscendC::GlobalTensor<BiasType> biasGlobal_;
-    // INNER_PRECISE=0 时，cube 写到 workspace 的 MmOutType（=DataTypeIn）
+    // INNER_PRECISE=0 时，cube 写到 workspace 的 MmOutType（=DataTypeIn）；
+    // 是否启用由 BlockEpilogue 决定（add/mul 升精度=true，gelu/default=false）
     using MmOutType = typename BlockEpilogue::DataTypeIn;
-    static constexpr bool useWorkspaceForC =
-        !AscendC::IsSameType<typename BlockEpilogue::DataTypeIn, typename BlockEpilogue::DataTypeOut>::value;
+    static constexpr bool useWorkspaceForC = BlockEpilogue::useWorkspaceForC;
     AscendC::GlobalTensor<MmOutType> workspaceGlobal_;
     // shape
     TupleShape problemShape_{};

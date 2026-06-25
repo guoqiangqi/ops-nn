@@ -60,8 +60,12 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
-    // INNER_PRECISE=0：DataTypeIn(=float) 与 DataTypeOut(=C_TYPE) 不同；其它情况下不走 workspace 路径
-    static constexpr bool useWorkspaceForC = !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value;
+    // workspace 连续路径条件：升精度（DataTypeIn != DataTypeOut，对应 INNER_PRECISE=0）
+    // 且融合算子声明支持（add/mul=true，gelu/default=false）。
+    // 注意：kSupportsWorkspaceCopy=false 时，下文 RunFromWorkspace 整体被 if constexpr 跳过，
+    // 不会调用 fusionOp_(..., contiguous=true)，因此 gelu 等不需要新增 contiguous 重载。
+    static constexpr bool useWorkspaceForC =
+        !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value && FusionOp::kSupportsWorkspaceCopy;
     static constexpr uint16_t ZERO_FLAG = 0;
     static constexpr int64_t l0M = GetIntegralConstant<MNK_M, L0TileShape_>();
     static constexpr int64_t l0N = GetIntegralConstant<MNK_N, L0TileShape_>();
@@ -132,40 +136,42 @@ public:
 
     // INNER_PRECISE=0 且当前块 n%16∈(0,8) 时启用：cube 已把结果写入 workspaceGm，
     // 这里把 baseM*baseN 连续整块从 workspaceGm 拷入 cLocal_，fusion 走连续路径，
-    // 输出按 GM 行步长写回。
+    // 输出按 GM 行步长写回。仅在 useWorkspaceForC=true（add/mul 升精度场景）时编译生成。
     __aicore__ inline void RunFromWorkspace(
         BlockShape const& blockShape, int64_t blockShapeM, int64_t halfBlockShapeM, int64_t blockShapeN,
         int64_t dstOffset, int64_t N, int64_t flagId)
     {
-        // 每个 AIC 一份 workspace 槽；AIV0/AIV1 各取一半行
-        int64_t aicBlockIdx = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
-        int64_t fullM = Get<0>(blockShape);
-        int64_t slotSize = fullM * blockShapeN;
-        int64_t wsBase = aicBlockIdx * slotSize +
-                         AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
-        int64_t copyElems = blockShapeM * blockShapeN;
-        LoadCFromWorkspace(wsBase, copyElems);
+        if constexpr (useWorkspaceForC) {
+            // 每个 AIC 一份 workspace 槽；AIV0/AIV1 各取一半行
+            int64_t aicBlockIdx = AscendC::GetBlockIdx() / AscendC::GetTaskRation();
+            int64_t fullM = Get<0>(blockShape);
+            int64_t slotSize = fullM * blockShapeN;
+            int64_t wsBase = aicBlockIdx * slotSize +
+                             AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
+            int64_t copyElems = blockShapeM * blockShapeN;
+            LoadCFromWorkspace(wsBase, copyElems);
 
-        int64_t offset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
-        // fusionOp 走连续路径（详见 fusion_add/mul 的 contiguous 重载）
-        fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, copyElems, /*contiguous=*/true);
-        AscendC::LocalTensor<DataTypeOut> outputLocal =
-            cLocal_.template ReinterpretCast<DataTypeOut>();
-        if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
-            Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, copyElems);
-            AscendC::PipeBarrier<PIPE_V>();
-        } else {
-            outputLocal = cLocalTmp_;
+            int64_t offset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
+            // fusionOp 走连续路径（详见 fusion_add/mul 的 contiguous 重载）
+            fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, copyElems, /*contiguous=*/true);
+            AscendC::LocalTensor<DataTypeOut> outputLocal =
+                cLocal_.template ReinterpretCast<DataTypeOut>();
+            if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
+                Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, copyElems);
+                AscendC::PipeBarrier<PIPE_V>();
+            } else {
+                outputLocal = cLocalTmp_;
+            }
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
+            // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
+            AscendC::DataCopyExtParams copyParams{
+                static_cast<uint16_t>(blockShapeM),
+                static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
+                static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
+            AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
+            AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
         }
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-        // 输出仍按 GM 行步长写回，blockShapeN 不需要补齐
-        AscendC::DataCopyExtParams copyParams{
-            static_cast<uint16_t>(blockShapeM),
-            static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)), 0,
-            static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
-        AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
-        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
     }
 
     __aicore__ inline void Run(BlockShape const& blockShape, int64_t dstOffset, int64_t flagId = 5)
