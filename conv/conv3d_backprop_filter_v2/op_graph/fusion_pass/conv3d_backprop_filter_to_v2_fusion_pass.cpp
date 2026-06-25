@@ -99,7 +99,7 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
                 OP_LOGE(GetNodeType().GetString(), "GetInputDepthDim failed"), return false);
 
     if (!MeetDivideKCondition(di, cin, cout)) {
-        OP_LOGD(GetNodeType().GetString(), "need satisfy divide K condition.");
+        OP_LOGD(GetNodeType().GetString(), "not divide k condition");
         return false;
     }
 
