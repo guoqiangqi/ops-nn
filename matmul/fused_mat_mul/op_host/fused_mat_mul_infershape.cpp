@@ -69,7 +69,7 @@ ge::graphStatus InferShapeForFusedMatMul(InferShapeContext* context)
     const int64_t* inner_precise = attrs->GetAttrPointer<int64_t>(kInnerPreciseIdx);
 
     OP_CHECK_IF(
-        trans_a == nullptr || trans_b == nullptr || enable_hf32 == nullptr  || fused_op_type == nullptr ||
+        trans_a == nullptr || trans_b == nullptr || enable_hf32 == nullptr || fused_op_type == nullptr ||
             inner_precise == nullptr,
         CUBE_INNER_ERR_REPORT(op_name, "attribute is null"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(
