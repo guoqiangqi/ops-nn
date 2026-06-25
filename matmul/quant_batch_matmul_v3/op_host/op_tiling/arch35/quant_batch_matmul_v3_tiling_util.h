@@ -177,7 +177,6 @@ public:
         const std::vector<int64_t>& dimValueOfMKN);
     static uint64_t GetKernelType(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
-    static uint64_t GetApiLevel(const QuantBatchMatmulInfo& inputParams, NpuArch npuArch);
     static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
 };
 } // namespace optiling
