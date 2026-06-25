@@ -30,54 +30,6 @@ AscendString Conv3DBackpropFilterToV2FusionPass::GetNodeType() const
     return CONV_BACKPROP_FILTER_V2_PASS;
 }
 
-bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
-{
-    auto outputOriginFormat = outputDesc.GetOriginFormat();
-    if (outputOriginFormat == Format::FORMAT_NCDHW) {
-        OP_LOGD(GetNodeType().GetString(), "y format is NCDHW, need not insert transpose node.");
-        return false;
-    }
-
-    bool isDynamic = input0Desc.GetShape().GetShapeSize() == -1 || 
-                input2Desc.GetShape().GetShapeSize() == -1 ||
-                outputDesc.GetShape().GetShapeSize() == -1;
-    if (isDynamic) {
-        OP_LOGD(GetNodeType().GetString(), "all shape must be specify.");
-        return false;
-    }
-
-    auto yShapeVec = outputDesc.GetShape().GetDims();
-    OP_CHECK_IF(yShapeVec.size() != CONV_DIM_LENGTH,
-                OP_LOGE(GetNodeType().GetString(), "y shape size %zu != %d", yShapeVec.size(), CONV_DIM_LENGTH),
-                return false);
-
-    int64_t cin = 0, cout = 0, di = 0;
-    if (outputOriginFormat == Format::FORMAT_NDHWC) {
-        cin = yShapeVec[C_DIM_NDHWC_INDEX];
-        cout = yShapeVec[N_DIM_NDHWC_INDEX];
-        auto xShapeVec = input0Desc.GetShape().GetDims();
-        OP_CHECK_IF(xShapeVec.size() != CONV_DIM_LENGTH,
-                    OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for NDHWC format",
-                            xShapeVec.size(), CONV_DIM_LENGTH), return false);
-        di = xShapeVec[D_DIM_NDHWC_INDEX];
-    } else {
-        cin = yShapeVec[C_DIM_DHWCN_INDEX];
-        cout = yShapeVec[N_DIM_DHWCN_INDEX];
-        auto xShapeVec = input0Desc.GetShape().GetDims();
-        OP_CHECK_IF(xShapeVec.size() != CONV_DIM_LENGTH,
-                    OP_LOGE(GetNodeType().GetString(), "x shape size %zu != %d for DHWCN format",
-                            xShapeVec.size(), CONV_DIM_LENGTH), return false);
-        di = xShapeVec[D_DIM_NCDHW_INDEX];
-    } 
-    
-    if (di * cin * cout >= CONDICTION_DIVIDE_K) {
-        OP_LOGD(GetNodeType().GetString(), "need satisfy divide K condition.");
-        return false;
-    }
-
-    OP_LOGD(GetNodeType().GetString(), "Transpose needed");
-    return true;
-}
 
 bool Conv3DBackpropFilterToV2FusionPass::CreateOutputWithTranspose(
     EsGraphBuilder& builder, 
@@ -151,11 +103,6 @@ GraphUniqPtr Conv3DBackpropFilterToV2FusionPass::Replacement(const GNode& convBp
                 return nullptr);
     
     EsTensorHolder finalY = conv3dBackpropFilterV2;
-    bool needTranspose = CheckTransposeNeeded();
-    if (needTranspose) {
-        OP_CHECK_IF(!CreateOutputWithTranspose(builder, conv3dBackpropFilterV2, conv3dBackpropFilterV2Node, finalY),
-                    OP_LOGE(GetNodeType().GetString(), "Create y with transpose failed"), return nullptr);
-    } 
     
     return builder.BuildAndReset(std::vector<EsTensorHolder>{finalY});
 }
