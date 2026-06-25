@@ -106,9 +106,9 @@ struct TilingInputs {
     int64_t kH, kW, sH, sW, padT, padL;
 };
 
-// Parse shape, attributes, validate, and compute output dims + window size.
-// Returns GRAPH_FAILED and logs on error.
-static inline ge::graphStatus ParseTilingInputs(
+// Get block size, tiling data, UB/core info, workspace size, and validate BF16 SoC.
+// Fills in->blockSize, in->tiling, in->ubSize, in->coreNum, in->sysWorkspaceSize.
+static inline ge::graphStatus GetPlatformInfo(
     gert::TilingContext* context, TilingInputs* in)
 {
     in->blockSize = Ops::Base::GetUbBlockSize(context);
@@ -127,6 +127,65 @@ static inline ge::graphStatus ParseTilingInputs(
         socVersion != platform_ascendc::SocVersion::ASCEND310B &&
         context->GetInputDesc(0)->GetDataType() == ge::DT_BF16) {
         OP_LOGE(context, "BF16 not supported on this SoC version.");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+// Validate spatial dims, compute output dimensions, check bounds and UB capacity.
+// Fills in->hOut, in->wOut, in->totalElements, in->windowElements.
+static inline ge::graphStatus ValidatePoolingOutput(
+    gert::TilingContext* context, TilingInputs* in,
+    const int64_t* ksizeData, const int64_t* stridesData,
+    const int64_t* padsData, bool ceilMode, ge::DataType dataType)
+{
+    if (!ValidateSpatialDims(ksizeData, stridesData, 2, 3, "MaxPoolV3")) {
+        return ge::GRAPH_FAILED;
+    }
+
+    int64_t padB = padsData[PAD_BOTTOM], padR = padsData[PAD_RIGHT];
+    in->hOut = CalculateUpdateDim(in->kH, in->padT, padB, in->sH, ceilMode, in->hIn);
+    in->wOut = CalculateUpdateDim(in->kW, in->padL, padR, in->sW, ceilMode, in->wIn);
+
+    if (in->hOut == UNKNOWN_DIM_VALUE || in->wOut == UNKNOWN_DIM_VALUE ||
+        in->n == UNKNOWN_DIM_VALUE || in->c == UNKNOWN_DIM_VALUE) {
+        OP_LOGE(context, "Dynamic shape not fully resolved.");
+        return ge::GRAPH_FAILED;
+    }
+    if (in->hOut <= 0 || in->wOut <= 0) {
+        OP_LOGE(context, "Invalid output dims: hOut=%ld, wOut=%ld", in->hOut, in->wOut);
+        return ge::GRAPH_FAILED;
+    }
+
+    in->totalElements = static_cast<uint64_t>(in->n) * in->c * in->hOut * in->wOut;
+    if (in->totalElements == 0) {
+        OP_LOGE(context, "totalElements is 0");
+        return ge::GRAPH_FAILED;
+    }
+
+    in->windowElements = static_cast<uint64_t>(in->kH) * in->kW;
+
+    // Verify kernel window fits in UB.
+    // Each 32B block holds elementsPerBlock elements of type T:
+    //   float32 (4B): 2 elements/block;  float16/bf16 (2B): 4 elements/block
+    uint64_t elementsPerBlock = (dataType == ge::DT_FLOAT) ? 2 : 4;
+    uint64_t tileBlockNum = (in->ubSize / in->blockSize / MAX_POOL_V3_BUFFER_NUM) / elementsPerBlock;
+    uint64_t maxUbElements = (tileBlockNum * in->blockSize) / in->typeLength;
+    if (in->windowElements > maxUbElements) {
+        OP_LOGE(context, "Kernel window too large for UB: %lu > %lu",
+                in->windowElements, maxUbElements);
+        return ge::GRAPH_FAILED;
+    }
+
+    return ge::GRAPH_SUCCESS;
+}
+
+// Parse shape, attributes, validate, and compute output dims + window size.
+// Returns GRAPH_FAILED and logs on error.
+static inline ge::graphStatus ParseTilingInputs(
+    gert::TilingContext* context, TilingInputs* in)
+{
+    if (GetPlatformInfo(context, in) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
@@ -166,46 +225,9 @@ static inline ge::graphStatus ParseTilingInputs(
     in->kH = ksizeData[2]; in->kW = ksizeData[3];
     in->sH = stridesData[2]; in->sW = stridesData[3];
     in->padT = padsData[PAD_TOP]; in->padL = padsData[PAD_LEFT];
-    int64_t padB = padsData[PAD_BOTTOM], padR = padsData[PAD_RIGHT];
 
-    if (!ValidateSpatialDims(ksizeData, stridesData, 2, 3, "MaxPoolV3")) {
-        return ge::GRAPH_FAILED;
-    }
-
-    in->hOut = CalculateUpdateDim(in->kH, in->padT, padB, in->sH, ceilMode, in->hIn);
-    in->wOut = CalculateUpdateDim(in->kW, in->padL, padR, in->sW, ceilMode, in->wIn);
-
-    if (in->hOut == UNKNOWN_DIM_VALUE || in->wOut == UNKNOWN_DIM_VALUE ||
-        in->n == UNKNOWN_DIM_VALUE || in->c == UNKNOWN_DIM_VALUE) {
-        OP_LOGE(context, "Dynamic shape not fully resolved.");
-        return ge::GRAPH_FAILED;
-    }
-    if (in->hOut <= 0 || in->wOut <= 0) {
-        OP_LOGE(context, "Invalid output dims: hOut=%ld, wOut=%ld", in->hOut, in->wOut);
-        return ge::GRAPH_FAILED;
-    }
-
-    in->totalElements = static_cast<uint64_t>(in->n) * in->c * in->hOut * in->wOut;
-    if (in->totalElements == 0) {
-        OP_LOGE(context, "totalElements is 0");
-        return ge::GRAPH_FAILED;
-    }
-
-    in->windowElements = static_cast<uint64_t>(in->kH) * in->kW;
-
-    // Verify kernel window fits in UB.
-    // Each 32B block holds elementsPerBlock elements of type T:
-    //   float32 (4B): 2 elements/block;  float16/bf16 (2B): 4 elements/block
-    uint64_t elementsPerBlock = (dataType == ge::DT_FLOAT) ? 2 : 4;
-    uint64_t tileBlockNum = (in->ubSize / in->blockSize / MAX_POOL_V3_BUFFER_NUM) / elementsPerBlock;
-    uint64_t maxUbElements = (tileBlockNum * in->blockSize) / in->typeLength;
-    if (in->windowElements > maxUbElements) {
-        OP_LOGE(context, "Kernel window too large for UB: %lu > %lu",
-                in->windowElements, maxUbElements);
-        return ge::GRAPH_FAILED;
-    }
-
-    return ge::GRAPH_SUCCESS;
+    return ValidatePoolingOutput(context, in, ksizeData, stridesData,
+                                  padsData, ceilMode, dataType);
 }
 
 static ge::graphStatus MaxPoolV3TilingFunc(gert::TilingContext* context)

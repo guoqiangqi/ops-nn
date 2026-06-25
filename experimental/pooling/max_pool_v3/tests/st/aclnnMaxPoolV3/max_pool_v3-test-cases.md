@@ -67,8 +67,6 @@ GENERAL_SHAPES = [
 ]
 ```
 
-用例总数 = (18 TEST_SHAPES + 14 GENERAL_SHAPES) × 3 dtypes = **96 理论用例**（排除平台限制后实际有效 ~60+）
-
 ## 典型用例
 
 | # | 类别 | Shape | DType | Kernel | Stride | Pads | ceilMode |

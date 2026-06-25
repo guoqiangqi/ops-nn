@@ -19,7 +19,6 @@
 #define __MAX_POOL_V3_UTIL_H__
 
 #include <cstdint>
-#include <cassert>
 #include <string>
 
 // ============================================================================
@@ -51,11 +50,13 @@ static constexpr size_t PAD_RIGHT = 3;
 static constexpr int64_t DEFAULT_PADS[4] = {0, 0, 0, 0};
 
 // Integer division rounding to -Infinity (floor division).
-// y must be > 0; validated by ValidateSpatialDims before calling.
+// Caller must validate y > 0 via ValidateSpatialDims before calling.
+// Defensive guard: if y <= 0 (programmer error), return 0 to avoid UB.
 static inline int64_t DivRtn(int64_t x, int64_t y)
 {
-    // assert: stride must be validated > 0 by caller (ValidateSpatialDims)
-    assert(y > 0 && "DivRtn: divisor must be > 0, validate stride before calling");
+    if (y <= 0) {
+        return 0;
+    }
     int64_t q = x / y;
     int64_t r = x % y;
     if (r < 0) {
