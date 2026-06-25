@@ -31,7 +31,7 @@ using namespace std;
 using namespace ge;
 
 class TestApplyFtrlTiling : public testing::Test {
-   protected:
+   protected: 
     static void SetUpTestCase() { std::cout << "TestApplyFtrlTiling SetUp" << std::endl; }
 
     static void TearDownTestCase() { std::cout << "TestApplyFtrlTiling TearDown" << std::endl; }
