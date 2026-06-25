@@ -188,7 +188,7 @@ static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
     CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
     // Invoke l0 operator QuantMatmulActivationQuant for calculation.
     auto quantMatmulActivationQuantResults = l0op::QuantMatmulActivationQuant(
-        params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.y, params.yScale, params.transposeX1, params.transposeX2,
+        params.x1, params.x2, params.x1Scale, params.x2Scale, params.bias, params.transposeX1, params.transposeX2,
         params.groupSize, params.activationType, params.quantMode, params.roundMode, params.scaleAlg, params.dstTypeMax, executor);
     
     auto yComputeOut = std::get<IDX_0>(quantMatmulActivationQuantResults);
@@ -246,7 +246,6 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    // 设置x2的格式为NZ
     x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
     params.x2 = x2;
     PrintTensorShapes(params.x2, "params.x2");
@@ -256,6 +255,10 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
     auto executorPtr = uniqueExecutor.get();
     ret = aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(params, executorPtr);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
+
+    PrintTensorShapes(params.y, "params.y");
+    PrintTensorShapes(params.yScale, "params.yScale");
+
     // Standard syntax, get the size of workspace needed during computation.
     *workspaceSize = uniqueExecutor->GetWorkspaceSize();
     uniqueExecutor.ReleaseTo(executor);
