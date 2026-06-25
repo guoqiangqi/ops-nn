@@ -164,3 +164,4 @@ static ge::graphStatus InferShapeForWeightQuantBatchMatmulV2(gert::InferShapeCon
 namespace Ops::NN::MatMul {
 IMPL_OP_INFERSHAPE(WeightQuantBatchMatmulV2).InferShape(InferShapeForWeightQuantBatchMatmulV2);
 }
+

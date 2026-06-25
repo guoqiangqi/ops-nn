@@ -56,3 +56,4 @@ IMPL_OP_INFERSHAPE(QuantBatchMatmulV3)
     .InferShape(InferShapeForQuantBatchMatmulV3)
     .InferShapeRange(InferShapeRangeForQuantBatchMatmulV3);
 }
+

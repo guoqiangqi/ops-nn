@@ -178,3 +178,4 @@ struct QuantBatchMatmulV3TensorAPIWithoutBatchTilingData {
 };
 #pragma pack(pop)
 } // namespace DequantBmm
+
