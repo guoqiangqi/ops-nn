@@ -294,7 +294,7 @@ ge::graphStatus WeightQuantBatchMatmulV2Tiling::GetShapeAttrsInfo()
     if (attrs != nullptr) {
         auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
         if (enableUncacheAttr != nullptr) {
-            enableL2Disable_ = (*enableUncacheAttr != 0);
+            enableUncache_ = (*enableUncacheAttr != 0);
         }
     }
     GetInputs(*matmulInfoPtr_, context_);

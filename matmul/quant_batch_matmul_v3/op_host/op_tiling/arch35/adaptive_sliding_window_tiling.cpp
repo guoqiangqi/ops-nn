@@ -121,7 +121,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
     if (attrs != nullptr) {
         auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
         if (enableUncacheAttr != nullptr) {
-            enableL2Disable_ = (*enableUncacheAttr != 0);
+            enableUncache_ = (*enableUncacheAttr != 0);
         }
     }
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
@@ -404,7 +404,7 @@ bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL
 DequantBmm::L2CacheMode AdaptiveSlidingWindowTiling::SetDisableL2cache(uint64_t mL1, uint64_t kaL1, uint64_t kbL1,
                                                                     uint64_t nL1) const
 {
-    if (!enableL2Disable_) {
+    if (!enableUncache_) {
         return DequantBmm::L2CacheMode::L2_CACHE_DEFAULT;
     }
     DequantBmm::L2CacheMode cacheMode = DequantBmm::L2CacheMode::L2_CACHE_DEFAULT;

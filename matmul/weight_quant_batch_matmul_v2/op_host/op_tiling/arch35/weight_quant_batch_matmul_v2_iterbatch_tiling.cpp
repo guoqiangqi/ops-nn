@@ -41,7 +41,7 @@ ge::graphStatus WeightQuantBatchMatmulV2IterbatchTiling::DoOpTiling()
                     return ge::GRAPH_FAILED);
 
     CalL1Tiling();
-    if (enableL2Disable_) {
+    if (enableUncache_) {
         tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.baseK,
             basicTiling_.baseK, basicTiling_.baseN);
     }

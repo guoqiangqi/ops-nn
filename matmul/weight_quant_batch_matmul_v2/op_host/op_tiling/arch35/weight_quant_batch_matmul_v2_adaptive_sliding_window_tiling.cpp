@@ -284,7 +284,7 @@ bool WeightQuantBatchMatmulV2TilingASW::CheckAntiQuantScale(uint64_t baseN, uint
 wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache(uint32_t mL1, uint32_t kaL1,
     uint32_t kbL1, uint32_t nL1) const
 {
-    if (!enableL2Disable_) {
+    if (!enableUncache_) {
         return wqbmmv2_tiling::L2CacheMode::L2_CACHE_DEFAULT;
     }
     wqbmmv2_tiling::L2CacheMode cacheMode = wqbmmv2_tiling::L2CacheMode::L2_CACHE_DEFAULT;
@@ -310,7 +310,7 @@ void WeightQuantBatchMatmulV2TilingASW::SetTilingData()
     tilingData_->hasBias = matmulInfoPtr_->hasBias;
     tilingData_->mTailTile = adaptiveWin_.mTailTile;
     tilingData_->nTailTile = adaptiveWin_.nTailTile;
-    if (enableL2Disable_) {
+    if (enableUncache_) {
         tilingData_->l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
             basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
     }

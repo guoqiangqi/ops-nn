@@ -82,7 +82,7 @@ protected:
         if (attrs != nullptr) {
             auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
             if (enableUncacheAttr != nullptr) {
-                enableL2Disable_ = (*enableUncacheAttr != 0);
+                enableUncache_ = (*enableUncacheAttr != 0);
             }
         }
         return ge::GRAPH_SUCCESS;
@@ -137,7 +137,7 @@ protected:
             args_.isBTrans ? (kbL1 * args_.bDtypeSize % ALIGN_128 == 0) : (nL1 * args_.bDtypeSize % ALIGN_128 == 0);
 
         if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
-            if (!enableL2Disable_) {
+            if (!enableUncache_) {
                 return L2CacheMode::L2_CACHE_DEFAULT;
             }
             bool rightNotL2Cache = runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 &&
@@ -554,7 +554,7 @@ protected:
 
 private:
     static constexpr int64_t ENABLE_UNCACHE_INDEX = 5;
-    bool enableL2Disable_ = false;
+    bool enableUncache_ = false;
     const std::map<ge::DataType, matmul_tiling::DataType> dtypeMap_ = {
         { ge::DT_FLOAT16, matmul_tiling::DataType::DT_FLOAT16 },
         { ge::DT_FLOAT, matmul_tiling::DataType::DT_FLOAT },

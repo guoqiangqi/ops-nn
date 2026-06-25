@@ -76,7 +76,7 @@ bool FusedQuantMatMulASWTiling::AnalyzeAttrs() {
     // skip ascendc_op_para_size (idx 6), read enable_uncache (idx 7)
     idx++;
     auto enableUncachePtr = attrs->GetAttrPointer<int64_t>(idx++);
-    enableL2Disable_ = (enableUncachePtr != nullptr && *enableUncachePtr != 0);
+    enableUncache_ = (enableUncachePtr != nullptr && *enableUncachePtr != 0);
 
     OP_LOGI(inputParams_.opName, "Init attr param, transA: %s, transB: %s, outDtype: %ld, fused op type: %s",
             inputParams_.transA ? "true" : "false", inputParams_.transB ? "true" : "false", inputParams_.outDtype,

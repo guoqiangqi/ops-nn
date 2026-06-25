@@ -121,7 +121,7 @@ protected:
     AdaptiveSlidingWindow adaptiveWin_;
     BasicRunInfoTiling basicTiling_;
     bool isAFullLoad_ = false;
-    bool enableL2Disable_ = false;
+    bool enableUncache_ = false;
     bool isBFullLoad_ = false;
     bool isABFullLoad_ = false;
     bool isBf16Mix_ = false;
