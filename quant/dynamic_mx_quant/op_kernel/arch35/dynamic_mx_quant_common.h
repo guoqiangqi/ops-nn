@@ -45,6 +45,7 @@ constexpr int64_t DIGIT_SIXTY_THREE = 63;
 constexpr float DIGIT_ZERO_FLOAT = 0.0;
 constexpr float DIGIT_SIX_FLOAT = 6.0;
 constexpr float DIGIT_SEVEN_FLOAT = 7.0;
+constexpr float DIGIT_ONE_DOT_EIGHT_SEVEN_FIVE_FLOAT = 1.875;
 constexpr int64_t MODE_ZERO = 0;
 constexpr int64_t MODE_ONE = 1;
 constexpr int64_t MODE_TWO = 2;
@@ -60,6 +61,7 @@ constexpr uint16_t ELEMENT_AFTER_REDUCE_ = platform::GetVRegSize() / UB_BLOCK_SI
 
 constexpr uint16_t BF16_ADD_VALUE_MAN1 = 0x003f;
 constexpr uint16_t BF16_ADD_VALUE_MAN2 = 0x001f;
+constexpr uint16_t BF16_ADD_VALUE_MAN3 = 0x000f;
 constexpr int64_t FP4_OUT_ELE_PER_BLK = 64;
 constexpr int64_t FP8_OUT_ELE_PER_BLK = 32;
 constexpr uint16_t BF16_NAN_CUSTOM = 0x7f81;
