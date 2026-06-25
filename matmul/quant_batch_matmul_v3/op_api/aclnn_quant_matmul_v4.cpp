@@ -74,6 +74,7 @@ static constexpr int64_t NZ_K0_VALUE_INT8_TRANS = 32;
 static constexpr int64_t NZ_K0_VALUE_INT4_TRANS = 64;
 static constexpr int64_t OUTPUT_INFER_FAIL = -1L;
 static constexpr int64_t LAST_AXIS_LIMIT = 65535;
+static constexpr int64_t LAST_AXIS_LIMIT_A2 = 65536;
 static constexpr int X2_FIXED_DIM_NUM_A4W4 = 2;
 static constexpr int64_t INT4_NUMS_IN_INT8 = 2;
 static constexpr int64_t INT4_NUMS_IN_INT32 = 8;
@@ -659,10 +660,10 @@ static inline bool CheckDimValue(const aclTensor *scale, const aclTensor *offset
     return true;
 }
 
-static inline bool MaxDimCheck(int64_t x1DimNum, int64_t x2DimNum, const op::Shape x1Shape, const op::Shape x2Shape) {
-    OP_CHECK(x1Shape[x1DimNum - 1] <= LAST_AXIS_LIMIT && x2Shape[x2DimNum - 1] <= LAST_AXIS_LIMIT,
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 last dim or x2 last dim is larger than 65535, x1 is %ld, x2 is %ld.",
-                x1Shape[x1DimNum - 1], x2Shape[x2DimNum - 1]),
+static inline bool MaxDimCheck(int64_t x1DimNum, int64_t x2DimNum, const op::Shape x1Shape, const op::Shape x2Shape, int64_t maxDim) {
+    OP_CHECK(x1Shape[x1DimNum - 1] <= maxDim && x2Shape[x2DimNum - 1] <= maxDim,
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 last dim or x2 last dim is larger than %ld, x1 is %ld, x2 is %ld.",
+                maxDim, x1Shape[x1DimNum - 1], x2Shape[x2DimNum - 1]),
         return false);
     return true;
 }
@@ -755,6 +756,24 @@ static inline bool CheckShapeInt4(const aclTensor *x1, const aclTensor *x2, bool
     return true;
 }
 
+static inline bool DtypeSupport(const aclTensor* x1, const aclTensor* x2, const aclTensor* scale,
+    const aclTensor* pertokenScale)
+{
+    if (x1->GetDataType() != op::DataType::DT_INT8 || x2->GetDataType() != op::DataType::DT_INT8) {
+        return false;
+    }
+
+    if (scale->GetDataType() != op::DataType::DT_FLOAT || scale->GetDataType() != op::DataType::DT_BF16) {
+        return false;
+    }
+
+    if (pertokenScale == nullptr) {
+        return false;
+    }
+
+    return true;
+}
+
 static inline bool CheckShape(TupleTensor &mandatoryTensors, TupleOptional &optionalTensors,
                              TupleAttr &boolsTrans, bool isA4W4, const aclTensor *out) {
     auto transposeX1 = std::get<INDEX_X1_IN_MANDTORY_TUPLE>(boolsTrans);
@@ -782,8 +801,11 @@ static inline bool CheckShape(TupleTensor &mandatoryTensors, TupleOptional &opti
     OP_CHECK(x1KDim == x2KDim,
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 k dim and x2 k dim should be same, but x1 is %ld, x2 is %ld.",
                      x1KDim, x2KDim), return false);
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() != NpuArch::DAV_2201) {
-        CHECK_RET(MaxDimCheck(x1DimNum, x2DimNum, x1Shape, x2Shape), false);
+    bool dtypeSupport = DtypeSupport(x1, x2, scale, pertokenScaleOptional);
+    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && dtypeSupport) {
+        CHECK_RET(MaxDimCheck(x1DimNum, x2DimNum, x1Shape, x2Shape, LAST_AXIS_LIMIT_A2), false);
+    } else {
+        CHECK_RET(MaxDimCheck(x1DimNum, x2DimNum, x1Shape, x2Shape, LAST_AXIS_LIMIT), false);
     }
 
     if (static_cast<ge::Format>(ge::GetPrimaryFormat(x2->GetStorageFormat())) == Format::FORMAT_FRACTAL_NZ) {
