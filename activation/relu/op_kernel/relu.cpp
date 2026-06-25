@@ -17,6 +17,7 @@ __global__ __aicore__ void relu(GM_ADDR x, GM_ADDR y, GM_ADDR workspace, GM_ADDR
 {
     REGISTER_TILING_DEFAULT(ReluTilingData);
     GET_TILING_DATA_WITH_STRUCT(ReluTilingData, tilingData, tiling);
+    KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 
     if constexpr (std::is_same_v<D_T_X, float> || std::is_same_v<D_T_X, half> || std::is_same_v<D_T_X, int32_t>) {
         NsRelu::KernelRelu<D_T_X> op;

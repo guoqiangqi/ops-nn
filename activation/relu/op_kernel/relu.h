@@ -88,25 +88,6 @@ __aicore__ inline void InitBlockGm(GlobalTensor<T> &xGm, GlobalTensor<T> &yGm, i
     tileLength = tilingData->tileLength;
 }
 
-template <typename Kernel>
-__aicore__ inline void ProcessTiles(Kernel &kernel, int64_t blockLength, int64_t tileLength)
-{
-    int64_t tileNum = (blockLength + tileLength - 1) / tileLength;
-    if (tileNum == 0) {
-        return;
-    }
-
-    int64_t tailTileLength = blockLength - (tileNum - 1) * tileLength;
-    for (int64_t i = 0; i < tileNum - 1; ++i) {
-        kernel.CopyIn(i, tileLength);
-        kernel.Compute(tileLength);
-        kernel.CopyOut(i, tileLength);
-    }
-    kernel.CopyIn(tileNum - 1, tailTileLength);
-    kernel.Compute(tailTileLength);
-    kernel.CopyOut(tileNum - 1, tailTileLength);
-}
-
 template <typename Derived, typename T>
 class KernelReluBase {
 public:
@@ -118,7 +99,20 @@ public:
 
     __aicore__ inline void Process()
     {
-        ProcessTiles(static_cast<Derived &>(*this), blockLength_, tileLength_);
+        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
+        if (tileNum == 0) {
+            return;
+        }
+        auto &self = static_cast<Derived &>(*this);
+        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
+        for (int64_t i = 0; i < tileNum - 1; ++i) {
+            CopyIn(i, tileLength_);
+            self.Compute(tileLength_);
+            CopyOut(i, tileLength_);
+        }
+        CopyIn(tileNum - 1, tailTileLength);
+        self.Compute(tailTileLength);
+        CopyOut(tileNum - 1, tailTileLength);
     }
 
     __aicore__ inline void CopyIn(int64_t progress, int64_t curTileLength)
@@ -207,9 +201,21 @@ public:
     {
         if (blockLength_ <= SCALAR_THRESHOLD) {
             ProcessScalar();
-        } else {
-            ProcessTiles(*this, blockLength_, tileLength_);
+            return;
         }
+        int64_t tileNum = (blockLength_ + tileLength_ - 1) / tileLength_;
+        if (tileNum == 0) {
+            return;
+        }
+        int64_t tailTileLength = blockLength_ - (tileNum - 1) * tileLength_;
+        for (int64_t i = 0; i < tileNum - 1; ++i) {
+            CopyIn(i, tileLength_);
+            Compute(tileLength_);
+            CopyOut(i, tileLength_);
+        }
+        CopyIn(tileNum - 1, tailTileLength);
+        Compute(tailTileLength);
+        CopyOut(tileNum - 1, tailTileLength);
     }
     
     // 标量降级处理：小shape场景
