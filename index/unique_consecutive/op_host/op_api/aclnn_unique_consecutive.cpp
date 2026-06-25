@@ -97,20 +97,29 @@ aclnnStatus aclnnUniqueConsecutiveGetWorkspaceSize(const aclTensor* self, bool r
   auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
   CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  if (dim != NoneN) {
-    auto valueViewShape = valueOut->GetViewShape();
-    valueOut->SetStorageShape(valueViewShape);
-    valueOut->SetOriginalShape(valueViewShape);
-  }
+  aclTensor* valueOutContiguous = l0op::Contiguous(valueOut, uniqueExecutor.get());
+  CHECK_RET(valueOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-  auto inverseViewShape = inverseOut->GetViewShape();
-  inverseOut->SetStorageShape(inverseViewShape);
-  inverseOut->SetOriginalShape(inverseViewShape);
+  aclTensor* inverseOutContiguous = l0op::Contiguous(inverseOut, uniqueExecutor.get());
+  CHECK_RET(inverseOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  aclTensor* countsOutContiguous = l0op::Contiguous(countsOut, uniqueExecutor.get());
+  CHECK_RET(countsOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
   // 调用UniqueConsecutive算子
-  auto opRet = l0op::UniqueConsecutive(selfContiguous, returnInverse, returnCounts, dim, valueOut, inverseOut, countsOut,
-                          uniqueExecutor.get());
+  auto opRet = l0op::UniqueConsecutive(selfContiguous, returnInverse, returnCounts, dim, valueOutContiguous, 
+                                       inverseOutContiguous, countsOutContiguous, uniqueExecutor.get());
   CHECK_RET(opRet == ACLNN_SUCCESS, ACLNN_ERR_INNER_NULLPTR);
+  
+  // 如果出参是非连续Tensor，需要把计算完的连续Tensor转非连续
+  auto valueOutCopyResult = l0op::ViewCopy(valueOutContiguous, valueOut, uniqueExecutor.get());
+  CHECK_RET(valueOutCopyResult != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+  auto inverseOutCopyResult = l0op::ViewCopy(inverseOutContiguous, inverseOut, uniqueExecutor.get());
+  CHECK_RET(inverseOutCopyResult != nullptr, ACLNN_ERR_PARAM_NULLPTR);
+
+  auto countsOutCopyResult = l0op::ViewCopy(countsOutContiguous, countsOut, uniqueExecutor.get());
+  CHECK_RET(countsOutCopyResult != nullptr, ACLNN_ERR_PARAM_NULLPTR);
 
   *workspaceSize = uniqueExecutor->GetWorkspaceSize();
   uniqueExecutor.ReleaseTo(executor);  // 需要把 uniqueExecutor持有executor转移给executor
