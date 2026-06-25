@@ -16,6 +16,7 @@
  *
  * 公式: out = cof * (-y*exp(-xy)) / (1 + exp(-xy)) * grad   (x=self, y=target, grad=gradOutput)
  * fp16/bf16: Cast→fp32 计算（Exp/Div 无 bf16），CAST_RINT 回写
+ * 注: 采用字面形(-y*exp(-xy))/(1+exp(-xy))，溢出语义对齐 torch golden（exp 上溢→NaN/inf）
  * Memory: TBuf（禁 TQue）+ NDDMA DataCopy<T,ND,cfg>，GM↔UB 双缓冲 + 事件同步
  */
 #ifndef SOFT_MARGIN_LOSS_GRAD_H
@@ -213,12 +214,14 @@ private:
             AscendC::Cast(g, buf_[BG].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
             AscendC::Cast(x, buf_[BX].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
             AscendC::Cast(y, buf_[BY].Get<T>(), AscendC::RoundMode::CAST_NONE, count);
-            // 数值稳定形：(-y*exp(-xy))/(1+exp(-xy)) = -y/(1+exp(xy))，避免 exp 上溢→inf/inf=NaN
+            // 字面形：(-y*exp(-xy))/(1+exp(-xy))，对齐 golden 溢出语义（exp 上溢→inf/inf=NaN）
             AscendC::Mul(xy, x, y, count);            // xy
-            AscendC::Exp(e, xy, count);               // exp(xy)
-            AscendC::Adds(e, e, 1.0f, count);         // 1+exp(xy)
+            AscendC::Muls(xy, xy, -1.0f, count);      // -xy
+            AscendC::Exp(e, xy, count);               // exp(-xy)
             AscendC::Muls(y, y, -1.0f, count);        // -y
-            AscendC::Div(x, y, e, count);             // -y/(1+exp(xy))
+            AscendC::Mul(x, y, e, count);             // -y*exp(-xy)
+            AscendC::Adds(e, e, 1.0f, count);         // 1+exp(-xy)
+            AscendC::Div(x, x, e, count);             // (-y*exp(-xy))/(1+exp(-xy))
             AscendC::Mul(x, x, g, count);             // * grad
             AscendC::Muls(x, x, cof_, count);         // * cof
             AscendC::Cast(buf_[BG].Get<T>(), x, AscendC::RoundMode::CAST_RINT, count);
@@ -228,12 +231,14 @@ private:
             AscendC::LocalTensor<float> y  = buf_[BY].Get<float>();
             AscendC::LocalTensor<float> xy = buf_[BXY].Get<float>();
             AscendC::LocalTensor<float> e  = buf_[BTMP].Get<float>();
-            // 数值稳定形：-y/(1+exp(xy))，避免 exp 上溢→inf/inf=NaN
+            // 字面形：(-y*exp(-xy))/(1+exp(-xy))，对齐 golden 溢出语义（exp 上溢→inf/inf=NaN）
             AscendC::Mul(xy, x, y, count);
+            AscendC::Muls(xy, xy, -1.0f, count);
             AscendC::Exp(e, xy, count);
-            AscendC::Adds(e, e, 1.0f, count);
             AscendC::Muls(y, y, -1.0f, count);
-            AscendC::Div(x, y, e, count);
+            AscendC::Mul(x, y, e, count);
+            AscendC::Adds(e, e, 1.0f, count);
+            AscendC::Div(x, x, e, count);
             AscendC::Mul(x, x, g, count);
             AscendC::Muls(g, x, cof_, count);   // 结果写回 BG
         }
