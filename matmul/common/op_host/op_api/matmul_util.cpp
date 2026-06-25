@@ -471,6 +471,7 @@ static const aclTensor* GetMatMulOp(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2, const bool offsetX, const int64_t opImplModeEnum, aclOpExecutor* executor)
 {
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     bool enable16In32Out = NeedEnableFp32Output(
         mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype, mmOpInfo.support_info.output_dtype,
         KEEP_DTYPE, bias);
@@ -479,8 +480,12 @@ static const aclTensor* GetMatMulOp(
                             mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||
                            (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
                             mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
+    bool supportNdNz = mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
+                       mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
+    bool isA2A3 = npuArch == NpuArch::DAV_2201;
+    bool addmmWeightNz16In32OutForA2 = enable16In32Out && supportNdNz && isA2A3;
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
-        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo))) {
+        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || addmmWeightNz16In32OutForA2) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
         if ((enable16In32Out && IsNpuArch3510Series())) {
@@ -934,22 +939,10 @@ static inline string PrintIndex(const vector<int> idx)
     return oss.str();
 }
 
-/*
-   判断Tensor是否满足非连续Transpose
-*/
-bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim)
+static bool CheckTransposeNonContiguousStridePattern(
+    const op::Shape& viewShape, const op::Strides& viewStrides, bool& isNeedSwapInnerTwoDim)
 {
-    int64_t dimNum = tensor->GetViewShape().GetDimNum();
-    if (!IsUseNonContiguous(tensor) || dimNum != 3) { // only support 3D && NonContiguous
-        return false;
-    }
-    const auto& viewStrides = tensor->GetViewStrides();
-    const auto& viewShape = tensor->GetViewShape();
-    auto storageSize = tensor->GetStorageShape().GetShapeSize();
-    // Validate view params
-    if (dimNum != static_cast<int64_t>(viewStrides.size()) || storageSize <= 0) {
-        return false;
-    }
+    int64_t dimNum = viewShape.GetDimNum();
     StrideIndexPairs strideIndexPairs;
     strideIndexPairs.reserve(dimNum);
     auto lastStride = INT64_MAX;
@@ -989,6 +982,30 @@ bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoD
         isNeedSwapInnerTwoDim = true; // 如果场景2则需要转置
     }
     return true;
+}
+
+/*
+   判断Tensor是否满足非连续Transpose
+*/
+bool IsTransposeNonContiguous(const aclTensor* tensor, bool& isNeedSwapInnerTwoDim)
+{
+    int64_t dimNum = tensor->GetViewShape().GetDimNum();
+    if (!IsUseNonContiguous(tensor) || dimNum != 3) { // only support 3D && NonContiguous
+        return false;
+    }
+    const auto& viewStrides = tensor->GetViewStrides();
+    const auto& viewShape = tensor->GetViewShape();
+    auto storageSize = tensor->GetStorageShape().GetShapeSize();
+    auto viewSize = viewShape.GetShapeSize();
+    // Validate view params
+    if (dimNum != static_cast<int64_t>(viewStrides.size()) || storageSize <= 0) {
+        return false;
+    }
+    if (storageSize != viewSize) {
+        OP_LOGI("The storageShape size does not match the viewShape size in non-contiguous transpose scenario.");
+        return false;
+    }
+    return CheckTransposeNonContiguousStridePattern(viewShape, viewStrides, isNeedSwapInnerTwoDim);
 }
 
 /*
@@ -1937,7 +1954,7 @@ bool IsSupportNzNzNd(const aclTensor* self, const aclTensor* mat2)
 {
     op::Shape selfShape = self->GetViewShape();
     op::Shape mat2Shape = mat2->GetViewShape();
-    int64_t dimNum = selfShape.GetDimNum();
+    int64_t dimNum = static_cast<int64_t>(selfShape.GetDimNum());
     if (dimNum < NUM_TWO) {
         return false;
     }
