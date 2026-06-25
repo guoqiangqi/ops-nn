@@ -127,6 +127,9 @@ static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* 
 
     int64_t perCoreElements = std::max(SINGLE_CORE_MIN_ELEMENTS,
         (totalElements + coreNum - 1) / coreNum);
+    OP_CHECK_IF((perCoreElements <= 0),
+        OP_LOGE(context, "perCoreElements %ld <= 0", perCoreElements),
+        return ge::GRAPH_FAILED);
     int64_t needCoreNum = (totalElements + perCoreElements - 1) / perCoreElements;
     needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
     needCoreNum = std::min(needCoreNum, static_cast<int64_t>(MAX_CORE_CONT_HOST));
