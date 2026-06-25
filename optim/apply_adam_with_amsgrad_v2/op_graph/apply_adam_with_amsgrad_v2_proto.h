@@ -34,12 +34,12 @@ namespace ge {
  * @li m:    first moment estimate; updated in-place via m_out. dtype: same as var.
  * @li v:    second moment estimate; updated in-place via v_out. dtype: same as var.
  * @li vhat: second moment historical max; updated in-place via vhat_out. dtype: same as var.
- * @li beta1_power: scalar tensor with shape (1,).
- * @li beta2_power: scalar tensor with shape (1,).
- * @li lr:          scalar tensor with shape (1,).
- * @li beta1:       scalar tensor with shape (1,).
- * @li beta2:       scalar tensor with shape (1,).
- * @li epsilon:     scalar tensor with shape (1,).
+ * @li beta1_power: scalar tensor with shape (1,). dtype: float only.
+ * @li beta2_power: scalar tensor with shape (1,). dtype: float only.
+ * @li lr:          scalar tensor with shape (1,). dtype: float only.
+ * @li beta1:       scalar tensor with shape (1,). dtype: float only.
+ * @li beta2:       scalar tensor with shape (1,). dtype: float only.
+ * @li epsilon:     scalar tensor with shape (1,). dtype: float only.
  * @li grad:        gradient; same shape as var.
  *
  *@par Outputs:
@@ -53,12 +53,12 @@ REG_OP(ApplyAdamWithAmsgradV2)
     .INPUT(m, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(v, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .INPUT(vhat, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(beta1_power, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(beta2_power, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(lr, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(beta1, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(beta2, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(epsilon, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(beta1_power, TensorType({DT_FLOAT}))
+    .INPUT(beta2_power, TensorType({DT_FLOAT}))
+    .INPUT(lr, TensorType({DT_FLOAT}))
+    .INPUT(beta1, TensorType({DT_FLOAT}))
+    .INPUT(beta2, TensorType({DT_FLOAT}))
+    .INPUT(epsilon, TensorType({DT_FLOAT}))
     .INPUT(grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(var_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
     .OUTPUT(m_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
