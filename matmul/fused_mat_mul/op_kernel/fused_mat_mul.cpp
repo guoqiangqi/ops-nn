@@ -589,12 +589,14 @@ __global__ __aicore__ void fused_mat_mul(
                     GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                     MatMulStreamKActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
-                        MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD>(x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
+                        MatMulL0C2Out::ON_THE_FLY, OP_TYPE_ADD, INNER_PRECISE>(
+                            x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
                 } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                     MatMulStreamKActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
-                        MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD>(x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
+                        MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_ADD, INNER_PRECISE>(
+                            x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
                 } else {
                     static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                 }
@@ -654,12 +656,14 @@ __global__ __aicore__ void fused_mat_mul(
                     GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                     MatMulStreamKActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
-                        MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL>(x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
+                        MatMulL0C2Out::ON_THE_FLY, OP_TYPE_MUL, INNER_PRECISE>(
+                            x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
                 } else if constexpr (L0C2OUT_MODEL == MAT_MUL_1V2_ND_ALIG_FIXPIPE) {
                     GET_TILING_DATA_WITH_STRUCT(MatMulV3BasicTilingData, tilingData, tilingGM);
                     MatMulStreamKActKernel<
                         DTYPE_X1, DTYPE_X2, DTYPE_Y, DTYPE_BIAS, aLayout, bLayout, layout::RowMajor,
-                        MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL>(x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
+                        MatMulL0C2Out::ND_FIXPIPE_1_2, OP_TYPE_MUL, INNER_PRECISE>(
+                            x1GM, x2GM, biasGM, yGM, workspaceGM, tilingData, 1, x3GM);
                 } else {
                     static_assert(AscendC::Std::always_false_v<decltype(L0C2OUT_MODEL)>, "not support yet");
                 }
