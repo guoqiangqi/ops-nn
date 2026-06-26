@@ -20,7 +20,7 @@
 #include "arch35/swiglu_group_grad_simt.h"
 
 using namespace AscendC;
-using namespace SwigluGroupGradOps;
+// using namespace SwigluGroupGradOps;
 
 template <
     uint32_t SCHMODE = TPL_REGBASE_KERNEL, uint32_t HAS_CLAMP = 0, uint32_t IS_WEIGHT = 0, uint32_t IS_Y_ORIGIN = 0,
