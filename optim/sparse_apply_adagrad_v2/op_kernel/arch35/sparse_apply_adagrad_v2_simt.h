@@ -18,8 +18,6 @@
 #include "simt_api/common_functions.h"
 #include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
-#include "simt_api/asc_fp16.h"
-#include "simt_api/asc_bf16.h"
 #include "sparse_apply_adagrad_v2_tiling_data.h"
 #include "sparse_apply_adagrad_v2_tiling_key.h"
 
@@ -34,10 +32,6 @@ __simt_callee__ inline float CastToFloat32(T val)
 {
     if constexpr (std::is_same_v<T, float>) {
         return val;
-    } else if constexpr (std::is_same_v<T, half>) {
-        return __half2float(val);
-    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-        return __bfloat162float(val);
     } else {
         return static_cast<float>(val);
     }
@@ -48,10 +42,6 @@ __simt_callee__ inline T CastFromFloat32(float val)
 {
     if constexpr (std::is_same_v<T, float>) {
         return val;
-    } else if constexpr (std::is_same_v<T, half>) {
-        return __float2half_rn(val);
-    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-        return __float2bfloat16_rn(val);
     } else {
         return static_cast<T>(val);
     }
@@ -60,7 +50,7 @@ __simt_callee__ inline T CastFromFloat32(float val)
 template <typename T, typename Tindex>
 __simt_vf__ __aicore__ __launch_bounds__(THREAD_NUM)
 inline void OpSparseApplyAdagradV2Kernel(
-    int64_t N, int64_t innerDim,
+    int64_t N, int64_t innerDim, int64_t firstDim,
     T lr_val, T epsilon_val, int32_t updateSlots,
     __gm__ T* var, __gm__ T* accum, __gm__ T* grad, __gm__ Tindex* indices)
 {
@@ -69,6 +59,10 @@ inline void OpSparseApplyAdagradV2Kernel(
 
     for (int64_t i = 0; i < N; i++) {
         Tindex index = indices[i];
+        if (index < 0 || static_cast<int64_t>(index) >= firstDim) {
+            asc_syncthreads();
+            continue;
+        }
         int64_t rowOffset = static_cast<int64_t>(index) * innerDim;
         int64_t gradOffset = i * innerDim;
 
@@ -94,7 +88,7 @@ inline void OpSparseApplyAdagradV2Kernel(
             float varF32 = CastToFloat32<T>(var[rowOffset + j]);
             var[rowOffset + j] = CastFromFloat32<T>(varF32 - delta);
         }
-        __syncthreads();
+        asc_syncthreads();
     }
 }
 
@@ -122,6 +116,7 @@ __aicore__ inline void Process(
         dim3(THREAD_NUM),
         tilingData->N,
         tilingData->innerDim,
+        tilingData->firstDim,
         lr_val, epsilon_val,
         tilingData->updateSlots,
         var_gm, accum_gm, grad_gm, indices_gm

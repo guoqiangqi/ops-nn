@@ -28,11 +28,11 @@ static ge::graphStatus InferDataTypeSparseApplyAdagradV2Graph(gert::InferDataTyp
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataTypeSparseApplyAdagradV2Graph");
 
-    // var_out dtype = var dtype (in-place update)
+    // var dtype = var dtype (in-place update)
     ge::DataType varDtype = context->GetInputDataType(IDX_VAR);
     context->SetOutputDataType(IDX_VAR, varDtype);
 
-    // accum_out dtype = accum dtype (in-place update)
+    // accum dtype = accum dtype (in-place update)
     ge::DataType accumDtype = context->GetInputDataType(IDX_ACCUM);
     context->SetOutputDataType(IDX_ACCUM, accumDtype);
 

@@ -59,6 +59,12 @@ static ge::graphStatus InferShapeSparseApplyAdagradV2(gert::InferShapeContext* c
 
     // 校验约束（与 SE 文档 §5.4/5.5、MDE §3.4 一致）:
 
+    // 0. var/accum 应至少为 2 维（shape (N, C)），rank < 2 语义非法
+    OP_CHECK_IF(
+        varDimNum < 2,
+        OP_LOGE(context, "var dim num %zu < 2, expected at least 2D shape (N, C)", varDimNum),
+        return ge::GRAPH_FAILED);
+
     // 1. accum.shape == var.shape
     OP_CHECK_IF(
         accumDimNum != varDimNum,
@@ -151,11 +157,11 @@ static ge::graphStatus InferDataTypeSparseApplyAdagradV2(gert::InferDataTypeCont
         OP_LOGE(context, "var dtype %d != grad dtype %d", static_cast<int32_t>(varDtype), static_cast<int32_t>(gradDtype)),
         return ge::GRAPH_FAILED);
 
-    // indices.dtype ∈ {int32, int64}
+    // indices.dtype == int32
     auto indicesDtype = context->GetInputDataType(IDX_INDICES);
     OP_CHECK_IF(
-        indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64,
-        OP_LOGE(context, "indices dtype %d must be int32 or int64", static_cast<int32_t>(indicesDtype)),
+        indicesDtype != ge::DT_INT32,
+        OP_LOGE(context, "indices dtype %d must be int32", static_cast<int32_t>(indicesDtype)),
         return ge::GRAPH_FAILED);
 
     // 输出 var dtype = 输入 var dtype（原地更新）
