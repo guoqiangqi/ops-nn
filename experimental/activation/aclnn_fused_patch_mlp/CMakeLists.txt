@@ -8,12 +8,23 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-
 cmake_minimum_required(VERSION 3.16.0)
 project(opp)
 find_package(ASC REQUIRED)
+
+# ★ 关键修复：确保 vendor_name 有默认值
+if(NOT vendor_name)
+    set(vendor_name "customize")
+endif()
+
+# ★ 使用 vendor_name 直接设置 package_name
 set(package_name ${vendor_name})
 
+# ★ 输出调试信息
+message(STATUS "vendor_name: ${vendor_name}")
+message(STATUS "package_name: ${package_name}")
+
+# ★ 使用确定的包名注册
 npu_op_package(${package_name}
     TYPE RUN
     CONFIG
