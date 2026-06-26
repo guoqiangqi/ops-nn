@@ -31,9 +31,15 @@ public:
 private:
     void Reset();
     void CalculateNBufferNum4MX();
+    uint64_t GetHalfKFallbackScaleKL1(uint64_t kL1) const;
+    uint64_t GetFullCoverScaleKL1IfPossible(uint64_t kL1, uint64_t scaleKL1) const;
+    uint64_t CalcFourBufferUsedL1Size4MX(
+        uint64_t kL1, uint64_t scaleKL1, uint64_t baseM, uint64_t baseN, bool isAFullLoad) const;
     void UpdateAFullLoadStatus();
+    bool CanOpenFourBufferByL1Estimate(bool isAFullLoad) const;
     bool IsWithoutBatchTilingData() const;
     void SetWithoutBatchTilingData();
+    void NormalizeSingleRoundTailSplitBasicBlock();
 
 protected:
     bool IsCapable() override;

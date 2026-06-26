@@ -25,23 +25,33 @@
 namespace {
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t WINDOW_LEN = 4UL;
+constexpr uint64_t CUBE_BLOCK = 16UL;
+constexpr uint64_t L1_ALIGN_SIZE = 32UL;
 
-constexpr uint32_t DB_SIZE = 2;
-constexpr uint32_t DATA_SIZE_L0C = 4;
-
-constexpr uint32_t SCALER_FACTOR_MAX = 127;
-constexpr uint32_t SCALER_FACTOR_MIN = 1;
-constexpr uint32_t SCALER_FACTOR_DEFAULT = 1;
+constexpr uint32_t DB_SIZE = 2U;
+constexpr uint32_t DATA_SIZE_L0C = 4U;
 
 constexpr uint8_t L1_TWO_BUFFER = 2;
 constexpr uint8_t L1_FOUR_BUFFER = 4;
 
+constexpr uint32_t STEP_K_TWO = 2U;
+
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t MXFP_MULTI_BASE_SIZE = 2UL;
+constexpr uint64_t ESTIMATED_SCALE_K = 4096UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
+
+uint64_t GetSingleRoundTailSplitBase(uint64_t axisSize, uint64_t baseSize, uint64_t tailTile, uint64_t alignSize)
+{
+    if (tailTile <= 1UL) {
+        return baseSize;
+    }
+    uint64_t splitBase = ops::CeilDiv(std::min(axisSize, baseSize), tailTile);
+    return ops::CeilAlign(splitBase, alignSize);
+}
 } // namespace
 
 namespace optiling {
@@ -134,8 +144,8 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
             1U;
 
     L1TilingMode mode = isAFullLoad_ ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
-    L1TilingDataCalculator l1Calculator(
-        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
+    L1TilingDataCalculator l1Calculator(inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN,
+        basicTiling_.baseK);
     if (!l1Calculator.Compute(mode)) {
         return false;
     }
@@ -161,18 +171,11 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
-    tilingData_.matmulTiling.scaleKL1 = std::min(
-        basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
-        basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
+    tilingData_.matmulTiling.scaleKL1 = std::min(basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
+                                                 basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
     CalculateNBufferNum4MX();
-    if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
-        basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
-        tilingData_.matmulTiling.scaleFactorA = basicTiling_.scaleFactorA;
-        tilingData_.matmulTiling.scaleFactorB = basicTiling_.scaleFactorB;
-    } else {
-        tilingData_.matmulTiling.scaleFactorA = SCALER_FACTOR_DEFAULT;
-        tilingData_.matmulTiling.scaleFactorB = SCALER_FACTOR_DEFAULT;
-    }
+    tilingData_.matmulTiling.scaleFactorA = basicTiling_.scaleFactorA;
+    tilingData_.matmulTiling.scaleFactorB = basicTiling_.scaleFactorB;
     if (useWithoutBatchTilingData_) {
         SetWithoutBatchTilingData();
     }
@@ -181,46 +184,120 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
 {
-    tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
-    uint64_t kL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
-    uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+    uint32_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+    uint64_t kL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
+    tilingData_.matmulTiling.stepKa = stepK;
+    tilingData_.matmulTiling.stepKb = stepK;
+    uint64_t scaleKL1 = GetHalfKFallbackScaleKL1(kL1);
+    uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(
+        kL1, scaleKL1, tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, isAFullLoad_);
+    if (usedL1Size <= aicoreParams_.l1Size) {
+        scaleKL1 = GetFullCoverScaleKL1IfPossible(kL1, scaleKL1);
+        tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
+        tilingData_.matmulTiling.nBufferNum = L1_FOUR_BUFFER;
+        return;
+    }
+    // Only MX stepK 3/4 can retry stepK 2 for four-buffer.
+    if (stepK == 3U || stepK == 4U) {
+        kL1 = static_cast<uint64_t>(STEP_K_TWO) * tilingData_.matmulTiling.baseK;
+        tilingData_.matmulTiling.stepKa = STEP_K_TWO;
+        tilingData_.matmulTiling.stepKb = STEP_K_TWO;
+        uint64_t candidateScaleKL1 = GetHalfKFallbackScaleKL1(kL1);
+        usedL1Size = CalcFourBufferUsedL1Size4MX(
+            kL1, candidateScaleKL1, tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, isAFullLoad_);
+        if (usedL1Size <= aicoreParams_.l1Size) {
+            candidateScaleKL1 = GetFullCoverScaleKL1IfPossible(kL1, candidateScaleKL1);
+            tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(candidateScaleKL1);
+            tilingData_.matmulTiling.nBufferNum = L1_FOUR_BUFFER;
+            return;
+        }
+        kL1 = static_cast<uint64_t>(stepK) * tilingData_.matmulTiling.baseK;
+        tilingData_.matmulTiling.stepKa = stepK;
+        tilingData_.matmulTiling.stepKb = stepK;
+    }
+    tilingData_.matmulTiling.scaleKL1 = static_cast<uint32_t>(scaleKL1);
+    tilingData_.matmulTiling.nBufferNum = L1_TWO_BUFFER;
+}
+
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetHalfKFallbackScaleKL1(uint64_t kL1) const
+{
+    uint64_t scaleKL1 = tilingData_.matmulTiling.scaleKL1;
+    // If scaleKL1 is between half-K and full-K, shrink it toward half-K while keeping kL1 alignment.
+    uint64_t halfK = ops::CeilDiv(inputParams_.kSize, 2UL);
+    if (scaleKL1 > halfK && scaleKL1 < inputParams_.kSize) {
+        uint64_t adjustedScaleKL1 = ops::CeilAlign(halfK, kL1);
+        scaleKL1 = adjustedScaleKL1 < scaleKL1 ? adjustedScaleKL1 : scaleKL1;
+    }
+    return scaleKL1;
+}
+
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetFullCoverScaleKL1IfPossible(
+    uint64_t kL1, uint64_t scaleKL1) const
+{
+    uint64_t fullCoverScaleKL1 = ops::CeilAlign(inputParams_.kSize, kL1);
+    if (fullCoverScaleKL1 <= scaleKL1) {
+        return scaleKL1;
+    }
+    uint64_t usedL1Size = CalcFourBufferUsedL1Size4MX(
+        kL1, fullCoverScaleKL1, tilingData_.matmulTiling.baseM, tilingData_.matmulTiling.baseN, isAFullLoad_);
+    return usedL1Size <= aicoreParams_.l1Size ? fullCoverScaleKL1 : scaleKL1;
+}
+
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::CalcFourBufferUsedL1Size4MX(
+    uint64_t kL1, uint64_t scaleKL1, uint64_t baseM, uint64_t baseN, bool isAFullLoad) const
+{
+    uint64_t usedL1Size = GetSizeWithDataType(baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
     usedL1Size +=
-        GetSizeWithDataType(
-            basicTiling_.baseN * ops::CeilDiv(static_cast<uint64_t>(tilingData_.matmulTiling.scaleKL1), MX_GROUP_SIZE),
-            inputParams_.scaleDtype) *
+        GetSizeWithDataType(baseN * ops::CeilDiv(scaleKL1, MX_GROUP_SIZE), inputParams_.scaleDtype) *
         L1_TWO_BUFFER;
     if (inputParams_.hasBias) {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
+        usedL1Size += GetSizeWithDataType(baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
     }
-    if (isAFullLoad_) {
+    if (isAFullLoad) {
         uint64_t scaleK = ops::CeilDiv(inputParams_.kSize, MXFP_DIVISOR_SIZE) * MXFP_MULTI_BASE_SIZE;
         uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype) +
-                      GetSizeWithDataType(basicTiling_.baseM * scaleK, inputParams_.perTokenScaleDtype);
+        usedL1Size += GetSizeWithDataType(baseM * kAligned, inputParams_.aDtype) +
+                      GetSizeWithDataType(baseM * scaleK, inputParams_.perTokenScaleDtype);
     } else {
-        usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
+        usedL1Size += GetSizeWithDataType(baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
         usedL1Size += GetSizeWithDataType(
-                          basicTiling_.baseM *
-                              ops::CeilDiv(static_cast<uint64_t>(tilingData_.matmulTiling.scaleKL1), MX_GROUP_SIZE),
-                          inputParams_.perTokenScaleDtype) *
+                          baseM * ops::CeilDiv(scaleKL1, MX_GROUP_SIZE), inputParams_.perTokenScaleDtype) *
                       L1_TWO_BUFFER;
     }
-    tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
+    return usedL1Size;
+}
+
+bool AdaptiveSlidingWindowMXBasicAPITiling::CanOpenFourBufferByL1Estimate(bool isAFullLoad) const
+{
+    uint64_t estimatedKL1 = static_cast<uint64_t>(STEP_K_TWO) * adaptiveWin_.baseK;
+    uint64_t estimatedScaleKL1 =
+        ops::CeilAlign(std::min(inputParams_.kSize, ESTIMATED_SCALE_K), estimatedKL1);
+    uint64_t usedL1Size =
+        CalcFourBufferUsedL1Size4MX(estimatedKL1, estimatedScaleKL1, adaptiveWin_.baseM, adaptiveWin_.baseN,
+            isAFullLoad);
+    return usedL1Size <= aicoreParams_.l1Size;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 {
-    uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
-    uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
-    isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
-                   adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
-                   adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchC == 1;
-    if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
-        adaptiveWin_.baseM = realBaseMSize;
-        adaptiveWin_.mBaseTailSplitCnt = 1UL;
-        adaptiveWin_.mTailMain = 0UL;
+    uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MXFP_DIVISOR_SIZE);
+    uint64_t singleCoreASize = GetSizeWithDataType(adaptiveWin_.baseM * kAligned, inputParams_.aDtype);
+    bool isAFullLoadCandidate = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
+                                adaptiveWin_.mBlockCnt < WINDOW_LEN &&
+                                aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
+                                adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchA == 1;
+    isAFullLoad_ = false;
+    if (!isAFullLoadCandidate) {
+        return;
     }
+    if (CanOpenFourBufferByL1Estimate(true)) {
+        isAFullLoad_ = true;
+        return;
+    }
+    if (CanOpenFourBufferByL1Estimate(false)) {
+        return;
+    }
+    isAFullLoad_ = true;
 }
 
 void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
@@ -239,6 +316,41 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
         CalcTailBasicBlockAfullLoad();
     } else {
         CalcTailBasicBlock();
+    }
+    NormalizeSingleRoundTailSplitBasicBlock();
+}
+
+void AdaptiveSlidingWindowMXBasicAPITiling::NormalizeSingleRoundTailSplitBasicBlock()
+{
+    if (adaptiveWin_.totalWinCnt != 1UL || adaptiveWin_.tailWinBlockCnt == 0UL ||
+        (adaptiveWin_.mTailTile == 1UL && adaptiveWin_.nTailTile == 1UL)) {
+        return;
+    }
+
+    const uint64_t baseMAlignSize =
+        inputParams_.transA ? GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
+    const uint64_t baseNAlignSize =
+        inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
+    const uint64_t newBaseM =
+        GetSingleRoundTailSplitBase(inputParams_.mSize, adaptiveWin_.baseM, adaptiveWin_.mTailTile, baseMAlignSize);
+    const uint64_t newBaseN =
+        GetSingleRoundTailSplitBase(inputParams_.nSize, adaptiveWin_.baseN, adaptiveWin_.nTailTile, baseNAlignSize);
+    if (newBaseM == 0UL || newBaseN == 0UL || newBaseM > adaptiveWin_.baseM || newBaseN > adaptiveWin_.baseN) {
+        return;
+    }
+
+    const bool isBaseUpdated = newBaseM != adaptiveWin_.baseM || newBaseN != adaptiveWin_.baseN;
+    if (!isBaseUpdated) {
+        return;
+    }
+    adaptiveWin_.baseM = newBaseM;
+    adaptiveWin_.baseN = newBaseN;
+    adaptiveWin_.mTailTile = 1UL;
+    adaptiveWin_.nTailTile = 1UL;
+    LoadBalanceDataReset();
+    CalcBlockWindowInfo();
+    if (!OptimizeEdgeBasicBlock()) {
+        OP_LOGE(inputParams_.opName, "OptimizeEdgeBasicBlock failed after normalizing MX tail split.");
     }
 }
 
