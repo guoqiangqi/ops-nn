@@ -38,7 +38,7 @@ static constexpr int64_t N_POST_EXTRA = 0;   // 0 extra post buffers
 static constexpr int64_t DB = 2;             // double buffer depth for preIn
 
 // ─── Math helpers ───
-inline int64_t CeilDiv(int64_t a, int64_t b) { return (a + b - 1) / b; }
+inline int64_t CeilDiv(int64_t a, int64_t b) { return (b == 0) ? 0 : (a + b - 1) / b; }
 
 inline int64_t CeilAlign(int64_t a, int64_t align) { return CeilDiv(a, align) * align; }
 
