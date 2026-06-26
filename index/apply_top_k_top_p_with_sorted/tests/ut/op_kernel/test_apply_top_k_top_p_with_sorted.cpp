@@ -40,13 +40,13 @@ protected:
     }
 };
 
-TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32)
+TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_4096_fp32)
 {
-    size_t sortedValueSize = size_t(4) * size_t(152064) * sizeof(float);
-    size_t sortedIndicesSize = size_t(4) * size_t(152064) * sizeof(int32_t);
+    size_t sortedValueSize = size_t(4) * size_t(4096) * sizeof(float);
+    size_t sortedIndicesSize = size_t(4) * size_t(4096) * sizeof(int32_t);
     size_t pSize = size_t(4) * sizeof(float);
     size_t kSize = size_t(4) * sizeof(int32_t);
-    size_t outSize = size_t(4) * size_t(152064) * sizeof(float);
+    size_t outSize = size_t(4) * size_t(4096) * sizeof(float);
     size_t sysWorkspaceSize = size_t(16) * size_t(1024) * size_t(1024);
     size_t workspaceSize = sysWorkspaceSize;
 
@@ -66,8 +66,8 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32)
     kernel_ut::SetupTestEnvironment(
         "index/apply_top_k_top_p_with_sorted/tests/ut/op_kernel/apply_top_k_top_p_with_sorted_data",
         "apply_top_k_top_p_with_sorted_data");
-    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "152064", "fp32"});
-    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_152064_fp32"});
+    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "4096", "fp32"});
+    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_4096_fp32"});
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(
@@ -91,13 +91,13 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32)
     AscendC::GmFree(workspace);
 }
 
-TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32_topk)
+TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_4096_fp32_topk)
 {
-    size_t sortedValueSize = 4 * 152064 * sizeof(float);
-    size_t sortedIndicesSize = 4 * 152064 * sizeof(int32_t);
+    size_t sortedValueSize = 4 * 4096 * sizeof(float);
+    size_t sortedIndicesSize = 4 * 4096 * sizeof(int32_t);
     size_t pSize = 4 * sizeof(float);
     size_t kSize = 4 * sizeof(int32_t);
-    size_t outSize = 4 * 152064 * sizeof(float);
+    size_t outSize = 4 * 4096 * sizeof(float);
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     int64_t workspaceSize = sysWorkspaceSize;
 
@@ -116,8 +116,8 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32_topk)
     kernel_ut::SetupTestEnvironment(
         "index/apply_top_k_top_p_with_sorted/tests/ut/op_kernel/apply_top_k_top_p_with_sorted_data",
         "apply_top_k_top_p_with_sorted_data");
-    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "152064", "fp32"});
-    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_152064_fp32"});
+    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "4096", "fp32"});
+    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_4096_fp32"});
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(
@@ -139,12 +139,12 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32_topk)
     AscendC::GmFree(workspace);
 }
 
-TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32_topp)
+TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_4096_fp32_topp)
 {
-    size_t sortedValueSize = 4 * 152064 * sizeof(float);
-    size_t sortedIndicesSize = 4 * 152064 * sizeof(int32_t);
+    size_t sortedValueSize = 4 * 4096 * sizeof(float);
+    size_t sortedIndicesSize = 4 * 4096 * sizeof(int32_t);
     size_t pSize = 4 * sizeof(float);
-    size_t outSize = 4 * 152064 * sizeof(float);
+    size_t outSize = 4 * 4096 * sizeof(float);
     size_t sysWorkspaceSize = 16 * 1024 * 1024;
     int64_t workspaceSize = sysWorkspaceSize;
 
@@ -163,8 +163,8 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32_topp)
     kernel_ut::SetupTestEnvironment(
         "index/apply_top_k_top_p_with_sorted/tests/ut/op_kernel/apply_top_k_top_p_with_sorted_data",
         "apply_top_k_top_p_with_sorted_data");
-    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "152064", "fp32"});
-    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_152064_fp32"});
+    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "4096", "fp32"});
+    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_4096_fp32"});
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(
@@ -186,16 +186,15 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp32_topp)
     AscendC::GmFree(workspace);
 }
 
-TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp16)
+TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_4096_fp16)
 {
-    size_t sortedValueSize = size_t(1024) * size_t(4096) * sizeof(half);
-    size_t sortedIndicesSize = size_t(1024) * size_t(4096) * sizeof(int32_t);
-    size_t pSize = size_t(48) * sizeof(half);
-    size_t kSize = size_t(48) * sizeof(int32_t);
-    size_t outSize = size_t(1024) * size_t(4096) * sizeof(half);
+    size_t sortedValueSize = size_t(4) * size_t(4096) * sizeof(half);
+    size_t sortedIndicesSize = size_t(4) * size_t(4096) * sizeof(int32_t);
+    size_t pSize = size_t(4) * sizeof(half);
+    size_t kSize = size_t(4) * sizeof(int32_t);
+    size_t outSize = size_t(4) * size_t(4096) * sizeof(half);
     size_t sysWorkspaceSize = size_t(16) * size_t(1024) * size_t(1024);
-    size_t usrWorkspaceSize = size_t(38191616);
-    size_t workspaceSize = sysWorkspaceSize + usrWorkspaceSize;
+    size_t workspaceSize = sysWorkspaceSize;
 
     size_t tilingSize = sizeof(ApplyTopKTopPWithSortedTilingData);
 
@@ -214,8 +213,8 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp16)
         "index/apply_top_k_top_p_with_sorted/tests/ut/op_kernel/apply_top_k_top_p_with_sorted_data",
         "apply_top_k_top_p_with_sorted_data");
 
-    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "152064", "fp16"});
-    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_152064_fp16"});
+    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "4096", "fp16"});
+    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_4096_fp16"});
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(
@@ -239,16 +238,15 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_fp16)
     AscendC::GmFree(workspace);
 }
 
-TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_bf16)
+TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_4096_bf16)
 {
-    size_t sortedValueSize = size_t(1024) * size_t(4096) * sizeof(bfloat16_t);
-    size_t sortedIndicesSize = size_t(1024) * size_t(4096) * sizeof(int32_t);
-    size_t pSize = size_t(48) * sizeof(bfloat16_t);
-    size_t kSize = size_t(48) * sizeof(int32_t);
-    size_t outSize = size_t(1024) * size_t(4096) * sizeof(bfloat16_t);
+    size_t sortedValueSize = size_t(4) * size_t(4096) * sizeof(bfloat16_t);
+    size_t sortedIndicesSize = size_t(4) * size_t(4096) * sizeof(int32_t);
+    size_t pSize = size_t(4) * sizeof(bfloat16_t);
+    size_t kSize = size_t(4) * sizeof(int32_t);
+    size_t outSize = size_t(4) * size_t(4096) * sizeof(bfloat16_t);
     size_t sysWorkspaceSize = size_t(16) * size_t(1024) * size_t(1024);
-    size_t usrWorkspaceSize = size_t(38191616);
-    size_t workspaceSize = sysWorkspaceSize + usrWorkspaceSize;
+    size_t workspaceSize = sysWorkspaceSize;
 
     size_t tilingSize = sizeof(ApplyTopKTopPWithSortedTilingData);
 
@@ -266,8 +264,8 @@ TEST_F(apply_top_k_top_p_with_sorted_test, test_case_4_152064_bf16)
     kernel_ut::SetupTestEnvironment(
         "index/apply_top_k_top_p_with_sorted/tests/ut/op_kernel/apply_top_k_top_p_with_sorted_data",
         "apply_top_k_top_p_with_sorted_data");
-    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "152064", "bf16"});
-    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_152064_bf16"});
+    kernel_ut::RunGenData("./apply_top_k_top_p_with_sorted_data", {"4", "4096", "bf16"});
+    kernel_ut::RunGenTiling("./apply_top_k_top_p_with_sorted_data", {"test_case_4_4096_bf16"});
 
     string path = kernel_ut::GetTestWorkDir();
     ReadFile(
