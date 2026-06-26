@@ -190,6 +190,7 @@ public:
         while (stageOffset < inputSize) {
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
             // x3 连续路径使用平面偏移，输出按行步长偏移
+            printf("==================== xiugai x3Offset !!!!!!!!!!!!!!!!! ==================\n");
             int64_t x3Offset = baseOffset + stageOffset / blockShapeN * N;
             int64_t outOffset = baseOffset + stageOffset / blockShapeN * N;
             printf("===== : stageSize=%ld  blockShapeN=%ld  N=%ld  rows=%ld\n", stageSize, blockShapeN, N, stageSize / blockShapeN);
