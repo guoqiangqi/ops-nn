@@ -49,9 +49,9 @@ public:
     // 是否支持 epilogue 的 baseM*baseN 连续 workspace 路径
     static constexpr bool kSupportsWorkspaceCopy = true;
     // 升精度判定：MmDataTypeIn 与 X3Type 不同时，需要把 X3 cast 到 MmDataTypeIn 再相加
-    static constexpr bool needUpcast = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
+    static constexpr bool highPrecision = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
     AscendC::LocalTensor<X3Type> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
-    // needUpcast=true 时使用：cast 后的 x3
+    // highPrecision=true 时使用：cast 后的 x3
     AscendC::LocalTensor<MmDataTypeIn> castedInputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::GlobalTensor<X3Type> inputGlobal_;
     int64_t stageSize_ = 0;
@@ -65,18 +65,22 @@ public:
     template <class LocalTensor>
     __aicore__ inline void Init(
         Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN, int64_t& ubOffset,
-        int64_t& stageSize, uint64_t m = 0, bool needNdDma = false)
+        int64_t& stageSize, uint64_t m = 0, bool needNdDma = false, uint64_t n = 0)
     {
-        static constexpr int64_t stageNum = needUpcast ? 3 : 2;
+        static constexpr int64_t stageNum = highPrecision ? 3 : 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X3Type*>(params.inputGmAddr)); // get x3 from gm
         int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(MmDataTypeIn);
         // 单 stage 字节预算：低精度路径只算一份 inputLocal_(X3Type)；
         // 升精度路径还要再扣掉 castedInputLocal_(MmDataTypeIn)
-        constexpr int64_t bytesPerElem =
-            static_cast<int64_t>(sizeof(X3Type)) + (needUpcast ? static_cast<int64_t>(sizeof(MmDataTypeIn)) : 0);
+        // constexpr int64_t bytesPerElem =
+        //     static_cast<int64_t>(sizeof(X3Type)) + (highPrecision ? static_cast<int64_t>(sizeof(MmDataTypeIn)) : 0);
         stageSize_ = AscendC::Std::min(
             static_cast<int64_t>(lastUBSize / stageNum / sizeof(MmDataTypeIn) / ubCalcN * ubCalcN),
             ubCalcM * ubCalcN);
+        // 情况3 workspace N>blockShapeN：cLocal_[0] 每行占 32B，有效数据仅 blockShapeN(=n) 个元素
+        if (n > 0 && n < ubCalcN) {
+            stageSize_ = stageSize_ / ubCalcN * static_cast<int64_t>(n);
+        }
         needNdDma_ = needNdDma;
         if (needNdDma_) {
             int64_t batchSize = m * ubCalcN;
@@ -89,7 +93,7 @@ public:
         // ubOffset 单位是 MmDataTypeIn 元素数，把 X3Type 占用换算回去
         ubOffset += stageSize_;
         
-        if constexpr (needUpcast) {
+        if constexpr (highPrecision) {
             castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn>();;
             ubOffset += stageSize_;  // MmDataTypeIn 元素数 = stageSize_
         }
@@ -153,7 +157,7 @@ public:
         printf("================= x3 in =============\n");
         DumpTensor(inputLocal_, 0, stageSize);
 
-        if constexpr (needUpcast) {
+        if constexpr (highPrecision) {
             // 升精度：先把 X3Type 的 x3 cast 成 MmDataTypeIn，再做高精度加法
             AscendC::Cast(castedInputLocal_, inputLocal_, AscendC::RoundMode::CAST_NONE, stageSize);
 

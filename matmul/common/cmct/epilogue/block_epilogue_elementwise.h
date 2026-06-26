@@ -87,17 +87,30 @@ public:
 
     __aicore__ inline void Init(Params const& params, int64_t l1M, int64_t l1N, ProblemShape& problemShape)
     {
+        outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
+        problemShape_ = problemShape;
         int64_t l1NAlign = AlignBlock<DataTypeOut>(l1N);
         int64_t ubOffset = l1M * l1NAlign;
+        int64_t N = Get<MNK_N>(problemShape_);
+
         // 基于剩余UB可用大小确定stageSize_。是否升精度由 fusion 内部根据
         // MmDataTypeIn / X3Type 是否相等编译期决定，外层无需传标志位
-        fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
-        problemShape_ = problemShape;
-        cLocalTmp_ = cLocal_[ubOffset].template ReinterpretCast<DataTypeIn>();;
-        outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
         if constexpr (useWorkspaceForC) {
             workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeIn*>(params.workspaceGmAddr));
+            // Init 阶段用 l1N 近似 blockShapeN（内层 block 通常 l1N == blockShapeN）
+            if ((((l1N & 0xF) > 0) && ((l1N & 0xF) < 9)) && N > l1N) {
+                // 情况3：N > blockShapeN，padded 布局 cLocal_[0] 需 2 倍空间
+                ubOffset = l1M * l1NAlign * 2;
+                fusionOp_.Init(
+                    params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_, 0, false,
+                    l1N); // n = blockShapeN ≈ l1N
+                cLocalTmp_ = cLocal_[ubOffset].template ReinterpretCast<DataTypeIn>();
+                return;
+            }
         }
+        // 情况1：普通路径
+        fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
+        cLocalTmp_ = cLocal_[ubOffset].template ReinterpretCast<DataTypeIn>();
     }
 
     __aicore__ inline AscendC::LocalTensor<DataTypeOut> DoFusionAndCast(
@@ -179,6 +192,7 @@ public:
             // x3 连续路径使用平面偏移，输出按行步长偏移
             int64_t x3Offset = baseOffset + stageOffset;
             int64_t outOffset = baseOffset + stageOffset / blockShapeN * N;
+            printf("===== : stageSize=%ld  blockShapeN=%ld  N=%ld  rows=%ld\n", stageSize, blockShapeN, N, stageSize / blockShapeN);
 
             if (N <= blockShapeN) {
                 // N <= blockShapeN: GM 中行间无间隔，整块连续搬运
@@ -215,6 +229,7 @@ public:
                 AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
                 AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
                 // 按行步长拷出：UB 中行间距为 32B（1 dataBlock），GM 中行间距 = N * sizeof(DTOut)
+                
                 AscendC::DataCopyExtParams copyParams{
                     static_cast<uint16_t>(stageSize / blockShapeN),
                     static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
