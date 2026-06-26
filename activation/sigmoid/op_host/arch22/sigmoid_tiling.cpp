@@ -68,7 +68,6 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
                                     uint64_t& tileBlockNum, uint64_t& tileDataNum,
                                     uint64_t& inputLengthAlgin32, uint32_t& bufferNum)
 {
-    inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(context->GetInputDesc(0)->GetDataType(), typeLength);
     uint64_t inputLength = inputNum * typeLength;
@@ -174,6 +173,7 @@ static ge::graphStatus SigmoidTilingFunc(gert::TilingContext* context)
     uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin32;
     uint32_t bufferNum;
     ubSize -= UB_RESERVED_BYTE;
+    inputNum = context->GetInputShape(0)->GetStorageShape().GetShapeSize();
     uint64_t calcCoreNum = inputNum / TILE_SPLIT_NUM;
     if (inputNum % TILE_SPLIT_NUM) calcCoreNum = calcCoreNum + 1;
     coreNum = (calcCoreNum < static_cast<uint64_t>(coreNum)) ? calcCoreNum : coreNum;
