@@ -78,7 +78,7 @@ __aicore__ inline void QbmmiaMxBasicApiKernel(
     Params params = {
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, quantBmmInplaceAddTilingData_->params.batchC},
         {aGM, bGM, cGM, nullptr, perTokenScale, scale}, // gm addr
-        {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
+        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
@@ -86,3 +86,4 @@ __aicore__ inline void QbmmiaMxBasicApiKernel(
     MatmulKernel qbmm;
     qbmm(params);
 }
+

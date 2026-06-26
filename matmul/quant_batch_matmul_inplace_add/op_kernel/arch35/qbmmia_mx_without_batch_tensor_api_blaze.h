@@ -47,7 +47,8 @@ __aicore__ inline void QbmmiaMxWithoutBatchTensorApiKernel(
     MatmulKernel{}(Params{
         {qbmmiaTilingData.m, qbmmiaTilingData.n, qbmmiaTilingData.k, 1L},
         {aGM, bGM, cGM, nullptr, perTokenScale, scale},
-        {qbmmiaTilingData.kBL1, qbmmiaTilingData.scaleKL1, qbmmiaTilingData.nBufferNum},
+        {static_cast<uint32_t>(qbmmiaTilingData.stepKb) * qbmmiaTilingData.baseK, qbmmiaTilingData.scaleKL1,
+         qbmmiaTilingData.nBufferNum},
         {qbmmiaTilingData.baseM, qbmmiaTilingData.baseN, qbmmiaTilingData.mTailTile,
          qbmmiaTilingData.nTailTile, qbmmiaTilingData.mBaseTailSplitCnt,
          qbmmiaTilingData.nBaseTailSplitCnt, qbmmiaTilingData.mTailMain, qbmmiaTilingData.nTailMain},

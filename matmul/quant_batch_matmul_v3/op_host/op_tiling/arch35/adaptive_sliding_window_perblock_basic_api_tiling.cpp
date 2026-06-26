@@ -162,12 +162,12 @@ ge::graphStatus AdaptiveSlidingWindowPerblockBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowPerblockBasicAPITiling::CalculateNBufferNum4Perblock()
 {
-    tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * tilingData_.matmulTiling.baseK;
-    tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
-    uint64_t kAL1 = tilingData_.matmulTiling.kAL1;
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    uint64_t kAL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
     uint64_t fourBufUsedL1Size =
         GetSizeWithDataType((basicTiling_.baseM + basicTiling_.baseN) * kAL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
-    if (tilingData_.matmulTiling.kAL1 == tilingData_.matmulTiling.kBL1 &&
+    if (tilingData_.matmulTiling.stepKa == tilingData_.matmulTiling.stepKb &&
         fourBufUsedL1Size <= aicoreParams_.l1Size && kAL1 * L1_TWO_BUFFER < inputParams_.kSize) {
         tilingData_.matmulTiling.nBufferNum = L1_FOUR_BUFFER;
     } else {

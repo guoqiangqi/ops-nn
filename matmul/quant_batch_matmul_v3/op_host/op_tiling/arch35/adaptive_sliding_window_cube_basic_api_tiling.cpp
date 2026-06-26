@@ -181,8 +181,8 @@ ge::graphStatus AdaptiveSlidingWindowCubeBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
 {
-    tilingData_.matmulTiling.kAL1 = basicTiling_.stepKa * tilingData_.matmulTiling.baseK;
-    tilingData_.matmulTiling.kBL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
     uint64_t kL1 = 0;
     if (isAFullLoad_) {
         kL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
@@ -211,9 +211,8 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::CalculateNBufferNum4Cube()
     }
     tilingData_.matmulTiling.nBufferNum = usedL1Size <= aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
     if (tilingData_.matmulTiling.nBufferNum == L1_FOUR_BUFFER) {
-        uint32_t fourBufferKL1 = std::min(basicTiling_.stepKa, basicTiling_.stepKb) * tilingData_.matmulTiling.baseK;
-        tilingData_.matmulTiling.kAL1 = fourBufferKL1;
-        tilingData_.matmulTiling.kBL1 = fourBufferKL1;
+        tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+        tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
     }
 }
 
@@ -225,6 +224,7 @@ void AdaptiveSlidingWindowCubeBasicAPITiling::UpdateAFullLoadStatus()
                                                         inputParams_.aDtype) :
                                     ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype),
                                                    CUBE_REDUCE_BLOCK));
+
     isAFullLoad_ = singleCoreASize <= aicoreParams_.l1Size / AFULLLOAD_SINGLE_CORE_A_SCALER &&
                    adaptiveWin_.mBlockCnt < WINDOW_LEN && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0 &&
                    adaptiveWin_.totalBlockCnt > aicoreParams_.aicNum && inputParams_.batchA == 1;
