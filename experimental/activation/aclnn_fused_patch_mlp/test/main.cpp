@@ -85,27 +85,36 @@ static void RunCpuSimulation()
 }
 #endif
 
-// ---- ★ 辅助函数: NPU 模式 ----
+// ---- ★ NPU 辅助函数: 计算大小 ----
 #ifndef __CCE_KT_TEST__
-static void RunNpuMode()
+static void GetNpuSizes(size_t& xBytes, size_t& yBytes, size_t& wBytes, size_t& bBytes, size_t& totW)
 {
-    size_t xBytes = (size_t)N_PATCHES * IN_FEAT * sizeof(uint16_t);
-    size_t yBytes = (size_t)N_PATCHES * HIDDEN * sizeof(uint16_t);
-    size_t totW = ((size_t)IN_FEAT + (size_t)(NUM_LAYERS - 1u) * HIDDEN) * HIDDEN;
-    size_t wBytes = totW * sizeof(uint16_t);
-    size_t bBytes = (size_t)NUM_LAYERS * HIDDEN * sizeof(uint16_t);
+    xBytes = (size_t)N_PATCHES * IN_FEAT * sizeof(uint16_t);
+    yBytes = (size_t)N_PATCHES * HIDDEN * sizeof(uint16_t);
+    totW = ((size_t)IN_FEAT + (size_t)(NUM_LAYERS - 1u) * HIDDEN) * HIDDEN;
+    wBytes = totW * sizeof(uint16_t);
+    bBytes = (size_t)NUM_LAYERS * HIDDEN * sizeof(uint16_t);
+}
+#endif
 
+// ---- ★ NPU 辅助函数: 初始化 NPU 上下文 ----
+#ifndef __CCE_KT_TEST__
+static void InitNpuContext(aclrtContext& ctx, aclrtStream& stream)
+{
     CHECK_ACL(aclInit(nullptr));
 
     int32_t devId = 0;
-    aclrtContext ctx = nullptr;
     CHECK_ACL(aclrtSetDevice(devId));
     CHECK_ACL(aclrtCreateContext(&ctx, devId));
-
-    aclrtStream stream = nullptr;
     CHECK_ACL(aclrtCreateStream(&stream));
+}
+#endif
 
-    uint8_t *xHost, *wHost, *bHost, *yHost;
+// ---- ★ NPU 辅助函数: 分配 Host 内存并读取数据 ----
+#ifndef __CCE_KT_TEST__
+static void AllocHostAndReadData(size_t xBytes, size_t wBytes, size_t bBytes, size_t yBytes, uint8_t*& xHost,
+                                 uint8_t*& wHost, uint8_t*& bHost, uint8_t*& yHost)
+{
     CHECK_ACL(aclrtMallocHost((void**)&xHost, xBytes));
     CHECK_ACL(aclrtMallocHost((void**)&wHost, wBytes));
     CHECK_ACL(aclrtMallocHost((void**)&bHost, bBytes));
@@ -114,8 +123,14 @@ static void RunNpuMode()
     ReadFile("./input/input_x.bin", xBytes, xHost, xBytes);
     ReadFile("./input/input_weights.bin", wBytes, wHost, wBytes);
     ReadFile("./input/input_biases.bin", bBytes, bHost, bBytes);
+}
+#endif
 
-    void *xDev, *wDev, *bDev, *yDev;
+// ---- ★ NPU 辅助函数: 分配 Device 内存并拷贝数据 ----
+#ifndef __CCE_KT_TEST__
+static void AllocDeviceAndCopyData(size_t xBytes, size_t wBytes, size_t bBytes, size_t yBytes, uint8_t* xHost,
+                                   uint8_t* wHost, uint8_t* bHost, void*& xDev, void*& wDev, void*& bDev, void*& yDev)
+{
     CHECK_ACL(aclrtMalloc(&xDev, xBytes, ACL_MEM_MALLOC_HUGE_FIRST));
     CHECK_ACL(aclrtMalloc(&wDev, wBytes, ACL_MEM_MALLOC_HUGE_FIRST));
     CHECK_ACL(aclrtMalloc(&bDev, bBytes, ACL_MEM_MALLOC_HUGE_FIRST));
@@ -124,7 +139,14 @@ static void RunNpuMode()
     CHECK_ACL(aclrtMemcpy(xDev, xBytes, xHost, xBytes, ACL_MEMCPY_HOST_TO_DEVICE));
     CHECK_ACL(aclrtMemcpy(wDev, wBytes, wHost, wBytes, ACL_MEMCPY_HOST_TO_DEVICE));
     CHECK_ACL(aclrtMemcpy(bDev, bBytes, bHost, bBytes, ACL_MEMCPY_HOST_TO_DEVICE));
+}
+#endif
 
+// ---- ★ NPU 辅助函数: 创建张量 ----
+#ifndef __CCE_KT_TEST__
+static void CreateNpuTensors(size_t totW, void* xDev, void* wDev, void* bDev, void* yDev, aclTensor*& xT,
+                             aclTensor*& wT, aclTensor*& bT, aclTensor*& yT)
+{
     int64_t xShape[] = {(int64_t)N_PATCHES, (int64_t)IN_FEAT};
     int64_t xStr[] = {(int64_t)IN_FEAT, 1};
     int64_t wShape[] = {(int64_t)totW};
@@ -134,11 +156,18 @@ static void RunNpuMode()
     int64_t yShape[] = {(int64_t)N_PATCHES, (int64_t)HIDDEN};
     int64_t yStr[] = {(int64_t)HIDDEN, 1};
 
-    aclTensor* xT = aclCreateTensor(xShape, 2, ACL_FLOAT16, xStr, 0, ACL_FORMAT_ND, xShape, 2, xDev);
-    aclTensor* wT = aclCreateTensor(wShape, 1, ACL_FLOAT16, wStr, 0, ACL_FORMAT_ND, wShape, 1, wDev);
-    aclTensor* bT = aclCreateTensor(bShape, 1, ACL_FLOAT16, bStr, 0, ACL_FORMAT_ND, bShape, 1, bDev);
-    aclTensor* yT = aclCreateTensor(yShape, 2, ACL_FLOAT16, yStr, 0, ACL_FORMAT_ND, yShape, 2, yDev);
+    xT = aclCreateTensor(xShape, 2, ACL_FLOAT16, xStr, 0, ACL_FORMAT_ND, xShape, 2, xDev);
+    wT = aclCreateTensor(wShape, 1, ACL_FLOAT16, wStr, 0, ACL_FORMAT_ND, wShape, 1, wDev);
+    bT = aclCreateTensor(bShape, 1, ACL_FLOAT16, bStr, 0, ACL_FORMAT_ND, bShape, 1, bDev);
+    yT = aclCreateTensor(yShape, 2, ACL_FLOAT16, yStr, 0, ACL_FORMAT_ND, yShape, 2, yDev);
+}
+#endif
 
+// ---- ★ NPU 辅助函数: 执行内核 ----
+#ifndef __CCE_KT_TEST__
+static void ExecuteNpuKernel(aclTensor* xT, aclTensor* wT, aclTensor* bT, aclTensor* yT, aclrtStream stream,
+                             uint8_t* yHost, size_t yBytes, void* yDev)
+{
     uint64_t wsSize = 0u;
     aclOpExecutor* executor = nullptr;
     CHECK_ACL(aclnnFusedPatchMlpGetWorkspaceSize(xT, wT, bT, (int64_t)NUM_LAYERS, yT, &wsSize, &executor));
@@ -157,13 +186,23 @@ static void RunNpuMode()
     printf("[OUTPUT first 5] ");
     PrintData(yHost, 5, PrintType::HALF);
 
+    if (wsDev) {
+        CHECK_ACL(aclrtFree(wsDev));
+    }
+}
+#endif
+
+// ---- ★ NPU 辅助函数: 清理资源 ----
+#ifndef __CCE_KT_TEST__
+static void CleanupNpuResources(aclTensor* xT, aclTensor* wT, aclTensor* bT, aclTensor* yT, void* xDev, void* wDev,
+                                void* bDev, void* yDev, uint8_t* xHost, uint8_t* wHost, uint8_t* bHost, uint8_t* yHost,
+                                aclrtStream stream, aclrtContext ctx)
+{
     aclDestroyTensor(xT);
     aclDestroyTensor(wT);
     aclDestroyTensor(bT);
     aclDestroyTensor(yT);
 
-    if (wsDev)
-        CHECK_ACL(aclrtFree(wsDev));
     CHECK_ACL(aclrtFree(xDev));
     CHECK_ACL(aclrtFree(wDev));
     CHECK_ACL(aclrtFree(bDev));
@@ -174,7 +213,7 @@ static void RunNpuMode()
     CHECK_ACL(aclrtFreeHost(yHost));
     CHECK_ACL(aclrtDestroyStream(stream));
     CHECK_ACL(aclrtDestroyContext(ctx));
-    CHECK_ACL(aclrtResetDevice(devId));
+    CHECK_ACL(aclrtResetDevice(0));
     CHECK_ACL(aclFinalize());
 }
 #endif
@@ -190,13 +229,38 @@ static void VerifyAndPrintGolden()
     PrintData(g5, 5, PrintType::HALF);
 }
 
-// ---- ★ main 函数现在只有 20 行 ----
+// ---- ★ main 函数 ----
 int main()
 {
 #ifdef __CCE_KT_TEST__
     RunCpuSimulation();
 #else
-    RunNpuMode();
+    // 1. 计算大小
+    size_t xBytes, yBytes, wBytes, bBytes, totW;
+    GetNpuSizes(xBytes, yBytes, wBytes, bBytes, totW);
+
+    // 2. 初始化 NPU 上下文
+    aclrtContext ctx = nullptr;
+    aclrtStream stream = nullptr;
+    InitNpuContext(ctx, stream);
+
+    // 3. 分配 Host 内存并读取数据
+    uint8_t *xHost = nullptr, *wHost = nullptr, *bHost = nullptr, *yHost = nullptr;
+    AllocHostAndReadData(xBytes, wBytes, bBytes, yBytes, xHost, wHost, bHost, yHost);
+
+    // 4. 分配 Device 内存并拷贝数据
+    void *xDev = nullptr, *wDev = nullptr, *bDev = nullptr, *yDev = nullptr;
+    AllocDeviceAndCopyData(xBytes, wBytes, bBytes, yBytes, xHost, wHost, bHost, xDev, wDev, bDev, yDev);
+
+    // 5. 创建张量
+    aclTensor *xT = nullptr, *wT = nullptr, *bT = nullptr, *yT = nullptr;
+    CreateNpuTensors(totW, xDev, wDev, bDev, yDev, xT, wT, bT, yT);
+
+    // 6. 执行内核
+    ExecuteNpuKernel(xT, wT, bT, yT, stream, yHost, yBytes, yDev);
+
+    // 7. 清理资源
+    CleanupNpuResources(xT, wT, bT, yT, xDev, wDev, bDev, yDev, xHost, wHost, bHost, yHost, stream, ctx);
 #endif
 
     VerifyAndPrintGolden();

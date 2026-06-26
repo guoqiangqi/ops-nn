@@ -1,36 +1,32 @@
 /* -------------------------------------------------------------------------
- * This file is part of the MindStudio project.
- * Copyright (c) 2025 Huawei Technologies Co.,Ltd.
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
  *
- * MindStudio is licensed under Mulan PSL v2.
- * You can use this software according to the terms and conditions of the Mulan PSL v2.
- * You may obtain a copy of Mulan PSL v2 at:
- *
- *          http://license.coscl.org.cn/MulanPSL2
- *
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
- * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
- * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
- * See the Mulan PSL v2 for more details.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
  * ------------------------------------------------------------------------- */
 
 #include "register/register.h"
 
 namespace domi {
-// ★ 修复: Onnx ParseParams 函数名拼写错误
-// 原: ParseParamaclnnFusedPatchMlp (缺少 's')
-// 改为: ParseParamsAclnnFusedPatchMlp
+
+// Parse parameters for aclnnFusedPatchMlp operator from ONNX format
 Status ParseParamsAclnnFusedPatchMlp(const ge::Operator& op_src, ge::Operator& op_dest)
 {
-    // To do: Implement the operator plugin by referring to the Onnx Operator Development Guide.
+    // Parse operator parameters from ONNX to GE format
+    // TODO: Implement specific parameter mapping as needed
+    (void)op_src;
+    (void)op_dest;
     return SUCCESS;
 }
 
-// ★ 修复: 注册时同步更新函数名引用
-// register aclnnFusedPatchMlp op info to GE
-REGISTER_CUSTOM_OP("aclnnFusedPatchMlp") // Set the registration name of operator
-    .FrameworkType(ONNX)                 // Operator name with the original framework
-    .OriginOpType("")                    // Set the original frame type of the operator
-    .ParseParamsByOperatorFn(
-        ParseParamsAclnnFusedPatchMlp); // Registering the callback function for parsing operator parameters
+// Register custom operator to GE framework
+REGISTER_CUSTOM_OP("aclnnFusedPatchMlp")
+    .FrameworkType(ONNX)
+    .OriginOpType("")
+    .ParseParamsByOperatorFn(ParseParamsAclnnFusedPatchMlp);
+
 } // namespace domi
