@@ -625,7 +625,7 @@ const aclTensor* GetTensorContiguousV2(const aclTensor* opt, aclOpExecutor* exec
     return l0op::Contiguous(opt, executor);
 }
 
-bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRmsNormQuantV2OutputTensor& outputTensor, const ParamStruct& paramStruct)
+bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, const ParamStruct& paramStruct)
 {
     if ((GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B) &&
         (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) &&
@@ -634,19 +634,20 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
         return false;
     }
 
-    // V2不支持传入s2和z2，不支持divMode为false
+    // 950: V2 kernel与V1共用regbase kernel，完整支持所有输入组合，无需回退V1
+    if (IsSocVersion950()) {
+        return true;
+    }
+
+    // Legacy platforms (910B/910_93/310P): V2 kernel有功能限制
     if (inputTensor.zeroPoints2Optional != nullptr || inputTensor.scales2Optional != nullptr || paramStruct.divMode == false) {
         OP_LOGD("Go addRmsNormQuantV1 because z2/s2/divMode are not supported.");
         return false;
     }
-
-    // 910B/910_93/310P: gamma=[1]时回退V1
-    if (!IsSocVersion950()) {
-        if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 && inputTensor.betaOptional == nullptr &&
-                outputTensor.resOut == nullptr) {
-            OP_LOGD("Go addRmsNormQuantV1 because gamma/beta/rmsNormOut are not supported.");
-            return false;
-        }
+    if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 && inputTensor.betaOptional == nullptr &&
+            outputTensor.resOut == nullptr) {
+        OP_LOGD("Go addRmsNormQuantV1 because gamma/beta/rmsNormOut are not supported.");
+        return false;
     }
 
     bool isGammaOk = ((
@@ -657,33 +658,17 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
         inputTensor.gamma->GetViewShape().GetDimNum() == 1 && 
         inputTensor.gamma->GetViewShape().GetDim(0) == inputTensor.x1->GetViewShape().GetDim(inputTensor.x1->GetViewShape().GetDimNum() - 1)
     ));
-    bool isScales1OK;
-    bool iszeroPoints1OK;
-    if (IsSocVersion950()) {
-        isScales1OK = inputTensor.scales1->GetViewShape().GetDimNum() == 1 &&
+    bool isScales1OK = inputTensor.scales1->GetViewShape().GetDimNum() == 1 && 
                        inputTensor.scales1->GetViewShape().GetDim(0) == 1;
-        bool isScales1PerChannel = inputTensor.scales1->GetViewShape().GetDimNum() == 1 &&
-                                    inputTensor.scales1->GetViewShape().GetDim(0) == inputTensor.x1->GetViewShape().GetDim(inputTensor.x1->GetViewShape().GetDimNum() - 1);
-        isScales1OK = isScales1OK || isScales1PerChannel;
-        iszeroPoints1OK = true;
-    } else {
-        isScales1OK = inputTensor.scales1->GetViewShape().GetDimNum() == 1 && 
-                       inputTensor.scales1->GetViewShape().GetDim(0) == 1;
-        iszeroPoints1OK = inputTensor.zeroPoints1Optional != nullptr && 
+    bool iszeroPoints1OK = inputTensor.zeroPoints1Optional != nullptr && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDimNum() == 1 && 
                            inputTensor.zeroPoints1Optional->GetViewShape().GetDim(0) == 1;
-    }
-    bool isBetaOk;
-    if (IsSocVersion950()) {
-        isBetaOk = true;
-    } else {
-        isBetaOk = (inputTensor.betaOptional == nullptr && 
+    bool isBetaOk = (inputTensor.betaOptional == nullptr && 
                      outputTensor.resOut != nullptr && 
                      outputTensor.xOut == nullptr) || 
                     (inputTensor.betaOptional != nullptr && 
                      outputTensor.resOut == nullptr && 
                      outputTensor.xOut != nullptr);
-    }
     if (isGammaOk && isScales1OK && iszeroPoints1OK && isBetaOk) {
         return true;
     }
