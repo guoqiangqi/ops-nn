@@ -157,6 +157,37 @@ ge::graphStatus Conv3DDWV2BasicBlockTilingArch35::GetShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+void Conv3DDWV2BasicBlockTilingArch35::CalcBlockBaseMNForGroup(
+    uint64_t mValue, uint64_t nValue, uint32_t& blockBaseM, uint32_t& blockBaseN)
+{
+    if (mValue > BASIC_BLOCK_SIZE_256) {
+        blockBaseM = static_cast<uint32_t>(Ops::Base::CeilAlign(
+            mValue / Ops::Base::CeilDiv(mValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)),
+            static_cast<uint64_t>(BLOCK_CUBE)));
+    } else {
+        blockBaseM = static_cast<uint32_t>(Ops::Base::CeilAlign(mValue, static_cast<uint64_t>(BLOCK_CUBE)));
+    }
+
+    if (nValue > BASIC_BLOCK_SIZE_256) {
+        blockBaseN = static_cast<uint32_t>(Ops::Base::CeilAlign(
+            nValue / Ops::Base::CeilDiv(nValue, static_cast<uint64_t>(BASIC_BLOCK_SIZE_256)),
+            static_cast<uint64_t>(BLOCK_CUBE)));
+    } else {
+        blockBaseN = static_cast<uint32_t>(Ops::Base::CeilAlign(nValue, static_cast<uint64_t>(BLOCK_CUBE)));
+    }
+
+    uint64_t alignedHkWk = runInfo_.kw * runInfo_.kh;
+    alignedHkWk = (alignedHkWk == KERNEL_HW_9) ?
+                      (alignedHkWk * static_cast<uint64_t>(BLOCK_CUBE)) :
+                      static_cast<uint64_t>(BLOCK_CUBE);
+    if (blockBaseN > alignedHkWk) {
+        blockBaseN = static_cast<uint32_t>(blockBaseN / alignedHkWk * alignedHkWk);
+    }
+    uint64_t l1Cin1 = std::max(blockBaseN / (runInfo_.kh * runInfo_.kw * BLOCK_CUBE), 1U);
+    blockBaseN = static_cast<uint32_t>(std::min(
+        static_cast<uint64_t>(blockBaseN), l1Cin1 * runInfo_.kh * runInfo_.kw * BLOCK_CUBE));
+}
+
 void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
 {
     int32_t groups = static_cast<int32_t>(tilingData_.dwTiling.group);
@@ -181,11 +212,14 @@ void Conv3DDWV2BasicBlockTilingArch35::CalcRealGroup()
         return;
     }
 
-    uint32_t blockBaseM = static_cast<uint32_t>(coPerGroup);
-    uint32_t blockBaseN = static_cast<uint32_t>(ciPerGroup * runInfo_.kh * runInfo_.kw);
+    uint64_t mValue = static_cast<uint64_t>(coPerGroup);
+    uint64_t nValue = static_cast<uint64_t>(ciPerGroup * runInfo_.kh * runInfo_.kw);
+    uint32_t blockBaseM = 0;
+    uint32_t blockBaseN = 0;
     mmInfo_.kValue = Ops::Base::CeilAlign(static_cast<uint64_t>(runInfo_.ho) * runInfo_.wo,
                                     static_cast<uint64_t>(tilingData_.dwTiling.channelSize));
 
+    CalcBlockBaseMNForGroup(mValue, nValue, blockBaseM, blockBaseN);
     // 验证baseK
     uint32_t blockBaseK = GetBaseK(blockBaseM, blockBaseN);
     if (blockBaseK == 0U) {

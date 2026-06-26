@@ -163,6 +163,8 @@ protected:
     // Basic Block methods
     void CalcRealGroup();
 
+    void CalcBlockBaseMNForGroup(uint64_t mValue, uint64_t nValue, uint32_t& blockBaseM, uint32_t& blockBaseN);
+
     void disableGroupEnlarge();
 
     void InitBaseMNK();
