@@ -64,6 +64,44 @@ inline void OpSparseApplyFtrlCopyKernel(
     }
 }
 
+template <typename T, typename IdxT>
+__aicore__ inline void OpSparseApplyFtrlComputeElement(
+    int64_t i, int64_t j, int64_t innerSize,
+    float lr, float l1, float l2, float negLrPower, float twoL2,
+    const __gm__ T* var, const __gm__ T* accum, const __gm__ T* linear,
+    const __gm__ T* grad, const __gm__ IdxT* indices,
+    __gm__ T* varOut, __gm__ T* accumOut, __gm__ T* linearOut)
+{
+    int64_t rowIdx = static_cast<int64_t>(indices[i]);
+    int64_t rowOffset = rowIdx * innerSize + j;
+    int64_t gradOffset = i * innerSize + j;
+
+    T g = grad[gradOffset];
+    T accumVal = accum[rowOffset];
+    T varVal = var[rowOffset];
+    T linearVal = linear[rowOffset];
+
+    T accumNew = accumVal + g * g;
+
+    T accumNegLrPower = powf(accumVal, negLrPower);
+    T accumNewNegLrPower = powf(accumNew, negLrPower);
+
+    T sigma = (accumNegLrPower - accumNewNegLrPower) / lr;
+
+    T linearNew = linearVal + g + sigma * varVal;
+
+    T clamped = fmaxf(fminf(linearNew, l1), -l1);
+    T x = clamped - linearNew;
+
+    T y = accumNewNegLrPower / lr + twoL2;
+
+    T varNew = x / y;
+
+    varOut[rowOffset] = varNew;
+    accumOut[rowOffset] = accumNew;
+    linearOut[rowOffset] = linearNew;
+}
+
 // SIMT VF kernel: FTRL-Proximal sparse update (flat Grid-Stride pattern)
 // Uses flat index over totalElements with int64 division/modulo for
 // row/column decomposition. Correctly distributes work across cores.
@@ -80,7 +118,6 @@ inline void OpSparseApplyFtrlSimtKernel(
     float negLrPower = -lrPower;
     float twoL2 = 2.0f * l2;
 
-    // Flat Grid-Stride loop: each (core, thread) processes unique elements
     uint64_t globalTid = static_cast<uint64_t>(blockIdx.x) *
                          static_cast<uint64_t>(blockDim.x) +
                          static_cast<uint64_t>(threadIdx.x);
@@ -89,48 +126,13 @@ inline void OpSparseApplyFtrlSimtKernel(
     uint64_t totalU64 = static_cast<uint64_t>(totalElements);
 
     for (uint64_t idx = globalTid; idx < totalU64; idx += stride) {
-        // Row/column decomposition: idx → (i, j)
         int64_t i = static_cast<int64_t>(idx) / innerSize;
         int64_t j = static_cast<int64_t>(idx) % innerSize;
 
-        // Read index and compute offsets
-        int64_t rowIdx = static_cast<int64_t>(indices[i]);
-        int64_t rowOffset = rowIdx * innerSize + j;
-        int64_t gradOffset = i * innerSize + j;
-
-        // Read inputs from GM
-        T g = grad[gradOffset];
-        T accumVal = accum[rowOffset];
-        T varVal = var[rowOffset];
-        T linearVal = linear[rowOffset];
-
-        // accum_new = accum + grad^2
-        T accumNew = accumVal + g * g;
-
-        // Power computation: powf(a, b) for precision alignment with TF
-        T accumNegLrPower = powf(accumVal, negLrPower);
-        T accumNewNegLrPower = powf(accumNew, negLrPower);
-
-        // sigma = (accum^(-lr_power) - accum_new^(-lr_power)) / lr
-        T sigma = (accumNegLrPower - accumNewNegLrPower) / lr;
-
-        // linear_new = linear + grad + sigma * var
-        T linearNew = linearVal + g + sigma * varVal;
-
-        // L1 clamp: x = clamp(linear_new, -l1, l1) - linear_new
-        T clamped = fmaxf(fminf(linearNew, l1), -l1);
-        T x = clamped - linearNew;
-
-        // y = accum_new^(-lr_power) / lr + 2 * l2
-        T y = accumNewNegLrPower / lr + twoL2;
-
-        // var_new = x / y
-        T varNew = x / y;
-
-        // Write back (overwrites the pre-copied values for indexed rows)
-        varOut[rowOffset] = varNew;
-        accumOut[rowOffset] = accumNew;
-        linearOut[rowOffset] = linearNew;
+        OpSparseApplyFtrlComputeElement<T, IdxT>(
+            i, j, innerSize, lr, l1, l2, negLrPower, twoL2,
+            var, accum, linear, grad, indices,
+            varOut, accumOut, linearOut);
     }
 }
 

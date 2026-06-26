@@ -86,51 +86,13 @@ static void LocateTensorAndOffset(
     offset = tensorDataCounts.back() - 1;
 }
 
-static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* context)
+static ge::graphStatus SetupForeachPowTilingContext(
+    gert::TilingContext* context, int64_t ubSize,
+    int64_t totalElements, int64_t perCoreElements, int64_t needCoreNum,
+    const std::vector<int64_t>& tensorDataCounts,
+    ForeachCommonTilingData* tilingData)
 {
-    int64_t coreNum = 0;
-    int64_t ubSize = 0;
-    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Failed to get platform info"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
-        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
-        return ge::GRAPH_FAILED);
-
-    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
-    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(DYNAMIC_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
-    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
-
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_CONT_HOST),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX %d", tensorNum, MAX_TENSOR_CONT_HOST),
-        return ge::GRAPH_FAILED);
-
-    std::vector<int64_t> tensorDataCounts(tensorNum);
-    int64_t totalElements = 0;
-    ForeachCommonTilingData* tilingData =
-        context->GetTilingData<ForeachCommonTilingData>();
-
-    tilingData->tensorCount = static_cast<int32_t>(tensorNum);
-
-    for (uint64_t i = 0; i < tensorNum; i++) {
-        auto idxTensorShapePtr = context->GetDynamicInputShape(DYNAMIC_INPUT_IDX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
-        auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
-        int64_t numel = idxTensorShape.GetShapeSize();
-        tensorDataCounts[i] = numel;
-        totalElements += numel;
-        tilingData->tensorDataCountList[i] = numel;
-    }
-
     tilingData->inputsTensorUbSize = static_cast<uint64_t>(ubSize - DCACHE_SIZE);
-
-    int64_t perCoreElements = std::max(static_cast<int64_t>(SINGLE_CORE_MIN_ELEMENTS),
-        Ops::Base::CeilDiv(totalElements, coreNum));
-    int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
-    needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
-    needCoreNum = std::min(needCoreNum, static_cast<int64_t>(MAX_CORE_CONT_HOST));
 
     for (int64_t coreId = 0; coreId < needCoreNum; coreId++) {
         int64_t coreStart = coreId * perCoreElements;
@@ -169,6 +131,55 @@ static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* 
         userWorkspaceSize + static_cast<int64_t>(sysWorkspaceSize));
 
     return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* context)
+{
+    int64_t coreNum = 0;
+    int64_t ubSize = 0;
+    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "Failed to get platform info"),
+        return ge::GRAPH_FAILED);
+    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
+        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
+        return ge::GRAPH_FAILED);
+
+    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
+    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(DYNAMIC_INPUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
+    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+
+    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_CONT_HOST),
+        OP_LOGE(context, "tensorNum %lu exceeds MAX %d", tensorNum, MAX_TENSOR_CONT_HOST),
+        return ge::GRAPH_FAILED);
+
+    std::vector<int64_t> tensorDataCounts(tensorNum);
+    int64_t totalElements = 0;
+    ForeachCommonTilingData* tilingData =
+        context->GetTilingData<ForeachCommonTilingData>();
+
+    tilingData->tensorCount = static_cast<int32_t>(tensorNum);
+
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto idxTensorShapePtr = context->GetDynamicInputShape(DYNAMIC_INPUT_IDX, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
+        auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
+        int64_t numel = idxTensorShape.GetShapeSize();
+        tensorDataCounts[i] = numel;
+        totalElements += numel;
+        tilingData->tensorDataCountList[i] = numel;
+    }
+
+    int64_t perCoreElements = std::max(static_cast<int64_t>(SINGLE_CORE_MIN_ELEMENTS),
+        Ops::Base::CeilDiv(totalElements, coreNum));
+    int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
+    needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
+    needCoreNum = std::min(needCoreNum, static_cast<int64_t>(MAX_CORE_CONT_HOST));
+
+    return SetupForeachPowTilingContext(context, ubSize, totalElements,
+                                        perCoreElements, needCoreNum,
+                                        tensorDataCounts, tilingData);
 }
 
 static ge::graphStatus TilingParseForForeachPowScalarAndTensor(

@@ -31,6 +31,56 @@ struct ScatterNonAliasingAddCompileInfo {
     uint64_t sysWorkspaceSize;
 };
 
+static ge::graphStatus ComputeScatterTilingParams(
+    gert::TilingContext* context, int64_t coreNum,
+    int64_t& totalElements, int64_t& totalScatters,
+    int64_t& updateDataNum, int32_t& K, int64_t& maxIndice,
+    int64_t* strides,
+    int64_t& perCoreSlots, int64_t& needCoreNum, int64_t& perCoreElements)
+{
+    auto xInput = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xInput);
+    auto indicesInput = context->GetInputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
+    auto xShape = xInput->GetStorageShape();
+    auto indicesShape = indicesInput->GetStorageShape();
+    int32_t xRank = static_cast<int32_t>(xShape.GetDimNum());
+    int32_t indicesRank = static_cast<int32_t>(indicesShape.GetDimNum());
+    K = static_cast<int32_t>(indicesShape.GetDim(indicesRank - 1));
+    totalElements = xShape.GetShapeSize();
+    totalScatters = 1;
+    for (int32_t i = 0; i < indicesRank - 1; i++) {
+        totalScatters *= indicesShape.GetDim(i);
+    }
+    updateDataNum = 1;
+    for (int32_t k = K; k < xRank; k++) {
+        updateDataNum *= xShape.GetDim(k);
+    }
+    maxIndice = (updateDataNum > 0) ? (totalElements / updateDataNum) : 0;
+    for (int32_t k = 0; k < K && k < MAX_STRIDES; k++) {
+        int64_t stride = 1;
+        for (int32_t j = k + 1; j < xRank; j++) {
+            stride *= xShape.GetDim(j);
+        }
+        strides[k] = stride;
+    }
+    perCoreSlots = (maxIndice > 0) ? ((maxIndice + coreNum - 1) / coreNum) : 0;
+    int64_t minSlots = (updateDataNum > 0) ?
+        ((PER_CORE_MIN_ELEMENTS + updateDataNum - 1) / updateDataNum) : 1;
+    if (perCoreSlots < minSlots) {
+        perCoreSlots = minSlots;
+    }
+    perCoreSlots = (perCoreSlots + 31) / 32 * 32;
+    needCoreNum = (perCoreSlots > 0) ?
+        ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
+    if (needCoreNum < 1) {
+        needCoreNum = 1;
+    }
+    perCoreElements = perCoreSlots * updateDataNum;
+
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* context)
 {
     auto platformInfoPtr = context->GetPlatformInfo();
@@ -41,64 +91,20 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
     uint64_t ubSize = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-
-    auto xInput = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, xInput);
-    auto indicesInput = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesInput);
-
-    auto xShape = xInput->GetStorageShape();
-    auto indicesShape = indicesInput->GetStorageShape();
-
-    int32_t xRank = static_cast<int32_t>(xShape.GetDimNum());
-    int32_t indicesRank = static_cast<int32_t>(indicesShape.GetDimNum());
-    int32_t K = static_cast<int32_t>(indicesShape.GetDim(indicesRank - 1));
-
-    int64_t totalElements = xShape.GetShapeSize();
-
-    int64_t totalScatters = 1;
-    for (int32_t i = 0; i < indicesRank - 1; i++) {
-        totalScatters *= indicesShape.GetDim(i);
-    }
-
-    int64_t updateDataNum = 1;
-    for (int32_t k = K; k < xRank; k++) {
-        updateDataNum *= xShape.GetDim(k);
-    }
-
-    int64_t maxIndice = (updateDataNum > 0) ? (totalElements / updateDataNum) : 0;
-
+    int64_t totalElements, totalScatters, updateDataNum, maxIndice;
+    int64_t perCoreSlots, needCoreNum, perCoreElements;
+    int32_t K;
     int64_t strides[MAX_STRIDES] = {0};
-    for (int32_t k = 0; k < K && k < MAX_STRIDES; k++) {
-        int64_t stride = 1;
-        for (int32_t j = k + 1; j < xRank; j++) {
-            stride *= xShape.GetDim(j);
-        }
-        strides[k] = stride;
-    }
-
-    int64_t perCoreSlots = (maxIndice > 0) ? ((maxIndice + coreNum - 1) / coreNum) : 0;
-
-    int64_t minSlots = (updateDataNum > 0) ?
-        ((PER_CORE_MIN_ELEMENTS + updateDataNum - 1) / updateDataNum) : 1;
-    if (perCoreSlots < minSlots) {
-        perCoreSlots = minSlots;
-    }
-    perCoreSlots = (perCoreSlots + 31) / 32 * 32;
-
-    int64_t needCoreNum = (perCoreSlots > 0) ?
-        ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
-    if (needCoreNum < 1) {
-        needCoreNum = 1;
-    }
-    int64_t perCoreElements = perCoreSlots * updateDataNum;
-
+    OP_CHECK_IF(ComputeScatterTilingParams(context, coreNum,
+        totalElements, totalScatters, updateDataNum, K, maxIndice,
+        strides, perCoreSlots, needCoreNum, perCoreElements) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "ComputeScatterTilingParams failed"),
+        return ge::GRAPH_FAILED);
     auto* tiling = context->GetTilingData<ScatterNonAliasingAddTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ScatterNonAliasingAddTilingData), 0,
         sizeof(ScatterNonAliasingAddTilingData)) != EOK,
         OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
-
     tiling->totalElements = totalElements;
     tiling->perCoreElements = perCoreElements;
     tiling->totalScatters = totalScatters;
@@ -109,13 +115,10 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
     for (int32_t k = 0; k < K && k < MAX_STRIDES; k++) {
         tiling->strides[k] = strides[k];
     }
-
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
-
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     ws[0] = static_cast<size_t>(sysWorkspaceSize);
-
     auto indicesDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     auto indicesDtype = indicesDesc->GetDataType();
@@ -126,14 +129,12 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
         tilingKey = GET_TPL_TILING_KEY(SCATTER_IDX_INT64);
     }
     context->SetTilingKey(tilingKey);
-
     constexpr uint32_t DCACHE_SIZE = 128 * 1024;
     constexpr uint32_t STATIC_UB_ESTIMATE = 0;
     if (ubSize > static_cast<uint64_t>(DCACHE_SIZE) + static_cast<uint64_t>(STATIC_UB_ESTIMATE)) {
         context->SetLocalMemorySize(
             static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
     }
-
     return ge::GRAPH_SUCCESS;
 }
 

@@ -29,9 +29,52 @@ using namespace ge;
 
 namespace ops {
 
+static ge::graphStatus SetSparseApplyFtrlOutputShapes(
+    gert::InferShapeContext* context,
+    const gert::Shape* varShape, const gert::Shape* gradShape, size_t varDimNum)
+{
+    if (gradShape->GetDimNum() != varDimNum) {
+        OP_LOGE("SparseApplyFtrl",
+                "grad and var must have the same rank, "
+                "but got grad=%zu, var=%zu",
+                gradShape->GetDimNum(), varDimNum);
+        return GRAPH_FAILED;
+    }
+    for (size_t i = 1; i < varDimNum; i++) {
+        if (gradShape->GetDim(i) != varShape->GetDim(i)) {
+            OP_LOGE("SparseApplyFtrl",
+                    "grad.shape[%zu] (%ld) must equal var.shape[%zu] (%ld)",
+                    i, gradShape->GetDim(i), i, varShape->GetDim(i));
+            return GRAPH_FAILED;
+        }
+    }
+
+    gert::Shape* varOutShape = context->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
+    varOutShape->SetDimNum(varDimNum);
+    for (size_t i = 0; i < varDimNum; i++) {
+        varOutShape->SetDim(i, varShape->GetDim(i));
+    }
+
+    gert::Shape* accumOutShape = context->GetOutputShape(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
+    accumOutShape->SetDimNum(varDimNum);
+    for (size_t i = 0; i < varDimNum; i++) {
+        accumOutShape->SetDim(i, varShape->GetDim(i));
+    }
+
+    gert::Shape* linearOutShape = context->GetOutputShape(2);
+    OP_CHECK_NULL_WITH_CONTEXT(context, linearOutShape);
+    linearOutShape->SetDimNum(varDimNum);
+    for (size_t i = 0; i < varDimNum; i++) {
+        linearOutShape->SetDim(i, varShape->GetDim(i));
+    }
+
+    return GRAPH_SUCCESS;
+}
+
 static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* context)
 {
-    // Get input shapes
     const gert::Shape* varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
     const gert::Shape* accumShape = context->GetInputShape(1);
@@ -43,14 +86,12 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
     const gert::Shape* indicesShape = context->GetInputShape(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
 
-    // Validate indices is 1-D
     if (indicesShape->GetDimNum() != 1) {
         OP_LOGE("SparseApplyFtrl", "indices must be 1-D, but got %zu-D",
                 indicesShape->GetDimNum());
         return GRAPH_FAILED;
     }
 
-    // Validate var/accum/linear same shape
     auto varDimNum = varShape->GetDimNum();
     if (accumShape->GetDimNum() != varDimNum || linearShape->GetDimNum() != varDimNum) {
         OP_LOGE("SparseApplyFtrl",
@@ -68,7 +109,6 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
         }
     }
 
-    // Validate grad.shape[0] == indices.shape[0]
     int64_t numIndices = indicesShape->GetDim(0);
     if (gradShape->GetDimNum() < 1) {
         OP_LOGE("SparseApplyFtrl", "grad must have at least 1 dimension");
@@ -81,48 +121,7 @@ static ge::graphStatus InferShapeSparseApplyFtrl(gert::InferShapeContext* contex
         return GRAPH_FAILED;
     }
 
-    // Validate grad.shape[1:] == var.shape[1:]
-    if (gradShape->GetDimNum() != varDimNum) {
-        OP_LOGE("SparseApplyFtrl",
-                "grad and var must have the same rank, "
-                "but got grad=%zu, var=%zu",
-                gradShape->GetDimNum(), varDimNum);
-        return GRAPH_FAILED;
-    }
-    for (size_t i = 1; i < varDimNum; i++) {
-        if (gradShape->GetDim(i) != varShape->GetDim(i)) {
-            OP_LOGE("SparseApplyFtrl",
-                    "grad.shape[%zu] (%ld) must equal var.shape[%zu] (%ld)",
-                    i, gradShape->GetDim(i), i, varShape->GetDim(i));
-            return GRAPH_FAILED;
-        }
-    }
-
-    // Output 0: var_out (shape = var.shape)
-    gert::Shape* varOutShape = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, varOutShape);
-    varOutShape->SetDimNum(varDimNum);
-    for (size_t i = 0; i < varDimNum; i++) {
-        varOutShape->SetDim(i, varShape->GetDim(i));
-    }
-
-    // Output 1: accum_out (shape = var.shape)
-    gert::Shape* accumOutShape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, accumOutShape);
-    accumOutShape->SetDimNum(varDimNum);
-    for (size_t i = 0; i < varDimNum; i++) {
-        accumOutShape->SetDim(i, varShape->GetDim(i));
-    }
-
-    // Output 2: linear_out (shape = var.shape)
-    gert::Shape* linearOutShape = context->GetOutputShape(2);
-    OP_CHECK_NULL_WITH_CONTEXT(context, linearOutShape);
-    linearOutShape->SetDimNum(varDimNum);
-    for (size_t i = 0; i < varDimNum; i++) {
-        linearOutShape->SetDim(i, varShape->GetDim(i));
-    }
-
-    return GRAPH_SUCCESS;
+    return SetSparseApplyFtrlOutputShapes(context, varShape, gradShape, varDimNum);
 }
 
 IMPL_OP_INFERSHAPE(SparseApplyFtrl).InferShape(InferShapeSparseApplyFtrl);
