@@ -108,7 +108,9 @@ W和C0维度因数据量较小，通常整块搬入UB处理，不做二次切分
 
 - W维度池化：对W维度上窗口内元素取最大值，输出Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1) / stride_w + 1
 - H维度池化：对H维度上窗口内元素取最大值，输出Ho同理计算
-- D维度池化：对D维度上窗口内元素取最大值，输出Do同理计算
+- W维度池化：对W维度上窗口内元素取最大值，输出Wo（ceil_mode=0时）：Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1) / stride_w + 1；ceil_mode=1时：Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1 + stride_w - 1) / stride_w + 1
+- H维度池化：对H维度上窗口内元素取最大值，输出Ho同理计算（ceil_mode分支同上）
+- D维度池化：对D维度上窗口内元素取最大值，输出Do同理计算（ceil_mode分支同上）
 
 **步骤3：数据搬出（CopyOut）**
 
