@@ -25,6 +25,7 @@ namespace IndexFill {
 using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
+constexpr uint32_t COMPARE_ALIGN_BYTES = 256;
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimdImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
@@ -206,15 +207,14 @@ __aicore__ inline T IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ReadMaskTValue(uint
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
-    constexpr uint32_t COMPARE_ALIGN_BYTES = 256;
-    uint32_t compareAlignElements = COMPARE_ALIGN_BYTES / static_cast<uint32_t>(sizeof(T));
+    int64_t compareAlignElements = static_cast<int64_t>(COMPARE_ALIGN_BYTES / sizeof(T));
 
     pipe_.Reset();
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(maskBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));
     pipe_.InitBuffer(maskTBuf_, tilingData_.blockFactorUbBufferMask * sizeof(T));
-    pipe_.InitBuffer(maskBroadcastBuf_, (tilingData_.blockFactorUbFactorQ + COMPARE_ALIGN_BYTES / sizeof(T)) * sizeof(T));
+    pipe_.InitBuffer(maskBroadcastBuf_, (tilingData_.blockFactorUbFactorQ + compareAlignElements) * sizeof(T));
     pipe_.InitBuffer(cmpResultBuf_, tilingData_.blockFactorUbFactorQ + COMPARE_ALIGN_BYTES);
 
     maskTOffsetBase_ = 0;
@@ -258,7 +258,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
         }
 
         T maskTVal = ReadMaskTValue(nIdx);
-        uint32_t alignedCount = (static_cast<uint32_t>(ubFactorQ) + compareAlignElements - 1) / compareAlignElements * compareAlignElements;
+        int64_t alignedCount = ops::CeilAlign(ubFactorQ, compareAlignElements);
         for (uint64_t i = 0; i < tileNumQ - 1; i++) {
             LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
             CommonCopyIn(xLocal, xGm_, dstOffset, ubFactorQ);
@@ -301,7 +301,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             endIdx = startIdx + tilingData_.blockFactorPN;
         }
 
-        uint32_t alignedCountQ = (static_cast<uint32_t>(tilingData_.blockFactorUbFactorQ) + compareAlignElements - 1) / compareAlignElements * compareAlignElements;
+        int64_t alignedCountQ = ops::CeilAlign(tilingData_.blockFactorUbFactorQ, compareAlignElements);
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
