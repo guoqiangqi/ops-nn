@@ -452,8 +452,19 @@ static bool CheckMatmulV3Support(
         opImplModeEnum == 0x4 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
     bool isFP32Wnz = mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
                      mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
+    // FP16 with large K on DAV_2201: route through MatMulV3 for deterministic split K precision
+    bool enableFp16V3ForPrecision = false;
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch == NpuArch::DAV_2201 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 && x1 != nullptr) {
+        auto shapeX1 = x1->GetViewShape();
+        if (shapeX1.GetDimNum() >= 2) {
+            int64_t kDim = transposeX1 ? shapeX1[shapeX1.GetDimNum() - 2] : shapeX1[shapeX1.GetDimNum() - 1];
+            enableFp16V3ForPrecision = kDim >= 16000;
+        }
+    }
     return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
-           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 || isFP32Wnz;
+           CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 ||
+           isFP32Wnz || enableFp16V3ForPrecision;
 }
 
 static bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
