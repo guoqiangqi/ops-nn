@@ -118,28 +118,80 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
     auto data = tiling_data->GetData();
     string result;
 
-    // 8个u32的dim分核相关参数
+    // 16个u8类型的值
     uint32_t startField = 0;
-    uint32_t endField = 8 * sizeof(int32_t);
-    for (size_t i = startField; i < endField; i += sizeof(int32_t)) {
-        result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
-        result += " ";
-    }
-
-    // 中间12个u8类型的值
-    startField = endField;
-    endField += 12 * sizeof(uint8_t);
+    uint32_t endField = 16 * sizeof(uint8_t);
     for (size_t i = startField; i < endField; i += sizeof(uint8_t)) {
         result += std::to_string((reinterpret_cast<const uint8_t*>(tiling_data->GetData())[i / sizeof(uint8_t)]));
         result += " ";
     }
 
+    // 29个u32类型的值
     startField = endField;
-    endField = tiling_data->GetDataSize();
+    endField += 29 * sizeof(uint32_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
+        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
+        result += " ";
+    }
+
+    // 5个int32类型的值
+    startField = endField;
+    endField += 5 * sizeof(int32_t);
     for (size_t i = startField; i < endField; i += sizeof(int32_t)) {
         result += std::to_string((reinterpret_cast<const int32_t*>(tiling_data->GetData())[i / sizeof(int32_t)]));
         result += " ";
     }
+
+    // 13个u32类型的值(最后有一个4字节地址对齐不需要打印)
+    startField = endField;
+    endField += 13 * sizeof(uint32_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
+        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
+        result += " ";
+    }
+    endField += 1 * sizeof(uint32_t);
+
+    // 6个u64类型的值
+    startField = endField;
+    endField += 6 * sizeof(uint64_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
+        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
+        result += " ";
+    }
+
+    // 2个bool类型的值
+    startField = endField;
+    endField += 2 * sizeof(bool);
+    for (size_t i = startField; i < endField; i += sizeof(bool)) {
+        result += std::to_string((reinterpret_cast<const bool*>(tiling_data->GetData())[i / sizeof(bool)]));
+        result += " ";
+    }
+
+    // 1个int8类型的值(后面有5字节地址对齐)
+    startField = endField;
+    endField += 1 * sizeof(int8_t);
+    for (size_t i = startField; i < endField; i += sizeof(int8_t)) {
+        result += std::to_string((reinterpret_cast<const int8_t*>(tiling_data->GetData())[i / sizeof(int8_t)]));
+        result += " ";
+    }
+    endField += 5 * sizeof(int8_t);
+
+    // 1个u64类型的值
+    startField = endField;
+    endField += 1 * sizeof(uint64_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint64_t)) {
+        result += std::to_string((reinterpret_cast<const uint64_t*>(tiling_data->GetData())[i / sizeof(uint64_t)]));
+        result += " ";
+    }
+
+    // 2个u32类型的值
+    startField = endField;
+    endField += 2 * sizeof(uint32_t);
+    for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
+        result += std::to_string((reinterpret_cast<const uint32_t*>(tiling_data->GetData())[i / sizeof(uint32_t)]));
+        result += " ";
+    }
+
     return result;
 }
 
