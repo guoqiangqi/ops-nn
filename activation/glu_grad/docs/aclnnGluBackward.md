@@ -1,6 +1,6 @@
 # aclnnGluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/sigmoid)
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/glu_grad)
 
 ## 产品支持情况
 
@@ -141,6 +141,7 @@ aclnnStatus aclnnGluBackward(
   </tbody>
   </table>
   
+  - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持DOUBLE、FLOAT、FLOAT16、BFLOAT16。
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持DOUBLE、FLOAT、FLOAT16。
 
 - **返回值：**
