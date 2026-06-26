@@ -33,7 +33,7 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
 {
     L0_DFX(
         QuantMatmulActivationQuant, x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2,
-        groupSize, activationType, roundMode, scaleAlg, dstTypeMax);
+        groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax);
 
     Format format = Format::FORMAT_ND;
     op::Shape yOutShape;
@@ -63,7 +63,7 @@ const std::array<aclTensor*, QUANT_MATMUL_ACTIVATION_QUANT_OUT_NUM> QuantMatmulA
 
     ret = ADD_TO_LAUNCHER_LIST_AICORE(
         QuantMatmulActivationQuant, OP_INPUT(x1, x2, x1Scale, x2Scale, bias), OP_OUTPUT(yOut, yScaleOut),
-        OP_ATTR(transposeX1, transposeX2, groupSize, activationType, roundMode, scaleAlg, dstTypeMax));
+        OP_ATTR(transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax));
     if (ret != ACLNN_SUCCESS) {
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "ADD_TO_LAUNCHER_LIST_AICORE failed.");
         return {nullptr, nullptr};

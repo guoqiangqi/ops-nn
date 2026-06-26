@@ -13,7 +13,7 @@
 #include "aclnn_kernels/transpose.h"
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
-#include "aclnn_quant_matmul_activation_quant.h"
+#include "aclnn_quant_matmul_activation_quant_weight_nz.h"
 #include "quant_matmul_activation_quant_util.h"
 #include "matmul/common/op_host/op_api/matmul_util.h"
 #include <dlfcn.h>
@@ -44,9 +44,9 @@ struct MatmulShapeInfo {
 constexpr int IDX_0 = 0;
 constexpr int IDX_1 = 1;
 
-static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantParams& params)
+static aclnnStatus CheckParams(const QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params)
 {
-    OP_LOGD("QuantMatmulActivationQuant does not check params now.");
+    OP_LOGD("QuantMatmulActivationQuantWeightNz does not check params now.");
 
     return ACLNN_SUCCESS;
 }
@@ -167,8 +167,8 @@ static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
             static_cast<int32_t>(originalFormat));
 }
 
-static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
-    QBMMActivationQuant::QuantMatmulActivationQuantParams& params, aclOpExecutor* executor)
+static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
     params.x2Scale = SetTensorToNDFormat(params.x2Scale);
     params.x1Scale = SetTensorToNDFormat(params.x1Scale);
@@ -213,15 +213,15 @@ static aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(
 #ifdef __cplusplus
 extern "C" {
 #endif
-aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
+aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* x1Scale, const aclTensor* x2Scale, const aclTensor* bias,
     aclTensor* y, aclTensor* yScale, bool transposeX1, bool transposeX2, int64_t groupSize, const char* activationType,
     const char* quantMode, const char* roundMode, int64_t scaleAlg, double dstTypeMax, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
-    QBMMActivationQuant::QuantMatmulActivationQuantParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax};
+    QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams params{x1, x2, x1Scale, x2Scale, bias, y, yScale, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg, dstTypeMax};
 
     L2_DFX_PHASE_1(
-        aclnnQuantMatmulActivationQuant,
+        aclnnQuantMatmulActivationQuantWeightNz,
         DFX_IN(
             x1, x2, x1Scale, x2Scale, bias, transposeX1, transposeX2, groupSize, activationType, quantMode, roundMode, scaleAlg,
             dstTypeMax),
@@ -253,7 +253,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
 
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
     auto executorPtr = uniqueExecutor.get();
-    ret = aclnnQuantMatmulActivationQuantGetWorkspaceSizeCommon(params, executorPtr);
+    ret = aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(params, executorPtr);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
     PrintTensorShapes(params.y, "params.y");
@@ -266,13 +266,13 @@ aclnnStatus aclnnQuantMatmulActivationQuantGetWorkspaceSize(
     return ACLNN_SUCCESS;
 }
 
-aclnnStatus aclnnQuantMatmulActivationQuant(
+aclnnStatus aclnnQuantMatmulActivationQuantWeightNz(
     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
 {
-    L2_DFX_PHASE_2(aclnnQuantMatmulActivationQuant);
+    L2_DFX_PHASE_2(aclnnQuantMatmulActivationQuantWeightNz);
     CHECK_COND(
         CommonOpExecutorRun(workspace, workspaceSize, executor, stream) == ACLNN_SUCCESS, ACLNN_ERR_INNER,
-        "This is an error in QuantMatmulActivationQuant launch aicore.");
+        "This is an error in QuantMatmulActivationQuantWeightNz launch aicore.");
     return ACLNN_SUCCESS;
 }
 
