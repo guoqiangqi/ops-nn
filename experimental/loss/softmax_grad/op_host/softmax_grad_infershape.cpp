@@ -41,13 +41,7 @@ static ge::graphStatus InferShapeSoftmaxGrad(gert::InferShapeContext* context)
     gert::Shape* dxShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, dxShape);
 
-    auto yShapeSize = yShape->GetDimNum();
-    dxShape->SetDimNum(yShapeSize);
-
-    for (size_t i = 0; i < yShapeSize; i++) {
-        int64_t dim = yShape->GetDim(i);
-        dxShape->SetDim(i, dim);
-    }
+    *dxShape = *yShape;
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeSoftmaxGrad");
     return GRAPH_SUCCESS;

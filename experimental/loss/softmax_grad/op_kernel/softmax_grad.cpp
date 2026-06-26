@@ -23,26 +23,14 @@
  */
 
 #include "softmax_grad.h"
-#include "softmax_grad_tiling_key.h"
 
-template <uint32_t mode>
 __global__ __aicore__ void softmax_grad(GM_ADDR y, GM_ADDR dy, GM_ADDR dx,
                                         GM_ADDR workspace, GM_ADDR tiling)
 {
     REGISTER_TILING_DEFAULT(SoftmaxGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(SoftmaxGradTilingData, tilingData, tiling);
 
-    if constexpr (mode == SOFTMAX_GRAD_MODE_FLOAT32) {
-        NsSoftmaxGrad::SoftmaxGrad<float> op;
-        op.Init(y, dy, dx, &tilingData);
-        op.Process();
-    } else if constexpr (mode == SOFTMAX_GRAD_MODE_FLOAT16) {
-        NsSoftmaxGrad::SoftmaxGrad<half> op;
-        op.Init(y, dy, dx, &tilingData);
-        op.Process();
-    } else if constexpr (mode == SOFTMAX_GRAD_MODE_BF16) {
-        NsSoftmaxGrad::SoftmaxGrad<bfloat16_t> op;
-        op.Init(y, dy, dx, &tilingData);
-        op.Process();
-    }
+    NsSoftmaxGrad::SoftmaxGrad<DTYPE_Y> op;
+    op.Init(y, dy, dx, &tilingData);
+    op.Process();
 }

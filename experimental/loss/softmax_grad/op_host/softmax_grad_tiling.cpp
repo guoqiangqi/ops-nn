@@ -39,7 +39,6 @@
 #include "op_host/tiling_util.h"
 #include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/softmax_grad_tiling_data.h"
-#include "../op_kernel/softmax_grad_tiling_key.h"
 
 namespace optiling {
 
@@ -47,29 +46,15 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr uint32_t BUFFER_NUM = 2;
 
 /*
- * UB_NUM_FLOAT = 2 (TQue VECIN) + 1 (TQue VECOUT) + 2 (TBuf VECCALC) + 1 = 6
- *   - inQueueY, inQueueDy (各 1*CPadded 元素)
- *   - outQueueDx (1*CPadded 元素)
- *   - tmpBuf, reduceBuf (CPadded + alignedElems 元素)
- *
- * UB_NUM_OTHER = 2 (TQue VECIN) + 1 (TQue VECOUT) + 5 (TBuf VECCALC cast) + 1 = 9
- *   - 用于 half/bf16 路径的 float 中间计算缓冲:
- *     castYFloat, castDyFloat, castTmpFloat, castReduceFloat, castDxFloat
+ * UB_NUM_FLOAT = 3 TQue + 2 TBuf = 5
+ * UB_NUM_OTHER = 3 TQue + 5 float TBuf = 8
+ * Reserve one extra block in both paths for DataCopyPad alignment.
  */
-#define UB_NUM_FLOAT 9U
-#define UB_NUM_OTHER 12U
-
-static const gert::Shape g_vec_1_shape = {1};
+#define UB_NUM_FLOAT 6U
+#define UB_NUM_OTHER 9U
 
 struct SoftmaxGradCompileInfo {
 };
-
-inline const gert::Shape &EnsureNotScalar(const gert::Shape &in_shape) {
-    if (in_shape.IsScalar()) {
-        return g_vec_1_shape;
-    }
-    return in_shape;
-}
 
 static int64_t GetTypeSize(ge::DataType dtype) {
     if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
@@ -98,17 +83,17 @@ ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t& N, uin
 {
     auto inputY = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputY);
-    auto inputShapeY = EnsureNotScalar(inputY->GetStorageShape());
+    auto inputShapeY = Ops::NN::OpTiling::EnsureNotScalar(inputY->GetStorageShape());
 
     auto inputDy = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDy);
-    (void)EnsureNotScalar(inputDy->GetStorageShape());
+    (void)Ops::NN::OpTiling::EnsureNotScalar(inputDy->GetStorageShape());
 
     auto outDx = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outDx);
-    (void)EnsureNotScalar(outDx->GetStorageShape());
+    (void)Ops::NN::OpTiling::EnsureNotScalar(outDx->GetStorageShape());
 
-    auto yShape = inputY->GetStorageShape();
+    const auto& yShape = inputShapeY;
     if (yShape.GetDimNum() < 2) {
         OP_LOGE(context, "y shape dim num < 2");
         return ge::GRAPH_FAILED;
@@ -214,16 +199,7 @@ static ge::graphStatus SoftmaxGradTilingFunc(gert::TilingContext* context)
 
     context->SetBlockDim(static_cast<int32_t>(usedCoreNum));
 
-    // TilingKey 按 dtype 三分支，与 huber_loss_grad 对齐
-    uint64_t tilingKey = 0;
-    if (dataType == ge::DT_FLOAT) {
-        tilingKey = GET_TPL_TILING_KEY(SOFTMAX_GRAD_MODE_FLOAT32);
-    } else if (dataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(SOFTMAX_GRAD_MODE_FLOAT16);
-    } else {
-        tilingKey = GET_TPL_TILING_KEY(SOFTMAX_GRAD_MODE_BF16);
-    }
-    context->SetTilingKey(tilingKey);
+    context->SetTilingKey(0);
 
     return ge::GRAPH_SUCCESS;
 }

@@ -33,13 +33,13 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "softmax_grad_tiling_data.h"
-#include "softmax_grad_tiling_key.h"
 
 namespace NsSoftmaxGrad {
 
 using namespace AscendC;
 
 constexpr int32_t BUFFER_NUM = 2;
+constexpr int32_t QUE_DEPTH = 1;
 
 template<typename T>
 class SoftmaxGrad {
@@ -55,9 +55,9 @@ private:
 
 private:
     TPipe pipe;
-    TQue<QuePosition::VECIN,  BUFFER_NUM> inQueueY;
-    TQue<QuePosition::VECIN,  BUFFER_NUM> inQueueDy;
-    TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueDx;
+    TQue<QuePosition::VECIN,  QUE_DEPTH> inQueueY;
+    TQue<QuePosition::VECIN,  QUE_DEPTH> inQueueDy;
+    TQue<QuePosition::VECOUT, QUE_DEPTH> outQueueDx;
 
     // 全精度路径 (T=float): 存放 Mul(y,dy) 和 ReduceSum 结果
     TBuf<TPosition::VECCALC> tmpBuf;
@@ -209,11 +209,6 @@ __aicore__ inline void SoftmaxGrad<T>::ProcessRow(uint64_t rowIdx)
         }
         outQueueDx.FreeTensor(dxLocal);
 
-        castYFloat.FreeTensor(yFloat);
-        castDyFloat.FreeTensor(dyFloat);
-        castTmpFloat.FreeTensor(tmpFloat);
-        castReduceFloat.FreeTensor(reduceFloat);
-        castDxFloat.FreeTensor(dxFloat);
     } else {
         // ---- 全精度路径 (T = float)：直接计算 ----
 
@@ -249,8 +244,6 @@ __aicore__ inline void SoftmaxGrad<T>::ProcessRow(uint64_t rowIdx)
         }
         outQueueDx.FreeTensor(dxLocal);
 
-        tmpBuf.FreeTensor(tmpLocal);
-        reduceBuf.FreeTensor(reduceLocal);
     }
 
     inQueueY.FreeTensor(yLocal);
