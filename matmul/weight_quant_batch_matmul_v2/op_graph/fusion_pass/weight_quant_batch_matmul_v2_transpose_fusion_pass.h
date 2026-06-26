@@ -20,15 +20,6 @@ using namespace fusion;
 class __attribute__((visibility("default"))) WeightQuantBatchMatmulV2TransposeFusionPass : public FusionBasePass {
 public:
     Status Run(GraphPtr& graph, CustomPassContext& passContext) override;
-
-protected:
-    virtual bool CheckPlatform();
-};
-
-class __attribute__((visibility("default"))) WeightQuantBatchMatmulV2TransposeNZFusionPass
-    : public WeightQuantBatchMatmulV2TransposeFusionPass {
-protected:
-    bool CheckPlatform() override;
 };
 
 } // namespace ops

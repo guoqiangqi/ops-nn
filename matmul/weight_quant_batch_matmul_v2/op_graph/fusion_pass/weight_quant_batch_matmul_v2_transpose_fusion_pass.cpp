@@ -35,13 +35,11 @@
 #include <algorithm>
 #include "ge/fusion/pass/fusion_base_pass.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
 #include "weight_quant_batch_matmul_v2_transpose_fusion_pass.h"
 
 using namespace ge;
-using namespace fe;
 using namespace fusion;
 
 namespace ops {
@@ -56,7 +54,6 @@ bool IsTargetVersion(){
 }
 
 static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
-static const char* kFusedOpTypeNZ = "WeightQuantBatchMatmulV2TransposeNZFusionPass";
 
 constexpr int64_t kX = 0, kWeight = 1, kAntiQuantScale = 2, kAntiQuantOffset = 3;
 constexpr int64_t kQuantScale = 4, kQuantOffset = 5, kBias = 6;
@@ -479,55 +476,12 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Gra
     return SUCCESS;
 }
 
-bool WeightQuantBatchMatmulV2TransposeFusionPass::CheckPlatform()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        OP_LOGW(kFusedOpType, "Get platform info failed");
-        return false;
-    }
-
-    bool supportL0c2out = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
-                          platformInfo.ai_core_intrinsic_dtype_map.end();
-    if (!supportL0c2out) {
-        OP_LOGD(kFusedOpType, "The pattern needs l0c2out support");
-        return false;
-    }
-
-    return true;
-}
-
-bool WeightQuantBatchMatmulV2TransposeNZFusionPass::CheckPlatform()
-{
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
-    if (PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS) {
-        OP_LOGW(kFusedOpTypeNZ, "Get platform info failed");
-        return false;
-    }
-
-    bool supportL0c2out = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_fix_pipe_l0c2out") !=
-                          platformInfo.ai_core_intrinsic_dtype_map.end();
-    if (supportL0c2out) {
-        OP_LOGD(kFusedOpTypeNZ, "The NZ pattern does not need l0c2out support");
-        return false;
-    }
-
-    return true;
-}
-
 Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     if(!IsTargetVersion()){
         return GRAPH_NOT_CHANGED;
     }
     OP_LOGD(kFusedOpType, "Enter WeightQuantBatchMatmulV2TransposeFusionPass");
-
-    if (!CheckPlatform()) {
-        OP_LOGD(kFusedOpType, "Platform check failed, skip fusion");
-        return SUCCESS;
-    }
 
     Graph orig = *graph;
 
@@ -559,7 +513,6 @@ Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomP
 
 #if GE_COMPILER_VERSION_NUM >= 90100000
 REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
-REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeNZFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
 #endif
 
 } // namespace ops
