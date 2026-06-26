@@ -20,7 +20,7 @@
 - 每行 `scale = max_abs * (1/sqrt(hadamard_n)) / 7`，量化码 `q = clamp(round(transformed * 7 / max_abs), -8, 7)`，其中 `transformed` 为未归一化的分块哈达玛变换结果、`max_abs` 为该行绝对值最大值。
 - `torch.ops` 接口：
 
-  ```
+  ```python
   torch.ops.ascend_ops_nn.fast_hadamard_dynamic_quant(
       x: Tensor, hadamard_n: int, out: Tensor, row_scales: Tensor) -> int
   ```

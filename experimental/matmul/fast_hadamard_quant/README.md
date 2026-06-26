@@ -20,7 +20,7 @@
 - 量化公式（每个元素）：`q = clamp(round(x * scale + q_offset), -8, 7)`，其中 `x` 为未归一化的哈达玛变换结果。
 - `torch.ops` 接口：
 
-  ```
+  ```python
   torch.ops.ascend_ops_nn.fast_hadamard_quant(
       x: Tensor, group_scales: Tensor?, group_offsets: Tensor?,
       scale: float, group_size: int, q_offset: float, out: Tensor) -> int

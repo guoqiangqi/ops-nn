@@ -32,9 +32,8 @@ AclTensorPtr WrapTensor(const at::Tensor& t, aclDataType dt)
 {
     std::vector<int64_t> shape(t.sizes().begin(), t.sizes().end());
     std::vector<int64_t> strides(t.strides().begin(), t.strides().end());
-    return AclTensorPtr(aclCreateTensor(
-        shape.data(), shape.size(), dt, strides.data(), 0, ACL_FORMAT_ND, shape.data(), shape.size(),
-        const_cast<void*>(t.data_ptr())));
+    return AclTensorPtr(aclCreateTensor(shape.data(), shape.size(), dt, strides.data(), 0, ACL_FORMAT_ND, shape.data(),
+                                        shape.size(), const_cast<void*>(t.data_ptr())));
 }
 
 void* EnsureWs(uint64_t need, void*& buf, uint64_t& cap)
@@ -50,21 +49,19 @@ void* EnsureWs(uint64_t need, void*& buf, uint64_t& cap)
     return need ? buf : nullptr;
 }
 
-int64_t RotateQuant(
-    const at::Tensor& x, const at::Tensor& rot, const at::Tensor& y, const at::Tensor& scale, int64_t streamPtr)
+int64_t RotateQuant(const at::Tensor& x, const at::Tensor& rot, const at::Tensor& y, const at::Tensor& scale,
+                    int64_t streamPtr)
 {
     TORCH_CHECK(x.dim() == 2, "rotate baseline expects x shape (M, N)");
     TORCH_CHECK(rot.dim() == 2, "rotate baseline expects rotation shape (N, N)");
     TORCH_CHECK(y.sizes() == x.sizes(), "rotate baseline expects y shape equal to x shape");
     TORCH_CHECK(scale.dim() == 1 && scale.size(0) == x.size(0), "rotate baseline expects scale shape (M)");
-    TORCH_CHECK(
-        x.scalar_type() == at::kHalf && rot.scalar_type() == at::kHalf,
-        "rotate baseline only wraps FP16 input and rotation");
+    TORCH_CHECK(x.scalar_type() == at::kHalf && rot.scalar_type() == at::kHalf,
+                "rotate baseline only wraps FP16 input and rotation");
     TORCH_CHECK(y.scalar_type() == at::kChar, "rotate baseline expects INT8 y");
     TORCH_CHECK(scale.scalar_type() == at::kFloat, "rotate baseline expects FP32 scale");
-    TORCH_CHECK(
-        x.is_contiguous() && rot.is_contiguous() && y.is_contiguous() && scale.is_contiguous(),
-        "rotate baseline expects contiguous tensors to avoid hidden copies");
+    TORCH_CHECK(x.is_contiguous() && rot.is_contiguous() && y.is_contiguous() && scale.is_contiguous(),
+                "rotate baseline expects contiguous tensors to avoid hidden copies");
 
     auto stream = reinterpret_cast<aclrtStream>(streamPtr);
     auto xt = WrapTensor(x, ACL_FLOAT16);
@@ -74,8 +71,8 @@ int64_t RotateQuant(
     char roundMode[] = "rint";
     uint64_t ws = 0;
     aclOpExecutor* exec = nullptr;
-    auto ret = aclnnRotateQuantGetWorkspaceSize(
-        xt.get(), rt.get(), nullptr, -1, roundMode, 0, 0.0, false, yt.get(), st.get(), &ws, &exec);
+    auto ret = aclnnRotateQuantGetWorkspaceSize(xt.get(), rt.get(), nullptr, -1, roundMode, 0, 0.0, false, yt.get(),
+                                                st.get(), &ws, &exec);
     TORCH_CHECK(ret == ACL_SUCCESS, "aclnnRotateQuantGetWorkspaceSize failed, ret=", ret);
     static void* buf = nullptr;
     static uint64_t cap = 0;
@@ -83,14 +80,11 @@ int64_t RotateQuant(
     TORCH_CHECK(ret == ACL_SUCCESS, "aclnnRotateQuant failed, ret=", ret);
     return 0;
 }
-}  // namespace
+} // namespace
 
 TORCH_LIBRARY(rotate_baseline, m)
 {
     m.def("rotate_quant(Tensor x, Tensor rotation, Tensor y, Tensor scale, int stream) -> int");
 }
 
-TORCH_LIBRARY_IMPL(rotate_baseline, PrivateUse1, m)
-{
-    m.impl("rotate_quant", &RotateQuant);
-}
+TORCH_LIBRARY_IMPL(rotate_baseline, PrivateUse1, m) { m.impl("rotate_quant", &RotateQuant); }

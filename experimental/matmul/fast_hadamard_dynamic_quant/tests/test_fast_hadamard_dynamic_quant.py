@@ -14,17 +14,15 @@ y int8 [batch, n/2] (packed) and row_scales fp32 [batch]. Reference rescales the
 unpacked nibbles by each row's scale and compares (cosine) against the normalized
 transform.
 """
+
 import logging
-import importlib
 
 import torch
+import torch_npu
+import ascend_ops_nn
 
-def load_torch_extensions():
-    importlib.import_module("torch_npu")
-    importlib.import_module("ascend_ops_nn")
-
-
-load_torch_extensions()
+torch_npu.__name__
+ascend_ops_nn.__name__
 
 logging.basicConfig(level=logging.INFO)
 
@@ -53,10 +51,12 @@ def run_case(batch, n):
     row_scales = torch.empty(batch, dtype=torch.float32)
 
     h = hadamard_matrix(n)
-    ref = (x.float() @ h.t()) / (n ** 0.5)  # 1/sqrt(n)-normalized
+    ref = (x.float() @ h.t()) / (n**0.5)  # 1/sqrt(n)-normalized
 
     x_npu, y_npu, s_npu = x.npu(), y.npu(), row_scales.npu()
-    torch.ops.ascend_ops_nn.fast_hadamard_dynamic_quant(x_npu, 0, y_npu, s_npu)  # 0 => whole row
+    torch.ops.ascend_ops_nn.fast_hadamard_dynamic_quant(
+        x_npu, 0, y_npu, s_npu
+    )  # 0 => whole row
 
     deq = unpack_int4(y_npu.cpu()).float() * s_npu.cpu().unsqueeze(1)
     cos = torch.nn.functional.cosine_similarity(

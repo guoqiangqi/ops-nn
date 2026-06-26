@@ -13,17 +13,15 @@
 The kernel computes the UNNORMALIZED Hadamard transform: out[row] = H_n @ x[row],
 where H_n is the n x n Sylvester (+-1) matrix (no 1/sqrt(n) scaling).
 """
+
 import logging
-import importlib
 
 import torch
+import torch_npu
+import ascend_ops_nn
 
-def load_torch_extensions():
-    importlib.import_module("torch_npu")
-    importlib.import_module("ascend_ops_nn")
-
-
-load_torch_extensions()
+torch_npu.__name__
+ascend_ops_nn.__name__
 
 logging.basicConfig(level=logging.INFO)
 
@@ -32,9 +30,7 @@ def hadamard_matrix(n, dtype=torch.float32):
     """n x n Sylvester Hadamard matrix (+-1), n a power of two."""
     h = torch.ones(1, 1, dtype=dtype)
     while h.shape[0] < n:
-        h = torch.cat(
-            [torch.cat([h, h], dim=1), torch.cat([h, -h], dim=1)], dim=0
-        )
+        h = torch.cat([torch.cat([h, h], dim=1), torch.cat([h, -h], dim=1)], dim=0)
     return h
 
 

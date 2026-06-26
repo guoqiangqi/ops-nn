@@ -14,18 +14,16 @@ quantizer -- unnormalized Hadamard transform, then int4 quant q = clamp(round(x*
 q_offset), -8, 7), packed two-per-byte (even idx -> low nibble, odd idx -> high nibble).
 The reference runs the same fp16 butterfly on-device, so the bytes match exactly.
 """
+
 import logging
-import importlib
 import math
 
 import torch
+import torch_npu
+import ascend_ops_nn
 
-def load_torch_extensions():
-    importlib.import_module("torch_npu")
-    importlib.import_module("ascend_ops_nn")
-
-
-load_torch_extensions()
+torch_npu.__name__
+ascend_ops_nn.__name__
 
 logging.basicConfig(level=logging.INFO)
 DTYPE = torch.float16

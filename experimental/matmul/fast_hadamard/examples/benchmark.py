@@ -19,18 +19,16 @@ unless rotate_quant is built+installed:
 Run on the NPU server, after installing the ascend_ops_nn extension:
     ASCEND_RT_VISIBLE_DEVICES=<free-id> python3 benchmark.py
 """
+
 import os
-import importlib
 from pathlib import Path
 
 import torch
+import torch_npu
+import ascend_ops_nn
 
-def load_torch_extensions():
-    importlib.import_module("torch_npu")
-    importlib.import_module("ascend_ops_nn")
-
-
-load_torch_extensions()
+torch_npu.__name__
+ascend_ops_nn.__name__
 
 WARMUP, REPEATS, POOL = 10, 50, 8
 BATCH = 8192
@@ -42,7 +40,10 @@ def bench_us(call):
     for i in range(WARMUP):
         call(i)
     torch.npu.synchronize()
-    start, end = torch.npu.Event(enable_timing=True), torch.npu.Event(enable_timing=True)
+    start, end = (
+        torch.npu.Event(enable_timing=True),
+        torch.npu.Event(enable_timing=True),
+    )
     start.record()
     for i in range(REPEATS):
         call(WARMUP + i)
@@ -67,22 +68,37 @@ def load_rotate_quant():
     """JIT-build the optional rotate_quant baseline binding. Returns the op or None."""
     from torch.utils.cpp_extension import load
 
-    ascend = os.environ.get("ASCEND_TOOLKIT_HOME") or os.environ.get("ASCEND_HOME_PATH") \
+    ascend = (
+        os.environ.get("ASCEND_TOOLKIT_HOME")
+        or os.environ.get("ASCEND_HOME_PATH")
         or "/usr/local/Ascend/cann"
+    )
     api = f"{ascend}/opp/vendors/custom_nn/op_api"
     try:
         src = Path(__file__).with_name("rotate_quant_binding.cc")
         load(
-            name="rotate_baseline_ext", sources=[str(src)],
+            name="rotate_baseline_ext",
+            sources=[str(src)],
             extra_include_paths=[f"{ascend}/include", f"{api}/include"],
-            extra_ldflags=[f"-L{ascend}/lib64", "-lascendcl", "-lnnopbase", "-lacl_op_compiler",
-                           f"-L{api}/lib", "-lcust_opapi", f"-Wl,-rpath,{api}/lib"],
-            extra_cflags=["-O2", "-std=c++17"], verbose=False, is_python_module=False,
+            extra_ldflags=[
+                f"-L{ascend}/lib64",
+                "-lascendcl",
+                "-lnnopbase",
+                "-lacl_op_compiler",
+                f"-L{api}/lib",
+                "-lcust_opapi",
+                f"-Wl,-rpath,{api}/lib",
+            ],
+            extra_cflags=["-O2", "-std=c++17"],
+            verbose=False,
+            is_python_module=False,
         )
         return torch.ops.rotate_baseline.rotate_quant
     except (ImportError, OSError, RuntimeError) as e:
-        print(f"[INFO] rotate_quant baseline off ({type(e).__name__}); "
-              f"build it with: build.sh --pkg --soc=ascend910b --ops=rotate_quant")
+        print(
+            f"[INFO] rotate_quant baseline off ({type(e).__name__}); "
+            f"build it with: build.sh --pkg --soc=ascend910b --ops=rotate_quant"
+        )
         return None
 
 
@@ -104,9 +120,14 @@ def main():
         ds = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32))
 
         copy_us = bench_us(lambda i: y[i % POOL].copy_(x[i % POOL]))
-        fht_us = bench_us(lambda i: torch.ops.ascend_ops_nn.fast_hadamard(x[i % POOL], y[i % POOL]))
-        dyn_us = bench_us(lambda i: torch.ops.ascend_ops_nn.fast_hadamard_dynamic_quant(
-            x[i % POOL], 0, dy[i % POOL], ds[i % POOL]))
+        fht_us = bench_us(
+            lambda i: torch.ops.ascend_ops_nn.fast_hadamard(x[i % POOL], y[i % POOL])
+        )
+        dyn_us = bench_us(
+            lambda i: torch.ops.ascend_ops_nn.fast_hadamard_dynamic_quant(
+                x[i % POOL], 0, dy[i % POOL], ds[i % POOL]
+            )
+        )
 
         # rotate_quant requires K=N=n with K<=1024, N>=128.
         rotq_us = -1.0
@@ -115,7 +136,10 @@ def main():
             rq_y = pool(lambda: torch.empty(b, n, device=dev, dtype=torch.int8))
             rq_s = pool(lambda: torch.empty(b, device=dev, dtype=torch.float32))
             rotq_us = bench_us(
-                lambda i: rotate_quant(x[i % POOL], rot, rq_y[i % POOL], rq_s[i % POOL], npu_stream))
+                lambda i: rotate_quant(
+                    x[i % POOL], rot, rq_y[i % POOL], rq_s[i % POOL], npu_stream
+                )
+            )
 
         rotq = f"{rotq_us:>8.2f}" if rotq_us >= 0 else f"{'-':>8}"
         print(f"{b:>6} {n:>6} {copy_us:>8.2f} {fht_us:>8.2f} {dyn_us:>8.2f} {rotq}")
