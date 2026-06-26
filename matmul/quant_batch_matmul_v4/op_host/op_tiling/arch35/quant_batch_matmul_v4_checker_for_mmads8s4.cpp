@@ -327,14 +327,17 @@ bool QuantBatchMatmulV4Checker4MmadS8S4::ExtraInputCheck() const
         // LUT场景，tranA/transB为false
         OP_TILING_CHECK(
             inputParams_.transA || inputParams_.transB,
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "transA/transB", "actual_transA, actual_transB",
-                                                  "When in LUT mode, the values of transA and transB must be false"),
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(inputParams_.opName, "transposeX1, transposeX2",
+                std::string(inputParams_.transA ? "true" : "false") + ", " + (inputParams_.transB ? "true" : "false"),
+                "When in LUT mode, the values of transposeX1 and transposeX2 must be false"),
             return false);
 
         // LUT场景，不支持batch
         OP_TILING_CHECK(!(inputParams_.batchA == 1 && inputParams_.batchB == 1),
-                        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(inputParams_.opName, "x1Batch/x2Batch", "actual_batches",
-                                                              "When in LUT mode, the batch of x1 and x2 must be 1"),
+                        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                            inputParams_.opName, "x1Batch, x2Batch",
+                            std::to_string(inputParams_.batchA) + ", " + std::to_string(inputParams_.batchB),
+                            "When in LUT mode, the batch of x1 and x2 must be 1"),
                         return false);
     }
 
