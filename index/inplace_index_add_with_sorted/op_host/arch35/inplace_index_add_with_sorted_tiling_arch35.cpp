@@ -265,6 +265,11 @@ void InplaceIndexAddWithSortedTiling::TilingDataSet()
     tilingContext->SetBlockDim(usedCoreNum);
     tilingContext->SetTilingKey(static_cast<uint64_t>(tilingKey));
     tilingContext->GetRawTilingData()->SetDataSize(sizeof(InplaceIndexAddWithSortedTilingData));
+    // Copy class member to raw tiling buffer so kernel can read it
+    auto* rawBuf = tilingContext->GetRawTilingData()->GetData();
+    if (rawBuf != nullptr) {
+        memcpy(rawBuf, &tilingData, sizeof(tilingData));
+    }
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize;
 }
