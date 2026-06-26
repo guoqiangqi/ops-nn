@@ -43,9 +43,7 @@
 #define SUPPORT_PERBLOCK false
 
 #undef ORIG_DTYPE_X1_SCALE
-#undef DTYPE_X1_SCALE
 #define ORIG_DTYPE_X1_SCALE DT_FLOAT
-using DTYPE_X1_SCALE = float;
 
 using namespace AscendC;
 using namespace matmul;

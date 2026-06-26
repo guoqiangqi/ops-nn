@@ -22,8 +22,6 @@
 #include "op_host/tiling_templates_registry.h"
 #include "matmul/common/op_host/math_util.h"
 
-
-
 namespace {
 constexpr uint32_t X_INDEX = 0;
 constexpr uint32_t ROT_INDEX = 1;
