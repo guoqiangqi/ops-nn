@@ -164,9 +164,14 @@ int main()
     int32_t deviceId = 0;
     aclrtStream stream = nullptr;
     auto ret = aclnnSwigluGatedMlpTest(deviceId, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("test failed. ERROR: %d\n", ret); return ret);
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(0);
+    if (ret != ACL_SUCCESS) {
+        LOG_PRINT("test failed. ERROR: %d\n", ret);
+    }
+    // 无论成功与否都释放 ACL 资源, 避免失败路径泄漏。
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+    }
+    aclrtResetDevice(deviceId);
     aclFinalize();
-    return 0;
+    return ret;
 }

@@ -30,6 +30,10 @@ extern "C" __global__ __aicore__ void swiglu_gated_mlp(GM_ADDR x, GM_ADDR weight
                           op.mmGate, &tilingData->mmTiling, op.mmUp, &tilingData->mmTiling);
         op.Init(x, weight, bias, y, tilingData);
         op.Process();
+#else
+        // bf16 仅 __CCE_AICORE__==220 支持; op_def 仅注册 ascend910b/ascend910_93(均 220 架构),
+        // 不会派发到非 220 架构, 此分支不可达。如需扩展非 220 架构, 须在 host tiling 侧
+        // 对 bf16 做架构兼容性校验(不支持则 GRAPH_FAILED), 避免空函数体静默产出错误 y。
 #endif
     } else if (TILING_KEY_IS(2)) {  // fp32
         NsSwigluGatedMlp::SwigluGatedMlpKernel<float, float> op;
