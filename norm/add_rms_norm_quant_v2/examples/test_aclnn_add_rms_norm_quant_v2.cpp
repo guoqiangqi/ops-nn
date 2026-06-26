@@ -98,7 +98,6 @@ int main()
     void* y1DeviceAddr = nullptr;
     void* y2DeviceAddr = nullptr;
     void* xDeviceAddr = nullptr;
-    void* rmsNormDeviceAddr = nullptr;
     aclTensor* x1 = nullptr;
     aclTensor* x2 = nullptr;
     aclTensor* gamma = nullptr;
@@ -108,7 +107,6 @@ int main()
     aclTensor* y1 = nullptr;
     aclTensor* y2 = nullptr;
     aclTensor* x = nullptr;
-    aclTensor* rmsNormOut = nullptr;
     std::vector<int16_t> x1HostData(xShapeSize, 0);
     std::vector<int16_t> x2HostData(xShapeSize, 0);
     std::vector<int16_t> gammaHostData(gammaShapeSize, 0);
@@ -149,16 +147,12 @@ int main()
     // 创建x aclTensor
     ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT16, &x);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
-    // 创建rmsNormOut aclTensor
-    std::vector<int16_t> rmsNormHostData(xShapeSize, 0);
-    ret = CreateAclTensor(rmsNormHostData, xShape, &rmsNormDeviceAddr, aclDataType::ACL_FLOAT16, &rmsNormOut);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
     // 3. 调用CANN算子库API，需要修改为具体的API
     uint64_t workspaceSize = 0;
     aclOpExecutor* executor;
     // 调用aclnnAddRmsNormQuantV2第一段接口
     ret = aclnnAddRmsNormQuantV2GetWorkspaceSize(
-        x1, x2, gamma, scales1, nullptr, zeroPoints1, nullptr, beta, axis, epsilon, divMode, y1, y2, x, rmsNormOut,
+        x1, x2, gamma, scales1, nullptr, zeroPoints1, nullptr, beta, axis, epsilon, divMode, y1, y2, x, nullptr,
         &workspaceSize, &executor);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnAddRmsNormQuantV2GetWorkspaceSize failed. ERROR: %d\n", ret);
               return ret);
@@ -195,7 +189,6 @@ int main()
     aclDestroyTensor(y1);
     aclDestroyTensor(y2);
     aclDestroyTensor(x);
-    aclDestroyTensor(rmsNormOut);
 
     // 7. 释放device资源，需要根据具体API的接口定义修改
     aclrtFree(x1DeviceAddr);
@@ -207,7 +200,6 @@ int main()
     aclrtFree(y1DeviceAddr);
     aclrtFree(y2DeviceAddr);
     aclrtFree(xDeviceAddr);
-    aclrtFree(rmsNormDeviceAddr);
 
     if (workspaceSize > 0) {
         aclrtFree(workspaceAddr);
