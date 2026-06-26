@@ -14,5 +14,5 @@ if (UT_TEST_ALL OR OP_KERNEL_UT)
     set(sparse_apply_adagrad_v2_tiling_files
         ${CMAKE_CURRENT_SOURCE_DIR}/../../../op_host/arch35/sparse_apply_adagrad_v2_tiling_arch35.cpp
         )
-    AddOpTestCase(sparse_apply_adagrad_v2 "ascend950" "" "${sparse_apply_adagrad_v2_tiling_files}")
+    AddOpTestCase(sparse_apply_adagrad_v2 "ascend950pr_9599" "" "${sparse_apply_adagrad_v2_tiling_files}")
 endif()
