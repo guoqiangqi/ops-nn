@@ -50,7 +50,6 @@ constexpr size_t BIAS_THREE_DIM = 3;
 constexpr uint32_t WORKSPACE_LIMIT = 50U * 1024U * 1024U; // workspaca limit 50M
 constexpr int32_t BANK_LEN = 512;
 constexpr int64_t LAST_AXIS_LIMIT = 65535;
-constexpr int64_t LAST_AXIS_LIMIT_A2 = 65536;
 
 // QuantBatchMatmulV3 input index, mc2 is not same
 constexpr uint32_t X1_INDEX = 0;
@@ -539,7 +538,7 @@ bool QuantBatchMatmulV3Tiling::CheckDtype() const
     return true;
 }
 
-bool QuantBatchMatmulV3Tiling::CheckDtypeInBoundary() const
+bool QuantBatchMatmulV3Tiling::CheckInputInBoundary() const
 {
     if (inputParams_.aDtype != ge::DT_INT8 || inputParams_.bDtype != ge::DT_INT8) {
         return false;
@@ -563,18 +562,10 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, ui
     const char* dimName = shapeIdx == X1_INDEX ? "x1" : "x2";
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
-    bool dtypeSupport = CheckDtypeInBoundary();
+    bool inputSupport = CheckInputInBoundary();
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
-        if (npuArch == NpuArch::DAV_2201 && dtypeSupport) {
-            OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT_A2,
-                            CUBE_INNER_ERR_REPORT(inputParams_.opName,
-                                                "Last dimension of %s should not be larger than 65536 \
-                                                but actual is %ld. If user is using the graph mode to call the method, \
-                                                please enable the QuantBatchMatmulV3TransposeFusionPass.",
-                                                dimName, curDim),
-                            return false);
-        } else {
+        if (!(npuArch == NpuArch::DAV_2201 && inputSupport))
             OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
                             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                                 "Last dimension of %s should not be larger than 65535 \
