@@ -74,7 +74,6 @@ ge::graphStatus Conv3DDXV2KernelSplitTiling::GetShapeAttrsInfo()
 
 bool Conv3DDXV2KernelSplitTiling::IsCapable()
 {
-    return false;
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
         NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
