@@ -808,7 +808,7 @@ static inline bool CheckShape(TupleTensor &mandatoryTensors, TupleOptional &opti
              OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x1 k dim and x2 k dim should be same, but x1 is %ld, x2 is %ld.",
                      x1KDim, x2KDim), return false);
     bool inputSupport = IsValidForLargeInput(x1, x2, scale, pertokenScaleOptional);
-    if (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && inputSupport) {
+    if (!(op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201 && inputSupport)) {
         CHECK_RET(MaxDimCheck(x1DimNum, x2DimNum, x1Shape, x2Shape), false);
     }
 
