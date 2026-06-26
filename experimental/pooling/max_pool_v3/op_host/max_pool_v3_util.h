@@ -51,17 +51,19 @@ static constexpr int64_t DEFAULT_PADS[4] = {0, 0, 0, 0};
 
 // Integer division rounding to -Infinity (floor division).
 // Caller must validate y > 0 via ValidateSpatialDims before calling.
-// Defensive guard: if y <= 0 (programmer error), return 0 to avoid UB.
 static inline int64_t DivRtn(int64_t x, int64_t y)
 {
-    if (y <= 0) {
-        return 0;
+    int64_t q = 0;
+    int64_t r = 0;
+
+    if (y > 0) {
+        q = x / y;
+        r = x % y;
+        if (r < 0) {
+            --q;
+        }
     }
-    int64_t q = x / y;
-    int64_t r = x % y;
-    if (r < 0) {
-        --q;
-    }
+
     return q;
 }
 
