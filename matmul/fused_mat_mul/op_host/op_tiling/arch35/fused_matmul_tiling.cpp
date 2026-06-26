@@ -358,7 +358,8 @@ bool FusedMatMulTiling::CheckArgs() const
 {
     return (
         CheckFormat(*context_, hasX3Input_) && CheckDtype(*context_, hasX3Input_, hasBias_) &&
-        CheckShape(*context_, hasX3Input_, hasBias_) && CheckFusedOpType(*context_));
+        CheckShape(*context_, hasX3Input_, hasBias_) && CheckFusedOpType(*context_) &&
+        CheckInnerPrecise(*context_, "non-built-in tiling"));
 }
 
 ge::graphStatus FusedMatMulTiling::CheckArgsPtr()
@@ -382,6 +383,7 @@ ge::graphStatus FusedMatMulTiling::CheckArgsPtr()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_TRANS_X1_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_TRANS_X2_IDX));
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX));
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX));
 
     if (*attrs->GetAttrPointer<bool>(ATTR_ENABLE_HF32_IDX)) {
         OP_LOGW(opName_, "invalid context not support hf32");
@@ -417,11 +419,12 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
 
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
+    int64_t innerPrecise = *(context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX));
 
-    // high level, trans, mm basic, no fullload, on the fly, fuse_op_type
+    // high level, trans, mm basic, no fullload, on the fly, fuse_op_type, inner_precise
     uint64_t tilingKey = GET_TPL_TILING_KEY(
         0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0, 0,
-        static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
+        static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)), static_cast<uint64_t>(innerPrecise));
 
     int64_t m = 0L;
     int64_t n = 0L;
