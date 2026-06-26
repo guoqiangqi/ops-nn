@@ -58,7 +58,7 @@ public:
 
     template <class LocalTensor>
     __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,
-                                int64_t& ubOffset, int64_t& stageSize)
+                                int64_t& ubOffset, int64_t& stageSize, uint64_t m = 0, bool needNdDma = false, uint64_t n = 0)
     {
         static constexpr int64_t stageNum = needUpcast ? 3 : 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X3Type*>(params.inputGmAddr));
