@@ -325,7 +325,7 @@ get_opts() {
 
   if [ "$*" = "" ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -347,6 +347,11 @@ get_opts() {
         ;;
       --uninstall)
         IS_UNINSTALL="y"
+        CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
+        shift
+        ;;
+      --check)
+        IS_CHECK="y"
         CONFLICT_CMD_NUMS=$(expr $CONFLICT_CMD_NUMS + 1)
         shift
         ;;
@@ -389,7 +394,7 @@ check_opts() {
 
   if [ "${CONFLICT_CMD_NUMS}" != 1 ]; then
     echo "[OpsNN] [ERROR]: ERR_NO:${PARAM_INVALID};ERR_DES:\
- only support one type: full/upgrade/uninstall, operation execute failed!\
+ only support one type: full/upgrade/uninstall/check, operation execute failed!\
  Please use [--help] to see the usage."
     exitlog
     exit 1
@@ -732,6 +737,13 @@ main() {
   check_opts
 
   init_env
+
+  if [ "${IS_CHECK}" = "y" ]; then
+    check_dependencies "${VERSION_INFO_FILE}"
+    local check_ret=$?
+    exitlog
+    exit ${check_ret}
+  fi
 
   check_pre_install
 
