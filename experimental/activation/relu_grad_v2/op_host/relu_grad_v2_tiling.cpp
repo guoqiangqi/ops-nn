@@ -24,8 +24,12 @@ using namespace Ops::NN::OpTiling;
 
 constexpr int64_t CACHE_LINE_BYTE_LENGTH = 512;
 constexpr int64_t COMPARE_ALIGN_BYTES = 256;
-constexpr int64_t SCALAR_FP32_BUFFER_COEFFICIENT = 25;
-constexpr int64_t CAST_SCALAR_FP16_BF16_BUFFER_COEFFICIENT = 24;
+// Vectorized fp32 path buffers (bytes/element):
+// 3 queues x BUFFER_NUM(2) x 4 = 24, zero 4, mask 1 => 29; use 36 for margin.
+constexpr int64_t SCALAR_FP32_BUFFER_COEFFICIENT = 36;
+// Vectorized cast (fp16/bf16) path:
+// 3 queues x 2 x 2 = 12, 3 fp32 bufs x 4 = 12, zero 4, mask 1 => 29; use 36 for margin.
+constexpr int64_t CAST_SCALAR_FP16_BF16_BUFFER_COEFFICIENT = 36;
 
 struct ReluGradV2CompileInfo {};
 
@@ -39,7 +43,7 @@ struct ReluGradV2TilingInfo {
 
 static const gert::Shape SCALAR_SHAPE = {1};
 
-static const gert::Shape &EnsureNotScalar(const gert::Shape &shape)
+static const gert::Shape& EnsureNotScalar(const gert::Shape& shape)
 {
     if (shape.GetDimNum() == 0) {
         return SCALAR_SHAPE;
@@ -47,9 +51,9 @@ static const gert::Shape &EnsureNotScalar(const gert::Shape &shape)
     return shape;
 }
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext *context, uint64_t &ubSize, int64_t &coreNum)
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
-    auto *platformInfoPtr = context->GetPlatformInfo();
+    auto* platformInfoPtr = context->GetPlatformInfo();
     OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
     coreNum = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
@@ -59,43 +63,43 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext *context, uint64_t &u
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext *context, int64_t &totalLength, ge::DataType &dataType)
+static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t& totalLength, ge::DataType& dataType)
 {
-    auto *gradientsShape = context->GetInputShape(0);
-    auto *featuresShape = context->GetInputShape(1);
+    auto* gradientsShape = context->GetInputShape(0);
+    auto* featuresShape = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradientsShape);
     OP_CHECK_NULL_WITH_CONTEXT(context, featuresShape);
 
-    const gert::Shape &gradientsStorageShape = EnsureNotScalar(gradientsShape->GetStorageShape());
-    const gert::Shape &featuresStorageShape = EnsureNotScalar(featuresShape->GetStorageShape());
+    const gert::Shape& gradientsStorageShape = EnsureNotScalar(gradientsShape->GetStorageShape());
+    const gert::Shape& featuresStorageShape = EnsureNotScalar(featuresShape->GetStorageShape());
     OP_CHECK_IF(gradientsStorageShape != featuresStorageShape, OP_LOGE(context, "shape mismatch"),
                 return ge::GRAPH_FAILED);
     totalLength = gradientsStorageShape.GetShapeSize();
 
-    auto *gradientsDesc = context->GetInputDesc(0);
-    auto *featuresDesc = context->GetInputDesc(1);
+    auto* gradientsDesc = context->GetInputDesc(0);
+    auto* featuresDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, gradientsDesc);
     OP_CHECK_NULL_WITH_CONTEXT(context, featuresDesc);
     dataType = gradientsDesc->GetDataType();
 
-    const std::set<ge::DataType> supportedDtype = {
-        ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16, ge::DT_INT8, ge::DT_UINT8, ge::DT_INT32, ge::DT_INT64};
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16,  ge::DT_INT8,
+                                                   ge::DT_UINT8, ge::DT_INT32,   ge::DT_INT64, ge::DT_DOUBLE};
     OP_CHECK_IF(supportedDtype.count(dataType) == 0, OP_LOGE(context, "invalid dtype"), return ge::GRAPH_FAILED);
     OP_CHECK_IF(featuresDesc->GetDataType() != dataType, OP_LOGE(context, "dtype mismatch"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext *context)
+static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    size_t *currentWorkspace = context->GetWorkspaceSizes(1);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
     currentWorkspace[0] = sysWorkspaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
-static void SetEmptyTiling(ReluGradV2TilingData *tiling)
+static void SetEmptyTiling(ReluGradV2TilingData* tiling)
 {
     tiling->formerNum = 0;
     tiling->formerLength = 0;
@@ -108,6 +112,12 @@ static bool IsFloatFamily(ge::DataType dataType)
     return dataType == ge::DT_FLOAT || dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16;
 }
 
+// int8/uint8/int32 use the vectorized Compare+Select path (extra zero+mask buffers).
+static bool IsVectorizedInt(ge::DataType dataType)
+{
+    return dataType == ge::DT_INT8 || dataType == ge::DT_UINT8 || dataType == ge::DT_INT32;
+}
+
 static int64_t GetBufferCoefficient(ge::DataType dataType, int64_t dtypeSize)
 {
     if (dataType == ge::DT_FLOAT) {
@@ -116,7 +126,15 @@ static int64_t GetBufferCoefficient(ge::DataType dataType, int64_t dtypeSize)
     if (dataType == ge::DT_FLOAT16 || dataType == ge::DT_BF16) {
         return CAST_SCALAR_FP16_BF16_BUFFER_COEFFICIENT;
     }
-    return dtypeSize * 6;
+    if (dataType == ge::DT_INT32) {
+        // int32 mask-multiply path: 3 queues x2 x4=24, featFp32 4, multFp32 4, one 4, zero 4, multInt 4, mask 1 = 45
+        return 56;
+    }
+    if (dataType == ge::DT_INT8 || dataType == ge::DT_UINT8) {
+        // int8/uint8 -> half cast path: 3 queues x2 x1=6, 3 half bufs x2=6, zero(half) 2, mask 1 = 15
+        return dtypeSize * 6 + 16;
+    }
+    return dtypeSize * 6; // int64 / double scalar path
 }
 
 static int64_t GetAlignElements(ge::DataType dataType, int64_t dtypeSize)
@@ -128,7 +146,7 @@ static int64_t GetAlignElements(ge::DataType dataType, int64_t dtypeSize)
     if (alignElements <= 0) {
         alignElements = 1;
     }
-    if (IsFloatFamily(dataType)) {
+    if (IsFloatFamily(dataType) || IsVectorizedInt(dataType)) {
         int64_t compareAlignElements = COMPARE_ALIGN_BYTES / static_cast<int64_t>(sizeof(float));
         alignElements = std::max<int64_t>(alignElements, compareAlignElements);
     }
@@ -136,7 +154,7 @@ static int64_t GetAlignElements(ge::DataType dataType, int64_t dtypeSize)
 }
 
 static ge::graphStatus BuildTilingData(int64_t totalLength, ge::DataType dataType, uint64_t ubSize, int64_t coreNum,
-                                       ReluGradV2TilingInfo &info)
+                                       ReluGradV2TilingInfo& info)
 {
     uint32_t typeLength = 0;
     ge::TypeUtils::GetDataTypeLength(dataType, typeLength);
@@ -177,8 +195,8 @@ static ge::graphStatus BuildTilingData(int64_t totalLength, ge::DataType dataTyp
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SetTilingData(gert::TilingContext *context, const ReluGradV2TilingInfo &info,
-                                     ReluGradV2TilingData *tiling)
+static ge::graphStatus SetTilingData(gert::TilingContext* context, const ReluGradV2TilingInfo& info,
+                                     ReluGradV2TilingData* tiling)
 {
     tiling->formerNum = info.formerNum;
     tiling->formerLength = info.formerLength;
@@ -188,7 +206,7 @@ static ge::graphStatus SetTilingData(gert::TilingContext *context, const ReluGra
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext *context)
+static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext* context)
 {
     uint64_t ubSize = 0;
     int64_t coreNum = 0;
@@ -200,10 +218,10 @@ static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext *context)
     OP_CHECK_IF(GetShapeAttrsInfo(context, totalLength, dataType) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS, OP_LOGE(context, "GetWorkspaceSize error"),
+                return ge::GRAPH_FAILED);
 
-    auto *tiling = context->GetTilingData<ReluGradV2TilingData>();
+    auto* tiling = context->GetTilingData<ReluGradV2TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(memset_s(tiling, sizeof(ReluGradV2TilingData), 0, sizeof(ReluGradV2TilingData)) != EOK,
                 OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
@@ -219,18 +237,16 @@ static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext *context)
     ReluGradV2TilingInfo info;
     OP_CHECK_IF(BuildTilingData(totalLength, dataType, ubSize, coreNum, info) != ge::GRAPH_SUCCESS,
                 OP_LOGE(context, "BuildTilingData error"), return ge::GRAPH_FAILED);
-    OP_CHECK_IF(SetTilingData(context, info, tiling) != ge::GRAPH_SUCCESS,
-                OP_LOGE(context, "SetTilingData error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(SetTilingData(context, info, tiling) != ge::GRAPH_SUCCESS, OP_LOGE(context, "SetTilingData error"),
+                return ge::GRAPH_FAILED);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX);
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForReluGradV2([[maybe_unused]] gert::TilingParseContext *context)
+static ge::graphStatus TilingParseForReluGradV2([[maybe_unused]] gert::TilingParseContext* context)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ReluGradV2)
-    .Tiling(ReluGradV2TilingFunc)
-    .TilingParse<ReluGradV2CompileInfo>(TilingParseForReluGradV2);
-}  // namespace optiling
+IMPL_OP_OPTILING(ReluGradV2).Tiling(ReluGradV2TilingFunc).TilingParse<ReluGradV2CompileInfo>(TilingParseForReluGradV2);
+} // namespace optiling

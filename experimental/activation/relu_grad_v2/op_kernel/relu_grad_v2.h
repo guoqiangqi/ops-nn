@@ -46,7 +46,7 @@ public:
     __aicore__ inline KernelReluGradBase() = default;
 
     __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                const ReluGradV2TilingData *tilingData, TPipe *pipe)
+                                const ReluGradV2TilingData* tilingData, TPipe* pipe)
     {
         pipe_ = pipe;
         InitGlobalTensors(gradients, features, backprops, tilingData);
@@ -54,7 +54,7 @@ public:
         pipe_->InitBuffer(inQueueGradients_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_->InitBuffer(inQueueFeatures_, BUFFER_NUM, tileLength_ * sizeof(T));
         pipe_->InitBuffer(outQueueBackprops_, BUFFER_NUM, tileLength_ * sizeof(T));
-        static_cast<Derived *>(this)->InitExtraBuffers();
+        static_cast<Derived*>(this)->InitExtraBuffers();
     }
 
     __aicore__ inline void Process()
@@ -64,7 +64,7 @@ public:
             return;
         }
 
-        Derived *derived = static_cast<Derived *>(this);
+        Derived* derived = static_cast<Derived*>(this);
         int64_t alignNum = derived->GetAlignNum();
         for (int64_t i = 0; i < tileNum; ++i) {
             int64_t validLength = tileLength_;
@@ -78,15 +78,15 @@ public:
         }
     }
 
-    __aicore__ inline int64_t GetAlignNum() const
-    {
-        return DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T));
-    }
+    __aicore__ inline int64_t GetAlignNum() const { return DATA_COPY_ALIGN_BYTES / static_cast<int64_t>(sizeof(T)); }
 
+    // Default: vectorized kernels process the full aligned tile for Compare/Select granularity.
+    // KernelReluGradScalar overrides this to process only valid elements (no padding needed).
     __aicore__ inline int64_t GetComputeLength(int64_t validLength, int64_t paddedLength) const
     {
+        (void)validLength;
         (void)paddedLength;
-        return validLength;
+        return this->tileLength_;
     }
 
 protected:
@@ -128,7 +128,7 @@ protected:
 
 private:
     __aicore__ inline void InitGlobalTensors(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                             const ReluGradV2TilingData *tilingData)
+                                             const ReluGradV2TilingData* tilingData)
     {
         int64_t blockIdx = GetBlockIdx();
         int64_t offset = 0;
@@ -141,13 +141,13 @@ private:
         }
 
         blockLength_ = blockSize;
-        gradientsGm_.SetGlobalBuffer((__gm__ T *)gradients + offset, blockSize);
-        featuresGm_.SetGlobalBuffer((__gm__ T *)features + offset, blockSize);
-        backpropsGm_.SetGlobalBuffer((__gm__ T *)backprops + offset, blockSize);
+        gradientsGm_.SetGlobalBuffer((__gm__ T*)gradients + offset, blockSize);
+        featuresGm_.SetGlobalBuffer((__gm__ T*)features + offset, blockSize);
+        backpropsGm_.SetGlobalBuffer((__gm__ T*)backprops + offset, blockSize);
     }
 
 protected:
-    TPipe *pipe_ = nullptr;
+    TPipe* pipe_ = nullptr;
     GlobalTensor<T> gradientsGm_;
     GlobalTensor<T> featuresGm_;
     GlobalTensor<T> backpropsGm_;
@@ -155,6 +155,8 @@ protected:
     int64_t tileLength_ = 0;
 };
 
+// Scalar path: int8 / uint8 / int32 / int64 / double.
+// (float / half / bfloat16 use the vectorized Compare+Select paths below.)
 template <typename T>
 class KernelReluGradScalar : public KernelReluGradBase<T, KernelReluGradScalar<T>> {
 public:
@@ -162,69 +164,187 @@ public:
 
     __aicore__ inline void InitExtraBuffers() {}
 
+    // Scalar path only processes valid elements (no alignment padding required).
+    __aicore__ inline int64_t GetComputeLength(int64_t validLength, int64_t paddedLength) const
+    {
+        (void)paddedLength;
+        return validLength;
+    }
+
     __aicore__ inline void Compute(int64_t validLength)
     {
         LocalTensor<T> gradientsLocal = this->inQueueGradients_.template DeQue<T>();
         LocalTensor<T> featuresLocal = this->inQueueFeatures_.template DeQue<T>();
         LocalTensor<T> backpropsLocal = this->outQueueBackprops_.template AllocTensor<T>();
 
-        for (int64_t idx = 0; idx < validLength; ++idx) {
-            bool keepGradient = false;
-            if constexpr (std::is_same_v<T, float> || std::is_same_v<T, half> || std::is_same_v<T, bfloat16_t>) {
-                float featureValue = static_cast<float>(featuresLocal.GetValue(idx));
-                keepGradient = featureValue > 0.0f || featureValue != featureValue;
-            } else {
-                T featureValue = featuresLocal.GetValue(idx);
-                keepGradient = featureValue > static_cast<T>(0);
+        if constexpr (std::is_same_v<T, double>) {
+            // AICore has no fp64 arithmetic. Evaluate (feature > 0) purely on the int64 bit pattern:
+            //   feature > 0  <=>  signed bits > 0  AND  feature is not NaN.
+            // NaN -> 0 (matches TBE: backprops = gradients * 1(features > 0)).
+            LocalTensor<int64_t> featBits = featuresLocal.template ReinterpretCast<int64_t>();
+            LocalTensor<int64_t> gradBits = gradientsLocal.template ReinterpretCast<int64_t>();
+            LocalTensor<int64_t> outBits = backpropsLocal.template ReinterpretCast<int64_t>();
+            constexpr int64_t MAG_MASK = 0x7FFFFFFFFFFFFFFFLL;
+            constexpr int64_t INF_BITS = 0x7FF0000000000000LL; // |bits| > INF_BITS => NaN
+            for (int64_t idx = 0; idx < validLength; ++idx) {
+                int64_t bits = featBits.GetValue(idx);
+                int64_t mag = bits & MAG_MASK;
+                bool keepGradient = (bits > 0) && (mag <= INF_BITS); // positive finite/inf, not NaN
+                outBits.SetValue(idx, keepGradient ? gradBits.GetValue(idx) : static_cast<int64_t>(0));
             }
-            backpropsLocal.SetValue(idx, keepGradient ? gradientsLocal.GetValue(idx) : static_cast<T>(0));
+        } else {
+            for (int64_t idx = 0; idx < validLength; ++idx) {
+                T featureValue = featuresLocal.GetValue(idx);
+                bool keepGradient = featureValue > static_cast<T>(0);
+                backpropsLocal.SetValue(idx, keepGradient ? gradientsLocal.GetValue(idx) : static_cast<T>(0));
+            }
         }
 
         this->FinishCompute(backpropsLocal, gradientsLocal, featuresLocal);
     }
 };
 
+// Vectorized path for float: Compare(feature > 0) -> mask, Select(grad, 0).
+// NaN -> 0 because (NaN > 0) is false, matching TBE semantics.
 template <typename T>
-class KernelReluGradCastScalar : public KernelReluGradBase<T, KernelReluGradCastScalar<T>> {
+class KernelReluGradVec : public KernelReluGradBase<T, KernelReluGradVec<T>> {
 public:
-    __aicore__ inline KernelReluGradCastScalar() = default;
+    __aicore__ inline KernelReluGradVec() = default;
 
     __aicore__ inline void InitExtraBuffers()
     {
-        this->pipe_->InitBuffer(gradientsFp32Buf_, this->tileLength_ * sizeof(float));
-        this->pipe_->InitBuffer(featuresFp32Buf_, this->tileLength_ * sizeof(float));
-        this->pipe_->InitBuffer(backpropsFp32Buf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(zeroBuf_, this->tileLength_ * sizeof(T));
+        this->pipe_->InitBuffer(maskBuf_, this->tileLength_ * sizeof(uint8_t));
+        LocalTensor<T> zero = zeroBuf_.template Get<T>();
+        Duplicate(zero, static_cast<T>(0), static_cast<int32_t>(this->tileLength_));
     }
 
-    __aicore__ inline void Compute(int64_t validLength)
+    __aicore__ inline void Compute(int64_t computeLength)
     {
         LocalTensor<T> gradientsLocal = this->inQueueGradients_.template DeQue<T>();
         LocalTensor<T> featuresLocal = this->inQueueFeatures_.template DeQue<T>();
         LocalTensor<T> backpropsLocal = this->outQueueBackprops_.template AllocTensor<T>();
-        LocalTensor<float> gradientsFp32 = gradientsFp32Buf_.Get<float>();
-        LocalTensor<float> featuresFp32 = featuresFp32Buf_.Get<float>();
-        LocalTensor<float> backpropsFp32 = backpropsFp32Buf_.Get<float>();
+        LocalTensor<T> zero = zeroBuf_.template Get<T>();
+        LocalTensor<uint8_t> mask = maskBuf_.template Get<uint8_t>();
 
-        Cast(gradientsFp32, gradientsLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(validLength));
-        Cast(featuresFp32, featuresLocal, RoundMode::CAST_NONE, static_cast<uint32_t>(validLength));
+        Compare(mask, featuresLocal, zero, CMPMODE::GT, static_cast<int32_t>(computeLength));
         PipeBarrier<PIPE_V>();
-
-        for (int64_t idx = 0; idx < validLength; ++idx) {
-            float featureValue = featuresFp32.GetValue(idx);
-            backpropsFp32.SetValue(idx, featureValue > 0.0f || featureValue != featureValue ? gradientsFp32.GetValue(idx)
-                                                                                            : 0.0f);
-        }
-
-        Cast(backpropsLocal, backpropsFp32, RoundMode::CAST_ROUND, static_cast<uint32_t>(validLength));
+        Select(backpropsLocal, mask, gradientsLocal, zero, SELMODE::VSEL_TENSOR_TENSOR_MODE,
+               static_cast<int32_t>(computeLength));
         this->FinishCompute(backpropsLocal, gradientsLocal, featuresLocal);
     }
 
 private:
-    TBuf<TPosition::VECCALC> gradientsFp32Buf_;
-    TBuf<TPosition::VECCALC> featuresFp32Buf_;
-    TBuf<TPosition::VECCALC> backpropsFp32Buf_;
+    TBuf<TPosition::VECCALC> zeroBuf_;
+    TBuf<TPosition::VECCALC> maskBuf_;
 };
 
-}  // namespace NsReluGradV2
+// Vectorized cast path: cast T -> ComputeT, Compare+Select in ComputeT, cast back.
+//   half / bfloat16  -> ComputeT = float  (Compare on half is unreliable on some arch)
+//   int8  / uint8    -> ComputeT = half   (int8/uint8 lack native Compare; exact in half)
+template <typename T, typename ComputeT>
+class KernelReluGradCastVec : public KernelReluGradBase<T, KernelReluGradCastVec<T, ComputeT>> {
+public:
+    __aicore__ inline KernelReluGradCastVec() = default;
+
+    __aicore__ inline void InitExtraBuffers()
+    {
+        this->pipe_->InitBuffer(gradCpBuf_, this->tileLength_ * sizeof(ComputeT));
+        this->pipe_->InitBuffer(featCpBuf_, this->tileLength_ * sizeof(ComputeT));
+        this->pipe_->InitBuffer(outCpBuf_, this->tileLength_ * sizeof(ComputeT));
+        this->pipe_->InitBuffer(zeroBuf_, this->tileLength_ * sizeof(ComputeT));
+        this->pipe_->InitBuffer(maskBuf_, this->tileLength_ * sizeof(uint8_t));
+        LocalTensor<ComputeT> zero = zeroBuf_.template Get<ComputeT>();
+        Duplicate(zero, static_cast<ComputeT>(0), static_cast<int32_t>(this->tileLength_));
+    }
+
+    __aicore__ inline void Compute(int64_t computeLength)
+    {
+        LocalTensor<T> gradientsLocal = this->inQueueGradients_.template DeQue<T>();
+        LocalTensor<T> featuresLocal = this->inQueueFeatures_.template DeQue<T>();
+        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.template AllocTensor<T>();
+        LocalTensor<ComputeT> gradCp = gradCpBuf_.template Get<ComputeT>();
+        LocalTensor<ComputeT> featCp = featCpBuf_.template Get<ComputeT>();
+        LocalTensor<ComputeT> outCp = outCpBuf_.template Get<ComputeT>();
+        LocalTensor<ComputeT> zero = zeroBuf_.template Get<ComputeT>();
+        LocalTensor<uint8_t> mask = maskBuf_.template Get<uint8_t>();
+        int32_t n = static_cast<int32_t>(computeLength);
+
+        Cast(gradCp, gradientsLocal, RoundMode::CAST_NONE, n);
+        Cast(featCp, featuresLocal, RoundMode::CAST_NONE, n);
+        PipeBarrier<PIPE_V>();
+        Compare(mask, featCp, zero, CMPMODE::GT, n);
+        PipeBarrier<PIPE_V>();
+        Select(outCp, mask, gradCp, zero, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+        PipeBarrier<PIPE_V>();
+        Cast(backpropsLocal, outCp, RoundMode::CAST_ROUND, n);
+        this->FinishCompute(backpropsLocal, gradientsLocal, featuresLocal);
+    }
+
+private:
+    TBuf<TPosition::VECCALC> gradCpBuf_;
+    TBuf<TPosition::VECCALC> featCpBuf_;
+    TBuf<TPosition::VECCALC> outCpBuf_;
+    TBuf<TPosition::VECCALC> zeroBuf_;
+    TBuf<TPosition::VECCALC> maskBuf_;
+};
+
+// Vectorized path for int32: Compare/Select do not support int32 on this arch, so mirror TBE:
+//   mask = (feature_fp32 > 0) ; mult{0,1}_int32 = cast(select(mask,1,0)) ; out = grad_int32 * mult.
+// The multiply is by exactly 0 or 1, so the int32 gradient value is preserved bit-exactly.
+template <typename T>
+class KernelReluGradInt32 : public KernelReluGradBase<T, KernelReluGradInt32<T>> {
+public:
+    __aicore__ inline KernelReluGradInt32() = default;
+
+    __aicore__ inline void InitExtraBuffers()
+    {
+        this->pipe_->InitBuffer(featFp32Buf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(multFp32Buf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(oneBuf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(zeroBuf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(multIntBuf_, this->tileLength_ * sizeof(int32_t));
+        this->pipe_->InitBuffer(maskBuf_, this->tileLength_ * sizeof(uint8_t));
+        LocalTensor<float> one = oneBuf_.template Get<float>();
+        LocalTensor<float> zero = zeroBuf_.template Get<float>();
+        Duplicate(one, 1.0f, static_cast<int32_t>(this->tileLength_));
+        Duplicate(zero, 0.0f, static_cast<int32_t>(this->tileLength_));
+    }
+
+    __aicore__ inline void Compute(int64_t computeLength)
+    {
+        LocalTensor<T> gradientsLocal = this->inQueueGradients_.template DeQue<T>();
+        LocalTensor<T> featuresLocal = this->inQueueFeatures_.template DeQue<T>();
+        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.template AllocTensor<T>();
+        LocalTensor<float> featFp32 = featFp32Buf_.template Get<float>();
+        LocalTensor<float> multFp32 = multFp32Buf_.template Get<float>();
+        LocalTensor<float> one = oneBuf_.template Get<float>();
+        LocalTensor<float> zero = zeroBuf_.template Get<float>();
+        LocalTensor<int32_t> multInt = multIntBuf_.template Get<int32_t>();
+        LocalTensor<uint8_t> mask = maskBuf_.template Get<uint8_t>();
+        int32_t n = static_cast<int32_t>(computeLength);
+
+        Cast(featFp32, featuresLocal, RoundMode::CAST_RINT, n); // int32 -> fp32 (sign preserved)
+        PipeBarrier<PIPE_V>();
+        Compare(mask, featFp32, zero, CMPMODE::GT, n);
+        PipeBarrier<PIPE_V>();
+        Select(multFp32, mask, one, zero, SELMODE::VSEL_TENSOR_TENSOR_MODE, n); // {1.0, 0.0}
+        PipeBarrier<PIPE_V>();
+        Cast(multInt, multFp32, RoundMode::CAST_RINT, n); // {1, 0} int32 (exact)
+        PipeBarrier<PIPE_V>();
+        Mul(backpropsLocal, gradientsLocal, multInt, n); // grad * {0,1}, exact
+        this->FinishCompute(backpropsLocal, gradientsLocal, featuresLocal);
+    }
+
+private:
+    TBuf<TPosition::VECCALC> featFp32Buf_;
+    TBuf<TPosition::VECCALC> multFp32Buf_;
+    TBuf<TPosition::VECCALC> oneBuf_;
+    TBuf<TPosition::VECCALC> zeroBuf_;
+    TBuf<TPosition::VECCALC> multIntBuf_;
+    TBuf<TPosition::VECCALC> maskBuf_;
+};
+
+} // namespace NsReluGradV2
 
 #endif
