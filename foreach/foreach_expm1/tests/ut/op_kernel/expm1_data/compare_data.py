@@ -18,42 +18,34 @@ import os
 curr_dir = os.path.dirname(os.path.realpath(__file__))
 
 def compare_data(golden_file_lists, output_file_lists, d_type):
-    np_dtype = np.float32
     if d_type == "float16":
         np_dtype = np.float16
         precision = 1/1000
     elif d_type == "float32":
+        np_dtype = np.float32
         precision = 1/10000
+    elif d_type == "bfloat16_t":
+        np_dtype = tf.bfloat16.as_numpy_dtype
+        precision = 4/1000
     else:
-        precision = 1/10
+        np_dtype = np.int16 if d_type == "int16" else np.int8 if d_type == "int8" else np.uint8
+        precision = 0
 
     data_same = True
-    if d_type not in ["int16", "int8", "uint8"]:
-        for gold, out in zip(golden_file_lists, output_file_lists):
-            tmp_out = np.fromfile(out, np_dtype)
-            tmp_gold = np.fromfile(gold, np_dtype)
-            diff_res = np.isclose(tmp_out, tmp_gold, precision, 0, True)
-            diff_idx = np.where(diff_res != True)[0]
-            if len(diff_idx) == 0:
-                print("PASSED!")
-            else:
-                print("FAILED!")
-                for idx in diff_idx[:5]:
-                    print(f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")
-                data_same = False
-    else:
-        for gold, out in zip(golden_file_lists, output_file_lists):
-            tmp_out = np.fromfile(out, np_dtype)
-            tmp_gold = np.fromfile(gold, np_dtype)
-            diff_res = (tmp_out != tmp_gold)
-            diff_idx = np.where(diff_res)[0]
-            if len(diff_idx) == 0:
-                print("PASSED!")
-            else:
-                print("FAILED!")
-                for idx in diff_idx[:5]:
-                    print(f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")
-                data_same = False
+    for gold, out in zip(golden_file_lists, output_file_lists):
+        tmp_out = np.fromfile(out, np_dtype)
+        tmp_gold = np.fromfile(gold, np_dtype)
+        if precision == 0:
+            diff_idx = np.where(tmp_out != tmp_gold)[0]
+        else:
+            diff_idx = np.where(~np.isclose(tmp_out, tmp_gold, precision, 0, True))[0]
+        if len(diff_idx) == 0:
+            print("PASSED!")
+        else:
+            print("FAILED!")
+            for idx in diff_idx[:5]:
+                print(f"index: {idx}, output: {tmp_out[idx]}, golden: {tmp_gold[idx]}")
+            data_same = False
     return data_same
 
 def get_file_lists(dtype):
