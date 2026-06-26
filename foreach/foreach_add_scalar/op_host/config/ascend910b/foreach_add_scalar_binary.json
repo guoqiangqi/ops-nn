@@ -166,7 +166,7 @@
             ]
         },
         {
-            "bin_filename": "ForeachAddScalar_Int16",
+            "bin_filename": "ForeachAddScalar_e966f4d66576e1f8056738b7c720acf8",
             "inputs": [
                 [
                     {
@@ -207,7 +207,7 @@
             ]
         },
         {
-            "bin_filename": "ForeachAddScalar_Int8",
+            "bin_filename": "ForeachAddScalar_671299ef8102118b31dfdfc11080a46f",
             "inputs": [
                 [
                     {
@@ -248,7 +248,7 @@
             ]
         },
         {
-            "bin_filename": "ForeachAddScalar_Uint8",
+            "bin_filename": "ForeachAddScalar_845b6433364252526cedc0db8fd15c91",
             "inputs": [
                 [
                     {
