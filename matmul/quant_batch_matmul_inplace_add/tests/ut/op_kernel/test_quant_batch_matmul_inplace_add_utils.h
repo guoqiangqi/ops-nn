@@ -212,8 +212,10 @@ public:
         tilingData.matmulTiling.baseM = static_cast<uint32_t>(std::min<int64_t>(param.m, 128));
         tilingData.matmulTiling.baseN = static_cast<uint32_t>(std::min<int64_t>(param.n, 128));
         tilingData.matmulTiling.baseK = static_cast<uint32_t>(std::min<int64_t>(param.k, 64));
-        tilingData.matmulTiling.kAL1 = tilingData.matmulTiling.baseK;
-        tilingData.matmulTiling.kBL1 = tilingData.matmulTiling.baseK;
+        tilingData.matmulTiling.stepKa = 1;
+        tilingData.matmulTiling.stepKb = 1;
+        tilingData.matmulTiling.scaleFactorA = 1;
+        tilingData.matmulTiling.scaleFactorB = 1;
         tilingData.matmulTiling.nBufferNum = 2;
         tilingData.matmulTiling.dbL0C = 2;
         tilingData.adaptiveSlidingWin.mBaseTailSplitCnt = 1;
