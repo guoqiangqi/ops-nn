@@ -11,7 +11,7 @@
  technically reviewed for functional accuracy and security
 -->
 
-# ApplyRMSProp
+# ApplyRmsProp
 
 > TensorFlow `ApplyRMSProp`（RMSProp 优化器，非 centered 版本）算子在 Ascend 950 上的自定义实现。
 
