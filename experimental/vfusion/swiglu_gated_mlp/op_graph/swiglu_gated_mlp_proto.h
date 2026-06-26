@@ -31,7 +31,7 @@ namespace ge {
  * @li x: 输入激活, 形状 [M, K]。类型为 bfloat16/float16/float32。
  * @li weight: 打包权重 [K, 2N]，前 N 列为 gate_proj，后 N 列为 up_proj。
  *             (transpose_weight=true 时为 [2N, K])。类型同 x。
- * @li bias: 可选偏置, 形状 [2N]。类型同 x。
+ * @li bias: 可选偏置, 形状 [2N]。类型固定为 float32(在 cube 内以 fp32 累加)。
  *
  * @par Outputs:
  * @li y: 输出张量, 形状 [M, N]。类型同 x。
@@ -45,7 +45,7 @@ namespace ge {
 REG_OP(SwigluGatedMlp)
     .INPUT(x, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .INPUT(weight, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
-    .OPTIONAL_INPUT(bias, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
+    .OPTIONAL_INPUT(bias, TensorType({DT_FLOAT}))
     .OUTPUT(y, TensorType({DT_BF16, DT_FLOAT16, DT_FLOAT}))
     .ATTR(transpose_weight, Bool, false)
     .OP_END_FACTORY_REG(SwigluGatedMlp)

@@ -23,7 +23,7 @@
 |--------|----------------|------|----------|----------|
 | x | 输入 | 激活，形状 `[M, K]` | FLOAT16、BFLOAT16、FLOAT32 | ND |
 | weight | 输入 | 打包权重 `[K, 2N]`（前 N 列 gate，后 N 列 up）。`transposeWeight=true` 时为 `[2N, K]` | 同 x | ND |
-| bias | 输入（可选） | 偏置 `[2N]`。原型可选，但自动生成的 aclnn 接口会非空校验，无偏置时传全 0 张量 | 同 x | ND |
+| bias | 输入（可选） | 偏置 `[2N]`。原型可选，但自动生成的 aclnn 接口会非空校验，无偏置时传全 0 张量 | FLOAT32（固定，在 cube 内以 fp32 累加，不随 x 变化） | ND |
 | transposeWeight | 属性 | weight 是否转置，默认 false | BOOL | - |
 | y | 输出 | 结果 `[M, N]` | 同 x | ND |
 
