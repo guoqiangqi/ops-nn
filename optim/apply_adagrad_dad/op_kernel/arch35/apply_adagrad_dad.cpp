@@ -451,7 +451,7 @@ __global__ __aicore__ void apply_adagrad_dad(
     REGISTER_TILING_DEFAULT(ApplyAdagradDADTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradDADTilingData, tilingData, tiling);
 
-    ApplyAdagradDADKernel<D_T_VAR> kernel;
+    ApplyAdagradDADKernel<DTYPE_VAR> kernel;
     kernel.Init(var, gradient_accumulator, gradient_squared_accumulator, grad,
                 lr, l1, l2, global_step,
                 var_out, gradient_accumulator_out, gradient_squared_accumulator_out,
