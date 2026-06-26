@@ -565,7 +565,7 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, ui
     bool inputSupport = CheckInputInBoundary();
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
-        if (!(npuArch == NpuArch::DAV_2201 && inputSupport))
+        if (!(npuArch == NpuArch::DAV_2201 && inputSupport)) {
             OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT,
                             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                                 "Last dimension of %s should not be larger than 65535 \
