@@ -766,7 +766,7 @@ static inline bool DtypeSupport(const aclTensor* x1, const aclTensor* x2, const 
         return false;
     }
 
-    if (scale->GetDataType() != op::DataType::DT_FLOAT || scale->GetDataType() != op::DataType::DT_BF16) {
+    if (scale->GetDataType() != op::DataType::DT_FLOAT && scale->GetDataType() != op::DataType::DT_BF16) {
         return false;
     }
 

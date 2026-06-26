@@ -545,7 +545,7 @@ bool QuantBatchMatmulV3Tiling::CheckDtypeInBoundary() const
         return false;
     }
 
-    if (inputParams_.scaleDtype != ge::DT_FLOAT || inputParams_.scaleDtype != ge::DT_BF16) {
+    if (inputParams_.scaleDtype != ge::DT_FLOAT && inputParams_.scaleDtype != ge::DT_BF16) {
         return false;
     }
 
@@ -563,9 +563,10 @@ bool QuantBatchMatmulV3Tiling::CheckShapeInBoundary(const gert::Shape &shape, ui
     const char* dimName = shapeIdx == X1_INDEX ? "x1" : "x2";
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
+    bool dtypeSupport = CheckDtypeInBoundary();
     for (size_t i = 0; i < shape.GetDimNum(); ++i) {
         int64_t curDim = shape.GetDim(i);
-        if (npuArch == NpuArch::DAV_2201 && CheckDtypeInBoundary()) {
+        if (npuArch == NpuArch::DAV_2201 && dtypeSupport) {
             OP_TILING_CHECK(i == shape.GetDimNum() - LAST_FIRST_DIM_INDEX && curDim > LAST_AXIS_LIMIT_A2,
                             CUBE_INNER_ERR_REPORT(inputParams_.opName,
                                                 "Last dimension of %s should not be larger than 65536 \
