@@ -30,6 +30,61 @@ constexpr int32_t SMALL_TAIL = 128;
 
 struct InplaceScatterAddCompileInfo {};
 
+static ge::graphStatus HandleZeroCase(gert::TilingContext* context, uint64_t M, uint64_t N, uint64_t K)
+{
+    InplaceScatterAddTilingData* tiling = context->GetTilingData<InplaceScatterAddTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    memset_s(tiling, sizeof(InplaceScatterAddTilingData), 0, sizeof(InplaceScatterAddTilingData));
+    tiling->M = M;
+    tiling->N = N;
+    tiling->K = K;
+    context->SetBlockDim(1);
+    context->SetTilingKey(0);
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    if (currentWorkspace) currentWorkspace[0] = SYS_WORK_SPACE_SIZE;
+    return ge::GRAPH_SUCCESS;
+}
+
+static void CalcCoreDistribution(uint32_t coreNum, uint64_t K,
+    uint32_t& frontCoreNum, uint32_t& tailCoreNum,
+    uint64_t& frontCoreIndicesNum, uint64_t& tailCoreIndicesNum)
+{
+    if (coreNum == 0) {
+        frontCoreNum = 1;
+        frontCoreIndicesNum = K;
+        return;
+    }
+    tailCoreIndicesNum = K / static_cast<uint64_t>(coreNum);
+    if (tailCoreIndicesNum == 0) {
+        frontCoreIndicesNum = 1;
+        frontCoreNum = static_cast<uint32_t>(K);
+        return;
+    }
+    frontCoreIndicesNum = tailCoreIndicesNum + 1;
+    frontCoreNum = static_cast<uint32_t>(K - tailCoreIndicesNum * static_cast<uint64_t>(coreNum));
+    tailCoreNum = coreNum - frontCoreNum;
+}
+
+static void FillTilingData(gert::TilingContext* context, uint64_t M, uint64_t N, uint64_t K,
+    uint64_t NAligned, uint32_t frontCoreNum, uint32_t tailCoreNum,
+    uint64_t frontCoreIndicesNum, uint64_t tailCoreIndicesNum,
+    uint64_t ubSize, uint64_t tilingKey)
+{
+    InplaceScatterAddTilingData* tiling = context->GetTilingData<InplaceScatterAddTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    memset_s(tiling, sizeof(InplaceScatterAddTilingData), 0, sizeof(InplaceScatterAddTilingData));
+    tiling->M = M;
+    tiling->N = N;
+    tiling->K = K;
+    tiling->NAligned = NAligned;
+    tiling->frontCoreNum = frontCoreNum;
+    tiling->tailCoreNum = tailCoreNum;
+    tiling->frontCoreIndicesNum = frontCoreIndicesNum;
+    tiling->tailCoreIndicesNum = tailCoreIndicesNum;
+    tiling->ubSize = ubSize;
+    tiling->tilingKey = tilingKey;
+}
+
 static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
 {
     auto varInput = context->GetInputShape(INDEX_VAR);
@@ -48,17 +103,7 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
     uint64_t K = static_cast<uint64_t>(indicesShape.GetShapeSize());
 
     if (K == 0 || M == 0) {
-        InplaceScatterAddTilingData* tiling = context->GetTilingData<InplaceScatterAddTilingData>();
-        OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-        memset_s(tiling, sizeof(InplaceScatterAddTilingData), 0, sizeof(InplaceScatterAddTilingData));
-        tiling->M = M;
-        tiling->N = N;
-        tiling->K = K;
-        context->SetBlockDim(1);
-        context->SetTilingKey(0);
-        size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-        if (currentWorkspace) currentWorkspace[0] = SYS_WORK_SPACE_SIZE;
-        return ge::GRAPH_SUCCESS;
+        return HandleZeroCase(context, M, N, K);
     }
 
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
@@ -66,20 +111,7 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
 
     uint32_t frontCoreNum = 0, tailCoreNum = 0;
     uint64_t frontCoreIndicesNum = 0, tailCoreIndicesNum = 0;
-    if (coreNum == 0) {
-        frontCoreNum = 1;
-        frontCoreIndicesNum = K;
-    } else {
-        tailCoreIndicesNum = K / static_cast<uint64_t>(coreNum);
-        if (tailCoreIndicesNum == 0) {
-            frontCoreIndicesNum = 1;
-            frontCoreNum = static_cast<uint32_t>(K);
-        } else {
-            frontCoreIndicesNum = tailCoreIndicesNum + 1;
-            frontCoreNum = static_cast<uint32_t>(K - tailCoreIndicesNum * static_cast<uint64_t>(coreNum));
-            tailCoreNum = coreNum - frontCoreNum;
-        }
-    }
+    CalcCoreDistribution(coreNum, K, frontCoreNum, tailCoreNum, frontCoreIndicesNum, tailCoreIndicesNum);
 
     uint64_t ubSizePlatForm = 0;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
@@ -91,20 +123,8 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
 
     uint64_t tilingKey = (N > SMALL_TAIL) ? 1 : 0;
 
-    InplaceScatterAddTilingData* tiling = context->GetTilingData<InplaceScatterAddTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    memset_s(tiling, sizeof(InplaceScatterAddTilingData), 0, sizeof(InplaceScatterAddTilingData));
-
-    tiling->M = M;
-    tiling->N = N;
-    tiling->K = K;
-    tiling->NAligned = NAligned;
-    tiling->frontCoreNum = frontCoreNum;
-    tiling->tailCoreNum = tailCoreNum;
-    tiling->frontCoreIndicesNum = frontCoreIndicesNum;
-    tiling->tailCoreIndicesNum = tailCoreIndicesNum;
-    tiling->ubSize = ubSize;
-    tiling->tilingKey = tilingKey;
+    FillTilingData(context, M, N, K, NAligned, frontCoreNum, tailCoreNum,
+                   frontCoreIndicesNum, tailCoreIndicesNum, ubSize, tilingKey);
 
     context->SetBlockDim(static_cast<uint32_t>(frontCoreNum + tailCoreNum));
     context->SetTilingKey(tilingKey);

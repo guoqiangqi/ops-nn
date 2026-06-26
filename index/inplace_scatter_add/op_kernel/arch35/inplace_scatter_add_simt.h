@@ -93,6 +93,38 @@ inline void ScatterAddCompute64(
 }
 
 template <typename T, typename IDX_T>
+__aicore__ inline void Process32Bit(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+    uint32_t M, uint32_t N, uint32_t coreStartIdx, uint32_t coreIndicesNum)
+{
+    uint32_t magic = 0;
+    uint32_t shift = 0;
+    if (N > 1) {
+        AscendC::GetUintDivMagicAndShift<uint32_t>(magic, shift, N);
+    }
+    asc_vf_call<ScatterAddCompute32<T, IDX_T>>(
+        dim3(THREAD_NUM),
+        M, N, coreStartIdx, coreIndicesNum,
+        magic, shift,
+        (__gm__ T*)var, (__gm__ IDX_T*)indices, (__gm__ T*)updates);
+}
+
+template <typename T, typename IDX_T>
+__aicore__ inline void Process64Bit(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
+    uint64_t M, uint64_t N, uint64_t coreStartIdx, uint64_t coreIndicesNum)
+{
+    uint64_t magic = 0;
+    uint64_t shift = 0;
+    if (N > 1) {
+        AscendC::GetUintDivMagicAndShift<uint64_t>(magic, shift, N);
+    }
+    asc_vf_call<ScatterAddCompute64<T, IDX_T>>(
+        dim3(THREAD_NUM),
+        M, N, coreStartIdx, coreIndicesNum,
+        magic, shift,
+        (__gm__ T*)var, (__gm__ IDX_T*)indices, (__gm__ T*)updates);
+}
+
+template <typename T, typename IDX_T>
 __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
                                 const InplaceScatterAddTilingData* tilingData)
 {
@@ -108,7 +140,7 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
     int64_t tailCoreIndicesNum = tilingData->tailCoreIndicesNum;
 
     int64_t blockIdx = static_cast<int64_t>(AscendC::GetBlockIdx());
-    int64_t coreStartIdx = blockIdx * frontCoreIndicesNum; 
+    int64_t coreStartIdx = blockIdx * frontCoreIndicesNum;
     int64_t coreIndicesNum = frontCoreIndicesNum;
 
     if (blockIdx >= frontCoreNum) {
@@ -121,46 +153,18 @@ __aicore__ inline void Process(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
     }
 
     int64_t totalElements64 = coreIndicesNum * N;
-
-    // 判断是否可以走 32 位快速路径
-    bool canUse32BitPath = (M <= UINT32_MAX) && (N <= UINT32_MAX) && 
+    bool canUse32BitPath = (M <= UINT32_MAX) && (N <= UINT32_MAX) &&
                            (coreStartIdx <= UINT32_MAX) && (coreIndicesNum <= UINT32_MAX) &&
                            (totalElements64 <= UINT32_MAX);
 
     if (canUse32BitPath) {
-        uint32_t M32 = static_cast<uint32_t>(M);
-        uint32_t N32 = static_cast<uint32_t>(N);
-        uint32_t coreStartIdx32 = static_cast<uint32_t>(coreStartIdx);
-        uint32_t coreIndicesNum32 = static_cast<uint32_t>(coreIndicesNum);
-
-        uint32_t magic = 0;
-        uint32_t shift = 0;
-        if (N32 > 1) {
-            AscendC::GetUintDivMagicAndShift<uint32_t>(magic, shift, N32);
-        }
-
-        asc_vf_call<ScatterAddCompute32<T, IDX_T>>(
-            dim3(THREAD_NUM),
-            M32, N32, coreStartIdx32, coreIndicesNum32,
-            magic, shift,
-            (__gm__ T*)var, (__gm__ IDX_T*)indices, (__gm__ T*)updates);
+        Process32Bit<T, IDX_T>(var, indices, updates,
+            static_cast<uint32_t>(M), static_cast<uint32_t>(N),
+            static_cast<uint32_t>(coreStartIdx), static_cast<uint32_t>(coreIndicesNum));
     } else {
-        uint64_t M64 = static_cast<uint64_t>(M);
-        uint64_t N64 = static_cast<uint64_t>(N);
-        uint64_t coreStartIdx64 = static_cast<uint64_t>(coreStartIdx);
-        uint64_t coreIndicesNum64 = static_cast<uint64_t>(coreIndicesNum);
-
-        uint64_t magic = 0;
-        uint64_t shift = 0;
-        if (N64 > 1) {
-            AscendC::GetUintDivMagicAndShift<uint64_t>(magic, shift, N64);
-        }
-
-        asc_vf_call<ScatterAddCompute64<T, IDX_T>>(
-            dim3(THREAD_NUM),
-            M64, N64, coreStartIdx64, coreIndicesNum64,
-            magic, shift,
-            (__gm__ T*)var, (__gm__ IDX_T*)indices, (__gm__ T*)updates);
+        Process64Bit<T, IDX_T>(var, indices, updates,
+            static_cast<uint64_t>(M), static_cast<uint64_t>(N),
+            static_cast<uint64_t>(coreStartIdx), static_cast<uint64_t>(coreIndicesNum));
     }
 }
 
