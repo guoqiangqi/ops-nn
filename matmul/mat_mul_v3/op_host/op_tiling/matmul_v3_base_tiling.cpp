@@ -58,7 +58,8 @@ constexpr uint64_t N_ALIGNED = 16;
 constexpr uint64_t NCALC_THRES = 16;
 constexpr uint64_t MIN_TAIL = 512;
 constexpr uint64_t MULTI_CORE_SINGLE_K = 384;
-constexpr uint64_t MIN_K_FORCE_GRP = 2048;
+constexpr uint64_t MIN_K_FORCE_GRP = 512;
+constexpr uint64_t MIN_K_FORCE_GRP_FP16 = 16000;
 constexpr uint64_t CACHELINE = 512;
 constexpr uint64_t NUMBER_SIXTEEN = 16;
 constexpr uint64_t ND2NZ_THRES = 384;
@@ -2501,7 +2502,11 @@ bool MatmulV3BaseTiling::DoSingleCoreSplitKTiling()
 
 bool MatmulV3BaseTiling::SupportForceGrpAccForFp32() const
 {
-    if (args_.kValue >= MIN_K_FORCE_GRP && args_.aType == ge::DT_FLOAT && args_.isForceGrpAccForFp32) {
+    if (args_.isForceGrpAccForFp32 && args_.aType == ge::DT_FLOAT && args_.kValue >= MIN_K_FORCE_GRP) {
+        return true;
+    }
+    // FP16+KEEP_DTYPE with large K: enable deterministic split K to reduce accumulation error
+    if (args_.aType == ge::DT_FLOAT16 && args_.kValue >= MIN_K_FORCE_GRP_FP16) {
         return true;
     }
     return false;
@@ -2639,7 +2644,7 @@ void MatmulV3BaseTiling::OptCoreNumsDeterministicMultiCoreSplitK(){
 
 bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
 {
-    if (compileInfo_.supportL12BtBf16 || !SupportMultiSplitK()) {
+    if ((!SupportForceGrpAccForFp32() && compileInfo_.supportL12BtBf16) || !SupportMultiSplitK()) {
         return false;
     }
     tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::DETERMINISTIC_SPLIT_K;
