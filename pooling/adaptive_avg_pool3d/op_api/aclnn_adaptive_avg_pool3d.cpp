@@ -202,7 +202,7 @@ static aclnnStatus DoReduceMean(const aclTensor* self, aclTensor* out, aclOpExec
 static aclnnStatus DoAdaptiveAvgPool3D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
-    // auto inputReshape = self;
+    auto inputReshape = self;
     // if(Ops::NN::AclnnUtil::IsRegbase()){
  	//          auto pool3dResult950 = l0op::AdaptiveAvgPool3d(self, outputSize, executor);
     //          CHECK_RET(pool3dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
