@@ -25,6 +25,7 @@ namespace IndexFill {
 using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
+constexpr uint32_t COMPARE_ALIGN_BYTES = 256;
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimdImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
@@ -49,12 +50,15 @@ private:
     TQueBind<QuePosition::VECIN, QuePosition::VECOUT, DOUBLE_BUFFER> xQueue_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> valueQueue_;
     TBuf<QuePosition::VECCALC> maskBuf_;
+    TBuf<QuePosition::VECCALC> maskTBuf_;
+    TBuf<QuePosition::VECCALC> maskBroadcastBuf_;
+    TBuf<QuePosition::VECCALC> cmpResultBuf_;
     TPipe& pipe_;
     const IndexFillSimdTilingData& tilingData_;
     uint64_t blockIdx_;
     uint64_t blockNum_;
-    uint64_t maskOffsetBase_;
-    uint64_t maskChunkSize_;
+    uint64_t maskTOffsetBase_;
+    uint64_t maskTChunkSize_;
 };
 
 __aicore__ inline static uint64_t Div(uint64_t value, uint64_t factor)
@@ -128,8 +132,8 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::Init(GM_ADDR x, 
     this->maskGm_.SetGlobalBuffer((__gm__ int8_t*)(workspace), tilingData_.n * sizeof(int8_t));
     blockIdx_ = GetBlockIdx();
     blockNum_ = GetBlockNum();
-    maskOffsetBase_ = 0;
-    maskChunkSize_ = 0;
+    maskTOffsetBase_ = 0;
+    maskTChunkSize_ = 0;
 
     InitMask(tilingData_.n);
     SyncAll();
@@ -172,48 +176,61 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::LoadMaskChunk(ui
     uint64_t chunkSize = tilingData_.blockFactorUbBufferMask;
     uint64_t alignedBase = Div(nIdx, chunkSize) * chunkSize;
     uint64_t actualSize = Min(chunkSize, tilingData_.n - alignedBase);
-    if (alignedBase == maskOffsetBase_ && actualSize == maskChunkSize_) {
+    if (alignedBase == maskTOffsetBase_ && actualSize == maskTChunkSize_) {
         return;
     }
 
-    maskOffsetBase_ = alignedBase;
-    maskChunkSize_ = actualSize;
+    maskTOffsetBase_ = alignedBase;
+    maskTChunkSize_ = actualSize;
 
     LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
-    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(maskChunkSize_), 0, 0, 0};
+    DataCopyExtParams copyParams = {1, static_cast<uint32_t>(maskTChunkSize_), 0, 0, 0};
     DataCopyPadExtParams<int8_t> padParams = {false, 0, 0, 0};
-    DataCopyPad(maskLocal, this->maskGm_[maskOffsetBase_], copyParams, padParams);
-
+    DataCopyPad(maskLocal, this->maskGm_[maskTOffsetBase_], copyParams, padParams);
     PIPE_MTE2_S();
+
+    LocalTensor<T> maskTLocal = maskTBuf_.Get<T>();
+    Cast(maskTLocal, maskLocal, RoundMode::CAST_NONE, maskTChunkSize_);
+    PIPE_V_S();
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline int8_t IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ReadMaskValue(uint64_t nIdx)
 {
-    if (nIdx >= maskOffsetBase_ + maskChunkSize_ || nIdx < maskOffsetBase_) {
+    if (maskTChunkSize_ == 0 || nIdx >= maskTOffsetBase_ + maskTChunkSize_ || nIdx < maskTOffsetBase_) {
         LoadMaskChunk(nIdx);
     }
     LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
-    return maskLocal.GetValue(nIdx - maskOffsetBase_);
+    return maskLocal.GetValue(nIdx - maskTOffsetBase_);
 }
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
 {
+    int64_t compareAlignElements = static_cast<int64_t>(COMPARE_ALIGN_BYTES / sizeof(T));
+
     pipe_.Reset();
     pipe_.InitBuffer(xQueue_, DOUBLE_BUFFER, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(valueQueue_, 1, tilingData_.blockFactorUbFactorQ * sizeof(T));
     pipe_.InitBuffer(maskBuf_, tilingData_.blockFactorUbBufferMask * sizeof(int8_t));
+    pipe_.InitBuffer(maskTBuf_, tilingData_.blockFactorUbBufferMask * sizeof(T));
+    pipe_.InitBuffer(maskBroadcastBuf_, (tilingData_.blockFactorUbFactorQ + compareAlignElements) * sizeof(T));
+    pipe_.InitBuffer(cmpResultBuf_, tilingData_.blockFactorUbFactorQ + COMPARE_ALIGN_BYTES);
 
-    maskOffsetBase_ = 0;
-    maskChunkSize_ = 0;
+    maskTOffsetBase_ = 0;
+    maskTChunkSize_ = 0;
     if (tilingData_.blockFactorUbBufferMask >= tilingData_.n) {
-        maskChunkSize_ = tilingData_.n;
+        maskTChunkSize_ = tilingData_.n;
+
         LocalTensor<int8_t> maskLocal = maskBuf_.Get<int8_t>();
         DataCopyExtParams preloadParams = {1, static_cast<uint32_t>(tilingData_.n), 0, 0, 0};
         DataCopyPadExtParams<int8_t> preloadPadParams = {false, 0, 0, 0};
         DataCopyPad(maskLocal, this->maskGm_[0], preloadParams, preloadPadParams);
         PIPE_MTE2_S();
+
+        LocalTensor<T> maskTLocal = maskTBuf_.Get<T>();
+        Cast(maskTLocal, maskLocal, RoundMode::CAST_NONE, maskTChunkSize_);
+        PIPE_V_S();
     }
 
     T valScalar = varGm_.GetValue(0);
@@ -240,33 +257,49 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             ubFactorTailQ = tilingData_.blockTailUbTailQ;
         }
 
-        if (ReadMaskValue(nIdx) == 1) {
-            for (uint64_t i = 0; i < tileNumQ - 1; i++) {
-                CommonCopyOut(yGm_, valLocal, dstOffset, ubFactorQ);
-                dstOffset += ubFactorQ;
-            }
-            CommonCopyOut(yGm_, valLocal, dstOffset, ubFactorTailQ);
-        } else {
-            for (uint64_t i = 0; i < tileNumQ - 1; i++) {
-                LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
-                CommonCopyIn(xLocal, xGm_, dstOffset, ubFactorQ);
-                xQueue_.EnQue<T>(xLocal);
-
-                xLocal = xQueue_.DeQue<T>();
-                CommonCopyOut(yGm_, xLocal, dstOffset, ubFactorQ);
-                xQueue_.FreeTensor(xLocal);
-
-                dstOffset += ubFactorQ;
-            }
-
+        T maskTVal = static_cast<T>(ReadMaskValue(nIdx));
+        int64_t alignedCount = ops::CeilAlign(ubFactorQ, compareAlignElements);
+        for (uint64_t i = 0; i < tileNumQ - 1; i++) {
             LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
-            CommonCopyIn(xLocal, xGm_, dstOffset, ubFactorTailQ);
+            CommonCopyIn(xLocal, xGm_, dstOffset, ubFactorQ);
             xQueue_.EnQue<T>(xLocal);
-
             xLocal = xQueue_.DeQue<T>();
-            CommonCopyOut(yGm_, xLocal, dstOffset, ubFactorTailQ);
+
+            LocalTensor<T> maskBroadcastLocal = maskBroadcastBuf_.Get<T>();
+            Duplicate(maskBroadcastLocal, maskTVal, alignedCount);
+
+            LocalTensor<uint8_t> selMask = cmpResultBuf_.Get<uint8_t>();
+            CompareScalar(selMask, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedCount);
+
+            LocalTensor<T> resultLocal = maskBroadcastBuf_.Get<T>();
+            Select(resultLocal, selMask, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, ubFactorQ);
+            PIPE_V_MTE3();
+
+            CommonCopyOut(yGm_, resultLocal, dstOffset, ubFactorQ);
+            PIPE_MTE3_V();
             xQueue_.FreeTensor(xLocal);
+            dstOffset += ubFactorQ;
         }
+
+        LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
+        CommonCopyIn(xLocal, xGm_, dstOffset, ubFactorTailQ);
+        xQueue_.EnQue<T>(xLocal);
+        xLocal = xQueue_.DeQue<T>();
+
+        int64_t alignedTailCount = ops::CeilAlign(ubFactorTailQ, compareAlignElements);
+        LocalTensor<T> maskBroadcastLocal = maskBroadcastBuf_.Get<T>();
+        Duplicate(maskBroadcastLocal, maskTVal, alignedTailCount);
+
+        LocalTensor<uint8_t> selMask = cmpResultBuf_.Get<uint8_t>();
+        CompareScalar(selMask, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedTailCount);
+
+        LocalTensor<T> resultLocal = maskBroadcastBuf_.Get<T>();
+        Select(resultLocal, selMask, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, ubFactorTailQ);
+        PIPE_V_MTE3();
+
+        CommonCopyOut(yGm_, resultLocal, dstOffset, ubFactorTailQ);
+        PIPE_MTE3_V();
+        xQueue_.FreeTensor(xLocal);
     } else {
         uint64_t endIdx = 0;
         uint64_t startIdx = 0;
@@ -278,39 +311,53 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             endIdx = startIdx + tilingData_.blockFactorPN;
         }
 
+        int64_t alignedCountQ = ops::CeilAlign(tilingData_.blockFactorUbFactorQ, compareAlignElements);
         for (uint64_t idx = startIdx; idx < endIdx; idx++) {
             uint64_t nIdx = idx % tilingData_.n;
             uint64_t dstOffset = idx * tilingData_.q;
-            int8_t needReplace = ReadMaskValue(nIdx);
-            if (needReplace) {
-                for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
-                    CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
-                    dstOffset += tilingData_.blockFactorUbFactorQ;
-                }
-                // 尾块处理
-                CommonCopyOut(yGm_, valLocal, dstOffset, tilingData_.blockFactorUbTailQ);
-            } else {
-                for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
-                    LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
-                    CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
-                    xQueue_.EnQue<T>(xLocal);
+            T maskTVal = static_cast<T>(ReadMaskValue(nIdx));
 
-                    xLocal = xQueue_.DeQue<T>();
-                    CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
-                    xQueue_.FreeTensor(xLocal);
-
-                    dstOffset += tilingData_.blockFactorUbFactorQ;
-                }
-
-                // 尾块处理
+            for (uint64_t i = 0; i < tilingData_.blockFactorTileNumQ - 1; i++) {
                 LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
-                CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbTailQ);
+                CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbFactorQ);
                 xQueue_.EnQue<T>(xLocal);
-
                 xLocal = xQueue_.DeQue<T>();
-                CommonCopyOut(yGm_, xLocal, dstOffset, tilingData_.blockFactorUbTailQ);
+
+                LocalTensor<T> maskBroadcastLocal = maskBroadcastBuf_.Get<T>();
+                Duplicate(maskBroadcastLocal, maskTVal, alignedCountQ);
+
+                LocalTensor<uint8_t> selMask = cmpResultBuf_.Get<uint8_t>();
+                CompareScalar(selMask, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedCountQ);
+
+                LocalTensor<T> resultLocal = maskBroadcastBuf_.Get<T>();
+                Select(resultLocal, selMask, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, tilingData_.blockFactorUbFactorQ);
+                PIPE_V_MTE3();
+
+                CommonCopyOut(yGm_, resultLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
+                PIPE_MTE3_V();
                 xQueue_.FreeTensor(xLocal);
+                dstOffset += tilingData_.blockFactorUbFactorQ;
             }
+
+            LocalTensor<T> xLocal = xQueue_.AllocTensor<T>();
+            CommonCopyIn(xLocal, xGm_, dstOffset, tilingData_.blockFactorUbTailQ);
+            xQueue_.EnQue<T>(xLocal);
+            xLocal = xQueue_.DeQue<T>();
+
+            int64_t alignedTailCountQ = ops::CeilAlign(tilingData_.blockFactorUbTailQ, compareAlignElements);
+            LocalTensor<T> maskBroadcastLocal = maskBroadcastBuf_.Get<T>();
+            Duplicate(maskBroadcastLocal, maskTVal, alignedTailCountQ);
+
+            LocalTensor<uint8_t> selMask = cmpResultBuf_.Get<uint8_t>();
+            CompareScalar(selMask, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedTailCountQ);
+
+            LocalTensor<T> resultLocal = maskBroadcastBuf_.Get<T>();
+            Select(resultLocal, selMask, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, tilingData_.blockFactorUbTailQ);
+            PIPE_V_MTE3();
+
+            CommonCopyOut(yGm_, resultLocal, dstOffset, tilingData_.blockFactorUbTailQ);
+            PIPE_MTE3_V();
+            xQueue_.FreeTensor(xLocal);
         }
     }
 }

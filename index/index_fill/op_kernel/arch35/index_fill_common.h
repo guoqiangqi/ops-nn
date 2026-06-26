@@ -63,6 +63,12 @@ __aicore__ inline void PIPE_S_V() {
     WaitFlag<HardEvent::S_V>(eventIdSToV);
 }
 
+__aicore__ inline void PIPE_MTE3_V() {
+    event_t eventIdMTE3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
+    SetFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
+    WaitFlag<HardEvent::MTE3_V>(eventIdMTE3ToV);
+}
+
 __aicore__ inline void ZeroMemory(GlobalTensor<int8_t>& tensor, uint64_t length)
 {
     __gm__ int8_t* baseAddr = (__gm__ int8_t*)tensor.GetPhyAddr();
