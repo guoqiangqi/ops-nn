@@ -20,9 +20,6 @@
 namespace optiling {
 
 constexpr uint64_t SPLIT_C_RESERVE_UB_SIZE = 10UL * 1024UL;
-// UB size cap for template selection compatibility with 910 (128KB UB)
-constexpr uint64_t SPLIT_C_COMPAT_UB_CAP = 128UL * 1024UL;
-constexpr uint64_t SPLIT_C_COMPAT_INDEX_BUF_SIZE = 3UL * 1024UL;
 
 bool AdaptiveAvgPool3dSplitCTiling::IsCapable()
 {
@@ -39,8 +36,7 @@ bool AdaptiveAvgPool3dSplitCTiling::IsCapable()
     }
 
     splitCInfo_.alignNum = Ops::Base::GetUbBlockSize(context_) / ge::GetSizeByDataType(input_.xDtype);
-    uint64_t cappedUbSize = input_.ubSize > SPLIT_C_COMPAT_UB_CAP ? SPLIT_C_COMPAT_UB_CAP : input_.ubSize;
-    splitCInfo_.availableUbSize = cappedUbSize - SPLIT_C_RESERVE_UB_SIZE - SPLIT_C_COMPAT_INDEX_BUF_SIZE;
+    splitCInfo_.availableUbSize = input_.ubSize - SPLIT_C_RESERVE_UB_SIZE;
 
     int32_t dataTypeSize = ge::GetSizeByDataType(input_.xDtype);
     int32_t needCast = (input_.xDtype == ge::DT_FLOAT) ? 0 : 1;

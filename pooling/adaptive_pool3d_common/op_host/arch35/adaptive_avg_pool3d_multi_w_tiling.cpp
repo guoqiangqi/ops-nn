@@ -21,9 +21,6 @@ namespace optiling {
 
 constexpr uint64_t MULTI_W_RESERVE_UB_SIZE = 10UL * 1024UL;
 constexpr uint64_t MULTI_W_MAX_INPUT_W_NUM = 4095;
-// UB size cap for template selection compatibility with 910 (128KB UB)
-constexpr uint64_t MULTI_W_COMPAT_UB_CAP = 128UL * 1024UL;
-constexpr uint64_t MULTI_W_COMPAT_INDEX_BUF_SIZE = 3UL * 1024UL;
 
 bool AdaptiveAvgPool3dMultiWTiling::IsCapable()
 {
@@ -41,8 +38,7 @@ bool AdaptiveAvgPool3dMultiWTiling::IsCapable()
 
     multiWInfo_.vfLen = Ops::Base::GetVRegSize(context_) / ge::GetSizeByDataType(input_.xDtype);
     multiWInfo_.alignNum = Ops::Base::GetUbBlockSize(context_) / ge::GetSizeByDataType(input_.xDtype);
-    uint64_t cappedUbSize = input_.ubSize > MULTI_W_COMPAT_UB_CAP ? MULTI_W_COMPAT_UB_CAP : input_.ubSize;
-    multiWInfo_.availableUbSize = cappedUbSize - MULTI_W_RESERVE_UB_SIZE - MULTI_W_COMPAT_INDEX_BUF_SIZE;
+    multiWInfo_.availableUbSize = input_.ubSize - MULTI_W_RESERVE_UB_SIZE;
 
     int32_t dataTypeSize = ge::GetSizeByDataType(input_.xDtype);
     int32_t needCast = (input_.xDtype == ge::DT_FLOAT) ? 0 : 1;
