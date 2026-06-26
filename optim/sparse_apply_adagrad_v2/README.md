@@ -1,11 +1,5 @@
 # SparseApplyAdagradV2
 
-## 贡献说明
-
-| 贡献者      | 贡献算子 | 贡献时间       | 贡献内容     |
-|----------|------|------------|----------|
-| CANN-BOT SIMT | sparse_apply_adagrad_v2 | 2026/06/23 | 新增sparse_apply_adagrad_v2算子 |
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -19,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：SparseApplyAdagradV2 是稀疏版本的 AdagradV2 优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。
+- 算子功能：SparseApplyAdagradV2是稀疏版本的AdagradV2优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。
 
 - 计算公式：
 
