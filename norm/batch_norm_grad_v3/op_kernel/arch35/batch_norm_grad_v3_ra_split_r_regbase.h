@@ -108,11 +108,12 @@ private:
     }
 
     // fused: stage0载入的dy/x保留在UB，stage2复用算dx，省掉第二遍GM重读。
-    // 触发条件由host GetTilingKey()保证，kernel不再自检：
-    //  - fp32(dy与weight均为float)；
+    // 触发条件由host GetTilingKey()保证(含合计UB校验)，kernel不再自检：
     //  - 各核行数一致(blockFactor==tailBlockFactor)，避免尾核走不同路径导致混路径/SyncAll错配；
     //  - 单核binaryBlockCnt==2(恰好main+1个fold)、binaryFoldPoint==1，与fused stage0结构匹配；
-    //  - fused-single: aLoopTimes==1(单A块)；fused-pair: aLoopTimes==2且aFactorTail==aFactor(2个A块同满块)。
+    //  - fused-single: aLoopTimes==1(单A块,C≤aFactor)，dtype无关(fp32/fp16/bf16)；
+    //  - fused-pair: aLoopTimes==2，仅fp32(fp16/bf16的aFactorAlign=128使pair UB超限)；
+    //    含部分尾块(C∈(aFactor,2*aFactor)非整除)，ProcessFusedPairFp32按每个tile取aLength(aFactorTail)。
     //  注：aLoopTimes>2时跨核同步翻倍开销超过GM重读收益(实测更慢)，故不放开，由generic承接。
 
     __aicore__ inline void FusedFp32InitBuffer()

@@ -39,6 +39,10 @@ constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY = 51000000;
 constexpr uint64_t BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY = 52000000;
 constexpr size_t BNG_WORKSPACE_RESERVED = 16 * 1024 * 1024;
 constexpr int64_t CONST_ONE = 1;
+// fused kernel InitBuffer 的 input queue 深度(与 kernel 内 BUFFER_NUM / C128_FUSED_INPUT_BUFFER 一致):
+// single 双缓冲驻留 1 个 tile,pair 需 4 buffer 驻留 2 个 tile。
+constexpr uint64_t FUSED_SINGLE_INBUF_NUM = 2;
+constexpr uint64_t FUSED_PAIR_INBUF_NUM = 4;
 
 bool BatchNormGradV3TilingRASplitR::IsCapable()
 {
@@ -142,11 +146,27 @@ uint64_t BatchNormGradV3TilingRASplitR::GetTilingKey() const
     // aLoopTimes>2不fuse:跨核SyncAll翻倍开销>省下的(L2吸收的)GM重读,实测反比generic慢16~27%。
     bool isFp32 = (dyDtype == ge::DataType::DT_FLOAT) && (weightDtype == ge::DataType::DT_FLOAT);
     bool uniformFold = (blockFactor_ == tailBlockFactor_) && (binaryBlockCnt_ == 2) && (binaryFoldPoint_ == 1);
+    // fused 合计 UB 兜底:fused InitBuffer 把 dy/x 驻留 + float tmp + cache + stage1 全核归约缓冲 + dxOut
+    // 同时常驻(generic 是分段复用,host 已分别校验过;fused 不复用,必须按合计校验)。0 号核最坏:
+    // 含全核归约缓冲(usedCoreNum×aFactorAlign)与 dbeta/dgamma 输出。放不下则退 generic,避免 NO_OUTPUT。
+    auto alignBlk = [this](uint64_t bytes) { return Ops::Base::CeilAlign(bytes, static_cast<uint64_t>(blockSize)); };
+    uint64_t rDimSize = static_cast<uint64_t>(rLoopFactor_) * aFactorAlign_;
+    uint64_t aDimSize = static_cast<uint64_t>(aFactorAlign_) * FLOAT_BYTE_SIZE;
+    uint64_t coreReduceSize = static_cast<uint64_t>(usedCoreNum_) * aFactorAlign_ * FLOAT_BYTE_SIZE;
+    uint64_t inBuf = alignBlk(rDimSize * dyTypeSize_);
+    uint64_t fusedCommonUb = 2 * alignBlk(rDimSize * FLOAT_BYTE_SIZE) +  // dyTmp + xTmp (float)
+                             5 * alignBlk(aDimSize) +                    // mean/rstd/gamma/dbetaWsOut/dgammaWsOut
+                             2 * alignBlk(aDimSize * cacheBuffCnt_) +    // dbeta/dgamma cache
+                             2 * alignBlk(coreReduceSize) +              // dbetaWsIn/dgammaWsIn(0 号核)
+                             2 * alignBlk(aDimSize) +                    // dbetaOut/dgammaOut(0 号核)
+                             alignBlk(static_cast<uint64_t>(blockFactor_) * aFactorAlign_ * dyTypeSize_);  // dxOut
+    uint64_t fusedSingleUb = fusedCommonUb + 2 * FUSED_SINGLE_INBUF_NUM * inBuf;  // dy+x 各 BUFFER_NUM 个
+    uint64_t fusedPairUb = fusedCommonUb + 2 * FUSED_PAIR_INBUF_NUM * inBuf;
     if (uniformFold) {
-        if (aLoopTimes_ == 1) {
+        if (aLoopTimes_ == 1 && fusedSingleUb <= ubSize) {
             return BNG_V3_RA_SPLIT_R_FUSED_SINGLE_TILING_KEY;
         }
-        if (aLoopTimes_ == 2 && isFp32) {
+        if (aLoopTimes_ == 2 && isFp32 && fusedPairUb <= ubSize) {
             return BNG_V3_RA_SPLIT_R_FUSED_PAIR_TILING_KEY;
         }
     }
