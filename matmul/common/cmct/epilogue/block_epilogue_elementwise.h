@@ -32,6 +32,11 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
+/*
+模板参数名       含义                   低精度/高精度
+DataTypeOut_    算子最终输出类型、x3类型  16/16
+DataTypeIn_     mm输出类型              16/32
+*/
 template <typename L0TileShape_, typename DataTypeOut_, typename DataTypeIn_, typename FusionOp_>
 class BlockEpilogueElementwise {
 public:
@@ -75,10 +80,11 @@ public:
     {
         int64_t l1NAlign = AlignBlock<DataTypeOut>(l1N);
         int64_t ubOffset = l1M * l1NAlign;
-        // 基于剩余UB可用大小确定stageSize_
+        // 基于剩余UB可用大小确定stageSize_。是否升精度由 fusion 内部根据
+        // MmDataTypeIn / X3Type 是否相等编译期决定，外层无需传标志位
         fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
         problemShape_ = problemShape;
-        cLocalTmp_ = cLocal_[ubOffset];
+        cLocalTmp_ = cLocal_[ubOffset].template ReinterpretCast<DataTypeIn>();;
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
     }
 

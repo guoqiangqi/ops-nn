@@ -88,7 +88,7 @@ public:
     using BlockCoord = AscendC::Coord<int64_t, int64_t, int64_t, int64_t>;
 
     // no need to have tensortrait
-        AscendC::GlobalTensor<AType> aGlobal_;
+    AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> bGlobal_;
     AscendC::GlobalTensor<CType> cGlobal_;
     AscendC::GlobalTensor<BiasType> biasGlobal_;
@@ -233,7 +233,7 @@ public:
                     if ASCEND_IS_AIC {
                         if (enableCVSync) {
                             // AIV0 wait AIC FixPipe
-                            countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                            countId = count / COUNT_ID_MAX % COUNT_FLAG;   // count / 15 % 3
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
                             // AIV1 wait AIC FixPipe
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
