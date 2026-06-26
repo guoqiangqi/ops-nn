@@ -28,6 +28,7 @@ const int32_t BF16_TILING_KEY = 3;
 
 const int32_t SIZE_OF_FP16 = 2;
 const int32_t SIZE_OF_BF16 = 2;
+const int32_t SIZE_OF_FP32 = 4;
 const int32_t SIZE_OF_INT32 = 4;
 
 const int32_t INPUT_0 = 0;
@@ -203,7 +204,8 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
 
 void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 {
-    maxSize = ((ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE) / inputSize;
+    maxSize = ((ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE) / SIZE_OF_FP32;
+    maxSize = (maxSize / 16) * 16;
     usedCoreNum = indicesCount < coreNum ? indicesCount : coreNum;
     eachIndexCount = (indicesCount + usedCoreNum - 1) / usedCoreNum;
     usedCoreNum = (indicesCount + eachIndexCount - 1) / eachIndexCount;
