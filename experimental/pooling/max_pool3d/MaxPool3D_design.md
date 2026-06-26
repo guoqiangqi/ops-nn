@@ -1,3 +1,5 @@
+# MaxPool3D 算子设计文档
+
 ### 背景信息
 
 基于MaxPool3D算子历史TBE版本使用Ascend C编程语言进行优化。MaxPool3D算子用于对三维体数据（如视频、3D医学影像等）执行最大池化操作，在D、H、W三个空间维度上滑动窗口并取最大值。
@@ -46,8 +48,6 @@ graph TD
     style C fill:#dfd,stroke:#333,stroke-width:1px
 ```
 
-
-
 ### 算子原型
 
 | 名称        | 类别 | dtype       | format   | shape                   | 介绍                                     | 默认值        |
@@ -71,6 +71,7 @@ Atlas A2 训练系列产品/Atlas 800I A2推理产品
 MaxPool3D为3D空间池化算子，计算涉及D、H、W三个空间维度的窗口滑动和归约。host侧需根据输入shape、窗口参数进行分核和分块策略规划。
 
 #### 1) 分核策略
+
 优先使用满核的原则。
 
 沿D维度（NDHWC格式下axis=1，NCDHW格式下axis=2）进行核间切分。每个核处理一段连续的D维度数据，各核独立完成所分配D片段内全部H、W维度的池化计算。
@@ -80,6 +81,7 @@ MaxPool3D为3D空间池化算子，计算涉及D、H、W三个空间维度的窗
 如果核间不能均分，需要将余出的D维度数据分配到前几个核上。
 
 #### 2) 数据分块和内存优化策略
+
 充分使用UB空间的原则。
 
 单核内在H维度上进行分块（tiling），每次处理一段H维度的数据。分块大小由UB可用空间、输入数据类型大小和窗口参数共同决定：
@@ -90,6 +92,7 @@ MaxPool3D为3D空间池化算子，计算涉及D、H、W三个空间维度的窗
 W和C0维度因数据量较小，通常整块搬入UB处理，不做二次切分。
 
 #### 3) tilingkey规划策略
+
 暂不划分tilingkey。
 
 ### kernel侧设计方案
@@ -106,11 +109,9 @@ W和C0维度因数据量较小，通常整块搬入UB处理，不做二次切分
 
 按W→H→D的顺序逐维度执行Max归约：
 
-- W维度池化：对W维度上窗口内元素取最大值，输出Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1) / stride_w + 1
+- W维度池化：对W维度上窗口内元素取最大值，输出Wo（ceil_mode=0时）：Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1) / stride_w + 1；（ceil_mode=1时）：Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1 + stride_w - 1) / stride_w + 1
 - H维度池化：对H维度上窗口内元素取最大值，输出Ho同理计算
-- W维度池化：对W维度上窗口内元素取最大值，输出Wo（ceil_mode=0时）：Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1) / stride_w + 1；ceil_mode=1时：Wo = (W + pad_w_front + pad_w_back - (ksize_w - 1) * dilation_w - 1 + stride_w - 1) / stride_w + 1
-- H维度池化：对H维度上窗口内元素取最大值，输出Ho同理计算（ceil_mode分支同上）
-- D维度池化：对D维度上窗口内元素取最大值，输出Do同理计算（ceil_mode分支同上）
+- D维度池化：对D维度上窗口内元素取最大值，输出Do同理计算
 
 **步骤3：数据搬出（CopyOut）**
 
