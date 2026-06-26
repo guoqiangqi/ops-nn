@@ -14,7 +14,7 @@
 
 namespace QBMMActivationQuant {
 using namespace op;
-struct QuantMatmulActivationQuantParams {
+struct QuantMatmulActivationQuantWeightNzParams {
     const aclTensor *x1 = nullptr;
     const aclTensor *x2 = nullptr;
     const aclTensor *x1Scale = nullptr;
