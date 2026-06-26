@@ -115,6 +115,6 @@
 
 ## 调用说明
 
-| 调用方式 | 调用样例                                                                   | 说明                                                           |
-|--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_apply_adagrad_v2d](./examples/arch35/test_aclnn_apply_adagrad_v2d.cpp) | 通过[aclnnApplyAdagradV2D](./docs/aclnnApplyAdagradV2D.md)接口方式调用ApplyAdagradV2d算子。 |
+| 调用方式 | 样例代码 | 说明 |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| 图模式 | [test_geir_apply_adagrad_v2d.cpp](examples/arch35/test_geir_apply_adagrad_v2d.cpp) | 通过[算子IR](op_graph/apply_adagrad_v2d_proto.h)构图方式调用ApplyAdagradV2d算子。 |
