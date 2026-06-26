@@ -205,7 +205,7 @@ TEST_F(foreach_round_off_number_test, test_case_int16_cast_frac_5)
         "../../../../foreach/foreach_round_off_number/tests/ut/op_kernel/round_off_number_data ./");
     system("chmod -R 755 ./round_off_number_data/");
     
-    system("cd ./round_off_number_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 3 'int16'");
+    system("cd ./round_off_number_data/ && python3 gen_data.py '{{128, 64}, {16, 128}, {32, 128}}' 7 'int16'");
     
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     uint32_t blockDim = 4;
