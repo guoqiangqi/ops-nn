@@ -40,7 +40,6 @@ constexpr int64_t BINARY_ADD_COEF = 2;
 constexpr int64_t BINARY_ADD_COEF_FOUR = 4;
 constexpr int64_t WSP_RESERVED_SIZE = 16L * 1024L * 1024L;
 constexpr int64_t MEAN_AND_VAR_NODE_NUM = 2;
-constexpr int64_t FIRST_VCADD_RESULT_MAX_NUM = 128;
 } // namespace
 
 static int64_t FindBinaryQuotient(int64_t len)
@@ -223,22 +222,24 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
     int64_t runningMeanVarSize = Ops::Base::CeilAlign(a, blockSize / runningMeanElemSize) * runningMeanElemSize * RUNNING_MEAN_VAR_BUFFER_NUM;
     int64_t saveMeanRstdSize =  patternAAlign * static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
     int64_t betaGammaSize =  Ops::Base::CeilAlign(a, blockSize / weightElemSize) * weightElemSize * BETA_GAMMA_BUFFER_NUM;
+    int64_t xSizePerUbFactor = elemSize * DOUBLE_BUFFER_NUM;
+    int64_t ySizePerUbFactor = elemSize * DOUBLE_BUFFER_NUM;
+    int64_t tmpMeanVarPerUbFactor = static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
+    int64_t countBuffer1PerUbFactor = static_cast<int64_t>(sizeof(float));
+    int64_t sizePerUbFactor =
+        xSizePerUbFactor + ySizePerUbFactor + tmpMeanVarPerUbFactor + countBuffer1PerUbFactor;
 
     int64_t blockDimAlignSize =
         Ops::Base::CeilAlign(static_cast<int64_t>(aicoreParams_.numBlocks), fp32EleNumPerBlock) * FP32_BYTE;
+    int64_t maxFirstVcaddResultNum = Ops::Base::CeilDiv(static_cast<int64_t>(aicoreParams_.ubSize), sizePerUbFactor * vl);
     int64_t tmpbuffer3AlignSize =
         std::max(static_cast<int64_t>(aicoreParams_.numBlocks) * patternAAlign,
-                 static_cast<int64_t>(Ops::Base::CeilAlign(FIRST_VCADD_RESULT_MAX_NUM, fp32EleNumPerBlock))) * FP32_BYTE;
+                 static_cast<int64_t>(Ops::Base::CeilAlign(maxFirstVcaddResultNum, fp32EleNumPerBlock))) * FP32_BYTE;
     
     OP_LOGD(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling DoOpTiling: runningMeanVarSize is %lu,"
             " saveMeanRstdSize is %lu, betaGammaSize is %lu, blockDimAlignSize is %lu, tmpbuffer3AlignSize is %lu",
             runningMeanVarSize, saveMeanRstdSize, betaGammaSize, blockDimAlignSize, tmpbuffer3AlignSize);
     
-    int64_t xSizePerUbFactor = elemSize * DOUBLE_BUFFER_NUM;
-    int64_t ySizePerUbFactor = elemSize * DOUBLE_BUFFER_NUM;
-    int64_t tmpMeanVarPerUbFactor = static_cast<int64_t>(sizeof(float)) * MEAN_VAR_BUFFER_NUM;
-    int64_t countBuffer1PerUbFactor = static_cast<int64_t>(sizeof(float));
-
     OP_LOGD(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling DoOpTiling: xSizePerUbFactor is %lu,"
             " ySizePerUbFactor is %lu, tmpMeanVarPerUbFactor is %lu, countBuffer1PerUbFactor is %lu",
             xSizePerUbFactor, ySizePerUbFactor, tmpMeanVarPerUbFactor, countBuffer1PerUbFactor);
@@ -250,7 +251,7 @@ ge::graphStatus BatchNormV3RARBlockSplitRTiling::DoOpTiling()
         return ge::GRAPH_PARAM_INVALID);
 
     // Step2: 根据ubSizeCanUse，算出ubFactor，并进行对齐操作
-    int64_t ubFactor = ubSizeCanUse / (xSizePerUbFactor + ySizePerUbFactor + tmpMeanVarPerUbFactor + countBuffer1PerUbFactor);
+    int64_t ubFactor = ubSizeCanUse / sizePerUbFactor;
 
     OP_LOGD(context_->GetNodeName(), "BatchNormV3RARBlockSplitRTiling DoOpTiling: direct obtained ubFactor is %lu !", ubFactor);
 
