@@ -49,23 +49,7 @@ __aicore__ inline void QbmmMxStreamKBasicApiKernel(
     DequantBmm::BasicAPICubeTiling matmulTiling = quantBmmTilingData_->matmulTiling;
 
     typename MatmulKernel::QBMMStreamKParams qbmmParams{
-        quantBmmTilingData_->params.batchA1,
-        quantBmmTilingData_->params.batchA2,
-        quantBmmTilingData_->params.batchA3,
-        quantBmmTilingData_->params.batchA4,
-        quantBmmTilingData_->params.batchB1,
-        quantBmmTilingData_->params.batchB2,
-        quantBmmTilingData_->params.batchB3,
-        quantBmmTilingData_->params.batchB4,
-        quantBmmTilingData_->params.batchC1,
-        quantBmmTilingData_->params.batchC2,
-        quantBmmTilingData_->params.batchC3,
-        quantBmmTilingData_->params.batchC4,
-        quantBmmTilingData_->params.biasThreeDim,
-        matmulTiling.baseM,
-        matmulTiling.baseN,
         matmulTiling.scaleKL1,
-        static_cast<uint32_t>(matmulTiling.isBias),
         static_cast<uint32_t>(matmulTiling.dbL0C)};
 
     Params params{
