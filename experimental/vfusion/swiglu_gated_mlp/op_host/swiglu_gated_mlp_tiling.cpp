@@ -20,6 +20,7 @@
  * baseN <= UB; 超出时需收缩 baseN。
  */
 
+#include <climits>
 #include "register/op_impl_registry.h"
 #include "log/log.h"
 #include "util/math_util.h"
@@ -108,6 +109,14 @@ static ge::graphStatus ParseTilingParams(
         OP_LOGE(context, "SwigluGatedMlp: K mismatch x.K=%ld weight.K=%ld", p.k, wK),
         return ge::GRAPH_FAILED);
     p.n = p.twoN / SPLIT_NUM;
+
+    // matmul tiling 的 SetShape/SetOrgShape/SetDim 接口取 int32, m/n/k/coreNum 超过 INT32_MAX
+    // 会被静默截断导致维度错误; 这里显式拦截(极端大 shape 才会触发)。
+    OP_CHECK_IF(p.m > INT32_MAX || p.n > INT32_MAX || p.k > INT32_MAX || p.coreNum > INT32_MAX,
+        OP_LOGE(context, "SwigluGatedMlp: m/n/k/coreNum [%ld/%ld/%ld/%ld] exceed INT32_MAX, unsupported",
+                p.m, p.n, p.k, p.coreNum),
+        return ge::GRAPH_FAILED);
+
     p.hasBias = (context->GetOptionalInputShape(IN_BIAS) != nullptr);
     p.xDtype = GetGeDtype(context, IN_X);
     return ge::GRAPH_SUCCESS;
