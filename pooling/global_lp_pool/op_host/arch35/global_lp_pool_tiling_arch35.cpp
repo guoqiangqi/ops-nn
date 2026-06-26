@@ -42,7 +42,7 @@ inline int64_t CeilDiv(int64_t a, int64_t b) { return (b == 0) ? 0 : (a + b - 1)
 
 inline int64_t CeilAlign(int64_t a, int64_t align) { return CeilDiv(a, align) * align; }
 
-inline int64_t FloorAlign(int64_t a, int64_t align) { return (a / align) * align; }
+inline int64_t FloorAlign(int64_t a, int64_t align) { return (align == 0) ? 0 : (a / align) * align; }
 
 inline int64_t GetDtypeSize(ge::DataType dtype)
 {
