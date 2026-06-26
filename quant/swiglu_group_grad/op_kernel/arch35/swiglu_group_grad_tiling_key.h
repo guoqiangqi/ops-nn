@@ -32,16 +32,16 @@ struct SwigluGroupGradTilingData {
     int64_t groupIndexG;
     int64_t ubChunkH;
     int64_t numChunksPerRow;
-    // float clampLimit;
-    // float clampLimitRecp;
+    float clampLimit;
+    float clampLimitRecp;
 };
 
 struct SwigluGroupGradSimtTilingData {
     int64_t totalRows;
     int64_t H;
     int64_t groupIndexG;
-    // float clampLimit;
-    // float clampLimitRecp;
+    float clampLimit;
+    float clampLimitRecp;
 };
 
 ASCENDC_TPL_ARGS_DECL(

@@ -20,7 +20,7 @@
 #include "arch35/swiglu_group_grad_simt.h"
 
 using namespace AscendC;
-// using namespace SwigluGroupGradOps;
+using namespace SwigluGroupGradOps;
 
 template <
     uint32_t SCHMODE = TPL_REGBASE_KERNEL, uint32_t HAS_CLAMP = 0, uint32_t IS_WEIGHT = 0, uint32_t IS_Y_ORIGIN = 0,
@@ -39,14 +39,14 @@ __global__ __aicore__ void swiglu_group_grad(
         AscendC::PRINTF("======================H=%ld============================\n",tilingData.H);
         AscendC::PRINTF("======================groupIndexG=%ld============================\n",tilingData.groupIndexG);
         // AscendC::PRINTF("======================clampLimit=%f============================\n",tilingData.clampLimit);
-        // SwigluGroupGradSimt<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_GROUP_INDEX> op;
-        // op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
-        // op.Process();
+        SwigluGroupGradSimt<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_GROUP_INDEX> op;
+        op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
+        op.Process();
     } else if constexpr (SCHMODE == TPL_REGBASE_KERNEL) {
         REGISTER_TILING_FOR_TILINGKEY("SCHMODE == TPL_REGBASE_KERNEL", SwigluGroupGradTilingData);
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupGradTilingData, tilingData, tiling);
-        // SwigluGroupGradBase<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_Y_ORIGIN, IS_GROUP_INDEX> op;
-        // op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
-        // op.Process();
+        SwigluGroupGradBase<DTYPE_GRAD_Y, HAS_CLAMP, IS_WEIGHT, IS_Y_ORIGIN, IS_GROUP_INDEX> op;
+        op.Init(grad_y, x, weight, y_origin, group_index, grad_x, grad_weight, workspace, &tilingData);
+        op.Process();
     }
 }
