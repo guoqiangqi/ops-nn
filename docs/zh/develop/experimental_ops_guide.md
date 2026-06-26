@@ -13,7 +13,7 @@
 ## 第一步：Fork 与克隆
 
 ```bash
-# 1. 在 GitCode 上 fork can/ops-nn 仓库到个人账号
+# 1. 在 GitCode 上 fork cann/ops-nn 仓库到个人账号
 # 2. 克隆个人仓库（注意选全部分支，不是只选 master）
 git clone https://gitcode.com/<your-username>/ops-nn.git
 cd ops-nn
@@ -183,19 +183,36 @@ aclnnStatus aclnnMaskedScatter(
 
 ## 第五步：编译与安装
 
+ops-nn 提供了统一的 `build.sh` 脚本入口，推荐使用它来编译 experimental 算子，而不是手动调用 cmake。
+
+### 使用 build.sh 编译
+
 ```bash
 # 在项目根目录执行
-mkdir build && cd build
-
-# 配置（必须开启 ENABLE_EXPERIMENTAL）
-cmake .. -DENABLE_EXPERIMENTAL=ON -DASCEND_COMPUTE_UNIT=ascend910b
-
-# 编译
-make -j$(nproc)
-
-# 安装到自定义算子目录
-cmake --install . --prefix /path/to/ascend/custom-op
+# --experimental: 启用 experimental 目录编译
+# --soc: 指定目标芯片型号
+# --ops: 指定要编译的算子名（可选，不指定则编译所有）
+bash build.sh --experimental --soc=ascend910b --ops=masked_scatter
 ```
+
+### 常用参数
+
+| 参数 | 说明 |
+|------|------|
+| `--experimental` | 启用 experimental 目录下算子的编译 |
+| `--soc=<型号>` | 指定目标芯片（如 `ascend910b`、`ascend950`） |
+| `--ops=<算子名>` | 只编译指定算子（不指定则编译全部） |
+| `--pkg` | 打包安装到自定义算子目录 |
+| `--make_clean` | 编译前清理 build 目录 |
+
+### 安装到自定义算子目录
+
+```bash
+# 编译并打包安装
+bash build.sh --experimental --soc=ascend910b --ops=masked_scatter --pkg
+```
+
+`build.sh` 会自动处理 cmake 配置、编译和安装的完整流程，无需手动执行 `mkdir build && cmake ..`。
 
 ### 编译产物
 
@@ -220,7 +237,7 @@ cmake --install . --prefix /path/to/ascend/custom-op
 
 这是最容易让人困惑的错误。CCE 编译器对 NPU 型号的命名和 CMake 中的 `ASCEND_COMPUTE_UNIT` 不完全一致：
 
-| 硬件平台 | CMake 参数 | CCE `--npu-soc` 参数 |
+| 硬件平台 | build.sh `--soc` 参数 | CCE `--npu-soc` 参数 |
 |---------|-----------|---------------------|
 | Ascend 910B | `ascend910b` | `Ascend910B3` |
 | Ascend 950 | `ascend950` | 请参考 `ccec --help` 输出 |
@@ -244,7 +261,7 @@ git commit -m "Add <算子名> to experimental/index directory
 git push origin experimental/<算子名>
 
 # 3. 在 GitCode 网页上创建 PR
-#    - base: can/ops-nn master
+#    - base: cann/ops-nn master
 #    - compare: <your-username>/ops-nn experimental/<算子名>
 #    - 标题简洁清晰
 #    - 描述包含：改动内容、关联 Issue、测试情况
