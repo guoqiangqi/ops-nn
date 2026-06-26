@@ -154,7 +154,7 @@ int main()
     // 3. 调用CANN算子库API，需要修改为具体的Api名称
     // 调用aclnnRotateQuant第一段接口
     int64_t axis = -1;
-    char* roundMode = const_cast<char*>("rint");
+    const char* roundMode = "rint";
     int64_t scaleAlg = 0;
     double dstTypeMax = 0.0;
     bool trans = false;

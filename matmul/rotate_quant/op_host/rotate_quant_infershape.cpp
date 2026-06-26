@@ -175,7 +175,6 @@ static ge::graphStatus CheckInputShape4Mx(gert::InferShapeContext* context)
     int64_t xN = xShape->GetDim(xDimNum - 1);
     int64_t rotLastDim = rotShape->GetDim(rotDimNum - 1);
     int64_t rotSecondLastDim = rotShape->GetDim(rotDimNum - 2);
-
     if (rotSecondLastDim != rotLastDim) {
         OP_LOGE(context, "rot last two dimensions must be equal, but got [%ld, %ld]", rotSecondLastDim, rotLastDim);
         return ge::GRAPH_FAILED;
