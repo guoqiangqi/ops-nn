@@ -276,6 +276,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             PIPE_V_MTE3();
 
             CommonCopyOut(yGm_, resultLocal, dstOffset, ubFactorQ);
+            PIPE_MTE3_V();
             xQueue_.FreeTensor(xLocal);
             dstOffset += ubFactorQ;
         }
@@ -324,6 +325,7 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
                 PIPE_V_MTE3();
 
                 CommonCopyOut(yGm_, resultLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
+                PIPE_MTE3_V();
                 xQueue_.FreeTensor(xLocal);
                 dstOffset += tilingData_.blockFactorUbFactorQ;
             }
