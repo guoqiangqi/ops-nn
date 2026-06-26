@@ -582,6 +582,6 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::UpdateScaleReluDesc(GNodePtr postCu
     return true;
 }
 
-REG_FUSION_PASS(Conv2DPostCubeToExtendConv2DFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(Conv2DFixPipeToExtendConv2DFusionPass).Stage(CustomPassStage::kCompatibleInherited);
 
 } // namespace Ops
