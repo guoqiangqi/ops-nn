@@ -1,6 +1,6 @@
 # aclnnGluBackward
 
-[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/sigmoid)
+[📄 查看源码](https://gitcode.com/cann/ops-nn/tree/master/activation/glu_grad)
 
 ## 产品支持情况
 
@@ -28,7 +28,7 @@
   sig_b = sigmoid(b)
   **a_grad**=y_grad*sig_b
   **b_grad**=a_grad*(a-a*sig_b)
-  其中：y_grad为gradOut，a表示的是输入张量根据指定dim进行均分后的前部分张量，b表示后半部分张量。
+  其中：y_grad为yGrad，a表示的是输入张量根据指定dim进行均分后的前部分张量，b表示后半部分张量。
 
 ## 函数原型
 
@@ -36,10 +36,10 @@
 
 ```Cpp
 aclnnStatus aclnnGluBackwardGetWorkspaceSize(
-  const aclTensor *gradOut,
-  const aclTensor *self,
+  const aclTensor *yGrad,
+  const aclTensor *x,
   int64_t          dim,
-  const aclTensor *out,
+  const aclTensor *xGrad,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
 ```
@@ -79,17 +79,17 @@ aclnnStatus aclnnGluBackward(
     </tr></thead>
   <tbody>
     <tr>
-      <td>gradOut（aclTensor*）</td>
+      <td>yGrad（aclTensor*）</td>
       <td>输入</td>
       <td>表示梯度更新系数，公式中的y_grad。</td>
-      <td><ul><li>支持空Tensor。</li><li>数据类型必须与self的数据类型一致，shape为$(*_1,M,*_2)$其中$*$表示self中对应维度，$M = N /2$。</li></ul></td>
+      <td><ul><li>支持空Tensor。</li><li>数据类型必须与x的数据类型一致，shape为$(*_1,M,*_2)$其中$*$表示x中对应维度，$M = N /2$。</li></ul></td>
       <td>DOUBLE、FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
       <td>√</td>
     </tr>
       <tr>
-      <td>self（aclTensor*）</td>
+      <td>x（aclTensor*）</td>
       <td>输入</td>
       <td>待进行GluBackward计算的入参。</td>
       <td>tensor的维度必须大于0，且shape必须在入参dim对应的维度上可以整除2，shape表示为$(*_1,N,*_2)$其中$*$表示任何数量的附加维，$N$表示dim指定的维度大小。</td>
@@ -101,18 +101,18 @@ aclnnStatus aclnnGluBackward(
       <tr>
       <td>dim（int64_t）</td>
       <td>输入</td>
-      <td>表示要拆分输入self的维度。</td>
-      <td>取值范围[-self.dim，self.dim-1]。</td>
+      <td>表示要拆分输入x的维度。</td>
+      <td>取值范围[-x.dim，x.dim-1]。</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
      <tr>
-      <td>out（aclTensor*）</td>
+      <td>xGrad（aclTensor*）</td>
       <td>输出</td>
       <td>计算出参。</td>
-      <td>数据类型和shape必须与self的一致。</td>
+      <td>数据类型和shape必须与x的一致。</td>
       <td>DOUBLE、FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>-</td>
@@ -141,6 +141,7 @@ aclnnStatus aclnnGluBackward(
   </tbody>
   </table>
   
+  - <term>Ascend 950PR/Ascend 950DT</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>：数据类型支持DOUBLE、FLOAT、FLOAT16、BFLOAT16。
   - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持DOUBLE、FLOAT、FLOAT16。
 
 - **返回值：**
@@ -165,33 +166,33 @@ aclnnStatus aclnnGluBackward(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>传入的gradOut、self、out是空指针时。</td>
+      <td>传入的yGrad、x、xGrad是空指针时。</td>
     </tr>
     <tr>
       <td rowspan="8">ACLNN_ERR_PARAM_INVALID</td>
       <td rowspan="8">161002</td>
-      <td>gradOut、self和out的数据类型不在支持的范围之内。</td>
+      <td>yGrad、x和xGrad的数据类型不在支持的范围之内。</td>
     </tr>
     <tr>
-      <td>入参dim超出了self的shape可选维度范围[-self.dim，self.dim-1]。</td>
+      <td>入参dim超出了x的shape可选维度范围[-x.dim，x.dim-1]。</td>
     </tr>
     <tr>
-      <td>入参self根据指定的dim所对应的维度不能整除2。</td>
+      <td>入参x根据指定的dim所对应的维度不能整除2。</td>
     </tr>
       <tr>
-      <td>out的shape不等于self的shape。</td>
+      <td>xGrad的shape不等于x的shape。</td>
     </tr>
       <tr>
-      <td>gradOut、out的数据类型不与self一致。</td>
+      <td>yGrad、xGrad的数据类型不与x一致。</td>
     </tr>
       <tr>
-      <td>gradOut的shape不满足(*1,M,*2)其中M = N /2，N为self根据dim指定的该维度上的数值。</td>
+      <td>yGrad的shape不满足(*1,M,*2)其中M = N /2，N为x根据dim指定的该维度上的数值。</td>
     </tr>
       <tr>
-      <td>gradOut、self、out的维度大于8。</td>
+      <td>yGrad、x、xGrad的维度大于8。</td>
     </tr>
       <tr>
-      <td>self的维度等于0。</td>
+      <td>x的维度等于0。</td>
     </tr>
   </tbody></table>
 
@@ -317,17 +318,17 @@ int main() {
   // check根据自己的需要处理
   CHECK_RET(ret == 0, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
   // 2. 构造输入与输出，需要根据API的接口自定义构造
-  std::vector<int64_t> gradOutShape = {2,4,3};
-  std::vector<int64_t> selfShape = {2,4,6};
-  std::vector<int64_t> outShape = {2,4,6};
-  void* gradOutDeviceAddr = nullptr;
-  void* selfDeviceAddr = nullptr;
-  void* outDeviceAddr = nullptr;
-  aclTensor* gradOut = nullptr;
-  aclTensor* self = nullptr;
-  aclTensor* out = nullptr;
+  std::vector<int64_t> yGradShape = {2,4,3};
+  std::vector<int64_t> xShape = {2,4,6};
+  std::vector<int64_t> xGradShape = {2,4,6};
+  void* yGradDeviceAddr = nullptr;
+  void* xDeviceAddr = nullptr;
+  void* xGradDeviceAddr = nullptr;
+  aclTensor* yGrad = nullptr;
+  aclTensor* x = nullptr;
+  aclTensor* xGrad = nullptr;
 
-  std::vector<float> gradOutHostData = {
+  std::vector<float> yGradHostData = {
     1,  1,  1,
     1,  1,  1,
     1,  1,  1,
@@ -338,7 +339,7 @@ int main() {
     1,  1,  1
   };
 
-  std::vector<float> selfHostData = {
+  std::vector<float> xHostData = {
     0.2948,  1.6331,  2.3158, -0.6872,  0.3036,  0.1575,
     0.2992,  1.0893, -0.1126,  0.1910, -1.3675,  0.5587,
     0.4928,  1.4385,  0.6834, -0.6529,  1.0361, -0.6160,
@@ -348,7 +349,7 @@ int main() {
     -1.6927,  0.8456,  0.6500,  0.2738,  0.5115,  0.3356,
     0.5763,  0.2667, -0.6570, -0.4159,  1.5258,  0.0843
   };
-  std::vector<float> outHostData = {
+  std::vector<float> xGradHostData = {
     0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0,
@@ -359,14 +360,14 @@ int main() {
     0, 0, 0, 0, 0, 0
   };
 
-  // 创建gradOut aclTensor
-  ret = CreateAclTensor(gradOutHostData, gradOutShape, &gradOutDeviceAddr, aclDataType::ACL_FLOAT, &gradOut);
+  // 创建yGrad aclTensor
+  ret = CreateAclTensor(yGradHostData, yGradShape, &yGradDeviceAddr, aclDataType::ACL_FLOAT, &yGrad);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建self aclTensor
-  ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
+  // 创建x aclTensor
+  ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, aclDataType::ACL_FLOAT, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  // 创建out aclTensor
-  ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
+  // 创建xGrad aclTensor
+  ret = CreateAclTensor(xGradHostData, xGradShape, &xGradDeviceAddr, aclDataType::ACL_FLOAT, &xGrad);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
 
   int64_t dim = -1;
@@ -375,7 +376,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor;
   // 调用aclnnGluBackward第一段接口
-  ret = aclnnGluBackwardGetWorkspaceSize(gradOut, self, dim, out, &workspaceSize, &executor);
+  ret = aclnnGluBackwardGetWorkspaceSize(yGrad, x, dim, xGrad, &workspaceSize, &executor);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnGluBackwardGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
   // 根据第一段接口计算出的workspaceSize申请device内存
   void* workspaceAddr = nullptr;
@@ -390,9 +391,9 @@ int main() {
   ret = aclrtSynchronizeStream(stream);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
   // 5. 获取输出的值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
-  auto size = GetShapeSize(outShape);
+  auto size = GetShapeSize(xGradShape);
   std::vector<float> resultData(size, 0);
-  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(float),
+  ret = aclrtMemcpy(resultData.data(), resultData.size() * sizeof(resultData[0]), xGradDeviceAddr, size * sizeof(float),
                     ACL_MEMCPY_DEVICE_TO_HOST);
   CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
   for (int64_t i = 0; i < size; i++) {
@@ -400,14 +401,14 @@ int main() {
   }
 
   // 6. 释放aclTensor，需要根据具体API的接口定义修改
-  aclDestroyTensor(gradOut);
-  aclDestroyTensor(self);
-  aclDestroyTensor(out);
+  aclDestroyTensor(yGrad);
+  aclDestroyTensor(x);
+  aclDestroyTensor(xGrad);
 
   // 7. 释放device资源，需要根据具体API的接口定义修改
-  aclrtFree(selfDeviceAddr);
-  aclrtFree(outDeviceAddr);
-  aclrtFree(gradOutDeviceAddr);
+  aclrtFree(xDeviceAddr);
+  aclrtFree(xGradDeviceAddr);
+  aclrtFree(yGradDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);
   }
