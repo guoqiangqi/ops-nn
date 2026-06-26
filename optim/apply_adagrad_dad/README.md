@@ -139,3 +139,9 @@
 - gradient_squared_accumulator 值应为非负（参与 sqrt 计算）
 - lr/l2/global_step 值应为正数
 - 支持 0~8 维输入，支持动态 Shape
+
+## 调用说明
+
+| 调用方式 | 样例代码 | 说明 |
+| ---------------- | --------------------------- | --------------------------------------------------- |
+| 图模式 | [test_geir_apply_adagrad_dad.cpp](examples/arch35/test_geir_apply_adagrad_dad.cpp) | 通过[算子IR](op_graph/apply_adagrad_dad_proto.h)构图方式调用ApplyAdagradDAD算子。 |
