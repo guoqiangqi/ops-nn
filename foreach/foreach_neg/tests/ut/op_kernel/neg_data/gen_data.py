@@ -57,10 +57,7 @@ def gen_data_and_golden(shape_str, d_type="float32"):
             edge_count = min(flat_input.size, edge_values.size)
             flat_input[:edge_count] = edge_values[:edge_count]
 
-        if d_type in ("int32", "int16", "int8", "uint8"):
-            tmp_golden = (-tmp_input).astype(np_type)
-        else:
-            tmp_golden = ((-tmp_input).astype(np_type))
+        tmp_golden = (-tmp_input).astype(np_type)
 
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_neg_{index}.bin")
         tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_neg_{index}.bin")
