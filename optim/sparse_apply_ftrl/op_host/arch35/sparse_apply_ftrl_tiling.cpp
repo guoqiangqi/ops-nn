@@ -33,6 +33,8 @@ using namespace Ops::NN::Optiling;
 constexpr uint32_t DCACHE_SIZE = 32 * 1024;
 constexpr uint32_t STATIC_UB_ESTIMATE = 0;
 constexpr int64_t PER_CORE_MIN = 1024;
+constexpr int64_t INDICES_INPUT_IDX = 4;
+constexpr int64_t PER_CORE_ALIGN = 32;
 
 struct SparseApplyFtrlCompileInfo {};
 
@@ -53,7 +55,7 @@ static ge::graphStatus SetupSparseApplyFtrlTilingData(
 
     context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
 
-    auto indicesDesc = context->GetInputDesc(4);
+    auto indicesDesc = context->GetInputDesc(INDICES_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
     auto indicesDtype = indicesDesc->GetDataType();
     uint64_t schMode = (indicesDtype == ge::DT_INT32) ?
@@ -96,19 +98,19 @@ static ge::graphStatus SparseApplyFtrlTilingFunc(gert::TilingContext* context)
     auto varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
     auto varStorage = varShape->GetStorageShape();
-    auto indicesShape = context->GetInputShape(4);
+    auto indicesShape = context->GetInputShape(INDICES_INPUT_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesShape);
     auto indicesStorage = indicesShape->GetStorageShape();
 
     int64_t numIndices = indicesStorage.GetDim(0);
     int64_t varTotalSize = varStorage.GetShapeSize();
     int64_t firstDim = varStorage.GetDim(0);
-    int64_t innerSize = (firstDim > 0) ? Ops::Base::CeilDiv(varTotalSize, firstDim) : 1;
+    int64_t innerSize = (firstDim > 0) ? Ops::Base::FloorDiv(varTotalSize, firstDim) : 1;
 
     int64_t totalElements = numIndices * innerSize;
     int64_t perCoreElements = Ops::Base::CeilDiv(totalElements, coreNum);
     perCoreElements = std::max(perCoreElements, PER_CORE_MIN);
-    perCoreElements = Ops::Base::CeilAlign(perCoreElements, static_cast<int64_t>(32));
+    perCoreElements = Ops::Base::CeilAlign(perCoreElements, PER_CORE_ALIGN);
     int64_t needCoreNum = (totalElements > 0) ?
         Ops::Base::CeilDiv(totalElements, perCoreElements) : 1;
     needCoreNum = std::max(needCoreNum, (int64_t)1);

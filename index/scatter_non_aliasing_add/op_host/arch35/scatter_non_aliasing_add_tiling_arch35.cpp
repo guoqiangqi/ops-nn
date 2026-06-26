@@ -23,7 +23,7 @@
 namespace optiling {
 
 constexpr int64_t PER_CORE_MIN_ELEMENTS = 1024;
-constexpr int32_t MAX_STRIDES = 8;
+constexpr int64_t SLOT_ALIGN = 32;
 
 struct ScatterNonAliasingAddCompileInfo {
     int64_t coreNum;
@@ -70,7 +70,7 @@ static ge::graphStatus ComputeScatterTilingParams(
     if (perCoreSlots < minSlots) {
         perCoreSlots = minSlots;
     }
-    perCoreSlots = (perCoreSlots + 31) / 32 * 32;
+    perCoreSlots = Ops::Base::CeilAlign(perCoreSlots, SLOT_ALIGN);
     needCoreNum = (perCoreSlots > 0) ?
         ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
     if (needCoreNum < 1) {

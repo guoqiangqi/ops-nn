@@ -65,7 +65,7 @@ inline void OpSparseApplyFtrlCopyKernel(
 }
 
 template <typename T, typename IdxT>
-__aicore__ inline void OpSparseApplyFtrlComputeElement(
+__simt_callee__ inline void OpSparseApplyFtrlComputeElement(
     int64_t i, int64_t j, int64_t innerSize,
     float lr, float l1, float l2, float negLrPower, float twoL2,
     const __gm__ T* var, const __gm__ T* accum, const __gm__ T* linear,

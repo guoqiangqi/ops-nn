@@ -167,9 +167,10 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
                                 const ScatterNonAliasingAddTilingData& tilingData)
 {
     LocalMemAllocator<Hardware::UB> ubAlloc;
-    auto stridesRaw = ubAlloc.Alloc<uint32_t>(16);
+    constexpr uint32_t STRIDES_UB_WORDS = MAX_STRIDES * sizeof(int64_t) / sizeof(uint32_t);
+    auto stridesRaw = ubAlloc.Alloc<uint32_t>(STRIDES_UB_WORDS);
     __ubuf__ int64_t* stridesUb = (__ubuf__ int64_t*)stridesRaw.GetPhyAddr();
-    for (int32_t k = 0; k < 8; k++) {
+    for (int32_t k = 0; k < MAX_STRIDES; k++) {
         stridesUb[k] = tilingData.strides[k];
     }
     DataSyncBarrier<MemDsbT::UB>();

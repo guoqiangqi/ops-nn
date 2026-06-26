@@ -11,6 +11,8 @@
 #ifndef SCATTER_NON_ALIASING_ADD_TILING_DATA_H
 #define SCATTER_NON_ALIASING_ADD_TILING_DATA_H
 
+constexpr int32_t MAX_STRIDES = 8;
+
 struct ScatterNonAliasingAddTilingData {
     int64_t totalElements;
     int64_t perCoreElements;
@@ -18,7 +20,7 @@ struct ScatterNonAliasingAddTilingData {
     int64_t updateDataNum;
     int32_t K;
     int32_t reserved;       // padding to align strides array
-    int64_t strides[8];
+    int64_t strides[MAX_STRIDES];
     int64_t reservedTail;   // tail padding to match opParaSize (112 bytes)
 };
 
