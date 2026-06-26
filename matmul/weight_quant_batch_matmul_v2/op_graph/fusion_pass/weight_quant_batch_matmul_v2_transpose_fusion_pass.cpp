@@ -36,6 +36,8 @@
 #include "ge/fusion/pass/fusion_base_pass.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "version/ge-compiler_version.h"
+#include "acl/acl_rt.h"
 #include "weight_quant_batch_matmul_v2_transpose_fusion_pass.h"
 
 using namespace ge;
@@ -43,6 +45,16 @@ using namespace fe;
 using namespace fusion;
 
 namespace ops {
+
+bool IsTargetVersion(){
+    int32_t version = 0;
+    aclsysGetVersionNum("ge-compiler", &version);
+    if(version >= 90100000){
+        return true;
+    }
+    return false;
+}
+
 static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
 static const char* kFusedOpTypeNZ = "WeightQuantBatchMatmulV2TransposeNZFusionPass";
 
@@ -505,8 +517,11 @@ bool WeightQuantBatchMatmulV2TransposeNZFusionPass::CheckPlatform()
     return true;
 }
 
-Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext&)
+Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
+    if(!IsTargetVersion()){
+        return GRAPH_NOT_CHANGED;
+    }
     OP_LOGD(kFusedOpType, "Enter WeightQuantBatchMatmulV2TransposeFusionPass");
 
     if (!CheckPlatform()) {
@@ -541,5 +556,10 @@ Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomP
     OP_LOGD(kFusedOpType, "WeightQuantBatchMatmulV2TransposeFusionPass completed successfully");
     return SUCCESS;
 }
+
+#if GE_COMPILER_VERSION_NUM >= 90100000
+REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+REG_FUSION_PASS(WeightQuantBatchMatmulV2TransposeNZFusionPass).Stage(IsTargetVersion() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kAfterInferShape);
+#endif
 
 } // namespace ops
