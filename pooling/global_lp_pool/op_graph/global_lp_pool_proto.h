@@ -32,12 +32,12 @@ namespace ge {
  * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32. Defaults to 2.0. \n
  *
  * @par Outputs:
- * y: A 4D or 5D Tensor. Has the same type and format as "x".
- * When x is a 4D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1].
+ * y: A 4D or 5D Tensor. Has the same type and format as "x". \n
+ * When x is a 4D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1]. \n
  * When x is a 5D Tensor, the shape of y is [x.shape[0],x.shape[1],1,1,1].
  *
  * @par Third-party framework compatibility
- * Compatible with the onnx operator GlobalLpPool.
+ * Compatible with the ONNX operator GlobalLpPool.
  */
 REG_OP(GlobalLpPool)
     .INPUT(x, TensorType({DT_FLOAT16, DT_FLOAT, DT_BF16}))
