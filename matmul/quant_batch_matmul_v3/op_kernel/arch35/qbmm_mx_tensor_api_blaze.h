@@ -56,7 +56,7 @@ __aicore__ inline void QbmmMxTensorApiKernel(
     MatmulKernel{}(Params{
         {matmulTiling.m, matmulTiling.n, matmulTiling.k, dataParams.batchC},
         {aGM, bGM, cGM, bias, perTokenScale, scale}, // gm addr
-        {matmulTiling.kBL1, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
+        {matmulTiling.stepKb * matmulTiling.baseK, matmulTiling.scaleKL1, matmulTiling.nBufferNum},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},
