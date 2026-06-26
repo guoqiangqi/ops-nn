@@ -203,13 +203,13 @@ static aclnnStatus DoAdaptiveAvgPool3D(
     const aclTensor* self, const aclIntArray* outputSize, aclTensor* out, aclOpExecutor* executor)
 {
     auto inputReshape = self;
-    if(Ops::NN::AclnnUtil::IsRegbase()){
- 	         auto pool3dResult950 = l0op::AdaptiveAvgPool3d(self, outputSize, executor);
-             CHECK_RET(pool3dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
- 	         auto viewCopyResult = l0op::ViewCopy(pool3dResult950, out, executor);
- 	         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
- 	         return ACLNN_SUCCESS;
- 	}else {
+    // if(Ops::NN::AclnnUtil::IsRegbase()){
+ 	//          auto pool3dResult950 = l0op::AdaptiveAvgPool3d(self, outputSize, executor);
+    //          CHECK_RET(pool3dResult950 != nullptr, ACLNN_ERR_INNER_NULLPTR);
+ 	//          auto viewCopyResult = l0op::ViewCopy(pool3dResult950, out, executor);
+ 	//          CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+ 	//          return ACLNN_SUCCESS;
+ 	// }else {
         // 将CDHW格式reshape为1CDHW
         if (self->GetViewShape().GetDimNum() == cdhwShapeSize) {
             op::Shape inputShape = self->GetViewShape();
@@ -249,7 +249,7 @@ static aclnnStatus DoAdaptiveAvgPool3D(
         auto viewCopyResult = l0op::ViewCopy(resTranReshape, out, executor);
         CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
         return ACLNN_SUCCESS;
-    }
+    // }
 }
 
 static aclnnStatus SelectAdaptiveAvgPool3D(

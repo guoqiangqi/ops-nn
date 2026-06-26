@@ -43,16 +43,16 @@ const aclTensor* AdaptiveAvgPool3d(const aclTensor* self, const aclIntArray* out
 {
     L0_DFX(AdaptiveAvgPool3d, self, outputSize);
     op::Shape outShape = self->GetViewShape();
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
-        uint64_t size = outShape.GetDimNum();
-        outShape.SetDim(size + SUB_DIM_D, (*outputSize)[DIM_D]);
-        outShape.SetDim(size + SUB_DIM_H, (*outputSize)[DIM_H]);
-        outShape.SetDim(size + SUB_DIM_W, (*outputSize)[DIM_W]); 
-    }else {
+    // if (Ops::NN::AclnnUtil::IsRegbase()) {
+    //     uint64_t size = outShape.GetDimNum();
+    //     outShape.SetDim(size + SUB_DIM_D, (*outputSize)[DIM_D]);
+    //     outShape.SetDim(size + SUB_DIM_H, (*outputSize)[DIM_H]);
+    //     outShape.SetDim(size + SUB_DIM_W, (*outputSize)[DIM_W]); 
+    // }else {
         outShape.SetDim(DIM_D + 1, (*outputSize)[DIM_D]);
         outShape.SetDim(DIM_H + 1, (*outputSize)[DIM_H]);
         outShape.SetDim(DIM_W + 1, (*outputSize)[DIM_W]);
-    }
+    // }
     auto out = executor->AllocTensor(outShape, self->GetDataType(), self->GetStorageFormat());
     if (out == nullptr) {
         OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "out is nullptr.");
