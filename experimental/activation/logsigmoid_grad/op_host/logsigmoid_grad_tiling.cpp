@@ -43,13 +43,18 @@ static const gert::Shape &EnsureNotScalar(const gert::Shape &shape)
 
 static ge::graphStatus GetPlatformInfo(gert::TilingContext *context, uint64_t &ubSize, int64_t &coreNum)
 {
-    auto *platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    coreNum = static_cast<int64_t>(ascendcPlatform.GetCoreNumAiv());
-    OP_CHECK_IF(coreNum <= 0, OP_LOGE(context, "coreNum is invalid"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    auto *platformInfo = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
+
+    platform_ascendc::PlatformAscendC platform(platformInfo);
+    const auto aivCoreNum = platform.GetCoreNumAiv();
+    coreNum = static_cast<int64_t>(aivCoreNum);
+    OP_CHECK_IF(coreNum < 1, OP_LOGE(context, "invalid aiv core num"), return ge::GRAPH_FAILED);
+
+    ubSize = 0;
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize < 1, OP_LOGE(context, "invalid ub size"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
