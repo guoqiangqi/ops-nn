@@ -596,12 +596,19 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, 
                                                     inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional, outputTensor.xOut, outputTensor.resOut,
                                                     mode, paramStruct.epsilon, paramStruct.divMode, dstType, executor);
     y1ComputeOut = std::get<IDX_0>(AddRmsNormQuantV2Outs);
+    auto y2ComputeOut = std::get<IDX_1>(AddRmsNormQuantV2Outs);
     xComputeOut = std::get<IDX_2>(AddRmsNormQuantV2Outs);
     resComputeOut = std::get<IDX_3>(AddRmsNormQuantV2Outs);
 
     // 将 y1ComputeOut 结果拷贝到 y1 上
     auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, outputTensor.y1Out, executor);
     CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+    // 将 y2ComputeOut 结果拷贝到 y2 上
+    if (outputTensor.y2Out != nullptr && y2ComputeOut != nullptr) {
+        auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, outputTensor.y2Out, executor);
+        CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    }
 
     if (outputTensor.xOut != nullptr) {
         // 将 xComputeOut 结果拷贝到 x 上
