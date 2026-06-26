@@ -148,6 +148,9 @@ private:
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         SetFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
+        SetFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(6));
+        WaitFlag<HardEvent::MTE1_MTE2>(static_cast<event_t>(6));
+
         uint32_t localHoStart = 0;
         uint32_t localHoSize = 0;
         uint32_t localPadUp = 0;

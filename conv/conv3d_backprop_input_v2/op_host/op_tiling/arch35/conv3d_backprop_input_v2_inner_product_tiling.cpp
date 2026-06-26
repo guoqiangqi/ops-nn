@@ -119,8 +119,7 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
     dtypeByteL0c_ = runInfo_.c_dtype_bytes;
 
-    // coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
-    coreNum_ = 8;
+    coreNum_ = context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->core_num;
     OP_TILING_CHECK(
         coreNum_ <= 0,
         CUBE_INNER_ERR_REPORT(
