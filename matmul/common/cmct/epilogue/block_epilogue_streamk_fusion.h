@@ -30,7 +30,7 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class WorkspaceType_, class OutType_, class DispatchPolicy_>
+template <class WorkspaceType_, class OutType_, class DispatchPolicy_, int8_t INNER_PRECISE = 0>
 class BlockEpilogueStreamKFusion {
 public:
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -67,7 +67,6 @@ public:
     uint64_t round_ = 1;
     uint64_t aivMte2Num_ = 0;
     uint64_t usedCoreNum_ = 0;
-    bool innerPrecise_ = true;
 
     struct AivParams {
         uint64_t indexParams = 0;
@@ -160,10 +159,10 @@ public:
         // innerPrecise_为true时fp16、bf16升精度计算
         if constexpr (sizeof(OutType) == sizeof(float)) {
             RunFusionFloat(ubAddTensor, paddedN, tilePaddedSize);
-        } else if (innerPrecise_) {
-            RunFusionHighPrecision(ubAddTensor, paddedN, tilePaddedSize);
-        } else {
+        } else if (INNER_PRECISE) {
             RunFusionNormalPrecision(ubAddTensor, paddedN, tilePaddedSize);
+        } else {
+            RunFusionHighPrecision(ubAddTensor, paddedN, tilePaddedSize);
         }
     }
 

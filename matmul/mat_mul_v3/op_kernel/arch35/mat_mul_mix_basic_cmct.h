@@ -45,7 +45,7 @@ struct FusionOpSelector<0, MmOutType, X3Type> {
 template <class MMOUT_Type, class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
           class A_LAYOUT, class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE, uint64_t FUSED_OP_TYPE>
 __aicore__ inline void ExecuteMatMulMix(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
-    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch) 
+    GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch)
 {
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
@@ -57,7 +57,7 @@ __aicore__ inline void ExecuteMatMulMix(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
     using MmOutType = MMOUT_Type;
-    
+
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
@@ -102,7 +102,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     GM_ADDR yGM, GM_ADDR x3GM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
     // todo 运行时变量：后续改成从 tilingData 中获取
-    bool innerPrecise = true; 
+    bool innerPrecise = true;
     if (innerPrecise) {
         ExecuteMatMulMix<float, A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE, A_LAYOUT, B_LAYOUT, C_LAYOUT, FULL_LOAD_MODE, FUSED_OP_TYPE>(
             aGM, bGM, biasGM, yGM, x3GM, tilingData, batch);
