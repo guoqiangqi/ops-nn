@@ -46,18 +46,18 @@ struct FusionOpSelector<OP_TYPE_ADD, OutType> {
 };
 
 // BlockEpilogueSelector: ADD/MUL use BlockEpilogueStreamKFusion, others use BlockEpilogueStreamK
-template<uint64_t OpType, class OutType, class DispatchPolicy>
+template<uint64_t OpType, class OutType, class DispatchPolicy, int8_t INNER_PRECISE>
 struct BlockEpilogueSelector {
     using type = Block::BlockEpilogueStreamK<float, OutType, DispatchPolicy>;
 };
 
-template<class OutType, class DispatchPolicy>
-struct BlockEpilogueSelector<OP_TYPE_ADD, OutType, DispatchPolicy> {
-    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicym, INNER_PRECISE>;
+template<class OutType, class DispatchPolicy, int8_t INNER_PRECISE>
+struct BlockEpilogueSelector<OP_TYPE_ADD, OutType, DispatchPolicy, INNER_PRECISE> {
+    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicy, INNER_PRECISE>;
 };
 
-template<class OutType, class DispatchPolicy>
-struct BlockEpilogueSelector<OP_TYPE_MUL, OutType, DispatchPolicy> {
+template<class OutType, class DispatchPolicy, int8_t INNER_PRECISE>
+struct BlockEpilogueSelector<OP_TYPE_MUL, OutType, DispatchPolicy, INNER_PRECISE> {
     using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicy, INNER_PRECISE>;
 };
 } // namespace StreamKInternal
