@@ -26,7 +26,7 @@ namespace ge {
  * values in the same channel.
  *
  * @par Inputs:
- * x: A 4D or 5D Tensor of type float16 or float32, with format ND. \n
+ * x: A 4D or 5D Tensor of type float16, float32 or bfloat16, with format ND. \n
  *
  * @par Attributes:
  * @li p: p value of the Lp norm used to pool over the input data. Must be one of the following types: float32. Defaults to 2.0. \n
