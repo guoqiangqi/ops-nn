@@ -1,14 +1,12 @@
 # 实验性算子贡献实战指南
 
-> 写这份指南的初衷很简单：我花了整整两天时间，才让一个自定义 AscendC 算子在 ops-nn 的 experimental 目录下成功编译。在这个过程中，我踩了几乎所有能踩的坑。官方文档覆盖了标准算子开发流程，但 experimental 目录下的 CMake 集成、op_api 接入、以及那些"约定优于配置"的隐含规则，却几乎没有系统性的说明。本文试图填补这个空白。
+本文档基于 MaskedScatter AscendC 算子的开发实践，总结在 ops-nn 的 `experimental/` 目录下集成自定义算子的完整流程。官方文档覆盖了标准算子开发流程，但 `experimental/` 目录下的 CMake 集成、op_api 接入以及框架的隐式约定缺乏系统性说明，本文档对此进行补充。
 
-## 起因
+## 背景
 
-项目需要实现一个 `masked_scatter` 算子——根据布尔掩码将更新值写入张量的指定位置。这是 PyTorch 社区中的标准算子，但在 CANN 的 ops-nn 中尚未实现。按照社区流程，这类贡献算子应该放在 `experimental/` 目录下。
+`masked_scatter` 算子根据布尔掩码将更新值写入张量的指定位置，是 PyTorch 社区中的标准算子，但在 CANN 的 ops-nn 中尚未实现。按照社区流程，此类算子应放在 `experimental/` 目录下。
 
-但在动手编码之前，我发现了一个尴尬的事实：`experimental/README.md` 只有寥寥数行。它告诉你 experimental 目录"用于存放实验阶段的算子"，然后给出了一个简单的编译命令。至于 CMakeLists.txt 怎么写、op_api 层怎么接、编译时那些神秘的 cmake 参数怎么配——全都靠猜。
-
-于是有了接下来两天的摸爬滚打。
+在开发过程中发现，`experimental/README.md` 内容较为简略，仅说明目录用途和基本编译命令，对 CMakeLists.txt 配置、op_api 层接入、编译参数等关键信息缺乏说明。本文档将开发过程中积累的经验整理为系统指南，帮助后续贡献者快速上手。
 
 ## 第一步：Fork 与克隆
 
@@ -25,15 +23,15 @@ git remote add upstream https://gitcode.com/cann/ops-nn.git
 git checkout -b experimental/masked_scatter
 ```
 
-**一个容易被忽略的细节**：GitCode 的 fork 操作默认只 fork master 分支。如果你需要基于其他分支开发，fork 时必须手动勾选"全部分支"。另外，GitCode 要求先绑定邮箱再提交代码，否则后续的 CLA 签署会出问题。
+**注意事项**：GitCode 的 fork 操作默认只 fork master 分支。如需基于其他分支开发，fork 时须手动勾选"全部分支"。此外，GitCode 要求先绑定邮箱再提交代码，否则 CLA 签署会失效。
 
-## 第二步：目录结构——比你想的复杂
+## 第二步：目录结构
 
-ops-nn 的 `build.sh --genop` 命令可以快速生成标准算子目录骨架，但它生成的目录结构默认不包含 op_api 层。对于 experimental 算子，推荐使用以下目录结构：
+ops-nn 的 `build.sh --genop` 命令可以快速生成标准算子目录骨架，但生成的目录结构默认不包含 op_api 层。对于 experimental 算子，推荐使用以下目录结构：
 
 ```
 experimental/index/<算子名>/
-├── CMakeLists.txt                   # ★ 核心文件，后面详述
+├── CMakeLists.txt                   # 核心构建配置文件
 ├── README.md                        # 算子说明
 ├── examples/                        # 调用示例
 │   └── test_aclnn_<算子名>.cpp
@@ -58,13 +56,13 @@ experimental/index/<算子名>/
     └── .gitkeep
 ```
 
-**关于目录命名**：`experimental/index/<算子名>/` 中的 `index` 是算子分类目录。如果你的算子属于某个已有分类（如 activation、normalization），应放在对应分类下。全新分类需要在 `cmake/variables.cmake` 的 `OP_CATEGORY_LIST` 中注册。
+**关于目录命名**：`experimental/index/<算子名>/` 中的 `index` 是算子分类目录。如果算子属于某个已有分类（如 activation、normalization），应放在对应分类下。全新分类需要在 `cmake/variables.cmake` 的 `OP_CATEGORY_LIST` 中注册。
 
-## 第三步：CMakeLists.txt——最容易踩的坑
+## 第三步：CMakeLists.txt 配置
 
-这是整个开发流程中最难的环节。不是因为 CMake 语法复杂，而是 ops-nn 框架对 CMakeLists.txt 的**位置**和**内容**有隐式约定，文档中几乎没有说明。
+这是开发流程中需要特别注意的环节。ops-nn 框架对 CMakeLists.txt 的**位置**和**内容**有隐式约定，需理解框架的调度逻辑才能正确配置。
 
-### 核心问题：add_modules_sources 应该放在哪？
+### 核心问题：add_modules_sources 的放置位置
 
 ops-nn 框架的 `cmake/func.cmake` 中有一个函数叫 `add_op_subdirectory`。它的逻辑是：
 
@@ -72,13 +70,13 @@ ops-nn 框架的 `cmake/func.cmake` 中有一个函数叫 `add_op_subdirectory`�
 2. 如果有 → 只处理 `op_host/` 子目录（调用 `add_subdirectory(op_host)`）
 3. 如果没有 → 处理算子根目录（调用 `add_subdirectory(算子根目录)`）
 
-这个逻辑的直接后果是：**如果你的 `op_host/` 下有 CMakeLists.txt，框架只会编译 op_host 中的内容，op_api 和 op_kernel 会被忽略。**
+因此，**如果 `op_host/` 下存在 CMakeLists.txt，框架只会编译 op_host 中的内容，op_api 和 op_kernel 会被忽略。**
 
-因此，experimental 算子的正确做法是：
-- **删除 `op_host/CMakeLists.txt`**（如果有的话）
-- **把 `add_modules_sources` 放在算子根目录的 CMakeLists.txt 中**
+experimental 算子的正确做法是：
+- 不要在 `op_host/` 下创建 CMakeLists.txt
+- 将 `add_modules_sources` 放在算子根目录的 CMakeLists.txt 中
 
-### 正确的 CMakeLists.txt 模板
+### CMakeLists.txt 模板
 
 ```cmake
 # 放在 experimental/index/<算子名>/CMakeLists.txt
@@ -93,7 +91,7 @@ set(TILING_DIR "")
 # aclnn_exclude 表示编译为 OBJECT 库（当你手动编写了完整的 op_api 接口时使用）
 set(ACLNNTYPE aclnn)
 
-# ★ 核心：在此注册所有源码文件
+# 核心：在此注册所有源码文件
 add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR}
     # Kernel 源码
     OP_KERNEL <算子名>.cpp
@@ -113,26 +111,11 @@ add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR}
 | `ACLNNTYPE` | API 库类型 | `aclnn` = 独立动态库；`aclnn_exclude` = OBJECT 库（手动管理 op_api） |
 | `DIR` | 源码搜索根目录 | 通常设为 `${CMAKE_CURRENT_SOURCE_DIR}`，即算子根目录 |
 
-### 我踩过的坑
+### 注意事项
 
-**坑1：add_modules_sources 放在了 op_host/CMakeLists.txt**
+1. **add_modules_sources 的位置**：必须放在算子根目录的 CMakeLists.txt 中，不能放在 `op_host/CMakeLists.txt` 下。原因是框架的 `add_op_subdirectory` 函数在检测到 `op_host/CMakeLists.txt` 存在时，会跳过算子根目录的 CMake，导致 op_api 和 op_kernel 代码不被编译。理解框架的 CMake 调度逻辑比照搬模板更重要。
 
-刚开始我按照直觉，在 `op_host/CMakeLists.txt` 中写了 `add_modules_sources`。编译时发现 kernel 代码和 op_api 代码完全没有被编译。
-
-排查了很久才发现是 `add_op_subdirectory` 的隐式逻辑：它检测到 `op_host/CMakeLists.txt` 存在后，就只处理 op_host 子目录，算子根目录的 CMakeLists.txt 反而被跳过了。
-
-**教训**：在 ops-nn 框架下，理解框架的 CMake 调度逻辑比照搬模板更重要。
-
-**坑2：cmake 必须在项目根目录运行**
-
-这不是 ops-nn 特有的问题，但也坑了我一把。如果你先 `cd` 到 build 目录再 `cmake ..`，这是对的。但如果你在某处用了相对路径如 `cmake ../..`，`CMAKE_SOURCE_DIR` 会被错误设置，导致 `func.cmake` 等关键配置无法正确解析。
-
-正确做法：
-```bash
-cd /path/to/ops-nn          # 先进入项目根目录
-mkdir build && cd build      # 再创建并进入 build 目录
-cmake .. -DENABLE_EXPERIMENTAL=ON
-```
+2. **cmake 执行目录**：cmake 必须在项目根目录下执行。如果在非根目录使用相对路径（如 `cmake ../..`），`CMAKE_SOURCE_DIR` 会被错误设置，导致 `func.cmake` 等关键配置无法正确解析。正确做法是先进入项目根目录，再创建 build 目录并执行 cmake。
 
 ## 第四步：op_api 层接入
 
@@ -176,10 +159,10 @@ aclnnStatus aclnnMaskedScatter(
 ### 关键注意事项
 
 1. **输入校验**：`GetWorkspaceSize` 中必须对输入张量做空指针检查。NPU 环境下传入 nullptr 会导致段错误而非友好报错。
-2. **Workspace 计算**：根据 tiling 参数计算所需 workspace 大小。即使你的算子不需要额外 workspace，也要返回 0 而非不做处理。
+2. **Workspace 计算**：根据 tiling 参数计算所需 workspace 大小。即使算子不需要额外 workspace，也要返回 0 而非不做处理。
 3. **ACLNNTYPE 设置**：
-   - 如果你手动完整实现了 op_api（有自己的 `aclnn_*.cpp`），CMakeLists.txt 中设置 `ACLNNTYPE aclnn`
-   - 如果只是让框架自动生成 aclnn 接口，设置 `ACLNNTYPE aclnn_exclude`（op_api 编译为 OBJECT 库）
+   - 手动完整实现 op_api（有自己的 `aclnn_*.cpp`）时，CMakeLists.txt 中设置 `ACLNNTYPE aclnn`
+   - 使用框架自动生成 aclnn 接口时，设置 `ACLNNTYPE aclnn_exclude`（op_api 编译为 OBJECT 库）
 
 ## 第五步：编译与安装
 
@@ -235,7 +218,7 @@ bash build.sh --experimental --soc=ascend910b --ops=masked_scatter --pkg
 
 **错误3：CCE 编译器报 `--npu-soc` 参数无效**
 
-这是最容易让人困惑的错误。CCE 编译器对 NPU 型号的命名和 CMake 中的 `ASCEND_COMPUTE_UNIT` 不完全一致：
+CCE 编译器对 NPU 型号的命名和 CMake 中的 `ASCEND_COMPUTE_UNIT` 不完全一致：
 
 | 硬件平台 | build.sh `--soc` 参数 | CCE `--npu-soc` 参数 |
 |---------|-----------|---------------------|
@@ -271,6 +254,8 @@ git push origin experimental/<算子名>
 # 6. 等待 reviewer 审核
 ```
 
+上库要求详见 [CONTRIBUTING.md](../../CONTRIBUTING.md)。
+
 ## 第七步：测试验证
 
 ### UT 测试
@@ -297,15 +282,7 @@ g++ -std=c++17 -o test_example test_aclnn_<算子名>.cpp \
 1. **基础功能**：正常输入的正确性验证
 2. **边界情况**：空张量、全零掩码、全一掩码
 3. **数据类型覆盖**：算子信息库中声明的所有 dtype
-4. **不需要和 CPU 对比**：功能类算子验证核心行为即可，计算类算子才需要数值精度对比
-
-## 写在最后
-
-ops-nn 是一个设计精良的算子开发框架，但它的学习曲线对新人并不友好。许多关键信息——比如 `add_modules_sources` 的放置位置取决于框架的 `add_op_subdirectory` 逻辑——散落在代码注释和 commit message 中，而非集中在一份文档里。
-
-这篇指南记录了我从零开始将一个 AscendC 算子接入 experimental 目录的全过程。如果它能帮你少踩几个坑，那这两天的折腾就值得了。
-
-算子的世界很大，但路是一步步走出来的。祝编译顺利。
+4. **功能类算子**：验证核心功能即可，无需与 CPU 对比；**计算类算子**：需要与 CPU 进行计算结果和精度对比
 
 ---
 
