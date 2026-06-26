@@ -123,9 +123,8 @@ void AdaptiveSlidingWindowMixTiling::UpdateAFullLoadStatus()
         isAFullLoad_ = false;
         return;
     }
-    uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
     uint64_t singleCoreASizeWithFullLoad =
-        realBaseMSize *
+        adaptiveWin_.baseM *
         (inputParams_.transA ?
              GetSizeWithDataType(ops::CeilAlign(inputParams_.kSize, CUBE_BLOCK), inputParams_.aDtype) :
              ops::CeilAlign(GetSizeWithDataType(inputParams_.kSize, inputParams_.aDtype), CUBE_REDUCE_BLOCK));
@@ -136,11 +135,6 @@ void AdaptiveSlidingWindowMixTiling::UpdateAFullLoadStatus()
         (((adaptiveWin_.mBlockCnt == 1UL || adaptiveWin_.mBlockCnt == 2UL || adaptiveWin_.mBlockCnt == 4UL) &&
           aicoreParams_.aicNum >= adaptiveWin_.mBlockCnt && aicoreParams_.aicNum % adaptiveWin_.mBlockCnt == 0) ||
          adaptiveWin_.mBlockCnt * adaptiveWin_.nBlockCnt <= aicoreParams_.aicNum);
-    if (isAFullLoad_ && adaptiveWin_.baseM != realBaseMSize) {
-        adaptiveWin_.baseM = realBaseMSize;
-        adaptiveWin_.mBaseTailSplitCnt = 1UL;
-        adaptiveWin_.mTailMain = 0UL;
-    }
 }
 
 void AdaptiveSlidingWindowMixTiling::AnalyseFullLoadInfo()
