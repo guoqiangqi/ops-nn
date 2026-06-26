@@ -25,8 +25,8 @@
  * current stream instead of via the generated aclnn API.
  */
 
-#include "../fast_hadamard_common/op_includes.hpp"
-#include "../fast_hadamard_common/fht_kernel_common.hpp"
+#include "experimental/matmul/common/fast_hadamard/op_includes.hpp"
+#include "experimental/matmul/common/fast_hadamard/fht_kernel_common.hpp"
 
 namespace ascend_ops {
 namespace FastHadamard {

@@ -46,7 +46,7 @@ fast_hadamard_quant/
 ```
 
 公共的 Hadamard tile helper 与 fp16 -> packed int4 转换模板位于
-`experimental/matmul/fast_hadamard_common/`。
+`experimental/matmul/common/fast_hadamard/`。
 
 ## 编译与安装
 

@@ -18,15 +18,15 @@
  * registration. The entry dispatches on fullN and is launched with <<<>>> on the current stream.
  */
 
-#include "../fast_hadamard_common/op_includes.hpp"
-#include "../fast_hadamard_common/fht_kernel_common.hpp"
+#include "experimental/matmul/common/fast_hadamard/op_includes.hpp"
+#include "experimental/matmul/common/fast_hadamard/fht_kernel_common.hpp"
 
 namespace ascend_ops {
 namespace FastHadamardDynamicQuant {
 using namespace pto;
 namespace Common = ascend_ops::FastHadamardCommon;
 // int4_cvt stays nested so its `namespace fast_hadamard_int4` is per-op isolated.
-#include "../fast_hadamard_common/int4_cvt.hpp"
+#include "experimental/matmul/common/fast_hadamard/int4_cvt.hpp"
 
 // Keep some slack below PTO's TMP_UB_OFFSET (184KB) while increasing the
 // batched x tile a bit to improve samples_per_load for smaller block widths.
