@@ -18,8 +18,6 @@
 #include "simt_api/common_functions.h"
 #include "simt_api/asc_simt.h"
 #include "simt_api/math_functions.h"
-#include "simt_api/asc_fp16.h"
-#include "simt_api/asc_bf16.h"
 #include "sparse_apply_adagrad_v2_tiling_data.h"
 #include "sparse_apply_adagrad_v2_tiling_key.h"
 
@@ -34,10 +32,6 @@ __simt_callee__ inline float CastToFloat32(T val)
 {
     if constexpr (std::is_same_v<T, float>) {
         return val;
-    } else if constexpr (std::is_same_v<T, half>) {
-        return __half2float(val);
-    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-        return __bfloat162float(val);
     } else {
         return static_cast<float>(val);
     }
@@ -48,10 +42,6 @@ __simt_callee__ inline T CastFromFloat32(float val)
 {
     if constexpr (std::is_same_v<T, float>) {
         return val;
-    } else if constexpr (std::is_same_v<T, half>) {
-        return __float2half_rn(val);
-    } else if constexpr (std::is_same_v<T, bfloat16_t>) {
-        return __float2bfloat16_rn(val);
     } else {
         return static_cast<T>(val);
     }
@@ -94,7 +84,7 @@ inline void OpSparseApplyAdagradV2Kernel(
             float varF32 = CastToFloat32<T>(var[rowOffset + j]);
             var[rowOffset + j] = CastFromFloat32<T>(varF32 - delta);
         }
-        __syncthreads();
+        asc_syncthreads();
     }
 }
 

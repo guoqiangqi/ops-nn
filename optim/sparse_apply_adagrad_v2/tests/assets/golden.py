@@ -37,7 +37,7 @@ def sparse_apply_adagrad_v2_golden(var, accum, lr, epsilon, grad, indices,
         lr: numpy.ndarray, scalar tensor (shape [] or (1,)), learning rate
         epsilon: numpy.ndarray, scalar tensor (shape [] or (1,)), stability constant
         grad: numpy.ndarray, shape=[N, inner_dim...], sparse gradient
-        indices: numpy.ndarray, shape=[N], index vector (int32/int64)
+        indices: numpy.ndarray, shape=[N], index vector (int32)
         update_slots: bool, whether to update accumulator
         use_locking: bool, whether to use locking (no effect in Golden)
         **kwargs: {input,output}_{dtypes,ori_shapes,formats,ori_formats},
@@ -113,7 +113,7 @@ def sparse_apply_adagrad_v2_golden(var, accum, lr, epsilon, grad, indices,
    - 添加 **kwargs 接收 TTK 框架额外信息
 3. 处理 bfloat16/float16 → float32 转换和还原
 4. 处理 lr/epsilon 标量 Tensor：使用 .item() 提取标量值
-5. 处理 indices 可能是 int32/int64 的情况
+    5. 处理 indices 为 int32 的情况
 6. 返回 tuple (var_out, accum_out) 对应双输出
 
 ### 决策犹豫点

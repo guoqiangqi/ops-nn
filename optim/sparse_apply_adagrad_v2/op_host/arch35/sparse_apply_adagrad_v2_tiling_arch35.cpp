@@ -166,8 +166,8 @@ static ge::graphStatus SparseApplyAdagradV2TilingFunc(gert::TilingContext* conte
 
     auto indicesDtype = context->GetInputDesc(5)->GetDataType();
     OP_CHECK_IF(
-        indicesDtype != ge::DT_INT32 && indicesDtype != ge::DT_INT64,
-        OP_LOGE(context, "indices dtype %d must be int32 or int64", static_cast<int32_t>(indicesDtype)),
+        indicesDtype != ge::DT_INT32,
+        OP_LOGE(context, "indices dtype %d must be int32", static_cast<int32_t>(indicesDtype)),
         return ge::GRAPH_FAILED);
 
     int64_t firstDim = varStorageShape.GetDim(0);
