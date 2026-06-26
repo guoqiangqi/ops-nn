@@ -99,6 +99,67 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
+// UB 切分：计算 tileLength / ubFormer（先于多核切分，用于限制 blockFormer 上限）
+static void CalcUbTiling(uint64_t ubSize, uint32_t minDtypeBits, ge::DataType dataType,
+                         ApplyFtrlV2TilingData* tiling, gert::TilingContext* context)
+{
+    uint32_t fp32BufCount = 8;
+    uint32_t halfBufCount = (dataType == ge::DT_FLOAT) ? 0 : 4;
+    uint32_t outHalfBufCount = (dataType == ge::DT_FLOAT) ? 0 : 3;
+    uint32_t bitsPerElem = fp32BufCount * 32 + halfBufCount * 16 + outHalfBufCount * 16
+                           + 32 /* PowerTmp */ + 1 /* cmpMask(K/8) */;
+
+    uint32_t maxElemNum = static_cast<uint32_t>((ubSize * 8) / bitsPerElem);
+    maxElemNum = maxElemNum * 90 / 100;
+    uint32_t alignFactor = UB_ALIGN_BITS / minDtypeBits;
+    if (alignFactor == 0) alignFactor = 1;
+    tiling->tileLength = (maxElemNum / alignFactor) * alignFactor;
+    if (tiling->tileLength == 0) {
+        tiling->tileLength = alignFactor;
+        OP_LOGW(context, "tileLength clamped to alignFactor=%u", alignFactor);
+    }
+    tiling->ubFormer = tiling->tileLength;
+}
+
+// 多核切分：计算 blockFormer / blockNum / blockDim（blockFormer 上限 = tileLength，确保单 UB 循环）
+static void CalcBlockTiling(int64_t totalElements, uint32_t minDtypeBits, int64_t coreNum,
+                            ApplyFtrlV2TilingData* tiling)
+{
+    constexpr uint64_t MIN_TILING_BITS = 32768;
+    uint64_t totalBits = static_cast<uint64_t>(totalElements) * static_cast<uint64_t>(minDtypeBits);
+    uint32_t calcCoreNum = static_cast<uint32_t>(
+        (totalBits + MIN_TILING_BITS - 1) / MIN_TILING_BITS);
+    calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(coreNum));
+    if (calcCoreNum == 0) calcCoreNum = 1;
+
+    tiling->blockFormer = CeilAlign(
+        static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(calcCoreNum))),
+        static_cast<int64_t>(ELEM_ALIGN_FACTOR));
+    if (tiling->blockFormer > tiling->tileLength) {
+        tiling->blockFormer = (tiling->tileLength / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
+        if (tiling->blockFormer == 0) tiling->blockFormer = ELEM_ALIGN_FACTOR;
+    }
+    tiling->blockNum = static_cast<uint32_t>(
+        CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFormer)));
+    tiling->blockDim = tiling->blockNum;
+}
+
+// 循环次数计算：ubLoop / ubTail（former block & tail block）
+static void CalcUbLoops(int64_t totalElements, ApplyFtrlV2TilingData* tiling)
+{
+    tiling->ubLoopOfFormerBlock = CeilDiv(
+        static_cast<int64_t>(tiling->blockFormer), static_cast<int64_t>(tiling->ubFormer));
+    tiling->ubTailOfFormerBlock = tiling->blockFormer -
+        (tiling->ubLoopOfFormerBlock - 1) * tiling->ubFormer;
+
+    uint32_t blockTail = static_cast<uint32_t>(totalElements) -
+        (tiling->blockNum - 1) * tiling->blockFormer;
+    tiling->ubLoopOfTailBlock = CeilDiv(
+        static_cast<int64_t>(blockTail), static_cast<int64_t>(tiling->ubFormer));
+    tiling->ubTailOfTailBlock = blockTail -
+        (tiling->ubLoopOfTailBlock - 1) * tiling->ubFormer;
+}
+
 // Tiling 分发入口
 static ge::graphStatus ApplyFtrlV2TilingFunc(gert::TilingContext* context)
 {
@@ -139,66 +200,22 @@ static ge::graphStatus ApplyFtrlV2TilingFunc(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    // 6. UB 切分（先于多核切分，用于限制 blockFormer 上限）
-    uint32_t fp32BufCount = 8;
-    uint32_t halfBufCount = (dataType == ge::DT_FLOAT) ? 0 : 4;
-    uint32_t outHalfBufCount = (dataType == ge::DT_FLOAT) ? 0 : 3;
-    uint32_t bitsPerElem = fp32BufCount * 32 + halfBufCount * 16 + outHalfBufCount * 16
-                           + 32 /* PowerTmp */ + 1 /* cmpMask(K/8) */;
+    // 6. UB 切分
+    CalcUbTiling(ubSize, minDtypeBits, dataType, tiling, context);
 
-    uint64_t availUb = ubSize;
-    uint32_t maxElemNum = static_cast<uint32_t>((availUb * 8) / bitsPerElem);
-    maxElemNum = maxElemNum * 90 / 100;
-    uint32_t alignFactor = UB_ALIGN_BITS / minDtypeBits;
-    if (alignFactor == 0) alignFactor = 1;
-    tiling->tileLength = (maxElemNum / alignFactor) * alignFactor;
-    if (tiling->tileLength == 0) {
-        tiling->tileLength = alignFactor;
-        OP_LOGW(context, "tileLength clamped to alignFactor=%u", alignFactor);
-    }
-    tiling->ubFormer = tiling->tileLength;
-
-    // 7. 多核切分（blockFormer 上限 = tileLength，确保单 UB 循环）
-    constexpr uint64_t MIN_TILING_BITS = 32768;
-    uint64_t totalBits = static_cast<uint64_t>(totalElements) * static_cast<uint64_t>(minDtypeBits);
-    uint32_t calcCoreNum = static_cast<uint32_t>(
-        (totalBits + MIN_TILING_BITS - 1) / MIN_TILING_BITS);
-    calcCoreNum = std::min(calcCoreNum, static_cast<uint32_t>(coreNum));
-    if (calcCoreNum == 0) calcCoreNum = 1;
-
-    tiling->blockFormer = CeilAlign(
-        static_cast<int64_t>(CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(calcCoreNum))),
-        static_cast<int64_t>(ELEM_ALIGN_FACTOR));
-    if (tiling->blockFormer > tiling->tileLength) {
-        tiling->blockFormer = (tiling->tileLength / ELEM_ALIGN_FACTOR) * ELEM_ALIGN_FACTOR;
-        if (tiling->blockFormer == 0) tiling->blockFormer = ELEM_ALIGN_FACTOR;
-    }
-    tiling->blockNum = static_cast<uint32_t>(
-        CeilDiv(static_cast<int64_t>(totalElements), static_cast<int64_t>(tiling->blockFormer)));
-    tiling->blockDim = tiling->blockNum;
+    // 7. 多核切分
+    CalcBlockTiling(totalElements, minDtypeBits, coreNum, tiling);
 
     // 8. 循环次数计算
-    tiling->ubLoopOfFormerBlock = CeilDiv(
-        static_cast<int64_t>(tiling->blockFormer), static_cast<int64_t>(tiling->ubFormer));
-    tiling->ubTailOfFormerBlock = tiling->blockFormer -
-        (tiling->ubLoopOfFormerBlock - 1) * tiling->ubFormer;
-
-    uint32_t blockTail = static_cast<uint32_t>(totalElements) -
-        (tiling->blockNum - 1) * tiling->blockFormer;
-    tiling->ubLoopOfTailBlock = CeilDiv(
-        static_cast<int64_t>(blockTail), static_cast<int64_t>(tiling->ubFormer));
-    tiling->ubTailOfTailBlock = blockTail -
-        (tiling->ubLoopOfTailBlock - 1) * tiling->ubFormer;
+    CalcUbLoops(totalElements, tiling);
 
     // 9. 标量参数（lr/l1/l2/l2_shrinkage/lr_power 由 kernel 从 GM_ADDR 读取，
     //    tiling data 中保留字段但置 0，避免 tiling 阶段无法读 0-d tensor 数据）
     tiling->totalElements = static_cast<uint32_t>(totalElements);
     tiling->dtypeSize = static_cast<uint8_t>(dtypeSize);
-    // lrPowerValue / lr / l1 / l2 / l2Shrinkage 保持 memset 的 0 值
 
     // 10. 设置 BlockDim 和 TilingKey
     context->SetBlockDim(tiling->blockDim);
-
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     uint32_t schMode = (dataType == ge::DT_FLOAT) ? 0 : 1;
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, schMode);
