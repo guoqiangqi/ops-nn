@@ -122,7 +122,7 @@ static string TilingData2Str(const gert::TilingData* tiling_data)
         result += " ";
     }
 
-    // 13个u32类型的值(最后有一个地址对齐不需要打印)
+    // 13个u32类型的值(最后有一个4字节地址对齐不需要打印)
     startField = endField;
     endField += 13 * sizeof(uint32_t);
     for (size_t i = startField; i < endField; i += sizeof(uint32_t)) {
@@ -1086,7 +1086,7 @@ Conv3DBpInputV2TilingTestParam cases_params_950[] = {
      {32, 128, 1, 7, 7},
      ge::FORMAT_ND,
      ge::FORMAT_NCDHW,
-     ge::FORMAT_NCDHW,/
+     ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
      ge::FORMAT_NCDHW,
