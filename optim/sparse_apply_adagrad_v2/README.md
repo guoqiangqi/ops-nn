@@ -1,11 +1,5 @@
 # SparseApplyAdagradV2
 
-## 贡献说明
-
-| 贡献者      | 贡献算子 | 贡献时间       | 贡献内容     |
-|----------|------|------------|----------|
-| CANN-BOT SIMT | sparse_apply_adagrad_v2 | 2026/06/23 | 新增sparse_apply_adagrad_v2算子 |
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -19,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：SparseApplyAdagradV2 是稀疏版本的 AdagradV2 优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。
+- 算子功能：SparseApplyAdagradV2是稀疏版本的AdagradV2优化器算子，根据稀疏梯度和索引向量原地更新参数变量和累加器。
 
 - 计算公式：
 
@@ -53,56 +47,56 @@ $$
       <td>var</td>
       <td>输入</td>
       <td>参数变量，shape (N, C)</td>
-      <td>FLOAT16、FLOAT</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>accum</td>
       <td>输入</td>
       <td>梯度平方累加器，shape (N, C)</td>
-      <td>FLOAT16、FLOAT</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>lr</td>
       <td>输入</td>
       <td>学习率标量</td>
-      <td>FLOAT16、FLOAT</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>epsilon</td>
       <td>输入</td>
       <td>常数因子标量，避免除零</td>
-      <td>FLOAT16、FLOAT</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>grad</td>
       <td>输入</td>
       <td>稀疏梯度，shape (M, C)</td>
-      <td>FLOAT16、FLOAT</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
       <td>indices</td>
       <td>输入</td>
       <td>稀疏索引向量，shape (M)</td>
-      <td>INT32、INT64</td>
+      <td>INT32</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>var_out</td>
+      <td>var</td>
       <td>输出</td>
       <td>更新后的参数变量，shape (N, C)</td>
-      <td>FLOAT16、FLOAT</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
-      <td>accum_out</td>
+      <td>accum</td>
       <td>输出</td>
       <td>更新后的累加器，shape (N, C)</td>
-      <td>FLOAT16、FLOAT</td>
+      <td>FLOAT</td>
       <td>ND</td>
     </tr>
     <tr>
@@ -128,7 +122,7 @@ $$
 - indices 必须为一维向量
 - grad 的第一维必须与 indices 的第一维相同，其余维度必须与 var 的对应维度相同
 - var、accum、lr、epsilon、grad 的 dtype 必须相同
-- indices 的 dtype 支持 int32 和 int64
+- indices 的 dtype 为 int32
 - 越界索引（< 0 或 >= var 行数）将被跳过，不报错
 
 ## 调用说明

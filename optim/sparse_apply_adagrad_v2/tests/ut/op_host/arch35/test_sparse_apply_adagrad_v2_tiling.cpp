@@ -149,28 +149,3 @@ TEST_F(SparseApplyAdagradV2TilingTest, tiling_float32_int32)
            varDtype, indicesDtype, dataFormat, updateSlots, useLocking,
            expectData, expectWorkspaces);
 }
-
-TEST_F(SparseApplyAdagradV2TilingTest, tiling_float16_int64)
-{
-    auto varDtype = ge::DT_FLOAT16;
-    auto indicesDtype = ge::DT_INT64;
-    auto dataFormat = ge::FORMAT_ND;
-    bool updateSlots = true;
-    bool useLocking = false;
-
-    gert::StorageShape var = {{4, 3}, {4, 3}};
-    gert::StorageShape accum = {{4, 3}, {4, 3}};
-    gert::StorageShape lr = {{}, {}};
-    gert::StorageShape epsilon = {{}, {}};
-    gert::StorageShape grad = {{2, 3}, {2, 3}};
-    gert::StorageShape indices = {{2}, {2}};
-    gert::StorageShape var_out = {{4, 3}, {4, 3}};
-    gert::StorageShape accum_out = {{4, 3}, {4, 3}};
-
-    string expectData = "1 6 2 3 4 1 ";
-    std::vector<size_t> expectWorkspaces = {16777216};
-
-    DoTest(var, accum, lr, epsilon, grad, indices, var_out, accum_out,
-           varDtype, indicesDtype, dataFormat, updateSlots, useLocking,
-           expectData, expectWorkspaces);
-}
