@@ -112,23 +112,12 @@ inline void OpScatterAddSimtKernel(
 }
 
 template <typename T, typename IndexT>
-__aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
-                                GM_ADDR y, GM_ADDR workspace,
-                                const ScatterNonAliasingAddTilingData& tilingData)
+__aicore__ inline void ScatterDispatch(
+    const ScatterNonAliasingAddTilingData& tilingData,
+    __ubuf__ int64_t* stridesUb,
+    __gm__ T* xGm, __gm__ IndexT* indicesGm,
+    __gm__ T* updatesGm, __gm__ T* yGm)
 {
-    LocalMemAllocator<Hardware::UB> ubAlloc;
-    auto stridesRaw = ubAlloc.Alloc<uint32_t>(16);
-    __ubuf__ int64_t* stridesUb = (__ubuf__ int64_t*)stridesRaw.GetPhyAddr();
-    for (int32_t k = 0; k < 8; k++) {
-        stridesUb[k] = tilingData.strides[k];
-    }
-    DataSyncBarrier<MemDsbT::UB>();
-
-    __gm__ T* xGm = (__gm__ T*) x;
-    __gm__ IndexT* indicesGm = (__gm__ IndexT*) indices;
-    __gm__ T* updatesGm = (__gm__ T*) updates;
-    __gm__ T* yGm = (__gm__ T*) y;
-
     if (tilingData.totalElements <= static_cast<int64_t>(INT32_MAX)) {
         asc_vf_call<OpScatterCopySimtKernel<T, int32_t>>(
             dim3(THREADS<int32_t>),
@@ -136,11 +125,9 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
             tilingData.perCoreElements,
             xGm, yGm
         );
-
         GlobalTensor<T> yFlushGm;
         yFlushGm.SetGlobalBuffer(yGm);
         DataCacheCleanAndInvalid<T, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(yFlushGm);
-
         asc_vf_call<OpScatterAddSimtKernel<T, IndexT, int32_t>>(
             dim3(THREADS<int32_t>),
             tilingData.K,
@@ -158,11 +145,9 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
             tilingData.perCoreElements,
             xGm, yGm
         );
-
         GlobalTensor<T> yFlushGm;
         yFlushGm.SetGlobalBuffer(yGm);
         DataCacheCleanAndInvalid<T, CacheLine::ENTIRE_DATA_CACHE, DcciDst::CACHELINE_OUT>(yFlushGm);
-
         asc_vf_call<OpScatterAddSimtKernel<T, IndexT, int64_t>>(
             dim3(THREADS<int64_t>),
             tilingData.K,
@@ -174,6 +159,25 @@ __aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
             indicesGm, updatesGm, yGm
         );
     }
+}
+
+template <typename T, typename IndexT>
+__aicore__ inline void Process(GM_ADDR x, GM_ADDR indices, GM_ADDR updates,
+                                GM_ADDR y, GM_ADDR workspace,
+                                const ScatterNonAliasingAddTilingData& tilingData)
+{
+    LocalMemAllocator<Hardware::UB> ubAlloc;
+    auto stridesRaw = ubAlloc.Alloc<uint32_t>(16);
+    __ubuf__ int64_t* stridesUb = (__ubuf__ int64_t*)stridesRaw.GetPhyAddr();
+    for (int32_t k = 0; k < 8; k++) {
+        stridesUb[k] = tilingData.strides[k];
+    }
+    DataSyncBarrier<MemDsbT::UB>();
+    __gm__ T* xGm = (__gm__ T*) x;
+    __gm__ IndexT* indicesGm = (__gm__ IndexT*) indices;
+    __gm__ T* updatesGm = (__gm__ T*) updates;
+    __gm__ T* yGm = (__gm__ T*) y;
+    ScatterDispatch<T, IndexT>(tilingData, stridesUb, xGm, indicesGm, updatesGm, yGm);
 }
 
 } // namespace NsScatterNonAliasingAdd

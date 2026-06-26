@@ -77,7 +77,16 @@ static ge::graphStatus ComputeScatterTilingParams(
         needCoreNum = 1;
     }
     perCoreElements = perCoreSlots * updateDataNum;
-
+    auto indicesDesc = context->GetInputDesc(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
+    auto indicesDtype = indicesDesc->GetDataType();
+    uint64_t tilingKey;
+    if (indicesDtype == ge::DT_INT32) {
+        tilingKey = GET_TPL_TILING_KEY(SCATTER_IDX_INT32);
+    } else {
+        tilingKey = GET_TPL_TILING_KEY(SCATTER_IDX_INT64);
+    }
+    context->SetTilingKey(tilingKey);
     return ge::GRAPH_SUCCESS;
 }
 
@@ -119,16 +128,6 @@ static ge::graphStatus ScatterNonAliasingAddTilingFunc(gert::TilingContext* cont
     size_t* ws = context->GetWorkspaceSizes(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, ws);
     ws[0] = static_cast<size_t>(sysWorkspaceSize);
-    auto indicesDesc = context->GetInputDesc(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
-    auto indicesDtype = indicesDesc->GetDataType();
-    uint64_t tilingKey;
-    if (indicesDtype == ge::DT_INT32) {
-        tilingKey = GET_TPL_TILING_KEY(SCATTER_IDX_INT32);
-    } else {
-        tilingKey = GET_TPL_TILING_KEY(SCATTER_IDX_INT64);
-    }
-    context->SetTilingKey(tilingKey);
     constexpr uint32_t DCACHE_SIZE = 128 * 1024;
     constexpr uint32_t STATIC_UB_ESTIMATE = 0;
     if (ubSize > static_cast<uint64_t>(DCACHE_SIZE) + static_cast<uint64_t>(STATIC_UB_ESTIMATE)) {

@@ -103,7 +103,7 @@ static ge::graphStatus SparseApplyFtrlTilingFunc(gert::TilingContext* context)
     int64_t numIndices = indicesStorage.GetDim(0);
     int64_t varTotalSize = varStorage.GetShapeSize();
     int64_t firstDim = varStorage.GetDim(0);
-    int64_t innerSize = (firstDim > 0) ? (varTotalSize / firstDim) : 1;
+    int64_t innerSize = (firstDim > 0) ? Ops::Base::CeilDiv(varTotalSize, firstDim) : 1;
 
     int64_t totalElements = numIndices * innerSize;
     int64_t perCoreElements = Ops::Base::CeilDiv(totalElements, coreNum);
