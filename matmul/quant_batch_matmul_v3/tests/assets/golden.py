@@ -337,7 +337,7 @@ def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
     # K-C(PerToken参与) 计算流程:
     # 1. INT32 bias前加 (int32域加法, 与硬件fixpipe一致)
     # 2. 转float32: 判断isDoubleScale → merged_scale或分离scale乘法 (float32域)
-    # 3. float32 bias(非is_bias_vec)和is_bias_vec的bias均在scale乘法后加入
+    # 3. float32 bias(非is_bias_vec)和is_bias_vec的bias均在scale乘法后加入 (与硬件fixpipe一致)
     # 4. cast到y_dtype
     out = matmul_out
     if bias is not None and bias_dtype == "int32":
@@ -347,9 +347,7 @@ def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
     is_two_scale = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and \
                    x1_scale.shape[0] == 1 and x2_scale.shape[0] == 1
     if is_two_scale:
-        merged_scale = (x1_scale * x2_scale).astype(np.float32)
-        if x1_dtype in ("float8_e4m3fn", "float8_e5m2"):
-            merged_scale = _scale_generate(merged_scale)
+        merged_scale = _scale_generate((x1_scale * x2_scale).astype(np.float32))
         merged_scale_slice = np.expand_dims(merged_scale, axis=1)
         out = out * merged_scale_slice
     else:

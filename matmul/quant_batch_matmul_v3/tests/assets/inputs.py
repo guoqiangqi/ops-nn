@@ -16,6 +16,41 @@ __input__ = {
 }
 
 import numpy as np
+import warnings
+
+UNSIGNED_ONLY_DTYPES = ("float8_e8m0",)
+
+
+def _check_and_fix_unsigned_dtype_nan(tensor, input_index, input_ranges, testcase_name):
+    if tensor is None:
+        return tensor
+    dtype_str = str(tensor.dtype)
+    if not any(d in dtype_str for d in UNSIGNED_ONLY_DTYPES):
+        return tensor
+    fp32_check = tensor.astype(np.float32)
+    nan_count = int(np.isnan(fp32_check).sum())
+    if nan_count == 0:
+        return tensor
+    orig_range = None
+    if input_ranges is not None:
+        try:
+            orig_range = input_ranges[input_index] if input_index < len(input_ranges) else None
+        except (TypeError, IndexError):
+            pass
+    orig_low, orig_high = -10, 10
+    if orig_range is not None and len(orig_range) >= 2:
+        orig_low = orig_range[0] if orig_range[0] is not None else -10
+        orig_high = orig_range[1] if orig_range[1] is not None else 10
+    new_high = max(abs(float(orig_low)), abs(float(orig_high)), 1.0)
+    new_low = max(new_high * 0.001, 1e-6)
+    warnings.warn(
+        f"[{testcase_name}] Input {input_index} dtype={dtype_str} contains {nan_count} NaN "
+        f"values (original range ({orig_low}, {orig_high}) includes negatives). "
+        f"Regenerating with positive range ({new_low}, {new_high})."
+    )
+    new_data = np.random.uniform(new_low, new_high, tensor.shape).astype(np.float32)
+    return new_data.astype(tensor.dtype)
+
 
 def quant_batch_matmul_v3_inputs(x1, x2, scale, offset = None, bias = None, pertoken_scale = None, *, dtype: int,
                                  transpose_x1: bool = False, transpose_x2: bool = False,
@@ -23,6 +58,13 @@ def quant_batch_matmul_v3_inputs(x1, x2, scale, offset = None, bias = None, pert
     input_deq_scale = scale
     output_dtypes = kwargs['output_dtypes']
     out_dtype = output_dtypes[0]
+    testcase_name = kwargs.get('testcase_name', 'unknown')
+    input_ranges = kwargs.get('input_ranges', None)
+
+    x1 = _check_and_fix_unsigned_dtype_nan(x1, 0, input_ranges, testcase_name)
+    x2 = _check_and_fix_unsigned_dtype_nan(x2, 1, input_ranges, testcase_name)
+    input_deq_scale = _check_and_fix_unsigned_dtype_nan(input_deq_scale, 2, input_ranges, testcase_name)
+    pertoken_scale = _check_and_fix_unsigned_dtype_nan(pertoken_scale, 5, input_ranges, testcase_name)
 
     if input_deq_scale.dtype in ("uint64", "int64") and pertoken_scale is None:
         deq_scale_shape = scale.shape
