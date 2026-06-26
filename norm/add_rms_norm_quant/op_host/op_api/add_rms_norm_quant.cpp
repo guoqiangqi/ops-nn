@@ -113,7 +113,7 @@ const std::array<aclTensor*, ADD_RMS_NORM_QUANT_OUT_NUM_V2> AddRmsNormQuantV2(
                                 OP_INPUT(x1, x2, gamma, scales1, scales2Optional,
                                          zeroPoints1Optional, zeroPoints2Optional, bias),
                                 OP_OUTPUT(y1Out, y2Out, xOut, resOut),
-                                OP_ATTR(axis, static_cast<float>(epsilon), divMode, outputRes));
+                                OP_ATTR(axis, static_cast<float>(epsilon), divMode, dstType, outputRes));
     OP_LOGI("AddRmsNormQuantV2 Launch finish.");
 
     return {y1Out, y2Out, xOut, resOut};

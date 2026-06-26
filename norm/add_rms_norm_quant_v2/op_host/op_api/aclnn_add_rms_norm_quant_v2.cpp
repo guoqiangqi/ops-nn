@@ -415,9 +415,14 @@ aclnnStatus ComputeAddRmsNormQuantV1(AddRmsNormQuantV2InputTensor& inputTensor, 
     aclTensor* y2KernelOut = nullptr;
     aclTensor* y1KernelOut = nullptr;
     bool hasY2 = (nullptr != inputTensor.scales2Optional);
+
+    int dstType = IsSocVersion950()
+                      ? static_cast<int>(outputTensor.y1Out->GetDataType())
+                      : static_cast<int>(op::DataType::DT_INT8);
+
     auto addRmsNormQuantRes = l0op::AddRmsNormQuant(inputTensor.x1, inputTensor.x2, inputTensor.gamma, inputTensor.scales1, inputTensor.scales2Optional,
                                                     inputTensor.zeroPoints1Optional, inputTensor.zeroPoints2Optional,inputTensor.betaOptional,
-                                                    paramStruct.axis, paramStruct.epsilon, paramStruct.divMode, executor);
+                                                    paramStruct.axis, paramStruct.epsilon, paramStruct.divMode, dstType, executor);
 
     y2KernelOut = std::get<AddRmsNormQuantV2ACLNN::IDX_1>(addRmsNormQuantRes);
     y1KernelOut = std::get<AddRmsNormQuantV2ACLNN::IDX_0>(addRmsNormQuantRes);
@@ -681,6 +686,9 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
 }
 
 void SpecialTransform(AddRmsNormQuantV2InputTensor& inputTensor, aclOpExecutor* executor) {
+    if (IsSocVersion950()) {
+        return;
+    }
     if(inputTensor.scales1 != nullptr && inputTensor.scales1->GetDataType() == op::DataType::DT_FLOAT16) {
         auto scales1Cast = l0op::Cast(inputTensor.scales1, op::DataType::DT_FLOAT, executor);
         inputTensor.scales1 = scales1Cast;
