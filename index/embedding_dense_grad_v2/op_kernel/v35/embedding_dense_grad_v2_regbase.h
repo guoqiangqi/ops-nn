@@ -1177,13 +1177,26 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
             AscendC::MicroAPI::DataCopy(vSrcReg0, ubIdxEndSrc);
             AscendC::MicroAPI::DataCopy(vSrcReg1, ubIdxBeginSrc);
             AscendC::MicroAPI::Interleave(vDstReg0, vDstReg1, vSrcReg0, vSrcReg1);
-            MicroAPI::MaskReg tailMask;
-            if constexpr (IsSameType<IDX_T, int64_t>::value) {
-                tailMask = AscendC::MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(remainNum);
+            if (remainNum > perVfProcessNum) {
+                // 尾部元素跨越单个向量寄存器，需同时存储 vDstReg0 和 vDstReg1
+                AscendC::MicroAPI::DataCopy(ubDst, vDstReg0, pMaskAll);
+                uint32_t tailNum2 = remainNum - perVfProcessNum;
+                MicroAPI::MaskReg tailMask2;
+                if constexpr (IsSameType<IDX_T, int64_t>::value) {
+                    tailMask2 = AscendC::MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(tailNum2);
+                } else {
+                    tailMask2 = AscendC::MicroAPI::UpdateMask<IDX_T>(tailNum2);
+                }
+                AscendC::MicroAPI::DataCopy(ubDst + strideNum, vDstReg1, tailMask2);
             } else {
-                tailMask = AscendC::MicroAPI::UpdateMask<IDX_T>(remainNum);
+                MicroAPI::MaskReg tailMask;
+                if constexpr (IsSameType<IDX_T, int64_t>::value) {
+                    tailMask = AscendC::MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(remainNum);
+                } else {
+                    tailMask = AscendC::MicroAPI::UpdateMask<IDX_T>(remainNum);
+                }
+                AscendC::MicroAPI::DataCopy(ubDst, vDstReg0, tailMask);
             }
-            AscendC::MicroAPI::DataCopy(ubDst, vDstReg0, tailMask);
         }
     }
 
