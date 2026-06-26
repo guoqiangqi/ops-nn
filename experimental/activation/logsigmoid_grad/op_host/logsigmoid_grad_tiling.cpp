@@ -55,9 +55,11 @@ static ge::graphStatus GetPlatformInfo(gert::TilingContext *context, uint64_t &u
     ubSize = 0;
     platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
     OP_CHECK_IF(ubSize < 1, OP_LOGE(context, "invalid ub size"), return ge::GRAPH_FAILED);
+    // success
     return ge::GRAPH_SUCCESS;
 }
 
+// Get shape attrs info
 static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext *context, int64_t &totalLength,
                                          ge::DataType &dataType)
 {
