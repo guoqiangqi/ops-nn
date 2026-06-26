@@ -37,7 +37,6 @@ public:
         this->AICore().AddConfig("ascend910_93");
         this->AICore().AddConfig("ascend910b");
 
-
         OpAICoreConfig regbaseCfg;
         std::vector<ge::DataType> tensor_dtype_list_ascend950 = {ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16};
         std::vector<ge::Format> format_list_ascend950(tensor_dtype_list_ascend950.size(), ge::FORMAT_ND);
