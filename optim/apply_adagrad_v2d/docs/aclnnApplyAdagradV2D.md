@@ -407,6 +407,6 @@ int main() {
 }
 ```
 
-完整编译与运行示例参见 [test_aclnn_apply_adagrad_v2d.cpp](../examples/arch35/test_aclnn_apply_adagrad_v2d.cpp)。
+完整 GE IR 调用示例参见 [test_geir_apply_adagrad_v2d.cpp](../examples/arch35/test_geir_apply_adagrad_v2d.cpp)。
 
 编译与运行环境要求参见 [编译与运行样例](../../../docs/zh/context/编译与运行样例.md)。

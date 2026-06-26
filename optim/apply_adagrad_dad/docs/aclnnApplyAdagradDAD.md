@@ -159,7 +159,7 @@ int64_t numElements = 16;
 
 // 创建输入 Tensor（var, gradientAccumulator, gradientSquaredAccumulator, grad）
 // 创建标量 Tensor（lr=0.01, l1=0.001, l2=0.001, globalStep=1）
-// ... 省略 Tensor 创建代码，详见 examples/test_aclnn_apply_adagrad_dad.cpp
+// ... 省略 Tensor 创建代码，详见 examples/arch35/test_geir_apply_adagrad_dad.cpp
 
 // 3. 第一段：获取 workspace 大小和执行器
 uint64_t workspaceSize = 0;
@@ -197,7 +197,7 @@ aclFinalize();
 #include "graph.h"
 #include "ge_api.h"
 #include "ge_ir_build.h"
-#include "../op_graph/apply_adagrad_da_proto.h"
+#include "../op_graph/apply_adagrad_dad_proto.h"
 
 using namespace ge;
 
@@ -207,13 +207,13 @@ std::map<AscendString, AscendString> global_options = {
 ge::GEInitialize(global_options);
 
 // 2. 构建计算图
-Graph graph("apply_adagrad_da_graph");
-auto op_node = op::ApplyAdagradDA("apply_adagrad_da_1");
+Graph graph("apply_adagrad_dad_graph");
+auto op_node = op::ApplyAdagradDAD("apply_adagrad_dad_1");
 
 // 添加 Tensor 输入（var, gradient_accumulator, gradient_squared_accumulator, grad）
 // 添加标量输入（lr=0.01, l1=0.001, l2=0.001, global_step=1）
 // 设置输出描述
-// ... 详见 examples/test_geir_apply_adagrad_dad.cpp
+// ... 详见 examples/arch35/test_geir_apply_adagrad_dad.cpp
 
 // 3. 创建 Session 并执行
 Session* session = new Session({});
@@ -224,7 +224,7 @@ std::vector<ge::Tensor> output;
 session->RunGraph(graph_id, input, output);
 
 // 4. 读取输出结果并写入文件
-// ... 详见 examples/test_geir_apply_adagrad_dad.cpp
+// ... 详见 examples/arch35/test_geir_apply_adagrad_dad.cpp
 
 // 5. 清理
 ge::GEFinalize();
@@ -240,10 +240,7 @@ cd examples && mkdir -p build && cd build
 cmake .. -DASCEND_CANN_PACKAGE_PATH=$ASCEND_HOME_PATH -DOP_BUILD_PATH=../../build
 make
 
-# 运行 aclnn 直调示例
-./test_aclnn_apply_adagrad_dad
-
-# 运行 GEIR 图模式示例
+# 运行 GE IR 图模式示例
 ./test_geir_apply_adagrad_dad
 ```
 
