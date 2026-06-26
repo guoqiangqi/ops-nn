@@ -91,7 +91,6 @@ public:
     AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> bGlobal_;
     AscendC::GlobalTensor<CType> cGlobal_;
-    AscendC::GlobalTensor<CType> workspaceGlobal_;
     AscendC::GlobalTensor<BiasType> biasGlobal_;
     // shape
     TupleShape problemShape_{};
@@ -109,8 +108,6 @@ public:
         BlockMmadParams mmadParams;
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
-        GM_ADDR workspaceGmAddr{nullptr};
-        bool useGmWorkspace = false;
         Params() = default;
     };
 
@@ -120,25 +117,16 @@ public:
     }
 
     __aicore__ inline void RunEpilogue(
-        BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetC, int64_t flagId,
-        bool useWorkspace)
+        BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetC, int64_t flagId)
     {
         BlockShape epilogueShape = {Get<MNK_M0>(blockShape), Get<MNK_N0>(blockShape), 1, 1};
-        // With GM workspace, epilogue reloads the MMAD result from the same C offset.
-        epilogueOp(epilogueShape, offsetC, workspaceGlobal_, offsetC, useWorkspace, flagId);
+        epilogueOp(epilogueShape, offsetC, flagId);
     }
 
     __aicore__ inline void RunMmad(
         BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetA,
-        int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, bool useWorkspace)
+        int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset)
     {
-        if (useWorkspace) {
-            // Store MMAD output in GM when the paired AIV epilogue cannot hold the aligned tile in UB.
-            blockMmadOp.template operator()<AscendC::GlobalTensor<CType>, BlockMmadBuilder::formatB>(
-                workspaceGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
-                blockShape, mOffset, nOffset, false, true);
-            return;
-        }
         auto cLocal = epilogueOp.GetTensor();
         blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
             cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape, mOffset, nOffset, false,
@@ -153,9 +141,6 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType *>(blockMmadParams_.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType *>(blockMmadParams_.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType *>(blockMmadParams_.cGmAddr));
-        if (params.workspaceGmAddr != nullptr) {
-            workspaceGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType *>(params.workspaceGmAddr));
-        }
         // Support bias
         if (blockMmadParams_.biasGmAddr != nullptr) {
             isBias_ = true;
@@ -216,7 +201,6 @@ public:
 
         bool enableCVSync = false;
         int64_t n = Get<MNK_N>(problemShape_);
-        bool useWorkspace = params.useGmWorkspace;
         int64_t count = 0;
         int64_t countId = 0;
         // Process tiles in ping-pong mode
@@ -249,14 +233,14 @@ public:
                     if ASCEND_IS_AIC {
                         if (enableCVSync) {
                             // AIV0 wait AIC FixPipe
-                            countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                            countId = count / COUNT_ID_MAX % COUNT_FLAG;   // count / 15 % 3
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
                             // AIV1 wait AIC FixPipe
                             AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(
                                 AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
                         }
                         RunMmad(blockMmadOp, epilogueOp, blockShape, offsetA, offsetB, offsetC, offsetBias, mOffset,
-                            nOffset, useWorkspace);
+                            nOffset);
 
                         enableCVSync = true;
                         count++;
@@ -274,7 +258,7 @@ public:
                         // Synchronize with aic
                         AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
                         // Calulate epilogue
-                        RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId, useWorkspace);
+                        RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId);
                     }
                 }
             }

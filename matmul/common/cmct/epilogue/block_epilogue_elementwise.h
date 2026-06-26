@@ -32,6 +32,11 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
+/*
+模板参数名       含义                   低精度/高精度
+DataTypeOut_    算子最终输出类型、x3类型  16/16
+DataTypeIn_     mm输出类型              16/32
+*/
 template <typename L0TileShape_, typename DataTypeOut_, typename DataTypeIn_, typename FusionOp_>
 class BlockEpilogueElementwise {
 public:
@@ -75,10 +80,11 @@ public:
     {
         int64_t l1NAlign = AlignBlock<DataTypeOut>(l1N);
         int64_t ubOffset = l1M * l1NAlign;
-        // 基于剩余UB可用大小确定stageSize_
+        // 基于剩余UB可用大小确定stageSize_。是否升精度由 fusion 内部根据
+        // MmDataTypeIn / X3Type 是否相等编译期决定，外层无需传标志位
         fusionOp_.Init(params.fusionParams, cLocal_, l1M, l1NAlign, ubOffset, stageSize_);
         problemShape_ = problemShape;
-        cLocalTmp_ = cLocal_[ubOffset];
+        cLocalTmp_ = cLocal_[ubOffset].template ReinterpretCast<DataTypeIn>();;
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
     }
 
@@ -141,59 +147,6 @@ public:
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
     }
 
-    __aicore__ inline void RunFromWorkspace(
-        BlockShape const& blockShape, int64_t dstOffset, AscendC::GlobalTensor<DataTypeIn>& workspaceGlobal,
-        int64_t workspaceOffset, int64_t flagId = 5)
-    {
-        int64_t blockShapeM = Get<0>(blockShape);
-        int64_t halfBlockShapeM = Cmct::Gemm::CeilDiv(blockShapeM, AscendC::GetTaskRation());
-        blockShapeM = ((static_cast<uint64_t>(blockShapeM) & 1UL) > 0UL) ?
-                          (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
-                          halfBlockShapeM;
-        int64_t blockShapeN = Get<1>(blockShape);
-        int64_t inputSize = blockShapeM * blockShapeN;
-        int64_t stageSize = AscendC::Std::min(stageSize_, inputSize) / blockShapeN * blockShapeN;
-        ASCENDC_ASSERT(stageSize > 0, {
-            KERNEL_LOG(KERNEL_EORROR, "stageSize size limit %ld, %ld, %ld!", stageSize_, blockShapeM, blockShapeN);
-        });
-        int64_t loop = 0;
-        int64_t stageOffset = 0;
-        int64_t N = Get<MNK_N>(problemShape_);
-        while (stageOffset < inputSize) {
-            int64_t offset = dstOffset + loop * stageSize / blockShapeN * N;
-            offset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
-            int64_t workspaceGmOffset = workspaceOffset + loop * stageSize / blockShapeN * N;
-            workspaceGmOffset += AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
-            stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
-            int64_t stageRows = stageSize / blockShapeN;
-
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(ZERO_FLAG);
-            AscendC::DataCopyExtParams gm2UbParams{
-                static_cast<uint16_t>(1), static_cast<uint32_t>(stageRows * blockShapeN * sizeof(DataTypeIn)),
-                0, 0, 0};
-            AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
-            AscendC::DataCopyPad<DataTypeIn>(
-                cLocal_[stageOffset], workspaceGlobal[workspaceGmOffset], gm2UbParams, padParams);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
-
-            AscendC::LocalTensor<DataTypeOut> outputLocal =
-                DoFusionAndCast(stageOffset, offset, blockShapeM, blockShapeN, N, stageSize);
-
-            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(ZERO_FLAG);
-            AscendC::DataCopyExtParams ub2GmParams{
-                static_cast<uint16_t>(1), static_cast<uint32_t>(stageRows * blockShapeN * sizeof(DataTypeOut)), 0,
-                0, 0};
-            AscendC::DataCopyPad<DataTypeOut>(
-                outputGlobal_[offset], outputLocal, ub2GmParams);
-            stageOffset += stageSize;
-            loop++;
-        }
-        AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
-    }
-
     // GetTensor from ub from current AIV
     __aicore__ inline auto GetTensor()
     {
@@ -204,17 +157,6 @@ public:
     {
         Run(blockShape, dstOffset, flagId);
         return;
-    }
-
-    __aicore__ inline void operator()(
-        BlockShape const& blockShape, int64_t dstOffset, AscendC::GlobalTensor<DataTypeIn>& workspaceGlobal,
-        int64_t workspaceOffset, bool useWorkspace, int64_t flagId = 5)
-    {
-        if (useWorkspace) {
-            RunFromWorkspace(blockShape, dstOffset, workspaceGlobal, workspaceOffset, flagId);
-            return;
-        }
-        Run(blockShape, dstOffset, flagId);
     }
 
     // static init
