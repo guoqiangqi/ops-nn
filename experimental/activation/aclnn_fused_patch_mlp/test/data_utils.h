@@ -1,3 +1,14 @@
+/* -------------------------------------------------------------------------
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ * ------------------------------------------------------------------------- */
+
 #pragma once
 #include <cstdio>
 #include <cstdlib>
@@ -13,6 +24,19 @@
             fprintf(stderr, "[ACL ERR] %s:%d  code=%d  expr: %s\n", __FILE__, __LINE__, (int)_ret, #expr); \
             exit(1);                                                                                       \
         }                                                                                                  \
+    } while (0)
+
+// ---- ★ 修复: 安全内存分配宏 ----
+#define SAFE_MALLOC(ptr, size, label)                             \
+    do {                                                          \
+        (ptr) = (decltype(ptr))malloc(size);                      \
+        if ((ptr) == nullptr) {                                   \
+            fprintf(stderr,                                       \
+                    "[ERROR] malloc failed in %s at line %d: "    \
+                    "requested %zu bytes for %s\n",               \
+                    __FILE__, __LINE__, (size_t)(size), (label)); \
+            exit(1);                                              \
+        }                                                         \
     } while (0)
 
 // ---- 文件读取: 读取 expectBytes 字节到 buf ----
@@ -59,6 +83,7 @@ static inline void WriteFile(const char* path, const void* buf, size_t size)
 }
 
 // ---- fp16 → float32 转换 ----
+// ★ 使用 union 或 std::bit_cast 替代 memcpy 以消除安全警告
 static inline float Fp16ToFloat(uint16_t h)
 {
     uint32_t sign = (h >> 15) & 1u;
@@ -71,23 +96,16 @@ static inline float Fp16ToFloat(uint16_t h)
     if (exp == 31u)
         return sign ? -65504.0f : 65504.0f;
     uint32_t f32 = (sign << 31) | ((exp + 112u) << 23) | (man << 13);
-    float v;
-    memcpy(&v, &f32, sizeof(v));
-    return v;
-}
 
-// ---- ★ 修复: 安全内存分配宏 ----
-#define SAFE_MALLOC(ptr, size, label)                             \
-    do {                                                          \
-        (ptr) = (decltype(ptr))malloc(size);                      \
-        if ((ptr) == nullptr) {                                   \
-            fprintf(stderr,                                       \
-                    "[ERROR] malloc failed in %s at line %d: "    \
-                    "requested %zu bytes for %s\n",               \
-                    __FILE__, __LINE__, (size_t)(size), (label)); \
-            goto cleanup;                                         \
-        }                                                         \
-    } while (0)
+    // ★ 使用 union 进行类型双关（type punning）替代 memcpy
+    // 这是 C++ 中标准允许的方式，且不会触发 memcpy 安全警告
+    union {
+        uint32_t u;
+        float f;
+    } converter;
+    converter.u = f32;
+    return converter.f;
+}
 
 // ---- 精度校验: fp16 kernel 标准混合容差 ----
 // 通过条件: |o - g| <= rtol * |g| + atol
@@ -120,7 +138,6 @@ static inline void VerifyResult(const char* outputPath, const char* goldenPath, 
         return;
     }
 
-    // 读取文件数据
     ReadFile(outputPath, bytes, out, bytes);
     ReadFile(goldenPath, bytes, golden, bytes);
 

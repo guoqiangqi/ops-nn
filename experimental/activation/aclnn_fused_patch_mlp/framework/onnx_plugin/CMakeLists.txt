@@ -8,6 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+# ★ 关键修复：确保 package_name 有默认值
+if(NOT package_name)
+    set(package_name "customize")
+endif()
 
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR} plugin_srcs)
 if(NOT plugin_srcs)

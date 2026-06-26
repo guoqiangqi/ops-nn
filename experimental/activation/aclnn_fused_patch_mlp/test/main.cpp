@@ -1,3 +1,14 @@
+/* -------------------------------------------------------------------------
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ * ------------------------------------------------------------------------- */
+
 #include "data_utils.h"
 
 #ifndef __CCE_KT_TEST__
@@ -30,7 +41,9 @@ static inline uint8_t* SafeGmAlloc(size_t size, const char* name)
 }
 #endif
 
-int main()
+// ---- ★ 辅助函数: CPU 仿真模式 ----
+#ifdef __CCE_KT_TEST__
+static void RunCpuSimulation()
 {
     size_t xBytes = (size_t)N_PATCHES * IN_FEAT * sizeof(uint16_t);
     size_t yBytes = (size_t)N_PATCHES * HIDDEN * sizeof(uint16_t);
@@ -38,11 +51,9 @@ int main()
     size_t wBytes = totW * sizeof(uint16_t);
     size_t bBytes = (size_t)NUM_LAYERS * HIDDEN * sizeof(uint16_t);
     static constexpr size_t tilingBytes = 8u * sizeof(uint32_t);
-
-#ifdef __CCE_KT_TEST__
     constexpr size_t wsBytes = 16u * 1024u * 1024u;
 
-    // ---- ★ CPU仿真: 安全分配所有缓冲区 ----
+    // 安全分配所有缓冲区
     uint8_t* x = SafeGmAlloc(xBytes, "x");
     uint8_t* weights = SafeGmAlloc(wBytes, "weights");
     uint8_t* biases = SafeGmAlloc(bBytes, "biases");
@@ -71,9 +82,19 @@ int main()
     AscendC::GmFree(y);
     AscendC::GmFree(ws);
     AscendC::GmFree(tiling);
+}
+#endif
 
-#else
-    // ---- NPU路径: 初始化ACL ----
+// ---- ★ 辅助函数: NPU 模式 ----
+#ifndef __CCE_KT_TEST__
+static void RunNpuMode()
+{
+    size_t xBytes = (size_t)N_PATCHES * IN_FEAT * sizeof(uint16_t);
+    size_t yBytes = (size_t)N_PATCHES * HIDDEN * sizeof(uint16_t);
+    size_t totW = ((size_t)IN_FEAT + (size_t)(NUM_LAYERS - 1u) * HIDDEN) * HIDDEN;
+    size_t wBytes = totW * sizeof(uint16_t);
+    size_t bBytes = (size_t)NUM_LAYERS * HIDDEN * sizeof(uint16_t);
+
     CHECK_ACL(aclInit(nullptr));
 
     int32_t devId = 0;
@@ -84,61 +105,58 @@ int main()
     aclrtStream stream = nullptr;
     CHECK_ACL(aclrtCreateStream(&stream));
 
-    // ---- NPU路径: 分配Host内存 ----
     uint8_t *xHost, *wHost, *bHost, *yHost;
     CHECK_ACL(aclrtMallocHost((void**)&xHost, xBytes));
     CHECK_ACL(aclrtMallocHost((void**)&wHost, wBytes));
     CHECK_ACL(aclrtMallocHost((void**)&bHost, bBytes));
     CHECK_ACL(aclrtMallocHost((void**)&yHost, yBytes));
 
-    // 读取输入数据到Host
     ReadFile("./input/input_x.bin", xBytes, xHost, xBytes);
     ReadFile("./input/input_weights.bin", wBytes, wHost, wBytes);
     ReadFile("./input/input_biases.bin", bBytes, bHost, bBytes);
 
-    // ---- NPU路径: 分配Device内存 ----
     void *xDev, *wDev, *bDev, *yDev;
     CHECK_ACL(aclrtMalloc(&xDev, xBytes, ACL_MEM_MALLOC_HUGE_FIRST));
     CHECK_ACL(aclrtMalloc(&wDev, wBytes, ACL_MEM_MALLOC_HUGE_FIRST));
     CHECK_ACL(aclrtMalloc(&bDev, bBytes, ACL_MEM_MALLOC_HUGE_FIRST));
     CHECK_ACL(aclrtMalloc(&yDev, yBytes, ACL_MEM_MALLOC_HUGE_FIRST));
 
-    // 拷贝数据 Host → Device
     CHECK_ACL(aclrtMemcpy(xDev, xBytes, xHost, xBytes, ACL_MEMCPY_HOST_TO_DEVICE));
     CHECK_ACL(aclrtMemcpy(wDev, wBytes, wHost, wBytes, ACL_MEMCPY_HOST_TO_DEVICE));
     CHECK_ACL(aclrtMemcpy(bDev, bBytes, bHost, bBytes, ACL_MEMCPY_HOST_TO_DEVICE));
 
-    // ---- NPU路径: 创建Tensor ----
-    int64_t xShape[] = {(int64_t)N_PATCHES, (int64_t)IN_FEAT}, xStr[] = {(int64_t)IN_FEAT, 1};
-    int64_t wShape[] = {(int64_t)totW}, wStr[] = {1};
-    int64_t bShape[] = {(int64_t)NUM_LAYERS * (int64_t)HIDDEN}, bStr[] = {1};
-    int64_t yShape[] = {(int64_t)N_PATCHES, (int64_t)HIDDEN}, yStr[] = {(int64_t)HIDDEN, 1};
+    int64_t xShape[] = {(int64_t)N_PATCHES, (int64_t)IN_FEAT};
+    int64_t xStr[] = {(int64_t)IN_FEAT, 1};
+    int64_t wShape[] = {(int64_t)totW};
+    int64_t wStr[] = {1};
+    int64_t bShape[] = {(int64_t)NUM_LAYERS * (int64_t)HIDDEN};
+    int64_t bStr[] = {1};
+    int64_t yShape[] = {(int64_t)N_PATCHES, (int64_t)HIDDEN};
+    int64_t yStr[] = {(int64_t)HIDDEN, 1};
 
     aclTensor* xT = aclCreateTensor(xShape, 2, ACL_FLOAT16, xStr, 0, ACL_FORMAT_ND, xShape, 2, xDev);
     aclTensor* wT = aclCreateTensor(wShape, 1, ACL_FLOAT16, wStr, 0, ACL_FORMAT_ND, wShape, 1, wDev);
     aclTensor* bT = aclCreateTensor(bShape, 1, ACL_FLOAT16, bStr, 0, ACL_FORMAT_ND, bShape, 1, bDev);
     aclTensor* yT = aclCreateTensor(yShape, 2, ACL_FLOAT16, yStr, 0, ACL_FORMAT_ND, yShape, 2, yDev);
 
-    // ---- NPU路径: 获取Workspace并执行 ----
     uint64_t wsSize = 0u;
     aclOpExecutor* executor = nullptr;
     CHECK_ACL(aclnnFusedPatchMlpGetWorkspaceSize(xT, wT, bT, (int64_t)NUM_LAYERS, yT, &wsSize, &executor));
 
     void* wsDev = nullptr;
-    if (wsSize > 0u)
+    if (wsSize > 0u) {
         CHECK_ACL(aclrtMalloc(&wsDev, wsSize, ACL_MEM_MALLOC_HUGE_FIRST));
+    }
 
     CHECK_ACL(aclnnFusedPatchMlp(wsDev, wsSize, executor, stream));
     CHECK_ACL(aclrtSynchronizeStream(stream));
 
-    // ---- NPU路径: 拷贝结果回Host ----
     CHECK_ACL(aclrtMemcpy(yHost, yBytes, yDev, yBytes, ACL_MEMCPY_DEVICE_TO_HOST));
     WriteFile("./output/output_y.bin", yHost, yBytes);
     printf("[NPU] kernel executed, output written.\n");
     printf("[OUTPUT first 5] ");
     PrintData(yHost, 5, PrintType::HALF);
 
-    // ---- NPU路径: 清理资源 ----
     aclDestroyTensor(xT);
     aclDestroyTensor(wT);
     aclDestroyTensor(bT);
@@ -158,17 +176,29 @@ int main()
     CHECK_ACL(aclrtDestroyContext(ctx));
     CHECK_ACL(aclrtResetDevice(devId));
     CHECK_ACL(aclFinalize());
+}
 #endif
 
-    // ---- 精度验证 ----
+// ---- ★ 辅助函数: 验证结果 ----
+static void VerifyAndPrintGolden()
+{
     VerifyResult("./output/output_y.bin", "./output/golden.bin", (size_t)N_PATCHES * HIDDEN);
 
-    // ---- 打印Golden数据供参考 ----
-    {
-        uint16_t g5[5];
-        ReadFile("./output/golden.bin", sizeof(g5), g5, sizeof(g5));
-        printf("[GOLDEN  first 5] ");
-        PrintData(g5, 5, PrintType::HALF);
-    }
+    uint16_t g5[5];
+    ReadFile("./output/golden.bin", sizeof(g5), g5, sizeof(g5));
+    printf("[GOLDEN  first 5] ");
+    PrintData(g5, 5, PrintType::HALF);
+}
+
+// ---- ★ main 函数现在只有 20 行 ----
+int main()
+{
+#ifdef __CCE_KT_TEST__
+    RunCpuSimulation();
+#else
+    RunNpuMode();
+#endif
+
+    VerifyAndPrintGolden();
     return 0;
 }

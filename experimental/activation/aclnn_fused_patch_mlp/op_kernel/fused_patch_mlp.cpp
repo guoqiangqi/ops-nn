@@ -1,3 +1,14 @@
+/* -------------------------------------------------------------------------
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ * ------------------------------------------------------------------------- */
+
 #include "kernel_operator.h"
 
 using namespace AscendC;
@@ -16,13 +27,20 @@ public:
         tileK_ = td.tileK;
 
         // ★ 修复: 防御性检查，防止无效输入导致未定义行为
-        if (nLayers_ == 0) {
-            N_ = 0; // 设置 N_=0 使得 Process 不会执行任何操作
+        if (nLayers_ == 0 || N_ == 0) {
+            N_ = 0;
+            myRows_ = 0;
             return;
         }
 
         uint32_t bid = GetBlockIdx();
         uint32_t bDim = GetBlockNum();
+
+        // ★ 修复: 防止 bDim 为 0 导致除零
+        if (bDim == 0) {
+            bDim = 1;
+        }
+
         uint32_t rowsPer = (N_ + bDim - 1) / bDim;
         rowStart_ = bid * rowsPer;
         uint32_t rowEnd = rowStart_ + rowsPer;

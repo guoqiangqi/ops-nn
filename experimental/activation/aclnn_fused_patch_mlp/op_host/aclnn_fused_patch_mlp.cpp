@@ -1,9 +1,27 @@
+/* -------------------------------------------------------------------------
+ * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ *
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ * ------------------------------------------------------------------------- */
+
 #include "aclnn_fused_patch_mlp_tiling.h"
 #include "register/op_def_registry.h"
 
 using namespace std;
 
-static uint32_t RoundUp(uint32_t val, uint32_t align) { return (val + align - 1) / align * align; }
+// ★ 修复: 添加除零保护
+static uint32_t RoundUp(uint32_t val, uint32_t align)
+{
+    if (align == 0) {
+        return val;
+    }
+    return (val + align - 1) / align * align;
+}
 
 namespace optiling {
 
@@ -16,7 +34,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
     int64_t inFeatures = xShape->GetStorageShape().GetDim(1);
     int64_t totalBias = biasShape->GetStorageShape().GetDim(0);
 
-    // ★ 修复1: 添加空指针检查，与 InferShape 保持一致
+    // ★ 修复: 添加空指针检查，与 InferShape 保持一致
     int64_t numLayers = 3;
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
@@ -26,7 +44,7 @@ static ge::graphStatus TilingFunc(gert::TilingContext* context)
         }
     }
 
-    // ★ 修复2: 防止除零，与 InferShape 保持一致
+    // ★ 修复: 防止除零，与 InferShape 保持一致
     int64_t hiddenSize = (numLayers > 0) ? (totalBias / numLayers) : totalBias;
 
     FusedPatchMlpTilingData tiling;

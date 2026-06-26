@@ -1,4 +1,14 @@
 #!/bin/bash
+# ----------------------------------------------------------------------------------------------------------
+# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# ----------------------------------------------------------------------------------------------------------
+
 # 编译并运行 aclnnFusedPatchMlp 算子验证程序
 #
 # 用法:
@@ -17,15 +27,26 @@ CORE_TYPE=${3:-AiCore}
 RUN_MODE=${4:-npu}
 
 # ---- 检查 CANN 环境 ----
-if [ -z "$ASCEND_HOME_PATH" ]; then
+# 优先级: BASE_LIBS_PATH > ASCEND_HOME_PATH > ASCEND_AICPU_PATH
+if [ -n "$BASE_LIBS_PATH" ]; then
+    export ASCEND_HOME_PATH="$BASE_LIBS_PATH"
+elif [ -z "$ASCEND_HOME_PATH" ]; then
     if [ -n "$ASCEND_AICPU_PATH" ]; then
-        export ASCEND_HOME_PATH=$ASCEND_AICPU_PATH
+        export ASCEND_HOME_PATH="$ASCEND_AICPU_PATH"
     else
         echo "[ERROR] ASCEND_HOME_PATH not set. Please source the CANN environment:"
-        echo "  source /ddhome/patchmlp_wcy/Ascend/cann-9.1.0-beta.1/set_env.sh"
+        echo "  source /path/to/cann/set_env.sh"
         exit 1
     fi
 fi
+
+# 验证路径是否存在
+if [ ! -d "$ASCEND_HOME_PATH" ]; then
+    echo "[ERROR] ASCEND_HOME_PATH does not exist: $ASCEND_HOME_PATH"
+    exit 1
+fi
+
+echo "[INFO] Using ASCEND_HOME_PATH: $ASCEND_HOME_PATH"
 
 SCRIPT_DIR=$(realpath "$(dirname "$0")")
 BUILD_OUT="${SCRIPT_DIR}/build_out"
