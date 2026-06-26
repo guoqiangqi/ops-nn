@@ -121,6 +121,7 @@ void AddRmsNormQuantRegbaseTiling::CheckOptionalInput()
         tilingParams.hasResOut = false;
     }
     OP_LOGI(nodeName.c_str(), "CheckOptionalInput: hasResOut=%u", tilingParams.hasResOut);
+    std::cout << "[ACLNN-TILING] CheckOptionalInput: hasResOut=" << tilingParams.hasResOut << std::endl;
 }
 
 bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
@@ -792,6 +793,9 @@ uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
     }
     OP_LOGI(nodeName.c_str(), "GetTilingKey: hasResOut=%u hasBeta=%u tilingType=%u tilingKey=%lu",
             tilingParams.hasResOut, tilingParams.hasBeta, tilingParams.tilingType, tilingKey);
+    std::cout << "[ACLNN-TILING] GetTilingKey: hasResOut=" << tilingParams.hasResOut
+              << " hasBeta=" << tilingParams.hasBeta << " tilingType=" << tilingParams.tilingType
+              << " tilingKey=" << tilingKey << std::endl;
     OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
 }

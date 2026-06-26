@@ -395,5 +395,6 @@ IMPL_OP_OPTILING(AddRmsNormQuant)
 
 IMPL_OP_OPTILING(AddRmsNormQuantV2)
     .Tiling(Tiling4AddRmsNormQuantV2)
-    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant);
+    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant)
+    .GenSimplifiedKey(GenSimplifiedKey4AddRmsNormQuant);
 } // namespace optiling
