@@ -102,7 +102,7 @@ static bool CheckSelfShapeSupport(const aclTensor* self)
     const auto& selfDimH = selfShape.GetDim(selfDimNum + H_DIM);
 
     const int64_t selfSize = selfDimW * selfDimH * selfDimD;
-    if (Ops::NN::AclnnUtil::IsRegbase()) {
+    if (!Ops::NN::AclnnUtil::IsRegbase()) {
         OP_CHECK(
         (selfSize <= MAX_INT32),
         OP_LOGE(
