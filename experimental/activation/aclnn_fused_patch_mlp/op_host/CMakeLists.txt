@@ -8,7 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR} ops_srcs)
 npu_op_code_gen(
     SRC ${ops_srcs}
@@ -50,7 +49,8 @@ target_compile_options(cust_optiling PRIVATE
     -fvisibility=hidden
 )
 
-npu_op_package_add(${package_name}
+# ★ 直接使用字符串 "customize"
+npu_op_package_add("customize"
     LIBRARY
         cust_optiling
         cust_opapi

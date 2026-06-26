@@ -17,9 +17,8 @@ npu_op_library(cust_onnx_parsers ONNX_PLUGIN
     ${plugin_srcs}
 )
 
-# CANN9.1 强制要求添加 customize 参数，标准aclnn算子填OFF
-npu_op_package_add(${package_name}
+# ★ 彻底修复：直接使用字符串 "customize"，不依赖任何变量
+npu_op_package_add("customize"
     LIBRARY
         cust_onnx_parsers
-    customize OFF
 )

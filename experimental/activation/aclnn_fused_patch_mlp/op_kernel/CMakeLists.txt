@@ -21,6 +21,7 @@ npu_op_kernel_library(ascendc_kernels
     TILING_LIBRARY cust_optiling
 )
 
-npu_op_package_add(${package_name}
+# ★ 直接使用字符串 "customize"
+npu_op_package_add("customize"
     LIBRARY ascendc_kernels
 )
