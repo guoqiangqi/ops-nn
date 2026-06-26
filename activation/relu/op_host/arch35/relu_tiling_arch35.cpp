@@ -31,6 +31,7 @@ constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_FP32 = 103;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT8 = 104;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT32 = 105;
 constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT64 = 106;
+constexpr uint64_t RELU_TILING_KEY_ELEMENTWISE_INT16 = 107;
 
 ge::graphStatus ReluTiling::CalcOutputDtype()
 {
@@ -64,6 +65,8 @@ ge::graphStatus ReluTiling::RunTiling()
         res = elewiseBaseTiling.DoTiling<GraphRelu<half, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT8) {
         res = elewiseBaseTiling.DoTiling<GraphRelu<int8_t, half>::OpDag>(*tiling);
+    } else if (this->outputDtype == ge::DT_INT16) {
+        res = elewiseBaseTiling.DoTiling<GraphRelu<int16_t, float>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT32) {
         res = elewiseBaseTiling.DoTiling<GraphRelu<int32_t, int32_t>::OpDag>(*tiling);
     } else if (this->outputDtype == ge::DT_INT64) {
@@ -87,6 +90,8 @@ ge::graphStatus ReluTiling::RunTiling()
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_FP32);
     } else if (this->outputDtype == ge::DT_INT8) {
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT8);
+    } else if (this->outputDtype == ge::DT_INT16) {
+        tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT16);
     } else if (this->outputDtype == ge::DT_INT32) {
         tilingContext->SetTilingKey(RELU_TILING_KEY_ELEMENTWISE_INT32);
     } else if (this->outputDtype == ge::DT_INT64) {

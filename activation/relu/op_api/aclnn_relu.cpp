@@ -29,6 +29,7 @@ static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = 
     op::DataType::DT_FLOAT,
     op::DataType::DT_FLOAT16,
     op::DataType::DT_INT8,
+    op::DataType::DT_UINT8,
     op::DataType::DT_INT16,
     op::DataType::DT_INT32,
     op::DataType::DT_INT64};
@@ -37,6 +38,7 @@ static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST =
     op::DataType::DT_FLOAT16,
     op::DataType::DT_BF16,
     op::DataType::DT_INT8,
+    op::DataType::DT_UINT8,
     op::DataType::DT_INT16,
     op::DataType::DT_INT32,
     op::DataType::DT_INT64};
@@ -112,7 +114,14 @@ static aclnnStatus ExecReluGetWorkspaceSize(
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto reluOpOut = l0op::Relu(selfContiguous, uniqueExecutor.get());
+    // UINT8 全为非负数，ReLU 等价于恒等变换，不需走 relu 计算（kernel 也不支持 uint8），
+    // 直接 ViewCopy 输出即可。
+    const aclTensor *reluOpOut = nullptr;
+    if (selfContiguous->GetDataType() == op::DataType::DT_UINT8) {
+        reluOpOut = selfContiguous;
+    } else {
+        reluOpOut = l0op::Relu(selfContiguous, uniqueExecutor.get());
+    }
     CHECK_RET(reluOpOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(reluOpOut, out, uniqueExecutor.get());

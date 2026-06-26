@@ -266,14 +266,19 @@ public:
         LocalTensor<Int32> tmpInt32 = tmpInt32Buf_.Get<Int32>();
         
         // 【全向量化INT64 ReLU】三步完成，零标量循环！
-        // 步骤1: Cast int64→int32（向量化窄化，溢出饱和处理）
+        // !!! 精度约束 !!!：本路径仅适用于输入值落在 int32 表示范围内的场景，
+        // 即 x ∈ [INT32_MIN, INT32_MAX]（约 ±2.1e9）。当 |x| 超过 INT32_MAX 时，
+        // 步骤1的 int64→int32 窄化会发生溢出饱和截断，导致结果与真实 ReLU 不一致。
+        // 如需支持完整 int64 值域，请改用上方标量比较路径（val > 0 ? val : 0）。
+        // 该约束需在算子资料/规格说明中明确告知调用方。
+        // 步骤1: Cast int64→int32（向量化窄化，超出int32范围将溢出饱和，存在精度损失）
         Cast(tmpInt32, xLocal, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
         
         // 步骤2: Max(int32, 0) — 向量化ReLU
         // 负值→0，非负值保持不变（包括INT32_MIN饱和的负int64也正确归零）
         Maxs(tmpInt32, tmpInt32, SCAST<Int32>(0), SCAST<uint32_t>(curTileLengthInt64));
         
-        // 步骤3: Cast int32→int64（向量化扩展，无精度损失）
+        // 步骤3: Cast int32→int64（向量化扩展，此步本身无损；整体精度受步骤1窄化限制）
         Cast(yLocal, tmpInt32, RoundMode::CAST_NONE, SCAST<uint32_t>(curTileLengthInt64));
     
         outQueueY_.EnQue<T>(yLocal);

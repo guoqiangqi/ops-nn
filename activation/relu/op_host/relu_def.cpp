@@ -40,7 +40,6 @@ public:
             .PrecisionReduceFlag(true)
             .ExtendCfgInfo("opFile.value", "relu_apt");
         this->AICore().AddConfig("ascend950", aicoreConfigOld);
-        this->AICore().AddConfig("mc62cm12a", aicoreConfigOld);
 
         OpAICoreConfig aicoreConfigNew;
         aicoreConfigNew.DynamicCompileStaticFlag(true)

@@ -84,7 +84,7 @@ TEST_F(l2_relu_test, l2_relu_test_005) {
   //ut.TestPrecision();
 }
 
-// 数据类型不在支持范围内（uint8不支持）
+// uint8支持：全为非负数，ReLU等价恒等，走ViewCopy直通，应返回成功
 TEST_F(l2_relu_test, l2_relu_test_006) {
   auto selfDesc = TensorDesc({2, 4}, ACL_UINT8, ACL_FORMAT_ND);
   auto outDesc = TensorDesc({2, 4}, ACL_UINT8, ACL_FORMAT_ND);
@@ -93,7 +93,7 @@ TEST_F(l2_relu_test, l2_relu_test_006) {
 
   uint64_t workspaceSize = 0;
   aclnnStatus getWorkspaceResult = ut.TestGetWorkspaceSize(&workspaceSize);
-  EXPECT_EQ(getWorkspaceResult, ACLNN_ERR_PARAM_INVALID);
+  EXPECT_EQ(getWorkspaceResult, ACLNN_SUCCESS);
 }
 
 // 非正常路径，空指针
