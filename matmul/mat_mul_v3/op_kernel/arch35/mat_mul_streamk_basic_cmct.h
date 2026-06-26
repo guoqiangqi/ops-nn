@@ -53,16 +53,16 @@ struct BlockEpilogueSelector {
 
 template<class OutType, class DispatchPolicy>
 struct BlockEpilogueSelector<OP_TYPE_ADD, OutType, DispatchPolicy> {
-    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicy>;
+    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicym, INNER_PRECISE>;
 };
 
 template<class OutType, class DispatchPolicy>
 struct BlockEpilogueSelector<OP_TYPE_MUL, OutType, DispatchPolicy> {
-    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicy>;
+    using type = Block::BlockEpilogueStreamKFusion<float, OutType, DispatchPolicy, INNER_PRECISE>;
 };
 } // namespace StreamKInternal
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT, class B_LAYOUT, class C_LAYOUT,
-          MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FUSED_OP_TYPE = 0>
+          MatMulL0C2Out MATMUL_L0C2OUT, uint64_t FUSED_OP_TYPE = 0, int8_t INNER_PRECISE = 0>
 __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     GM_ADDR cGM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
     int64_t batch = 1, GM_ADDR x3GM = nullptr)

@@ -30,7 +30,7 @@ namespace Cmct {
 namespace Gemm {
 namespace Block {
 
-template <class WorkspaceType_, class OutType_, class DispatchPolicy_>
+template <class WorkspaceType_, class OutType_, class DispatchPolicy_, int8_t INNER_PRECISE = 0>
 class BlockEpilogueStreamKFusion {
 public:
     using BlockShape = Shape<int64_t, int64_t, int64_t, int64_t>;
@@ -159,7 +159,19 @@ public:
         for (uint64_t i = 1; i < copyGm2UbParams_.kCnt; ++i) {
             Add(ubAddTensor, ubAddTensor, ubAddTensor[i * tilePaddedSize], tilePaddedSize);
         }
+        // innerPrecise_为true时fp16、bf16升精度计算
+        if constexpr (sizeof(OutType) == sizeof(float)) {
+            RunFusionFloat(ubAddTensor, paddedN, tilePaddedSize);
+        } else if (INNER_PRECISE) {
+            RunFusionNormalPrecision(ubAddTensor, paddedN, tilePaddedSize);
+        } else {
+            RunFusionHighPrecision(ubAddTensor, paddedN, tilePaddedSize);
+        }
+    }
 
+    __aicore__ inline void RunFusionHighPrecision(LocalTensor<float>& ubAddTensor,
+                                                   uint64_t paddedN, uint64_t tilePaddedSize)
+    {
         uint64_t castBufOffset = copyGm2UbParams_.kCnt * tilePaddedSize;
         if constexpr (sizeof(OutType) == sizeof(half)) {
             AscendC::LocalTensor<OutType> ubCastDst =

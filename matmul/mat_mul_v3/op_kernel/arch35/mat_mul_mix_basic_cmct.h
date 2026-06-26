@@ -55,6 +55,7 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using BType = B_TYPE;
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
+    using MmOutType = MMOUT_Type;
 
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
