@@ -25,7 +25,6 @@ constexpr int64_t BUFFER_NUM = 1;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t INDEX_UB_NUM = 1536;
-constexpr uint32_t B32_REP_SIZE = 256 / sizeof(float);  // = 64
 
 constexpr MicroAPI::CastTrait castTraitB162B32 = {
     MicroAPI::RegLayout::ZERO,
@@ -50,96 +49,57 @@ __aicore__ inline int64_t CeilAlignFix(int64_t val, int64_t align)
 }
 
 // ============================================================================
-// 4 VF functions — zero-branch linear SIMD pipeline
+// A5 VF with DIST_UNPACK_B16 / DIST_PACK_B32 for bf16↔float precision.
+//   LoadAlign(DIST_UNPACK_B16) → Cast→float → Add → Cast→bf16 → StoreAlign(DIST_PACK_B32)
+//   oneRepeat = 256/sizeof(T)/2, each iter processes VL/2 bytes bf16 → VL bytes float
 // ============================================================================
 
-// ---------- F16/BF16 No-Alpha Main ----------
 template <typename T>
-__simd_vf__ inline void IndexAddSimdVfMain(
+__simd_vf__ inline void IndexAddSimdVf(
     __ubuf__ T* selfUb, __ubuf__ T* valueUb,
-    __ubuf__ T* outUb, uint32_t repeat)
+    __ubuf__ T* outUb, uint32_t count, uint32_t oneRepeat, uint16_t repeat)
 {
-    MicroAPI::MaskReg maskB32 = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-    for (uint32_t r = 0; r < repeat; ++r) {
-        uint32_t offset = r * B32_REP_SIZE;
-        MicroAPI::RegTensor<float> selfB32, valueB32, outB32;
-        MicroAPI::RegTensor<T> selfB16, valueB16, outB16;
-
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(selfB16,  selfUb  + offset);
-        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueB16, valueUb + offset);
-        MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  maskB32);
-        MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, maskB32);
-        MicroAPI::Add(outB32, selfB32, valueB32, maskB32);
-        MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, maskB32);
-        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + offset, outB16, maskB32);
-    }
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-}
-
-// ---------- F16/BF16 No-Alpha Tail ----------
-template <typename T>
-__simd_vf__ inline void IndexAddSimdVfTail(
-    __ubuf__ T* selfUb, __ubuf__ T* valueUb,
-    __ubuf__ T* outUb, uint32_t tailOffset, uint32_t tail)
-{
-    MicroAPI::MaskReg maskTail = MicroAPI::UpdateMask<float>(tail);
     MicroAPI::RegTensor<float> selfB32, valueB32, outB32;
     MicroAPI::RegTensor<T> selfB16, valueB16, outB16;
+    MicroAPI::MaskReg mask;
 
-    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(selfB16,  selfUb  + tailOffset);
-    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueB16, valueUb + tailOffset);
-    MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  maskTail);
-    MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, maskTail);
-    MicroAPI::Add(outB32, selfB32, valueB32, maskTail);
-    MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, maskTail);
-    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + tailOffset, outB16, maskTail);
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
-}
-
-// ---------- F16/BF16 Alpha Main ----------
-template <typename T>
-__simd_vf__ inline void IndexAddSimdVfAlphaMain(
-    __ubuf__ T* selfUb, __ubuf__ T* valueUb,
-    __ubuf__ T* outUb, uint32_t repeat, float alphaVal)
-{
-    MicroAPI::MaskReg maskB32 = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-
-    for (uint32_t r = 0; r < repeat; ++r) {
-        uint32_t offset = r * B32_REP_SIZE;
-        MicroAPI::RegTensor<float> selfB32, valueB32, scaledB32, outB32;
-        MicroAPI::RegTensor<T> selfB16, valueB16, outB16;
-
+    for (uint16_t r = 0; r < repeat; ++r) {
+        uint32_t offset = r * oneRepeat;
+        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
+        mask = MicroAPI::UpdateMask<float>(curCount);
         MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(selfB16,  selfUb  + offset);
         MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueB16, valueUb + offset);
-        MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  maskB32);
-        MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, maskB32);
-        MicroAPI::Muls(scaledB32, valueB32, alphaVal, maskB32);
-        MicroAPI::Add(outB32, selfB32, scaledB32, maskB32);
-        MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, maskB32);
-        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + offset, outB16, maskB32);
+        MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  mask);
+        MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, mask);
+        MicroAPI::Add(outB32, selfB32, valueB32, mask);
+        MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, mask);
+        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + offset, outB16, mask);
     }
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
-// ---------- F16/BF16 Alpha Tail ----------
 template <typename T>
-__simd_vf__ inline void IndexAddSimdVfAlphaTail(
+__simd_vf__ inline void IndexAddSimdVfAlpha(
     __ubuf__ T* selfUb, __ubuf__ T* valueUb,
-    __ubuf__ T* outUb, uint32_t tailOffset, uint32_t tail, float alphaVal)
+    __ubuf__ T* outUb, uint32_t count, uint32_t oneRepeat, uint16_t repeat, float alphaVal)
 {
-    MicroAPI::MaskReg maskTail = MicroAPI::UpdateMask<float>(tail);
     MicroAPI::RegTensor<float> selfB32, valueB32, scaledB32, outB32;
     MicroAPI::RegTensor<T> selfB16, valueB16, outB16;
+    MicroAPI::MaskReg mask;
 
-    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(selfB16,  selfUb  + tailOffset);
-    MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueB16, valueUb + tailOffset);
-    MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  maskTail);
-    MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, maskTail);
-    MicroAPI::Muls(scaledB32, valueB32, alphaVal, maskTail);
-    MicroAPI::Add(outB32, selfB32, scaledB32, maskTail);
-    MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, maskTail);
-    MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + tailOffset, outB16, maskTail);
+    for (uint16_t r = 0; r < repeat; ++r) {
+        uint32_t offset = r * oneRepeat;
+        uint32_t curCount = (r == repeat - 1) ? (count - r * oneRepeat) : oneRepeat;
+        mask = MicroAPI::UpdateMask<float>(curCount);
+        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(selfB16,  selfUb  + offset);
+        MicroAPI::LoadAlign<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(valueB16, valueUb + offset);
+        MicroAPI::Cast<float, T, castTraitB162B32>(selfB32,  selfB16,  mask);
+        MicroAPI::Cast<float, T, castTraitB162B32>(valueB32, valueB16, mask);
+        MicroAPI::Muls(scaledB32, valueB32, alphaVal, mask);
+        MicroAPI::Add(outB32, selfB32, scaledB32, mask);
+        MicroAPI::Cast<T, float, castTraitB322B16>(outB16, outB32, mask);
+        MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_PACK_B32>(outUb + offset, outB16, mask);
+    }
     MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
@@ -308,7 +268,6 @@ private:
         DataCopyPad(inputLocal, inputGmFix[index * updatesOneTime + progress * maxSize], updatesExtParams, tPadParams);
         inQueueSelfFix.EnQue(inputLocal);
         inputLocal = inQueueSelfFix.DeQue<T>();
-        // A5: no Cast to calcSelfBuf (VF handles B16→B32 internally)
         outLocal = outQueueOutFix.AllocTensor<T>();
     }
 
@@ -327,24 +286,22 @@ private:
 
         __ubuf__ T* selfUb  = reinterpret_cast<__ubuf__ T*>(inputLocal.GetPhyAddr());
         __ubuf__ T* valueUb = reinterpret_cast<__ubuf__ T*>(valueLocal.GetPhyAddr());
-        __ubuf__ T* outUb   = reinterpret_cast<__ubuf__ T*>(outLocal.GetPhyAddr());
 
         PipeBarrier<PIPE_V>();
 
-        uint32_t repeat = static_cast<uint32_t>(dataLenAlign) / B32_REP_SIZE;
-        uint32_t tail   = static_cast<uint32_t>(dataLenAlign) - repeat * B32_REP_SIZE;
-        uint32_t tailOffset = repeat * B32_REP_SIZE;
+        // A5 VF with DIST_UNPACK_B16/DIST_PACK_B32: each iter processes
+        // VL/2 bytes of bf16 → VL bytes of float.  oneRepeat = VL/sizeof(T)/2
+        constexpr uint32_t oneRepeat = 256 / sizeof(T) / 2;
+        uint32_t count = static_cast<uint32_t>(dataLenAlign);
+        uint16_t repeat = AscendC::CeilDivision(count, oneRepeat);
 
+        // VF writes result back into inputLocal (in-place accumulation)
         if (enableAlpha == 1) {
-            IndexAddSimdVfAlphaMain<T>(selfUb, valueUb, outUb, repeat, alphaDataFix);
-            if (tail > 0) {
-                IndexAddSimdVfAlphaTail<T>(selfUb, valueUb, outUb, tailOffset, tail, alphaDataFix);
-            }
+            AscendC::VF_CALL<IndexAddSimdVfAlpha<T>>(
+                selfUb, valueUb, selfUb, count, oneRepeat, repeat, alphaDataFix);
         } else {
-            IndexAddSimdVfMain<T>(selfUb, valueUb, outUb, repeat);
-            if (tail > 0) {
-                IndexAddSimdVfTail<T>(selfUb, valueUb, outUb, tailOffset, tail);
-            }
+            AscendC::VF_CALL<IndexAddSimdVf<T>>(
+                selfUb, valueUb, selfUb, count, oneRepeat, repeat);
         }
 
         inQueueValueFix.FreeTensor(valueLocal);
@@ -352,9 +309,10 @@ private:
 
     __aicore__ inline void CopyOut(int32_t index, int64_t progress, int64_t dataLen)
     {
-        // A5: VF already wrote result directly to outLocal, no Cast needed
-        inQueueSelfFix.FreeTensor(inputLocal);
+        // Framework DataCopy before VECOUT EnQue ensures data visibility
         PipeBarrier<PIPE_V>();
+        DataCopy(outLocal, inputLocal, CeilAlignFix(dataLen, BLOCK_SIZE));
+        inQueueSelfFix.FreeTensor(inputLocal);
         outQueueOutFix.EnQue(outLocal);
         outLocal = outQueueOutFix.DeQue<T>();
         DataCopyExtParams updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0};
