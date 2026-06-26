@@ -356,8 +356,8 @@ private:
     TBuf<TPosition::VECCALC> weightBuf03;
     TBuf<TPosition::VECCALC> scalesBuf;
 
-    uint32_t numRowsAligned;
-    bool ubAligned;
+    uint32_t numRowsAligned = 0;
+    bool ubAligned = false;
 };
 
 #endif // __multi_add_rms_norm_dynamic_quant_NORMAL_KERNEL_H_
