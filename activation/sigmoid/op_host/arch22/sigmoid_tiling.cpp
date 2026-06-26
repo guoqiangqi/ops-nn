@@ -75,7 +75,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
     if (inputNum == 0) {
         return ge::GRAPH_FAILED;
     }
-    inputBytes = inputLength / inputNum;
+    inputBytes = typeLength;
     auto dataType = context->GetInputDesc(0)->GetDataType();
     
     uint64_t ubDataNumber = DATA_NUM_BIT32;
@@ -101,7 +101,7 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, uint64_t 
     inputLengthAlgin32 = (((inputLength + BLOCK_SIZE - 1) / BLOCK_SIZE) * BLOCK_SIZE);
     uint64_t singleBufferNeedSize = inputLengthAlgin32 * ubDataNumber;
     
-    if (singleBufferNeedSize <= coreNum * ubSize) {
+    if (singleBufferNeedSize <= coreNum * ubSize && inputNum < TILE_SPLIT_NUM * coreNum) {
         bufferNum = SINGLE_BUFFER_NUM;
     } else {
         bufferNum = DOUBLE_BUFFER_NUM;
@@ -174,15 +174,14 @@ static ge::graphStatus SigmoidTilingFunc(gert::TilingContext* context)
     uint64_t inputNum, inputBytes, tileBlockNum, tileDataNum, inputLengthAlgin32;
     uint32_t bufferNum;
     ubSize -= UB_RESERVED_BYTE;
+    uint64_t calcCoreNum = inputNum / TILE_SPLIT_NUM;
+    if (inputNum % TILE_SPLIT_NUM) calcCoreNum = calcCoreNum + 1;
+    coreNum = (calcCoreNum < static_cast<uint64_t>(coreNum)) ? calcCoreNum : coreNum;
+
     ret = GetShapeAttrsInfo(context, ubSize, coreNum, inputNum, inputBytes, tileBlockNum,
                             tileDataNum, inputLengthAlgin32, bufferNum);
     OP_CHECK_IF(ret != ge::GRAPH_SUCCESS,
         OP_LOGE(context, "GetShapeAttrsInfo error"), return ret);
-
-    uint64_t calcCoreNum = inputNum / TILE_SPLIT_NUM;
-
-    if (inputNum % TILE_SPLIT_NUM) calcCoreNum = calcCoreNum + 1;
-    coreNum = (calcCoreNum < static_cast<uint64_t>(coreNum)) ? calcCoreNum : coreNum;
     
     uint64_t smallCoreDataNum, bigCoreDataNum, smallTailDataNum, bigTailDataNum;
     uint64_t finalSmallTileNum, finalBigTileNum, tailBlockNum;
