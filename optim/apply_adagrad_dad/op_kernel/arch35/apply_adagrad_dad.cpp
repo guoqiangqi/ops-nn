@@ -432,23 +432,17 @@ private:
     GM_ADDR globalStepAddr_ = nullptr;
 };
 
+// 提取参数列表为宏，避免双入口签名重复（OAT 重复代码检测）
+#define APPLY_ADAGRAD_DAD_PARAMS                                           \
+    GM_ADDR var, GM_ADDR gradient_accumulator, GM_ADDR gradient_squared_accumulator, \
+    GM_ADDR grad, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR global_step, \
+    GM_ADDR var_out, GM_ADDR gradient_accumulator_out,                     \
+    GM_ADDR gradient_squared_accumulator_out, GM_ADDR workspace, GM_ADDR tiling
+
 #ifdef __CCE_KT_TEST__
 // CPU UT 入口：保留单一非模板 extern "C" 符号，dtype 通过编译期宏
 // `DTYPE_VAR` 注入（见 tests/ut/op_kernel/CMakeLists.txt 的 `AddOpTestCase`）。
-extern "C" __global__ __aicore__ void apply_adagrad_dad(
-    GM_ADDR var,
-    GM_ADDR gradient_accumulator,
-    GM_ADDR gradient_squared_accumulator,
-    GM_ADDR grad,
-    GM_ADDR lr,
-    GM_ADDR l1,
-    GM_ADDR l2,
-    GM_ADDR global_step,
-    GM_ADDR var_out,
-    GM_ADDR gradient_accumulator_out,
-    GM_ADDR gradient_squared_accumulator_out,
-    GM_ADDR workspace,
-    GM_ADDR tiling)
+extern "C" __global__ __aicore__ void apply_adagrad_dad(APPLY_ADAGRAD_DAD_PARAMS)
 {
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradDADTilingData, tilingData, tiling);
 
@@ -462,20 +456,7 @@ extern "C" __global__ __aicore__ void apply_adagrad_dad(
 #else
 // NPU 入口：template + D_T_VAR 模板参数，由 ASCENDC_TPL 机制实例化多 binary。
 template <typename D_T_VAR>
-__global__ __aicore__ void apply_adagrad_dad(
-    GM_ADDR var,
-    GM_ADDR gradient_accumulator,
-    GM_ADDR gradient_squared_accumulator,
-    GM_ADDR grad,
-    GM_ADDR lr,
-    GM_ADDR l1,
-    GM_ADDR l2,
-    GM_ADDR global_step,
-    GM_ADDR var_out,
-    GM_ADDR gradient_accumulator_out,
-    GM_ADDR gradient_squared_accumulator_out,
-    GM_ADDR workspace,
-    GM_ADDR tiling)
+__global__ __aicore__ void apply_adagrad_dad(APPLY_ADAGRAD_DAD_PARAMS)
 {
     REGISTER_TILING_DEFAULT(ApplyAdagradDADTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradDADTilingData, tilingData, tiling);
@@ -488,3 +469,5 @@ __global__ __aicore__ void apply_adagrad_dad(
     kernel.Process();
 }
 #endif
+
+#undef APPLY_ADAGRAD_DAD_PARAMS

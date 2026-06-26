@@ -25,14 +25,15 @@
 
 #include "apply_adagrad_v2d.h"
 
+// 提取参数列表为宏，避免双入口签名重复（OAT 重复代码检测）
+#define APPLY_ADAGRAD_V2D_PARAMS                                                  \
+    GM_ADDR var, GM_ADDR accum, GM_ADDR grad, GM_ADDR lr, GM_ADDR epsilon,       \
+    GM_ADDR outVar, GM_ADDR outAccum, GM_ADDR workspace, GM_ADDR tiling
+
 #ifdef __CCE_KT_TEST__
 // CPU UT 入口：保留单一非模板 extern "C" 符号，dtype 通过编译期宏
 // `DTYPE_X` 注入。UPDATE_SLOTS 固化为 true，使 UT 走主路径。
-extern "C" __global__ __aicore__ void apply_adagrad_v2d(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
-    GM_ADDR lr, GM_ADDR epsilon,
-    GM_ADDR outVar, GM_ADDR outAccum,
-    GM_ADDR workspace, GM_ADDR tiling)
+extern "C" __global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS)
 {
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2dTilingData, tilingData, tiling);
     NsApplyAdagradV2d::ApplyAdagradV2dKernel<DTYPE_X, true> op;
@@ -42,11 +43,7 @@ extern "C" __global__ __aicore__ void apply_adagrad_v2d(
 #else
 // NPU 入口：template + D_T_X 模板参数，由 ASCENDC_TPL 机制实例化多 binary。
 template <typename D_T_X, bool UPDATE_SLOTS>
-__global__ __aicore__ void apply_adagrad_v2d(
-    GM_ADDR var, GM_ADDR accum, GM_ADDR grad,
-    GM_ADDR lr, GM_ADDR epsilon,
-    GM_ADDR outVar, GM_ADDR outAccum,
-    GM_ADDR workspace, GM_ADDR tiling)
+__global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS)
 {
     REGISTER_TILING_DEFAULT(ApplyAdagradV2dTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2dTilingData, tilingData, tiling);
@@ -55,3 +52,5 @@ __global__ __aicore__ void apply_adagrad_v2d(
     op.Process();
 }
 #endif
+
+#undef APPLY_ADAGRAD_V2D_PARAMS
