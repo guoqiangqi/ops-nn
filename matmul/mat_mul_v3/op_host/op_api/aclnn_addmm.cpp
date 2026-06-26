@@ -475,6 +475,22 @@ static aclnnStatus AddmmCheckWeightNzParam(AclnnAddmmTensor& addmmTensor, int8_t
     return ACL_SUCCESS;
 }
 
+static bool check16In32Output(const aclTensor* mat1, const aclTensor* mat2, const aclTensor* out)
+{
+    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
+    if (npuArch != NpuArch::DAV_2201) {
+        return true;
+    }
+    bool dtypeBf16 = mat1->GetDataType() == op::DataType::DT_BF16 && mat2->GetDataType() == op::DataType::DT_BF16;
+    bool dtypeFp16 = mat1->GetDataType() == op::DataType::DT_FLOAT16 && mat2->GetDataType() == op::DataType::DT_FLOAT16;
+    bool outFp32 = out->GetDataType() == op::DataType::DT_FLOAT;
+    if ((dtypeBf16 || dtypeFp16) && outFp32) {
+        return false;
+    }
+
+    return true;
+}
+
 static bool ProcessEmptyTensor(
    AclnnAddmmTensor& addmmTensor, uint64_t* workspaceSize, aclOpExecutor* executor)
 {
@@ -517,7 +533,12 @@ public:
         }
         // 执行 Muls: out1 = beta * bias
         // 非inplace接口不能改变输入tensor，isMulsInplace=false
-        const aclTensor* out1 = MulsProcess(bias, beta, false, executor);
+        const aclTensor* biasCastType = bias;
+        if (enable16In32Out && bias->GetDataType() != DataType::DT_FLOAT) {
+            biasCastType = l0op::Cast(bias, op::DataType::DT_FLOAT, executor);
+            CHECK_RET(biasCastType != nullptr, ACLNN_ERR_INNER_NULLPTR);
+        }
+        const aclTensor* out1 = MulsProcess(biasCastType, beta, false, executor);
         CHECK_RET(out1 != nullptr, ACLNN_ERR_INNER_NULLPTR);
         // 执行 Matmul: out2 = mat1 @ mat2
         // 为了提升addmm的精度，如果输入是fp16或者bf16时，输出需要是fp32类型
@@ -684,9 +705,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddmmGraphImpl(
     }
     // 以下全部是 alpha != 0 && beta != 0
 
-    if (NeedToConvertBias(self, mat1, mat2, beta, alpha) &&
-        !(self->GetDataType() == op::DataType::DT_BF16 && mat1->GetDataType() == op::DataType::DT_BF16 &&
-          mat2->GetDataType() == op::DataType::DT_BF16 && out->GetDataType() == op::DataType::DT_FLOAT)) {
+    if (NeedToConvertBias(self, mat1, mat2, beta, alpha) && check16In32Output(mat1, mat2, out)) {
         OP_LOGI("run in NeedToConvertBias branch");
         matmulGraph = std::make_shared<AddmmMmOpWithBiasGraph>(mat1, mat2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
@@ -804,7 +823,7 @@ ACLNN_API aclnnStatus aclnnAddmmWeightNzGetWorkspaceSize(
         OP_LOGD("aclnnAddmmWeightNz run in ExecGemmV3WithAlphaBetaOp branch");
         // 16in32out场景优先走gemmV3通路
         castOut = ExecGemmV3WithAlphaBetaOp(self, mat1, mat2, alpha, beta, uniqueExecutor.get(), enable16In32Out);
-    } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha)) {
+    } else if (NeedToConvertBias(self, mat1, mat2, beta, alpha) && check16In32Output(mat1, mat2, out)) {
         OP_LOGD("aclnnAddmmWeightNz run in NeedToConvertBias branch");
         auto biasMmOut = ExecMmOpWithBias(
             mat1, mat2, self, out, cubeMathType, uniqueExecutor.get(), false, false);

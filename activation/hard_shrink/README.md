@@ -51,7 +51,7 @@ $$
     <tr>
       <td>lambd</td>
       <td>输入</td>
-      <td>阈值参数，对应公式中的 λ，float类型标量，默认值0.5。</td>
+      <td>阈值参数，对应公式中的λ，float类型标量，默认值0.5。</td>
       <td>FLOAT</td>
       <td>-</td>
     </tr>
