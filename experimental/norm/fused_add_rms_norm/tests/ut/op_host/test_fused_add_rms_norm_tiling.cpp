@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -125,7 +125,7 @@ protected:
 //   // EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 //   // // todo check tiling result
 //   // auto tiling_key = tiling_context->GetTilingKey();
-//   // ASSERT_EQ(tiling_key, 10);
+//   // ASSERT_EQ(tiling_key, 0);
 //   // dlog_setlevel(0,3,0);
 // }
 
@@ -307,7 +307,7 @@ protected:
 //   EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
 //   // todo check tiling result
 //   auto tiling_key = tiling_context->GetTilingKey();
-//   ASSERT_EQ(tiling_key, 20);
+//   ASSERT_EQ(tiling_key, 0);
 //   // dlog_setlevel(0,3,0);
 // }
 
@@ -405,7 +405,7 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_001)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 10);
+    ASSERT_EQ(tiling_key, 0);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -598,7 +598,7 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_003)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 20);
+    ASSERT_EQ(tiling_key, 0);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -696,7 +696,7 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_004)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 20);
+    ASSERT_EQ(tiling_key, 0);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -794,7 +794,7 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_005)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 20);
+    ASSERT_EQ(tiling_key, 0);
     // dlog_setlevel(0, 3, 0);
 }
 
@@ -892,5 +892,5 @@ TEST_F(test_fused_add_rms_norm_tiling, fused_add_rms_norm_tiling_006)
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
     // todo check tiling result
     auto tiling_key = tiling_context->GetTilingKey();
-    ASSERT_EQ(tiling_key, 30);
+    ASSERT_EQ(tiling_key, 0);
 }

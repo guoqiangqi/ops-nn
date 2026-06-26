@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -20,9 +20,9 @@
 
 using namespace AscendC;
 
-#define GENERAL_OP_IMPL(templateClass, ...)              \
+#define GENERAL_OP_IMPL(templateClass)                   \
     do {                                                 \
-        templateClass<__VA_ARGS__> op(&pipe);            \
+        templateClass<DTYPE_X1> op(&pipe);               \
         op.Init(x1, x2, gamma, y, rstd, x, &tilingData); \
         op.Process();                                    \
     } while (0)
@@ -32,41 +32,15 @@ extern "C" __global__ __aicore__ void fused_add_rms_norm(
 {
     TPipe pipe;
     GET_TILING_DATA(tilingData, tiling);
-    if (TILING_KEY_IS(10)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNorm, half);
-    } else if (TILING_KEY_IS(20)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNorm, float);
-    } else if (TILING_KEY_IS(30)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-        GENERAL_OP_IMPL(KernelFusedAddRmsNorm, bfloat16_t);
-#endif
-    } else if (TILING_KEY_IS(11)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormSplitD, half);
-    } else if (TILING_KEY_IS(21)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormSplitD, float);
-    } else if (TILING_KEY_IS(31)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormSplitD, bfloat16_t);
-#endif
-    } else if (TILING_KEY_IS(12)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormMergeN, half);
-    } else if (TILING_KEY_IS(22)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormMergeN, float);
-    } else if (TILING_KEY_IS(32)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormMergeN, bfloat16_t);
-#endif
-    } else if (TILING_KEY_IS(13)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormSingleN, half);
-    } else if (TILING_KEY_IS(23)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormSingleN, float);
-    } else if (TILING_KEY_IS(33)) {
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormSingleN, bfloat16_t);
-#endif
-    } else if (TILING_KEY_IS(14)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormMultiN, half);
-    } else if (TILING_KEY_IS(34)) {
-        GENERAL_OP_IMPL(KernelFusedAddRmsNormMultiN, bfloat16_t);
+    if (TILING_KEY_IS(0)) {
+        GENERAL_OP_IMPL(KernelFusedAddRmsNorm);
+    } else if (TILING_KEY_IS(1)) {
+        GENERAL_OP_IMPL(KernelFusedAddRmsNormSplitD);
+    } else if (TILING_KEY_IS(2)) {
+        GENERAL_OP_IMPL(KernelFusedAddRmsNormMergeN);
+    } else if (TILING_KEY_IS(3)) {
+        GENERAL_OP_IMPL(KernelFusedAddRmsNormSingleN);
+    } else if (TILING_KEY_IS(4)) {
+        GENERAL_OP_IMPL(KernelFusedAddRmsNormMultiN);
     }
 }

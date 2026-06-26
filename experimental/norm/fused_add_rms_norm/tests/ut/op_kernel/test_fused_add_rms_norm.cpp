@@ -1,5 +1,5 @@
 ﻿/**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -71,7 +71,7 @@ TEST_F(test_fused_add_rms_norm, test_case_10)
     tilingDatafromBin->avg_factor = 0.01;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(10);
+    ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -123,7 +123,7 @@ TEST_F(test_fused_add_rms_norm, test_case_20)
     tilingDatafromBin->avg_factor = 0.01;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(20);
+    ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -175,7 +175,7 @@ TEST_F(test_fused_add_rms_norm, test_case_30)
     tilingDatafromBin->avg_factor = 0.01;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(30);
+    ICPU_SET_TILING_KEY(0);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -227,7 +227,7 @@ TEST_F(test_fused_add_rms_norm, test_case_11)
     tilingDatafromBin->avg_factor = 0.01;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(11);
+    ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -279,7 +279,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
     tilingDatafromBin->avg_factor = 0.01;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(21);
+    ICPU_SET_TILING_KEY(1);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -331,7 +331,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
 //     tilingDatafromBin->avg_factor = 0.01;
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-//     ICPU_SET_TILING_KEY(31);
+//     ICPU_SET_TILING_KEY(1);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -383,7 +383,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
 //     tilingDatafromBin->row_tail = 2;
 //     tilingDatafromBin->last_block_row_tail = 2;
 
-//     ICPU_SET_TILING_KEY(14);
+//     ICPU_SET_TILING_KEY(4);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -436,7 +436,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
 //     tilingDatafromBin->last_block_row_tail = 2;
 
 
-//     ICPU_SET_TILING_KEY(34);
+//     ICPU_SET_TILING_KEY(4);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -488,7 +488,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
 //     tilingDatafromBin->avg_factor = 0.5;
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-//     ICPU_SET_TILING_KEY(22);
+//     ICPU_SET_TILING_KEY(2);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -540,7 +540,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
 //     tilingDatafromBin->avg_factor = 0.5;
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-//     ICPU_SET_TILING_KEY(32);
+//     ICPU_SET_TILING_KEY(2);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -592,7 +592,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
 //     tilingDatafromBin->avg_factor = 0.004;
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-//     ICPU_SET_TILING_KEY(13);
+//     ICPU_SET_TILING_KEY(3);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -644,7 +644,7 @@ TEST_F(test_fused_add_rms_norm, test_case_21)
 //     tilingDatafromBin->avg_factor = 0.004;
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-//     ICPU_SET_TILING_KEY(23);
+//     ICPU_SET_TILING_KEY(3);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -696,7 +696,7 @@ TEST_F(test_fused_add_rms_norm, test_case_33)
     tilingDatafromBin->avg_factor = 0.004;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(33);
+    ICPU_SET_TILING_KEY(3);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -756,7 +756,7 @@ TEST_F(test_fused_add_rms_norm, test_case_12)
     tilingDatafromBin->is_performance = 1;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(12);
+    ICPU_SET_TILING_KEY(2);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -816,7 +816,7 @@ TEST_F(test_fused_add_rms_norm, test_case_12)
 //     tilingDatafromBin->is_performance = 0;
 
 //     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-//     ICPU_SET_TILING_KEY(12);
+//     ICPU_SET_TILING_KEY(2);
 //     AscendC::SetKernelMode(KernelMode::AIV_MODE);
 //     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 
@@ -877,7 +877,7 @@ TEST_F(test_fused_add_rms_norm, test_case_32)
     tilingDatafromBin->is_performance = 1;
 
     // ReadFile(path + "/rms_norm_data/input_x.bin", inputByteSize, x, inputByteSize);
-    ICPU_SET_TILING_KEY(32);
+    ICPU_SET_TILING_KEY(2);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(fused_add_rms_norm, blockDim, x1, x2, gamma, y, rstd, x, workspace, (uint8_t*)(tilingDatafromBin));
 

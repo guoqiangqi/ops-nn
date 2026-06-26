@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -15,9 +15,6 @@
 #include "fused_add_rms_norm_tiling.h"
 
 namespace optiling {
-constexpr uint32_t DTYPE_KEY_FP16 = 1;
-constexpr uint32_t DTYPE_KEY_FP32 = 2;
-constexpr uint32_t DTYPE_KEY_BF16 = 3;
 constexpr uint32_t UB_USED = 1024;
 constexpr uint32_t UB_FACTOR_B16 = 12288;
 constexpr uint32_t UB_FACTOR_B32 = 10240;
@@ -33,7 +30,6 @@ constexpr int32_t OUTPUT_X_INDEX = 2;
 constexpr size_t MAX_DIM_NUM = 8;
 constexpr size_t MIN_DIM_X = 1;
 constexpr size_t MIN_DIM_GAMMA = 1;
-constexpr int32_t TEN = 10;
 
 struct FusedAddRmsNormShapeInfo {
     const gert::StorageShape* x1 = nullptr;
@@ -62,22 +58,9 @@ static bool GetShapeInfo(const gert::TilingContext* context, FusedAddRmsNormShap
     return true;
 }
 
-static void SetByDtype(ge::DataType dataType, uint32_t& dtypeKey, uint32_t& dataPerBlock)
+static uint32_t GetDataPerBlock(ge::DataType dataType)
 {
-    switch (dataType) {
-        case ge::DT_FLOAT16:
-            dtypeKey = DTYPE_KEY_FP16;
-            dataPerBlock = BLOCK_ALIGN_NUM;
-            break;
-        case ge::DT_BF16:
-            dtypeKey = DTYPE_KEY_BF16;
-            dataPerBlock = BLOCK_ALIGN_NUM;
-            break;
-        default:
-            dtypeKey = DTYPE_KEY_FP32;
-            dataPerBlock = FLOAT_BLOCK_ALIGN_NUM;
-            break;
-    }
+    return (dataType == ge::DT_FLOAT) ? FLOAT_BLOCK_ALIGN_NUM : BLOCK_ALIGN_NUM;
 }
 
 static bool CheckInputOutputDim(const gert::TilingContext* context)
@@ -218,12 +201,11 @@ static void CalculateBlockParameters(
     latsBlockFactor = numRow - blockFactor * (useCoreNum - 1);
 }
 
-static ge::DataType SetDataTypeParameters(gert::TilingContext* context, uint32_t& dtype_key, uint32_t& data_per_block)
+static ge::DataType SetDataTypeParameters(gert::TilingContext* context, uint32_t& dataPerBlock)
 {
-    auto data_type = context->GetInputDesc(0)->GetDataType();
-    dtype_key = DTYPE_KEY_FP16;
-    SetByDtype(data_type, dtype_key, data_per_block);
-    return data_type;
+    auto dataType = context->GetInputDesc(0)->GetDataType();
+    dataPerBlock = GetDataPerBlock(dataType);
+    return dataType;
 }
 
 static void SetTilingParameters(
@@ -245,10 +227,9 @@ static void SetTilingParameters(
 }
 
 static void SaveTilingData(
-    gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t dtype_key, uint32_t mode_key)
+    gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t modeKey)
 {
-    const uint32_t tiling_key = dtype_key * 10 + mode_key;
-    context->SetTilingKey(tiling_key);
+    context->SetTilingKey(modeKey);
     tiling->SaveToBuffer(context->GetRawTilingData()->GetData(), context->GetRawTilingData()->GetCapacity());
     context->GetRawTilingData()->SetDataSize(tiling->GetDataSize());
 }
@@ -262,11 +243,11 @@ static void SetWorkspaceSize(gert::TilingContext* context)
 }
 
 static void LogTilingResults(
-    gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t mode_key, uint32_t dtype_key,
-    uint32_t use_core_num, float epsilon, float scale)
+    gert::TilingContext* context, FusedAddRMSNormTilingData* tiling, uint32_t modeKey, uint32_t useCoreNum,
+    float epsilon, float scale)
 {
-    OP_LOGI(context, "Tiling Key: %u", dtype_key * TEN + mode_key);
-    OP_LOGI(context, "Block Dim: %u", use_core_num);
+    OP_LOGI(context, "Tiling Key: %u", modeKey);
+    OP_LOGI(context, "Block Dim: %u", useCoreNum);
     OP_LOGI(context, "usr Workspace: 256");
     OP_LOGI(
         context,
@@ -309,13 +290,12 @@ static ge::graphStatus Tiling4FusedAddRmsNorm(gert::TilingContext* context)
     CalculateBlockParameters(num_row, num_core, block_factor, latsBlockFactor, use_core_num);
     context->SetBlockDim(use_core_num);
 
-    uint32_t dtype_key;
     uint32_t data_per_block;
-    SetDataTypeParameters(context, dtype_key, data_per_block);
+    ge::DataType data_type = SetDataTypeParameters(context, data_per_block);
 
     uint32_t mode_key = MODE_NORMAL;
     uint32_t row_factor = 64;
-    uint32_t ub_factor = (dtype_key == DTYPE_KEY_FP32) ? UB_FACTOR_B32 : UB_FACTOR_B16;
+    uint32_t ub_factor = (data_type == ge::DT_FLOAT) ? UB_FACTOR_B32 : UB_FACTOR_B16;
     uint32_t numColAlign = Ops::Base::CeilDiv(num_col, data_per_block) * data_per_block;
     OP_CHECK_IF(num_col > ub_factor,
         OP_LOGE(context, "MiniCPM scaled add rms norm first version requires num_col <= ub_factor."),
@@ -323,11 +303,11 @@ static ge::graphStatus Tiling4FusedAddRmsNorm(gert::TilingContext* context)
 
     SetTilingParameters(
         &tiling, num_row, num_col, numColAlign, block_factor, latsBlockFactor, row_factor, ub_factor, epsilon, scale);
-    SaveTilingData(context, &tiling, dtype_key, mode_key);
+    SaveTilingData(context, &tiling, mode_key);
 
     SetWorkspaceSize(context);
 
-    LogTilingResults(context, &tiling, mode_key, dtype_key, use_core_num, epsilon, scale);
+    LogTilingResults(context, &tiling, mode_key, use_core_num, epsilon, scale);
     return ge::GRAPH_SUCCESS;
 }
 

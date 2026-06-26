@@ -12,6 +12,18 @@ cmake_minimum_required(VERSION 3.16)
 if(UT_TEST_ALL OR OP_GRAPH_UT)
     merge_graph_headers(TARGET merge_ops_proto_${PKG_NAME} OUT_DIR ${ASCEND_GRAPH_CONF_DST})
     gen_es_nn_lib_ready()
+
+    set(ES_NN_PACKAGE_LIB ${CMAKE_BINARY_DIR}/es_packages/lib64/libes_nn.so)
+    add_custom_command(
+        OUTPUT ${ES_NN_PACKAGE_LIB}
+        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_BINARY_DIR}/es_packages/lib64
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                ${CMAKE_CURRENT_BINARY_DIR}/libes_nn.so
+                ${ES_NN_PACKAGE_LIB}
+        DEPENDS build_es_nn
+    )
+    add_custom_target(op_graph_es_nn_package_lib DEPENDS ${ES_NN_PACKAGE_LIB})
+
     if(TARGET ${OP_GRAPH_MODULE_NAME}_cases_obj)
         add_dependencies(${OP_GRAPH_MODULE_NAME}_cases_obj json build_es_math build_es_nn)
         target_link_libraries(${OP_GRAPH_MODULE_NAME}_cases_obj PRIVATE es_math es_nn)
@@ -53,6 +65,7 @@ if(UT_TEST_ALL OR OP_GRAPH_UT)
         json 
         build_es_math 
         build_es_nn
+        op_graph_es_nn_package_lib
         ophost_${PKG_NAME}_ut
     )
     target_link_directories(${OP_GRAPH_UT_EXE} PRIVATE ${ASCEND_DIR}/${SYSTEM_PREFIX}/lib64)
