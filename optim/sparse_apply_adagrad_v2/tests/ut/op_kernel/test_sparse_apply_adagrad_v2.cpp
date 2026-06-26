@@ -26,15 +26,6 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 
-// Define SIMT intrinsics as no-ops for CPU UT compilation
-#ifndef __syncthreads
-#define __syncthreads() do {} while(0)
-#endif
-
-// Define DTYPE macros for apt.cpp template instantiation (float32 + int32 test case)
-#define DTYPE_VAR float
-#define DTYPE_INDICES int32_t
-
 #include "../../../op_kernel/arch35/sparse_apply_adagrad_v2.cpp"
 
 using namespace std;

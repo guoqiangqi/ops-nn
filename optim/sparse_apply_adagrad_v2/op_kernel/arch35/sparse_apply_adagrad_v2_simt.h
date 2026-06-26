@@ -94,7 +94,7 @@ inline void OpSparseApplyAdagradV2Kernel(
             float varF32 = CastToFloat32<T>(var[rowOffset + j]);
             var[rowOffset + j] = CastFromFloat32<T>(varF32 - delta);
         }
-        __syncthreads();
+        asc_syncthreads();
     }
 }
 
