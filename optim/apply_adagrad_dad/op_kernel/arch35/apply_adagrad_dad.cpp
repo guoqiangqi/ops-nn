@@ -432,6 +432,35 @@ private:
     GM_ADDR globalStepAddr_ = nullptr;
 };
 
+#ifdef __CCE_KT_TEST__
+// CPU UT 入口：保留单一非模板 extern "C" 符号，dtype 通过编译期宏
+// `DTYPE_VAR` 注入（见 tests/ut/op_kernel/CMakeLists.txt 的 `AddOpTestCase`）。
+extern "C" __global__ __aicore__ void apply_adagrad_dad(
+    GM_ADDR var,
+    GM_ADDR gradient_accumulator,
+    GM_ADDR gradient_squared_accumulator,
+    GM_ADDR grad,
+    GM_ADDR lr,
+    GM_ADDR l1,
+    GM_ADDR l2,
+    GM_ADDR global_step,
+    GM_ADDR var_out,
+    GM_ADDR gradient_accumulator_out,
+    GM_ADDR gradient_squared_accumulator_out,
+    GM_ADDR workspace,
+    GM_ADDR tiling)
+{
+    GET_TILING_DATA_WITH_STRUCT(ApplyAdagradDADTilingData, tilingData, tiling);
+
+    ApplyAdagradDADKernel<DTYPE_VAR> kernel;
+    kernel.Init(var, gradient_accumulator, gradient_squared_accumulator, grad,
+                lr, l1, l2, global_step,
+                var_out, gradient_accumulator_out, gradient_squared_accumulator_out,
+                &tilingData);
+    kernel.Process();
+}
+#else
+// NPU 入口：template + D_T_VAR 模板参数，由 ASCENDC_TPL 机制实例化多 binary。
 template <typename D_T_VAR>
 __global__ __aicore__ void apply_adagrad_dad(
     GM_ADDR var,
@@ -451,10 +480,11 @@ __global__ __aicore__ void apply_adagrad_dad(
     REGISTER_TILING_DEFAULT(ApplyAdagradDADTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradDADTilingData, tilingData, tiling);
 
-    ApplyAdagradDADKernel<DTYPE_VAR> kernel;
+    ApplyAdagradDADKernel<D_T_VAR> kernel;
     kernel.Init(var, gradient_accumulator, gradient_squared_accumulator, grad,
                 lr, l1, l2, global_step,
                 var_out, gradient_accumulator_out, gradient_squared_accumulator_out,
                 &tilingData);
     kernel.Process();
 }
+#endif

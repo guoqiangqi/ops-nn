@@ -25,6 +25,11 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
+// CPU UT (`__CCE_KT_TEST__`) 走 ICPU_RUN_KF 路径, 直接以非模板 extern "C"
+// 入口编译, 不参与 host tiling key 注册; 而 C_DT_FLOAT / ASCENDC_TPL_* 这
+// 套宏在 UT 仅依赖的 kernel 头集合里没有定义, 因此在 UT 编译期屏蔽掉这段
+// 注册可避免 "C_DT_FLOAT was not declared" 之类的硬错。
+#ifndef __CCE_KT_TEST__
 ASCENDC_TPL_ARGS_DECL(ApplyAdagradDAD,
     ASCENDC_TPL_DATATYPE_DECL(D_T_VAR, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0))
 );
@@ -40,5 +45,6 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_DATATYPE_SEL(D_T_VAR, C_DT_BF16)
     ),
 );
+#endif  // __CCE_KT_TEST__
 
 #endif // APPLY_ADAGRAD_DAD_TILING_KEY_H
