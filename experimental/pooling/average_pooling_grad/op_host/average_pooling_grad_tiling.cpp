@@ -4,206 +4,230 @@
  *
  * Copyright (c) 2026 AISS Group, Harbin Institute of Technology (HIT).
  * All Rights Reserved.
- *
- * Authors (accounts):
- * - Shi Xiangyang <@shi-xiangyang225>
- * - Su Tonghua <@sutonghua>
- *
- * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
- * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
- * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
- * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file average_pooling_grad_tiling.cpp
- * \brief AveragePoolingGrad算子的tiling策略 — 按 H_out 行切分
- *
- * totalRows = N * C * H_out
- * 每个核处理 rowsPerCore 行, 保证每核整数行不跨 C 边界
+ * \brief AveragePoolingGrad tiling for generic avg_pool2d backward semantics.
  */
 
+#include <algorithm>
+#include <cstdint>
 #include "log/log.h"
-#include "util/math_util.h"
+#include "register/op_impl_registry.h"
 #include "op_host/util/platform_util.h"
-#include "op_host/tiling_util.h"
-#include "op_host/tiling_templates_registry.h"
 #include "../op_kernel/average_pooling_grad_tiling_data.h"
-#include "../op_kernel/average_pooling_grad_tiling_key.h"
 
 namespace optiling {
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr int64_t DIM_NUM = 4;
-
-static constexpr size_t KSIZE_ATTR_IDX = 0;
-static constexpr size_t STRIDES_ATTR_IDX = 1;
-static constexpr size_t PADS_ATTR_IDX = 2;
+constexpr int64_t MIN_ELEMENTS_PER_CORE = 1024;
+constexpr uint32_t TILING_KEY_SCALAR = 0U;
+constexpr uint32_t TILING_KEY_FLOAT_TILED = 1U;
+constexpr uint32_t TILING_KEY_FLOAT_NO_OVERLAP = 2U;
+constexpr int64_t DEFAULT_TILE_H = 8;
+constexpr int64_t DEFAULT_TILE_W = 64;
+constexpr int64_t ALIGN_ELEMENTS = 8;
+constexpr size_t ORIG_SHAPE_IDX = 0;
+constexpr size_t GRAD_OUTPUT_IDX = 1;
+constexpr size_t OUTPUT_IDX = 0;
+constexpr size_t NCHW_DIMS = 4;
+constexpr size_t ATTR_KERNEL_H = 0;
+constexpr size_t ATTR_KERNEL_W = 1;
+constexpr size_t ATTR_STRIDE_H = 2;
+constexpr size_t ATTR_STRIDE_W = 3;
+constexpr size_t ATTR_PAD_TOP = 4;
+constexpr size_t ATTR_PAD_BOTTOM = 5;
+constexpr size_t ATTR_PAD_LEFT = 6;
+constexpr size_t ATTR_PAD_RIGHT = 7;
+constexpr size_t ATTR_CEIL_MODE = 8;
+constexpr size_t ATTR_COUNT_INCLUDE_PAD = 9;
+constexpr size_t ATTR_DIVISOR_OVERRIDE = 10;
 
 struct AveragePoolingGradCompileInfo {
 };
 
-static int64_t GetTypeSize(ge::DataType dtype) {
-    if (dtype == ge::DT_FLOAT16 || dtype == ge::DT_BF16) {
-        return 2;
+static int64_t CeilDiv(int64_t a, int64_t b)
+{
+    return (a + b - 1) / b;
+}
+
+static int64_t PoolingOutShape(int64_t inputSize, int64_t kernel, int64_t padBefore, int64_t padAfter,
+    int64_t stride, bool ceilMode)
+{
+    int64_t numerator = inputSize + padBefore + padAfter - kernel;
+    int64_t out = ceilMode ? CeilDiv(numerator, stride) + 1 : numerator / stride + 1;
+    if (ceilMode && (out - 1) * stride >= inputSize + padBefore) {
+        --out;
     }
-    return 4;
+    return out;
 }
 
-static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
+static uint32_t AlignUpElements(int64_t elements)
 {
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-
-    coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context,
-    int64_t& N, int64_t& C, int64_t& H_out, int64_t& W_out,
-    int64_t& H, int64_t& W,
-    int64_t& kH, int64_t& kW, int64_t& sH, int64_t& sW, int64_t& pH, int64_t& pW,
-    ge::DataType& dataType)
-{
-    // dy shape: [N, C, H_out, W_out]
-    auto inputDy = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDy);
-    auto dyShape = inputDy->GetStorageShape();
-    OP_CHECK_IF(dyShape.GetDimNum() != DIM_NUM, OP_LOGE(context, "dy must be 4D"), return ge::GRAPH_FAILED);
-
-    N = dyShape.GetDim(0);
-    C = dyShape.GetDim(1);
-    H_out = dyShape.GetDim(2);
-    W_out = dyShape.GetDim(3);
-
-    // dx shape: [N, C, H, W] (已由 infershape 推导)
-    auto outDx = context->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outDx);
-    auto dxShape = outDx->GetStorageShape();
-    H = dxShape.GetDim(2);
-    W = dxShape.GetDim(3);
-
-    // data type
-    auto inputDesc = context->GetInputDesc(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
-    dataType = inputDesc->GetDataType();
-
-    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
-    if (supportedDtype.count(dataType) == 0) {
-        OP_LOGE(context, "unsupported dtype");
-        return ge::GRAPH_FAILED;
-    }
-
-    // pool attrs
-    const auto* attrs = context->GetAttrs();
-    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
-    const auto* kernelSizeList = attrs->GetListInt(KSIZE_ATTR_IDX);
-    const auto* stridesList = attrs->GetListInt(STRIDES_ATTR_IDX);
-    const auto* padsList = attrs->GetListInt(PADS_ATTR_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, kernelSizeList);
-    OP_CHECK_NULL_WITH_CONTEXT(context, stridesList);
-    OP_CHECK_NULL_WITH_CONTEXT(context, padsList);
-
-    const int64_t* ksData = kernelSizeList->GetData();
-    const int64_t* stData = stridesList->GetData();
-    const int64_t* pdData = padsList->GetData();
-
-    kH = (kernelSizeList->GetSize() >= 2) ? ksData[0] : 1;
-    kW = (kernelSizeList->GetSize() >= 2) ? ksData[1] : kH;
-    sH = (stridesList->GetSize() >= 2) ? stData[0] : 1;
-    sW = (stridesList->GetSize() >= 2) ? stData[1] : sH;
-    pH = (padsList->GetSize() >= 2) ? pdData[0] : 0;
-    pW = (padsList->GetSize() >= 2) ? pdData[1] : pH;
-
-    // 验证 infershape 一致性
-    int64_t expectedH = (H_out - 1) * sH + kH - 2 * pH;
-    int64_t expectedW = (W_out - 1) * sW + kW - 2 * pW;
-    OP_CHECK_IF(H != expectedH || W != expectedW,
-        OP_LOGE(context, "shape mismatch: dx[%ld,%ld] vs expected[%ld,%ld]", H, W, expectedH, expectedW),
-        return ge::GRAPH_FAILED);
-
-    return ge::GRAPH_SUCCESS;
-}
-
-static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
-{
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = WS_SYS_SIZE;
-    return ge::GRAPH_SUCCESS;
+    return static_cast<uint32_t>(CeilDiv(elements, ALIGN_ELEMENTS) * ALIGN_ELEMENTS);
 }
 
 static ge::graphStatus AveragePoolingGradTilingFunc(gert::TilingContext* context)
 {
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+    const auto* attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    auto getIntAttr = [attrs](size_t index, int64_t defaultValue) -> int64_t {
+        const int64_t* value = attrs->GetAttrPointer<int64_t>(index);
+        return value == nullptr ? defaultValue : *value;
+    };
+    auto getBoolAttr = [attrs](size_t index, bool defaultValue) -> bool {
+        const bool* value = attrs->GetAttrPointer<bool>(index);
+        return value == nullptr ? defaultValue : *value;
+    };
 
-    int64_t N, C, H_out, W_out, H, W, kH, kW, sH, sW, pH, pW;
-    ge::DataType dataType;
-    OP_CHECK_IF(GetShapeAttrsInfo(context, N, C, H_out, W_out, H, W, kH, kW, sH, sW, pH, pW, dataType) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+    const int64_t kernelH = getIntAttr(ATTR_KERNEL_H, 2);
+    const int64_t kernelW = getIntAttr(ATTR_KERNEL_W, 2);
+    const int64_t strideH = getIntAttr(ATTR_STRIDE_H, 1);
+    const int64_t strideW = getIntAttr(ATTR_STRIDE_W, 1);
+    const int64_t padTop = getIntAttr(ATTR_PAD_TOP, 0);
+    const int64_t padBottom = getIntAttr(ATTR_PAD_BOTTOM, 0);
+    const int64_t padLeft = getIntAttr(ATTR_PAD_LEFT, 0);
+    const int64_t padRight = getIntAttr(ATTR_PAD_RIGHT, 0);
+    const bool ceilMode = getBoolAttr(ATTR_CEIL_MODE, false);
+    const bool countIncludePad = getBoolAttr(ATTR_COUNT_INCLUDE_PAD, true);
+    const int64_t divisorOverride = getIntAttr(ATTR_DIVISOR_OVERRIDE, 0);
 
-    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(kernelH <= 0 || kernelW <= 0 || strideH <= 0 || strideW <= 0,
+        OP_LOGE(context, "kernel and stride must be positive"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(padTop < 0 || padBottom < 0 || padLeft < 0 || padRight < 0 || divisorOverride < 0,
+        OP_LOGE(context, "pads and divisor_override must be non-negative"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(padTop * 2 > kernelH || padBottom * 2 > kernelH || padLeft * 2 > kernelW || padRight * 2 > kernelW,
+        OP_LOGE(context, "padding should be no more than half of kernel size"), return ge::GRAPH_FAILED);
+
+    const gert::Tensor* shapeTensor = context->GetInputTensor(ORIG_SHAPE_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapeTensor);
+    const int64_t* shapeValue = shapeTensor->GetData<int64_t>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, shapeValue);
+    OP_CHECK_IF(shapeTensor->GetOriginShape().GetShapeSize() != NCHW_DIMS,
+        OP_LOGE(context, "orig_input_shape must have 4 elements"), return ge::GRAPH_FAILED);
+
+    const int64_t n = shapeValue[0];
+    const int64_t c = shapeValue[1];
+    const int64_t hIn = shapeValue[2];
+    const int64_t wIn = shapeValue[3];
+    OP_CHECK_IF(n <= 0 || c <= 0 || hIn <= 0 || wIn <= 0,
+        OP_LOGE(context, "invalid orig_input_shape"), return ge::GRAPH_FAILED);
+
+    const auto* gradShapeStorage = context->GetInputShape(GRAD_OUTPUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, gradShapeStorage);
+    const gert::Shape& gradShape = gradShapeStorage->GetStorageShape();
+    OP_CHECK_IF(gradShape.GetDimNum() != NCHW_DIMS,
+        OP_LOGE(context, "grad_output must be 4D"), return ge::GRAPH_FAILED);
+    const int64_t hOut = gradShape.GetDim(2);
+    const int64_t wOut = gradShape.GetDim(3);
+    OP_CHECK_IF(gradShape.GetDim(0) != n || gradShape.GetDim(1) != c || hOut <= 0 || wOut <= 0,
+        OP_LOGE(context, "grad_output shape mismatch"), return ge::GRAPH_FAILED);
+
+    const int64_t expectedH = PoolingOutShape(hIn, kernelH, padTop, padBottom, strideH, ceilMode);
+    const int64_t expectedW = PoolingOutShape(wIn, kernelW, padLeft, padRight, strideW, ceilMode);
+    OP_CHECK_IF(expectedH != hOut || expectedW != wOut,
+        OP_LOGE(context, "grad_output shape mismatch, expect [%ld,%ld], got [%ld,%ld]", expectedH, expectedW, hOut, wOut),
+        return ge::GRAPH_FAILED);
+
+    const auto* outShapeStorage = context->GetOutputShape(OUTPUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, outShapeStorage);
+    const gert::Shape& outShape = outShapeStorage->GetStorageShape();
+    OP_CHECK_IF(outShape.GetDimNum() != NCHW_DIMS || outShape.GetDim(0) != n || outShape.GetDim(1) != c ||
+        outShape.GetDim(2) != hIn || outShape.GetDim(3) != wIn,
+        OP_LOGE(context, "grad_input shape mismatch"), return ge::GRAPH_FAILED);
+
+    auto inputDesc = context->GetInputDesc(GRAD_OUTPUT_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16};
+    OP_CHECK_IF(supportedDtype.count(inputDesc->GetDataType()) == 0,
+        OP_LOGE(context, "unsupported dtype"), return ge::GRAPH_FAILED);
+
+    const int64_t total = n * c * hIn * wIn;
+    OP_CHECK_IF(total <= 0 || total > static_cast<int64_t>(UINT32_MAX),
+        OP_LOGE(context, "total elements out of range"), return ge::GRAPH_FAILED);
+
+    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    uint32_t coreNum = ascendcPlatform.GetCoreNumAiv();
+    if (coreNum == 0) {
+        coreNum = ascendcPlatform.GetCoreNum();
+    }
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+
+    const bool enableFloatTiled = inputDesc->GetDataType() == ge::DT_FLOAT;
+    uint32_t tileH = 1;
+    uint32_t tileW = 1;
+    uint32_t tileTaskNum = 0;
+    uint32_t gradOutCacheDataNum = 0;
+    uint32_t usedCoreNum = 1;
+    uint32_t normalCoreProcessNum = 0;
+    uint32_t tailCoreProcessNum = 0;
+    uint32_t tilingKey = TILING_KEY_SCALAR;
+
+    if (enableFloatTiled) {
+        tileH = static_cast<uint32_t>(std::min<int64_t>(hIn, DEFAULT_TILE_H));
+        tileW = static_cast<uint32_t>(std::min<int64_t>(wIn, DEFAULT_TILE_W));
+        const int64_t hTileNum = CeilDiv(hIn, tileH);
+        const int64_t wTileNum = CeilDiv(wIn, tileW);
+        const int64_t taskNum = n * c * hTileNum * wTileNum;
+        OP_CHECK_IF(taskNum <= 0 || taskNum > static_cast<int64_t>(UINT32_MAX),
+            OP_LOGE(context, "tile task num out of range"), return ge::GRAPH_FAILED);
+        tileTaskNum = static_cast<uint32_t>(taskNum);
+        usedCoreNum = std::max(1U, std::min(coreNum, tileTaskNum));
+        const int64_t maxCacheH = std::min<int64_t>(hOut, CeilDiv(tileH + kernelH - 1, strideH) + 1);
+        const int64_t maxCacheW = std::min<int64_t>(wOut, CeilDiv(tileW + kernelW - 1, strideW) + 1);
+        gradOutCacheDataNum = static_cast<uint32_t>(maxCacheH) * AlignUpElements(maxCacheW);
+        OP_CHECK_IF(gradOutCacheDataNum == 0, OP_LOGE(context, "invalid grad output cache"), return ge::GRAPH_FAILED);
+        const bool noOverlap = padTop == 0 && padBottom == 0 && padLeft == 0 && padRight == 0 &&
+            strideH >= kernelH && strideW >= kernelW;
+        tilingKey = noOverlap ? TILING_KEY_FLOAT_NO_OVERLAP : TILING_KEY_FLOAT_TILED;
+    } else {
+        const uint32_t requestedCoreNum = static_cast<uint32_t>(std::max<int64_t>(1, CeilDiv(total, MIN_ELEMENTS_PER_CORE)));
+        usedCoreNum = std::max(1U, std::min(coreNum, requestedCoreNum));
+        normalCoreProcessNum = static_cast<uint32_t>((total + usedCoreNum - 1) / usedCoreNum);
+        tailCoreProcessNum = static_cast<uint32_t>(total - static_cast<int64_t>(normalCoreProcessNum) * (usedCoreNum - 1));
+    }
 
     AveragePoolingGradTilingData* tiling = context->GetTilingData<AveragePoolingGradTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-
     OP_CHECK_IF(memset_s(tiling, sizeof(AveragePoolingGradTilingData), 0, sizeof(AveragePoolingGradTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    // 按 H_out 行切分
-    int64_t totalRows = N * C * H_out;
-    int64_t rowsPerCore = Ops::Base::CeilDiv(totalRows, coreNum);
-    int64_t usedCoreNum = Ops::Base::CeilDiv(totalRows, rowsPerCore);
-
-    // UB 预算: 一行 dy (W_out elems) + 一行扩展 dx (W elems)
-    // + castTmpBuf (W * sizeof(float) for bf16/half)
-    int64_t typeSize = GetTypeSize(dataType);
-    uint64_t ubNeed = static_cast<uint64_t>(W_out) * static_cast<uint64_t>(typeSize) * 2   // TQue double-buffer
-                    + static_cast<uint64_t>(W) * static_cast<uint64_t>(typeSize) * 2;       // TQue double-buffer
-    if (dataType == ge::DT_BF16 || dataType == ge::DT_FLOAT16) {
-        ubNeed += static_cast<uint64_t>(W) * sizeof(float);  // castTmpBuf
-    }
-    OP_CHECK_IF(ubNeed > ubSize,
-        OP_LOGE(context, "UB overflow: need %lu, have %lu", ubNeed, ubSize),
-        return ge::GRAPH_FAILED);
-
-    // 填充 TilingData
-    tiling->totalRows = static_cast<uint64_t>(totalRows);
-    tiling->H_out = static_cast<uint64_t>(H_out);
-    tiling->W_out = static_cast<uint64_t>(W_out);
-    tiling->H = static_cast<uint64_t>(H);
-    tiling->W = static_cast<uint64_t>(W);
-    tiling->C = static_cast<uint64_t>(C);
-    tiling->kH = static_cast<uint64_t>(kH);
-    tiling->kW = static_cast<uint64_t>(kW);
-    tiling->invKernelArea = 1.0f / static_cast<float>(kH * kW);
+    tiling->n = static_cast<uint32_t>(n);
+    tiling->c = static_cast<uint32_t>(c);
+    tiling->hIn = static_cast<uint32_t>(hIn);
+    tiling->wIn = static_cast<uint32_t>(wIn);
+    tiling->hOut = static_cast<uint32_t>(hOut);
+    tiling->wOut = static_cast<uint32_t>(wOut);
+    tiling->kernelH = static_cast<uint32_t>(kernelH);
+    tiling->kernelW = static_cast<uint32_t>(kernelW);
+    tiling->strideH = static_cast<uint32_t>(strideH);
+    tiling->strideW = static_cast<uint32_t>(strideW);
+    tiling->padTop = static_cast<uint32_t>(padTop);
+    tiling->padBottom = static_cast<uint32_t>(padBottom);
+    tiling->padLeft = static_cast<uint32_t>(padLeft);
+    tiling->padRight = static_cast<uint32_t>(padRight);
+    tiling->ceilMode = ceilMode ? 1U : 0U;
+    tiling->countIncludePad = countIncludePad ? 1U : 0U;
+    tiling->divisorOverride = static_cast<int32_t>(divisorOverride);
+    const int64_t divisor = divisorOverride != 0 ? divisorOverride : kernelH * kernelW;
+    tiling->invDivisor = 1.0f / static_cast<float>(divisor);
+    tiling->totalElements = static_cast<uint32_t>(total);
+    tiling->normalCoreProcessNum = normalCoreProcessNum;
+    tiling->tailCoreProcessNum = tailCoreProcessNum;
+    tiling->usedCoreNum = usedCoreNum;
+    tiling->tileH = tileH;
+    tiling->tileW = tileW;
+    tiling->tileTaskNum = tileTaskNum;
+    tiling->gradOutCacheDataNum = gradOutCacheDataNum;
 
     context->SetBlockDim(static_cast<int32_t>(usedCoreNum));
-
-    // 按 dtype 选择 tiling key
-    uint64_t tilingKey;
-    if (dataType == ge::DT_FLOAT16) {
-        tilingKey = GET_TPL_TILING_KEY(AVGPOOL_GRAD_TPL_SCH_MODE_FP16);
-    } else if (dataType == ge::DT_BF16) {
-        tilingKey = GET_TPL_TILING_KEY(AVGPOOL_GRAD_TPL_SCH_MODE_BF16);
-    } else {
-        tilingKey = GET_TPL_TILING_KEY(AVGPOOL_GRAD_TPL_SCH_MODE_FP32);
-    }
     context->SetTilingKey(tilingKey);
-
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
     return ge::GRAPH_SUCCESS;
 }
 

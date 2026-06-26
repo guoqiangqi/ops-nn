@@ -10,20 +10,16 @@
  * - Su Tonghua <@sutonghua>
  *
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0 (the "License").
+ * CANN Open Software License Agreement Version 2.0 (the  License).
  * Please refer to the License for details. You may not use this file except in compliance with the License.
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * THIS SOFTWARE IS PROVIDED ON AN AS IS BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
 /*!
  * \file average_pooling_grad_def.cpp
- * \brief AveragePoolingGrad算子的定义
- *
- * 公式: dx[n,c,h,w] = dy[n,c,h_out,w_out] / (kH*kW)
- *   其中 (h,w) 属于 (h_out, w_out) 对应的池化窗口
- *   dx shape [N,C,H,W] (前向输入形状), dy shape [N,C,H_out,W_out] (前向输出形状)
+ * \brief AveragePoolingGrad operator definition.
  */
 #include "register/op_def_registry.h"
 
@@ -34,22 +30,32 @@ class AveragePoolingGrad : public OpDef
 public:
     explicit AveragePoolingGrad(const char* name) : OpDef(name)
     {
-        this->Input("dy")
+        this->Input("orig_input_shape")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .AutoContiguous();
-        this->Output("dx")
+            .ValueDepend(REQUIRED)
+            .DataType({ge::DT_INT64, ge::DT_INT64})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
+        this->Input("grad_output")
             .ParamType(REQUIRED)
-            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT, ge::DT_BF16})
-            .Format({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
-            .UnknownShapeFormat({ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND})
             .AutoContiguous();
+        this->Output("grad_input")
+            .ParamType(REQUIRED)
+            .DataType({ge::DT_FLOAT16, ge::DT_FLOAT})
+            .Format({ge::FORMAT_ND, ge::FORMAT_ND});
 
-        this->Attr("kernel_size").AttrType(REQUIRED).ListInt();
-        this->Attr("strides").AttrType(REQUIRED).ListInt();
-        this->Attr("pads").AttrType(REQUIRED).ListInt();
+        this->Attr("kernel_h").AttrType(OPTIONAL).Int(2);
+        this->Attr("kernel_w").AttrType(OPTIONAL).Int(2);
+        this->Attr("stride_h").AttrType(OPTIONAL).Int(1);
+        this->Attr("stride_w").AttrType(OPTIONAL).Int(1);
+        this->Attr("pad_top").AttrType(OPTIONAL).Int(0);
+        this->Attr("pad_bottom").AttrType(OPTIONAL).Int(0);
+        this->Attr("pad_left").AttrType(OPTIONAL).Int(0);
+        this->Attr("pad_right").AttrType(OPTIONAL).Int(0);
+        this->Attr("ceil_mode").AttrType(OPTIONAL).Bool(false);
+        this->Attr("count_include_pad").AttrType(OPTIONAL).Bool(true);
+        this->Attr("divisor_override").AttrType(OPTIONAL).Int(0);
 
         OpAICoreConfig aicoreConfig;
         aicoreConfig.DynamicCompileStaticFlag(true)
