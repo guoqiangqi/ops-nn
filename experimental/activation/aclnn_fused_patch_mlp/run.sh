@@ -60,7 +60,8 @@ if [ "$RUN_MODE" = "cpu" ]; then
     TIKU_INC="${TIKICPU}/include"
     TIKU_LIB="${TIKICPU}/lib/${SOC_VERSION}/${CORE_TYPE}"
 
-    g++ -std=c++17 -O0 -g \
+    # ★ 修复: 直接检查 g++ 退出码
+    if ! g++ -std=c++17 -O0 -g \
         -D__CCE_KT_TEST__ \
         -I"${TIKU_INC}" \
         -I"${CANN_INC}" \
@@ -70,7 +71,10 @@ if [ "$RUN_MODE" = "cpu" ]; then
         "${TEST_DIR}/main.cpp" \
         -L"${TIKU_LIB}" -ltikicpulib \
         -Wl,-rpath,"${TIKU_LIB}" \
-        -o "${TEST_DIR}/test_cpu"
+        -o "${TEST_DIR}/test_cpu"; then
+        echo "[ERROR] CPU mode compilation failed."
+        exit 1
+    fi
     BINARY="${TEST_DIR}/test_cpu"
 
 else
@@ -93,7 +97,8 @@ else
         exit 1
     fi
 
-    g++ -std=c++17 -O2 \
+    # ★ 修复: 直接检查 g++ 退出码
+    if ! g++ -std=c++17 -O2 \
         -I"${CANN_INC}" \
         -I"${SCRIPT_DIR}/op_host" \
         -I"${BUILD_OUT}/autogen" \
@@ -105,17 +110,15 @@ else
         -lnnopbase \
         -Wl,-rpath,"${CANN_LIB}" \
         -Wl,-rpath,"${BUILD_OUT}/op_host" \
-        -o "${TEST_DIR}/test_npu"
+        -o "${TEST_DIR}/test_npu"; then
+        echo "[ERROR] NPU mode compilation failed."
+        exit 1
+    fi
     BINARY="${TEST_DIR}/test_npu"
 
     # 让 ACL 框架能找到自定义算子包
     export LD_LIBRARY_PATH="${BUILD_OUT}/op_host:${CANN_LIB}:${LD_LIBRARY_PATH}"
     export ASCEND_CUSTOM_OPP_PATH="${BUILD_OUT}"
-fi
-
-if [ $? -ne 0 ]; then
-    echo "[ERROR] Compilation failed."
-    exit 1
 fi
 
 # ---- 3. 运行 ----

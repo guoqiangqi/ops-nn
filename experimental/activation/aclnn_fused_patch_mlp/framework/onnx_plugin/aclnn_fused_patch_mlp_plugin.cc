@@ -17,15 +17,20 @@
 #include "register/register.h"
 
 namespace domi {
-// Onnx ParseParams
-Status ParseParamaclnnFusedPatchMlp(const ge::Operator& op_src, ge::Operator& op_dest) {
+// ★ 修复: Onnx ParseParams 函数名拼写错误
+// 原: ParseParamaclnnFusedPatchMlp (缺少 's')
+// 改为: ParseParamsAclnnFusedPatchMlp
+Status ParseParamsAclnnFusedPatchMlp(const ge::Operator& op_src, ge::Operator& op_dest)
+{
     // To do: Implement the operator plugin by referring to the Onnx Operator Development Guide.
     return SUCCESS;
 }
 
+// ★ 修复: 注册时同步更新函数名引用
 // register aclnnFusedPatchMlp op info to GE
-REGISTER_CUSTOM_OP("aclnnFusedPatchMlp")     // Set the registration name of operator
-    .FrameworkType(ONNX)   // Operator name with the original framework
-    .OriginOpType("")      // Set the original frame type of the operator
-    .ParseParamsByOperatorFn(ParseParamaclnnFusedPatchMlp); // Registering the callback function for parsing operator parameters
-}  // namespace domi
+REGISTER_CUSTOM_OP("aclnnFusedPatchMlp") // Set the registration name of operator
+    .FrameworkType(ONNX)                 // Operator name with the original framework
+    .OriginOpType("")                    // Set the original frame type of the operator
+    .ParseParamsByOperatorFn(
+        ParseParamsAclnnFusedPatchMlp); // Registering the callback function for parsing operator parameters
+} // namespace domi

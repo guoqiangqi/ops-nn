@@ -37,9 +37,9 @@
                     "type": "STRING",
                     "value": "customize"
                 },
-                "ASCEND_CANN_PACKAGE_PATH": {
+                "★ 修复: 使用环境变量占位符 ★": {
                     "type": "PATH",
-                    "value": "/ddhome/patchmlp_wcy/Ascend/cann-9.1.0-beta.1"
+                    "value": "$env{ASCEND_HOME_PATH}"
                 },
                 "ASCEND_PYTHON_EXECUTABLE": {
                     "type": "STRING",
