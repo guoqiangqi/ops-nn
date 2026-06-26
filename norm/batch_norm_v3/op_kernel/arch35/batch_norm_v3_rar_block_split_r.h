@@ -167,8 +167,9 @@ public:
         pipe.InitBuffer(countTbuf1, tilingData->ubFactor * sizeof(float));
         pipe.InitBuffer(countTbuf2, usedCoreNumAlign * sizeof(float));
 
+        uint64_t firstVcaddNumCeilAlign = GetFirstVcaddNumCeilAlign();
         pipe.InitBuffer(tmpTbuf3, AscendC::Std::max(static_cast<uint64_t>(usedCoreNum * tilingData->patternAAlign),
-                                                    CEIL_ALIGN(FIRST_VCADD_RESULT_MAX_NUM, FP32_BLOCK_ALIGN_SIZE)) * sizeof(float));
+                                                    tilingData->patternA * firstVcaddNumCeilAlign) * sizeof(float));
     }
 
     __aicore__ inline void Process()
@@ -565,16 +566,22 @@ private:
         __local_mem__ float* batchMeanInUbAddr = (__local_mem__ float*)finalMeanTensor.GetPhyAddr();
         __local_mem__ float* batchRstdInUbAddr = (__local_mem__ float*)finalVarTensor.GetPhyAddr();
         __local_mem__ float* tmpUbAddr = (__local_mem__ float*)tmpTensor.GetPhyAddr();
-        // AR高性能二分累加  64 * 2<R轴大小
-        if(numRAlign < VL_F32 * VL_F32 * NUM_TWO){
+        // AR高性能二分累加
+        uint32_t firstVcaddNum = GetFirstVcaddNum();
+        if (firstVcaddNum <= VL_F32) {
             WelfordRARFinalizeMeanVF<NUM_ONE>(
                 tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
             WelfordRARFinalizeVarVF<NUM_ONE>(
                 tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
-        } else {
+        } else if (firstVcaddNum <= VL_F32 * NUM_TWO) {
             WelfordRARFinalizeMeanVF<NUM_TWO>(
                 tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
             WelfordRARFinalizeVarVF<NUM_TWO>(
+                tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+        } else {
+            WelfordRARFinalizeMeanVF<NUM_FOUR>(
+                tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
+            WelfordRARFinalizeVarVF<NUM_FOUR>(
                 tmpMeanLocal, tmpVarLocal, tmpCountLocal, batchMeanInUbAddr, batchRstdInUbAddr, tmpUbAddr, curAUbFactor, numR, numRAlign);
         }
     }
@@ -596,8 +603,8 @@ private:
         uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((rFlodNum + VL_F32 - 1) / VL_F32) - firstFlodAddLoops; // 剩余循环
 
         // first vcadd
-        uint32_t firstVcaddNum = static_cast<uint32_t>((rFlodFactor + VL_F32 - 1 )/ VL_F32); // 最终是二分对齐点个64
-        uint32_t firstVcaddNumCeilAlign = static_cast<uint32_t>((firstVcaddNum + FP32_BLOCK_ALIGN_SIZE - 1) / FP32_BLOCK_ALIGN_SIZE * FP32_BLOCK_ALIGN_SIZE);
+        uint32_t firstVcaddNum = GetFirstVcaddNum(); // 最终是二分对齐点个64
+        uint32_t firstVcaddNumCeilAlign = GetFirstVcaddNumCeilAlign();
 
         // n的作用  sum / allcount
         float scaleCorrection = this->nCorrectionFactor;
@@ -674,6 +681,22 @@ private:
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
                 }
+            } else if constexpr (LAST_LOOP_NUMS == NUM_FOUR) {
+                uint16_t secondReduceLoops = static_cast<uint16_t>((firstVcaddNum + VL_F32 - 1) / VL_F32);
+                for (uint16_t i = 0; i < curAloops; i++) {
+                    uint32_t sregSecondReduce = firstVcaddNum;
+                    MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
+                    DataCopy(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
+                    ReduceSum(sumReg, xReg1, pregLast);
+                    for (uint16_t j = 1; j < secondReduceLoops; j++) {
+                        pregLast = UpdateMask<float>(sregSecondReduce);
+                        DataCopy(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j * VL_F32));
+                        ReduceSum(sumReg3, xReg2, pregLast);
+                        Add(sumReg, sumReg, sumReg3, pregOne);
+                    }
+                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchMeanInUbAddr + i, sumReg, pregOne);
+                }
             }
         }
     }
@@ -695,8 +718,8 @@ private:
         uint16_t firstFlodWithOutAddLoops = static_cast<uint16_t>((rFlodNum + VL_F32 - 1) / VL_F32) - firstFlodAddLoops; // 剩余循环
 
         // first vcadd
-        uint32_t firstVcaddNum = static_cast<uint32_t>((rFlodFactor + VL_F32 - 1 )/ VL_F32); // 最终是二分对齐点个64
-        uint32_t firstVcaddNumCeilAlign = static_cast<uint32_t>((firstVcaddNum + FP32_BLOCK_ALIGN_SIZE - 1) / FP32_BLOCK_ALIGN_SIZE * FP32_BLOCK_ALIGN_SIZE);
+        uint32_t firstVcaddNum = GetFirstVcaddNum(); // 最终是二分对齐点个64
+        uint32_t firstVcaddNumCeilAlign = GetFirstVcaddNumCeilAlign();
 
         // n的作用  sum / allcount
         float numScale = this->nFactor;
@@ -745,7 +768,6 @@ private:
                     DataCopy<float, LoadDist::DIST_NORM>(rM2, tmpVarLocal + rFlodNum + static_cast<uint32_t>(i * rNumAlign + j * VL_F32));
                     Add(xReg2, rM2, xReg2, pregLoop);
                     Muls(xReg2, xReg2, numScale, pregLoop);
-
                     Add(addReg, xReg1, xReg2, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(
@@ -788,6 +810,22 @@ private:
                     ShiftLefts((RegTensor<uint32_t> &)shiftLeft, (RegTensor<uint32_t> &)xReg2, static_cast<int16_t>(0), pregLast);
                     Add(addReg, xReg1, shiftLeft, pregFull);
                     ReduceSum(sumReg, addReg, pregFull);
+                    Muls(sumReg, sumReg, scaleCorrection, pregOne);
+                    DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
+                }
+            } else if constexpr (LAST_LOOP_NUMS == NUM_FOUR) {
+                uint16_t secondReduceLoops = static_cast<uint16_t>((firstVcaddNum + VL_F32 - 1) / VL_F32);
+                for (uint16_t i = 0; i < curAloops; i++) {
+                    uint32_t sregSecondReduce = firstVcaddNum;
+                    MaskReg pregLast = UpdateMask<float>(sregSecondReduce);
+                    DataCopy(xReg1, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign));
+                    ReduceSum(sumReg, xReg1, pregLast);
+                    for (uint16_t j = 1; j < secondReduceLoops; j++) {
+                        pregLast = UpdateMask<float>(sregSecondReduce);
+                        DataCopy(xReg2, tmpLocalUbAddr + static_cast<uint32_t>(i * firstVcaddNumCeilAlign + j * VL_F32));
+                        ReduceSum(sumReg3, xReg2, pregLast);
+                        Add(sumReg, sumReg, sumReg3, pregOne);
+                    }
                     Muls(sumReg, sumReg, scaleCorrection, pregOne);
                     DataCopy<float, StoreDist::DIST_FIRST_ELEMENT_B32>(batchRstdInUbAddr + i, sumReg, pregOne);
                 }
@@ -1058,7 +1096,18 @@ private:
     static constexpr uint32_t ROW_FOUR_OFFSET = 4;
     static constexpr int32_t NUM_ONE = 1;
     static constexpr int32_t NUM_TWO = 2;
-    static constexpr uint32_t FIRST_VCADD_RESULT_MAX_NUM = 128;
+    static constexpr int32_t NUM_FOUR = 4;
+
+    __aicore__ inline uint32_t GetFirstVcaddNum()
+    {
+        return static_cast<uint32_t>((rFlodFactor + VL_F32 - 1) / VL_F32);
+    }
+
+    __aicore__ inline uint32_t GetFirstVcaddNumCeilAlign()
+    {
+        return static_cast<uint32_t>(CEIL_ALIGN(static_cast<uint64_t>(GetFirstVcaddNum()), FP32_BLOCK_ALIGN_SIZE));
+    }
+
     /* ascendc variable */
     TQue<QuePosition::VECIN, 1> xQueue;
     TQue<QuePosition::VECIN, 1> gammaQueue;
