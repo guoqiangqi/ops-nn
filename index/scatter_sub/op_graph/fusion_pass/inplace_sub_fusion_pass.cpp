@@ -32,6 +32,7 @@
 #include "platform/platform_info.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
+#include <algorithm>
 
 using namespace ge;
 using namespace fusion;
@@ -45,7 +46,7 @@ const int64_t CAPTURE_IDX_OUTPUT = 0l;
 const std::string MATCHED_OP_TYPE = "InplaceSub";
 const std::string NOT_SUPPORT_SOC = "Ascend310";
 
-// kCompatibleInherited 出生于 9.0.0(GE_COMPILER_VERSION_NUM = 90000000)。
+// kCompatibleInherited 出于 9.0.0(GE_COMPILER_VERSION_NUM = 90000000)。
 // 本 pass 内部全部使用 8.5.0 已有 API,唯一的新接口是注册 stage kCompatibleInherited,
 // 属兼容场景 D1(仅适用整体静默):9.x 运行时正常融合,8.5.0 运行时空跑。
 const int32_t kGeCompilerVersion900 = 90000000;
@@ -56,6 +57,25 @@ static int32_t GetRuntimeGeCompilerVersion()
     int32_t version = 0;
     aclsysGetVersionNum("ge_compiler", &version);
     return version;
+}
+
+// InplaceSub 输入个数(x, indices, v)
+const size_t kInplaceSubInputNum = 3;
+
+// ScatterSub var/updates 支持的 dtype,与 ScatterSub IR 定义对齐
+static bool IsSupportedDataDtype(const DataType dtype)
+{
+    static const std::initializer_list<DataType> kSupportedDataDtypes = {
+        DT_FLOAT16, DT_FLOAT, DT_INT32, DT_INT8, DT_UINT8, DT_BF16};
+    return std::find(kSupportedDataDtypes.begin(), kSupportedDataDtypes.end(), dtype) != kSupportedDataDtypes.end();
+}
+
+// ScatterSub indices 支持的 dtype(IndexNumberType: int32/int64)
+static bool IsSupportedIndicesDtype(const DataType dtype)
+{
+    static const std::initializer_list<DataType> kSupportedIndicesDtypes = {DT_INT32, DT_INT64};
+    return std::find(kSupportedIndicesDtypes.begin(), kSupportedIndicesDtypes.end(), dtype) !=
+           kSupportedIndicesDtypes.end();
 }
 
 // ---------------------------------------------------------------------------
@@ -186,6 +206,29 @@ bool AInplaceSubFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>&
     std::string typeStr = nodeType.GetString();
     if (typeStr != MATCHED_OP_TYPE) {
         OPS_LOG_D(PASS_NAME.c_str(), "Matched node type %s is not supported, skip.", typeStr.c_str());
+        return false;
+    }
+
+    // 融合后的 ScatterSub 必须支持 var(x)/indices/updates(v) 的 dtype
+    GNode sourceNode = captured.node;
+    if (sourceNode.GetInputsSize() != kInplaceSubInputNum) {
+        OPS_LOG_D(PASS_NAME.c_str(), "InplaceSub input num %zu is not %zu, skip.",
+                  sourceNode.GetInputsSize(), kInplaceSubInputNum);
+        return false;
+    }
+
+    TensorDesc xDesc;
+    OP_LOGE_IF(sourceNode.GetInputDesc(0, xDesc) != SUCCESS, false, PASS_NAME.c_str(), "Get input x desc failed.");
+    TensorDesc indicesDesc;
+    OP_LOGE_IF(
+        sourceNode.GetInputDesc(1, indicesDesc) != SUCCESS, false, PASS_NAME.c_str(), "Get input indices desc failed.");
+    TensorDesc vDesc;
+    OP_LOGE_IF(sourceNode.GetInputDesc(2, vDesc) != SUCCESS, false, PASS_NAME.c_str(), "Get input v desc failed.");
+
+    if (!IsSupportedDataDtype(xDesc.GetDataType()) || !IsSupportedDataDtype(vDesc.GetDataType()) ||
+        !IsSupportedIndicesDtype(indicesDesc.GetDataType())) {
+        OPS_LOG_D(PASS_NAME.c_str(), "ScatterSub does not support input dtype (x:%d, indices:%d, v:%d), skip.",
+                  xDesc.GetDataType(), indicesDesc.GetDataType(), vDesc.GetDataType());
         return false;
     }
 

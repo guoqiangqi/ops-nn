@@ -34,11 +34,12 @@ static std::shared_ptr<Graph> BuildTestGraph(
     DataType xDtype,
     const std::vector<int64_t>& xDims,
     const std::vector<int64_t>& indicesDims,
-    const std::vector<int64_t>& vDims)
+    const std::vector<int64_t>& vDims,
+    DataType indicesDtype = DT_INT32)
 {
     auto graphBuilder = es::EsGraphBuilder("test_graph");
     auto x = graphBuilder.CreateInput(0, "x", xDtype, FORMAT_ND, xDims);
-    auto indices = graphBuilder.CreateInput(1, "indices", DT_INT32, FORMAT_ND, indicesDims);
+    auto indices = graphBuilder.CreateInput(1, "indices", indicesDtype, FORMAT_ND, indicesDims);
     auto v = graphBuilder.CreateInput(2, "v", xDtype, FORMAT_ND, vDims);
 
     ge::Graph* graphPtr = graphBuilder.GetCGraphBuilder()->GetGraph();
@@ -67,7 +68,7 @@ static std::shared_ptr<Graph> BuildTestGraph(
 
     TensorDesc indicesOutDesc;
     indicesNode.GetOutputDesc(0, indicesOutDesc);
-    indicesOutDesc.SetDataType(DT_INT32);
+    indicesOutDesc.SetDataType(indicesDtype);
     indicesOutDesc.SetShape(Shape(indicesDims));
     indicesNode.UpdateOutputDesc(0, indicesOutDesc);
 
@@ -87,7 +88,7 @@ static std::shared_ptr<Graph> BuildTestGraph(
 
     TensorDesc opIn1Desc;
     opNode.GetInputDesc(1, opIn1Desc);
-    opIn1Desc.SetDataType(DT_INT32);
+    opIn1Desc.SetDataType(indicesDtype);
     opIn1Desc.SetShape(Shape(indicesDims));
     opIn1Desc.SetFormat(FORMAT_ND);
     opNode.UpdateInputDesc(1, opIn1Desc);
@@ -241,7 +242,36 @@ TEST_F(AInplaceSubFusionPassTest, unsupportedPlatformFail)
     auto graph = BuildTestGraph(DT_FLOAT, {33, 5}, {600}, {600, 5});
     CustomPassContext passContext;
     OPS::NN::AInplaceSubFusionPass pass;
-    pass.Run(graph, passContext);
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
+    EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
+    EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
+}
+
+// 不支持的 data dtype(如 DT_DOUBLE):ScatterSub 不支持,不融合
+TEST_F(AInplaceSubFusionPassTest, unsupportedDtypeFail)
+{
+    SetPlatform("Ascend950");
+    auto graph = BuildTestGraph(DT_DOUBLE, {4, 8}, {2}, {2, 8});
+    CustomPassContext passContext;
+    OPS::NN::AInplaceSubFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
+    EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
+    EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
+    EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));
+}
+
+// 不支持的 indices dtype(非 int32/int64,如 DT_INT16):不融合
+TEST_F(AInplaceSubFusionPassTest, unsupportedIndicesDtypeFail)
+{
+    SetPlatform("Ascend950");
+    auto graph = BuildTestGraph(DT_FLOAT, {4, 8}, {2}, {2, 8}, DT_INT16);
+    CustomPassContext passContext;
+    OPS::NN::AInplaceSubFusionPass pass;
+    Status status = pass.Run(graph, passContext);
+    EXPECT_EQ(status, GRAPH_NOT_CHANGED);
     EXPECT_FALSE(FindNodeByType(graph, "TensorMove"));
     EXPECT_FALSE(FindNodeByType(graph, "ScatterSub"));
     EXPECT_TRUE(FindNodeByType(graph, "InplaceSub"));

@@ -318,5 +318,10 @@ CustomPassStage GetInplaceUpdateFusionPassStage()
 }
 }  // namespace
 REG_FUSION_PASS(AInplaceUpdateFusionPass).Stage(GetInplaceUpdateFusionPassStage());
+#else
+// 8.5.0 compile: kCompatibleInherited enum does not exist, register to the 8.5.0 stage
+// kAfterInferShape. This pass uses only 8.5.0-compatible APIs internally, so 8.5.0 compile
+// + 8.5.0 runtime fuses normally (aligned with inplace_add / inplace_sub).
+REG_FUSION_PASS(AInplaceUpdateFusionPass).Stage(CustomPassStage::kAfterInferShape);
 #endif
 } // namespace ops
