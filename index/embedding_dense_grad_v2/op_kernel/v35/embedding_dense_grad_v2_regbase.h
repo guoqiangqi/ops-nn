@@ -1060,32 +1060,68 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     uint32_t beginNumber = indicesNumber;
     uint32_t endNumber = indicesNumber + 1;
 
+    constexpr static uint32_t perVfProcessNum = platform::GetVRegSize() / sizeof(int32_t);
+    uint32_t beginLoop = beginNumber / perVfProcessNum;
+    uint32_t beginTail = beginNumber - beginLoop * perVfProcessNum;
+    uint32_t endLoop = endNumber / perVfProcessNum;
+    uint32_t endTail = endNumber - endLoop * perVfProcessNum;
+    uint32_t srcStride = perVfProcessNum * interval;
+
+    auto ubBeginSrc = ubBeginAddr;
+    auto ubBeginDst = ubBeginAddr;
+    auto ubEndSrc = ubEndAddr;
+    auto ubEndDst = ubEndAddr;
+
     __VEC_SCOPE__ {
         RegTensorType index;
         RegCastType indexCast;
         RegTensorType vregBegin;
         RegTensorType vregEnd;
 
-        MicroAPI::MaskReg beginMask;
-        MicroAPI::MaskReg endMask;
+        MicroAPI::MaskReg pMaskAll;
         if constexpr (IsSameType<IDX_T, int64_t>::value) {
-            beginMask = MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(beginNumber);
-            endMask = MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(endNumber);
+            pMaskAll = MicroAPI::CreateMask<IDX_T, MicroAPI::MaskPattern::ALL, MicroAPI::RegTraitNumTwo>();
         } else {
-            beginMask = MicroAPI::UpdateMask<IDX_T>(beginNumber);
-            endMask = MicroAPI::UpdateMask<IDX_T>(endNumber);
+            pMaskAll = MicroAPI::CreateMask<IDX_T, MicroAPI::MaskPattern::ALL>();
         }
 
         MicroAPI::Arange(index, 0);
-
-        Muls(index, index, (IDX_T)interval, endMask);
+        Muls(index, index, (IDX_T)interval, pMaskAll);
         indexCast = (RegCastType&)index;
 
-        MicroAPI::DataCopyGather(vregBegin, (__local_mem__ IDX_T *)(ubBeginAddr), indexCast, beginMask);
-        MicroAPI::DataCopyGather(vregEnd, (__local_mem__ IDX_T *)(ubEndAddr), indexCast, endMask);
+        for (uint16_t i = 0; i < beginLoop; ++i) {
+            MicroAPI::DataCopyGather(vregBegin, (__local_mem__ IDX_T *)(ubBeginSrc), indexCast, pMaskAll);
+            MicroAPI::DataCopy((__local_mem__ IDX_T *)ubBeginDst, vregBegin, pMaskAll);
+            ubBeginSrc = ubBeginSrc + srcStride;
+            ubBeginDst = ubBeginDst + perVfProcessNum;
+        }
+        if (beginTail > 0) {
+            MicroAPI::MaskReg pTail;
+            if constexpr (IsSameType<IDX_T, int64_t>::value) {
+                pTail = MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(beginTail);
+            } else {
+                pTail = MicroAPI::UpdateMask<IDX_T>(beginTail);
+            }
+            MicroAPI::DataCopyGather(vregBegin, (__local_mem__ IDX_T *)(ubBeginSrc), indexCast, pTail);
+            MicroAPI::DataCopy((__local_mem__ IDX_T *)ubBeginDst, vregBegin, pTail);
+        }
 
-        MicroAPI::DataCopy((__local_mem__ IDX_T *)ubBeginAddr, vregBegin, beginMask);
-        MicroAPI::DataCopy((__local_mem__ IDX_T *)ubEndAddr, vregEnd, endMask);
+        for (uint16_t i = 0; i < endLoop; ++i) {
+            MicroAPI::DataCopyGather(vregEnd, (__local_mem__ IDX_T *)(ubEndSrc), indexCast, pMaskAll);
+            MicroAPI::DataCopy((__local_mem__ IDX_T *)ubEndDst, vregEnd, pMaskAll);
+            ubEndSrc = ubEndSrc + srcStride;
+            ubEndDst = ubEndDst + perVfProcessNum;
+        }
+        if (endTail > 0) {
+            MicroAPI::MaskReg pTail;
+            if constexpr (IsSameType<IDX_T, int64_t>::value) {
+                pTail = MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(endTail);
+            } else {
+                pTail = MicroAPI::UpdateMask<IDX_T>(endTail);
+            }
+            MicroAPI::DataCopyGather(vregEnd, (__local_mem__ IDX_T *)(ubEndSrc), indexCast, pTail);
+            MicroAPI::DataCopy((__local_mem__ IDX_T *)ubEndDst, vregEnd, pTail);
+        }
     }
 }
 
@@ -1102,11 +1138,15 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
     auto ubIdxEndAddr = (__ubuf__ IDX_T*)indicesEndTensor.GetPhyAddr();
     auto ubDstAddr = (__ubuf__ IDX_T*)rearrangeIndices.GetPhyAddr(indexCountInBlock_);
 
-    uint32_t tailNum = totalIndicesNum > perVfIndices_? (totalIndicesNum - perVfIndices_) : 0;
-    uint32_t stride = perVfIndices_;
-    if constexpr (IsSameType<IDX_T, int64_t>::value) {
-        stride = perVfIndices_ * DOUBLE;
-    }
+    constexpr static uint32_t perVfProcessNum = platform::GetVRegSize() / sizeof(int32_t);
+    uint32_t perInterleave = perVfProcessNum * DOUBLE;
+    uint32_t loopCnt = totalIndicesNum / perInterleave;
+    uint32_t remainNum = totalIndicesNum - loopCnt * perInterleave;
+    uint32_t strideNum = perVfProcessNum;
+
+    auto ubIdxBeginSrc = ubIdxBeginAddr;
+    auto ubIdxEndSrc = ubIdxEndAddr;
+    auto ubDst = ubDstAddr;
 
     __VEC_SCOPE__
     {
@@ -1115,22 +1155,36 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         RegTensorType vDstReg0;
         RegTensorType vDstReg1;
 
-        AscendC::MicroAPI::DataCopy(vSrcReg0, ubIdxEndAddr);
-        AscendC::MicroAPI::DataCopy(vSrcReg1, ubIdxBeginAddr);
-        AscendC::MicroAPI::Interleave(vDstReg0, vDstReg1, vSrcReg0, vSrcReg1);
-
-        MicroAPI::MaskReg lowerMask;
-        MicroAPI::MaskReg higherMask;
+        MicroAPI::MaskReg pMaskAll;
         if constexpr (IsSameType<IDX_T, int64_t>::value) {
-            lowerMask = AscendC::MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(totalIndicesNum);
-            higherMask = AscendC::MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(tailNum);
+            pMaskAll = AscendC::MicroAPI::CreateMask<IDX_T, MicroAPI::MaskPattern::ALL, MicroAPI::RegTraitNumTwo>();
         } else {
-            lowerMask = AscendC::MicroAPI::UpdateMask<IDX_T>(totalIndicesNum);
-            higherMask = AscendC::MicroAPI::UpdateMask<IDX_T>(tailNum);
+            pMaskAll = AscendC::MicroAPI::CreateMask<IDX_T, MicroAPI::MaskPattern::ALL>();
         }
 
-        AscendC::MicroAPI::DataCopy(ubDstAddr, vDstReg0, lowerMask);
-        AscendC::MicroAPI::DataCopy(ubDstAddr + stride, vDstReg1, higherMask);
+        for (uint16_t i = 0; i < loopCnt; i++) {
+            AscendC::MicroAPI::DataCopy(vSrcReg0, ubIdxEndSrc);
+            AscendC::MicroAPI::DataCopy(vSrcReg1, ubIdxBeginSrc);
+            AscendC::MicroAPI::Interleave(vDstReg0, vDstReg1, vSrcReg0, vSrcReg1);
+            AscendC::MicroAPI::DataCopy(ubDst, vDstReg0, pMaskAll);
+            AscendC::MicroAPI::DataCopy(ubDst + strideNum, vDstReg1, pMaskAll);
+            ubIdxEndSrc = ubIdxEndSrc + perVfProcessNum;
+            ubIdxBeginSrc = ubIdxBeginSrc + perVfProcessNum;
+            ubDst = ubDst + perInterleave;
+        }
+
+        if (remainNum > 0) {
+            AscendC::MicroAPI::DataCopy(vSrcReg0, ubIdxEndSrc);
+            AscendC::MicroAPI::DataCopy(vSrcReg1, ubIdxBeginSrc);
+            AscendC::MicroAPI::Interleave(vDstReg0, vDstReg1, vSrcReg0, vSrcReg1);
+            MicroAPI::MaskReg tailMask;
+            if constexpr (IsSameType<IDX_T, int64_t>::value) {
+                tailMask = AscendC::MicroAPI::UpdateMask<IDX_T, MicroAPI::RegTraitNumTwo>(remainNum);
+            } else {
+                tailMask = AscendC::MicroAPI::UpdateMask<IDX_T>(remainNum);
+            }
+            AscendC::MicroAPI::DataCopy(ubDst, vDstReg0, tailMask);
+        }
     }
 
     inQueGrad_.FreeTensor(indicesBeginTensor);
