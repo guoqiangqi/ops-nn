@@ -153,8 +153,8 @@ bool PpMatMulDefault::GetMatMulTilingData()
 {
     ppMatmulDefaultTilingData_.SetBaseShape(matMulInfo_.batchSize, matMulInfo_.m, matMulInfo_.k, matMulInfo_.n);
     OpShape opShape = ppMatmulDefaultTilingData_.opShape;
+    constexpr uint32_t kDefaultCoreSplitNum = 8;
     if (opShape.m < opShape.n) {
-        constexpr uint32_t kDefaultCoreSplitNum = 8;
         TilingFunc<false, OpShape, PpMatmulDefaultTilingData, HardwareInfo, MatMulInfo>(opShape,
             ppMatmulDefaultTilingData_, hardwareInfo_, matMulInfo_, true, kDefaultCoreSplitNum);
     } else {
