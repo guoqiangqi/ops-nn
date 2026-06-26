@@ -17,10 +17,16 @@ npu_op_library(cust_onnx_parsers ONNX_PLUGIN
     ${plugin_srcs}
 )
 
-# ★ 使用变量 package_name（现在已经在顶层正确设置）
-# ★ 同时添加 PACKAGE 关键字，明确指定包名
-npu_op_package_add(
-    PACKAGE ${package_name}
-    LIBRARY
-        cust_onnx_parsers
-)
+# ★ 关键修复：直接使用包名，不加 PACKAGE 关键字
+# 如果 package_name 变量为空，直接使用字符串 "customize"
+if(NOT package_name)
+    npu_op_package_add("customize"
+        LIBRARY
+            cust_onnx_parsers
+    )
+else()
+    npu_op_package_add(${package_name}
+        LIBRARY
+            cust_onnx_parsers
+    )
+endif()
