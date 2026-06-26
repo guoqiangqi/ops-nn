@@ -56,16 +56,16 @@ static inline const gert::Shape NormalizeScalarShape(const gert::Shape& inputSha
     return inputShape;
 }
 
-// 获取平台信息（V2D 专用：ubSize 用于 UB 切分，coreNum 用于多核切分）
-static ge::graphStatus QueryV2dPlatInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
+// 获取平台信息（V2D: ubSize 用于 UB 切分，availableCoreNum 用于多核切分）
+static ge::graphStatus QueryV2dPlatInfo(gert::TilingContext* ctx, uint64_t* ubCapacity, int64_t* aivCoreCnt)
 {
-    fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-    *coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF(*coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubSize);
-    OP_CHECK_IF(*ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    fe::PlatFormInfos* platInfo = ctx->GetPlatformInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(ctx, platInfo);
+    auto platform = platform_ascendc::PlatformAscendC(platInfo);
+    *aivCoreCnt = platform.GetCoreNumAiv();
+    OP_CHECK_IF(*aivCoreCnt == 0, OP_LOGE(ctx, "aiv core count is 0"), return ge::GRAPH_FAILED);
+    platform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, *ubCapacity);
+    OP_CHECK_IF(*ubCapacity == 0, OP_LOGE(ctx, "ub capacity is 0"), return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 

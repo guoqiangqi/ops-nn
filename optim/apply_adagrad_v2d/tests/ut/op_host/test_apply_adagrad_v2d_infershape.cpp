@@ -12,7 +12,7 @@
 #include <gtest/gtest.h>
 #include "register/op_impl_registry.h"
 #include "kernel_run_context_facker.h"
-#include "../../../op_graph/../../../op_graph/apply_adagrad_v2d_proto.h"
+#include "../../../op_graph/apply_adagrad_v2d_proto.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"

@@ -32,17 +32,13 @@ namespace l0op {
 
 OP_TYPE_REGISTER(ApplyAdagradDAD);
 
-std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ApplyAdagradDAD(
-    const aclTensor* varRef,
-    const aclTensor* gradientAccumulatorRef,
-    const aclTensor* gradientSquaredAccumulatorRef,
-    const aclTensor* grad,
-    const aclTensor* lr,
-    const aclTensor* l1,
-    const aclTensor* l2,
-    const aclTensor* globalStep,
-    bool useLocking,
-    aclOpExecutor* executor)
+std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ApplyAdagradDAD(const aclTensor* varRef,
+                                                                                 const aclTensor* gradientAccumulatorRef,
+                                                                                 const aclTensor* gradientSquaredAccumulatorRef,
+                                                                                 const aclTensor* grad, const aclTensor* lr,
+                                                                                 const aclTensor* l1, const aclTensor* l2,
+                                                                                 const aclTensor* globalStep, bool useLocking,
+                                                                                 aclOpExecutor* executor)
 {
     L0_DFX(ApplyAdagradDAD, varRef, gradientAccumulatorRef, gradientSquaredAccumulatorRef,
            grad, lr, l1, l2, globalStep, useLocking);

@@ -20,17 +20,13 @@
 namespace l0op {
 
 // L0 API declaration (implementation in .cpp)
-std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ApplyAdagradDAD(
-    const aclTensor* varRef,
-    const aclTensor* gradientAccumulatorRef,
-    const aclTensor* gradientSquaredAccumulatorRef,
-    const aclTensor* grad,
-    const aclTensor* lr,
-    const aclTensor* l1,
-    const aclTensor* l2,
-    const aclTensor* globalStep,
-    bool useLocking,
-    aclOpExecutor* executor);
+std::tuple<const aclTensor*, const aclTensor*, const aclTensor*> ApplyAdagradDAD(const aclTensor* varRef,
+                                                                                 const aclTensor* gradientAccumulatorRef,
+                                                                                 const aclTensor* gradientSquaredAccumulatorRef,
+                                                                                 const aclTensor* grad, const aclTensor* lr,
+                                                                                 const aclTensor* l1, const aclTensor* l2,
+                                                                                 const aclTensor* globalStep, bool useLocking,
+                                                                                 aclOpExecutor* executor);
 
 }  // namespace l0op
 
