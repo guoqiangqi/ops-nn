@@ -36,7 +36,7 @@ fast_hadamard/
 ├── fast_hadamard.cpp               // device kernel（pto ISA）+ <<<>>> 启动 + torch 注册
 ├── examples
 │   ├── benchmark.py                // torch.ops 时延基准
-│   └── rotate_quant_binding.cpp    // benchmark 可选 rotate_quant 对比项的 PyTorch 绑定
+│   └── rotate_quant_binding.cc     // benchmark 可选 rotate_quant 对比项的 PyTorch 绑定
 └── tests
     └── test_fast_hadamard.py       // torch.ops 正确性测试（对照 CPU 参考）
 ```

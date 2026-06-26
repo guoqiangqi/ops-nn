@@ -71,7 +71,7 @@ def load_rotate_quant():
         or "/usr/local/Ascend/cann"
     api = f"{ascend}/opp/vendors/custom_nn/op_api"
     try:
-        src = Path(__file__).with_name("rotate_quant_binding.cpp")
+        src = Path(__file__).with_name("rotate_quant_binding.cc")
         load(
             name="rotate_baseline_ext", sources=[str(src)],
             extra_include_paths=[f"{ascend}/include", f"{api}/include"],
