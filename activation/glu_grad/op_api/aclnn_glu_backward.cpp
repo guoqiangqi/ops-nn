@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_glu_backward.h"
+#include "glu_grad.h"
 #include "sigmoid.h"
 #include "level0/split_v.h"
 #include "level0/mul.h"
@@ -24,8 +25,10 @@
 #include "opdev/op_executor.h"
 #include "opdev/op_log.h"
 #include "opdev/tensor_view_utils.h"
+#include "opdev/platform.h"
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
+#include "op_api/aclnn_util.h"
 
 using namespace op;
 #ifdef __cplusplus
@@ -33,6 +36,8 @@ extern "C" {
 #endif
 
 /* GLU反向算子的完整计算流程如下:
+ *
+ * A2路径 (SplitV + Sigmoid + Mul + Sub + ConcatD):
  *                                     self
  *                                      |
  *           gradOut        Contiguous(workspace_8)
@@ -55,6 +60,18 @@ extern "C" {
  *                                ViewCopy
  *                                    |
  *                                   out
+ *
+ * A5路径 (GluGrad单kernel):
+ *           gradOut              self
+ *              |                  |
+ *     Contiguous(workspace_0)  Contiguous(workspace_1)
+ *              \                /
+ *               \              /
+ *                GluGrad(workspace_2)
+ *                       |
+ *                    ViewCopy
+ *                       |
+ *                      out
  */
 
 constexpr size_t MAX_DIM_LEN = 8;
@@ -67,16 +84,21 @@ static bool CheckNotNull(const aclTensor *gradOut, const aclTensor *self, const 
   return true;
 }
 
-// 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> ASCEND910_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE};
 
 static const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_DOUBLE, op::DataType::DT_BF16};
 
+static const std::initializer_list<op::DataType> ASCEND950_DTYPE_SUPPORT_LIST = {
+    op::DataType::DT_FLOAT, op::DataType::DT_FLOAT16, op::DataType::DT_BF16};
+
 static const std::initializer_list<DataType>& GetDtypeSupportList() {
-  if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
-      GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    return ASCEND950_DTYPE_SUPPORT_LIST;
+  } else if (GetCurrentPlatformInfo().GetSocVersion() >= SocVersion::ASCEND910B &&
+             GetCurrentPlatformInfo().GetSocVersion() <= SocVersion::ASCEND910E) {
     return ASCEND910B_DTYPE_SUPPORT_LIST;
   } else {
     return ASCEND910_DTYPE_SUPPORT_LIST;
@@ -85,29 +107,20 @@ static const std::initializer_list<DataType>& GetDtypeSupportList() {
 
 static bool CheckDtypeValid(const aclTensor *gradOut, const aclTensor *self, const aclTensor *out) {
   const auto& supportList = GetDtypeSupportList();
-  // 检查self数据类型是否在算子的支持列表内
   OP_CHECK_DTYPE_NOT_SUPPORT(self, supportList, return false);
-
-  // 检查gradOut的dtype必修与self一致
   OP_CHECK_DTYPE_NOT_MATCH(gradOut, self->GetDataType(), return false);
-
-  // 检查out的dtype必修与self一致
   OP_CHECK_DTYPE_NOT_MATCH(out, self->GetDataType(), return false);
-
   return true;
 }
 
 static bool CheckParamsDataAndShape(const aclTensor *gradOut, const aclTensor *self,
                                     int64_t dim, const aclTensor *out) {
-  // self、out的维度大于 MAX_DIM_LEN
   OP_CHECK_MAX_DIM(self, MAX_DIM_LEN, return false);
   OP_CHECK_MAX_DIM(out, MAX_DIM_LEN, return false);
   OP_CHECK_MAX_DIM(gradOut, MAX_DIM_LEN, return false);
 
-  // self的维度必须大于0
   OP_CHECK_MIN_DIM(self, 1, return false);
 
-  // 入参dim超出了self的shape可选维度范围[-self.dim，self.dim-1]
   int64_t selfDim = static_cast<int64_t>(self->GetViewShape().GetDimNum());
   if (dim < -selfDim || dim >= selfDim) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Dimension out of range (expected to be in range of [%ld, %ld], but got %ld).",
@@ -115,20 +128,17 @@ static bool CheckParamsDataAndShape(const aclTensor *gradOut, const aclTensor *s
     return false;
   }
 
-  // 获取dim的非负数维度值selfDim=3时(-3,-2,-1) -> (0,1,2)
   int64_t positiveDim = dim;
   if (dim < 0) {
     positiveDim += selfDim;
   }
 
-  // 入参self根据指定的dim所对应的维度不能整除2
   int64_t splitShape = self->GetViewShape().GetDim(positiveDim);
   if (splitShape % SPLIT_NUM != 0) {
     OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Halving dimension must be even, but dimension %ld is size %ld.", dim, splitShape);
     return false;
   }
 
-  // gradOut 的shape不等于self根据dim拆分后的shape
   op::Shape gradOutShapeExpect = self->GetViewShape();
   int64_t gradOutShapeExpectForDim = gradOutShapeExpect.GetDim(static_cast<size_t>(positiveDim)) / SPLIT_NUM;
   gradOutShapeExpect.SetDim(static_cast<size_t>(positiveDim), gradOutShapeExpectForDim);
@@ -138,28 +148,25 @@ static bool CheckParamsDataAndShape(const aclTensor *gradOut, const aclTensor *s
     return false;
   }
 
-  // out 的shape不等于self的shape
   OP_CHECK_SHAPE_NOT_EQUAL(out, self, return false);
 
   return true;
 }
 
 static aclnnStatus CheckParams(const aclTensor *gradOut, const aclTensor *self, int64_t dim, const aclTensor *out) {
-  // 1.检查入参参数是否为空指针
   CHECK_RET(CheckNotNull(gradOut, self, out), ACLNN_ERR_PARAM_NULLPTR);
-
-  // 2. 检查输入的数据类型是否在API支持的数据类型范围之内
   CHECK_RET(CheckDtypeValid(gradOut, self, out), ACLNN_ERR_PARAM_INVALID);
-
-  // 3. 检查输入数据的有效性
   CHECK_RET(CheckParamsDataAndShape(gradOut, self, dim, out), ACLNN_ERR_PARAM_INVALID);
-
   return ACLNN_SUCCESS;
+}
+
+static bool IsRegbaseArch() {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
+  return Ops::NN::AclnnUtil::IsRegbase(curArch);
 }
 
 static inline aclIntArray *getDimAndSplitSize(const aclTensor *self, int64_t &positiveDim, int64_t dim,
                                               aclOpExecutor *executor) {
-  // 入参self根据指定的dim所对应的维度除2,获取SplitV需要的splitSize
   int64_t selfDim = static_cast<int64_t>(self->GetViewShape().GetDimNum());
   if (dim < 0) {
     positiveDim += selfDim;
@@ -241,6 +248,46 @@ static aclnnStatus AssembleOutput(const aclTensor *gradA, const aclTensor *gradB
   return ACLNN_SUCCESS;
 }
 
+static aclnnStatus ExecGluBackwardA2(const aclTensor *gradOut, const aclTensor *self, int64_t dim,
+                                     const aclTensor *out, aclOpExecutor *executor) {
+  int64_t positiveDim = dim;
+  auto splitSize = getDimAndSplitSize(self, positiveDim, dim, executor);
+  bool needCast = (self->GetDataType() == op::DataType::DT_FLOAT16);
+
+  const aclTensor *selfContiguous = nullptr;
+  const aclTensor *gradOutContiguous = nullptr;
+  auto status = PrepareInputs(self, gradOut, needCast, &selfContiguous, &gradOutContiguous, executor);
+  CHECK_RET(status == ACLNN_SUCCESS, status);
+
+  const aclTensor *gradA = nullptr;
+  const aclTensor *gradB = nullptr;
+  status = ComputeGluBackward(selfContiguous, gradOutContiguous, splitSize, positiveDim,
+                              &gradA, &gradB, executor);
+  CHECK_RET(status == ACLNN_SUCCESS, status);
+
+  status = AssembleOutput(gradA, gradB, positiveDim, needCast, out, executor);
+  CHECK_RET(status == ACLNN_SUCCESS, status);
+
+  return ACLNN_SUCCESS;
+}
+
+static aclnnStatus ExecGluBackwardA5(const aclTensor *gradOut, const aclTensor *self, int64_t dim,
+                                     const aclTensor *out, aclOpExecutor *executor) {
+  auto selfContiguous = l0op::Contiguous(self, executor);
+  CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  auto gradOutContiguous = l0op::Contiguous(gradOut, executor);
+  CHECK_RET(gradOutContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  auto result = l0op::GluGrad(gradOutContiguous, selfContiguous, dim, executor);
+  CHECK_RET(result != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  auto viewCopyResult = l0op::ViewCopy(result, out, executor);
+  CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
+
+  return ACLNN_SUCCESS;
+}
+
 aclnnStatus aclnnGluBackwardGetWorkspaceSize(const aclTensor *gradOut, const aclTensor *self, int64_t dim,
                                              const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {
   L2_DFX_PHASE_1(aclnnGluBackward, DFX_IN(gradOut, self, dim), DFX_OUT(out));
@@ -256,22 +303,12 @@ aclnnStatus aclnnGluBackwardGetWorkspaceSize(const aclTensor *gradOut, const acl
     return ACLNN_SUCCESS;
   }
 
-  int64_t positiveDim = dim;
-  auto splitSize = getDimAndSplitSize(self, positiveDim, dim, uniqueExecutor.get());
-  bool needCast = (self->GetDataType() == op::DataType::DT_FLOAT16);
-
-  const aclTensor *selfContiguous = nullptr;
-  const aclTensor *gradOutContiguous = nullptr;
-  auto status = PrepareInputs(self, gradOut, needCast, &selfContiguous, &gradOutContiguous, uniqueExecutor.get());
-  CHECK_RET(status == ACLNN_SUCCESS, status);
-
-  const aclTensor *gradA = nullptr;
-  const aclTensor *gradB = nullptr;
-  status = ComputeGluBackward(selfContiguous, gradOutContiguous, splitSize, positiveDim,
-                              &gradA, &gradB, uniqueExecutor.get());
-  CHECK_RET(status == ACLNN_SUCCESS, status);
-
-  status = AssembleOutput(gradA, gradB, positiveDim, needCast, out, uniqueExecutor.get());
+  aclnnStatus status;
+  if (IsRegbaseArch()) {
+    status = ExecGluBackwardA5(gradOut, self, dim, out, uniqueExecutor.get());
+  } else {
+    status = ExecGluBackwardA2(gradOut, self, dim, out, uniqueExecutor.get());
+  }
   CHECK_RET(status == ACLNN_SUCCESS, status);
 
   *workspaceSize = uniqueExecutor->GetWorkspaceSize();
@@ -281,7 +318,6 @@ aclnnStatus aclnnGluBackwardGetWorkspaceSize(const aclTensor *gradOut, const acl
 
 aclnnStatus aclnnGluBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {
   L2_DFX_PHASE_2(aclnnGluBackward);
-  // 固定写法，调用框架能力，完成计算
   return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);
 }
 
