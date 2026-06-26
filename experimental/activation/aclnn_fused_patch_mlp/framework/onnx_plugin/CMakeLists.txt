@@ -17,16 +17,9 @@ npu_op_library(cust_onnx_parsers ONNX_PLUGIN
     ${plugin_srcs}
 )
 
-# ★ 关键修复：直接使用包名，不加 PACKAGE 关键字
-# 如果 package_name 变量为空，直接使用字符串 "customize"
-if(NOT package_name)
-    npu_op_package_add("customize"
-        LIBRARY
-            cust_onnx_parsers
-    )
-else()
-    npu_op_package_add(${package_name}
-        LIBRARY
-            cust_onnx_parsers
-    )
-endif()
+# CANN9.1 强制要求添加 customize 参数，标准aclnn算子填OFF
+npu_op_package_add(${package_name}
+    LIBRARY
+        cust_onnx_parsers
+    customize OFF
+)
