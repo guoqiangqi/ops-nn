@@ -517,6 +517,27 @@ def aclnn_quant_conv_golden(
         bias_shape = (1, bias_np.shape[0]) + (1,) * conv_dim
         out_np = out_np + bias_np.reshape(bias_shape)
 
+    resolved_dtype = output_dtype
+    if resolved_dtype is None:
+        tensor_dtypes = kwargs.get('tensor_dtypes', None)
+        if tensor_dtypes is not None and not isinstance(tensor_dtypes, str):
+            output_tensor_index = kwargs.get("output_tensor_indexes", [-1])[0]
+            resolved_dtype = tensor_dtypes[output_tensor_index]
+        else:
+            resolved_dtype = tensor_dtypes
+
+    pre_round_dtypes = {"float16", "bfloat16"}
+    dtype_name = resolved_dtype if isinstance(resolved_dtype, str) else str(resolved_dtype).split('.')[-1] if isinstance(resolved_dtype, torch.dtype) else None
+    if dtype_name in pre_round_dtypes:
+        out_np = convert_output_dtype(out_np, resolved_dtype)
+        if roundMode in ["rint", "round"]:
+            out_np = np.rint(out_np).astype(out_np.dtype)
+        elif roundMode == "floor":
+            out_np = np.floor(out_np).astype(out_np.dtype)
+        elif roundMode == "ceil":
+            out_np = np.ceil(out_np).astype(out_np.dtype)
+        return out_np
+
     if roundMode in ["rint", "round"]:
         out_np = np.rint(out_np)
     elif roundMode == "floor":
@@ -526,14 +547,6 @@ def aclnn_quant_conv_golden(
     elif roundMode == "case":
         pass
 
-    resolved_dtype = output_dtype
-    if resolved_dtype is None:
-        tensor_dtypes = kwargs.get('tensor_dtypes', None)
-        if tensor_dtypes is not None and not isinstance(tensor_dtypes, str):
-            output_tensor_index = kwargs.get("output_tensor_indexes", [-1])[0]
-            resolved_dtype = tensor_dtypes[output_tensor_index]
-        else:
-            resolved_dtype = tensor_dtypes
     return convert_output_dtype(out_np, resolved_dtype)
 
 

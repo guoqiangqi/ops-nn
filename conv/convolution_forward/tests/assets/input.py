@@ -145,38 +145,42 @@ def aclnn_quant_conv2d_input(
 def torch_npu_quant_conv2d_input(
     x,
     weight,
-    bias=None,
-    scale=None,
-    offset=None,
-    output=None,
-    stride=1,
-    padding=0,
-    dilation=1,
-    transposed=False,
-    outputPadding=0,
+    scale,
+    strides=1,
+    pads=0,
+    dilations=1,
     groups=1,
-    offsetx=0,
-    roundMode='',
+    offset_x=0,
+    round_mode='rint',
+    output_dtype=None,
+    bias=None,
+    offset=None,
+    input_dtype=None,
+    weight_dtype=None,
     **kwargs
 ):
     """
     Input function for torch_npu.npu_quant_conv2d.
+    Parameter order matches the API signature.
 
-    Scale tensor must store float32 binary representation in int64 format.
-    TTK generates random int64 which produces garbage float32 values.
-    Generate proper float32 scale values and encode as int64, modifying scale in-place.
+    For int8 quantized conv, scale must store float32 binary representation
+    in int64 format. TTK generates random int64 which produces garbage float32
+    values. Generate proper float32 scale values and encode as int64.
+    For float8/hifloat8 types, scale encoding is left as-is.
     """
     if scale is not None and not isinstance(scale, (int, float)):
-        n_channels = scale.shape[0] if hasattr(scale, 'shape') else len(scale)
-        scale_float = np.random.uniform(0.01, 1.0, size=n_channels).astype(np.float32)
-        scale_float = np.bitwise_and(scale_float.view(np.uint32), 0xffffe000).view(np.float32)
-        scale_encoded = torch.from_numpy(scale_float.view(np.uint32).astype(np.int64))
-        if isinstance(scale, torch.Tensor):
-            scale.copy_(scale_encoded)
-        elif isinstance(scale, np.ndarray):
-            scale[:] = scale_encoded.numpy()
-        else:
-            scale = scale_encoded
+        x_dtype = str(x.dtype).split('.')[-1] if hasattr(x, 'dtype') else ''
+        if x_dtype == 'int8':
+            n_channels = scale.shape[0] if hasattr(scale, 'shape') else len(scale)
+            scale_float = np.random.uniform(0.01, 1.0, size=n_channels).astype(np.float32)
+            scale_float = np.bitwise_and(scale_float.view(np.uint32), 0xffffe000).view(np.float32)
+            scale_encoded = torch.from_numpy(scale_float.view(np.uint32).astype(np.int64))
+            if isinstance(scale, torch.Tensor):
+                scale.copy_(scale_encoded)
+            elif isinstance(scale, np.ndarray):
+                scale[:] = scale_encoded.numpy()
+            else:
+                scale = scale_encoded
 
     return [x, weight, bias, scale, offset]
 
