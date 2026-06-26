@@ -71,12 +71,7 @@ public:
         this->Attr("dst_type_max_finite").AttrType(OPTIONAL).Float(DEFAULT_DST_TYPE_MAX_FINITE);
         this->Attr("output_origin").AttrType(OPTIONAL).Bool(DEFAULT_OUTPUT_ORIGIN);
 
-        OpAICoreConfig aicore_config;
-        aicore_config.DynamicCompileStaticFlag(true)
-            .DynamicRankSupportFlag(true)
-            .DynamicShapeSupportFlag(true);
-
-        this->AICore().AddConfig("ascend950", aicore_config);
+        this->AICore().AddConfig("ascend950");
     }
 };
 OP_ADD(SwigluGroupQuant);

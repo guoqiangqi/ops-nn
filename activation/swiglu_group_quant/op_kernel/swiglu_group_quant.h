@@ -182,6 +182,7 @@ __aicore__ inline void SwigluGroupQuantKernel<T>::ProcessOutputOrigin(uint32_t t
         LocalTensor<float> xFloatLocalTensor = xQueue_.DeQue<float>();
         ComputeSwiGLU(xFloatLocalTensor, curTileTokens);
         CopyOutOrigin(xFloatLocalTensor, tokenIdx, curTileTokens);
+        PipeBarrier<PIPE_MTE3>();
         xQueue_.FreeTensor<float>(xFloatLocalTensor);
         tokenIdx += curTileTokens;
         tileIdx += 1;
@@ -220,6 +221,7 @@ __aicore__ inline void SwigluGroupQuantKernel<T>::ProcessCoreMax(uint32_t tokenS
         ComputeTileMax(reduceMaxLocalTensor, xFloatLocalTensor, tileIdx, curTileTokens);
         if (outputOrigin_) {
             CopyOutOrigin(xFloatLocalTensor, tokenIdx, curTileTokens);
+            PipeBarrier<PIPE_MTE3>();
         }
         xQueue_.FreeTensor<float>(xFloatLocalTensor);
         tokenIdx += curTileTokens;
