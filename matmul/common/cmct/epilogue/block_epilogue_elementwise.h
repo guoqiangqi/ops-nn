@@ -196,6 +196,7 @@ public:
             printf("===== : stageSize=%ld  blockShapeN=%ld  N=%ld  rows=%ld\n", stageSize, blockShapeN, N, stageSize / blockShapeN);
 
             if (N <= blockShapeN) {
+                printf("==================== N <= blockShapeN ==================\n");
                 // N <= blockShapeN: GM 中行间无间隔，整块连续搬运
                 LoadCFromWorkspace(wsBase + stageOffset, stageSize);
                 // fusionOp 走连续路径
@@ -215,7 +216,10 @@ public:
                     1, static_cast<uint32_t>(stageSize * sizeof(DataTypeOut)), 0, 0, 0};
                 AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[outOffset], outputLocal, copyParams);
             } else {
+                printf("==================== N > blockShapeN ==================\n");
                 // N > blockShapeN: 输入 pad，UB 中每行对齐到 32B 边界
+                printf("===== x3Offset=%ld  baseOffset=%ld  stageOffset=%ld  dstOffset=%ld  subBlockIdx=%d\n",
+                       x3Offset, baseOffset, stageOffset, dstOffset, AscendC::GetSubBlockIdx());
                 LoadCFromWorkspacePadded(wsBase + stageOffset, stageSize, blockShapeN);
                 // x3 走非连续路径（!needNdDma_ / NDdma），与正常 path 一致
                 fusionOp_(cLocal_, cLocalTmp_, x3Offset, blockShapeM, blockShapeN, N, stageSize);
