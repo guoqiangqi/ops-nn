@@ -60,6 +60,18 @@ struct AswPlatformInfoCache {
 };
 
 thread_local AswPlatformInfoCache g_aswPlatformInfoCache;
+
+bool NormalizeFullyMergedAxis(uint64_t axisSize, uint64_t& baseSize, uint64_t blockCnt,
+                              uint64_t& baseTailSplitCnt, uint64_t& tailMain)
+{
+    if (tailMain == 0UL || baseTailSplitCnt != blockCnt || ops::CeilDiv(axisSize, tailMain) != blockCnt) {
+        return false;
+    }
+    baseSize = tailMain;
+    baseTailSplitCnt = 1UL;
+    tailMain = 0UL;
+    return true;
+}
 } // namespace
 
 namespace optiling {
@@ -462,6 +474,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetTailSplitState(
     const bool isMSplit = isPreSplit == isPreSplitM;
     const bool needWeightNzCheck =
         !inputParams_.isPerBlock && inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && (isAFullLoad_ || !isMSplit);
+    // 0: invalid split, 1: valid split, 2: valid and preferred-aligned split.
     if (needWeightNzCheck && IsInValidWeighNzTailSplit(split, isPreSplit)) {
         return 0UL;
     }
@@ -491,6 +504,7 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(
            CanIncreaseTailSplit(isPreSplitM, false, preSplit, secSplit, secSplitMax)) {
         if (CanIncreaseTailSplit(isPreSplitM, true, preSplit, secSplit, preSplitMax)) {
             ++preSplit;
+            // 0: invalid split, 1: valid split, 2: valid and preferred-aligned split.
             const uint64_t splitState = GetTailSplitState(isPreSplitM, true, preSplit, preSplitSize);
             if (splitState > 0UL) {
                 preSplitValid = preSplit;
@@ -501,6 +515,7 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(
         }
         if (CanIncreaseTailSplit(isPreSplitM, false, preSplit, secSplit, secSplitMax)) {
             ++secSplit;
+            // 0: invalid split, 1: valid split, 2: valid and preferred-aligned split.
             const uint64_t splitState = GetTailSplitState(isPreSplitM, false, secSplit, secSplitSize);
             if (splitState > 0UL) {
                 secSplitValid = secSplit;
@@ -740,6 +755,16 @@ bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
     if (nBaseTail > 0UL && inputParams_.transB && !balanceAfterFixp && !inputParams_.isPerBlock && !isMxfp4 &&
         (isInnerAxisAlign || (inputParams_.nSize >= LOAD_BALANCE_THRESHOLD))) {
         GetOuterNAxisTailCnt(adaptiveWin_.nBaseTailSplitCnt, adaptiveWin_.nTailMain);
+    }
+
+    const bool isBaseMUpdated = NormalizeFullyMergedAxis(
+        inputParams_.mSize, adaptiveWin_.baseM, adaptiveWin_.mBlockCnt, adaptiveWin_.mBaseTailSplitCnt,
+        adaptiveWin_.mTailMain);
+    const bool isBaseNUpdated = NormalizeFullyMergedAxis(
+        inputParams_.nSize, adaptiveWin_.baseN, adaptiveWin_.nBlockCnt, adaptiveWin_.nBaseTailSplitCnt,
+        adaptiveWin_.nTailMain);
+    if (isBaseMUpdated || isBaseNUpdated) {
+        CalcBlockWindowInfo();
     }
     return true;
 }
