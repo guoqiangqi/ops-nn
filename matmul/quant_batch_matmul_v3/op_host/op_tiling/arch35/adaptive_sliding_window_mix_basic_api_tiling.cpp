@@ -77,7 +77,7 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix();
     bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ ||
-                    isFp8OrHif8TTBiasMix) && inputParams_.cDtype != ge::DT_INT32 &&
+                    isFp8OrHif8TTBiasMix) && inputParams_.cDtype != ge::DT_INT32 && inputParams_.transA == 0 &&
                     inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
     return capable;
 }
