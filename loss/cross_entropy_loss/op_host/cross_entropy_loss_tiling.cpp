@@ -247,6 +247,7 @@ static ge::graphStatus GetTilingAttr(gert::TilingContext* context)
     context->SetTilingKey(tilingKey);
 
     const char* reductionStr = attrs->GetAttrPointer<char>(ATTR_REDUCTION_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, reductionStr);
     uint64_t reduction = REDUCTION_MEAN; // default mode
     if (strcmp(reductionStr, "mean") == 0) {
         reduction = REDUCTION_MEAN;

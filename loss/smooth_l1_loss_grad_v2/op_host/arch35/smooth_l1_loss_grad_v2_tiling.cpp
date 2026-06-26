@@ -104,6 +104,7 @@ ge::graphStatus SmoothL1LossGradV2TilingClass::CalcReduceMeanCof()
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
 
     this->reducationStr = attrs->GetAttrPointer<char>(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, this->reducationStr);
     auto iter = STR_2_INT.find(this->reducationStr);
     OP_CHECK_IF(iter == STR_2_INT.end(),
         OP_LOGE_FOR_INVALID_VALUE(context_->GetNodeName(), "reduction", this->reducationStr,

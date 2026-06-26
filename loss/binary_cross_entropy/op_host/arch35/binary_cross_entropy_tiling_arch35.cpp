@@ -291,6 +291,7 @@ ge::graphStatus BinaryCrossEntropyTiling::RunTiling(const BinaryCrossEntropyComp
     OP_CHECK_NULL_WITH_CONTEXT(tilingContext, attrs);
 
     this->reductionStr = attrs->GetAttrPointer<char>(REDUCTION_INDEX);
+    OP_CHECK_NULL_WITH_CONTEXT(tilingContext, this->reductionStr);
     auto iter = STR_2_INT.find(this->reductionStr);
     OP_CHECK_IF(
         iter == STR_2_INT.end(),
