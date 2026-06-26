@@ -22,7 +22,8 @@
 #define TPL_REGBASE_KERNEL 0
 #define TPL_SIMT_KERNEL 1
 
-struct SwigluGroupGradTilingData {
+#pragma pack(push, 8)
+struct alignas(8) SwigluGroupGradTilingData {
     int64_t coreNumAll;
     int64_t totalRows;
     int64_t H;
@@ -35,14 +36,17 @@ struct SwigluGroupGradTilingData {
     float clampLimit;
     float clampLimitRecp;
 };
+#pragma pack(pop)
 
-struct SwigluGroupGradSimtTilingData {
+#pragma pack(push, 8)
+struct alignas(8) SwigluGroupGradSimtTilingData {
     int64_t totalRows;
     int64_t H;
     int64_t groupIndexG;
     float clampLimit;
     float clampLimitRecp;
 };
+#pragma pack(pop)
 
 ASCENDC_TPL_ARGS_DECL(
     SwigluGroupGrad,
