@@ -34,53 +34,35 @@ def gen_data_and_golden(shape_str, roundMode=3, d_type="float32"):
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
+    
+    round_funcs = {
+        1: np.rint,
+        2: np.floor,
+        3: np.ceil,
+        4: np.round,
+        5: np.trunc,
+    }
+    
     for index, shape in enumerate(shape_list):
         if d_type == "int16":
             tmp_input = np.random.randint(-10000, 10000, size=shape).astype(np.float32)
         else:
             tmp_input = np.random.rand(*shape) * 100
-        if roundMode == 3:
-            if d_type == "int16":
-                tmp_golden = np.ceil(tmp_input).astype(np.int16)
-            else:
-                tmp_golden = np.ceil(tmp_input.astype(np_type))
-        elif roundMode == 7:
+        if roundMode == 7:
             if d_type == "int16":
                 tmp_golden = np.zeros(shape, dtype=np.int16)
             else:
                 tmp_golden = (tmp_input - np.floor(tmp_input)).astype(np_type)
-        elif roundMode == 2:
-            if d_type == "int16":
-                tmp_golden = np.floor(tmp_input).astype(np.int16)
-            else:
-                tmp_golden = np.floor(tmp_input.astype(np_type))
-        elif roundMode == 4:
-            if d_type == "int16":
-                tmp_golden = np.round(tmp_input).astype(np.int16)
-            else:
-                tmp_golden = np.round(tmp_input.astype(np_type))
-        elif roundMode == 5:
-            if d_type == "int16":
-                tmp_golden = np.trunc(tmp_input).astype(np.int16)
-            else:
-                tmp_golden = np.trunc(tmp_input.astype(np_type))
-        elif roundMode == 1:
-            if d_type == "int16":
-                tmp_golden = np.rint(tmp_input).astype(np.int16)
-            else:
-                tmp_golden = np.rint(tmp_input.astype(np_type))
         elif roundMode == 6:
             if d_type == "int16":
                 rounded = np.round(tmp_input).astype(np.int16)
-                tmp_golden = rounded + (1 - (rounded % 2))
-                tmp_golden = np.clip(tmp_golden, -32767, 32767)
+                tmp_golden = np.clip(rounded + (1 - (rounded % 2)), -32767, 32767)
             else:
                 tmp_golden = np.rint(tmp_input.astype(np_type))
+        elif roundMode in round_funcs:
+            tmp_golden = round_funcs[roundMode](tmp_input).astype(np_type)
         else:
-            if d_type == "int16":
-                tmp_golden = np.round(tmp_input).astype(np.int16)
-            else:
-                tmp_golden = np.round(tmp_input.astype(np_type))
+            tmp_golden = np.round(tmp_input).astype(np_type)
         tmp_input.astype(np_type).tofile(f"{d_type}_input_t_foreach_round_off_number{index}.bin")
         tmp_golden.astype(np_type).tofile(f"{d_type}_golden_t_foreach_round_off_number{index}.bin")
 

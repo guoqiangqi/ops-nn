@@ -29,8 +29,11 @@ def compare_data(golden_file_lists, output_file_lists, d_type):
     elif d_type == "int16":
         np_dtype = np.int16
         precision = 1/10000
+    elif d_type == "bfloat16_t":
+        np_dtype = tf.bfloat16.as_numpy_dtype
+        precision = 4/1000
     else:
-        precision = 1/10
+        precision = 1/1000
 
     data_same = True
     for gold, out in zip(golden_file_lists, output_file_lists):
