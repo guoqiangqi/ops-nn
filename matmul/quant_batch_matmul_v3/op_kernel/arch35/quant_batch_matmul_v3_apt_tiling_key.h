@@ -46,7 +46,7 @@ namespace QuantBatchMatmulV3Arch35TilingKey {
 #define SUPPORT_PERBLOCK false
 #endif
 
-#if !(defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102) && \
+#if !__FIXED_POINT_ONLY_CUBE_TO_L0C__ && \
     defined(ASC_DEVKIT_MAJOR) && defined(ASC_DEVKIT_MINOR) && ASC_DEVKIT_MAJOR >= 9 && ASC_DEVKIT_MINOR > 0 && \
     defined(ORIG_DTYPE_X1) && defined(ORIG_DTYPE_X2) && defined(ORIG_DTYPE_SCALE) && \
     defined(DT_FLOAT8_E4M3FN) && defined(DT_FLOAT8_E5M2) && defined(DT_FLOAT4_E2M1) && defined(DT_FLOAT8_E8M0)
