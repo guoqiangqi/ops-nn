@@ -634,14 +634,13 @@ bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRm
         return false;
     }
 
-    // V2不支持传入s2和z2，不支持divMode为false
-    if (inputTensor.zeroPoints2Optional != nullptr || inputTensor.scales2Optional != nullptr || paramStruct.divMode == false) {
-        OP_LOGD("Go addRmsNormQuantV1 because z2/s2/divMode are not supported.");
-        return false;
-    }
-
-    // 910B/910_93/310P: gamma=[1]时回退V1
+    // 910B/910_93/310P: V2不支持s2/zp2/divMode=false, gamma=[1]时回退V1
+    // 950: V2 kernel与V1共用regbase kernel，完整支持
     if (!IsSocVersion950()) {
+        if (inputTensor.zeroPoints2Optional != nullptr || inputTensor.scales2Optional != nullptr || paramStruct.divMode == false) {
+            OP_LOGD("Go addRmsNormQuantV1 because z2/s2/divMode are not supported.");
+            return false;
+        }
         if (inputTensor.gamma->GetViewShape().GetDimNum() == 1 && inputTensor.gamma->GetViewShape().GetDim(0) == 1 && inputTensor.betaOptional == nullptr &&
                 outputTensor.resOut == nullptr) {
             OP_LOGD("Go addRmsNormQuantV1 because gamma/beta/rmsNormOut are not supported.");
