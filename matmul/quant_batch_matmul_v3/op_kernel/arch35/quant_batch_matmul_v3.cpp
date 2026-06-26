@@ -289,6 +289,12 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
             } else if constexpr (TPL_ATRANS == 0 && TPL_BTRANS == 1) {
                 QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
                     AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn, 0);
+            } else if constexpr (TPL_ATRANS == 1){
+                GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
+                QUANT_BMMV3_IMPL_CLASS(
+                    format_x1, format_x2, format_y, static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS),
+                    QuantBatchMatmulV3::QuantBmmPertokenRegbaseKernel, QuantBatchMatmulV3::QuantBmmAswBlock,
+                    MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
             }
         }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_CUSTOM_GMTOAL1_WITH_MMAPI) {
@@ -300,6 +306,12 @@ UT_STATIC __global__ __aicore__ void quant_batch_matmul_v3(
                 QUANT_BMMV3_MIX_TENSOR_API_IMPL_CLASS(
                     AscendC::Te::NDExtLayoutPtn, AscendC::Te::ZNLayoutPtn, AscendC::Te::NDExtLayoutPtn,
                     Blaze::Gemm::A_FULL_LOAD_MODE);
+            } else if constexpr (TPL_ATRANS == 1){
+                GET_TILING_DATA_WITH_STRUCT(DequantBmm::QuantBatchMatmulV3TilingDataParams, tilingData, tiling);
+                QUANT_BMMV3_IMPL_CLASS(
+                    format_x1, format_x2, format_y, static_cast<bool>(TPL_ATRANS), static_cast<bool>(TPL_BTRANS),
+                    QuantBatchMatmulV3::QuantBmmPertokenAL1FullLoad, QuantBatchMatmulV3::QuantBmmAswBlock,
+                    MM_CFG_NO_PRELOAD_OPEN_UNIT_FLAG);
             }
         }
         if constexpr (TPL_KERNELTYPE == TPL_VEC_EPILOGUE_WITH_MMAPI_WITHOUT_BATCH) {
