@@ -31,11 +31,13 @@ namespace AdaptivePool3DTiling{
 #define TPL_MULTI_MODE_0 0
 #define TPL_MULTI_MODE_1 1
 #define TPL_MODE_3 3
+#define TPL_MODE_4 4
+#define TPL_MODE_5 5
 #define TPL_DATA_FORMAT_MODE_0 0
 #define TPL_DATA_FORMAT_MODE_1 1
 
 ASCENDC_TPL_ARGS_DECL(AdaptiveMaxPool3d,
-    ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 2, ASCENDC_TPL_UI_LIST, TPL_MODE_0, TPL_MODE_1, TPL_MODE_2, TPL_MODE_3),
+    ASCENDC_TPL_UINT_DECL(TEMPLATE_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_MODE_0, TPL_MODE_1, TPL_MODE_2, TPL_MODE_3, TPL_MODE_4, TPL_MODE_5),
     ASCENDC_TPL_UINT_DECL(DYTPE_MODE, 3, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0, TPL_INT32_UINT32, TPL_INT64_UINT32, TPL_INT32_UINT64, TPL_INT64_UINT64),
     ASCENDC_TPL_UINT_DECL(MULTI_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0, TPL_MULTI_MODE_1),
     ASCENDC_TPL_UINT_DECL(FORMAT_MODE, 1, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0, TPL_DATA_FORMAT_MODE_1)
@@ -73,6 +75,22 @@ ASCENDC_TPL_SEL(
         ASCENDC_TPL_UINT_SEL(MULTI_MODE, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_1),
         ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0),
         ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool3DTiling::AdaptivePool3dMultiWTilingData)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_4),
+        ASCENDC_TPL_UINT_SEL(DYTPE_MODE, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0),
+        ASCENDC_TPL_UINT_SEL(MULTI_MODE, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
+        ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0),
+        ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool3DTiling::AdaptivePool3dSplitCTilingData)
+    ),
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIV_ONLY),
+        ASCENDC_TPL_UINT_SEL(TEMPLATE_MODE, ASCENDC_TPL_UI_LIST, TPL_MODE_5),
+        ASCENDC_TPL_UINT_SEL(DYTPE_MODE, ASCENDC_TPL_UI_LIST, TPL_DTYPE_0),
+        ASCENDC_TPL_UINT_SEL(MULTI_MODE, ASCENDC_TPL_UI_LIST, TPL_MULTI_MODE_0),
+        ASCENDC_TPL_UINT_SEL(FORMAT_MODE, ASCENDC_TPL_UI_LIST, TPL_DATA_FORMAT_MODE_0),
+        ASCENDC_TPL_TILING_STRUCT_SEL(AdaptivePool3DTiling::AdaptivePool3dSplitWTilingData)
     ),
 );
 class AdaptivePool3DSimtTilingData {
@@ -145,6 +163,38 @@ public:
     int64_t tailLength = 0;
     int64_t windowWNum = 0;
     int64_t maxWindowWLength = 0;
+    int64_t useCoreNum = 0;
+};
+
+class AdaptivePool3dSplitCTilingData {
+public:
+    int64_t dimC = 0;
+    int64_t cTileLength = 0;
+    int64_t inD = 0;
+    int64_t inH = 0;
+    int64_t inW = 0;
+    int64_t outD = 0;
+    int64_t outH = 0;
+    int64_t outW = 0;
+    int64_t formerLength = 0;
+    int64_t formerNum = 0;
+    int64_t tailLength = 0;
+    int64_t useCoreNum = 0;
+};
+
+class AdaptivePool3dSplitWTilingData {
+public:
+    int64_t dimC = 0;
+    int64_t inD = 0;
+    int64_t inH = 0;
+    int64_t inW = 0;
+    int64_t outD = 0;
+    int64_t outH = 0;
+    int64_t outW = 0;
+    int64_t formerLength = 0;
+    int64_t formerNum = 0;
+    int64_t tailLength = 0;
+    int64_t inputTileNum = 0;
     int64_t useCoreNum = 0;
 };
 
