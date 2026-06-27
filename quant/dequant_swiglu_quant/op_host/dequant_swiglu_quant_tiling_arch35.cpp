@@ -145,7 +145,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetInputX()
         OP_CHECK_IF(xShape_.GetDim(i) <= 0,
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
                 Ops::Base::ToString(xShape_).c_str(),
-                ("the dim[" + std::to_string(i) + "] of x must be positive").c_str()),
+                ("The dim[" + std::to_string(i) + "] of x must be positive").c_str()),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -172,9 +172,10 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetInputGroupIndex()
         
         groupNum_ = groupIndexShape_.GetDim(0);
         OP_CHECK_IF(groupNum_ < 1,
-            OP_LOGE_FOR_INVALID_SHAPESIZE(context_->GetNodeName(), "group_index",
-                std::to_string(groupNum_).c_str(), "group_index[0] must be greater than or equal to 1"),
-            return ge::GRAPH_FAILED);
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+                        context_->GetNodeName(), "group_index", Ops::Base::ToString(groupIndexShape_).c_str(),
+                        "The first dim of group_index must be greater than or equal to 1"),
+                    return ge::GRAPH_FAILED);
 
         hasGroupIndex_ = true;
         groupIndexMode_ = groupIndexDType == ge::DT_INT32 ? 1 : 2; // groupIndex：int32类型时mode设为1；int64类型时设为2；不存在则保持默认值0
@@ -201,21 +202,21 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::GetAttrActivateDim()
                   OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
                     context_->GetNodeName(), "activate_dim",
                     std::to_string(activateDim_).c_str(),
-                    ("activate_dim must be in [-" + std::to_string(xDimNum_) + ", " +
+                    ("Activate_dim must be in [-" + std::to_string(xDimNum_) + ", " +
                      std::to_string(xDimNum_ - 1) + "]").c_str()),
                   return ge::GRAPH_FAILED);
   // 校验切分轴对应的shape是不是偶数
   OP_CHECK_IF(xShape_.GetDim(activateDim_) % 2 != 0,
                   OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "x",
                       Ops::Base::ToString(xShape_).c_str(),
-                      ("the split dim(" + std::to_string(activateDim_)+ "dimension) must be even").c_str()),
+                      ("The split dim(" + std::to_string(activateDim_) + "dimension) must be even").c_str()),
                   return ge::GRAPH_FAILED);
 
   //如果activateDim不是尾轴，则不允许输入group
   if (activateDim_ != static_cast<int64_t>(xDimNum_ - 1)) {
     OP_CHECK_IF(hasGroupIndex_ == true,
                   OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "group_index and activate_dim",
-                      ("group_index is not None, and activate_dim is " + std::to_string(activateDim_)).c_str(), "group_index must be None when activate_dim is not the last dim of x"),
+                      ("group_index is not None, and activate_dim is " + std::to_string(activateDim_)).c_str(), "Group_index must be None when activate_dim is not the last dim of x"),
                   return ge::GRAPH_FAILED);
   }
 
@@ -261,13 +262,13 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckOutputY()
         OP_CHECK_IF(yShape.GetDim(i) != xShape_.GetDim(i),
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y",
                 (Ops::Base::ToString(xShape_) + "and" + Ops::Base::ToString(yShape)).c_str(),
-                ("dim[" + std::to_string(i) + "] of y must be equal to dim[" + std::to_string(i) + "] of x").c_str()),
+                ("Dim[" + std::to_string(i) + "] of y must be equal to dim[" + std::to_string(i) + "] of x").c_str()),
             return ge::GRAPH_FAILED);
       } else {
         OP_CHECK_IF(yShape.GetDim(i) != xShape_.GetDim(i) / SWI_FACTOR,
             OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(context_->GetNodeName(), "x and y",
                 Ops::Base::ToString(yShape).c_str(),
-                ("dim[" + std::to_string(i) + "] of y must be equal to half of dim[" + std::to_string(i) + "] of x").c_str()),
+                ("Dim[" + std::to_string(i) + "] of y must be equal to half of dim[" + std::to_string(i) + "] of x").c_str()),
             return ge::GRAPH_FAILED);
       }
     }
@@ -284,14 +285,14 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputWeightScale()
     if (wScaleDesc != nullptr) {
       OP_CHECK_IF(xDType == ge::DT_FLOAT16 || xDType == ge::DT_BF16,
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "weight_scale",
-            "not None", "weight_scale must be None when x's datatype is in [bfloat16, float16]"),
+            "not None", "Weight_scale must be None when x's datatype is in [bfloat16, float16]"),
         return ge::GRAPH_FAILED);
     }
     
     // 如果输入x是int32，则weight_scale必须有值，合法性校验
     OP_CHECK_IF((xDType == ge::DT_INT32) && (wScaleDesc == nullptr),
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "weight_scale",
-            "None", "weight_scale must be not None when x's datatype is int32"),
+            "None", "Weight_scale must be not None when x's datatype is int32"),
         return ge::GRAPH_FAILED);
 
     // weight_scale不为空，进行判断
@@ -315,7 +316,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputWeightScale()
       if (wScaleDimNum == static_cast<size_t>(1)) {
         OP_CHECK_IF(hasGroupIndex_ == true,
           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "group_index",
-              "not None", "group_index should be none when weight_scale dimension is 1"),
+              "not None", "Group_index should be none when weight_scale dimension is 1"),
           return ge::GRAPH_FAILED);
         OP_CHECK_IF(wScaleShape.GetDim(0) != xShape_.GetDim(xDimNum_ - 1),
           OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "weight_scale",
@@ -326,15 +327,16 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputWeightScale()
       if (wScaleDimNum > static_cast<size_t>(1)) {
         if (hasGroupIndex_) {
           OP_CHECK_IF(!(wScaleShape.GetDim(0) == groupIndexShape_.GetDim(0) && wScaleShape[wScaleDimNum - 1] == xShape_.GetDim(xDimNum_ - 1)),
-            OP_LOGE(context_->GetNodeName(),
-                                            "weight_scale shape[0] must be equal to group_index shape[0], and shape[-1] must be equal to x shape[-1] "
-                                            "when group_index exists, please check."),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "weight_scale",
+                Ops::Base::ToString(wScaleShape).c_str(),
+                "When group_index exists, the first dim of weight_scale must equal the first dim of group_index, and the last dim of weight_scale must equal the last dim of x"),
             return ge::GRAPH_FAILED);
         } else {
           OP_CHECK_IF(!(wScaleShape.GetDim(0) == 1 && wScaleShape.GetDim(wScaleDimNum - 1) == xShape_.GetDim(xDimNum_ - 1)) &&
                       !(wScaleShape.GetDim(0) == xShape_.GetDim(xDimNum_ - 1) && wScaleShape.GetDim(wScaleDimNum - 1) == 1),
-                      OP_LOGE(context_->GetNodeName(), "weight_scale shape must be in {[1, %ld], [%ld, 1]} when weight_scale dimension == 2 and group_index not exists,"
-                      "please check.", xShape_.GetDim(xDimNum_ - 1), xShape_.GetDim(xDimNum_ - 1)),
+                      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "weight_scale",
+                          Ops::Base::ToString(wScaleShape).c_str(),
+                          ("When the dimension of weight_scale is " + std::to_string(wScaleDimNum) + " and group_index not exists, weight_scale shape must be in {[1, " + std::to_string(xShape_.GetDim(xDimNum_ - 1)) + "], [" + std::to_string(xShape_.GetDim(xDimNum_ - 1)) + ", 1]}").c_str()),
                       return ge::GRAPH_FAILED);
         }
       }
@@ -353,7 +355,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputActScale()
     if (aScaleDesc != nullptr) {
         OP_CHECK_IF(xDType == ge::DT_FLOAT16 || xDType == ge::DT_BF16,
           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "activation_scale",
-              "not None", "activate_scale must be None when x's datatype is in [bfloat16, float16]"),
+              "not None", "Activate_scale must be None when x's datatype is in [bfloat16, float16]"),
           return ge::GRAPH_FAILED);
 
         ge::DataType aScaleDType = aScaleDesc->GetDataType();
@@ -405,9 +407,9 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputBias()
       // x：bf16, float16，bias不支持输入
       if (xDType == ge::DT_BF16 or xDType == ge::DT_FLOAT16) {
         OP_CHECK_IF(BIAS_SUPPORT_DTYPE.find(biasDtype) != BIAS_SUPPORT_DTYPE.end(),
-            OP_LOGE_FOR_INVALID_DTYPE(context_->GetNodeName(), "bias",
+            OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(context_->GetNodeName(), "bias",
                 ge::TypeUtils::DataTypeToSerialString(biasDtype).c_str(),
-                "bias not support when the type of x is bf16 or float16"),
+                "The dtype of x cannot be float16, float, bf16 or int32 when x's dtype is bfloat16 or float16"),
             return ge::GRAPH_FAILED);
       }
 
@@ -424,7 +426,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputBias()
       if (biasDimNum == static_cast<size_t>(1)) {
         OP_CHECK_IF(hasGroupIndex_ == true,
                     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "group_index",
-                        "not None", "group_index should be none when bias dimension is 1"),
+                        "not None", "Group_index should be none when bias dimension is 1"),
                     return ge::GRAPH_FAILED);
         OP_CHECK_IF(biasShape.GetDim(0) != xShape_.GetDim(xDimNum_ - 1),
             OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "bias",
@@ -445,7 +447,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputBias()
           if (hasGroupIndex_) {
               if (biasShape.GetDim(0) != groupNum_) {
                   std::string reason =
-                      "when the dimension of bias is 2 and group_index exists, the first dimension of bias (" +
+                      "When the dimension of bias is 2 and group_index exists, the first dimension of bias (" +
                       std::to_string(biasShape.GetDim(0)) +
                       ") should be equal to the first dimension of group_index (" + std::to_string(groupNum_) +
                       "), please check";
@@ -492,38 +494,44 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantScale()
         if (hasGroupIndex_) {
           if (quantMode_ == 0) {
             OP_CHECK_IF(qScaleShape.GetDim(0) != (groupIndexShape_.GetDim(0)),
-                        OP_LOGE(context_->GetNodeName(),
-                        "quant_scale shape[0] must be equal to group_index shape[0] when static_quant and group_index exists, please check."),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_scale",
+                            Ops::Base::ToString(qScaleShape).c_str(),
+                            "When static_quant and group_index exists, the first dim of quant_scale must equal the first dim of group_index"),
                         return ge::GRAPH_FAILED);
             if (qScaleDimNum == DIM_TWO) {
               OP_CHECK_IF(!((qScaleShape.GetDim(qScaleDimNum - 1) == yShape.GetDim(xDimNum_ - 1)) || (qScaleShape.GetDim(qScaleDimNum - 1) == 1)),
-                          OP_LOGE(context_->GetNodeName(),
-                          "quant_scale shape[-1] must be equal to or can be broadcast to y shape[-1] when static_quant and group_index exists, please check."),
+                          OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_scale",
+                              Ops::Base::ToString(qScaleShape).c_str(),
+                              "When static_quant and group_index exists, the last dim of quant_scale must equal the last dim of y or be 1 (broadcastable)"),
                           return ge::GRAPH_FAILED);
             }
           } else if (quantMode_ == 1) {
             OP_CHECK_IF(qScaleShape.GetDim(0) != groupIndexShape_.GetDim(0) || qScaleShape.GetDim(qScaleDimNum - 1) != yShape.GetDim(xDimNum_ - 1),
-                        OP_LOGE(context_->GetNodeName(),
-                        "quant_scale shape must be [ group_index_shape[0], y_shape[-1] ] when dynamic quant and group_index exists, please check."),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_scale",
+                            Ops::Base::ToString(qScaleShape).c_str(),
+                            "When dynamic quant and group_index exists, the shape of quant_scale must be [the first dim of group_index, the last dim of y]"),
                         return ge::GRAPH_FAILED);
           }
           quantIsOne_ = (qScaleDimNum == DIM_TWO && qScaleShape.GetDim(qScaleDimNum - 1) == yShape.GetDim(xDimNum_ - 1)) ? 0 : 1;
         } else {
           if (qScaleDimNum == DIM_TWO) {
             OP_CHECK_IF(qScaleShape.GetDim(0) != 1,
-                        OP_LOGE(context_->GetNodeName(),
-                        "if dim of quant_scale is 2, shape[0] must be [1] when group_index not exists, please check."),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_scale",
+                            Ops::Base::ToString(qScaleShape).c_str(),
+                            ("When quant_scale dimension is " + std::to_string(qScaleDimNum) + " and group_index not exists, the first dim of quant_scale must be 1").c_str()),
                         return ge::GRAPH_FAILED);
           }
           if (quantMode_ == 0) {
             OP_CHECK_IF(qScaleShape.GetDim(0) != 1 && qScaleShape.GetDim(0) != yShape.GetDim(xDimNum_ - 1),
-                        OP_LOGE(context_->GetNodeName(),
-                        "quant_scale shape[0] must be or can be broadcast to y shape[-1] when static_quant and group_index not exists, please check."),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_scale",
+                            Ops::Base::ToString(qScaleShape).c_str(),
+                            "When static_quant and group_index not exists, the first dim of quant_scale must equal the last dim of y or be 1 (broadcastable)"),
                         return ge::GRAPH_FAILED);
           } else if (quantMode_ == 1) {
             OP_CHECK_IF(qScaleShape.GetDim(qScaleDimNum - 1) != yShape.GetDim(xDimNum_ - 1),
-                        OP_LOGE(context_->GetNodeName(),
-                        "quant_scale shape[-1] must be equal to y shape[-1] when dynamic_quant and group_index not exists, please check."),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_scale",
+                            Ops::Base::ToString(qScaleShape).c_str(),
+                            "When dynamic_quant and group_index not exists, the last dim of quant_scale must equal the last dim of y"),
                         return ge::GRAPH_FAILED);
           }
           quantIsOne_ = qScaleShape.GetDim(qScaleDimNum - 1) == yShape.GetDim(xDimNum_ - 1) ? 0 : 1;
@@ -532,7 +540,8 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantScale()
     }
     if (quantMode_ == 0) {
       OP_CHECK_IF(!hasQuantScale_,
-                  OP_LOGE(context_->GetNodeName(), "quant_scale must exist when static_quant, please check."),
+                  OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "quant_scale", "None",
+                      "Quant_scale must exist (be provided) when static_quant"),
                   return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
@@ -558,7 +567,7 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantOffset()
             return ge::GRAPH_FAILED);
       OP_CHECK_IF(quantMode_ != 0,
                   OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context_->GetNodeName(), "quant_offset",
-                      "not None", "quant_offset only be supported when static quant, but current quant mode is dynamic quant, quant_offset should be None."),
+                      "not None", "Quant_offset only be supported when static quant, but current quant mode is dynamic quant, quant_offset should be None."),
                   return ge::GRAPH_FAILED);
       auto qOffsetStorageShape = context_->GetOptionalInputShape(QUANT_OFFSET_INDEX);
       OP_CHECK_NULL_WITH_CONTEXT(context_, qOffsetStorageShape);
@@ -573,25 +582,29 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckInputQuantOffset()
       auto& yShape = EnsureNotScalar(yStorageShape->GetStorageShape());
       if (hasGroupIndex_) {
         OP_CHECK_IF(qOffsetShape.GetDim(0) != (groupIndexShape_.GetDim(0)),
-                    OP_LOGE(context_->GetNodeName(),
-                    "quant_offset shape[0] must be equal to group_index shape[0] when group_index exists, please check."),
+                    OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_offset",
+                        Ops::Base::ToString(qOffsetShape).c_str(),
+                        "When group_index exists, the first dim of quant_offset must equal the first dim of group_index"),
                     return ge::GRAPH_FAILED);
         if (qOffsetDimNum == DIM_TWO) {
               OP_CHECK_IF(qOffsetShape.GetDim(qOffsetDimNum - 1) != 1 && qOffsetShape.GetDim(qOffsetDimNum - 1) != yShape.GetDim(xDimNum_ - 1),
-                          OP_LOGE(context_->GetNodeName(),
-                          "quant_offset shape[-1] must be equal to or can be broadcast to y shape[-1] when group_index exists, please check."),
+                          OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_offset",
+                              Ops::Base::ToString(qOffsetShape).c_str(),
+                              "When group_index exists, the last dim of quant_offset must equal the last dim of y or be 1 (broadcastable)"),
                           return ge::GRAPH_FAILED);
         }
       } else {
         if (qOffsetDimNum == DIM_TWO) {
             OP_CHECK_IF(qOffsetShape.GetDim(0) != 1,
-                        OP_LOGE(context_->GetNodeName(),
-                        "if dim of quant_offset is 2, shape[0] must be [1] when group_index not exists, please check."),
+                        OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_offset",
+                            Ops::Base::ToString(qOffsetShape).c_str(),
+                            ("When quant_offset dimension is " + std::to_string(qOffsetDimNum) + " and group_index not exists, the first dim of quant_offset must be 1").c_str()),
                         return ge::GRAPH_FAILED);
           }
           OP_CHECK_IF(qOffsetShape.GetDim(0) != 1 && qOffsetShape.GetDim(0) != yShape.GetDim(xDimNum_ - 1),
-                      OP_LOGE(context_->GetNodeName(),
-                      "quant_offset shape[0] must be or can be broadcast to y shape[-1] when static_quant and group_index not exists, please check."),
+                      OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "quant_offset",
+                          Ops::Base::ToString(qOffsetShape).c_str(),
+                          "When static_quant and group_index not exists, the first dim of quant_offset must equal the last dim of y or be 1 (broadcastable)"),
                       return ge::GRAPH_FAILED);
       }
       hasQuantOffset_ = true;
@@ -611,7 +624,9 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckForStaticQuant() // 静态�
     OP_CHECK_NULL_WITH_CONTEXT(context_, qOffsetStorageShape);
     int64_t qOffsetSize = qOffsetStorageShape->GetStorageShape().GetShapeSize();
     OP_CHECK_IF(qScaleSize != qOffsetSize,
-                OP_LOGE(context_->GetNodeName(), "quant_scale size should be equal to quant_offset size, please check."),
+                OP_LOGE_FOR_INVALID_SHAPESIZES_WITH_REASON(context_->GetNodeName(), "quant_scale, quant_offset",
+                    (std::to_string(qScaleSize) + ", " + std::to_string(qOffsetSize)).c_str(),
+                    "The shape size of quant_scale must be equal to the shape size of quant_offset"),
                 return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
@@ -636,14 +651,15 @@ ge::graphStatus DequantSwigluQuantV35DskTiling::CheckOutputScale()
     const size_t yDimNum = yShape.GetDimNum();
 
     OP_CHECK_IF(scaleDimNum != (yDimNum - 1),
-        OP_LOGE(context_->GetNodeName(),
-                                        "scale dimension should be only 1 less than y dimension, please check."),
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(context_->GetNodeName(), "scale", std::to_string(scaleDimNum).c_str(),
+            "The dimension of scale must be exactly 1 less than the dimension of y"),
         return ge::GRAPH_FAILED);
 
     for (size_t i = 0; i < scaleDimNum; i++) {
         OP_CHECK_IF(scaleShape[i] != yShape[i],
-            OP_LOGE(context_->GetNodeName(),
-                                            "scale shape[%zu] must be equal to y shape[%zu], please check.", i, i),
+            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(context_->GetNodeName(), "scale",
+                Ops::Base::ToString(scaleShape).c_str(),
+                "The shape of scale must the same as that of y"),
             return ge::GRAPH_FAILED);
     }
     return ge::GRAPH_SUCCESS;
