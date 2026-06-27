@@ -140,6 +140,23 @@ aclnnStatus aclnnMvGetWorkspaceSize(
     vecContiguous = l0op::UnsqueezeNd(vecContiguous, dims, uniqueExecutor.get());
     CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
+    // FP16 with large K on DAV_2201: cast inputs to FP32 for better accumulation precision.
+    // The CPU reference uses FP32 accumulation; casting to FP32 matches it better and
+    // enables force group accumulation (opImplModeEnum=0x4) for further error reduction.
+    // Output is cast back to the original dtype (FP16) after computation.
+    if (selfContiguous->GetDataType() == DataType::DT_FLOAT16 &&
+        op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201) {
+        const auto& selfShape = selfContiguous->GetViewShape();
+        if (selfShape.GetDimNum() >= 2 && selfShape.GetDim(selfShape.GetDimNum() - 1) >= 16000) {
+            selfContiguous = l0op::Cast(selfContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+            CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            vecContiguous = l0op::Cast(vecContiguous, DataType::DT_FLOAT, uniqueExecutor.get());
+            CHECK_RET(vecContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
+            OP_LOGI("aclnnMv", "FP16 Mv with large K (K>=%ld), cast inputs to FP32 for precision.",
+                    selfShape.GetDim(selfShape.GetDimNum() - 1));
+        }
+    }
+
     MmOpInfo opinfo;
     auto matmulOut = MVProcess(selfContiguous, vecContiguous, out, cubeMathType, opinfo, uniqueExecutor.get());
     CHECK_RET(matmulOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
