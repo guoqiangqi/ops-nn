@@ -11,4 +11,6 @@
 add_kernel_sources(
     KERNEL_SRC swiglu_group_grad.cpp
     COMPUTE_UNITS ascend950
+    SIMPLIFIED_KEY 0
+    AUTO_SYNC false
 )
