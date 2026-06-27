@@ -65,10 +65,9 @@ static void CalcCoreDistribution(uint32_t coreNum, uint64_t K,
     tailCoreNum = coreNum - frontCoreNum;
 }
 
-static void FillTilingData(gert::TilingContext* context, uint64_t M, uint64_t N, uint64_t K,
+static ge::graphStatus FillTilingData(gert::TilingContext* context, uint64_t M, uint64_t N, uint64_t K,
     uint64_t NAligned, uint32_t frontCoreNum, uint32_t tailCoreNum,
-    uint64_t frontCoreIndicesNum, uint64_t tailCoreIndicesNum,
-    uint64_t ubSize, uint64_t tilingKey)
+    uint64_t frontCoreIndicesNum, uint64_t tailCoreIndicesNum)
 {
     InplaceScatterAddTilingData* tiling = context->GetTilingData<InplaceScatterAddTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
@@ -81,8 +80,8 @@ static void FillTilingData(gert::TilingContext* context, uint64_t M, uint64_t N,
     tiling->tailCoreNum = tailCoreNum;
     tiling->frontCoreIndicesNum = frontCoreIndicesNum;
     tiling->tailCoreIndicesNum = tailCoreIndicesNum;
-    tiling->ubSize = ubSize;
-    tiling->tilingKey = tilingKey;
+
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
@@ -121,10 +120,12 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
     uint64_t NAligned = ((N + alignedNum - 1) / alignedNum) * alignedNum;
     uint64_t ubSize = ubSizePlatForm / dtypeSize;
 
-    uint64_t tilingKey = (N > SMALL_TAIL) ? 1 : 0;
+    uint64_t tilingKey = 1;
 
-    FillTilingData(context, M, N, K, NAligned, frontCoreNum, tailCoreNum,
-                   frontCoreIndicesNum, tailCoreIndicesNum, ubSize, tilingKey);
+    if (FillTilingData(context, M, N, K, NAligned, frontCoreNum, tailCoreNum,
+                   frontCoreIndicesNum, tailCoreIndicesNum, ubSize) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
 
     context->SetBlockDim(static_cast<uint32_t>(frontCoreNum + tailCoreNum));
     context->SetTilingKey(tilingKey);

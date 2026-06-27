@@ -24,8 +24,6 @@ struct InplaceScatterAddTilingData {
     uint64_t tailCoreNum;          // cores processing tail indices
     uint64_t frontCoreIndicesNum;  // indices per front core
     uint64_t tailCoreIndicesNum;   // indices per tail core
-    uint64_t ubSize;               // UB size in elements
-    uint64_t tilingKey;            // tiling key (ops_nn format)
 };
 
 #endif // INPLACE_SCATTER_ADD_TILING_DATA_H
