@@ -17,10 +17,6 @@
 #define CONV3D_BP_FILTER_SUB_FUNC_LOAD_COMMON_H
 
 namespace ConvolutionBackpropFunc {
-
-using AscendC::Dn2NzParams;
-using AscendC::Nd2NzParams;
-
 struct Out2L1ScalarParams {
     // to L1A
     bool isLoad2L1A{false};

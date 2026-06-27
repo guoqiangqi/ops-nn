@@ -18,6 +18,8 @@
 #include "conv_bp_filter_sub_func_load_common.h"
 
 namespace ConvolutionBackpropFunc {
+using AscendC::Dn2NzParams;
+using AscendC::Nd2NzParams;
 
 template <class Intf>
 static __aicore__ inline void LoadToA1Fp32Nd2Nz(

@@ -117,6 +117,15 @@ static __aicore__ inline void LoadL0c2GmBaseNUndivided(
     uint32_t numBaseNIncludeHwk =
         (c1hkwk + self->ctx.head_ >= self->ctx.hwK_) ? (c1hkwk - (self->ctx.hwK_ - self->ctx.head_)) : 0;
     uint64_t baseNIter = Ceil(numBaseNIncludeHwk, self->ctx.hwK_) + 1;
+    int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
+    int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_;
+    int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
+                           baseNAlignLength * baseNAlignLength * self->ctx.tiling_->dk;
+    int64_t dstConst = dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_;
+    int64_t dstJStep = baseNAlignLength * self->ctx.tiling_->dk;
+    int64_t srcStep = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE * BLOCK_CUBE;
+    int64_t srcOffset = 0;
+    int64_t jDstAcc = 0;
 
     for (uint64_t j = 0; j < baseNIter; j++) {
         self->ctx.tail_ = (c1hkwk - nValueSum + self->ctx.head_) > self->ctx.hwK_ ?
@@ -124,43 +133,33 @@ static __aicore__ inline void LoadL0c2GmBaseNUndivided(
                               (c1hkwk - nValueSum + self->ctx.head_);
 
         fixPipeParams.params.dnNum = self->ctx.baseUseM_;
-        // loop3_src_stride, dn_src_stride
         fixPipeParams.params.srcNzMatrixStride = 1;
-        // loop3_dst_stride, dn_dst_stride
         fixPipeParams.params.dstDnMatrixStride = self->ctx.cinG_ * self->ctx.dhwK_;
-        // 当dk>1且分核时，nSize必须为真实值，原因是多写的部分会跟下一个核出现同地址，不同核atomicAdd，导致精度错误
         if (tailCinExist && (self->ctx.cinRemainLen_ < baseCin)) {
             fixPipeParams.nSize = self->ctx.cinRemainLen_;
         } else {
             fixPipeParams.nSize = baseCin;
         }
-        // loop1_src_stride, d_src_stride
         fixPipeParams.srcStride = self->ctx.hwK_ * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        // loop2_dst_stride, d_dst_stride
         fixPipeParams.dstStride = self->ctx.dhwK_;
 
         uint32_t nValue = self->ctx.tail_ - self->ctx.head_;
         fixPipeParams.mSize = nValue;
 
-        // loop0_src_stride, n_src_stride
         fixPipeParams.params.srcNzC0Stride = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
 
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
         fixPipeParams.unitFlag = 0;
 
-        int64_t srcOffset = nValueSum * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE * BLOCK_CUBE;
         nValueSum += nValue;
-        int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
-        int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_;
-        int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
-                               baseNAlignLength * baseNAlignLength * self->ctx.tiling_->dk;
 
-        int64_t dstBaseNOffset =
-            dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_ + j * baseNAlignLength * self->ctx.tiling_->dk;
+        int64_t dstBaseNOffset = dstConst + jDstAcc;
 
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(
             output[dstBaseNOffset], l0c[srcOffset], fixPipeParams);
         UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
+        srcOffset += nValue * srcStep;
+        jDstAcc += dstJStep;
     }
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
     return;
@@ -179,6 +178,14 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2Nd(
     int64_t dstOffset = self->ctx.curMIdx_ * self->ctx.tiling_->baseM * self->ctx.cinG_ * self->ctx.dhwK_;
     uint32_t c1hkwk = ShiftDivM0(self->ctx.baseUseN_, baseCin);
     uint64_t baseNIter = Ceil(c1hkwk - (self->ctx.hwK_ - self->ctx.head_), self->ctx.hwK_) + 1;
+    int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
+    int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_ * self->ctx.cinG_;
+    int64_t dstCinOffset =
+        (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN / baseNAlignLength * baseCin;
+    int64_t dstConst = dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_ * self->ctx.cinG_;
+    int64_t srcStep = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE * BLOCK_CUBE;
+    int64_t srcOffset = 0;
+    int64_t jDstAcc = 0;
 
     for (uint64_t j = 0; j < baseNIter; j++) {
         self->ctx.tail_ = (c1hkwk - nValueSum + self->ctx.head_) > self->ctx.hwK_ ?
@@ -187,37 +194,28 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2Nd(
         uint32_t nValue = self->ctx.tail_ - self->ctx.head_;
 
         fixPipeParams.params.ndNum = nValue;
-        // loop3_src_stride, nd_src_stride
         fixPipeParams.params.srcNdStride = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        // loop3_dst_stride, nd_dst_stride
         fixPipeParams.params.dstNdStride = self->ctx.cinG_;
-        // 当dk>1且分核时，nSize必须为真实值，原因是多写的部分会跟下一个核出现同地址，不同核atomicAdd，导致精度错误
         if (tailCinExist && (self->ctx.cinRemainLen_ < baseCin)) {
             fixPipeParams.nSize = self->ctx.cinRemainLen_;
         } else {
             fixPipeParams.nSize = baseCin;
         }
-        // loop1_src_stride, d_src_stride
         fixPipeParams.srcStride = self->ctx.hwK_ * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        // loop2_dst_stride, d_dst_stride
         fixPipeParams.dstStride = self->ctx.cinG_ * self->ctx.dhwK_;
         fixPipeParams.mSize = self->ctx.baseUseM_;
 
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
         fixPipeParams.unitFlag = 0;
 
-        int64_t srcOffset = nValueSum * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE * BLOCK_CUBE;
         nValueSum += nValue;
-        int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
-        int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_ * self->ctx.cinG_;
-        int64_t dstCinOffset =
-            (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN / baseNAlignLength * baseCin;
 
-        int64_t dstBaseNOffset =
-            dstOffset + dstDkOffset + dstCinOffset + self->ctx.head_ * self->ctx.cinG_ + j * baseCin;
+        int64_t dstBaseNOffset = dstConst + jDstAcc;
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_ROW_MAJOR>(
             output[dstBaseNOffset], l0c[srcOffset], fixPipeParams);
         UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
+        srcOffset += nValue * srcStep;
+        jDstAcc += baseCin;
     }
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
     return;
@@ -237,6 +235,17 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2DHWCN(
     int64_t dstOffset = self->ctx.curMIdx_ * self->ctx.tiling_->baseM;
     uint32_t c1hkwk = ShiftDivM0(self->ctx.baseUseN_, baseCin);
     uint64_t baseNIter = Ceil(c1hkwk - (self->ctx.hwK_ - self->ctx.head_), self->ctx.hwK_) + 1;
+    int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
+    int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_ * self->ctx.cinG_ *
+                          self->ctx.tiling_->cout;
+    int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
+                           baseNAlignLength * baseCin * self->ctx.tiling_->cout;
+    int64_t dstConst = dstOffset + dstDkOffset + dstCinOffset +
+                       self->ctx.head_ * self->ctx.cinG_ * self->ctx.tiling_->cout;
+    int64_t srcStep = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE * BLOCK_CUBE;
+    int64_t srcOffset = 0;
+    int64_t jDstAcc = 0;
+    int64_t dstJStep = baseCin * self->ctx.tiling_->cout;
 
     for (uint64_t j = 0; j < baseNIter; j++) {
         self->ctx.tail_ = (c1hkwk - nValueSum + self->ctx.head_) > self->ctx.hwK_ ?
@@ -245,43 +254,31 @@ static __aicore__ inline void LoadL0c2GmBaseNUndividedNz2DHWCN(
         uint32_t nValue = self->ctx.tail_ - self->ctx.head_;
 
         fixPipeParams.params.dnNum = nValue;
-        // loop3_src_stride, dn_src_stride
         fixPipeParams.params.srcNzMatrixStride = ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        // loop3_dst_stride, dn_dst_stride
         fixPipeParams.params.dstDnMatrixStride = self->ctx.cinG_ * self->ctx.tiling_->cout;
-        // 当dk>1且分核时，nSize必须为真实值，原因是多写的部分会跟下一个核出现同地址，不同核atomicAdd，导致精度错误
         if (tailCinExist && (self->ctx.cinRemainLen_ < baseCin)) {
             fixPipeParams.nSize = self->ctx.cinRemainLen_;
         } else {
             fixPipeParams.nSize = baseCin;
         }
-        // loop1_src_stride, d_src_stride
         fixPipeParams.srcStride = self->ctx.hwK_ * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        // loop2_dst_stride, d_dst_stride
         fixPipeParams.dstStride = self->ctx.tiling_->cout;
 
         fixPipeParams.mSize = self->ctx.baseUseM_;
 
-        // loop0_src_stride, n_src_stride
         fixPipeParams.params.srcNzC0Stride = 1;
 
         fixPipeParams.quantPre = QuantMode_t::NoQuant;
         fixPipeParams.unitFlag = 0;
 
-        int64_t srcOffset = nValueSum * ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE * BLOCK_CUBE;
         nValueSum += nValue;
-        int64_t baseNAlignLength = baseCin * self->ctx.hwK_;
-        int64_t dstDkOffset = (self->ctx.curNIdx_ / self->ctx.cinHkWkLoop_) * self->ctx.hwK_ * self->ctx.cinG_ *
-                              self->ctx.tiling_->cout;
-        int64_t dstCinOffset = (self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN /
-                               baseNAlignLength * baseCin * self->ctx.tiling_->cout;
 
-        int64_t dstBaseNOffset = dstOffset + dstDkOffset + dstCinOffset +
-                                 self->ctx.head_ * self->ctx.cinG_ * self->ctx.tiling_->cout +
-                                 j * baseCin * self->ctx.tiling_->cout;
+        int64_t dstBaseNOffset = dstConst + jDstAcc;
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(
             output[dstBaseNOffset], l0c[srcOffset], fixPipeParams);
         UpdateHwKIterState<Intf>(self, tailCinExist, baseCin);
+        srcOffset += nValue * srcStep;
+        jDstAcc += dstJStep;
     }
     self->ctx.lastNIdx_ = self->ctx.curNIdx_;
     return;
@@ -325,12 +322,16 @@ static __aicore__ inline void LoadL0c2GmNormal(
 
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
     fixPipeParams.unitFlag = 0;
+    int64_t srcDkStride = 0;
+    int64_t dstDkStride = 0;
+    int64_t srcDkStep = ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE) * BLOCK_CUBE * self->ctx.hwK_ *
+                        ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
+    int64_t dstDkStep = self->ctx.hwK_;
     for (uint32_t i = 0; i < self->ctx.curSingleCoreDk_; i++) {
-        int64_t srcDkStride = i * ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE) * BLOCK_CUBE * self->ctx.hwK_ *
-                              ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        int64_t dstDkStride = i * self->ctx.hwK_;
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(
             output[dstOffset + dstDkStride], l0c[srcDkStride], fixPipeParams);
+        srcDkStride += srcDkStep;
+        dstDkStride += dstDkStep;
     }
     if (tailCinExist) {
         self->ctx.cinRemainLen_ -= baseCin;
@@ -376,12 +377,16 @@ static __aicore__ inline void LoadL0c2GmNormalNz2Nd(
 
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
     fixPipeParams.unitFlag = 0;
+    int64_t srcDkStride = 0;
+    int64_t dstDkStride = 0;
+    int64_t srcDkStep = ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE) * BLOCK_CUBE * self->ctx.hwK_ *
+                        ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
+    int64_t dstDkStep = self->ctx.hwK_ * self->ctx.cinG_;
     for (uint32_t i = 0; i < self->ctx.curSingleCoreDk_; i++) {
-        int64_t srcDkStride = i * ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE) * BLOCK_CUBE * self->ctx.hwK_ *
-                              ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        int64_t dstDkStride = i * self->ctx.hwK_ * self->ctx.cinG_;
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_ROW_MAJOR>(
             output[dstOffset + dstDkStride], l0c[srcDkStride], fixPipeParams);
+        srcDkStride += srcDkStep;
+        dstDkStride += dstDkStep;
     }
     if (tailCinExist) {
         self->ctx.cinRemainLen_ -= baseCin;
@@ -426,12 +431,16 @@ static __aicore__ inline void LoadL0c2GmNormalNz2DHWCN(
 
     fixPipeParams.quantPre = QuantMode_t::NoQuant;
     fixPipeParams.unitFlag = 0;
+    int64_t srcDkStride = 0;
+    int64_t dstDkStride = 0;
+    int64_t srcDkStep = ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE) * BLOCK_CUBE * self->ctx.hwK_ *
+                        ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
+    int64_t dstDkStep = self->ctx.hwK_ * self->ctx.cinG_ * self->ctx.tiling_->cout;
     for (uint32_t i = 0; i < self->ctx.curSingleCoreDk_; i++) {
-        int64_t srcDkStride = i * ShiftCeilM0(fixPipeParams.nSize, BLOCK_CUBE) * BLOCK_CUBE * self->ctx.hwK_ *
-                              ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE) * BLOCK_CUBE;
-        int64_t dstDkStride = i * self->ctx.hwK_ * self->ctx.cinG_ * self->ctx.tiling_->cout;
         AscendC::Fixpipe<typename Intf::DstT, float, CFG_COLUMN_MAJOR>(
             output[dstOffset + dstDkStride], l0c[srcDkStride], fixPipeParams);
+        srcDkStride += srcDkStep;
+        dstDkStride += dstDkStep;
     }
     return;
 }

@@ -18,6 +18,8 @@
 #include "conv_bp_filter_sub_func_load_common.h"
 
 namespace ConvolutionBackpropFunc {
+using AscendC::Dn2NzParams;
+using AscendC::Nd2NzParams;
 constexpr uint64_t SINGLE_SHAPE_CIN0 = 16;
 
 template <class Intf>
