@@ -124,7 +124,7 @@ static const std::initializer_list<DataType> INT_DTYPE_SUPPORT_LIST = {DataType:
 auto gruNullptrInner = std::tuple<aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*, aclTensor*>(
     nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
 
-static inline bool CheckNotNull(const aclTensor *input, const aclTensorList *params, const aclTensor *hx,
+static inline bool CheckNotNull(const aclTensor *input, const aclTensorList *params,
     bool train, aclTensor *output, aclTensor *hy,
     aclTensorList *rOut, aclTensorList *zOut, aclTensorList *nOut,
     aclTensorList *hnOut, aclTensorList *hOut) {
@@ -184,7 +184,7 @@ static bool CheckDimsSize(const aclTensorList *params, const aclTensor *hx, bool
     int64_t numLayers, bool train, bool bidirection,
     aclTensorList *rOut, aclTensorList *zOut, aclTensorList *nOut,
     aclTensorList *hnOut, aclTensorList *hOut) {
-    uint64_t dScale = bidirection ? 2 : 1;
+    int64_t dScale = bidirection ? 2 : 1;
     uint64_t bScale = hasBias ? 2 : 1;
     uint64_t output_nums = dScale * numLayers;
     uint64_t param_nums = 2 * bScale * dScale * numLayers;
@@ -238,8 +238,8 @@ static bool CheckDims(const aclTensor *input, const aclTensorList *params, const
     aclTensorList *hnOut, aclTensorList *hOut) {
     OP_CHECK_WRONG_DIMENSION(input, INPUT_DIMS, return false);
     uint64_t bScale = hasBias ? 2 : 1;
-    uint64_t dScale = bidirection ? 2 : 1;
-    uint64_t oneLayerParams = 2 * bScale * dScale;
+    int64_t dScale = bidirection ? 2 : 1;
+    int64_t oneLayerParams = 2 * bScale * dScale;
     for (uint64_t i = 0; i < (uint64_t)numLayers; i++) {
         for (uint64_t j = 0; j < dScale; j++) {
             uint64_t offsets = i * oneLayerParams + j * oneLayerParams / 2;
@@ -291,9 +291,9 @@ static bool CheckShape(const aclTensor *input, const aclTensorList *params, cons
     //  W_ih[0] = 3H
     auto hiddenSize = (*params)[0]->GetViewShape().GetDim(0) / GRU_GATE_NUM;
     auto curLayerInputSize = inputSize;
-    uint64_t dScale = bidirection ? 2 : 1;
+    int64_t dScale = bidirection ? 2 : 1;
     auto bScale = hasBias ? 2 : 1;
-    uint64_t oneLayerParams = 2 * bScale * dScale;
+    int64_t oneLayerParams = 2 * bScale * dScale;
 
     //  逐层校验
     for (uint64_t i = 0; i < (uint64_t)numLayers; i++) {
@@ -344,7 +344,7 @@ static aclnnStatus CheckParams(const aclTensor *input, const aclTensorList *para
                             bool hasBias, int64_t numLayers, bool train, bool bidirection, bool batchFirst,
                             aclTensor *output, aclTensor *hy, aclTensorList *rOut, aclTensorList *zOut,
                             aclTensorList *nOut, aclTensorList *hnOut, aclTensorList *hOut) {
-    CHECK_RET(CheckNotNull(input, params, hx, train, output, hy, rOut, zOut, nOut, hnOut, hOut), 
+    CHECK_RET(CheckNotNull(input, params, train, output, hy, rOut, zOut, nOut, hnOut, hOut),
                 ACLNN_ERR_PARAM_NULLPTR);       
     CHECK_RET(CheckDtypeValid(input, params, hx, train, output, hy, rOut, zOut, nOut, hnOut, hOut), 
                 ACLNN_ERR_PARAM_INVALID);
@@ -810,6 +810,7 @@ static aclnnStatus GruDataRun(const GruDataParamsIn& inputs, GruDataInfo& info, 
     return ACLNN_SUCCESS;
 }
 
+#if 0  // PackedSequence mode not yet supported
 //  PackedSequence模式入库函数
 static aclnnStatus GruDataGetWorkspaceSize(GruDataParamsIn& inputs, GruDataParamsOut& outputs, uint64_t *workspaceSize, aclOpExecutor **executor) {
     // 固定写法，创建OpExecutor
@@ -850,6 +851,7 @@ static aclnnStatus GruDataGetWorkspaceSize(GruDataParamsIn& inputs, GruDataParam
     uniqueExecutor.ReleaseTo(executor);
     return ACLNN_SUCCESS;
 }
+#endif
 
 //  门输出
 //  输出tensorList先层后方向排布 [L0-F, L0-B, L1-F, L1-B,...]
