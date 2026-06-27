@@ -16,11 +16,13 @@
 #include "arch35/swiglu_group_quant_perf.h"
 #include "arch35/swiglu_mx_quant_perf.h"
 #include "arch35/swiglu_mxfp4_quant_perf.h"
+#include "arch35/swiglu_group_quant_dynamic_quant.h"
 #define BLOCK_QUANT_TILING_KEY 1000
 #define BLOCK_QUANT_YORIGIN_TILING_KEY 1100
 #define MX_QUANT_TILING_KEY 2000
 #define MX_QUANT_YORIGIN_TILING_KEY 2100
 #define MXFP4_QUANT_TILING_KEY 3000
+#define DYNAMIC_QUANT_TILING_KEY 4000
 using namespace AscendC;
 
 extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y,
@@ -56,6 +58,10 @@ extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weig
     } else if (TILING_KEY_IS(MXFP4_QUANT_TILING_KEY)) { // mx_quant fp4 (no y_origin)
         SwigluGroupQuant::SwigluMxFp4QuantPerf<DTYPE_X, DTYPE_Y, DTYPE_Y_SCALE> op;
         op.Init(x, weight, groupIndex, y, yScale, userWs, &tilingData, &pipe);
+        op.Process();
+    } else if (TILING_KEY_IS(DYNAMIC_QUANT_TILING_KEY)) {
+        SwigluGroupQuantDynamicQuantOps::SwigluGroupQuantDynamicQuantKernel<DTYPE_X> op;
+        op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
         op.Process();
     }
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);

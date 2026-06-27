@@ -607,21 +607,4 @@ ge::graphStatus SwigluGroupQuantTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus TilingPrepareForSwigluGroupQuant(gert::TilingParseContext *context)
-{
-    (void)context;
-    return ge::GRAPH_SUCCESS;
-}
-
-ge::graphStatus TilingForSwigluGroupQuant(gert::TilingContext *context)
-{
-    OP_CHECK_IF(context == nullptr, OP_LOGE("SwigluGroupQuant", "Tiling context is null"),
-               return ge::GRAPH_FAILED);
-    SwigluGroupQuantTiling SwigluGroupQuantTiling(context);
-    return SwigluGroupQuantTiling.DoOpTiling();
-}
-
-IMPL_OP_OPTILING(SwigluGroupQuant)
-    .Tiling(TilingForSwigluGroupQuant)
-    .TilingParse<SwigluGroupQuantCompileInfo>(TilingPrepareForSwigluGroupQuant);
 }  // namespace optiling

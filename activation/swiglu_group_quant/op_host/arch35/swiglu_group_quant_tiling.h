@@ -28,56 +28,10 @@
 #include "tiling/tiling_api.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "swiglu_group_quant_tiling_base.h"
 
 namespace optiling {
-// ----------公共定义----------
-struct TilingRequiredParaInfo {
-    const gert::CompileTimeTensorDesc *desc;
-    const gert::StorageShape *shape;
-};
 
-struct TilingOptionalParaInfo {
-    const gert::CompileTimeTensorDesc *desc;
-    const gert::Tensor *tensor;
-};
-
-// ----------算子TilingData定义----------
-BEGIN_TILING_DATA_DEF(SwigluGroupQuantTilingData)
-TILING_DATA_FIELD_DEF(int64_t, bs);
-TILING_DATA_FIELD_DEF(int64_t, d);
-TILING_DATA_FIELD_DEF(int64_t, splitD);
-TILING_DATA_FIELD_DEF(int64_t, scaleCol);
-TILING_DATA_FIELD_DEF(int64_t, rowOfFormerBlock);
-TILING_DATA_FIELD_DEF(int64_t, rowOfTailBlock);
-TILING_DATA_FIELD_DEF(int64_t, rowLoopOfFormerBlock);
-TILING_DATA_FIELD_DEF(int64_t, rowLoopOfTailBlock);
-TILING_DATA_FIELD_DEF(int64_t, rowFactor);
-TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfFormerBlock);
-TILING_DATA_FIELD_DEF(int64_t, tailRowFactorOfTailBlock);
-TILING_DATA_FIELD_DEF(int64_t, dLoop);
-TILING_DATA_FIELD_DEF(int64_t, dFactor);
-TILING_DATA_FIELD_DEF(int64_t, tailDFactor);
-TILING_DATA_FIELD_DEF(int64_t, roundScale);
-TILING_DATA_FIELD_DEF(int64_t, outputOrigin);
-TILING_DATA_FIELD_DEF(float, clampLimit);
-TILING_DATA_FIELD_DEF(int64_t, hasClampLimit);
-TILING_DATA_FIELD_DEF(int64_t, g);
-TILING_DATA_FIELD_DEF(int64_t, ubSize);
-TILING_DATA_FIELD_DEF(int64_t, gLoop);
-TILING_DATA_FIELD_DEF(int64_t, gFactor);
-TILING_DATA_FIELD_DEF(int64_t, tailGFactor);
-TILING_DATA_FIELD_DEF(int64_t, coreNum);
-END_TILING_DATA_DEF;
-
-REGISTER_TILING_DATA_CLASS(SwigluGroupQuant, SwigluGroupQuantTilingData)
-
-// ----------算子CompileInfo定义----------
-struct SwigluGroupQuantCompileInfo {
-    uint64_t coreNum = 0;
-    uint64_t ubSize = 0;
-};
-
-// ----------算子Tiling入参信息解析及check类----------
 class SwigluGroupQuantTiling {
 public:
     explicit SwigluGroupQuantTiling(gert::TilingContext* tilingContext) : context_(tilingContext)

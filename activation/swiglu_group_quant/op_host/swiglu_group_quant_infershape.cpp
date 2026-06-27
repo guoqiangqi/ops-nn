@@ -23,6 +23,7 @@ using namespace ge;
 namespace ops {
 namespace {
 constexpr size_t INPUT_IDX_X = 0;
+constexpr size_t INPUT_IDX_GROUP_INDEX = 2;
 constexpr size_t OUTPUT_IDX_Y = 0;
 constexpr size_t OUTPUT_IDX_Y_SCALE = 1;
 constexpr size_t OUTPUT_IDX_Y_ORIGIN = 2;
@@ -34,10 +35,11 @@ constexpr int64_t PER_BLOCK_FP16 = 128;
 constexpr int64_t PER_MX_FP16 = 32;
 constexpr int64_t BLOCK_QUANT_MODE = 0;
 constexpr int64_t MX_QUANT_MODE = 1;
+constexpr int64_t HIF8_DYNAMIC_QUANT_MODE = 3;
 constexpr int64_t MX_SCALE_ALIGN_FACTOR = 2;
 
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
-    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2};
+    ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_FLOAT4_E2M1, ge::DT_FLOAT4_E1M2, ge::DT_HIFLOAT8};
 } // namespace
 
 graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
@@ -87,9 +89,11 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
 
     const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
+    bool isHif8Quant = quantModeAttr != nullptr && *quantModeAttr == HIF8_DYNAMIC_QUANT_MODE;
 
     const int64_t* dstTypePtr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
-    ge::DataType dstType = dstTypePtr == nullptr ? ge::DT_FLOAT8_E4M3FN : static_cast<ge::DataType>(*dstTypePtr);
+    ge::DataType dstType = isHif8Quant ? ge::DT_HIFLOAT8 :
+        (dstTypePtr == nullptr ? ge::DT_FLOAT8_E4M3FN : static_cast<ge::DataType>(*dstTypePtr));
     bool isMxFp4Quant = dstType == ge::DT_FLOAT4_E1M2 || dstType == ge::DT_FLOAT4_E2M1;
 
     *yShape = *xShape;
@@ -104,15 +108,20 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     yOriginShape->SetDim(splitDim, swigluLastDim);
 
     yScaleShape->SetDimNum(0);
-    for (int64_t i = 0; i < xRank - 1; ++i) {
-        yScaleShape->AppendDim(xShape->GetDim(i));
+    if (isHif8Quant) {
+        const gert::Shape* groupIndexShape = context->GetOptionalInputShape(INPUT_IDX_GROUP_INDEX);
+        yScaleShape->AppendDim(groupIndexShape == nullptr ? 1 : groupIndexShape->GetDim(0));
+    } else {
+        for (int64_t i = 0; i < xRank - 1; ++i) {
+            yScaleShape->AppendDim(xShape->GetDim(i));
+        }
     }
     if (isMxQuant) {
         int64_t tailDim = (swigluLastDim + PER_MX_FP16 - 1) / PER_MX_FP16;
         tailDim = (tailDim + MX_SCALE_ALIGN_FACTOR - 1) / MX_SCALE_ALIGN_FACTOR;
         yScaleShape->AppendDim(tailDim);
         yScaleShape->AppendDim(MX_SCALE_ALIGN_FACTOR);
-    } else {
+    } else if (!isHif8Quant) {
         int64_t tailDim = (swigluLastDim + PER_BLOCK_FP16 - 1) / PER_BLOCK_FP16;
         yScaleShape->AppendDim(tailDim);
     }
@@ -127,20 +136,23 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
     auto attrsPtr = context->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context, attrsPtr);
 
+    const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
+    bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
+    bool isHif8Quant = quantModeAttr != nullptr && *quantModeAttr == HIF8_DYNAMIC_QUANT_MODE;
+
     const int64_t* dstTypePtr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
-    ge::DataType dstType = dstTypePtr == nullptr ? ge::DT_FLOAT8_E4M3FN : static_cast<ge::DataType>(*dstTypePtr);
+    ge::DataType dstType = isHif8Quant ? ge::DT_HIFLOAT8 :
+        (dstTypePtr == nullptr ? ge::DT_FLOAT8_E4M3FN : static_cast<ge::DataType>(*dstTypePtr));
     OP_CHECK_IF(std::find(Y_SUPPORT_DTYPE_SET.begin(), Y_SUPPORT_DTYPE_SET.end(), dstType) ==
                     Y_SUPPORT_DTYPE_SET.end(),
         OP_LOGE(context->GetNodeName(),
-                "dst_type is illegal, only supports FLOAT8_E4M3FN, FLOAT8_E5M2, FLOAT4_E2M1 or FLOAT4_E1M2, "
+                "dst_type is illegal, only supports FLOAT8_E4M3FN, FLOAT8_E5M2, FLOAT4_E2M1, FLOAT4_E1M2 or HIFLOAT8, "
                 "but got %d(%s).",
                 static_cast<int32_t>(dstType), ge::TypeUtils::DataTypeToAscendString(dstType).GetString()),
         return ge::GRAPH_FAILED);
     context->SetOutputDataType(OUTPUT_IDX_Y, dstType);
 
-    const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
-    bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
-    context->SetOutputDataType(OUTPUT_IDX_Y_SCALE, isMxQuant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT);
+    context->SetOutputDataType(OUTPUT_IDX_Y_SCALE, isMxQuant && !isHif8Quant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT);
 
     auto xDtype = context->GetInputDataType(INPUT_IDX_X);
     context->SetOutputDataType(OUTPUT_IDX_Y_ORIGIN, xDtype);
