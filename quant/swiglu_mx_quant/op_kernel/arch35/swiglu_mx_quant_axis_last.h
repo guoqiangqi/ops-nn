@@ -138,12 +138,12 @@ __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMod
         pipe_->InitBuffer(reduceSumBuffer_, ONE_BLOCK_UB);
     }
     // 开始get tilingData
-    dimM_ = tiling_->inputDim1; // M
+    dimM_ = tiling_->inputDim1;
     int64_t batch = 1;
     if constexpr (!isLast) {
         batch = tiling_->inputDim0;
     }
-    dimN_ = tiling_->inputDim2; // dimN_
+    dimN_ = tiling_->inputDim2;
     dim2N_ = dimN_ * CONST_2;
     if constexpr (isLast) {
         swigluMode_ = tiling_->swigluMode;
@@ -207,9 +207,6 @@ __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMod
         realCoreNum_ = bmCores * nCoreNum;
         mCorePerB = bmCores;
         dimMNow = groupTotalRows;
-        //     if constexpr(!isLast) {
-        //   bCoreNum = 1;
-        // }
     }
     int64_t nIdx = 0;
     int64_t mIdx = 0;
@@ -471,8 +468,8 @@ __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMod
                     srcIdxOffset);
                 AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr,
                     srcIdxOffset);
-                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask); // 64
-                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask); // // 64
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask);
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask);
 
                 AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
                 AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, mask);
@@ -500,8 +497,8 @@ __aicore__ inline void SwigluMxQuantAxisLast<T, U, T_IDX, isGroupIndex, roundMod
                     srcIdxOffset1);
                 AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, x2UbAddr1,
                     srcIdxOffset1);
-                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask); // 64
-                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask); // // 64
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask);
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask);
 
                 AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
                 AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, mask1);

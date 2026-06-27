@@ -20,8 +20,6 @@
 #include "arch35/swiglu_mx_quant_common.h"
 #include "arch35/swiglu_mx_quant_axis_last.h"
 #include "arch35/swiglu_mx_quant_axis_not_last.h"
-//#include "arch35/swiglu_mx_quant_not_last_last.h"
-//#include "arch35/swiglu_mx_quant_not_last_not_last.h"
 
 using namespace AscendC;
 using namespace SwigluMxQuantOp;
@@ -48,6 +46,27 @@ struct RoundModeMapper {
         }
     }();
 };
+
+template <template<typename, typename, typename, bool, AscendC::RoundMode, bool> class OpClass,
+          bool IsActLast, uint64_t GroupIndexType, uint64_t RoundMode>
+__aicore__ inline void LaunchQuantOp(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR mxscale,
+                                     GM_ADDR usrWorkspace, SwigluMxQuantTilingData* tilingData, TPipe* pipe)
+{
+    constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<RoundMode>::value;
+    if constexpr (GroupIndexType == TPL_NO_GROUP_INDEX) {
+        OpClass<DTYPE_X, DTYPE_Y, int32_t, false, ascendcRoundMode, IsActLast> op;
+        op.Init(x, group_index, y, mxscale, usrWorkspace, tilingData, pipe);
+        op.Process();
+    } else if constexpr (GroupIndexType == TPL_GROUP_INDEX_INT32) {
+        OpClass<DTYPE_X, DTYPE_Y, int32_t, true, ascendcRoundMode, IsActLast> op;
+        op.Init(x, group_index, y, mxscale, usrWorkspace, tilingData, pipe);
+        op.Process();
+    } else {
+        OpClass<DTYPE_X, DTYPE_Y, int64_t, true, ascendcRoundMode, IsActLast> op;
+        op.Init(x, group_index, y, mxscale, usrWorkspace, tilingData, pipe);
+        op.Process();
+    }
+}
 } // namespace
 
 template <uint64_t groupIndexType, uint64_t axisLast, uint64_t activateDimLast, uint64_t roundMode>
@@ -59,80 +78,28 @@ __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_index, GM_AD
     GET_TILING_DATA_WITH_STRUCT(SwigluMxQuantTilingData, tilingData, tiling);
     GM_ADDR usrWorkspace = AscendC::GetUserWorkspace(workspace);
     TPipe pipe;
-    constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<roundMode>::value;
 #if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
 #endif
 
     if constexpr (activateDimLast == TPL_ACTIVATE_LAST && axisLast == TPL_AXIS_LAST) {
-        // activate_dim=-1, axis=-1
-        if constexpr (groupIndexType == TPL_NO_GROUP_INDEX) {
-            SwigluMxQuant::SwigluMxQuantAxisLast<DTYPE_X, DTYPE_Y, int32_t, false, ascendcRoundMode, true> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else if constexpr (groupIndexType == TPL_GROUP_INDEX_INT32) {
-            SwigluMxQuant::SwigluMxQuantAxisLast<DTYPE_X, DTYPE_Y, int32_t, true, ascendcRoundMode, true> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else {
-            SwigluMxQuant::SwigluMxQuantAxisLast<DTYPE_X, DTYPE_Y, int64_t, true, ascendcRoundMode, true> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        }
+        LaunchQuantOp<SwigluMxQuant::SwigluMxQuantAxisLast, true, groupIndexType, roundMode>(
+            x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
         return;
     }
-        
     if constexpr (activateDimLast == TPL_ACTIVATE_LAST && axisLast == TPL_AXIS_NOT_LAST) {
-        // activate_dim=-1, axis=-2
-        if constexpr (groupIndexType == TPL_NO_GROUP_INDEX) {
-            SwigluMxQuant::SwigluMxQuantAxisNotLast<DTYPE_X, DTYPE_Y, int32_t, false, ascendcRoundMode, true> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else if constexpr (groupIndexType == TPL_GROUP_INDEX_INT32) {
-            SwigluMxQuant::SwigluMxQuantAxisNotLast<DTYPE_X, DTYPE_Y, int32_t, true, ascendcRoundMode, true> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else {
-            SwigluMxQuant::SwigluMxQuantAxisNotLast<DTYPE_X, DTYPE_Y, int64_t, true, ascendcRoundMode, true> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        }
+        LaunchQuantOp<SwigluMxQuant::SwigluMxQuantAxisNotLast, true, groupIndexType, roundMode>(
+            x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
         return;
     }
-
     if constexpr (activateDimLast == TPL_ACTIVATE_NOT_LAST && axisLast == TPL_AXIS_LAST) {
-        // activate_dim=-2, axis=-1
-        if constexpr (groupIndexType == TPL_NO_GROUP_INDEX) {
-            SwigluMxQuant::SwigluMxQuantAxisLast<DTYPE_X, DTYPE_Y, int32_t, false, ascendcRoundMode, false> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else if constexpr (groupIndexType == TPL_GROUP_INDEX_INT32) {
-            SwigluMxQuant::SwigluMxQuantAxisLast<DTYPE_X, DTYPE_Y, int32_t, true, ascendcRoundMode, false> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else {
-            SwigluMxQuant::SwigluMxQuantAxisLast<DTYPE_X, DTYPE_Y, int64_t, true, ascendcRoundMode, false> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        }
+        LaunchQuantOp<SwigluMxQuant::SwigluMxQuantAxisLast, false, groupIndexType, roundMode>(
+            x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
         return;
     }
-
     if constexpr (activateDimLast == TPL_ACTIVATE_NOT_LAST && axisLast == TPL_AXIS_NOT_LAST) {
-        // activate_dim=-2, axis=-2
-        if constexpr (groupIndexType == TPL_NO_GROUP_INDEX) {
-            SwigluMxQuant::SwigluMxQuantAxisNotLast<DTYPE_X, DTYPE_Y, int32_t, false, ascendcRoundMode, false> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else if constexpr (groupIndexType == TPL_GROUP_INDEX_INT32) {
-            SwigluMxQuant::SwigluMxQuantAxisNotLast<DTYPE_X, DTYPE_Y, int32_t, true, ascendcRoundMode, false> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        } else {
-            SwigluMxQuant::SwigluMxQuantAxisNotLast<DTYPE_X, DTYPE_Y, int64_t, true, ascendcRoundMode, false> op;
-            op.Init(x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
-            op.Process();
-        }
+        LaunchQuantOp<SwigluMxQuant::SwigluMxQuantAxisNotLast, false, groupIndexType, roundMode>(
+            x, group_index, y, mxscale, usrWorkspace, &tilingData, &pipe);
         return;
     }
 

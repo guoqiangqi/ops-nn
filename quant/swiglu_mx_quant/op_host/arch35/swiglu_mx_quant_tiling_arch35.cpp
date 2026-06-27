@@ -297,7 +297,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateInput()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
+ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateScaleOutput()
 {
     OP_CHECK_IF((inputInfo_.groupIndexType != 0) && (attrParam_.activateDim != -1 || attrParam_.axis != -1) &&
         (inputInfo_.dimNum != CONST_TWO),
@@ -386,40 +386,8 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateOutput()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluMxQuantRegbaseTiling::PreProcess()
+ge::graphStatus SwigluMxQuantRegbaseTiling::ValidateYOutput(const gert::StorageShape* xShape, const gert::StorageShape* yShape, int64_t yDimNum)
 {
-    auto xShape = context_->GetInputShape(0);
-    int64_t dimNum = inputInfo_.dimNum;
-    auto yShape = context_->GetOutputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, yShape);
-    auto yShapeNew = Ops::NN::OpTiling::EnsureNotScalar(yShape->GetStorageShape());
-    int64_t yShapeSize = yShapeNew.GetShapeSize();
-    int64_t yDimNum = static_cast<int64_t>(yShape->GetStorageShape().GetDimNum());
-    OP_CHECK_IF(yShapeSize <= 0 || yDimNum != dimNum,
-        OP_LOGE(context_->GetNodeName(),
-        "y not support empty tensor, rank of yShape must equal rank of xShape, but xRank=%ld, yRank=%ld", dimNum,
-        yDimNum),
-        return ge::GRAPH_FAILED);
-    outputInfo_.outputDim2 = yShape->GetStorageShape().GetDim(yDimNum - 1);
-    outputInfo_.outputDim1 = yShape->GetStorageShape().GetDim(yDimNum - 2);
-    if ((attrParam_.axis == -1) && (attrParam_.activateDim == -1)) {
-        int64_t inDim1 = 1;
-        int64_t outDim1 = 1;
-        for (int64_t i = 0; i < dimNum - 1; i++) {
-            inDim1 *= xShape->GetStorageShape().GetDim(i);
-            outDim1 *= yShape->GetStorageShape().GetDim(i);
-        }
-        inputInfo_.inputDim1 = inDim1;
-        outputInfo_.outputDim1 = outDim1;
-    }
-    if ((attrParam_.axis == -2 || attrParam_.activateDim == -2) && inputInfo_.groupIndexType == 0) {
-        for (int64_t i = 0; i < dimNum - 2; i++) {
-            inputInfo_.inputDim0 *= xShape->GetStorageShape().GetDim(i);
-            outputInfo_.outputDim0 *= yShape->GetStorageShape().GetDim(i);
-        }
-    }
-    OP_LOGI(context_->GetNodeName(), "3D view: dim0=%ld, dim1=%ld, dim2=%ld", inputInfo_.inputDim0,
-        inputInfo_.inputDim1, inputInfo_.inputDim2);
     // 校验：y 的 activateDim 轴的 shape = x 的 activateDim 轴的 shape / 2
     if (attrParam_.activateDim == -1) {
         int64_t expectedOutputDim2 = inputInfo_.inputDim2 / CONST_TWO;
@@ -467,6 +435,45 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::PreProcess()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SwigluMxQuantRegbaseTiling::PreProcess()
+{
+    const gert::StorageShape* xShape = context_->GetInputShape(0);
+    int64_t dimNum = inputInfo_.dimNum;
+    const gert::StorageShape* yShape = context_->GetOutputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yShape);
+    auto yShapeNew = Ops::NN::OpTiling::EnsureNotScalar(yShape->GetStorageShape());
+    int64_t yShapeSize = yShapeNew.GetShapeSize();
+    int64_t yDimNum = static_cast<int64_t>(yShape->GetStorageShape().GetDimNum());
+    OP_CHECK_IF(yShapeSize <= 0 || yDimNum != dimNum,
+        OP_LOGE(context_->GetNodeName(),
+        "y not support empty tensor, rank of yShape must equal rank of xShape, but xRank=%ld, yRank=%ld", dimNum,
+        yDimNum),
+        return ge::GRAPH_FAILED);
+    outputInfo_.outputDim2 = yShape->GetStorageShape().GetDim(yDimNum - 1);
+    outputInfo_.outputDim1 = yShape->GetStorageShape().GetDim(yDimNum - 2);
+    if ((attrParam_.axis == -1) && (attrParam_.activateDim == -1)) {
+        int64_t inDim1 = 1;
+        int64_t outDim1 = 1;
+        for (int64_t i = 0; i < dimNum - 1; i++) {
+            inDim1 *= xShape->GetStorageShape().GetDim(i);
+            outDim1 *= yShape->GetStorageShape().GetDim(i);
+        }
+        inputInfo_.inputDim1 = inDim1;
+        outputInfo_.outputDim1 = outDim1;
+    }
+    if ((attrParam_.axis == -2 || attrParam_.activateDim == -2) && inputInfo_.groupIndexType == 0) {
+        for (int64_t i = 0; i < dimNum - 2; i++) {
+            inputInfo_.inputDim0 *= xShape->GetStorageShape().GetDim(i);
+            outputInfo_.outputDim0 *= yShape->GetStorageShape().GetDim(i);
+        }
+    }
+    OP_LOGI(context_->GetNodeName(), "3D view: dim0=%ld, dim1=%ld, dim2=%ld", inputInfo_.inputDim0,
+        inputInfo_.inputDim1, inputInfo_.inputDim2);
+    OP_CHECK_IF(ValidateYOutput(xShape, yShape, yDimNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context_->GetNodeName(), "Tiling ValidateYOutput failed."), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SwigluMxQuantRegbaseTiling::ComputeTilingAxisNotLast()
 {
     tilingResult_.basicDim1 = BASE_DIM0;
@@ -476,7 +483,7 @@ ge::graphStatus SwigluMxQuantRegbaseTiling::ComputeTilingAxisNotLast()
     int64_t xUb = inBufferSize * CONST_TWO * CONST_TWO;
     int64_t swigluUb = inBufferSize;
     int64_t yUb = inHalfSize_ * CONST_TWO;
-    int64_t scaleUb = tilingResult_.basicDim2 * CONST_TWO * CONST_TWO;
+    int64_t scaleUb = tilingResult_.basicDim2 * CONST_THREE * CONST_TWO;
     int64_t scaleInt16Ub = tilingResult_.basicDim2 * CONST_TWO * CONST_TWO;
     int64_t allNeedUb = xUb + swigluUb + yUb + scaleUb + scaleInt16Ub;
     OP_CHECK_IF(allNeedUb > compileInfo_.ubSize, OP_LOGE(context_->GetNodeName(), "ub not enough"),
@@ -699,7 +706,7 @@ ge::graphStatus Tiling4SwigluMxQuant(gert::TilingContext *context)
     OP_CHECK_IF(tilingImpl.PreProcess() != ge::GRAPH_SUCCESS, OP_LOGE(context->GetNodeName(), "Post process failed."),
         return ge::GRAPH_FAILED);
     // Phase 3: Validate output
-    OP_CHECK_IF(tilingImpl.ValidateOutput() != ge::GRAPH_SUCCESS,
+    OP_CHECK_IF(tilingImpl.ValidateScaleOutput() != ge::GRAPH_SUCCESS,
         OP_LOGE(context->GetNodeName(), "Output validation failed."), return ge::GRAPH_FAILED);
     // 后续需要把输出shape和输入shape非axis对应的其他维度校验加上去，防止非法的shape情况
 

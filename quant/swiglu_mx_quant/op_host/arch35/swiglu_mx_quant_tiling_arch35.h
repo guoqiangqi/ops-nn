@@ -125,10 +125,11 @@ public:
     ge::graphStatus GetNpuInfo();
     ge::graphStatus ParseAttrs();
     ge::graphStatus ValidateInput();
-    ge::graphStatus ValidateOutput();
+    ge::graphStatus ValidateScaleOutput();
     ge::graphStatus PreProcess();
     ge::graphStatus CalculateTiling();
     ge::graphStatus ComputeTilingAxisNotLast();
+    ge::graphStatus ValidateYOutput(const gert::StorageShape* xShape, const gert::StorageShape* yShape, int64_t yDimNum);
     ge::graphStatus ComputeTilingAxisLast();
     void SetTilingKeyAndCore();
     ge::graphStatus FillTilingData();

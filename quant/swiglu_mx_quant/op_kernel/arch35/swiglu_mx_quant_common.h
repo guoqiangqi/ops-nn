@@ -266,34 +266,28 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
     {
         MicroAPI::RegTensor<T> x0, x1;
         MicroAPI::RegTensor<uint16_t> absMax0, absMax1;
-        MicroAPI::RegTensor<uint16_t> absMax1Dim2, absMax2Dim2, zeroB16;
+        MicroAPI::RegTensor<uint16_t> absMax1Dim2, absMax2Dim2;
         MicroAPI::RegTensor<uint32_t> maxFP32_0, maxFP32_1;
         MicroAPI::RegTensor<uint32_t> expFP32_0, expFP32_1;
         MicroAPI::RegTensor<uint32_t> manFP32_0, manFP32_1;
         MicroAPI::RegTensor<uint16_t> scale1B16_0, scale1B16_1;
         MicroAPI::RegTensor<uint16_t> scale1BF16;
         MicroAPI::RegTensor<uint8_t> mxScale1B8;
-        MicroAPI::RegTensor<uint16_t> reversedShareExp1;
-        MicroAPI::RegTensor<uint8_t> mxScale2OneB8;
+        MicroAPI::RegTensor<uint8_t> mxScale2B8;
 
         MicroAPI::RegTensor<uint16_t> absMask;
         MicroAPI::Duplicate(absMask, ABS_MASK_FOR_16BIT);
-        MicroAPI::RegTensor<uint32_t> invMax, manMaskFP32, scaleBiasFP32, nanPackFP32;
+        MicroAPI::RegTensor<uint32_t> invMax, manMaskFP32;
         MicroAPI::Duplicate(invMax, invDtypeMax);
         MicroAPI::Duplicate(manMaskFP32, MAN_MASK_FLOAT);
-        MicroAPI::Duplicate(scaleBiasFP32, FP32_EXP_BIAS_CUBLAS);
-        MicroAPI::Duplicate(nanPackFP32, NAN_CUSTOMIZATION_PACK);
-        MicroAPI::RegTensor<uint16_t> nanE8M0, biasE8M0, zero, nanBF16, specialExp, maxEleBF16;
-        MicroAPI::Duplicate(nanE8M0, MAX_EXP_FOR_FP8);
+        MicroAPI::RegTensor<uint16_t> biasE8M0, nanBF16, specialExp, maxEleBF16;
         MicroAPI::Duplicate(biasE8M0, BF16_EXP_BIAS);
-        MicroAPI::Duplicate(zero, 0);
         MicroAPI::Duplicate(nanBF16, NAN_CUSTOMIZATION);
         MicroAPI::Duplicate(specialExp, SPECIAL_EXP_THRESHOLD);
         MicroAPI::Duplicate(maxEleBF16, MAX_EXP_FOR_BF16);
 
         MicroAPI::Duplicate(absMax1Dim2, 0);
         MicroAPI::Duplicate(absMax2Dim2, 0);
-        MicroAPI::Duplicate(zeroB16, 0);
 
         MicroAPI::MaskReg maskAll = MicroAPI::CreateMask<T, MicroAPI::MaskPattern::ALL>();
         MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
@@ -345,9 +339,9 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale1B8, scale1B16_0);
         MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
         MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
-        MicroAPI::Sub(reversedShareExp1, biasE8M0, scale1BF16, maskAll);
-        MicroAPI::Select<uint16_t>(reversedShareExp1, reversedShareExp1, nanBF16, infMask);
-        MicroAPI::Select<uint16_t>(reversedShareExp1, specialExp, reversedShareExp1, invalidDataMask);
+        MicroAPI::Sub(absMax0, biasE8M0, scale1BF16, maskAll);
+        MicroAPI::Select<uint16_t>(absMax0, absMax0, nanBF16, infMask);
+        MicroAPI::Select<uint16_t>(absMax0, specialExp, absMax0, invalidDataMask);
 
         // process absMax2Dim2
         MicroAPI::Cast<float, T, CAST_ZERO>((MicroAPI::RegTensor<float> &)maxFP32_0,
@@ -382,16 +376,16 @@ __aicore__ inline void ComputeScaleCuBLASNotLastAxis(uint16_t blockCount, __ubuf
         MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(scale1B16_1, manFP32_1);
         MicroAPI::Interleave(scale1B16_0, scale1B16_1, scale1B16_0, scale1B16_1);
         MicroAPI::ShiftLefts(scale1BF16, scale1B16_0, SHR_NUM_FOR_BF16, maskAll);
-        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale2OneB8, scale1B16_0);
+        MicroAPI::Pack<uint8_t, uint16_t, MicroAPI::HighLowPart::LOWEST>(mxScale2B8, scale1B16_0);
         MicroAPI::Compare<uint16_t, CMPMODE::NE>(infMask, scale1BF16, maxEleBF16, maskAll);
         MicroAPI::Compare<uint16_t, CMPMODE::EQ>(invalidDataMask, scale1BF16, biasE8M0, maskAll);
-        MicroAPI::Sub(absMax0, biasE8M0, scale1BF16, maskAll);
-        MicroAPI::Select<uint16_t>(absMax0, absMax0, nanBF16, infMask);
-        MicroAPI::Select<uint16_t>(absMax0, specialExp, absMax0, invalidDataMask);
+        MicroAPI::Sub(absMax1, biasE8M0, scale1BF16, maskAll);
+        MicroAPI::Select<uint16_t>(absMax1, absMax1, nanBF16, infMask);
+        MicroAPI::Select<uint16_t>(absMax1, specialExp, absMax1, invalidDataMask);
 
-        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(mxScaleAddr, mxScale1B8, mxScale2OneB8, maskB8);
-        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(mxScaleReciprocalAddr, reversedShareExp1,
-            absMax0, maskAll);
+        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(mxScaleAddr, mxScale1B8, mxScale2B8, maskB8);
+        MicroAPI::DataCopy<uint16_t, MicroAPI::StoreDist::DIST_INTLV_B16>(mxScaleReciprocalAddr, absMax0,
+            absMax1, maskAll);
     }
 }
 

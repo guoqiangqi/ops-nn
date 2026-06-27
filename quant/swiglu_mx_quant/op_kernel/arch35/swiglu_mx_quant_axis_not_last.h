@@ -155,7 +155,7 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
     pipe_->InitBuffer(outQueue_, 2, inHalfSize_);
 
     // Scale buffer: axis=-2 produces 2 rows per 32-row group (even/odd interleaved)
-    int64_t scalePerBlock = ubRowLen_ * sizeof(half); // 256 * 2 bytes per block
+    int64_t scalePerBlock = ubRowLen_ * 3 *sizeof(int8_t); // 256 * 2 bytes per block
     int64_t scaleBufSize = ((scalePerBlock + ONE_BLOCK_UB - 1) / ONE_BLOCK_UB) * ONE_BLOCK_UB;
     pipe_->InitBuffer(scaleQueue_, 2, scaleBufSize);
 
@@ -219,7 +219,7 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
             int64_t usedCoreNumG =
                 (blockCountG < realCoreNum_) ? blockCountG : realCoreNum_; // 当前group的行数要使用多少个核去计算
             int64_t myCoreInGroup = blockIdx_ - coreRotateOffset;
-            // if (myCoreInGroup < 0) myCoreInGroup += usedCoreNum_; ???
+  
             if (myCoreInGroup < 0) {
                 myCoreInGroup += realCoreNum_; // wrap around
             }
@@ -291,7 +291,7 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
         CopyIn(absRowStart, colOffset, calcRow, calcCol); // 把输入copy进ub
 
         LocalTensor<T> xLocal = inQueue_.DeQue<T>();
-        // if (swigluMode_ == 0 && activateLeft_ == 1) {
+
         auto actAddr = (__ubuf__ T *)xLocal.GetPhyAddr();
         auto gateAddr = (__ubuf__ T *)xLocal[inHalfSize_].GetPhyAddr();
         LocalTensor<T> swigluUb = swigluBuf_.Get<T>();
@@ -460,8 +460,8 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
                     srcIdxOffset);
                 AscendC::MicroAPI::DataCopy<T, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B16>(vregX2, gateAddr,
                     srcIdxOffset);
-                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask); // 64
-                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask); // // 64
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX1F, vregX1, mask);
+                AscendC::MicroAPI::Cast<float, T, CAST_ZERO>(vregX2F, vregX2, mask);
 
                 AscendC::MicroAPI::DeInterleave(vregX1DeF, vregX2DeF, vregX1F, vregX2F);
                 AscendC::MicroAPI::Mins(minsReg, vregX1DeF, clampLimit, mask);
