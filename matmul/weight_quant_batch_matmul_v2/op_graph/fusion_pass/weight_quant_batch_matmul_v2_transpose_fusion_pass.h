@@ -14,12 +14,11 @@
 #include "ge/fusion/pass/fusion_base_pass.h"
 
 namespace ops {
-using namespace ge;
-using namespace fusion;
 
-class __attribute__((visibility("default"))) WeightQuantBatchMatmulV2TransposeFusionPass : public FusionBasePass {
+class __attribute__((visibility("default"))) WeightQuantBatchMatmulV2TransposeFusionPass
+    : public ge::fusion::FusionBasePass {
 public:
-    Status Run(GraphPtr& graph, CustomPassContext& passContext) override;
+    ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& passContext) override;
 };
 
 } // namespace ops
