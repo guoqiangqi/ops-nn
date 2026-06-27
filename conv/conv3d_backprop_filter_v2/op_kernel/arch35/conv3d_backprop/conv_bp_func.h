@@ -87,8 +87,6 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
         self->ctx.mmad_.m = self->ctx.baseUseM_;
         CalcParamsL12L0a<Intf>(self);
     }
-<<<<<<< HEAD
-=======
     for (uint64_t batchDoutIdx = self->ctx.batchDoutStartIdx_; batchDoutIdx < batchDoutEndIdx; batchDoutIdx++) {
         bool skipCurrentDinCompute = false; // dinIdx小于padFront或大于din+padFront则跳过本轮计算
         UpdateSrcAddrBaseOnBatchDoutIdx<Intf>(self, batchDoutIdx, out2L1Params, skipCurrentDinCompute);
@@ -120,7 +118,6 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
             uint64_t kbStepIdx = 0;
             uint64_t curMKL1Idx = self->ctx.stepKaRound * self->ctx.curMIdx_;
             uint64_t curNKL1Idx = self->ctx.stepKbRound * self->ctx.curNIdx_;
->>>>>>> d041d9768 (1)
 
             bool skipCurrentHiCompute = false;
             for (uint64_t k = 0; k < self->ctx.kIter_; k++) {

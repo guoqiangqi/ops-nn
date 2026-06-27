@@ -98,8 +98,6 @@ static __aicore__ inline void LoadL12L0a(
     } else if (self->ctx.baseUseM_ == 1) { // fp16 且 baseUseM_ == 1
         self->ctx.load2dv2_.kStep = ShiftCeilChannelSize<Intf>(self->ctx.baseUseK_, self->ctx.tiling_->k0);
         self->ctx.srcL12L0aOffset_ = (kOffset * self->ctx.alignedL1UseM_) * self->ctx.tiling_->k0;
-<<<<<<< HEAD
-=======
     } else {
         self->ctx.load2dv2_.srcStride = ShiftDivM0(self->ctx.alignedL1UseKa_, self->ctx.tiling_->k0);
         self->ctx.load2dv2_.mStep = ShiftCeilM0(self->ctx.baseUseK_, self->ctx.tiling_->k0);
@@ -123,7 +121,6 @@ __aicore__ inline void LoadL12L0bFp32(
     uint32_t hkwk16 = self->ctx.hwK_ * self->ctx.tiling_->n0;
     self->ctx.load3d_.kStartPt =
         (((self->ctx.curNIdx_ % self->ctx.cinHkWkLoop_) * self->ctx.tiling_->baseN) % hkwk16) / DOUBLE;
->>>>>>> c2989d0bc (update conv3d_backprop_filter_v2 scalar related files)
 
     // 先加载c0上的数据， 使用k_repeat方式来加载c1上的8个数， 从而凑齐16个数
     uint16_t repeatStride = (self->ctx.tiling_->singleCoreCin <= 8) ?

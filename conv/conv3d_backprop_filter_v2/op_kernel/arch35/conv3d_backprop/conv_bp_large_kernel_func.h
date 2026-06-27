@@ -106,7 +106,6 @@ __aicore__ inline void getHWkIdx(Intf* self, uint64_t hwkLoopIdx, uint64_t& hkId
     wkIdx = hwkLoopIdx % self->ctx.tiling_->wk;
 }
 
-=======
 /*
  * 为规避load3d限制stride<=63的限制，H方向和W方向均跳着搬运有效数据
  * 因此循环搬运hiCopyLen次，每次搬运dnNum数量为W方向有效数据个数
@@ -261,7 +260,6 @@ __aicore__ inline void LoadToB1SplitKernelHW(
     }
 }
 
->>>>>>> 42bd5bed8 (scalar opt: conv3d_backprop_filter_v2 arch35 kernel refactor)
     // 基本块模板中stepN一定等于1，此处使用curNL1Idx和curNL0Idx均可
     uint64_t usedN = self->ctx.curNIdx_ * self->ctx.tiling_->baseN;
     uint64_t hwkLoopStart = usedN / self->ctx.tiling_->n0;
