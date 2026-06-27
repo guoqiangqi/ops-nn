@@ -24,12 +24,7 @@ set(package_name ${vendor_name})
 message(STATUS "vendor_name: ${vendor_name}")
 message(STATUS "package_name: ${package_name}")
 
-# ★ 注册包
-npu_op_package(${package_name}
-    TYPE RUN
-    CONFIG
-        INSTALL_PATH ${CMAKE_BINARY_DIR}/
-)
+# ★ 不再在此处注册包，由 op_host/CMakeLists.txt 注册
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/framework)
     add_subdirectory(framework)
