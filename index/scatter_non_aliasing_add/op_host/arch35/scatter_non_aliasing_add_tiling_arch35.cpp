@@ -64,7 +64,7 @@ static ge::graphStatus ComputeScatterTilingParams(
         }
         strides[k] = stride;
     }
-    perCoreSlots = (maxIndice > 0) ? ((maxIndice + coreNum - 1) / coreNum) : 0;
+    perCoreSlots = (maxIndice > 0) ? Ops::Base::CeilDiv(maxIndice, coreNum) : 0;
     int64_t minSlots = (updateDataNum > 0) ?
         ((PER_CORE_MIN_ELEMENTS + updateDataNum - 1) / updateDataNum) : 1;
     if (perCoreSlots < minSlots) {
@@ -73,9 +73,7 @@ static ge::graphStatus ComputeScatterTilingParams(
     perCoreSlots = Ops::Base::CeilAlign(perCoreSlots, SLOT_ALIGN);
     needCoreNum = (perCoreSlots > 0) ?
         ((maxIndice + perCoreSlots - 1) / perCoreSlots) : 1;
-    if (needCoreNum < 1) {
-        needCoreNum = 1;
-    }
+    needCoreNum = (needCoreNum < 1) ? 1 : needCoreNum;
     perCoreElements = perCoreSlots * updateDataNum;
     auto indicesDesc = context->GetInputDesc(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, indicesDesc);
