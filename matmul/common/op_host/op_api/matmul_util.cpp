@@ -364,13 +364,20 @@ static MmOpInfo GetMatmulOpInfoWithTrans(
     auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
     bool inputFp32Flag = mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT &&
                          mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT;
+    // FP16+KEEP_DTYPE with large K: enable force group accumulation to reduce accumulation error
+    bool inputFp16LargeKFlag = (cubeMathType == KEEP_DTYPE &&
+                               mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 &&
+                               mmOpInfo.ori_info.mat2_dtype == DataType::DT_FLOAT16 &&
+                               mmOpInfo.shapeInfo.kDim >= 16000);
     mmOpInfo.enableForceGrpAccForFp32 =
-        (cubeMathType == USE_FP32_ADD || (cubeMathType == KEEP_DTYPE && inputFp32Flag)) &&
+        (cubeMathType == USE_FP32_ADD || (cubeMathType == KEEP_DTYPE && inputFp32Flag) || inputFp16LargeKFlag) &&
         (npuArch == NpuArch::DAV_2201 || IsNpuArch3510Series());
     mmOpInfo.opImplModeEnum = mmOpInfo.enableHf32 ? 0x40 : (mmOpInfo.enableForceGrpAccForFp32 ? 0x4 : 0x1);
     OP_LOGD(
-        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag= %d",
-        mmOpInfo.opImplModeEnum, mmOpInfo.enableHf32, mmOpInfo.enableForceGrpAccForFp32, cubeMathType, inputFp32Flag);
+        "opImplModeEnum=%ld, enableHf32=%d, enableForceGrpAccForFp32=%d cubeMathType=%d, inputFp32Flag=%d, "
+        "inputFp16LargeKFlag=%d",
+        mmOpInfo.opImplModeEnum, mmOpInfo.enableHf32, mmOpInfo.enableForceGrpAccForFp32, cubeMathType, inputFp32Flag,
+        inputFp16LargeKFlag);
 
     SetMatmulOpSupportInfo(self, mat2, mmOpInfo, cubeMathType);
     GetMmInfo(mmOpInfo);
@@ -448,23 +455,16 @@ static bool CheckMatmulV3Support(
     const aclTensor* x1, const aclTensor* x2, const aclTensor* bias, MmOpInfo& mmOpInfo, const bool transposeX1,
     const bool transposeX2, const int64_t opImplModeEnum)
 {
+    // opImplModeEnum == 0x4 indicates force group accumulation is enabled in host code,
+    // which covers both FP32 (USE_FP32_ADD / KEEP_DTYPE) and FP16 (KEEP_DTYPE with large K) cases.
     bool enableForceGrpAccForFp32 =
-        opImplModeEnum == 0x4 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT;
+        opImplModeEnum == 0x4 && (mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT ||
+                                  mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16);
     bool isFP32Wnz = mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ &&
                      mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT;
-    // FP16 with large K on DAV_2201: route through MatMulV3 for deterministic split K precision
-    bool enableFp16V3ForPrecision = false;
-    auto npuArch = op::GetCurrentPlatformInfo().GetCurNpuArch();
-    if (npuArch == NpuArch::DAV_2201 && mmOpInfo.ori_info.self_dtype == DataType::DT_FLOAT16 && x1 != nullptr) {
-        auto shapeX1 = x1->GetViewShape();
-        if (shapeX1.GetDimNum() >= 2) {
-            int64_t kDim = transposeX1 ? shapeX1[shapeX1.GetDimNum() - 2] : shapeX1[shapeX1.GetDimNum() - 1];
-            enableFp16V3ForPrecision = kDim >= 16000;
-        }
-    }
     return CheckAscendCScenario(x1, x2, bias, mmOpInfo, transposeX1, transposeX2) ||
            CheckAscendCScenario2(x1, x2, mmOpInfo, transposeX1, transposeX2) || enableForceGrpAccForFp32 ||
-           isFP32Wnz || enableFp16V3ForPrecision;
+           isFP32Wnz;
 }
 
 static bool CheckSupportInfoFormatNzNzNd(const MmOpInfo& mmOpInfo)
