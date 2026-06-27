@@ -39,7 +39,7 @@
     y = Cast(Mul(y_{tmp}, scale))
   $$
 
-  quant_mode为0时输出FP8类型的yOut和FLOAT32类型的scaleOut；quant_mode为1时输出FP8/FP4类型的yOut和FLOAT8_E8M0类型的scaleOut。
+  quant_mode为0时输出FP8类型的yOut和FLOAT32类型的yScaleOut；quant_mode为1时输出FP8/FP4类型的yOut和FLOAT8_E8M0类型的yScaleOut。
 
 ## 函数原型
 
@@ -57,7 +57,7 @@ aclnnStatus aclnnSwigluGroupQuantGetWorkspaceSize(
   double           clampLimit,
   bool             outputOrigin,
   const aclTensor *yOut,
-  const aclTensor *scaleOut,
+  const aclTensor *yScaleOut,
   const aclTensor *yOriginOut,
   uint64_t        *workspaceSize,
   aclOpExecutor  **executor)
@@ -198,7 +198,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>×</td>
     </tr>
     <tr>
-      <td>scaleOut（aclTensor*）</td>
+      <td>yScaleOut（aclTensor*）</td>
       <td>输出</td>
       <td>量化scale输出。</td>
       <td><ul><li>quantMode为0时，shape为[...,ceil((D/2)/128)]，数据类型为FLOAT32。</li><li>quantMode为1时，shape为[...,ceil(ceil((D/2)/32)/2),2]，数据类型为FLOAT8_E8M0。</li><li>不支持空Tensor。</li></ul></td>
@@ -261,7 +261,7 @@ aclnnStatus aclnnSwigluGroupQuant(
     <tr>
       <td>ACLNN_ERR_PARAM_NULLPTR</td>
       <td>161001</td>
-      <td>x、yOut、scaleOut、yOriginOut、workspaceSize或executor存在空指针。</td>
+      <td>x、yOut、yScaleOut、yOriginOut、workspaceSize或executor存在空指针。</td>
     </tr>
     <tr>
       <td rowspan="5">ACLNN_ERR_PARAM_INVALID</td>
@@ -275,7 +275,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>dstType、quantMode、blockSize、roundScale或clampLimit不符合当前支持的值。</td>
     </tr>
     <tr>
-      <td>dstType、quantMode、blockSize、roundScale和scaleOut数据类型组合不匹配。</td>
+      <td>dstType、quantMode、blockSize、roundScale和yScaleOut数据类型组合不匹配。</td>
     </tr>
     <tr>
       <td>weightOptional或groupIndexOptional不满足可选输入约束。</td>
@@ -334,7 +334,7 @@ aclnnStatus aclnnSwigluGroupQuant(
 - quantMode为0时，仅支持FP8输出，blockSize支持0或128。
 - quantMode为1时，支持FP8/FP4输出，blockSize支持0或32，roundScale必须为true。
 - dstType为FLOAT4_E2M1或FLOAT4_E1M2时，必须使用quantMode=1。
-- scaleOut的数据类型必须与quantMode匹配：Block FP8为FLOAT32，MX为FLOAT8_E8M0。
+- yScaleOut的数据类型必须与quantMode匹配：Block FP8为FLOAT32，MX为FLOAT8_E8M0。
 - 确定性计算：
   - aclnnSwigluGroupQuant默认确定性实现。
 
@@ -437,7 +437,7 @@ int main() {
 
   std::vector<int64_t> xShape = {2, 256};
   std::vector<int64_t> yShape = {2, 128};
-  std::vector<int64_t> scaleOutShape = {2, 1};
+  std::vector<int64_t> yScaleShape = {2, 1};
   std::vector<int64_t> yOriginShape = {2, 128};
 
   std::vector<uint16_t> xHostData(GetShapeSize(xShape), 0);
@@ -445,23 +445,23 @@ int main() {
     xHostData[i] = static_cast<uint16_t>(i % 23);
   }
   std::vector<uint8_t> yHostData(GetShapeSize(yShape), 0);
-  std::vector<float> scaleOutHostData(GetShapeSize(scaleOutShape), 0.0f);
+  std::vector<float> yScaleHostData(GetShapeSize(yScaleShape), 0.0f);
   std::vector<uint16_t> yOriginHostData(GetShapeSize(yOriginShape), 0);
 
   void* xDeviceAddr = nullptr;
   void* yDeviceAddr = nullptr;
-  void* scaleOutDeviceAddr = nullptr;
+  void* yScaleDeviceAddr = nullptr;
   void* yOriginDeviceAddr = nullptr;
   aclTensor* x = nullptr;
   aclTensor* y = nullptr;
-  aclTensor* scaleOut = nullptr;
+  aclTensor* yScale = nullptr;
   aclTensor* yOrigin = nullptr;
 
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, ACL_FLOAT16, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, ACL_FLOAT8_E4M3FN, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(scaleOutHostData, scaleOutShape, &scaleOutDeviceAddr, ACL_FLOAT, &scaleOut);
+  ret = CreateAclTensor(yScaleHostData, yScaleShape, &yScaleDeviceAddr, ACL_FLOAT, &yScale);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(yOriginHostData, yOriginShape, &yOriginDeviceAddr, ACL_FLOAT16, &yOrigin);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -476,7 +476,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
   ret = aclnnSwigluGroupQuantGetWorkspaceSize(x, nullptr, nullptr, dstType, quantMode, blockSize, roundScale,
-                                              clampLimit, outputOrigin, y, scaleOut, yOrigin, &workspaceSize,
+                                              clampLimit, outputOrigin, y, yScale, yOrigin, &workspaceSize,
                                               &executor);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("aclnnSwigluGroupQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -501,11 +501,11 @@ int main() {
 
   aclDestroyTensor(x);
   aclDestroyTensor(y);
-  aclDestroyTensor(scaleOut);
+  aclDestroyTensor(yScale);
   aclDestroyTensor(yOrigin);
   aclrtFree(xDeviceAddr);
   aclrtFree(yDeviceAddr);
-  aclrtFree(scaleOutDeviceAddr);
+  aclrtFree(yScaleDeviceAddr);
   aclrtFree(yOriginDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

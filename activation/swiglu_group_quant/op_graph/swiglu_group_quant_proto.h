@@ -44,7 +44,7 @@ namespace ge {
 * @par Outputs:
 * @li y: Quantized output tensor. FP8 output shape is input shape with the last dimension halved.
 * FP4 output packs two values in one byte, so its last dimension is input_last_dim / 4.
-* @li scale_out: Scale tensor. float32 for Block FP8 and float8_e8m0 for MX.
+* @li y_scale: Scale tensor. float32 for Block FP8 and float8_e8m0 for MX.
 * @li y_origin: SwiGLU result before quantization, with the same dtype as x and last dimension halved.
 *
 * @par Third-party framework compatibility
@@ -55,7 +55,7 @@ REG_OP(SwigluGroupQuant)
     .OPTIONAL_INPUT(weight, TensorType({DT_FLOAT}))
     .OPTIONAL_INPUT(group_index, TensorType({DT_INT64}))
     .OUTPUT(y, TensorType({DT_FLOAT8_E4M3FN, DT_FLOAT8_E5M2, DT_FLOAT4_E2M1, DT_FLOAT4_E1M2}))
-    .OUTPUT(scale_out, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
+    .OUTPUT(y_scale, TensorType({DT_FLOAT, DT_FLOAT8_E8M0}))
     .OUTPUT(y_origin, TensorType({DT_FLOAT16, DT_BF16}))
     .ATTR(dst_type, Int, DT_FLOAT8_E4M3FN)
     .ATTR(quant_mode, Int, 0)

@@ -64,7 +64,7 @@ constexpr size_t INPUT_INDEX_X = 0;
 constexpr size_t INPUT_INDEX_WEIGHT = 1;
 constexpr size_t INPUT_INDEX_GROUP_INDEX = 2;
 constexpr size_t OUTPUT_INDEX_Y = 0;
-constexpr size_t OUTPUT_INDEX_SCALE_OUT = 1;
+constexpr size_t OUTPUT_INDEX_Y_SCALE = 1;
 constexpr size_t OUTPUT_INDEX_Y_ORIGIN = 2;
 constexpr size_t CACHE_LINE_SIZE = 128;
 constexpr float DEFAULT_CLAMP_LIMIT = -1.0f;
@@ -236,14 +236,14 @@ ge::graphStatus SwigluGroupQuantTiling::CheckOutputInfo(ge::DataType xDtype)
                   static_cast<int>(yDtype), static_cast<int>(dstType_)),
         return ge::GRAPH_FAILED);
 
-    auto scaleOutDesc = context_->GetOutputDesc(OUTPUT_INDEX_SCALE_OUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context_, scaleOutDesc);
-    auto scaleOutDtype = scaleOutDesc->GetDataType();
-    auto expectedScaleOutDtype = quantMode_ == MX_QUANT ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT;
-    OP_CHECK_IF((scaleOutDtype != expectedScaleOutDtype),
+    auto yScaleDesc = context_->GetOutputDesc(OUTPUT_INDEX_Y_SCALE);
+    OP_CHECK_NULL_WITH_CONTEXT(context_, yScaleDesc);
+    auto yScaleDtype = yScaleDesc->GetDataType();
+    auto expectedYScaleDtype = quantMode_ == MX_QUANT ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT;
+    OP_CHECK_IF((yScaleDtype != expectedYScaleDtype),
         OP_LOGE(context_->GetNodeName(),
-                  "output scale_out dtype should be %d when quant_mode is %ld, got %d.",
-                  static_cast<int>(expectedScaleOutDtype), quantMode_, static_cast<int>(scaleOutDtype)),
+                  "output y_scale dtype should be %d when quant_mode is %ld, got %d.",
+                  static_cast<int>(expectedYScaleDtype), quantMode_, static_cast<int>(yScaleDtype)),
         return ge::GRAPH_FAILED);
 
     auto yOriginDesc = context_->GetOutputDesc(OUTPUT_INDEX_Y_ORIGIN);

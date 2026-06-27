@@ -14,7 +14,7 @@
 #include "tikicpulib.h"
 
 extern "C" __global__ __aicore__ void swiglu_group_quant(
-    GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR scaleOut, GM_ADDR yOrigin, GM_ADDR workspace,
+    GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace,
     GM_ADDR tiling);
 
 namespace {
@@ -47,7 +47,7 @@ void RunKernelWithTilingKey(uint64_t tilingKey, bool outputOrigin)
 
     uint8_t* x = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(inputSize));
     uint8_t* y = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(outputYSize));
-    uint8_t* scaleOut = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(outputScaleSize));
+    uint8_t* yScale = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(outputScaleSize));
     uint8_t* yOrigin = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(yOriginSize));
     uint8_t* workspace = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(32));
     uint8_t* tiling = reinterpret_cast<uint8_t*>(AscendC::GmAlloc(tilingDataSize));
@@ -80,15 +80,15 @@ void RunKernelWithTilingKey(uint64_t tilingKey, bool outputOrigin)
     tilingData->coreNum = blockDim;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR scaleOut,
+    auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
                                       GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant(x, weight, groupIndex, y, scaleOut, yOrigin, workspace, tiling);
+        ::swiglu_group_quant(x, weight, groupIndex, y, yScale, yOrigin, workspace, tiling);
     };
-    ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, nullptr, nullptr, y, scaleOut, yOrigin, workspace, tiling);
+    ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, nullptr, nullptr, y, yScale, yOrigin, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
-    AscendC::GmFree(scaleOut);
+    AscendC::GmFree(yScale);
     AscendC::GmFree(yOrigin);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);

@@ -136,7 +136,7 @@
       <td>ND</td>
     </tr>
     <tr>
-      <td>scale_out</td>
+      <td>y_scale</td>
       <td>输出</td>
       <td>量化scale。Block FP8输出FLOAT32，shape为[...,ceil((D/2)/128)]；MX输出FLOAT8_E8M0，shape为[...,ceil(ceil((D/2)/32)/2),2]。</td>
       <td>FLOAT32、FLOAT8_E8M0</td>

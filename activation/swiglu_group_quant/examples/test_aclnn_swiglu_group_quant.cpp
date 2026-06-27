@@ -92,7 +92,7 @@ int main() {
 
   std::vector<int64_t> xShape = {2, 256};
   std::vector<int64_t> yShape = {2, 128};
-  std::vector<int64_t> scaleOutShape = {2, 1};
+  std::vector<int64_t> yScaleShape = {2, 1};
   std::vector<int64_t> yOriginShape = {2, 128};
 
   std::vector<uint16_t> xHostData(GetShapeSize(xShape), 0);
@@ -100,23 +100,23 @@ int main() {
     xHostData[i] = static_cast<uint16_t>(i % 23);
   }
   std::vector<uint8_t> yHostData(GetShapeSize(yShape), 0);
-  std::vector<float> scaleOutHostData(GetShapeSize(scaleOutShape), 0.0f);
+  std::vector<float> yScaleHostData(GetShapeSize(yScaleShape), 0.0f);
   std::vector<uint16_t> yOriginHostData(GetShapeSize(yOriginShape), 0);
 
   void* xDeviceAddr = nullptr;
   void* yDeviceAddr = nullptr;
-  void* scaleOutDeviceAddr = nullptr;
+  void* yScaleDeviceAddr = nullptr;
   void* yOriginDeviceAddr = nullptr;
   aclTensor* x = nullptr;
   aclTensor* y = nullptr;
-  aclTensor* scaleOut = nullptr;
+  aclTensor* yScale = nullptr;
   aclTensor* yOrigin = nullptr;
 
   ret = CreateAclTensor(xHostData, xShape, &xDeviceAddr, ACL_FLOAT16, &x);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(yHostData, yShape, &yDeviceAddr, ACL_FLOAT8_E4M3FN, &y);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
-  ret = CreateAclTensor(scaleOutHostData, scaleOutShape, &scaleOutDeviceAddr, ACL_FLOAT, &scaleOut);
+  ret = CreateAclTensor(yScaleHostData, yScaleShape, &yScaleDeviceAddr, ACL_FLOAT, &yScale);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
   ret = CreateAclTensor(yOriginHostData, yOriginShape, &yOriginDeviceAddr, ACL_FLOAT16, &yOrigin);
   CHECK_RET(ret == ACL_SUCCESS, return ret);
@@ -131,7 +131,7 @@ int main() {
   uint64_t workspaceSize = 0;
   aclOpExecutor* executor = nullptr;
   ret = aclnnSwigluGroupQuantGetWorkspaceSize(x, nullptr, nullptr, dstType, quantMode, blockSize, roundScale,
-                                              clampLimit, outputOrigin, y, scaleOut, yOrigin, &workspaceSize,
+                                              clampLimit, outputOrigin, y, yScale, yOrigin, &workspaceSize,
                                               &executor);
   CHECK_RET(ret == ACL_SUCCESS,
             LOG_PRINT("aclnnSwigluGroupQuantGetWorkspaceSize failed. ERROR: %d\n", ret); return ret);
@@ -156,11 +156,11 @@ int main() {
 
   aclDestroyTensor(x);
   aclDestroyTensor(y);
-  aclDestroyTensor(scaleOut);
+  aclDestroyTensor(yScale);
   aclDestroyTensor(yOrigin);
   aclrtFree(xDeviceAddr);
   aclrtFree(yDeviceAddr);
-  aclrtFree(scaleOutDeviceAddr);
+  aclrtFree(yScaleDeviceAddr);
   aclrtFree(yOriginDeviceAddr);
   if (workspaceSize > 0) {
     aclrtFree(workspaceAddr);

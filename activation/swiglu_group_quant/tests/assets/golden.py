@@ -157,11 +157,11 @@ def _get_scale_and_inv(amax, round_scale, use_e8m0, fp8_max):
     mantissa = scale_bits & ((1 << 23) - 1)
     exp_scale = exp - 127 + (mantissa != 0)
     if use_e8m0:
-        scale_out = np.clip(exp_scale + 127, 0, 255).astype(np.uint8)
+        y_scale = np.clip(exp_scale + 127, 0, 255).astype(np.uint8)
     else:
-        scale_out = ((exp_scale + 127).astype(np.uint32) << 23).view(np.float32)
+        y_scale = ((exp_scale + 127).astype(np.uint32) << 23).view(np.float32)
     inv_scale = ((127 - exp_scale).astype(np.uint32) << 23).view(np.float32)
-    return scale_out, inv_scale
+    return y_scale, inv_scale
 
 
 def _quantize_fp8(y_origin, dst_type, quant_mode, round_scale):
@@ -179,17 +179,17 @@ def _quantize_fp8(y_origin, dst_type, quant_mode, round_scale):
     y_block = y_pad.reshape(num_tokens, num_blocks, block_size)
     amax = np.max(np.abs(y_block), axis=-1)
 
-    scale_out, inv_scale = _get_scale_and_inv(
+    y_scale, inv_scale = _get_scale_and_inv(
         amax, round_scale, quant_mode == 1, FP8_MAX_VALUE[dst_type])
     y_scaled = y_block * inv_scale.reshape(num_tokens, num_blocks, 1)
     y_fp8 = y_scaled.reshape(num_tokens, pad_hidden)[:, :hidden].astype(_fp8_dtype(dst_type))
 
     if quant_mode == 0:
-        scale = scale_out.astype(np.float32).reshape(*y_shape[:-1], num_blocks)
+        scale = y_scale.astype(np.float32).reshape(*y_shape[:-1], num_blocks)
     else:
         if num_blocks % 2 != 0:
-            scale_out = np.pad(scale_out, ((0, 0), (0, 1)), mode="constant")
-        scale = scale_out.view(numpy_float8_e8m0()).reshape(*y_shape[:-1], _ceil_div(num_blocks, 2), 2)
+            y_scale = np.pad(y_scale, ((0, 0), (0, 1)), mode="constant")
+        scale = y_scale.view(numpy_float8_e8m0()).reshape(*y_shape[:-1], _ceil_div(num_blocks, 2), 2)
     return y_fp8.reshape(y_shape), scale
 
 
@@ -273,7 +273,7 @@ def aclnn_swiglu_group_quant_golden(
     clampLimit,
     outputOrigin,
     yOut,
-    scaleOutOut,
+    yScaleOut,
     yOriginOut,
     **kwargs,
 ):
@@ -284,12 +284,12 @@ def aclnn_swiglu_group_quant_golden(
     y_origin = _compute_swiglu(x, weightOptional, clampLimit)
 
     if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
-        y, scale_out = _quantize_fp4(y_origin, dst_type)
+        y, y_scale = _quantize_fp4(y_origin, dst_type)
     else:
-        y, scale_out = _quantize_fp8(y_origin, dst_type, quant_mode, bool(roundScale))
+        y, y_scale = _quantize_fp8(y_origin, dst_type, quant_mode, bool(roundScale))
 
     y_origin = _cast_y_origin(y_origin, x)
-    return _maybe_to_torch(y, use_torch), _maybe_to_torch(scale_out, use_torch), _maybe_to_torch(y_origin, use_torch)
+    return _maybe_to_torch(y, use_torch), _maybe_to_torch(y_scale, use_torch), _maybe_to_torch(y_origin, use_torch)
 
 
 def aclnn_swiglu_group_quant_input(
@@ -303,12 +303,12 @@ def aclnn_swiglu_group_quant_input(
     clampLimit,
     outputOrigin,
     yOut,
-    scaleOutOut,
+    yScaleOut,
     yOriginOut,
     **kwargs,
 ):
     del quantMode, blockSize, roundScale
-    del clampLimit, outputOrigin, yOut, scaleOutOut, yOriginOut
+    del clampLimit, outputOrigin, yOut, yScaleOut, yOriginOut
     dst_type = _dtype_to_int(dstType)
     if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
         x_np = _to_numpy(x)
@@ -354,12 +354,12 @@ def swiglu_group_quant_golden(
     y_origin = _compute_swiglu(x, weight, clamp_limit)
 
     if dst_type in (DT_FLOAT4_E2M1, DT_FLOAT4_E1M2):
-        y, scale_out = _quantize_fp4(y_origin, dst_type, pack=False)
+        y, y_scale = _quantize_fp4(y_origin, dst_type, pack=False)
     else:
-        y, scale_out = _quantize_fp8(y_origin, dst_type, quant_mode, bool(round_scale))
+        y, y_scale = _quantize_fp8(y_origin, dst_type, quant_mode, bool(round_scale))
 
     y_origin = _cast_y_origin(y_origin, x) if output_origin else None
-    return y, scale_out, y_origin
+    return y, y_scale, y_origin
 
 
 def swiglu_group_quant_input(

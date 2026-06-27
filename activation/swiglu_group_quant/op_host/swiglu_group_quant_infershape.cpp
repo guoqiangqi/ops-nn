@@ -24,7 +24,7 @@ namespace ops {
 namespace {
 constexpr size_t INPUT_IDX_X = 0;
 constexpr size_t OUTPUT_IDX_Y = 0;
-constexpr size_t OUTPUT_IDX_SCALE_OUT = 1;
+constexpr size_t OUTPUT_IDX_Y_SCALE = 1;
 constexpr size_t OUTPUT_IDX_Y_ORIGIN = 2;
 constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
@@ -47,14 +47,14 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     gert::Shape* yShape = context->GetOutputShape(OUTPUT_IDX_Y);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
-    gert::Shape* scaleOutShape = context->GetOutputShape(OUTPUT_IDX_SCALE_OUT);
-    OP_CHECK_NULL_WITH_CONTEXT(context, scaleOutShape);
+    gert::Shape* yScaleShape = context->GetOutputShape(OUTPUT_IDX_Y_SCALE);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yScaleShape);
     gert::Shape* yOriginShape = context->GetOutputShape(OUTPUT_IDX_Y_ORIGIN);
     OP_CHECK_NULL_WITH_CONTEXT(context, yOriginShape);
 
     if (Ops::Base::IsUnknownRank(*xShape)) {
         Ops::Base::SetUnknownRank(*yShape);
-        Ops::Base::SetUnknownRank(*scaleOutShape);
+        Ops::Base::SetUnknownRank(*yScaleShape);
         Ops::Base::SetUnknownRank(*yOriginShape);
         return ge::GRAPH_SUCCESS;
     }
@@ -68,11 +68,11 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     if (xShape->GetDim(splitDim) == UNKNOWN_DIM_VALUE) {
         *yShape = *xShape;
         *yOriginShape = *xShape;
-        scaleOutShape->SetDimNum(0);
+        yScaleShape->SetDimNum(0);
         for (int64_t i = 0; i < xRank - 1; ++i) {
-            scaleOutShape->AppendDim(xShape->GetDim(i));
+            yScaleShape->AppendDim(xShape->GetDim(i));
         }
-        scaleOutShape->AppendDim(UNKNOWN_DIM_VALUE);
+        yScaleShape->AppendDim(UNKNOWN_DIM_VALUE);
         return ge::GRAPH_SUCCESS;
     }
 
@@ -103,18 +103,18 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
     *yOriginShape = *xShape;
     yOriginShape->SetDim(splitDim, swigluLastDim);
 
-    scaleOutShape->SetDimNum(0);
+    yScaleShape->SetDimNum(0);
     for (int64_t i = 0; i < xRank - 1; ++i) {
-        scaleOutShape->AppendDim(xShape->GetDim(i));
+        yScaleShape->AppendDim(xShape->GetDim(i));
     }
     if (isMxQuant) {
         int64_t tailDim = (swigluLastDim + PER_MX_FP16 - 1) / PER_MX_FP16;
         tailDim = (tailDim + MX_SCALE_ALIGN_FACTOR - 1) / MX_SCALE_ALIGN_FACTOR;
-        scaleOutShape->AppendDim(tailDim);
-        scaleOutShape->AppendDim(MX_SCALE_ALIGN_FACTOR);
+        yScaleShape->AppendDim(tailDim);
+        yScaleShape->AppendDim(MX_SCALE_ALIGN_FACTOR);
     } else {
         int64_t tailDim = (swigluLastDim + PER_BLOCK_FP16 - 1) / PER_BLOCK_FP16;
-        scaleOutShape->AppendDim(tailDim);
+        yScaleShape->AppendDim(tailDim);
     }
 
     OP_LOGD(context->GetNodeName(), "End to do InferShape4SwigluGroupQuant.");
@@ -140,7 +140,7 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
 
     const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
-    context->SetOutputDataType(OUTPUT_IDX_SCALE_OUT, isMxQuant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT);
+    context->SetOutputDataType(OUTPUT_IDX_Y_SCALE, isMxQuant ? ge::DT_FLOAT8_E8M0 : ge::DT_FLOAT);
 
     auto xDtype = context->GetInputDataType(INPUT_IDX_X);
     context->SetOutputDataType(OUTPUT_IDX_Y_ORIGIN, xDtype);
