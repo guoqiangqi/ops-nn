@@ -268,11 +268,11 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
             LocalTensor<T> maskBroadcastLocal = maskBroadcastBuf_.Get<T>();
             Duplicate(maskBroadcastLocal, maskTVal, alignedCount);
 
-            LocalTensor<uint8_t> cmpResultLocal = cmpResultBuf_.Get<uint8_t>();
-            CompareScalar(cmpResultLocal, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedCount);
+            LocalTensor<uint8_t> selMask = cmpResultBuf_.Get<uint8_t>();
+            CompareScalar(selMask, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedCount);
 
             LocalTensor<T> resultLocal = maskBroadcastBuf_.Get<T>();
-            Select(resultLocal, cmpResultLocal, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedCount);
+            Select(resultLocal, selMask, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, ubFactorQ);
             PIPE_V_MTE3();
 
             CommonCopyOut(yGm_, resultLocal, dstOffset, ubFactorQ);
@@ -317,11 +317,11 @@ __aicore__ inline void IndexFillSimdImpl<T, INDEX_TYPE, COM_T>::ProcessCopy()
                 LocalTensor<T> maskBroadcastLocal = maskBroadcastBuf_.Get<T>();
                 Duplicate(maskBroadcastLocal, maskTVal, alignedCountQ);
 
-                LocalTensor<uint8_t> cmpResultLocal = cmpResultBuf_.Get<uint8_t>();
-                CompareScalar(cmpResultLocal, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedCountQ);
+                LocalTensor<uint8_t> selMask = cmpResultBuf_.Get<uint8_t>();
+                CompareScalar(selMask, maskBroadcastLocal, (T)0, CMPMODE::EQ, alignedCountQ);
 
                 LocalTensor<T> resultLocal = maskBroadcastBuf_.Get<T>();
-                Select(resultLocal, cmpResultLocal, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, alignedCountQ);
+                Select(resultLocal, selMask, xLocal, valLocal, SELMODE::VSEL_TENSOR_TENSOR_MODE, tilingData_.blockFactorUbFactorQ);
                 PIPE_V_MTE3();
 
                 CommonCopyOut(yGm_, resultLocal, dstOffset, tilingData_.blockFactorUbFactorQ);
