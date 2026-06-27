@@ -411,14 +411,12 @@ __aicore__ inline void IndexConvNcNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxRe
                                      MicroAPI::MaskReg& pregT3,
                                      MicroAPI::RegTensor<int32_t>& indexIncReg)
 {
-    MicroAPI::MaskReg allMask = MicroAPI::CreateMask<uint32_t, MicroAPI::MaskPattern::ALL>();
-
     AscendC::MicroAPI::RegTensor<uint32_t> ncIndexIncRegU32;
-    FastDivImpl(ncIndexIncRegU32, (MicroAPI::RegTensor<uint32_t>&)indexIncReg, magicHighReg, shiftHigh, allMask);
+    FastDivImpl(ncIndexIncRegU32, (MicroAPI::RegTensor<uint32_t>&)indexIncReg, magicHighReg, shiftHigh, pregT3);
 
     AscendC::MicroAPI::Muls((MicroAPI::RegTensor<int32_t>&)ncIndexIncRegU32,
                             (MicroAPI::RegTensor<int32_t>&)ncIndexIncRegU32,
-                            highOutputSize, allMask);
+                            highOutputSize, pregT3);
 
     AscendC::MicroAPI::Adds(argmaxReg, argmaxReg, highOutputOffset, pregT3);
     AscendC::MicroAPI::Add(argmaxReg, argmaxReg, (MicroAPI::RegTensor<int32_t>&)ncIndexIncRegU32, pregT3);
