@@ -12,19 +12,11 @@
  * \file relu6_grad_infershape.cpp
  * \brief
  */
-#include "op_host/infershape_broadcast_util.h"
 #include "register/op_impl_registry.h"
-#include "log/log.h"
+#include "infershape_elewise_util.h"
 
 using namespace ge;
-namespace ops {
-
-static ge::graphStatus InferShape4Relu6Grad(gert::InferShapeContext* context)
+namespace ops
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShape4Relu6Grad in ops-nn");
-    return Ops::Base::InferShape4Broadcast(context);
-}
-
-IMPL_OP_INFERSHAPE(Relu6Grad).InferShape(InferShape4Relu6Grad);
-
-} // namespace ops
+    IMPL_OP_INFERSHAPE(Relu6Grad).InferShape(Ops::Base::InferShape4Elewise);
+}  // namespace ops
