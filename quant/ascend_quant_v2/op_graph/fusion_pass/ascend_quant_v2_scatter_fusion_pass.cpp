@@ -125,32 +125,7 @@ static void SetTensorDescForNode(GNode& node, DataType dtype = DT_FLOAT16, Forma
 }
 
 es::EsTensorHolder BuildAscendQuantV2(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x,
-                                      const es::EsTensorHolder& scale)
-{
-    auto graphPtr = graphBuilder.GetCGraphBuilder()->GetGraph();
-
-    // Build AscendQuantV2 node
-    auto quantV2Node = es::CompliantNodeBuilder(graphPtr)
-                           .OpType("AscendQuantV2")
-                           .Name("AscendQuantV2")
-                           .IrDefInputs({{"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                         {"scale", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                                         {"offset", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
-                           .IrDefOutputs({{"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                           .Build();
-
-    SetTensorDescForNode(quantV2Node, DT_INT8);
-
-    // Connect inputs to AscendQuantV2
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, QUANT_PORT_X);
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node,
-                                 QUANT_PORT_SCALE);
-
-    return es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
-}
-
-es::EsTensorHolder BuildAscendQuantV2WithOffset(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x,
-                                                 const es::EsTensorHolder& scale, const es::EsTensorHolder& offset)
+                                      const es::EsTensorHolder& scale, const es::EsTensorHolder* offset = nullptr)
 {
     auto graphPtr = graphBuilder.GetCGraphBuilder()->GetGraph();
 
@@ -168,8 +143,10 @@ es::EsTensorHolder BuildAscendQuantV2WithOffset(es::EsGraphBuilder& graphBuilder
     es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, QUANT_PORT_X);
     es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node,
                                  QUANT_PORT_SCALE);
-    es::AddEdgeAndUpdatePeerDesc(*graphPtr, *offset.GetProducer(), offset.GetProducerOutIndex(), quantV2Node,
-                                 QUANT_PORT_OFFSET);
+    if (offset != nullptr) {
+        es::AddEdgeAndUpdatePeerDesc(*graphPtr, *offset->GetProducer(), offset->GetProducerOutIndex(), quantV2Node,
+                                     QUANT_PORT_OFFSET);
+    }
 
     return es::EsTensorHolder(graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
 }
@@ -206,62 +183,46 @@ es::EsTensorHolder BuildScatter(es::EsGraphBuilder& graphBuilder, const es::EsTe
     return scatterOutput;
 }
 
-std::vector<PatternUniqPtr> AscendQuantV2ScatterFusionPass::Patterns()
+static void MakePatternForAscendQuantV2Scatter(std::vector<PatternUniqPtr>& patternGraphs, bool hasOffset)
 {
-    OPS_LOG_D(PASS_NAME.c_str(), "Enter Patterns for AscendQuantV2ScatterFusionPass");
-    std::vector<PatternUniqPtr> patternGraphs;
-
     auto graphBuilder = es::EsGraphBuilder(PASS_NAME.c_str());
-    // Create input nodes
-    auto var = graphBuilder.CreateInput(QUS_PORT_VAR);            // Scatter input 0 (var)
-    auto indices = graphBuilder.CreateInput(QUS_PORT_INDICES);    // Scatter input 1 (indices)
-    auto x = graphBuilder.CreateInput(QUS_PORT_UPDATES);          // AscendQuantV2 input 0 (x)
-    auto scale = graphBuilder.CreateInput(QUS_PORT_QUANT_SCALES); // AscendQuantV2 input 1 (scale)
-    // Set default tensor desc for input nodes
+    auto var = graphBuilder.CreateInput(QUS_PORT_VAR);
+    auto indices = graphBuilder.CreateInput(QUS_PORT_INDICES);
+    auto x = graphBuilder.CreateInput(QUS_PORT_UPDATES);
+    auto scale = graphBuilder.CreateInput(QUS_PORT_QUANT_SCALES);
     SetTensorDescForNode(*var.GetProducer(), DT_FLOAT16);
     SetTensorDescForNode(*indices.GetProducer(), DT_INT32);
     SetTensorDescForNode(*x.GetProducer(), DT_FLOAT16);
     SetTensorDescForNode(*scale.GetProducer(), DT_FLOAT);
 
-    auto ascend_quant_v2 = BuildAscendQuantV2(graphBuilder, x, scale);
-    auto scatter = BuildScatter(graphBuilder, var, indices, ascend_quant_v2);
+    es::EsTensorHolder ascendQuantV2;
+    if (hasOffset) {
+        auto offset = graphBuilder.CreateInput(QUS_PORT_QUANT_ZERO_POINTS);
+        SetTensorDescForNode(*offset.GetProducer(), DT_BF16);
+        ascendQuantV2 = BuildAscendQuantV2(graphBuilder, x, scale, &offset);
+    } else {
+        ascendQuantV2 = BuildAscendQuantV2(graphBuilder, x, scale);
+    }
 
+    auto scatter = BuildScatter(graphBuilder, var, indices, ascendQuantV2);
     auto graph = graphBuilder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
     auto pattern = std::make_unique<Pattern>(std::move(*graph));
-    // Capture nodes for later use
-    pattern->CaptureTensor({*ascend_quant_v2.GetProducer(), 0}); // index 0: AscendQuantV2 node
-    pattern->CaptureTensor({*scatter.GetProducer(), 0});         // index 1: Scatter node
-    pattern->CaptureTensor({*var.GetProducer(), 0});             // index 2: var input
-    pattern->CaptureTensor({*indices.GetProducer(), 0});         // index 3: indices input
+    pattern->CaptureTensor({*ascendQuantV2.GetProducer(), 0});
+    pattern->CaptureTensor({*scatter.GetProducer(), 0});
+    pattern->CaptureTensor({*var.GetProducer(), 0});
+    pattern->CaptureTensor({*indices.GetProducer(), 0});
 
     patternGraphs.emplace_back(std::move(pattern));
+}
 
-    // Pattern 2: with offset input
-    auto graphBuilder2 = es::EsGraphBuilder(PASS_NAME.c_str());
-    auto var2 = graphBuilder2.CreateInput(QUS_PORT_VAR);
-    auto indices2 = graphBuilder2.CreateInput(QUS_PORT_INDICES);
-    auto x2 = graphBuilder2.CreateInput(QUS_PORT_UPDATES);
-    auto scale2 = graphBuilder2.CreateInput(QUS_PORT_QUANT_SCALES);
-    auto offset2 = graphBuilder2.CreateInput(QUS_PORT_QUANT_ZERO_POINTS);
-    SetTensorDescForNode(*var2.GetProducer(), DT_FLOAT16);
-    SetTensorDescForNode(*indices2.GetProducer(), DT_INT32);
-    SetTensorDescForNode(*x2.GetProducer(), DT_FLOAT16);
-    SetTensorDescForNode(*scale2.GetProducer(), DT_FLOAT);
-    SetTensorDescForNode(*offset2.GetProducer(), DT_BF16);
+std::vector<PatternUniqPtr> AscendQuantV2ScatterFusionPass::Patterns()
+{
+    OPS_LOG_D(PASS_NAME.c_str(), "Enter Patterns for AscendQuantV2ScatterFusionPass");
+    std::vector<PatternUniqPtr> patternGraphs;
 
-    auto ascend_quant_v2_2 = BuildAscendQuantV2WithOffset(graphBuilder2, x2, scale2, offset2);
-    auto scatter2 = BuildScatter(graphBuilder2, var2, indices2, ascend_quant_v2_2);
-
-    auto graph2 = graphBuilder2.BuildAndReset(std::vector<es::EsTensorHolder>{scatter2});
-
-    auto pattern2 = std::make_unique<Pattern>(std::move(*graph2));
-    pattern2->CaptureTensor({*ascend_quant_v2_2.GetProducer(), 0});
-    pattern2->CaptureTensor({*scatter2.GetProducer(), 0});
-    pattern2->CaptureTensor({*var2.GetProducer(), 0});
-    pattern2->CaptureTensor({*indices2.GetProducer(), 0});
-
-    patternGraphs.emplace_back(std::move(pattern2));
+    MakePatternForAscendQuantV2Scatter(patternGraphs, false);
+    MakePatternForAscendQuantV2Scatter(patternGraphs, true);
     return patternGraphs;
 }
 
