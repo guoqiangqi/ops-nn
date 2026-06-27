@@ -252,6 +252,20 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
     }
 }
 
+__aicore__ inline void ComputeInterleave(__ubuf__ uint8_t *dstAddr, __ubuf__ uint8_t *src0Addr, __ubuf__ uint8_t *src1Addr)
+{
+    __VEC_SCOPE__
+    {
+        MicroAPI::RegTensor<uint8_t> src0Reg;
+        MicroAPI::RegTensor<uint8_t> src1Reg;
+        MicroAPI::MaskReg maskB8 = MicroAPI::CreateMask<uint8_t, MicroAPI::MaskPattern::ALL>();
+        MicroAPI::DataCopy(src0Reg, src0Addr);
+        MicroAPI::DataCopy(src1Reg, src1Addr);
+        MicroAPI::DataCopy<uint8_t, MicroAPI::StoreDist::DIST_INTLV_B8>(dstAddr, src0Reg, src1Reg,
+            maskB8);
+    }
+}
+
 template <typename T, typename U, typename T_IDX, bool isGroupIndex, RoundMode roundMode, bool isLast>
 __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, roundMode, isLast>::Compute(
     int64_t loopPerCoreG, int64_t blockOffsetG, int64_t dimMTailG, int64_t dimMBlockNum, int64_t groupStart,
@@ -359,8 +373,10 @@ __aicore__ inline void SwigluMxQuantAxisNotLast<T, U, T_IDX, isGroupIndex, round
         }
         // Scale2 interleave
         for (int64_t blk = 1; blk < calcBlockLoop; blk += 2) {
-            Interleave(mxScaleLocal[(blk - 1) * ubRowLen_], mxScaleLocal[blk * ubRowLen_],
-                mxScaleLocal[(blk - 1) * ubRowLen_], mxScaleLocal[blk * ubRowLen_], ubRowLen_);
+            auto src0Addr = (__ubuf__ uint8_t *)mxScaleLocal[(blk - 1) * ubRowLen_].GetPhyAddr();
+            auto src1Addr = (__ubuf__ uint8_t *)mxScaleLocal[blk * ubRowLen_].GetPhyAddr();
+            auto dstAddr = (__ubuf__ uint8_t *)mxScaleLocal[(blk - 1) * ubRowLen_].GetPhyAddr();
+            ComputeInterleave(dstAddr, src0Addr, src1Addr);
         }
         scaleQueue_.EnQue(mxScaleLocal);
         outQueue_.EnQue(yLocal);
