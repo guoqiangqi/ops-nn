@@ -193,6 +193,16 @@ public:
         int64_t rowCount{0};
     };
 
+    struct FusionPrefetchState {
+        bool valid{false};
+        int64_t curRows{0};
+        int64_t curOffset{0};
+        int64_t localRowOffset{0};
+        int64_t nAlign{0};
+        int64_t stageRows{0};
+        uint32_t dstStride{0};
+    };
+
     __aicore__ inline FusionRange GetFusionRange(int64_t batchRows) const
     {
         int64_t rowCountAll = batchRows * m_;
@@ -235,18 +245,66 @@ public:
         }
     }
 
-    __aicore__ inline void CopyFusionInputs(AscendC::LocalTensor<CType> yLocal,
-        AscendC::LocalTensor<CType> x3Local, int64_t curRows, int64_t curOffset, int64_t localRowOffset,
+    __aicore__ inline void CopyFusionY(AscendC::LocalTensor<CType> yLocal, int64_t curRows, int64_t curOffset,
         int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<CType>& padParams)
     {
         AscendC::DataCopyExtParams copyParams{
             static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(CType)), 0, dstStride, 0};
         AscendC::DataCopyPad(yLocal, cGlobal_[curOffset], copyParams, padParams);
+    }
+
+    __aicore__ inline void CopyFusionX3(AscendC::LocalTensor<CType> x3Local, int64_t curRows, int64_t curOffset,
+        int64_t localRowOffset, int64_t nAlign, uint32_t dstStride,
+        const AscendC::DataCopyPadExtParams<CType>& padParams)
+    {
+        AscendC::DataCopyExtParams copyParams{
+            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(CType)), 0, dstStride, 0};
         if (!x3BatchBroadcast_) {
             AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
         } else {
             CopyBroadcastX3(x3Local, curRows, curOffset, localRowOffset, nAlign, dstStride, padParams);
         }
+    }
+
+    __aicore__ inline void CopyFusionInputs(AscendC::LocalTensor<CType> yLocal,
+        AscendC::LocalTensor<CType> x3Local, int64_t curRows, int64_t curOffset, int64_t localRowOffset,
+        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<CType>& padParams)
+    {
+        CopyFusionY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
+        CopyFusionX3(x3Local, curRows, curOffset, localRowOffset, nAlign, dstStride, padParams);
+    }
+
+    __aicore__ inline FusionPrefetchState PrefetchFusionX3(int64_t offsetC, int64_t batchRows)
+    {
+        FusionPrefetchState state{};
+        if (x3BatchBroadcast_) {
+            return state;
+        }
+        FusionRange range = GetFusionRange(batchRows);
+        if (range.rowCount <= 0) {
+            return state;
+        }
+        int64_t nAlign = 0;
+        int64_t stageRows = GetFusionStageRows(nAlign);
+        if (stageRows <= 0) {
+            return state;
+        }
+
+        AscendC::DataCopyPadExtParams<CType> padParams{false, 0, 0, 0};
+        uint32_t dstStride = static_cast<uint32_t>((nAlign - n_) * sizeof(CType) / UB_ALIGN_SIZE);
+        int64_t curRows = AscendC::Std::min(stageRows, range.rowCount);
+        int64_t curOffset = offsetC + range.rowBegin * n_;
+        AscendC::LocalTensor<CType> x3Local = fusionUbLocal_[stageRows * nAlign];
+        CopyFusionX3(x3Local, curRows, curOffset, range.rowBegin, nAlign, dstStride, padParams);
+
+        state.valid = true;
+        state.curRows = curRows;
+        state.curOffset = curOffset;
+        state.localRowOffset = range.rowBegin;
+        state.nAlign = nAlign;
+        state.stageRows = stageRows;
+        state.dstStride = dstStride;
+        return state;
     }
 
     __aicore__ inline void ApplyFusionAndCopyOut(
@@ -268,7 +326,7 @@ public:
         AscendC::DataCopyPad<CType>(cGlobal_[curOffset], yLocal, outParams);
     }
 
-    __aicore__ inline void RunFusion(int64_t offsetC, int64_t batchRows)
+    __aicore__ inline void RunFusion(int64_t offsetC, int64_t batchRows, FusionPrefetchState const& prefetchState)
     {
         FusionRange range = GetFusionRange(batchRows);
         if (range.rowCount <= 0) {
@@ -292,8 +350,16 @@ public:
                 AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
                 AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
             }
-            CopyFusionInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
-                padParams);
+            bool usePrefetch = prefetchState.valid && rowOffset == 0 && prefetchState.curRows == curRows &&
+                prefetchState.curOffset == curOffset && prefetchState.localRowOffset == range.rowBegin &&
+                prefetchState.nAlign == nAlign && prefetchState.stageRows == stageRows &&
+                prefetchState.dstStride == dstStride;
+            if (usePrefetch) {
+                CopyFusionY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
+            } else {
+                CopyFusionInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
+                    padParams);
+            }
             ApplyFusionAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);
         }
     }
@@ -364,8 +430,9 @@ public:
                 if ASCEND_IS_AIV {
                     count++;
                     int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                    FusionPrefetchState prefetchState = PrefetchFusionX3(offsetC, Get<3>(blockShape));
                     AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + countId);
-                    RunFusion(offsetC, Get<3>(blockShape));
+                    RunFusion(offsetC, Get<3>(blockShape), prefetchState);
                     AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG + countId);
                 }
             }
