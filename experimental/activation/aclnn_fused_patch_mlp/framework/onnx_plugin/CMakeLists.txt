@@ -13,6 +13,8 @@ if(NOT PACKAGE_NAME)
     set(PACKAGE_NAME "custom")
 endif()
 
+message(STATUS "[onnx_plugin] PACKAGE_NAME: ${PACKAGE_NAME}")
+
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR} plugin_srcs)
 if(NOT plugin_srcs)
     return()

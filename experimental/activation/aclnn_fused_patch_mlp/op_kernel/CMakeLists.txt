@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-# ★ 从父目录继承 PACKAGE_NAME，如果为空则设置默认值（防御性编程）
+# ★ 从父目录继承 PACKAGE_NAME，如果为空则设置默认值
 if(NOT PACKAGE_NAME)
     set(PACKAGE_NAME "custom")
 endif()

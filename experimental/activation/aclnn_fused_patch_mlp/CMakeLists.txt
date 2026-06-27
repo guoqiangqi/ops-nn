@@ -12,10 +12,13 @@ cmake_minimum_required(VERSION 3.16.0)
 project(opp)
 find_package(ASC REQUIRED)
 
-# ★ 使用从父目录继承的 PACKAGE_NAME，如果为空则设置默认值
+# ★ 从父目录继承 PACKAGE_NAME，如果为空则设置默认值
 if(NOT PACKAGE_NAME)
     set(PACKAGE_NAME "custom")
 endif()
+
+# ★ 将 PACKAGE_NAME 传递到父作用域，确保子目录能继承
+set(PACKAGE_NAME ${PACKAGE_NAME} PARENT_SCOPE)
 
 message(STATUS "[aclnn_fused_patch_mlp] PACKAGE_NAME: ${PACKAGE_NAME}")
 

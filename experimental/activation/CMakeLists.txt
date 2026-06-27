@@ -1,19 +1,17 @@
 # ----------------------------------------------------------------------------
 # Copyright (c) 2025 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# ★ 关键修复：在遍历子目录之前统一设置包名
+# ★ 设置包名并传递给所有子目录
 if(NOT PACKAGE_NAME)
     set(PACKAGE_NAME "custom")
 endif()
-
-# ★ 将 PACKAGE_NAME 传递到所有子目录
 set(PACKAGE_NAME ${PACKAGE_NAME} PARENT_SCOPE)
 
 message(STATUS "[experimental/activation] PACKAGE_NAME: ${PACKAGE_NAME}")
