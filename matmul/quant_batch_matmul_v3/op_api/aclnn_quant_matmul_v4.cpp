@@ -773,7 +773,7 @@ static inline bool IsValidForLargeInput(const aclTensor* x1, const aclTensor* x2
         return false;
     }
 
-    if (pertokenScale->GetViewShape().GetDimNum() != 1) {
+    if (pertokenScale->GetViewShape().GetDimNum() != 1 || scale->GetViewShape().GetDimNum() != 1) {
         return false;
     }
 

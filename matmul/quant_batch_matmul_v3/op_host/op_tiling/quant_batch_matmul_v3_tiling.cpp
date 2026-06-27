@@ -548,7 +548,7 @@ bool QuantBatchMatmulV3Tiling::CheckInputInBoundary() const
         return false;
     }
 
-    if (inputParams_.isPertoken == false) {
+    if (!inputParams_.isPertoken || (!inputParams_.isPerTensor && !inputParams_.isPerChannel)) {
         return false;
     }
 
