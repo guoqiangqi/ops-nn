@@ -72,6 +72,7 @@ public:
                                             GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y,
                                             GM_ADDR workspace);
     __aicore__ inline void Process();
+    __aicore__ inline void SetL2CacheHint();
 
 protected:
     __aicore__ inline void ComputeBasicOptiLoop();
