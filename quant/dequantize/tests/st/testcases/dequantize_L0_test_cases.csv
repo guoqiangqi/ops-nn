@@ -1,0 +1,9 @@
+testcase_name,api_name,tensor_view_shapes,tensor_dtypes,attributes,output_tensor_indexes,input_data_ranges,precision_tolerances
+aclnnDequantize_L0_00,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('int8','float32','float32','float32')","{'mode': 0}","(3,)","((-128, 127),(-1.0, 1.0),(-1.0, 1.0))","((1e-4, 1e-4),)"
+aclnnDequantize_L0_01,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('uint8','float32','float32','float32')","{'mode': 0}","(3,)","((0, 255),(-1.0, 1.0),(-1.0, 1.0))","((1e-4, 1e-4),)"
+aclnnDequantize_L0_02,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('int32','float32','float32','float32')","{'mode': 0}","(3,)","((-1000, 1000),(-1.0, 1.0),(-1.0, 1.0))","((1e-3, 1e-3),)"
+aclnnDequantize_L0_03,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('int8','float32','float32','float32')","{'mode': 1}","(3,)","((-128, 127),(-1.0, 1.0),(-1.0, 1.0))","((1e-4, 1e-4),)"
+aclnnDequantize_L0_04,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('uint8','float32','float32','float32')","{'mode': 1}","(3,)","((0, 255),(-1.0, 1.0),(-1.0, 1.0))","((1e-4, 1e-4),)"
+aclnnDequantize_L0_05,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('int8','float32','float32','float32')","{'mode': 2}","(3,)","((-128, 127),(-1.0, 1.0),(-1.0, 1.0))","((1e-4, 1e-4),)"
+aclnnDequantize_L0_06,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('uint8','float32','float32','float32')","{'mode': 2}","(3,)","((0, 255),(-1.0, 1.0),(-1.0, 1.0))","((1e-4, 1e-4),)"
+aclnnDequantize_L0_07,aclnnDequantize,"((4, 8),(1,),(1,),(4, 8))","('int32','float32','float32','float32')","{'mode': 2}","(3,)","((-1000, 1000),(-1.0, 1.0),(-1.0, 1.0))","((1e-3, 1e-3),)"
