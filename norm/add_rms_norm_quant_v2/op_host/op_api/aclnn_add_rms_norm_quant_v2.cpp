@@ -604,8 +604,9 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, 
     auto viewCopyY1Result = l0op::ViewCopy(y1ComputeOut, outputTensor.y1Out, executor);
     CHECK_RET(viewCopyY1Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    // 将 y2ComputeOut 结果拷贝到 y2 上
-    if (outputTensor.y2Out != nullptr && y2ComputeOut != nullptr) {
+    // 将 y2ComputeOut 结果拷贝到 y2 上（仅当 y2 是真正计算结果而非 dummy 时）
+    if (outputTensor.y2Out != nullptr && y2ComputeOut != nullptr &&
+        y2ComputeOut->GetViewShape() == outputTensor.y2Out->GetViewShape()) {
         auto viewCopyY2Result = l0op::ViewCopy(y2ComputeOut, outputTensor.y2Out, executor);
         CHECK_RET(viewCopyY2Result != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
