@@ -2696,6 +2696,15 @@ bool MatmulV3BaseTiling::DoDeterministicMultiCoreSplitKTiling()
     }
     uint64_t kCount = MathUtil::CeilDivision(args_.kValue, runInfo_.singleCoreK);
     runInfo_.usedCoreNum = std::min(kCount, compileInfo_.aicNum);
+    // Mv (N=1) with large K: reduce core count to minimize inter-core accumulation error.
+    // Fewer cores means each core sequentially accumulates more K segments, matching the CPU
+    // reference's sequential K accumulation pattern better and reducing rounding errors.
+    // Covers both FP16 (native) and FP32 (cast from FP16 in aclnnMv) inputs.
+    if ((args_.aType == ge::DT_FLOAT16 || args_.aType == ge::DT_FLOAT) &&
+        args_.nValue == 1 && args_.kValue >= MIN_K_FORCE_GRP_FP16) {
+        runInfo_.usedCoreNum = std::min(runInfo_.usedCoreNum, std::max(compileInfo_.aicNum / 2, 1UL));
+        OP_LOGI(args_.opName, "Mv with large K, reduce usedCoreNum to %lu for precision.", runInfo_.usedCoreNum);
+    }
     runInfo_.dbL0c = DB_SIZE;
 
     GetMoreMultiCoreSplitKArgs();
