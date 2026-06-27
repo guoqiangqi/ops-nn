@@ -296,6 +296,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
 {
     const uint64_t smallInt32Key = GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, TPL_INT32, 0);
     const uint64_t smallInt64Key = GET_TPL_TILING_KEY(TPL_SMALL_KERNEL, TPL_INT64, 0);
+    const uint64_t simtInt32Key = GET_TPL_TILING_KEY(TPL_SIMT_KERNEL, TPL_INT32, 0);
 
     std::vector<SmallKernelPositiveCase> cases = {
         // TrySplitNC success, fp32 branch, NC exactly aligned by highAxisInner.
@@ -328,7 +329,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 128, 31, 23},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // H dynamic adjustment returns with hOutputTail not equal to hOutputInner.
         {"fp32_split_h_non_aligned_tail",
@@ -336,7 +337,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 128, 53, 23},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // H reaches LIMIT, target core still insufficient, then enters W dynamic adjustment.
         {"fp32_split_h_then_split_w_non_aligned_tail",
@@ -344,7 +345,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 128, 11, 29},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // W dynamic adjustment, but final wOutputTail aligned.
         {"fp32_split_h_then_split_w_aligned_tail",
@@ -352,7 +353,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 128, 11, 30},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // Split W plus highAxisTail unaligned.
         {"fp32_split_w_high_axis_tail_unaligned",
@@ -363,13 +364,13 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          smallInt32Key},
 
         // Non-fp32 branch, SplitUnalignHW, W branch.
-        {"fp16_split_w_branch", {1, 257, 5, 16}, {1, 257, 11, 31}, ge::DT_FLOAT16, ge::FORMAT_NCHW, smallInt32Key},
+        {"fp16_split_w_branch", {1, 257, 5, 16}, {1, 257, 11, 31}, ge::DT_FLOAT16, ge::FORMAT_NCHW, simtInt32Key},
 
         // CHW / FORMAT_NCL small kernel path, fp32 branch.
         {"chw_fp32_small_kernel_split_hw", {257, 7, 19}, {257, 13, 29}, ge::DT_FLOAT, ge::FORMAT_NCL, smallInt32Key},
 
         // CHW / FORMAT_NCL small kernel path, non-fp32 branch.
-        {"chw_fp16_small_kernel_split_hw", {521, 5, 16}, {521, 17, 31}, ge::DT_FLOAT16, ge::FORMAT_NCL, smallInt32Key},
+        {"chw_fp16_small_kernel_split_hw", {521, 5, 16}, {521, 17, 31}, ge::DT_FLOAT16, ge::FORMAT_NCL, simtInt32Key},
 
         // yGrad spatial is larger than x spatial, covers DoBufferCalculate input-side larger path.
         {"fp32_ygrad_spatial_larger_than_x_spatial",
@@ -401,7 +402,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 384, 71, 83},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // Random non-regular shape, fp16, both H/W not powers of two.
         {"fp16_random_irregular_shape_02",
@@ -409,7 +410,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 640, 41, 67},
          ge::DT_FLOAT16,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // NC barely above threshold, highAxisOuter small, forces HW split strongly.
         {"fp32_nc_barely_above_threshold",
@@ -417,7 +418,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 129, 19, 47},
          ge::DT_FLOAT,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
 
         // fp16 NC barely above threshold, else branch with W exactly 16.
         {"fp16_nc_barely_above_threshold",
@@ -425,7 +426,7 @@ TEST_F(AdaptiveAvgPool2dGradTilingTest, small_kernel_positive_branch_matrix)
          {1, 129, 23, 37},
          ge::DT_FLOAT16,
          ge::FORMAT_NCHW,
-         smallInt32Key},
+         simtInt32Key},
     };
 
     for (const auto& item : cases) {
