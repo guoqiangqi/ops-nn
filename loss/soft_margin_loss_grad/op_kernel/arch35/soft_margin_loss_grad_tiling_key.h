@@ -13,9 +13,6 @@
 /*!
  * \file soft_margin_loss_grad_tiling_key.h
  * \brief SoftMarginLossGrad TilingKey 模板参数定义（Broadcast 范式：仅按 RANK 划分两档）
- *
- * ✅ 使用 ASCENDC_TPL_ARGS_DECL 模板编程方式，dtype 不进入 TilingKey
- * ❌ 禁止使用废弃的 TILING_KEY_IS 宏
  */
 #ifndef SOFT_MARGIN_LOSS_GRAD_TILING_KEY_H_
 #define SOFT_MARGIN_LOSS_GRAD_TILING_KEY_H_

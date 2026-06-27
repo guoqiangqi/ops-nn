@@ -13,9 +13,6 @@
 /*!
  * \file soft_margin_loss_grad_tiling_data.h
  * \brief SoftMarginLossGrad TilingData 结构体定义（Broadcast 范式，按 rank 模板化两档）
- *
- * ✅ 必须使用标准 C++ struct 定义 TilingData
- * ❌ 禁止使用废弃的 BEGIN_TILING_DATA_DEF 宏
  */
 #ifndef SOFT_MARGIN_LOSS_GRAD_TILING_DATA_H_
 #define SOFT_MARGIN_LOSS_GRAD_TILING_DATA_H_
