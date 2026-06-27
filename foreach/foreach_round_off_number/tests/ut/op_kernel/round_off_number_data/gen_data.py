@@ -73,4 +73,4 @@ if __name__ == "__main__":
         exit(1)
     # 清理bin文件
     os.system("rm -rf *.bin")
-    gen_data_and_golden(sys.argv[1], sys.argv[2], sys.argv[3])
+    gen_data_and_golden(sys.argv[1], int(sys.argv[2]), sys.argv[3])
