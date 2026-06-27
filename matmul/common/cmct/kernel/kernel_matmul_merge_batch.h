@@ -15,7 +15,6 @@
 
 #pragma once
 
-#define ASCENDC_CUBE_ONLY
 #if ASC_DEVKIT_MAJOR >= 9
 #include "kernel_basic_intf.h"
 #else
@@ -51,6 +50,11 @@ public:
 
     static constexpr bool transA = BlockMmadBuilder::transA;
     static constexpr bool transB = BlockMmadBuilder::transB;
+    const static int16_t AIV_SYNC_AIC_FLAG = 5;
+    const static int16_t AIC_SYNC_AIV_FLAG = 8;
+    const static int16_t FLAG_ID_MAX = 16;
+    const static int16_t COUNT_ID_MAX = 15;
+    const static int16_t COUNT_FLAG = 3;
     // schedulerOp
     using BlockSchedulerOp =
         typename Block::BlockSchedulerSelector<ProblemShape, typename BlockMmadBuilder::L1TileShape,
@@ -75,12 +79,16 @@ public:
     AscendC::GlobalTensor<AType> aGlobal_;
     AscendC::GlobalTensor<BType> bGlobal_;
     AscendC::GlobalTensor<CType> cGlobal_;
+    AscendC::GlobalTensor<CType> x3Global_;
+    AscendC::LocalTensor<CType> fusionUbLocal_{
+        AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE / sizeof(CType)};
     // Shape
     TupleShape problemShape_{};
     uint64_t m_{0};
     uint64_t n_{0};
     uint64_t k_{0};
     uint64_t b_{0};
+    bool x3BatchBroadcast_{false};
 
     struct Arguments {
         ProblemShape problemShape;
@@ -94,6 +102,8 @@ public:
         BlockMmadParams mmadParams;
         BlockEpilogueParams epilogueParams;
         BlockSchedulerParams schParams;
+        GM_ADDR x3GmAddr{nullptr};
+        bool x3BatchBroadcast{false};
         Params() = default;
     };
 
@@ -114,6 +124,10 @@ public:
         aGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ AType*>(blockMmadParams.aGmAddr));
         bGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ BType*>(blockMmadParams.bGmAddr));
         cGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(blockMmadParams.cGmAddr));
+        if (params.x3GmAddr != nullptr) {
+            x3Global_.SetGlobalBuffer(reinterpret_cast<__gm__ CType*>(params.x3GmAddr));
+        }
+        x3BatchBroadcast_ = params.x3BatchBroadcast;
     }
 
     __host_aicore__ static Status CheckShape(ProblemShape const& shape)
@@ -174,25 +188,287 @@ public:
         return params;
     }
 
-    __aicore__ inline void operator()(Params const& params)
+    struct FusionRange {
+        int64_t rowBegin{0};
+        int64_t rowCount{0};
+    };
+
+    struct FusionPrefetchState {
+        bool valid{false};
+        int64_t curRows{0};
+        int64_t curOffset{0};
+        int64_t localRowOffset{0};
+        int64_t nAlign{0};
+        int64_t stageRows{0};
+        uint32_t dstStride{0};
+    };
+
+    __aicore__ inline FusionRange GetFusionRange(int64_t batchRows) const
     {
-        // Instantiate mmadOp
-        BlockMmadOp blockMmadOp;
-        // BlockEpilogue epilogueOp;
-        // Get blockIdx 这里是硬件获得的blockidx
-        int64_t curBlockIdx = AscendC::GetBlockIdx();
-        // Get BlockNum 这里是rts获得的核数
-        int64_t blockNum = AscendC::GetBlockNum();
-        // Init
-        Init(params);
-        BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
+        int64_t rowCountAll = batchRows * m_;
+        int64_t halfRows = CeilDiv(rowCountAll, AscendC::GetTaskRation());
+        int64_t rowBegin = halfRows * AscendC::GetSubBlockIdx();
+        int64_t rowCount = rowCountAll > rowBegin ? AscendC::Std::min(halfRows, rowCountAll - rowBegin) : 0;
+        return {rowBegin, rowCount};
+    }
+
+    __aicore__ inline int64_t GetFusionStageRows(int64_t& nAlign) const
+    {
+        int64_t alignUnit = static_cast<int64_t>(AscendC::AuxGetC0Size<CType>());
+        if (alignUnit <= 0) {
+            return 0;
+        }
+        nAlign = Align(static_cast<uint64_t>(n_), static_cast<uint64_t>(alignUnit));
+        if (nAlign <= 0) {
+            return 0;
+        }
+        int64_t ubElems = AscendC::TOTAL_UB_SIZE / sizeof(CType);
+        return AscendC::Std::min(ubElems / NUM_TWO / nAlign, static_cast<int64_t>(UINT16_MAX));
+    }
+
+    __aicore__ inline void CopyBroadcastX3(AscendC::LocalTensor<CType> x3Local, int64_t curRows, int64_t curOffset,
+        int64_t localRowOffset, int64_t nAlign, uint32_t dstStride,
+        const AscendC::DataCopyPadExtParams<CType>& padParams)
+    {
+        if (n_ == 0 || m_ == 0 || nAlign <= 0 || curRows <= 0) {
+            return;
+        }
+        int64_t colOffset = curOffset % n_;
+        for (int64_t row = 0; row < curRows;) {
+            int64_t rowInBatch = (localRowOffset + row) % m_;
+            int64_t segRows = AscendC::Std::min(curRows - row, static_cast<int64_t>(m_) - rowInBatch);
+            int64_t x3Offset = rowInBatch * n_ + colOffset;
+            AscendC::DataCopyExtParams segmentCopyParams{
+                static_cast<uint16_t>(segRows), static_cast<uint32_t>(n_ * sizeof(CType)), 0, dstStride, 0};
+            AscendC::DataCopyPad(x3Local[row * nAlign], x3Global_[x3Offset], segmentCopyParams, padParams);
+            row += segRows;
+        }
+    }
+
+    __aicore__ inline void CopyFusionY(AscendC::LocalTensor<CType> yLocal, int64_t curRows, int64_t curOffset,
+        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<CType>& padParams)
+    {
+        AscendC::DataCopyExtParams copyParams{
+            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(CType)), 0, dstStride, 0};
+        AscendC::DataCopyPad(yLocal, cGlobal_[curOffset], copyParams, padParams);
+    }
+
+    __aicore__ inline void CopyFusionX3(AscendC::LocalTensor<CType> x3Local, int64_t curRows, int64_t curOffset,
+        int64_t localRowOffset, int64_t nAlign, uint32_t dstStride,
+        const AscendC::DataCopyPadExtParams<CType>& padParams)
+    {
+        AscendC::DataCopyExtParams copyParams{
+            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(CType)), 0, dstStride, 0};
+        if (!x3BatchBroadcast_) {
+            AscendC::DataCopyPad(x3Local, x3Global_[curOffset], copyParams, padParams);
+        } else {
+            CopyBroadcastX3(x3Local, curRows, curOffset, localRowOffset, nAlign, dstStride, padParams);
+        }
+    }
+
+    __aicore__ inline void CopyFusionInputs(AscendC::LocalTensor<CType> yLocal,
+        AscendC::LocalTensor<CType> x3Local, int64_t curRows, int64_t curOffset, int64_t localRowOffset,
+        int64_t nAlign, uint32_t dstStride, const AscendC::DataCopyPadExtParams<CType>& padParams)
+    {
+        CopyFusionY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
+        CopyFusionX3(x3Local, curRows, curOffset, localRowOffset, nAlign, dstStride, padParams);
+    }
+
+    __aicore__ inline FusionPrefetchState PrefetchFusionX3(int64_t offsetC, int64_t batchRows)
+    {
+        FusionPrefetchState state{};
+        if (x3BatchBroadcast_) {
+            return state;
+        }
+        FusionRange range = GetFusionRange(batchRows);
+        if (range.rowCount <= 0) {
+            return state;
+        }
+        int64_t nAlign = 0;
+        int64_t stageRows = GetFusionStageRows(nAlign);
+        if (stageRows <= 0) {
+            return state;
+        }
+
+        AscendC::DataCopyPadExtParams<CType> padParams{false, 0, 0, 0};
+        uint32_t dstStride = static_cast<uint32_t>((nAlign - n_) * sizeof(CType) / UB_ALIGN_SIZE);
+        int64_t curRows = AscendC::Std::min(stageRows, range.rowCount);
+        int64_t curOffset = offsetC + range.rowBegin * n_;
+        AscendC::LocalTensor<CType> x3Local = fusionUbLocal_[stageRows * nAlign];
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+        CopyFusionX3(x3Local, curRows, curOffset, range.rowBegin, nAlign, dstStride, padParams);
+
+        state.valid = true;
+        state.curRows = curRows;
+        state.curOffset = curOffset;
+        state.localRowOffset = range.rowBegin;
+        state.nAlign = nAlign;
+        state.stageRows = stageRows;
+        state.dstStride = dstStride;
+        return state;
+    }
+
+    __aicore__ inline void ApplyFusionAndCopyOut(
+        AscendC::LocalTensor<CType> yLocal, AscendC::LocalTensor<CType> x3Local, int64_t curCount,
+        int64_t curRows, int64_t curOffset, uint32_t dstStride)
+    {
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(0);
+        if constexpr (BlockMmadOp::DispatchPolicy::enableAdd) {
+            AscendC::Add(yLocal, yLocal, x3Local, curCount);
+        } else {
+            AscendC::Mul(yLocal, yLocal, x3Local, curCount);
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(0);
+        AscendC::DataCopyExtParams outParams{
+            static_cast<uint16_t>(curRows), static_cast<uint32_t>(n_ * sizeof(CType)), dstStride, 0, 0};
+        AscendC::DataCopyPad<CType>(cGlobal_[curOffset], yLocal, outParams);
+    }
+
+    __aicore__ inline void RunFusion(int64_t offsetC, int64_t batchRows, FusionPrefetchState const& prefetchState)
+    {
+        FusionRange range = GetFusionRange(batchRows);
+        if (range.rowCount <= 0) {
+            return;
+        }
+        int64_t nAlign = 0;
+        int64_t stageRows = GetFusionStageRows(nAlign);
+        if (stageRows <= 0) {
+            return;
+        }
+
+        AscendC::LocalTensor<CType> yLocal = fusionUbLocal_;
+        AscendC::LocalTensor<CType> x3Local = fusionUbLocal_[stageRows * nAlign];
+        AscendC::DataCopyPadExtParams<CType> padParams{false, 0, 0, 0};
+        uint32_t dstStride = static_cast<uint32_t>((nAlign - n_) * sizeof(CType) / UB_ALIGN_SIZE);
+        int64_t offset = offsetC + range.rowBegin * n_;
+        for (int64_t rowOffset = 0; rowOffset < range.rowCount; rowOffset += stageRows) {
+            int64_t curRows = AscendC::Std::min(stageRows, range.rowCount - rowOffset);
+            int64_t curOffset = offset + rowOffset * n_;
+            if (rowOffset > 0) {
+                AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+                AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+            }
+            bool usePrefetch = prefetchState.valid && rowOffset == 0 && prefetchState.curRows == curRows &&
+                prefetchState.curOffset == curOffset && prefetchState.localRowOffset == range.rowBegin &&
+                prefetchState.nAlign == nAlign && prefetchState.stageRows == stageRows &&
+                prefetchState.dstStride == dstStride;
+            if (usePrefetch) {
+                CopyFusionY(yLocal, curRows, curOffset, nAlign, dstStride, padParams);
+            } else {
+                CopyFusionInputs(yLocal, x3Local, curRows, curOffset, range.rowBegin + rowOffset, nAlign, dstStride,
+                    padParams);
+            }
+            ApplyFusionAndCopyOut(yLocal, x3Local, curRows * nAlign, curRows, curOffset, dstStride);
+        }
+    }
+
+    __aicore__ inline void ApplyCacheHint(BlockSchedulerOp& bs)
+    {
         if (bs.GetBL2CacheDisable()) {
             bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
         }
         if (bs.GetAL2CacheDisable()) {
             aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
         }
-        // batch轴分成多少份
+    }
+
+    __aicore__ inline void WaitAivDone(int64_t count, bool enableCVSync)
+    {
+        if (enableCVSync) {
+            int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
+            AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+        }
+    }
+
+    __aicore__ inline void SetHf32Mode(BlockSchedulerOp& bs, bool enable)
+    {
+        if ASCEND_IS_AIC {
+            if (bs.GetHf32Flag()) {
+                AscendC::SetHF32Mode(enable ? 1 : 0);
+                if (enable) {
+                    AscendC::SetHF32TransMode(1);
+                }
+            }
+        }
+    }
+
+    template <class BlockMmadOp_>
+    __aicore__ inline void RunTiles(BlockMmadOp_& blockMmadOp, BlockSchedulerOp& bs,
+        int64_t curBlockIdx, int64_t blockNum, int64_t tileNum)
+    {
+        constexpr bool enableFusion = BlockMmadOp::DispatchPolicy::enableAdd || BlockMmadOp::DispatchPolicy::enableMul;
+        int64_t count = 0;
+        bool enableCVSync = false;
+        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
+            auto blockShape = bs.GetBlockShape(tileIdx);
+            auto blockCoord = bs.GetBlockCoord(tileIdx);
+            auto blockOffset = GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_);
+            int64_t offsetA = Get<0>(blockOffset);
+            int64_t offsetB = Get<1>(blockOffset);
+            int64_t offsetC = Get<2>(blockOffset);
+            if ASCEND_IS_AIC {
+                if constexpr (enableFusion) {
+                    if (enableCVSync) {
+                        int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId);
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
+                    }
+                }
+                blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], Get<3>(blockShape));
+                if constexpr (enableFusion) {
+                    enableCVSync = true;
+                    count++;
+                    int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId);
+                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(AIC_SYNC_AIV_FLAG + countId + FLAG_ID_MAX);
+                }
+            }
+            if constexpr (enableFusion) {
+                if ASCEND_IS_AIV {
+                    count++;
+                    int64_t countId = count / COUNT_ID_MAX % COUNT_FLAG;
+                    FusionPrefetchState prefetchState = PrefetchFusionX3(offsetC, Get<3>(blockShape));
+                    AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(AIC_SYNC_AIV_FLAG + countId);
+                    RunFusion(offsetC, Get<3>(blockShape), prefetchState);
+                    AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(AIV_SYNC_AIC_FLAG + countId);
+                }
+            }
+        }
+        if ASCEND_IS_AIC {
+            if constexpr (enableFusion) {
+                WaitAivDone(count, enableCVSync);
+            }
+        }
+    }
+
+    __aicore__ inline void operator()(Params const& params)
+    {
+        // Instantiate mmadOp
+        BlockMmadOp blockMmadOp;
+        // BlockEpilogue epilogueOp;
+        // Get hardware block index.
+        int64_t curBlockIdx = AscendC::GetBlockIdx();
+        // Get runtime block count.
+        int64_t blockNum = AscendC::GetBlockNum();
+        // Init
+        Init(params);
+        constexpr bool enableFusion = BlockMmadOp::DispatchPolicy::enableAdd || BlockMmadOp::DispatchPolicy::enableMul;
+        if constexpr (!enableFusion) {
+            if ASCEND_IS_AIV {
+                return;
+            }
+        }
+        if ASCEND_IS_AIV {
+            curBlockIdx /= AscendC::GetTaskRation();
+        }
+        BlockSchedulerOp bs(params.problemShape, blockNum, params.schParams);
+        ApplyCacheHint(bs);
+        // Split batch axis.
         int64_t tileNum = bs.GetTileNum();
         TupleShape tileL1 = bs.GetTileL1Shape();
         TupleShape tileL0 = bs.GetTileL0Shape();
@@ -202,27 +478,9 @@ public:
             return;
         }
         blockMmadOp.Init(problemShape_, iterBatchTuple, tileL1, tileL0);
-        if (bs.GetHf32Flag()) {
-            AscendC::SetHF32Mode(1);
-            AscendC::SetHF32TransMode(1);
-        }
-        // Process tiles in ping-pong mode
-        for (int64_t tileIdx = curBlockIdx; tileIdx < tileNum; tileIdx += blockNum) {
-            // b m n k的大小和坐标
-            // m和n不切分，k有可能切分
-            auto blockShape = bs.GetBlockShape(tileIdx);
-            auto blockCoord = bs.GetBlockCoord(tileIdx);
-            auto blockOffset = GetOffsetIterBatch(blockCoord, problemShape_, aGlobal_, bGlobal_, cGlobal_);
-            // calculate block-level offset
-            int64_t offsetA = Get<0>(blockOffset); // index 0 of blockOffset
-            int64_t offsetB = Get<1>(blockOffset); // index 1 of blockOffset
-            int64_t offsetC = Get<2>(blockOffset); // index 2 of blockOffset
-            // index 3 of blockShape is batchL0
-            blockMmadOp(cGlobal_[offsetC], aGlobal_[offsetA], bGlobal_[offsetB], Get<3>(blockShape));
-        }
-        if (bs.GetHf32Flag()) {
-            AscendC::SetHF32Mode(0);
-        }
+        SetHf32Mode(bs, true);
+        RunTiles(blockMmadOp, bs, curBlockIdx, blockNum, tileNum);
+        SetHf32Mode(bs, false);
     }
 };
 
