@@ -453,9 +453,9 @@ std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(
     std::shared_ptr<MatmulGraphImpl> matmulGraph = nullptr;
 
     // alpha == 0    batch1和batch2不参与计算
-    if (std::abs(alpha->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+    if (std::abs(alpha->ToFloat()) == 0.0f) {
         // beta == 0    self不参与计算
-        if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+        if (std::abs(beta->ToFloat()) == 0.0f) {
             matmulGraph = std::make_shared<AddbmmAlpha0Beta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
             return matmulGraph;
         }
@@ -465,7 +465,7 @@ std::shared_ptr<MatmulGraphImpl> CreateAddbmmGraphImpl(
     }
 
     // alpha != 0 && beta == 0    self不参与计算，走计算图3，即不调用add算子
-    if (std::abs(beta->ToFloat() - 0.0f) <= std::numeric_limits<float>::epsilon()) {
+    if (std::abs(beta->ToFloat()) == 0.0f) {
         matmulGraph = std::make_shared<AddbmmBeta0Graph>(batch1, batch2, self, out, alpha, beta, cubeMathType, executor);
         return matmulGraph;
     }
