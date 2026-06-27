@@ -34,6 +34,7 @@ constexpr uint64_t BASEK_LIMIT = 4095UL;
 constexpr uint32_t DB_SIZE = 2U;
 constexpr uint32_t NUM_HALF = 2U;
 constexpr uint32_t DOUBLE_CORE_NUM = 2U;
+constexpr uint32_t NUM_THREE = 3U;
 
 uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
 {
@@ -67,10 +68,18 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
         case BaseBlockMode::MMAD_S8S4:
             ComputeBaseBlockMmadS8S4();
             break;
+        case BaseBlockMode::STREAMK:
+            if (!ComputeBaseBlockStreamK()) {
+                return false;
+            }
+            break;
         case BaseBlockMode::DEFAULT:
         default:
             ComputeBaseBlockDefault();
             break;
+    }
+    if (mode == BaseBlockMode::STREAMK) {
+        return ValidateBaseBlock();
     }
     if (!AdjustBaseBlock(mode)) {
         OP_LOGE(inputParams_.opName, "Failed to adjust base block.");
@@ -162,6 +171,87 @@ void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()
         inputParams_.kSize);
     uint64_t maxAlignSize = std::max(GetBaseKAlignSize(), GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.bDtype));
     baseBlockRes_.baseK = ops::CeilAlign(minBaseK, maxAlignSize);
+}
+
+
+bool BaseBlockCalculator::ComputeBaseBlockStreamK()
+{
+    baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, BASIC_BLOCK_SIZE_256), GetBaseMAlignSize());
+    baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, BASIC_BLOCK_SIZE_256), GetBaseNAlignSize());
+    OP_TILING_CHECK(
+        baseBlockRes_.baseM == 0UL || baseBlockRes_.baseN == 0UL,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName, "Invalid StreamK base divisor: baseM(%lu), baseN(%lu).", baseBlockRes_.baseM,
+            baseBlockRes_.baseN),
+        return false);
+
+    baseBlockRes_.mCnt = MathUtil::CeilDivision(inputParams_.mSize, baseBlockRes_.baseM);
+    baseBlockRes_.nCnt = MathUtil::CeilDivision(inputParams_.nSize, baseBlockRes_.baseN);
+    baseBlockRes_.mnCnt = batchCoreCnt_ * baseBlockRes_.mCnt * baseBlockRes_.nCnt;
+    if (baseBlockRes_.mnCnt <= compileInfo_.aicNum / NUM_HALF) {
+        if (baseBlockRes_.mCnt > compileInfo_.aicNum / NUM_THREE &&
+            baseBlockRes_.mCnt < compileInfo_.aicNum / NUM_HALF) {
+            baseBlockRes_.mCnt = compileInfo_.aicNum / NUM_HALF;
+        }
+        if (baseBlockRes_.nCnt > compileInfo_.aicNum / NUM_THREE &&
+            baseBlockRes_.nCnt < compileInfo_.aicNum / NUM_HALF) {
+            baseBlockRes_.nCnt = compileInfo_.aicNum / NUM_HALF;
+        }
+        baseBlockRes_.baseM = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.mSize, baseBlockRes_.mCnt),
+                                             GetBaseMAlignSize());
+        baseBlockRes_.baseN = ops::CeilAlign(MathUtil::CeilDivision(inputParams_.nSize, baseBlockRes_.nCnt),
+                                             GetBaseNAlignSize());
+        baseBlockRes_.mnCnt = batchCoreCnt_ * baseBlockRes_.mCnt * baseBlockRes_.nCnt;
+        OP_TILING_CHECK(
+            baseBlockRes_.mnCnt == 0UL,
+            CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK mnCnt should be greater than 0."),
+            return false);
+        baseBlockRes_.streamKCnt = std::max(compileInfo_.aicNum / baseBlockRes_.mnCnt, 1UL);
+        baseBlockRes_.singleCoreK = MathUtil::CeilDivision(inputParams_.kSize, baseBlockRes_.streamKCnt);
+        OP_LOGI(inputParams_.opName,
+                "QBMM StreamK SK base path: mCnt=%lu nCnt=%lu mnCnt=%lu streamKCnt=%lu singleCoreK=%lu.",
+                baseBlockRes_.mCnt, baseBlockRes_.nCnt, baseBlockRes_.mnCnt, baseBlockRes_.streamKCnt,
+                baseBlockRes_.singleCoreK);
+    } else {
+        uint64_t tailMnCnt = baseBlockRes_.mnCnt % compileInfo_.aicNum;
+        if (tailMnCnt == 0UL) {
+            baseBlockRes_.streamKCnt = 1UL;
+            baseBlockRes_.singleCoreK = inputParams_.kSize;
+            OP_LOGI(inputParams_.opName,
+                    "QBMM StreamK no-tail base path: mCnt=%lu nCnt=%lu mnCnt=%lu tailMnCnt=%lu streamKCnt=%lu singleCoreK=%lu.",
+                    baseBlockRes_.mCnt, baseBlockRes_.nCnt, baseBlockRes_.mnCnt, tailMnCnt, baseBlockRes_.streamKCnt,
+                    baseBlockRes_.singleCoreK);
+        } else {
+            baseBlockRes_.streamKCnt = std::max(compileInfo_.aicNum / tailMnCnt, 1UL);
+            uint64_t skSingleCoreK = MathUtil::CeilDivision(inputParams_.kSize, baseBlockRes_.streamKCnt);
+            baseBlockRes_.streamKCnt = MathUtil::CeilDivision(inputParams_.kSize, skSingleCoreK);
+            baseBlockRes_.singleCoreK = skSingleCoreK;
+            OP_LOGI(inputParams_.opName,
+                    "QBMM StreamK tail base path: mCnt=%lu nCnt=%lu mnCnt=%lu tailMnCnt=%lu streamKCnt=%lu singleCoreK=%lu.",
+                    baseBlockRes_.mCnt, baseBlockRes_.nCnt, baseBlockRes_.mnCnt, tailMnCnt, baseBlockRes_.streamKCnt,
+                    baseBlockRes_.singleCoreK);
+        }
+    }
+
+    uint64_t baseKAlignValue = GetBaseKAlignSize();
+    baseBlockRes_.singleCoreK = ops::CeilAlign(baseBlockRes_.singleCoreK, baseKAlignValue);
+    uint64_t kValueMax = GetShapeWithDataType(compileInfo_.l0aSize / DB_SIZE, inputParams_.aDtype) /
+                         std::max(baseBlockRes_.baseM, baseBlockRes_.baseN);
+    kValueMax = ops::FloorAlign(kValueMax, baseKAlignValue);
+    OP_TILING_CHECK(
+        kValueMax == 0UL,
+        CUBE_INNER_ERR_REPORT(
+            inputParams_.opName,
+            "Invalid StreamK L0A capacity: l0aSize(%lu), baseM(%lu), baseN(%lu), baseKAlign(%lu).",
+            compileInfo_.l0aSize, baseBlockRes_.baseM, baseBlockRes_.baseN, baseKAlignValue),
+        return false);
+    uint64_t kValueAlign = ops::CeilAlign(inputParams_.kSize, baseKAlignValue);
+    baseBlockRes_.baseK = std::min(std::min(baseBlockRes_.singleCoreK, kValueMax), kValueAlign);
+    baseBlockRes_.useTailWinLogic = false;
+    OP_LOGI(inputParams_.opName,
+            "QBMM StreamK base result: baseM=%lu baseN=%lu baseK=%lu kValueMax=%lu singleCoreK=%lu.",
+            baseBlockRes_.baseM, baseBlockRes_.baseN, baseBlockRes_.baseK, kValueMax, baseBlockRes_.singleCoreK);
+    return true;
 }
 
 uint64_t BaseBlockCalculator::GetBaseMAlignSize() const
