@@ -12,20 +12,20 @@ cmake_minimum_required(VERSION 3.16.0)
 project(opp)
 find_package(ASC REQUIRED)
 
-# ★ 关键修复：确保 vendor_name 有默认值
+# ★ 确保 vendor_name 有默认值
 if(NOT vendor_name)
     set(vendor_name "customize")
 endif()
 
-# ★ 使用 vendor_name 直接设置 package_name
+# ★ 使用 vendor_name 设置 package_name
 set(package_name ${vendor_name})
 
 # ★ 输出调试信息
 message(STATUS "vendor_name: ${vendor_name}")
 message(STATUS "package_name: ${package_name}")
 
-# ★ 使用确定的包名注册
-npu_op_package(${package_name}
+# ★ 关键修复：注册包时使用与 npu_op_package_add 相同的包名
+npu_op_package("customize"
     TYPE RUN
     CONFIG
         INSTALL_PATH ${CMAKE_BINARY_DIR}/
