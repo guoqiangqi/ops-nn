@@ -115,7 +115,9 @@ static const int64_t INDEX_2 = 2;
 static const int64_t INDEX_3 = 3;
 static const int64_t INDEX_4 = 4;
 static const int64_t GRU_GATE_NUM = 3;
-static const size_t CONCAT_MAX_NUM = 32; 
+static const int64_t kParamMultiplierBias = 2;   // bias 导致参数翻倍
+static const int64_t kDirectionCount = 2;         // 双向方向数
+static const size_t CONCAT_MAX_NUM = 32;
 
 static const std::initializer_list<DataType> DTYPE_SUPPORT_LIST = {DataType::DT_FLOAT, DataType::DT_FLOAT16};
 static const std::initializer_list<DataType> INT_DTYPE_SUPPORT_LIST = {DataType::DT_INT64};
@@ -905,7 +907,7 @@ std::tuple<const aclTensor*, const aclTensor*, const aclTensor*, const aclTensor
     const char *direction, bool bidirection, bool train, int64_t num_layers, bool hasBias,aclOpExecutor *executor) {
     //  计算当前层单向的参数个数
     auto oneLayerParams = bidirection ? 4 : 2;
-    oneLayerParams = hasBias ? oneLayerParams * 2 : oneLayerParams;
+    oneLayerParams = hasBias ? oneLayerParams * kParamMultiplierBias : oneLayerParams;
     //  正向从0开始，反向从半组开始
     auto weightStart = strcmp(direction, "UNIDIRECTIONAL") == 0 ? 0 : oneLayerParams / 2;
     auto paramsOffsets = oneLayerParams * num_layers + weightStart;
@@ -1020,7 +1022,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(
 
     // 计算单方向输出的hiddenSize和shape
     int64_t hiddenSize = output->GetViewShape().GetDim(2);
-    hiddenSize = bidirection ? hiddenSize / 2 : hiddenSize;
+    hiddenSize = bidirection ? hiddenSize / kDirectionCount : hiddenSize;
     op::Shape outShape = {curInput->GetViewShape().GetDim(0), curInput->GetViewShape().GetDim(1), hiddenSize};
 
     std::vector<const aclTensor*> hyVector = {};
@@ -1070,7 +1072,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(
                 inputConcat.emplace_back(std::get<0>(layerResultForward));
                 inputConcat.emplace_back(std::get<0>(layerResultBackward));
                 auto tensorListInput = uniqueExecutor.get()->AllocTensorList(inputConcat.data(), inputConcat.size());
-                curInput = l0op::ConcatD(tensorListInput, 2, uniqueExecutor.get());
+                curInput = l0op::ConcatD(tensorListInput, INDEX_2, uniqueExecutor.get());
                 ProcessViewCopy(layerResultBackward, rOut, zOut, nOut, hnOut, hOut, i, bidirection, "REDIRECTIONAL", uniqueExecutor.get());
                 // 从outputHout切出最后时刻的h -> hyVector
                 ProcessOutputH(layerResultBackward, hyVector, "REDIRECTIONAL", uniqueExecutor.get());
@@ -1145,7 +1147,7 @@ aclnnStatus aclnnGRUGetWorkspaceSize(
                 inputConcat.emplace_back(std::get<0>(layerResultForward));
                 inputConcat.emplace_back(std::get<0>(layerResultBackward));
                 auto tensorListInput = uniqueExecutor.get()->AllocTensorList(inputConcat.data(), inputConcat.size());
-                curInput = l0op::ConcatD(tensorListInput, 2, uniqueExecutor.get());
+                curInput = l0op::ConcatD(tensorListInput, INDEX_2, uniqueExecutor.get());
                 // 从outputHout切出最后时刻的h -> hyVector
                 ProcessOutputH(layerResultBackward, hyVector, "REDIRECTIONAL", uniqueExecutor.get());
             } else {

@@ -16,6 +16,13 @@
 #include "../op_kernel/gru_tiling_key.h"
 
 using namespace AscendC;
+
+constexpr int64_t kGruGateNum = 3;
+constexpr int32_t kInputDims2D = 2;
+constexpr int32_t kDimIdxInputSize = 2;
+constexpr int64_t kDataTypeFp16 = 2;
+constexpr int64_t kDataTypeFp32 = 4;
+
 namespace optiling {
 
 GruTilingOp::GruTilingOp(gert::TilingContext* context) : context_(context) {}
@@ -40,20 +47,20 @@ ge::graphStatus GruTilingOp::GetOpInfo() {
     auto whTensor = context_->GetInputShape(2);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, whTensor);
     auto whShape = whTensor->GetStorageShape();
-    gruParams_.hiddenSize = static_cast<int64_t>(whShape.GetDim(1)) / 3;
+    gruParams_.hiddenSize = static_cast<int64_t>(whShape.GetDim(1)) / kGruGateNum;
 
     // get seq_length, init_h
     auto inithShape = context_->GetOptionalInputShape(6);
     gruParams_.isInith = (inithShape != nullptr) ? 1 : 0;
 
-    if (xDimNum == 3) {
+    if (xDimNum == DEFAULT_XSHAPE_SIZE) {
         //  定长: (T, B, I)
         gruParams_.isSeqLength = 0;
         gruParams_.timeStep = static_cast<int64_t>(xShape.GetDim(0));
         gruParams_.batch = static_cast<int64_t>(xShape.GetDim(1));
-        gruParams_.inputSize = static_cast<int64_t>(xShape.GetDim(2));
+        gruParams_.inputSize = static_cast<int64_t>(xShape.GetDim(kDimIdxInputSize));
         gruParams_.totalSteps = gruParams_.timeStep * gruParams_.batch;    // T*B
-    } else if (xDimNum == 2) {
+    } else if (xDimNum == kInputDims2D) {
         //  不定长：(total_step, I)
         gruParams_.isSeqLength = 1;
         gruParams_.inputSize = static_cast<int64_t>(xShape.GetDim(1));
@@ -64,12 +71,10 @@ ge::graphStatus GruTilingOp::GetOpInfo() {
         
         auto outputHShape = context_->GetOutputShape(1)->GetStorageShape();   //  [B,H]
         gruParams_.batch = outputHShape.GetDim(0);
-        
     } else {
         OP_LOGE(context_->GetNodeName(), "input_x only support 2D or 3D.");
         return ge::GRAPH_FAILED;
     }
-
 
     return ge::GRAPH_SUCCESS;
 }
@@ -115,8 +120,8 @@ ge::graphStatus GruTilingOp::GetVectorTiling() {
     uint32_t sigmoidMinSize = 0;
     uint32_t tanhMinSize = 0;
     std::vector<int64_t> dims = {MIN_BASE_SHAPE};
-    GetSigmoidMaxMinTmpSize(ge::Shape(dims), 2, false, sigmoidMinSize, sigmoidMinSize);
-    GetTanhMaxMinTmpSize(ge::Shape(dims), 2, false, tanhMinSize, tanhMinSize);
+    GetSigmoidMaxMinTmpSize(ge::Shape(dims), CONST_TWO, false, sigmoidMinSize, sigmoidMinSize);
+    GetTanhMaxMinTmpSize(ge::Shape(dims), CONST_TWO, false, tanhMinSize, tanhMinSize);
 
     uint32_t act_need = std::max(sigmoidMinSize, tanhMinSize);
     uint32_t multiple = (act_need + MIN_BASE_BUFFER - 1) / MIN_BASE_BUFFER;
@@ -214,9 +219,9 @@ ge::graphStatus GruTilingOp::GetMMTiling(GruTilingData& tilingData, matmul_tilin
 ge::graphStatus GruTilingOp::CalcTilingKey() {
     //  判断是否需要切分L0c输出，分次搬入UB
     int64_t tilingKey = 0;
-    if (gruParams_.dataType == 2) {
+    if (gruParams_.dataType == kDataTypeFp16) {
         tilingKey = GET_TPL_TILING_KEY(GRU_TPL_MM_FP16_SPLIT);
-    } else if (gruParams_.dataType == 4) {
+    } else if (gruParams_.dataType == kDataTypeFp32) {
         tilingKey = GET_TPL_TILING_KEY(GRU_TPL_MM_FP32_SPLIT);
     }
     gruParams_.tilingKey = tilingKey;
@@ -281,7 +286,7 @@ ge::graphStatus GruTilingOp::Init() {
     context_->SetScheduleMode(SCHEDULE_MODE);
 
     auto dataType = context_->GetInputDesc(0)->GetDataType();
-    gruParams_.dataType = dataType == ge::DT_FLOAT ? 4 : 2;
+    gruParams_.dataType = dataType == ge::DT_FLOAT ? kDataTypeFp32 : kDataTypeFp16;
 
     // get op info
     GetOpInfo();
