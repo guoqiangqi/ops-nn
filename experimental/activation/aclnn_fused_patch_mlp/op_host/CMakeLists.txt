@@ -8,6 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+# ★ 关键修复：直接在 op_host 中设置 package_name 的默认值
+if(NOT package_name)
+    set(package_name "custom")
+endif()
+
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR} ops_srcs)
 npu_op_code_gen(
     SRC ${ops_srcs}
@@ -49,7 +54,7 @@ target_compile_options(cust_optiling PRIVATE
     -fvisibility=hidden
 )
 
-# ★ 统一添加所有库到包中
+# ★ 使用确定的包名
 npu_op_package_add(${package_name}
     LIBRARY
         cust_optiling

@@ -14,7 +14,7 @@ find_package(ASC REQUIRED)
 
 # ★ 确保 vendor_name 有默认值
 if(NOT vendor_name)
-    set(vendor_name "customize")
+    set(vendor_name "custom")
 endif()
 
 # ★ 使用 vendor_name 设置 package_name
@@ -24,7 +24,7 @@ set(package_name ${vendor_name})
 message(STATUS "vendor_name: ${vendor_name}")
 message(STATUS "package_name: ${package_name}")
 
-# ★ 使用确定的包名注册
+# ★ 注册包
 npu_op_package(${package_name}
     TYPE RUN
     CONFIG

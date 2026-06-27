@@ -21,5 +21,5 @@ npu_op_kernel_library(ascendc_kernels
     TILING_LIBRARY cust_optiling
 )
 
-# ★ 删除 npu_op_package_add 调用
-# 该库会通过 op_host/CMakeLists.txt 统一添加到包中
+# ★ 删除 npu_op_package_add，由 op_host 统一管理
+# 如果发现 ascendc_kernels 没有被正确打包，可以在 op_host 的 npu_op_package_add 中添加

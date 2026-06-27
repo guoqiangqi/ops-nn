@@ -17,5 +17,4 @@ npu_op_library(cust_onnx_parsers ONNX_PLUGIN
     ${plugin_srcs}
 )
 
-# ★ 删除 npu_op_package_add 调用
-# 该库会通过 op_host/CMakeLists.txt 统一添加到包中
+# ★ 删除 npu_op_package_add，由 op_host 统一管理
