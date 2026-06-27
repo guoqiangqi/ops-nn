@@ -39,14 +39,15 @@ enum class L1TilingMode
     PASS_OPTIMIZED_B_FULL_LOAD, // 多遍优化模式 + B矩阵全载
     PASS_OPTIMIZED_AB_FULL_LOAD,// 多遍优化模式 + A和B均全载，stepK和depthK均为1
     DEPTH_MAXIMIZED,            // depth最大化模式：LUT查表场景，stepK固定为1，depth尽可能用满L1空间
-    DEPTH_MAXIMIZED_A_FULL_LOAD // depth最大化模式 + A矩阵全载，剩余L1空间用于最大化B的depth
+    DEPTH_MAXIMIZED_A_FULL_LOAD, // depth最大化模式 + A矩阵全载，剩余L1空间用于最大化B的depth
+    STREAMK                      // MX StreamK模式：独立计算singleCoreK内的L1切分
 };
 
 class L1TilingDataCalculator {
 public:
     L1TilingDataCalculator(
         const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
-        uint64_t baseN, uint64_t baseK);
+        uint64_t baseN, uint64_t baseK, uint64_t singleCoreK = 0UL);
     virtual ~L1TilingDataCalculator() = default;
 
     bool Compute(L1TilingMode mode);
@@ -60,8 +61,11 @@ private:
     bool ComputeL1TilingBL1FullLoad();
     bool ComputeL1TilingMmadS8S4();
     bool ComputeL1TilingMmadS8S4LUT();
+    bool ComputeL1TilingStreamK();
     bool CalStepKs();
-    bool CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
+    bool CalScaleFactors(
+        uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize,
+        uint64_t targetK = 0UL);
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const;
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize) const;
     uint64_t GetDepthA1BfullLoad(uint64_t leftSize) const;
@@ -82,6 +86,7 @@ private:
     uint64_t baseM_ = 0UL;
     uint64_t baseN_ = 0UL;
     uint64_t baseK_ = 0UL;
+    uint64_t singleCoreK_ = 0UL;
     uint64_t leftL1Size_ = 0UL;
     bool isAFullLoad_ = false;
     bool isBFullLoad_ = false;
