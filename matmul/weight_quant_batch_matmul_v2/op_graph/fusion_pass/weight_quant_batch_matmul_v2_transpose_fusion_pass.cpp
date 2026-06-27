@@ -32,6 +32,7 @@
  *
  */
 
+#include <algorithm>
 #include "ge/fusion/pass/fusion_base_pass.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
@@ -320,19 +321,40 @@ static bool FlipTransposeAttr(GNode& n, const char* attrName)
     return true;
 }
 
-static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n)
+static void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeWqbmmv2,
+    CustomPassContext& passContext)
 {
-    // Handle x transpose
+    if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeWqbmmv2}, passContext) != SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to report fusion result.");
+    }
+}
+
+static void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove,
+    const GNodePtr& node)
+{
+    if (node == nullptr || std::find(nodesToRemove.begin(), nodesToRemove.end(), node) != nodesToRemove.end()) {
+        return;
+    }
+    nodesToRemove.emplace_back(node);
+    nodesBeforeFuse.emplace_back(*node);
+}
+
+static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPassContext& passContext)
+{
+    std::vector<GNode> nodesBeforeFuse;
+    std::vector<GNodePtr> nodesToRemove;
+    nodesBeforeFuse.emplace_back(n);
+
     auto xTrans = In(n, kX);
     AscendString xType;
     bool hasXTranspose = xTrans && xTrans->GetType(xType) == GRAPH_SUCCESS && IsTrans(xType);
 
     if (hasXTranspose) {
-        // Check transpose_x is not already true
         bool txVal = false;
         if (n.GetAttr("transpose_x", txVal) == GRAPH_SUCCESS && txVal) {
             OP_LOGD(kFusedOpType, "transpose_x is already true, skip x transpose fusion");
         } else {
+            AddNodeToRemove(nodesBeforeFuse, nodesToRemove, xTrans);
             if (!RemoveNodeAndRelink(graph, xTrans, n, kX)) {
                 OP_LOGW(kFusedOpType, "Failed to remove x transpose node and relink");
                 return FAILED;
@@ -344,34 +366,25 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n)
         }
     }
 
-    // Handle weight transpose
     auto wTrans = In(n, kWeight);
     AscendString wType;
     bool hasWeightTranspose = wTrans && wTrans->GetType(wType) == GRAPH_SUCCESS && IsTrans(wType);
 
     if (hasWeightTranspose) {
-        // Check transpose_weight is not already true
         bool twVal = false;
         if (n.GetAttr("transpose_weight", twVal) == GRAPH_SUCCESS && twVal) {
             OP_LOGD(kFusedOpType, "transpose_weight is already true, skip weight transpose fusion");
         } else {
-            // Remove weight transpose
+            AddNodeToRemove(nodesBeforeFuse, nodesToRemove, wTrans);
             if (!RemoveNodeAndRelink(graph, wTrans, n, kWeight)) {
                 OP_LOGW(kFusedOpType, "Failed to remove weight transpose node and relink");
                 return FAILED;
             }
             OP_LOGD(kFusedOpType, "Successfully removed weight transpose node");
 
-            // Handle anti-quant scale transpose/reshape
             auto scaleNode = In(n, kAntiQuantScale);
-            AscendString scaleType;
-            bool hasScaleTranspose =
-                scaleNode && scaleNode->GetType(scaleType) == GRAPH_SUCCESS && IsTrans(scaleType);
-            bool hasScaleReshape =
-                scaleNode && scaleNode->GetType(scaleType) == GRAPH_SUCCESS && scaleType == "Reshape" &&
-                CheckScaleOffsetOk(n, kAntiQuantScale);
-
-            if (hasScaleTranspose || hasScaleReshape) {
+            if (CheckScaleOffsetOk(n, kAntiQuantScale)) {
+                AddNodeToRemove(nodesBeforeFuse, nodesToRemove, scaleNode);
                 if (!RemoveNodeAndRelink(graph, scaleNode, n, kAntiQuantScale)) {
                     OP_LOGW(kFusedOpType, "Failed to remove anti-quant scale transpose/reshape node");
                     return FAILED;
@@ -379,16 +392,9 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n)
                 OP_LOGD(kFusedOpType, "Successfully removed anti-quant scale transpose/reshape node");
             }
 
-            // Handle anti-quant offset transpose/reshape
             auto offsetNode = In(n, kAntiQuantOffset);
-            AscendString offsetType;
-            bool hasOffsetTranspose =
-                offsetNode && offsetNode->GetType(offsetType) == GRAPH_SUCCESS && IsTrans(offsetType);
-            bool hasOffsetReshape =
-                offsetNode && offsetNode->GetType(offsetType) == GRAPH_SUCCESS && offsetType == "Reshape" &&
-                CheckScaleOffsetOk(n, kAntiQuantOffset);
-
-            if (hasOffsetTranspose || hasOffsetReshape) {
+            if (CheckScaleOffsetOk(n, kAntiQuantOffset)) {
+                AddNodeToRemove(nodesBeforeFuse, nodesToRemove, offsetNode);
                 if (!RemoveNodeAndRelink(graph, offsetNode, n, kAntiQuantOffset)) {
                     OP_LOGW(kFusedOpType, "Failed to remove anti-quant offset transpose/reshape node");
                     return FAILED;
@@ -396,17 +402,20 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n)
                 OP_LOGD(kFusedOpType, "Successfully removed anti-quant offset transpose/reshape node");
             }
 
-            // Flip transpose_weight attribute
             if (!FlipTransposeAttr(n, "transpose_weight")) {
                 return FAILED;
             }
         }
     }
 
+    if (nodesToRemove.size() > 0) {
+        ReportTransposeFusion(nodesBeforeFuse, n, passContext);
+    }
+
     return SUCCESS;
 }
 
-Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& /*passContext*/)
+Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
 {
     if(!IsTargetVersion()){
         return GRAPH_NOT_CHANGED;
@@ -430,7 +439,7 @@ Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomP
     OP_LOGD(kFusedOpType, "Found %zu WeightQuantBatchMatmulV2 nodes to fuse", tg.size());
     for (auto& n : tg) {
         OP_LOGD(kFusedOpType, "Processing WeightQuantBatchMatmulV2 node");
-        auto status = ProcessSingleNodeFusion(graph, n);
+        auto status = ProcessSingleNodeFusion(graph, n, passContext);
         if (status != SUCCESS) {
             *graph = orig;
             return status;
