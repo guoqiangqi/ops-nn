@@ -545,8 +545,9 @@ bool QuantBatchMatmulV4TilingBase::AnalyzeBiasShape(const gert::StorageShape* bi
     }
     OP_TILING_CHECK(inputParams_.antiQuantType != QuantType::MX,
                     OP_LOGE_FOR_INVALID_CONFIG_WITH_REASON(
-                        inputParams_.opName, std::to_string(static_cast<int>(inputParams_.antiQuantType)).c_str(),
-                        "antiQuantType", "quantConfig", "When bias exists, the quant mode must be MX"),
+                        inputParams_.opName, "quantConfig",
+                        "antiQuantType", std::to_string(static_cast<int>(inputParams_.antiQuantType)),
+                        "When bias exists, the quant mode must be MX"),
                     return false);
     inputParams_.hasBias = true;
     auto biasShapeDimNum = static_cast<uint64_t>(biasShape->GetStorageShape().GetDimNum());
