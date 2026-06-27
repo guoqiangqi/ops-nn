@@ -295,6 +295,8 @@ public:
         int64_t curRows = AscendC::Std::min(stageRows, range.rowCount);
         int64_t curOffset = offsetC + range.rowBegin * n_;
         AscendC::LocalTensor<CType> x3Local = fusionUbLocal_[stageRows * nAlign];
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(0);
         CopyFusionX3(x3Local, curRows, curOffset, range.rowBegin, nAlign, dstStride, padParams);
 
         state.valid = true;
