@@ -303,11 +303,11 @@ void MatMulV3BasicAswtTiling::CheckTensorApiSupport()
         isSplitK = true;
     }
 
-    // Matmul非切K且连续场景下才允许切换tensor api实现
+    // Matmul非切K场景下才允许切换tensor api实现
     apiLevel_ = (isMatmul && !isSplitK) ? MatMulV3ApiLevel::TENSOR_LEVEL : MatMulV3ApiLevel::BASIC_LEVEL;
     // 非连续slice单独设置model=slice
     model_ = isSlice ? MatMulV3Model::SLICE : MatMulV3Model::BASIC;
-        // offset_x约定特殊值时强制使用基础API
+    // offset_x约定特殊值时强制使用基础API
     if (args_.isForceBasicApi) {
         apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
     }
