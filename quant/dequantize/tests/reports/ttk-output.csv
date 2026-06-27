@@ -1,0 +1,91 @@
+testcase_name,network_name,api_name,tensor_view_shapes,tensor_formats,tensor_dtypes,tensor_storage_shapes,tensor_view_offsets,tensor_view_strides,output_tensor_indexes,output_inplace_indexes,attributes,scalar_dtypes,input_data_ranges,precision_tolerances,absolute_precision,scalar_data_ranges,is_enabled,remark,soc_series,priority,dump_file_prefix,manual_tensor_binaries,manual_golden_binaries,precision,precision_status,soc
+aclnnDequantize_L0_03,,aclnnDequantize,"((4, 8), (1,), (1,), (4, 8))","('ND', 'ND', 'ND', 'ND')","('int8', 'float32', 'float32', 'float32')",(),(),(),"(3,)",(),{'mode': 1},(),"((-128, 127), (-1.0, 1.0), (-1.0, 1.0), (None, None))","((0.0001, 0.0001),)","(1e-08,)","((None, None),)",True,,"('Ascend950',)",0,,(),(),"Traceback (most recent call last):
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/tbe_multiprocessing/pool.py"", line 202, in intermediate_func
+    function_return = func(*func_args, **func_kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/profiling.py"", line 561, in profile_process
+    compare_result = Comparator(context).compare()
+                     ^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/comparison.py"", line 36, in __init__
+    ptols = self._ctx.flat_precision_tolerances
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 248, in flat_precision_tolerances
+    self._flat_precision_tolerances = self._flatten_by_distribution(
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 493, in _flatten_by_distribution
+    val = values[vi]
+          ~~~~~~^^^^
+IndexError: tuple index out of range
+",FAILURE,FAILURE
+aclnnDequantize_L0_04,,aclnnDequantize,"((4, 8), (1,), (1,), (4, 8))","('ND', 'ND', 'ND', 'ND')","('uint8', 'float32', 'float32', 'float32')",(),(),(),"(3,)",(),{'mode': 1},(),"((0, 255), (-1.0, 1.0), (-1.0, 1.0), (None, None))","((0.0001, 0.0001),)","(1e-08,)","((None, None),)",True,,"('Ascend950',)",0,,(),(),"Traceback (most recent call last):
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/tbe_multiprocessing/pool.py"", line 202, in intermediate_func
+    function_return = func(*func_args, **func_kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/profiling.py"", line 561, in profile_process
+    compare_result = Comparator(context).compare()
+                     ^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/comparison.py"", line 36, in __init__
+    ptols = self._ctx.flat_precision_tolerances
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 248, in flat_precision_tolerances
+    self._flat_precision_tolerances = self._flatten_by_distribution(
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 493, in _flatten_by_distribution
+    val = values[vi]
+          ~~~~~~^^^^
+IndexError: tuple index out of range
+",FAILURE,FAILURE
+aclnnDequantize_L0_02,,aclnnDequantize,"((4, 8), (1,), (1,), (4, 8))","('ND', 'ND', 'ND', 'ND')","('int32', 'float32', 'float32', 'float32')",(),(),(),"(3,)",(),{'mode': 0},(),"((-1000, 1000), (-1.0, 1.0), (-1.0, 1.0), (None, None))","((0.001, 0.001),)","(1e-08,)","((None, None),)",True,,"('Ascend950',)",0,,(),(),"Traceback (most recent call last):
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/tbe_multiprocessing/pool.py"", line 202, in intermediate_func
+    function_return = func(*func_args, **func_kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/profiling.py"", line 561, in profile_process
+    compare_result = Comparator(context).compare()
+                     ^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/comparison.py"", line 36, in __init__
+    ptols = self._ctx.flat_precision_tolerances
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 248, in flat_precision_tolerances
+    self._flat_precision_tolerances = self._flatten_by_distribution(
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 493, in _flatten_by_distribution
+    val = values[vi]
+          ~~~~~~^^^^
+IndexError: tuple index out of range
+",FAILURE,FAILURE
+aclnnDequantize_L0_01,,aclnnDequantize,"((4, 8), (1,), (1,), (4, 8))","('ND', 'ND', 'ND', 'ND')","('uint8', 'float32', 'float32', 'float32')",(),(),(),"(3,)",(),{'mode': 0},(),"((0, 255), (-1.0, 1.0), (-1.0, 1.0), (None, None))","((0.0001, 0.0001),)","(1e-08,)","((None, None),)",True,,"('Ascend950',)",0,,(),(),"Traceback (most recent call last):
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/tbe_multiprocessing/pool.py"", line 202, in intermediate_func
+    function_return = func(*func_args, **func_kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/profiling.py"", line 561, in profile_process
+    compare_result = Comparator(context).compare()
+                     ^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/comparison.py"", line 36, in __init__
+    ptols = self._ctx.flat_precision_tolerances
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 248, in flat_precision_tolerances
+    self._flat_precision_tolerances = self._flatten_by_distribution(
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 493, in _flatten_by_distribution
+    val = values[vi]
+          ~~~~~~^^^^
+IndexError: tuple index out of range
+",FAILURE,FAILURE
+aclnnDequantize_L0_00,,aclnnDequantize,"((4, 8), (1,), (1,), (4, 8))","('ND', 'ND', 'ND', 'ND')","('int8', 'float32', 'float32', 'float32')",(),(),(),"(3,)",(),{'mode': 0},(),"((-128, 127), (-1.0, 1.0), (-1.0, 1.0), (None, None))","((0.0001, 0.0001),)","(1e-08,)","((None, None),)",True,,"('Ascend950',)",0,,(),(),"Traceback (most recent call last):
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/tbe_multiprocessing/pool.py"", line 202, in intermediate_func
+    function_return = func(*func_args, **func_kwargs)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/profiling.py"", line 561, in profile_process
+    compare_result = Comparator(context).compare()
+                     ^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/npu/op_api/comparison.py"", line 36, in __init__
+    ptols = self._ctx.flat_precision_tolerances
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 248, in flat_precision_tolerances
+    self._flat_precision_tolerances = self._flatten_by_distribution(
+                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File ""/workspace/code/opstest/ttk/ttk/core_modules/testcase_manager/testcase_tensor_api_base.py"", line 493, in _flatten_by_distribution
+    val = values[vi]
+          ~~~~~~^^^^
+IndexError: tuple index out of range
+",FAILURE,FAILURE
