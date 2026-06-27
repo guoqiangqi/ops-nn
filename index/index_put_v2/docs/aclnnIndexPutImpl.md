@@ -103,7 +103,7 @@ aclnnStatus aclnnIndexPutImpl(
         <td>values</td>
         <td>输入</td>
         <td>公式中的values。</td>
-        <td></td>
+        <td> - </td>
         <td>和selfRef一致</td>
         <td>ND</td>
         <td>维度数 = indices广播后维度数 + (selfRef维度数 - indices个数)</td>
@@ -189,9 +189,6 @@ aclnnStatus aclnnIndexPutImpl(
       </tr>
       <tr>
       <td>indices中Tensor个数超过selfRef维度数。</td>
-      </tr>
-      <tr>
-      <td>Atlas 训练系列产品使用BFLOAT16数据类型时。</td>
       </tr>
       <tr>
       <td>indices中BOOL类型索引（掩码）的shape与selfRef对应维度不一致时。</td>
