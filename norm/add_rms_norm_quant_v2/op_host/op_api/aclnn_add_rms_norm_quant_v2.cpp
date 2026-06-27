@@ -461,6 +461,12 @@ static bool CheckDtypeValidV2(AddRmsNormQuantV2InputTensor& inputTensor, AddRmsN
         if (nullptr != inputTensor.zeroPoints1Optional) {
             OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints1Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
         }
+        if (nullptr != inputTensor.scales2Optional) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.scales2Optional, ASCEND950_DTYPE_SUPPORT_LIST_X_SCALE, return false);
+        }
+        if (nullptr != inputTensor.zeroPoints2Optional) {
+            OP_CHECK_DTYPE_NOT_SUPPORT(inputTensor.zeroPoints2Optional, ASCEND950_DTYPE_SUPPORT_LIST_ZEROPOINT, return false);
+        }
         OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.x2, return false);
         OP_CHECK_DTYPE_NOT_SAME(inputTensor.x1, inputTensor.gamma, return false);
         OP_CHECK_DTYPE_NOT_SUPPORT(outputTensor.y1Out, ASCEND950_DTYPE_SUPPORT_LIST_Y, return false);
@@ -618,7 +624,7 @@ aclnnStatus ComputeAddRmsNormQuantV2(AddRmsNormQuantV2InputTensor& inputTensor, 
     }
 
     if (outputTensor.resOut != nullptr) {
-        // 将 xComputeOut 结果拷贝到 x 上
+        // 将 resComputeOut 结果拷贝到 resOut 上
         auto viewCopyResResult = l0op::ViewCopy(resComputeOut, outputTensor.resOut, executor);
         CHECK_RET(viewCopyResResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
     }
@@ -633,7 +639,7 @@ const aclTensor* GetTensorContiguousV2(const aclTensor* opt, aclOpExecutor* exec
     return l0op::Contiguous(opt, executor);
 }
 
-bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, AddRmsNormQuantV2OutputTensor& outputTensor, const ParamStruct& paramStruct)
+bool CheckSupportV2(const AddRmsNormQuantV2InputTensor& inputTensor, const AddRmsNormQuantV2OutputTensor& outputTensor, const ParamStruct& paramStruct)
 {
     if ((GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910B) &&
         (GetCurrentPlatformInfo().GetSocVersion() != SocVersion::ASCEND910_93) &&

@@ -24,8 +24,6 @@
 #include "op_host/tiling_base.h"
 #include "op_common/op_host/util/platform_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include <iostream>
-
 
 namespace optiling {
 BEGIN_TILING_DATA_DEF(AddRMSNormQuantTilingData)

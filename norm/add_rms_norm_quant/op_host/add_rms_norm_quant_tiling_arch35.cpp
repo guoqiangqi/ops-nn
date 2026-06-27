@@ -120,7 +120,7 @@ void AddRmsNormQuantRegbaseTiling::CheckOptionalInput()
     } else {
         tilingParams.hasResOut = false;
     }
-    OP_LOGI(nodeName.c_str(), "CheckOptionalInput: hasResOut=%u", tilingParams.hasResOut);
+    OP_LOGD(nodeName.c_str(), "CheckOptionalInput: hasResOut=%u", tilingParams.hasResOut);
 }
 
 bool AddRmsNormQuantRegbaseTiling::CheckInputShapeDim()
@@ -790,9 +790,8 @@ uint64_t AddRmsNormQuantRegbaseTiling::GetTilingKey() const
     if (tilingParams.hasBeta) {
         tilingKey += TILING_OFFSET_HAS_BETA;
     }
-    OP_LOGI(nodeName.c_str(), "GetTilingKey: hasResOut=%u hasBeta=%u tilingType=%u tilingKey=%lu",
+    OP_LOGD(nodeName.c_str(), "GetTilingKey: hasResOut=%u hasBeta=%u tilingType=%u tilingKey=%lu",
             tilingParams.hasResOut, tilingParams.hasBeta, tilingParams.tilingType, tilingKey);
-    OP_LOGI(nodeName.c_str(), "TilingKey is %lu.", tilingKey);
     return tilingKey;
 }
 
