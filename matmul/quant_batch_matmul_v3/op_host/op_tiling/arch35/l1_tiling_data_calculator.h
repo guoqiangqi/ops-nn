@@ -53,7 +53,9 @@ private:
     bool ComputeL1TilingAL1FullLoad();
     bool ComputeL1TilingStreamK();
     bool CalStepKs();
-    bool CalScaleFactors(uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize);
+    bool CalScaleFactors(
+        uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize,
+        uint64_t targetK = 0UL);
     uint64_t GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const;
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize) const;
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize) const;
