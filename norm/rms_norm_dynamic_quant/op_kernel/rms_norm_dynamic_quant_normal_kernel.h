@@ -193,7 +193,7 @@ private:
         int32_t nums)
     {
         float maxTemp;
-        float scaleTemp;
+        float scaleOutput;
         event_t eventVS;
         event_t eventSV;
         Abs(tmpTensor, srcTensor, size);
@@ -204,13 +204,17 @@ private:
             SetFlag<HardEvent::V_S>(eventVS);
             WaitFlag<HardEvent::V_S>(eventVS);
             maxTemp = tmpTensor[rid * this->numLastDimAligned].GetValue(0);
-            scaleTemp = this->quantMaxVal / maxTemp;
-            scaleTensor.SetValue(rid, 1 / scaleTemp);
+            // scale = maxTemp/127 先算，避免 127/maxTemp fp32 上溢
+            scaleOutput = maxTemp / this->quantMaxVal;
+            scaleTensor.SetValue(rid, scaleOutput);
             eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
             SetFlag<HardEvent::S_V>(eventSV);
             WaitFlag<HardEvent::S_V>(eventSV);
             auto srcSlice = srcTensor[rid * this->numLastDimAligned];
-            Muls(srcSlice, srcSlice, scaleTemp, this->numLastDim);
+            // 分两步乘, ratio = row/maxTemp ∈ [-1,1] 安全, 再 ×127
+            Muls(srcSlice, srcSlice, 1.0f / maxTemp, this->numLastDim);
+            PipeBarrier<PIPE_V>();
+            Muls(srcSlice, srcSlice, this->quantMaxVal, this->numLastDim);
         }
     }
 
