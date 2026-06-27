@@ -8,9 +8,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-# ★ 确保 package_name 有值
-if(NOT package_name)
-    set(package_name "custom")
+# ★ 从父目录继承 PACKAGE_NAME，如果为空则设置默认值（防御性编程）
+if(NOT PACKAGE_NAME)
+    set(PACKAGE_NAME "custom")
 endif()
 
 if ("${CMAKE_BUILD_TYPE}x" STREQUAL "Debugx")
@@ -26,8 +26,7 @@ npu_op_kernel_library(ascendc_kernels
     TILING_LIBRARY cust_optiling
 )
 
-# ★ 在 op_kernel 自己的作用域内添加库
-npu_op_package_add(${package_name}
+npu_op_package_add(${PACKAGE_NAME}
     LIBRARY
         ascendc_kernels
 )

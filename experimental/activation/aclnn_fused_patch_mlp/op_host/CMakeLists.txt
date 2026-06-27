@@ -8,22 +8,15 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-# ★ 确保 package_name 有值
-if(NOT package_name)
-    set(package_name "custom")
+# ★ 从父目录继承 PACKAGE_NAME，如果为空则设置默认值（防御性编程）
+if(NOT PACKAGE_NAME)
+    set(PACKAGE_NAME "custom")
 endif()
-
-# ★ 注册包
-npu_op_package(${package_name}
-    TYPE RUN
-    CONFIG
-        INSTALL_PATH ${CMAKE_BINARY_DIR}/
-)
 
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR} ops_srcs)
 npu_op_code_gen(
     SRC ${ops_srcs}
-    PACKAGE ${package_name}
+    PACKAGE ${PACKAGE_NAME}
     OUT_DIR ${ASCEND_AUTOGEN_PATH}
     JOIN_OP_DEF True
 )
@@ -61,8 +54,7 @@ target_compile_options(cust_optiling PRIVATE
     -fvisibility=hidden
 )
 
-# ★ 只添加 op_host 自己的库
-npu_op_package_add(${package_name}
+npu_op_package_add(${PACKAGE_NAME}
     LIBRARY
         cust_optiling
         cust_opapi

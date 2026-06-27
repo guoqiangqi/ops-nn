@@ -8,6 +8,16 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
+# ★ 关键修复：在遍历子目录之前统一设置包名
+if(NOT PACKAGE_NAME)
+    set(PACKAGE_NAME "custom")
+endif()
+
+# ★ 将 PACKAGE_NAME 传递到所有子目录
+set(PACKAGE_NAME ${PACKAGE_NAME} PARENT_SCOPE)
+
+message(STATUS "[experimental/activation] PACKAGE_NAME: ${PACKAGE_NAME}")
+
 set(OPTEST_NAME optest_${PKG_NAME})
 
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)

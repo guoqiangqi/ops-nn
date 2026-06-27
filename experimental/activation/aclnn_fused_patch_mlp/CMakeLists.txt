@@ -12,20 +12,19 @@ cmake_minimum_required(VERSION 3.16.0)
 project(opp)
 find_package(ASC REQUIRED)
 
-# ★ 确保 vendor_name 有默认值
-if(NOT vendor_name)
-    set(vendor_name "custom")
+# ★ 使用从父目录继承的 PACKAGE_NAME，如果为空则设置默认值
+if(NOT PACKAGE_NAME)
+    set(PACKAGE_NAME "custom")
 endif()
 
-# ★ 使用 vendor_name 设置 package_name
-set(package_name ${vendor_name})
+message(STATUS "[aclnn_fused_patch_mlp] PACKAGE_NAME: ${PACKAGE_NAME}")
 
-# ★ 输出调试信息
-message(STATUS "vendor_name: ${vendor_name}")
-message(STATUS "package_name: ${package_name}")
-
-# ★ 将 package_name 传递给父作用域，确保子目录能继承
-set(package_name ${package_name} PARENT_SCOPE)
+# ★ 注册包
+npu_op_package(${PACKAGE_NAME}
+    TYPE RUN
+    CONFIG
+        INSTALL_PATH ${CMAKE_BINARY_DIR}/
+)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/framework)
     add_subdirectory(framework)
