@@ -27,7 +27,7 @@
 
 using namespace AscendC;
 
-constexpr int64_t BUFFER_NUM = 1;
+constexpr int64_t BUFFER_NUM = 4;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t INDEX_UB_NUM = 1536;
@@ -70,7 +70,6 @@ __simd_vf__ inline void IndexAddSimdVf(
         MicroAPI::Add(outReg, selfReg, valueReg, mask);
         MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM>(outUb + offset, outReg, mask);
     }
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
 template <typename T>
@@ -91,7 +90,6 @@ __simd_vf__ inline void IndexAddSimdVfAlpha(
         MicroAPI::Add(outReg, selfReg, scaledReg, mask);
         MicroAPI::StoreAlign<T, MicroAPI::StoreDist::DIST_NORM>(outUb + offset, outReg, mask);
     }
-    MicroAPI::LocalMemBar<MicroAPI::MemType::VEC_STORE, MicroAPI::MemType::VEC_LOAD>();
 }
 
 // ============================================================================
@@ -292,10 +290,9 @@ private:
             }
         }
 
-        // 5. EnQue/DeQue float (sync MTE2 DMA), alloc VECOUT buffer
+        // 5. EnQue/DeQue float (sync MTE2 DMA)
         inQueueSelfFix.EnQue<float>(inputLocal);
         inputLocal = inQueueSelfFix.DeQue<float>();
-        outLocal = outQueueOutFix.AllocTensor<float>();
     }
 
     // ---- §6.5.2 CopyValueIn: T→float32 via MicroAPI VF (same as CopySelfIn) ----
@@ -372,15 +369,16 @@ private:
     __aicore__ inline void CopyOut(int32_t index, int64_t progress, int64_t dataLen)
     {
         PipeBarrier<PIPE_V>();
+        // Alloc from VECOUT queue — must EnQue to the same queue
+        LocalTensor<T> outT = outQueueOutFix.AllocTensor<T>();
         // AscendC Cast float32 → T (only ONCE at CopyOut border)
-        LocalTensor<T> inputLocalT = inputLocal.template ReinterpretCast<T>();
-        Cast(inputLocalT, inputLocal, RoundMode::CAST_RINT,
+        Cast(outT, inputLocal, RoundMode::CAST_RINT,
              CeilAlignFix(dataLen, BLOCK_SIZE));
         inQueueSelfFix.FreeTensor(inputLocal);
 
         // VECOUT EnQue/DeQue
-        outQueueOutFix.EnQue(inputLocalT);
-        LocalTensor<T> outT = outQueueOutFix.DeQue<T>();
+        outQueueOutFix.EnQue(outT);
+        outT = outQueueOutFix.DeQue<T>();
         DataCopyExtParams updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0};
         DataCopyPad(inputGmFix[index * updatesOneTime + progress * maxSize], outT, updatesExtParams);
         outQueueOutFix.FreeTensor(outT);
@@ -399,7 +397,7 @@ private:
     LocalTensor<int32_t> indexLocal;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueSelfFix;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueValueFix;
-    TQue<QuePosition::VECIN, BUFFER_NUM> inQueueIndex;
+    TQue<QuePosition::VECIN, 1> inQueueIndex;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outQueueOutFix;
 
     static constexpr int64_t BLOCK_UB_SIZE = 32 / sizeof(T);  // T elem align for ReinterpretCast
