@@ -423,12 +423,12 @@ public:
 
     __aicore__ inline void CopyOutForFixedPoint(
         const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
-        uint64_t baseN)
+        uint64_t baseN, bool useContiguousStride = false)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams;
         fixpipeParams.nSize = static_cast<uint16_t>(baseN);
         fixpipeParams.mSize = static_cast<uint16_t>(baseM);
-        fixpipeParams.dstStride = n_;
+        fixpipeParams.dstStride = useContiguousStride ? baseN : n_;
         fixpipeParams.srcStride = CeilAlign(baseM, BLOCK_CUBE);
         fixpipeParams.params = {1, static_cast<uint16_t>(baseM), static_cast<uint16_t>(baseN)};
         fixpipeParams.quantPre = QuantMode_t::DEQF16;
@@ -450,7 +450,7 @@ public:
 
     __aicore__ inline void CopyOutForOther(
         const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
-        uint64_t baseN)
+        uint64_t baseN, bool useContiguousStride = false)
     {
         if (isSplitSingleK_) {
             PipeBarrier<PIPE_FIX>();
@@ -461,7 +461,7 @@ public:
         AscendC::DataCopyCO12DstParams intriParams;
         intriParams.nSize = baseN;
         intriParams.mSize = baseM;
-        intriParams.dstStride = n_;
+        intriParams.dstStride = useContiguousStride ? baseN : n_;
         intriParams.srcStride = Cmct::Gemm::Align(baseM, AscendC::BLOCK_CUBE);
         // set mode according to dtype
         if constexpr (AscendC::IsSameType<C_T, bfloat16_t>::value) {
@@ -487,12 +487,12 @@ public:
 
     __aicore__ inline void CopyOut(
         const AscendC::GlobalTensor<C_T>& cGlobal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
-        uint64_t baseN)
+        uint64_t baseN, bool useContiguousStride = false)
     {
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
         CopyOutForFixedPoint(cGlobal, c1Local, baseM, baseN);
 #else
-        CopyOutForOther(cGlobal, c1Local, baseM, baseN);
+        CopyOutForOtherArch(cGlobal, c1Local, baseM, baseN, useContiguousStride);
 #endif
     }
 
@@ -526,10 +526,11 @@ public:
 
     // 重载GlobalTensor
     __aicore__ inline void DoubleCopyOut(
-        const AscendC::GlobalTensor<C_T>& cGlobal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN)
+        const AscendC::GlobalTensor<C_T>& cGlobal, uint64_t l0cOffset, uint64_t baseM, uint64_t baseN,
+        bool useContiguousStride = false)
     {
         AscendC::LocalTensor<L0cType> c1Local = c1Local_[l0cOffset];
-        return CopyOut(cGlobal, c1Local, baseM, baseN);
+        return CopyOut(cGlobal, c1Local, baseM, baseN, useContiguousStride);
     }
 
     __aicore__ inline void DoubleCopyOutTwoFixpipe(
@@ -611,22 +612,24 @@ public:
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
         AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t mOffset, uint64_t nOffset,
         bool isFirstTile = false, bool isAllLoc2Ub = false, uint64_t blkK = 0, bool isFirstSplitK = false,
-        bool isEndSplitK = false)
+        bool isEndSplitK = false, bool useContiguousStride = false)
     {
         if (fullLoadMode_ == A_FULL_LOAD_MODE) {
-            return DoAFullLoad<T, LayoutB>(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, mOffset);
+            return DoAFullLoad<T, LayoutB>(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, mOffset, useContiguousStride);
         } else if (isAllLoc2Ub) {
-            return DoAllLoc2UbAswt(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset);
+            return DoAllLoc2UbAswt(cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, useContiguousStride);
         } else {
             return DoBFullLoadOrAswt<T, LayoutB>(
-                cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, isFirstTile, blkK, isFirstSplitK, isEndSplitK);
+                cTensor, aGlobal, bGlobal, biasGlobal, tileShape, nOffset, isFirstTile, blkK, isFirstSplitK,
+                isEndSplitK, useContiguousStride);
         }
     }
 
     template <typename T>
     __aicore__ inline void DoAllLoc2UbAswt(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
-        AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t nL1Offset)
+        AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t nL1Offset,
+        bool useContiguousStride = false)
     {
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
@@ -741,7 +744,7 @@ public:
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(ZERO_FLAG);
         }
         // 数据搬出到GM或者ub
-        DoubleCopyOut(cTensor, l0cOffset, mmadParams.m, mmadParams.n);
+        DoubleCopyOut(cTensor, l0cOffset, mmadParams.m, mmadParams.n, useContiguousStride);
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
             l0cPingPong_++;
@@ -754,7 +757,8 @@ public:
     __aicore__ inline void DoBFullLoadOrAswt(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
         AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t nL1Offset, bool isFirstTile,
-        uint64_t blkK = 0, bool isFirstSplitK = false, bool isEndSplitK = false)
+        uint64_t blkK = 0, bool isFirstSplitK = false, bool isEndSplitK = false,
+        bool useContiguousStride = false)
     {
         if (isSplitSingleK_) {
             blkK_ = blkK;
@@ -901,8 +905,8 @@ public:
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
         }
-        // 数据搬出到GM或者ub
-        CopyOut(cTensor, c1Local, mmadParams.m, mmadParams.n);
+        // 数据搬出到GM或者ub（workspace 路径需要连续 stride）
+        CopyOut(cTensor, c1Local, mmadParams.m, mmadParams.n, useContiguousStride);
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
             l0cPingPong_++;
@@ -913,7 +917,8 @@ public:
     template <typename T, CubeFormat LayoutB>
     __aicore__ inline void DoAFullLoad(
         T cTensor, AscendC::GlobalTensor<A_T> aGlobal, AscendC::GlobalTensor<B_T> bGlobal,
-        AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t mL1Offset)
+        AscendC::GlobalTensor<Bias_T> biasGlobal, TupleL1L0Shape tileShape, uint64_t mL1Offset,
+        bool useContiguousStride = false)
     {
         uint64_t curML1 = Get<MNK_M>(tileShape);
         uint64_t curNL1 = Get<MNK_N>(tileShape);
@@ -1019,7 +1024,7 @@ public:
         }
 
         // 数据搬出到GM或者ub
-        DoubleCopyOut(cTensor, l0cOffset, mmadParams.m, mmadParams.n);
+        DoubleCopyOut(cTensor, l0cOffset, mmadParams.m, mmadParams.n, useContiguousStride);
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::FIX_M>(l0cPingPong_ & 0x1);
             l0cPingPong_++;
