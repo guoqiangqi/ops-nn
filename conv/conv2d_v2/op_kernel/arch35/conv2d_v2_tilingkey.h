@@ -73,6 +73,19 @@ ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                        
     CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
 CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
 
+#define CONV2D_COMMON_C04_NO_SMALL_WEIGHT_TPL_UINT_SEL()                                                             \
+ASCENDC_TPL_UINT_SEL(EnableSmallChannel, ASCENDC_TPL_UI_LIST,                                                        \
+    CONV_ENABLE_SMALL_CHANNEL_CLOSE),                                                                                \
+ASCENDC_TPL_UINT_SEL(WeightUbTrans, ASCENDC_TPL_UI_LIST,                                                             \
+    CONV_WEIGHT_UB_TRANS_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_FMAP_LOAD3D_MODE),                                                                                          \
+ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_INNER_BATCH_SINGLE),                                                                                        \
+ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
+    CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+
 #define CONV2D_COMMON_C04_MIXCORE_TPL_UINT_SEL()                                                                     \
 ASCENDC_TPL_UINT_SEL(EnableSmallChannel, ASCENDC_TPL_UI_LIST,                                                        \
     CONV_ENABLE_SMALL_CHANNEL_OPEN),                                                                                 \
@@ -94,17 +107,17 @@ CONV2D_COMMON_C04_TPL_UINT_SEL()
 #define CONV2D_NO_FULLLOAD_AL0_OPEN_SEL()                                                                            \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                                   \
 CONV_COMMON_NO_FULLLOAD_AL0_OPEN_SEL(),                                                                              \
-CONV2D_COMMON_C04_TPL_UINT_SEL()
+CONV2D_COMMON_C04_NO_SMALL_WEIGHT_TPL_UINT_SEL()
 
 #define CONV2D_NO_FULLLOAD_BL0_OPEN_SEL()                                                                            \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                                   \
 CONV_COMMON_NO_FULLLOAD_BL0_OPEN_SEL(),                                                                              \
-CONV2D_COMMON_C04_TPL_UINT_SEL()
+CONV2D_COMMON_C04_NO_SMALL_WEIGHT_TPL_UINT_SEL()
 
 #define CONV2D_NO_FULLLOAD_ALL_OPEN_SEL()                                                                            \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                                   \
 CONV_COMMON_NO_FULLLOAD_ALL_OPEN_SEL(),                                                                              \
-CONV2D_COMMON_C04_TPL_UINT_SEL()
+CONV2D_COMMON_C04_NO_SMALL_WEIGHT_TPL_UINT_SEL()
 
 #define CONV2D_ONLY_AL1_FULLLOAD_SEL()                                                                               \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                                   \
@@ -133,20 +146,33 @@ ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                           
 CONV_COMMON_ONLY_MN_FULLLOAD_SEL(),                                                                                  \
 CONV2D_COMMON_C04_MIXCORE_TPL_UINT_SEL()
 
+#define CONV2D_COMMON_C04_MIXCORE_NO_SMALL_WEIGHT_TPL_UINT_SEL()                                                      \
+ASCENDC_TPL_UINT_SEL(EnableSmallChannel, ASCENDC_TPL_UI_LIST,                                                        \
+    CONV_ENABLE_SMALL_CHANNEL_OPEN),                                                                                 \
+ASCENDC_TPL_UINT_SEL(WeightUbTrans, ASCENDC_TPL_UI_LIST,                                                             \
+    CONV_WEIGHT_UB_TRANS_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_FMAP_LOAD3D_MODE),                                                                                          \
+ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_INNER_BATCH_SINGLE),                                                                                        \
+ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
+    CONV_DIS_CONTINUOUS_CLOSE, CONV_DIS_CONTINUOUS_INPUT_HWNC)                                                       \
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+
 #define CONV2D_NO_FULLLOAD_AL0_OPEN_MIXCORE_SEL()                                                                    \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
 CONV_COMMON_NO_FULLLOAD_AL0_OPEN_SEL(),                                                                              \
-CONV2D_COMMON_C04_MIXCORE_TPL_UINT_SEL()
+CONV2D_COMMON_C04_MIXCORE_NO_SMALL_WEIGHT_TPL_UINT_SEL()
 
 #define CONV2D_NO_FULLLOAD_BL0_OPEN_MIXCORE_SEL()                                                                    \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
 CONV_COMMON_NO_FULLLOAD_BL0_OPEN_SEL(),                                                                              \
-CONV2D_COMMON_C04_MIXCORE_TPL_UINT_SEL()
+CONV2D_COMMON_C04_MIXCORE_NO_SMALL_WEIGHT_TPL_UINT_SEL()
 
 #define CONV2D_NO_FULLLOAD_ALL_OPEN_MIXCORE_SEL()                                                                    \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
 CONV_COMMON_NO_FULLLOAD_ALL_OPEN_SEL(),                                                                              \
-CONV2D_COMMON_C04_MIXCORE_TPL_UINT_SEL()
+CONV2D_COMMON_C04_MIXCORE_NO_SMALL_WEIGHT_TPL_UINT_SEL()
 
 #define CONV2D_ONLY_AL1_FULLLOAD_MIXCORE_SEL()                                                                       \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -232,9 +258,9 @@ ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                         
     CONV_FMAP_LOAD3D_MODE),                                                                                          \
 ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_INNER_BATCH_SINGLE),                                                                                        \
-ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
+ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                                \
     CONV_DIS_CONTINUOUS_CLOSE)                                                                                       \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
 
 // Weight Ub Trans Mode TilingKey SEL
 #if (!defined(ASCENDC_TPL_PRE) && !defined(ASCENDC_TPL_KERNEL)) ||                                                   \
@@ -270,7 +296,7 @@ ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                          
 ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
     CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
 CONV2D_COMMON_WEIGHT_UB_SEL()                                                                                        \
-CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
 
 #define CONV2D_WEIGHT_UB_ONLY_AL1_FULLLOAD_SEL()                                                                     \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2),                                                                \
@@ -351,7 +377,21 @@ CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
 // Fmap DMA Mode TilingKey SEL
 #define CONV2D_COMMON_DMA_SEL()                                                                                      \
 ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST,                                                                 \
-    CONV_GROUP_TYPE_NORMAL_CONV, CONV_GROUP_TYPE_ORI_GROUP_CONV),                                                    \
+    CONV_GROUP_TYPE_NORMAL_CONV),                                                                                    \
+ASCENDC_TPL_UINT_SEL(EnableSmallChannel, ASCENDC_TPL_UI_LIST,                                                        \
+    CONV_ENABLE_SMALL_CHANNEL_CLOSE),                                                                                \
+ASCENDC_TPL_UINT_SEL(WeightUbTrans, ASCENDC_TPL_UI_LIST,                                                             \
+    CONV_WEIGHT_UB_TRANS_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(FmapCopyMode, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_FMAP_DMA_MODE),                                                                                             \
+ASCENDC_TPL_UINT_SEL(InnerBatch, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_INNER_BATCH_SINGLE),                                                                                        \
+ASCENDC_TPL_UINT_SEL(DisContinuous, ASCENDC_TPL_UI_LIST,                                                             \
+    CONV_DIS_CONTINUOUS_CLOSE)
+
+#define CONV2D_COMMON_DMA_ORI_GROUP_SEL()                                                                            \
+ASCENDC_TPL_UINT_SEL(GroupType, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_GROUP_TYPE_ORI_GROUP_CONV),                                                                                 \
 ASCENDC_TPL_UINT_SEL(EnableSmallChannel, ASCENDC_TPL_UI_LIST,                                                        \
     CONV_ENABLE_SMALL_CHANNEL_CLOSE),                                                                                \
 ASCENDC_TPL_UINT_SEL(WeightUbTrans, ASCENDC_TPL_UI_LIST,                                                             \
@@ -443,6 +483,86 @@ ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                            
 CONV2D_COMMON_DMA_SEL()                                                                                              \
 CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT, CONV_FULLLOAD_KL1_NL0, CONV_WEIGHT_SMALLER_THAN_BL0)
 
+#define CONV2D_DMA_ORI_GROUP_L1_FULLLOAD_L0B_CLOSE_SEL()                                                             \
+ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_FMAP_TILING_FULLLOAD_AL1),                                                                                  \
+ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_WEIGHT_TILING_FULLLOAD_BL1),                                                                                \
+ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L1_PINGPONG_ALL_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L0_PINGPONG_ALL_CLOSE, CONV_L0_PINGPONG_AL0_OPEN),                                                          \
+ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
+    CONV_OUTPUT_ORDER_HW_MODE),                                                                                      \
+ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_ITER_ORDER_MITER_FIRST),                                                                                    \
+CONV2D_COMMON_DMA_ORI_GROUP_SEL()                                                                                    \
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+
+#define CONV2D_DMA_ORI_GROUP_L1_FULLLOAD_ONLY_L0B_OPEN_SEL()                                                         \
+ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_FMAP_TILING_FULLLOAD_AL1),                                                                                  \
+ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_WEIGHT_TILING_FULLLOAD_BL1),                                                                                \
+ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L1_PINGPONG_ALL_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L0_PINGPONG_BL0_OPEN),                                                                                      \
+ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
+    CONV_OUTPUT_ORDER_HW_MODE),                                                                                      \
+ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
+CONV2D_COMMON_DMA_ORI_GROUP_SEL()                                                                                    \
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+
+#define CONV2D_DMA_ORI_GROUP_L1_FULLLOAD_ALL_OPEN_SEL()                                                              \
+ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_FMAP_TILING_FULLLOAD_AL1),                                                                                  \
+ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_WEIGHT_TILING_FULLLOAD_BL1),                                                                                \
+ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L1_PINGPONG_ALL_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L0_PINGPONG_ALL_OPEN),                                                                                      \
+ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
+    CONV_OUTPUT_ORDER_HW_MODE),                                                                                      \
+ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_ITER_ORDER_MITER_FIRST, CONV_ITER_ORDER_NITER_FIRST),                                                       \
+CONV2D_COMMON_DMA_ORI_GROUP_SEL()                                                                                    \
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+
+#define CONV2D_DMA_ORI_GROUP_AL1_NO_FULLLOAD_M_FIRST_SEL()                                                           \
+ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_FMAP_TILING_OTHER),                                                                                         \
+ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_WEIGHT_TILING_FULLLOAD_BL1, CONV_WEIGHT_TILING_OTHER),                                                      \
+ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L1_PINGPONG_ALL_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L0_PINGPONG_AL0_OPEN, CONV_L0_PINGPONG_ALL_OPEN),                                                           \
+ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
+    CONV_OUTPUT_ORDER_HW_MODE),                                                                                      \
+ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_ITER_ORDER_MITER_FIRST),                                                                                    \
+CONV2D_COMMON_DMA_ORI_GROUP_SEL()                                                                                    \
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+
+#define CONV2D_DMA_ORI_GROUP_BL1_NO_FULLLOAD_N_FIRST_SEL()                                                           \
+ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_FMAP_TILING_FULLLOAD_AL1, CONV_FMAP_TILING_OTHER),                                                          \
+ASCENDC_TPL_UINT_SEL(WeightTiling, ASCENDC_TPL_UI_LIST,                                                              \
+    CONV_WEIGHT_TILING_OTHER),                                                                                       \
+ASCENDC_TPL_UINT_SEL(L1PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L1_PINGPONG_ALL_CLOSE),                                                                                     \
+ASCENDC_TPL_UINT_SEL(L0PingPong, ASCENDC_TPL_UI_LIST,                                                                \
+    CONV_L0_PINGPONG_BL0_OPEN, CONV_L0_PINGPONG_ALL_OPEN),                                                           \
+ASCENDC_TPL_UINT_SEL(OutputOrder, ASCENDC_TPL_UI_LIST,                                                               \
+    CONV_OUTPUT_ORDER_HW_MODE),                                                                                      \
+ASCENDC_TPL_UINT_SEL(IterOrder, ASCENDC_TPL_UI_LIST,                                                                 \
+    CONV_ITER_ORDER_NITER_FIRST),                                                                                    \
+CONV2D_COMMON_DMA_ORI_GROUP_SEL()                                                                                    \
+CONV2D_SCALAR_OPT_SEL(CONV_NOT_SMALL_WEIGHT)
+
 #define CONV2D_ABL1_FULLLOAD_DB_OPEN_SEL()                                                                           \
 ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_AIC_ONLY),                                                                   \
 ASCENDC_TPL_UINT_SEL(FmapTiling, ASCENDC_TPL_UI_LIST,                                                                \
@@ -502,6 +622,11 @@ ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2
 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_L1_FULLLOAD_ALL_OPEN_SEL()),
 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_AL1_NO_FULLLOAD_M_FIRST_SEL()),
 ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_BL1_NO_FULLLOAD_N_FIRST_SEL()),
+ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_ORI_GROUP_L1_FULLLOAD_L0B_CLOSE_SEL()),
+ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_ORI_GROUP_L1_FULLLOAD_ONLY_L0B_OPEN_SEL()),
+ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_ORI_GROUP_L1_FULLLOAD_ALL_OPEN_SEL()),
+ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_ORI_GROUP_AL1_NO_FULLLOAD_M_FIRST_SEL()),
+ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_KERNEL_TYPE_SEL(ASCENDC_TPL_MIX_AIC_1_2), CONV2D_DMA_ORI_GROUP_BL1_NO_FULLLOAD_N_FIRST_SEL()),
 ASCENDC_TPL_ARGS_SEL(CONV2D_INNER_BATCH_WEIGHT_UB_ONLY_MN_FULLLOAD_SEL()),
 ASCENDC_TPL_ARGS_SEL(CONV2D_INNER_BATCH_WEIGHT_UB_ONLY_AL1_FULLLOAD_SEL()),
 ASCENDC_TPL_ARGS_SEL(CONV2D_INNER_BATCH_WEIGHT_UB_NO_FULLLOAD_AL0_OPEN_SEL()),
