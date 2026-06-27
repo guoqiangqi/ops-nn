@@ -21,7 +21,5 @@ npu_op_kernel_library(ascendc_kernels
     TILING_LIBRARY cust_optiling
 )
 
-# ★ 直接使用字符串 "customize"
-npu_op_package_add("customize"
-    LIBRARY ascendc_kernels
-)
+# ★ 删除 npu_op_package_add 调用
+# 该库会通过 op_host/CMakeLists.txt 统一添加到包中

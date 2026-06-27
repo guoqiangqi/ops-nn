@@ -49,8 +49,8 @@ target_compile_options(cust_optiling PRIVATE
     -fvisibility=hidden
 )
 
-# ★ 直接使用字符串 "customize"
-npu_op_package_add("customize"
+# ★ 统一添加所有库到包中
+npu_op_package_add(${package_name}
     LIBRARY
         cust_optiling
         cust_opapi

@@ -24,8 +24,8 @@ set(package_name ${vendor_name})
 message(STATUS "vendor_name: ${vendor_name}")
 message(STATUS "package_name: ${package_name}")
 
-# ★ 关键修复：注册包时使用与 npu_op_package_add 相同的包名
-npu_op_package("customize"
+# ★ 使用确定的包名注册
+npu_op_package(${package_name}
     TYPE RUN
     CONFIG
         INSTALL_PATH ${CMAKE_BINARY_DIR}/

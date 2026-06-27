@@ -17,8 +17,5 @@ npu_op_library(cust_onnx_parsers ONNX_PLUGIN
     ${plugin_srcs}
 )
 
-# ★ 彻底修复：直接使用字符串 "customize"，不依赖任何变量
-npu_op_package_add("customize"
-    LIBRARY
-        cust_onnx_parsers
-)
+# ★ 删除 npu_op_package_add 调用
+# 该库会通过 op_host/CMakeLists.txt 统一添加到包中
