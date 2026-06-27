@@ -30,13 +30,13 @@ extern "C" __global__ __aicore__ void rms_norm_dynamic_quant(
     if (TILING_KEY_IS(0)) {
         // 0 Tiling, Do Nothing.
     } else if (TILING_KEY_IS(1)) {
-        KernelRmsNormDynamicQuantNormal<DTYPE_X, DTYPE_Y, 1> op(&pipe);
+        KernelRmsNormDynamicQuantNormal<DTYPE_X, DTYPE_Y, 1, 2> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(2)) {
-        KernelRmsNormDynamicQuantSingleRow<DTYPE_X, DTYPE_Y, 2> op(&pipe);
+        KernelRmsNormDynamicQuantSingleRow<DTYPE_X, DTYPE_Y, 2, 2> op(&pipe);
         INIT_AND_PROCESS;
     } else if (TILING_KEY_IS(3)) {
-        KernelRmsNormDynamicQuantSliceD<DTYPE_X, DTYPE_Y, 3> op(&pipe);
+        KernelRmsNormDynamicQuantSliceD<DTYPE_X, DTYPE_Y, 3, 2> op(&pipe);
         INIT_AND_PROCESS;
     }
 }

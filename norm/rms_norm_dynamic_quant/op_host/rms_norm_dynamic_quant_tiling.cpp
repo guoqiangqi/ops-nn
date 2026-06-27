@@ -44,8 +44,9 @@ constexpr uint32_t UB_TILING_POLICY_NORMAL = 1;
 constexpr uint32_t UB_TILING_POLICY_SINGLE_ROW = 2;
 constexpr uint32_t UB_TILING_POLICY_SLICE_D = 3;
 
-constexpr uint32_t SLICE_COL_LEN = 8864;
-constexpr uint32_t SLICE_COL_LEN_INT4 = 8832;
+constexpr int32_t DB_BUFFER_NUM = 2;
+constexpr uint32_t SLICE_COL_LEN = 6080;
+constexpr uint32_t SLICE_COL_LEN_INT4 = 6080;
 
 constexpr int32_t INT_NEGATIVE_ONE = -1;
 constexpr int32_t INT_ZERO = 0;
@@ -464,8 +465,9 @@ bool RmsNormDynamicQuantTilingHelper::CheckUbNormalTiling()
         ubConst = this->numLastDimAligned_ * this->dtSize_ * NUM_WITHOUT_BETA + UB_RESERVED_BYTE;
     }
     int64_t ubAvaliable = this->ubSize_ - ubConst;
-    // 2 rows for tmpBuffer.
-    int64_t coexistingRowsNum = 2 * (this->dtSize_) + 2 * (this->dtSize_) + 1 * sizeof(float) + 1 * sizeof(float);
+    // inRowsQue: BUFFER_NUM * 2 rows, outRowsQue: BUFFER_NUM * 2 rows, xBufFp32, yBufFp32
+    int64_t coexistingRowsNum = DB_BUFFER_NUM * 2 * (this->dtSize_) + DB_BUFFER_NUM * 2 * (this->dtSize_) +
+        1 * sizeof(float) + 1 * sizeof(float);
     // 2 buffers for out_scale.
     int64_t rowCommons = coexistingRowsNum * this->numLastDimAligned_ + 2 * sizeof(float);
     int64_t rowStep = ubAvaliable / rowCommons;
@@ -488,9 +490,10 @@ bool RmsNormDynamicQuantTilingHelper::CheckUbNormalTiling()
 
 bool RmsNormDynamicQuantTilingHelper::CheckUbSingleRowTiling()
 {
-    // 2 tmp buffer, 2 rows copy in and 1 rows copy out
-    int64_t ubRequired = ((2 + 1 + 1) * this->dtSize_ + 2 * sizeof(float)) * this->numLastDimAligned_;
-    ubRequired = ubRequired + 2L * ROW_FACTOR * sizeof(float);
+    // inRowsQue: BUFFER_NUM * 2 rows, yQue: BUFFER_NUM * 1 row, smoothBuf, xBufFp32, yBufFp32
+    int64_t ubRequired =
+        ((DB_BUFFER_NUM * 2 + DB_BUFFER_NUM * 1 + 1) * this->dtSize_ + 2 * sizeof(float)) * this->numLastDimAligned_;
+    ubRequired = ubRequired + DB_BUFFER_NUM * ROW_FACTOR * sizeof(float);
     bool ret = (((int64_t)this->ubSize_) >= ubRequired);
     OP_LOGI(this->context_->GetNodeName(), "CheckUbSingleRowTiling, ret:%d, ubRequired: %ld", ret, ubRequired);
     if (ret) {
