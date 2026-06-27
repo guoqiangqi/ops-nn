@@ -183,7 +183,7 @@ public:
             int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
             
             // printf("===== wsBase=%ld stageOffset=%ld stageSize=%ld\n", wsBase, stageOffset, stageSize);
-            DumpTensor(workspaceGlobal_[wsBase + stageOffset], 0, stageSize);
+            // DumpTensor(workspaceGlobal_[wsBase + stageOffset], 0, stageSize);
             
             LoadCFromWorkspacePadded(wsBase + stageOffset, stageSize, blockShapeN);
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
@@ -250,11 +250,11 @@ public:
         if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
             outputLocal = cLocalTmp_;
             // printf("================= matmul add result =============\n");
-            DumpTensor(outputLocal, 0, stageSize);
+            // DumpTensor(outputLocal, 0, stageSize);
         } else {
             Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
             // printf("================= matmul add  cast result =============\n");
-            DumpTensor(outputLocal, 0, stageSize);
+            // DumpTensor(outputLocal, 0, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
         }
         return outputLocal;
