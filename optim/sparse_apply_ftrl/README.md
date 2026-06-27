@@ -1,11 +1,5 @@
 # SparseApplyFtrl
 
-## 贡献说明
-
-| 贡献者      | 贡献算子 | 贡献时间       | 贡献内容     |
-|----------|------|------------|----------|
-| CANN-BOT SIMT | sparse_apply_ftrl | 2026/06/12 | 新增SparseApplyFtrl算子 |
-
 ## 产品支持情况
 
 | 产品                                                         | 是否支持 |
@@ -19,7 +13,7 @@
 
 ## 功能说明
 
-- 算子功能：SparseApplyFtrl 是 FTRL-Proximal（Follow The Regularized Leader）优化器的稀疏更新算子。根据 `indices` 选择 `var`、`accum`、`linear` 的对应行，使用梯度 `grad` 进行 FTRL-Proximal 更新。该算子广泛用于推荐系统、CTR 预估等场景中的稀疏特征权重更新。
+- 算子功能：SparseApplyFtrl是FTRL-Proximal（Follow The Regularized Leader）优化器的稀疏更新算子。根据`indices`选择`var`、`accum`、`linear`的对应行，使用梯度`grad`进行FTRL-Proximal更新。该算子广泛用于推荐系统、CTR预估等场景中的稀疏特征权重更新。
 
 - 计算公式：
 
@@ -160,12 +154,12 @@ $$
 
 ## 约束说明
 
-1. var/accum/linear 必须具有相同的 shape 和 dtype（float32）。
-2. grad.shape[1:] 必须等于 var.shape[1:]，grad.shape[0] 必须等于 indices.shape[0]。
-3. indices 必须为 1-D tensor。
-4. lr/l1/l2/lr_power 为标量 tensor（0-D）。
-5. 重复 indices 的结果不可预测（不做去重处理）。
-6. indices 越界时行为不可预期（不做运行时检查）。
+1. var/accum/linear必须具有相同的shape和dtype（float32）。
+2. grad.shape[1:]必须等于var.shape[1:]，grad.shape[0]必须等于indices.shape[0]。
+3. indices必须为1-D tensor。
+4. lr/l1/l2/lr_power为标量tensor（0-D）。
+5. 重复indices的结果不可预测（不做去重处理）。
+6. indices越界时行为不可预期（不做运行时检查）。
 
 ## 调用说明
 
