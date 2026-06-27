@@ -125,20 +125,9 @@ static ge::graphStatus InferShapeForSwigluGroupGrad(gert::InferShapeContext* con
         gWeightShape.AppendDim(1); // 1
         *grad_weight_shape = gWeightShape;
     } else if (has_weight && !has_y_origin) {
-        // weight present but yOrigin missing: gradWeight outputs all zeros
-        OP_LOGW(
-            context->GetNodeName(),
-            "Constraint warning: weight present but yOrigin missing. gradWeight will be all zeros.");
-        auto grad_weight_shape = context->GetOutputShape(GRAD_WEIGHT_INDEX);
-        if (grad_weight_shape != nullptr) {
-            gert::Shape gWeightShape;
-            gWeightShape.AppendDim(grad_y_shape->GetDim(0));
-            if (grad_y_ndim == 3) {
-                gWeightShape.AppendDim(grad_y_shape->GetDim(1));
-            }
-            gWeightShape.AppendDim(1);
-            *grad_weight_shape = gWeightShape;
-        }
+        OP_LOGE(context->GetNodeName(),
+            "Invalid inputs: weight present but y_origin missing. weight and y_origin must both be present or both absent.");
+        return ge::GRAPH_FAILED;
     }
 
     OP_LOGD(context->GetNodeName(), "End to do InferShapeForSwigluGroupGrad");
@@ -178,6 +167,12 @@ static ge::graphStatus InferDataTypeForSwigluGroupGrad(gert::InferDataTypeContex
 
     bool has_weight = (weight_dtype != ge::DT_UNDEFINED);
     bool has_y_origin = (y_origin_dtype != ge::DT_UNDEFINED);
+
+    if (has_weight != has_y_origin) {
+        OP_LOGE(context->GetNodeName(),
+            "Invalid inputs: weight and y_origin must both be present or both absent.");
+        return ge::GRAPH_FAILED;
+    }
 
     if (has_weight && has_y_origin) {
         // weight must be FP32

@@ -112,6 +112,10 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
             gradWeightOut == nullptr,
             OP_LOGE(context->GetNodeName(), "grad_weight must be non-null when weight is present"),
             return ge::GRAPH_FAILED);
+        OP_CHECK_IF(
+            inputData.isYOrigin != 1,
+            OP_LOGE(context->GetNodeName(), "y_origin must be present when weight is present"),
+            return ge::GRAPH_FAILED);
     }
 
     if (inputData.isGroupIndex == 1) {
