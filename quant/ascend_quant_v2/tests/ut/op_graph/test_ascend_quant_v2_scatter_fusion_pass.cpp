@@ -114,34 +114,7 @@ protected:
     }
 
     es::EsTensorHolder BuildAscendQuantV2(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x,
-                                      const es::EsTensorHolder& scale)
-    {
-        auto graphPtr = graphBuilder.GetCGraphBuilder()->GetGraph();
-
-        // Build AscendQuantV2 node
-        auto quantV2Node = es::CompliantNodeBuilder(graphPtr)
-            .OpType("AscendQuantV2")
-            .Name("AscendQuantV2")
-            .IrDefInputs({
-                {"x", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                {"scale", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
-                {"offset", es::CompliantNodeBuilder::kEsIrInputOptional, ""}
-            })
-            .IrDefOutputs({
-                {"y", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}
-            })
-            .Build();
-
-        // Connect inputs to AscendQuantV2
-        es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, 0);
-        es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node, 1);
-
-        return es::EsTensorHolder(
-            graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
-    }
-
-    es::EsTensorHolder BuildAscendQuantV2WithOffset(es::EsGraphBuilder& graphBuilder, const es::EsTensorHolder& x,
-                                                     const es::EsTensorHolder& scale, const es::EsTensorHolder& offset)
+                                          const es::EsTensorHolder& scale, const es::EsTensorHolder* offset = nullptr)
     {
         auto graphPtr = graphBuilder.GetCGraphBuilder()->GetGraph();
 
@@ -160,7 +133,9 @@ protected:
 
         es::AddEdgeAndUpdatePeerDesc(*graphPtr, *x.GetProducer(), x.GetProducerOutIndex(), quantV2Node, 0);
         es::AddEdgeAndUpdatePeerDesc(*graphPtr, *scale.GetProducer(), scale.GetProducerOutIndex(), quantV2Node, 1);
-        es::AddEdgeAndUpdatePeerDesc(*graphPtr, *offset.GetProducer(), offset.GetProducerOutIndex(), quantV2Node, 2);
+        if (offset != nullptr) {
+            es::AddEdgeAndUpdatePeerDesc(*graphPtr, *offset->GetProducer(), offset->GetProducerOutIndex(), quantV2Node, 2);
+        }
 
         return es::EsTensorHolder(
             graphBuilder.GetCGraphBuilder()->GetTensorHolderFromNode(quantV2Node, 0));
