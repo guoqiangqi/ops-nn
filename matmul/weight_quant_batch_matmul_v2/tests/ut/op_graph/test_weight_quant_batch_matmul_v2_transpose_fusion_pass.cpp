@@ -48,7 +48,9 @@ TransposeFusionResult CheckFusionResult(std::shared_ptr<Graph> graph)
     TransposeFusionResult result{false, false, false, false, false};
     for (auto node : graph->GetAllNodes()) {
         AscendString type;
-        node.GetType(type);
+        if (node.GetType(type) != GRAPH_SUCCESS) {
+            continue;
+        }
         std::string typeStr(type.GetString());
         if (typeStr == "Transpose" || typeStr == "TransposeD") {
             result.hasTranspose = true;
@@ -56,8 +58,12 @@ TransposeFusionResult CheckFusionResult(std::shared_ptr<Graph> graph)
             result.hasReshape = true;
         } else if (typeStr == "WeightQuantBatchMatmulV2") {
             result.hasWeightQuant = true;
-            node.GetAttr("transpose_x", result.transposeXAttr);
-            node.GetAttr("transpose_weight", result.transposeWeightAttr);
+            if (node.GetAttr("transpose_x", result.transposeXAttr) != GRAPH_SUCCESS) {
+                result.transposeXAttr = false;
+            }
+            if (node.GetAttr("transpose_weight", result.transposeWeightAttr) != GRAPH_SUCCESS) {
+                result.transposeWeightAttr = false;
+            }
         }
     }
     return result;

@@ -160,7 +160,7 @@ int16、uint16、uint8、int32、int64、uint32、uint64、bool、double、strin
 *y: A tensor. The shape of the input tensor. \n
 
 *@par Third-party framework compatibility
-*Compatible with the TensorFlow operator Size.
+*Compatible with the TensorFlow operator Shape.
 */
 REG_OP(Shape)
     .INPUT(x, TensorType::ALL())

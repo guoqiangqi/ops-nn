@@ -32,8 +32,8 @@
  *
  */
 
-#include <algorithm>
 #include "ge/fusion/pass/fusion_base_pass.h"
+#include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
 #include "version/ge-compiler_version.h"
 #include "acl/acl_rt.h"
@@ -56,7 +56,6 @@ bool IsTargetVersion(){
 static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
 
 constexpr int64_t kX = 0, kWeight = 1, kAntiQuantScale = 2, kAntiQuantOffset = 3;
-constexpr int64_t kQuantScale = 4, kQuantOffset = 5, kBias = 6;
 
 static GNodePtr In(const GNode& n, int64_t i)
 {
@@ -66,11 +65,6 @@ static GNodePtr In(const GNode& n, int64_t i)
 static bool IsTrans(const AscendString& t)
 {
     return t == "Transpose" || t == "TransposeD";
-}
-
-static bool LegalDtype(DataType d, const std::vector<DataType>& l)
-{
-    return std::find(l.begin(), l.end(), d) != l.end();
 }
 
 static bool UpDesc(const GNode& n, int64_t i, TensorDesc& d)
@@ -255,7 +249,19 @@ static bool RemoveNodeAndRelink(
         return false;
     }
 
+    std::vector<GNodePtr> orphanConstNodes;
     size_t inputSize = nodeToRemove->GetInputsSize();
+    for (size_t i = 1; i < inputSize; ++i) {
+        auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
+        if (!inNode) {
+            continue;
+        }
+        AscendString inType;
+        if (inNode->GetType(inType) == GRAPH_SUCCESS && (inType == "Const" || inType == "Data")) {
+            orphanConstNodes.push_back(inNode);
+        }
+    }
+
     for (size_t i = 0; i < inputSize; ++i) {
         auto [inNode, inOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(i);
         if (!inNode) {
@@ -287,6 +293,14 @@ static bool RemoveNodeAndRelink(
         return false;
     }
 
+    for (const auto& constNode : orphanConstNodes) {
+        if (constNode->GetOutDataNodesAndPortIndexs(0).empty()) {
+            if (graph->RemoveNode(*constNode) != GRAPH_SUCCESS) {
+                OP_LOGW(kFusedOpType, "Failed to remove orphan const node");
+            }
+        }
+    }
+
     OP_LOGD(kFusedOpType, "Successfully removed node and relinked");
     return true;
 }
@@ -306,7 +320,7 @@ static bool FlipTransposeAttr(GNode& n, const char* attrName)
     return true;
 }
 
-static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Graph& orig)
+static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n)
 {
     // Handle x transpose
     auto xTrans = In(n, kX);
@@ -316,8 +330,7 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Gra
     if (hasXTranspose) {
         // Check transpose_x is not already true
         bool txVal = false;
-        n.GetAttr("transpose_x", txVal);
-        if (txVal) {
+        if (n.GetAttr("transpose_x", txVal) == GRAPH_SUCCESS && txVal) {
             OP_LOGD(kFusedOpType, "transpose_x is already true, skip x transpose fusion");
         } else {
             if (!RemoveNodeAndRelink(graph, xTrans, n, kX)) {
@@ -339,8 +352,7 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Gra
     if (hasWeightTranspose) {
         // Check transpose_weight is not already true
         bool twVal = false;
-        n.GetAttr("transpose_weight", twVal);
-        if (twVal) {
+        if (n.GetAttr("transpose_weight", twVal) == GRAPH_SUCCESS && twVal) {
             OP_LOGD(kFusedOpType, "transpose_weight is already true, skip weight transpose fusion");
         } else {
             // Remove weight transpose
@@ -394,7 +406,7 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, const Gra
     return SUCCESS;
 }
 
-Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
+Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& /*passContext*/)
 {
     if(!IsTargetVersion()){
         return GRAPH_NOT_CHANGED;
@@ -418,7 +430,7 @@ Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomP
     OP_LOGD(kFusedOpType, "Found %zu WeightQuantBatchMatmulV2 nodes to fuse", tg.size());
     for (auto& n : tg) {
         OP_LOGD(kFusedOpType, "Processing WeightQuantBatchMatmulV2 node");
-        auto status = ProcessSingleNodeFusion(graph, n, orig);
+        auto status = ProcessSingleNodeFusion(graph, n);
         if (status != SUCCESS) {
             *graph = orig;
             return status;
