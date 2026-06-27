@@ -18,7 +18,7 @@
 - 接口功能：
   根据输入词频logits、topK/topP/minP采样参数、随机采样权重分布q，进行topK-topP-minP-sample采样计算。当输入isNeedSampleResult为false时，输出每个batch的最大词频logitsSelectIdx，以及topK-topP-minP采样后的词频分布logitsTopKPSelect；当输入isNeedSampleResult为true时，输出topK-topP-minP采样后的中间计算结果logitsIdx和logitsSortMasked，其中logitsSortMasked为词频logits经过topK-topP-minP采样计算后的中间结果，logitsIdx为logitsSortMasked在logits中对应的索引。
 
-  算子包含四个可单独开启，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、MinP采样、指数采样（本文档中Sample所指）。目前支持以下计算场景。如下表所示：
+  算子包含四个可单独使能，但上下游处理关系保持不变的采样算法（从原始输入到最终输出）：TopK采样、TopP采样、MinP采样、指数采样（本文档中Sample所指）。目前支持以下计算场景。如下表所示：
   
   | 计算场景 | TopK采样 | TopP采样 | minP采样 | 指数分布采样 | 输出中间计算结果 |备注|
   | :-------:| :------:|:-------:|:-------:|:-------:|:-------:|:-------:|
@@ -44,11 +44,6 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
 
   1. 按分段长度v采用分段topk归并排序，用{s-1}块的topK对当前{s}块的输入进行预筛选，渐进更新单batch的topK，减少冗余数据和计算。
   2. topK[batch]对应当前batch采样的k值，有效范围为1≤topK[batch]≤min(voc_size[batch], ks_max)，如果top[k]超出有效范围，则视为跳过当前batch的topK采样阶段，也同样会则跳过当前batch的排序，将输入logits[batch]直接传入下一模块。
-  * 根据输入`topK[b]`的数值，本模块的处理策略如下：
-
-    | 参数类型 | ≤0 | 有效域 | 无效域 |
-    | :-------:| :------:|:-------:|:-------:|
-    |`topK[b]`|跳过topK采样|1≤topK≤min(ksMax, 1024, vocSize),执行topK采样|topK>min(ksMax, 1024, vocSize),跳过topK采样,选择全部有效元素|
 
   * 对当前batch分割为若干子段，滚动计算topKValue[b]：
 
@@ -149,12 +144,6 @@ logits中的每一行logits[batch][:]根据相应的topK[batch]、topP[batch]、
   logitsSortMasked[b,:] = sortedValue[b]
   $$
   minP采样
-  * 根据输入`minPs[b]`的数值，本模块的处理策略如下：
-
-    | 参数类型 | ≤0 | 有效域 | 无效域 |
-    | :-------:| :------:|:-------:|:-------:|
-    |`minPs[b]`|跳过minP采样,保留前序结果不变|0<minPs<1,执行minP采样|minPs≥1,仅保留1个最大token|
-
   * 如果min_ps[b]∈(0, 1)，则执行min_p采样：
     $$
     \text{logitsMax}[b] = \text{Max}(\text{logitsSortMasked}[b])
@@ -317,7 +306,7 @@ aclnnStatus aclnnTopKTopPSampleV2(
       <tr>
         <td>logits</td>
         <td>输入</td>
-        <td>表示待采样的输入词频，词频索引固定为最后一维,对应公式`logits`。</td>
+        <td>表示待采样的输入词频，词频索引固定为最后一维, 对应公式`logits`。</td>
         <td><ul><li>不支持空tensor。</li></ul></td>
         <td>FLOAT16、BFLOAT16、FLOAT32</td>
         <td>ND</td>
@@ -525,6 +514,11 @@ aclnnStatus aclnnTopKTopPSampleV2(
     <tr>
       <td>logits、topP、minPs的数据类型不一致。</td>
     </tr>
+        <tr>
+      <td>ACLNN_ERR_INNER_CREATE_EXECUTOR</td>
+      <td>561102</td>
+      <td>logits与q维度或尺寸不一致。</td>
+    </tr>
   </tbody></table>
   
 ## aclnnTopKTopPSampleV2
@@ -650,7 +644,7 @@ int CreateAclTensor(const std::vector<T>& hostData, const std::vector<int64_t>& 
 }
 
 int main() {
-    // 1.（固定写法）device/stream初始化，参考acl API
+    // 1. （固定写法）device/stream初始化，参考acl API
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -745,7 +739,7 @@ int main() {
     ret = aclnnTopKTopPSampleV2(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnTopKTopPSampleV2 failed. ERROR: %d\n", ret); return ret);
 
-    // 4.（固定写法）同步等待任务执行结束
+    // 4. （固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
