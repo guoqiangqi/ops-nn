@@ -209,7 +209,7 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_OK)
     InferShapeForTest(
         DT_BF16, shape1, DT_INT8, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2, scatter);
 
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({scatter});
+    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_ascend_quant_v2_scatter_test1");
     CustomPassContext pass_contex;
@@ -254,7 +254,7 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_fp8_e5
         DT_BF16, shape1, DT_FLOAT8_E5M2, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2, scatter,
         DT_FLOAT8_E5M2);
 
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({scatter});
+    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
     CustomPassContext pass_contex;
     ops::AscendQuantV2ScatterFusionPass pass;
@@ -299,7 +299,7 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_fp8_e4
         DT_BF16, shape1, DT_FLOAT8_E4M3FN, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2, scatter,
         DT_FLOAT8_E4M3FN);
 
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({scatter});
+    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
     CustomPassContext pass_contex;
     ops::AscendQuantV2ScatterFusionPass pass;
@@ -344,7 +344,7 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_hifloa
         DT_BF16, shape1, DT_HIFLOAT8, shape2, DT_INT64, shape3, x, scale, var, indices, ascend_quant_v2, scatter,
         DT_HIFLOAT8);
 
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({scatter});
+    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
     CustomPassContext pass_contex;
     ops::AscendQuantV2ScatterFusionPass pass;
@@ -383,14 +383,14 @@ TEST_F(AscendQuantV2ScatterFusionPassTest, ascend_quant_v2_scatter_fusion_int8_w
     auto var = graph_builder.CreateInput(3, "input3", DT_INT8, FORMAT_ND, shape3.GetDims());
     auto indices = graph_builder.CreateInput(4, "input4", DT_INT64, FORMAT_ND, shape2.GetDims());
 
-    auto ascend_quant_v2 = BuildAscendQuantV2WithOffset(graph_builder, x, scale, offset);
+    auto ascend_quant_v2 = BuildAscendQuantV2(graph_builder, x, scale, &offset);
     auto scatter = BuildScatter(graph_builder, var, indices, ascend_quant_v2);
 
     InferShapeForTest(
         DT_BF16, shape1, DT_INT8, shape2, DT_INT64, shape3, x, scale, var, indices,
         ascend_quant_v2, scatter, 2, &offset);
 
-    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset({scatter});
+    std::shared_ptr<Graph> graph = graph_builder.BuildAndReset(std::vector<es::EsTensorHolder>{scatter});
 
     CustomPassContext pass_contex;
     ops::AscendQuantV2ScatterFusionPass pass;
