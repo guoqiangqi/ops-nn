@@ -284,19 +284,13 @@ bool QuantMatmulActivationQuantHelper<BaseT>::CheckShapeVaild(
     auto x1ShapeLength = x1Shape.GetDimNum();
     auto x2ShapeLength = x2Shape.GetDimNum();
     OP_CHECK_IF(
-        x1ShapeLength != X1_MINIMUM_DIMENSION_LENGTH,
+        x1ShapeLength < X1_MINIMUM_DIMENSION_LENGTH || x1ShapeLength > X1_MAXMUM_DIMENSION_LENGTH || 
+        x2ShapeLength < X2_MINIMUM_DIMENSION_LENGTH || x2ShapeLength > X2_MAXMUM_DIMENSION_LENGTH,
         OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
             this->inputParams_.opName, "x1",
-            FormatString("%zuD", x1ShapeLength).c_str(),
-            "the shape dim of x1 must be 2"),
+            FormatString("%zuD, %zuD", x1ShapeLength, x2ShapeLength).c_str(),
+            "the shape dim of x1 must be in the range of 2 to 6"),
         return false);
-    // OP_CHECK_IF(
-    //     x2ShapeLength != X2_MINIMUM_DIMENSION_LENGTH,
-    //     OP_LOGE_FOR_INVALID_SHAPEDIMS_WITH_REASON(
-    //         this->inputParams_.opName, "x2",
-    //         FormatString("%zuD", x2ShapeLength).c_str(),
-    //         "the shape dim of x2 must be 4"),
-    //     return false);
 
     // 打印 x1Shape
     OP_LOGI(this->inputParams_.opName, "x1Shape dims: %zu", x1ShapeLength);
@@ -429,11 +423,15 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
     // }
 
     // 分析batch信息
-    this->inputParams_.batchA = 1UL;
-    this->inputParams_.batchB = 1UL;
-    this->inputParams_.batchC = 1UL;
-
-    this->SetBatchInfo();
+    this->inputParams_.batchA = this->GetBatchSize(x1Shape);
+    this->inputParams_.batchB = this->GetBatchSize(x2Shape);
+    this->AnalyzeBatchInfo(x1StorageShape->GetOriginShape(), x2StorageShape->GetOriginShape());
+    OP_TILING_CHECK(!this->InferOutBatchDim(x1Shape, x2Shape),
+                    OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                        this->inputParams_.opName, "x1DimNum, x2DimNum",
+                        FormatString("%zu, %zu", x1Shape.GetDimNum(), x2Shape.GetDimNum()).c_str(),
+                        "the batch dimensions of x1 and x2 must be broadcastable"),
+                    return false);
 
     // 验证量化参数
     if (!this->SetQuantMode(scaleShape, pertokenShape) || !ValidateQuantParams(x1ScaleShape, scaleShape) ||
@@ -445,24 +443,6 @@ bool QuantMatmulActivationQuantHelper<BaseT>::AnalyzeInputs()
         this->inputParams_.batchA, this->inputParams_.batchB, this->inputParams_.batchC,
         this->inputParams_.isPerTensor ? "true" : "false", this->inputParams_.isPertoken ? "true" : "false");
     return true;
-}
-
-// 暂不支持batch
-template <typename BaseT>
-void QuantMatmulActivationQuantHelper<BaseT>::SetBatchInfo() const
-{
-    this->inputParams_.batchA4 = 1UL;
-    this->inputParams_.batchA3 = 1UL;
-    this->inputParams_.batchA2 = 1UL;
-    this->inputParams_.batchA1 = 1UL;
-    this->inputParams_.batchB4 = 1UL;
-    this->inputParams_.batchB3 = 1UL;
-    this->inputParams_.batchB2 = 1UL;
-    this->inputParams_.batchB1 = 1UL;
-    this->inputParams_.batchC4 = 1UL;
-    this->inputParams_.batchC3 = 1UL;
-    this->inputParams_.batchC2 = 1UL;
-    this->inputParams_.batchC1 = 1UL;
 }
 
 template <typename BaseT>
