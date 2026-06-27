@@ -79,39 +79,43 @@ static bool UpDesc(const GNode& n, int64_t i, TensorDesc& d)
     return p.first && p.first->GetOutputDesc(p.second, d) == GRAPH_SUCCESS;
 }
 
-static bool IsReshapeValid(const GNode& n)
-{
-    auto pack = In(n, 1);
-    AscendString t;
-    if (!pack || pack->GetType(t) != GRAPH_SUCCESS || t != "Pack") {
-        return false;
-    }
-    auto g = In(*pack, 0);
-    AscendString gt;
-    if (!g || g->GetType(gt) != GRAPH_SUCCESS || gt != "Gather") {
-        return false;
-    }
-    auto s = In(*g, 0);
-    AscendString st;
-    return s && s->GetType(st) == GRAPH_SUCCESS && st == "Shape";
-}
-
 static bool IsSimpleReshape(const GNode& n)
 {
-    TensorDesc d;
-    if (!UpDesc(n, 0, d)) {
+    TensorDesc inDesc;
+    if (!UpDesc(n, 0, inDesc)) {
         return false;
     }
-    auto s = d.GetShape();
-    if (s.GetDimNum() != 2) {
+    auto inShape = inDesc.GetShape();
+
+    TensorDesc outDesc;
+    if (n.GetOutputDesc(0, outDesc) != GRAPH_SUCCESS) {
         return false;
     }
-    for (size_t i = 0; i < s.GetDimNum(); ++i) {
-        if (s.GetDim(i) < 0) {
+    auto outShape = outDesc.GetShape();
+
+    if (inShape.GetDimNum() == 1 && outShape.GetDimNum() == 1) {
+        return true;
+    }
+    if (inShape.GetDimNum() != 2 && outShape.GetDimNum() != 2) {
+        return false;
+    }
+    if (inShape.GetDimNum() == 2) {
+        if (inShape.GetDim(0) < 0 || inShape.GetDim(1) < 0) {
+            return false;
+        }
+        if (inShape.GetDim(0) != 1 && inShape.GetDim(1) != 1) {
             return false;
         }
     }
-    return s.GetDim(0) == 1 || s.GetDim(1) == 1;
+    if (outShape.GetDimNum() == 2) {
+        if (outShape.GetDim(0) < 0 || outShape.GetDim(1) < 0) {
+            return false;
+        }
+        if (outShape.GetDim(0) != 1 && outShape.GetDim(1) != 1) {
+            return false;
+        }
+    }
+    return true;
 }
 
 static bool CheckScaleOffsetOk(const GNode& n, int64_t idx)
@@ -125,10 +129,7 @@ static bool CheckScaleOffsetOk(const GNode& n, int64_t idx)
         return true;
     }
     if (t == "Reshape") {
-        if (IsSimpleReshape(*x)) {
-            return true;
-        }
-        return IsReshapeValid(*x);
+        return IsSimpleReshape(*x);
     }
     return false;
 }
@@ -237,93 +238,10 @@ static bool IsTarget(const GNode& n)
     return true;
 }
 
-static bool ExtractPackGatherShapeChain(
-    const GNode& reshapeNode, GNodePtr& packNode, GNodePtr& gatherNode, GNodePtr& shapeNode)
-{
-    packNode = In(reshapeNode, 1);
-    if (!packNode) {
-        OP_LOGW(kFusedOpType, "Failed to get pack node");
-        return false;
-    }
-
-    gatherNode = In(*packNode, 0);
-    if (!gatherNode) {
-        OP_LOGW(kFusedOpType, "Failed to get gather node");
-        return false;
-    }
-
-    shapeNode = In(*gatherNode, 0);
-    if (!shapeNode) {
-        OP_LOGW(kFusedOpType, "Failed to get shape node");
-        return false;
-    }
-
-    return true;
-}
-
-static bool RemovePackGatherShapeChain(const GraphPtr& graph, const GNodePtr& reshapeNode)
-{
-    if (!reshapeNode) {
-        return true;
-    }
-
-    AscendString reshapeType;
-    if (reshapeNode->GetType(reshapeType) != GRAPH_SUCCESS || reshapeType != "Reshape") {
-        return true;
-    }
-
-    if (!IsReshapeValid(*reshapeNode)) {
-        return true;
-    }
-
-    OP_LOGD(kFusedOpType, "Removing Pack-Gather-Shape chain for dynamic reshape");
-
-    GNodePtr packNode, gatherNode, shapeNode;
-    if (!ExtractPackGatherShapeChain(*reshapeNode, packNode, gatherNode, shapeNode)) {
-        return false;
-    }
-
-    if (graph->RemoveEdge(*packNode, 0, *reshapeNode, 1) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove edge between pack and reshape");
-        return false;
-    }
-
-    if (graph->RemoveEdge(*gatherNode, 0, *packNode, 0) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove edge between gather and pack");
-        return false;
-    }
-
-    if (graph->RemoveEdge(*shapeNode, 0, *gatherNode, 0) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove edge between shape and gather");
-        return false;
-    }
-
-    if (graph->RemoveNode(*packNode) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove pack node");
-        return false;
-    }
-
-    if (graph->RemoveNode(*gatherNode) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove gather node");
-        return false;
-    }
-
-    if (graph->RemoveNode(*shapeNode) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove shape node");
-        return false;
-    }
-
-    OP_LOGD(kFusedOpType, "Successfully removed Pack-Gather-Shape chain");
-    return true;
-}
-
 static bool RemoveNodeAndRelink(
     const GraphPtr& graph, const GNodePtr& nodeToRemove, GNode& targetNode, int64_t targetInputIdx)
 {
     OP_LOGD(kFusedOpType, "Removing node and relinking to input %ld of target node", targetInputIdx);
-    if (!RemovePackGatherShapeChain(graph, nodeToRemove)) {
-        return false;
-    }
 
     auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
     if (!dataNode) {

@@ -623,4 +623,367 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ReshapeNotEquivalent)
     EXPECT_TRUE(result.transposeWeightAttr);
 }
 
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ReshapeInputDim1OutputNot)
+{
+    auto gb = es::EsGraphBuilder("reshape_input_dim1_output_not");
+    auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {DIM_32, DIM_128});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_256, DIM_128});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_256, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_256, DIM_1});
+
+    auto tw = CreateTranspose(gb, w);
+
+    std::vector<int64_t> reshapeShapeScale{2};
+    auto reshapeTensorScale = gb.CreateConst(std::vector<int32_t>({128, 2}), reshapeShapeScale, DT_INT32, FORMAT_ND);
+    auto rs = es::Reshape(s, reshapeTensorScale);
+
+    auto to = CreateTranspose(gb, o);
+
+    auto wq = es::WeightQuantBatchMatmulV2(x, tw, rs, to);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_32, DIM_128}, DT_BF16);
+    SetDataDesc(w, {DIM_256, DIM_128}, DT_INT8);
+    SetDataDesc(s, {DIM_256, DIM_1}, DT_BF16);
+    SetDataDesc(o, {DIM_256, DIM_1}, DT_BF16);
+    SetTransposeDescs(tw, {DIM_256, DIM_128}, DT_INT8);
+    SetReshapeDescs(rs, {DIM_256, DIM_1}, DT_BF16, {128, 2});
+    SetTransposeDescs(to, {DIM_256, DIM_1}, DT_BF16);
+    SetWqbmmv2Descs(wq, {DIM_32, DIM_128}, DT_BF16, {DIM_128, DIM_256}, DT_INT8,
+                    {128, 2}, DT_BF16, {DIM_1, DIM_256}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_TRUE(result.hasReshape);
+    EXPECT_FALSE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_TRUE(result.transposeWeightAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ReshapeOutputDim1InputNot)
+{
+    auto gb = es::EsGraphBuilder("reshape_output_dim1_input_not");
+    auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {DIM_32, DIM_128});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_256, DIM_128});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_256, 2});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_256, DIM_1});
+
+    auto tw = CreateTranspose(gb, w);
+
+    std::vector<int64_t> reshapeShapeScale{2};
+    auto reshapeTensorScale = gb.CreateConst(std::vector<int32_t>({128, 1}), reshapeShapeScale, DT_INT32, FORMAT_ND);
+    auto rs = es::Reshape(s, reshapeTensorScale);
+
+    auto to = CreateTranspose(gb, o);
+
+    auto wq = es::WeightQuantBatchMatmulV2(x, tw, rs, to);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_32, DIM_128}, DT_BF16);
+    SetDataDesc(w, {DIM_256, DIM_128}, DT_INT8);
+    SetDataDesc(s, {DIM_256, 2}, DT_BF16);
+    SetDataDesc(o, {DIM_256, DIM_1}, DT_BF16);
+    SetTransposeDescs(tw, {DIM_256, DIM_128}, DT_INT8);
+    SetReshapeDescs(rs, {DIM_256, 2}, DT_BF16, {128, DIM_1});
+    SetTransposeDescs(to, {DIM_256, DIM_1}, DT_BF16);
+    SetWqbmmv2Descs(wq, {DIM_32, DIM_128}, DT_BF16, {DIM_128, DIM_256}, DT_INT8,
+                    {128, DIM_1}, DT_BF16, {DIM_1, DIM_256}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_FALSE(result.hasReshape);
+    EXPECT_FALSE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_TRUE(result.transposeWeightAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ScaleReshapeEquivalentOffsetTranspose)
+{
+    auto gb = es::EsGraphBuilder("scale_reshape_equivalent_offset_transpose");
+    auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {DIM_32, DIM_128});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_256, DIM_128});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_256, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_256, DIM_1});
+
+    auto tw = CreateTranspose(gb, w);
+
+    std::vector<int64_t> reshapeShapeScale{2};
+    auto reshapeTensorScale = gb.CreateConst(std::vector<int32_t>({1, 256}), reshapeShapeScale, DT_INT32, FORMAT_ND);
+    auto rs = es::Reshape(s, reshapeTensorScale);
+
+    auto to = CreateTranspose(gb, o);
+
+    auto wq = es::WeightQuantBatchMatmulV2(x, tw, rs, to);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_32, DIM_128}, DT_BF16);
+    SetDataDesc(w, {DIM_256, DIM_128}, DT_INT8);
+    SetDataDesc(s, {DIM_256, DIM_1}, DT_BF16);
+    SetDataDesc(o, {DIM_256, DIM_1}, DT_BF16);
+    SetTransposeDescs(tw, {DIM_256, DIM_128}, DT_INT8);
+    SetReshapeDescs(rs, {DIM_256, DIM_1}, DT_BF16, {DIM_1, DIM_256});
+    SetTransposeDescs(to, {DIM_256, DIM_1}, DT_BF16);
+    SetWqbmmv2Descs(wq, {DIM_32, DIM_128}, DT_BF16, {DIM_128, DIM_256}, DT_INT8,
+                    {DIM_1, DIM_256}, DT_BF16, {DIM_1, DIM_256}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {DIM_32, DIM_256}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_FALSE(result.hasReshape);
+    EXPECT_FALSE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_TRUE(result.transposeWeightAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, WeightTransposeDirectScaleOffset)
+{
+    auto gb = es::EsGraphBuilder("weight_transpose_direct_scale_offset");
+    auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {DIM_128, DIM_256});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_64, DIM_256});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto tw = CreateTranspose(gb, w);
+    auto wq = es::WeightQuantBatchMatmulV2(x, tw, s, o);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_128, DIM_256}, DT_BF16);
+    SetDataDesc(w, {DIM_64, DIM_256}, DT_INT8);
+    SetDataDesc(s, {DIM_64, DIM_1}, DT_BF16);
+    SetDataDesc(o, {DIM_64, DIM_1}, DT_BF16);
+    SetTransposeDescs(tw, {DIM_64, DIM_256}, DT_INT8);
+    SetWqbmmv2Descs(wq, {DIM_128, DIM_256}, DT_BF16, {DIM_256, DIM_64}, DT_INT8,
+                    {DIM_64, DIM_1}, DT_BF16, {DIM_64, DIM_1}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_FALSE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_TRUE(result.transposeWeightAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, InvalidXInt8Dtype)
+{
+    auto gb = es::EsGraphBuilder("invalid_x_int8_dtype");
+    auto x = gb.CreateInput(0, "x", DT_INT8, FORMAT_ND, {DIM_128, DIM_256});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_64, DIM_256});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto tx = CreateTranspose(gb, x);
+    auto wq = es::WeightQuantBatchMatmulV2(tx, w, s, o);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_128, DIM_256}, DT_INT8);
+    SetDataDesc(w, {DIM_64, DIM_256}, DT_INT8);
+    SetDataDesc(s, {DIM_64, DIM_1}, DT_BF16);
+    SetDataDesc(o, {DIM_64, DIM_1}, DT_BF16);
+    SetTransposeDescs(tx, {DIM_128, DIM_256}, DT_INT8);
+    SetWqbmmv2Descs(wq, {DIM_256, DIM_128}, DT_INT8, {DIM_64, DIM_256}, DT_INT8,
+                    {DIM_64, DIM_1}, DT_BF16, {DIM_64, DIM_1}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_TRUE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_FALSE(result.transposeXAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, InvalidXShape3D)
+{
+    auto gb = es::EsGraphBuilder("invalid_x_shape_3d");
+    auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {4, DIM_32, DIM_64});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_64, DIM_64});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto tx = CreateTranspose(gb, x);
+    auto wq = es::WeightQuantBatchMatmulV2(tx, w, s, o);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {4, DIM_32, DIM_64}, DT_BF16);
+    SetDataDesc(w, {DIM_64, DIM_64}, DT_INT8);
+    SetDataDesc(s, {DIM_64, DIM_1}, DT_BF16);
+    SetDataDesc(o, {DIM_64, DIM_1}, DT_BF16);
+    SetTransposeDescs(tx, {4, DIM_32, DIM_64}, DT_BF16);
+    SetWqbmmv2Descs(wq, {4, DIM_64, DIM_32}, DT_BF16, {DIM_64, DIM_64}, DT_INT8,
+                    {DIM_64, DIM_1}, DT_BF16, {DIM_64, DIM_1}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {4, DIM_32, DIM_64}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_TRUE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_FALSE(result.transposeXAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, BothTransposeAttrsAlreadyTrue)
+{
+    auto gb = es::EsGraphBuilder("both_transpose_attrs_already_true");
+    auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {DIM_128, DIM_256});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_64, DIM_256});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto tx = CreateTranspose(gb, x);
+    auto tw = CreateTranspose(gb, w);
+    auto ts = CreateTranspose(gb, s);
+    auto to = CreateTranspose(gb, o);
+    auto wq = es::WeightQuantBatchMatmulV2(tx, tw, ts, to);
+    bool t = true;
+    wq.GetProducer()->SetAttr("transpose_x", t);
+    wq.GetProducer()->SetAttr("transpose_weight", t);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_128, DIM_256}, DT_BF16);
+    SetDataDesc(w, {DIM_64, DIM_256}, DT_INT8);
+    SetDataDesc(s, {DIM_64, DIM_1}, DT_BF16);
+    SetDataDesc(o, {DIM_64, DIM_1}, DT_BF16);
+    SetTransposeDescs(tx, {DIM_128, DIM_256}, DT_BF16);
+    SetTransposeDescs(tw, {DIM_64, DIM_256}, DT_INT8);
+    SetTransposeDescs(ts, {DIM_64, DIM_1}, DT_BF16);
+    SetTransposeDescs(to, {DIM_64, DIM_1}, DT_BF16);
+    SetWqbmmv2Descs(wq, {DIM_256, DIM_128}, DT_BF16, {DIM_256, DIM_64}, DT_INT8,
+                    {DIM_1, DIM_64}, DT_BF16, {DIM_1, DIM_64}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_TRUE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_TRUE(result.transposeXAttr);
+    EXPECT_TRUE(result.transposeWeightAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, Float16DtypeFusion)
+{
+    auto gb = es::EsGraphBuilder("float16_dtype_fusion");
+    auto x = gb.CreateInput(0, "x", DT_FLOAT16, FORMAT_ND, {DIM_128, DIM_256});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_64, DIM_256});
+    auto s = gb.CreateInput(2, "scale", DT_FLOAT16, FORMAT_ND, {DIM_64, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_FLOAT16, FORMAT_ND, {DIM_64, DIM_1});
+
+    auto tx = CreateTranspose(gb, x);
+    auto wq = es::WeightQuantBatchMatmulV2(tx, w, s, o);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_128, DIM_256}, DT_FLOAT16);
+    SetDataDesc(w, {DIM_64, DIM_256}, DT_INT8);
+    SetDataDesc(s, {DIM_64, DIM_1}, DT_FLOAT16);
+    SetDataDesc(o, {DIM_64, DIM_1}, DT_FLOAT16);
+    SetTransposeDescs(tx, {DIM_128, DIM_256}, DT_FLOAT16);
+    SetWqbmmv2Descs(wq, {DIM_256, DIM_128}, DT_FLOAT16, {DIM_64, DIM_256}, DT_INT8,
+                    {DIM_64, DIM_1}, DT_FLOAT16, {DIM_64, DIM_1}, DT_FLOAT16, true,
+                    {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_FLOAT16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_FALSE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_TRUE(result.transposeXAttr);
+}
+
+TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, ScaleTransposeNoOffsetTranspose)
+{
+    auto gb = es::EsGraphBuilder("scale_transpose_no_offset_transpose");
+    auto x = gb.CreateInput(0, "x", DT_BF16, FORMAT_ND, {DIM_128, DIM_256});
+    auto w = gb.CreateInput(1, "weight", DT_INT8, FORMAT_ND, {DIM_64, DIM_256});
+    auto s = gb.CreateInput(2, "scale", DT_BF16, FORMAT_ND, {DIM_64, DIM_1});
+    auto o = gb.CreateInput(3, "offset", DT_BF16, FORMAT_ND, {DIM_1, DIM_64});
+
+    auto tw = CreateTranspose(gb, w);
+    auto ts = CreateTranspose(gb, s);
+    auto wq = es::WeightQuantBatchMatmulV2(x, tw, ts, o);
+    bool f = false;
+    wq.GetProducer()->SetAttr("transpose_x", f);
+    wq.GetProducer()->SetAttr("transpose_weight", f);
+
+    std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
+    ASSERT_NE(graph, nullptr);
+
+    SetDataDesc(x, {DIM_128, DIM_256}, DT_BF16);
+    SetDataDesc(w, {DIM_64, DIM_256}, DT_INT8);
+    SetDataDesc(s, {DIM_64, DIM_1}, DT_BF16);
+    SetDataDesc(o, {DIM_1, DIM_64}, DT_BF16);
+    SetTransposeDescs(tw, {DIM_64, DIM_256}, DT_INT8);
+    SetTransposeDescs(ts, {DIM_64, DIM_1}, DT_BF16);
+    SetWqbmmv2Descs(wq, {DIM_128, DIM_256}, DT_BF16, {DIM_256, DIM_64}, DT_INT8,
+                    {DIM_1, DIM_64}, DT_BF16, {DIM_1, DIM_64}, DT_BF16, true,
+                    {}, DT_FLOAT, false, {DIM_128, DIM_64}, DT_BF16);
+
+    CustomPassContext passContext;
+    ops::WeightQuantBatchMatmulV2TransposeFusionPass pass;
+    EXPECT_EQ(pass.Run(graph, passContext), SUCCESS);
+
+    auto result = CheckFusionResult(graph);
+    EXPECT_FALSE(result.hasTranspose);
+    EXPECT_TRUE(result.hasWeightQuant);
+    EXPECT_TRUE(result.transposeWeightAttr);
+}
+
 
