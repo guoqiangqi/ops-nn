@@ -123,7 +123,7 @@ static ge::graphStatus InplaceScatterAddTilingFunc(gert::TilingContext* context)
     uint64_t tilingKey = 1;
 
     if (FillTilingData(context, M, N, K, NAligned, frontCoreNum, tailCoreNum,
-                   frontCoreIndicesNum, tailCoreIndicesNum, ubSize) != ge::GRAPH_SUCCESS) {
+                   frontCoreIndicesNum, tailCoreIndicesNum) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
 
