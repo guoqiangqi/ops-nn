@@ -60,7 +60,7 @@ aclnnStatus aclnnApplyProximalGradientDescent(
 | `delta`  | 输入      | 梯度张量，shape 与 `var` 完全相同                          |
 | `varOut` | 输出      | 输出张量，shape/dtype/format 与 `var` 一致                 |
 
-详细字段（非连续张量/错误码等）参见 [aclnnApplyProximalGradientDescent.md](docs/aclnnApplyProximalGradientDescent.md)。
+详细字段（非连续张量/错误码等）参见 aclnnApplyProximalGradientDescent.md。
 
 ## 4. 数据类型与 shape 约束
 
@@ -113,7 +113,7 @@ bash run.sh
 
 ### 5.4 PyTorch ST
 
-参见 [tests/st/torch/README.md](tests/st/torch/) 下的 PyTorch 适配层与 L0+L1 精度用例。
+参见 tests/st/torch/README.md 下的 PyTorch 适配层与 L0+L1 精度用例。
 
 ## 6. 目录结构
 
@@ -153,10 +153,10 @@ ops/apply_proximal_gradient_descent/
 
 ## 7. 相关文档
 
-- [需求文档](docs/REQUIREMENTS.md)
-- [详细设计](docs/DESIGN.md)
-- [测试设计](docs/TEST_DESIGN.md)
-- [测试用例](docs/TEST_CASES.md)
-- [aclnn 接口文档](docs/aclnnApplyProximalGradientDescent.md)
-- [最终精度验收报告](docs/precision-report.md)
-- [开发日志](docs/LOG.md)
+- 需求文档
+- 详细设计
+- 测试设计
+- 测试用例
+- aclnn 接口文档
+- 最终精度验收报告
+- 开发日志

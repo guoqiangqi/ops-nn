@@ -62,10 +62,10 @@
 <table>
     <th>目录</th><th>描述</th>
     <tr>
-        <td><a href="./examples/AclNNInvocationNaive"> AclNNInvocationNaive</td><td>通过aclnn调用的方式调用SoftplusV2Grad算子。</td>
+        <td><a href="./examples/test_aclnn_softplus_v2_grad.cpp"> AclNNInvocationNaive</td><td>通过aclnn调用的方式调用SoftplusV2Grad算子。</td>
     </tr>
     <tr>
-        <td><a href="./examples/ascendoptest"> ascendoptest</td><td>通过ascendoptest调用的方式调用SoftplusV2Grad算子。</td>
+        <td>ascendoptest</td><td>通过ascendoptest调用的方式调用SoftplusV2Grad算子。</td>
     </tr>
 </table>
 
