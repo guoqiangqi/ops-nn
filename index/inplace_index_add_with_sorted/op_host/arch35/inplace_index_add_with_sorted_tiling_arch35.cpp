@@ -36,8 +36,7 @@ const int32_t INPUT_1 = 1;
 const int32_t INPUT_2 = 2;
 const int32_t INPUT_3 = 3;
 const int32_t INPUT_4 = 4;
-const int32_t BUFFER_NUM = 4; // double buffering
-const int32_t BUF_CNT = 3 * BUFFER_NUM;
+const int32_t BUF_CNT = 5; // double buffer : (var + update, b32) + (out, b16)
 const int32_t BLOCK_SIZE = 32;
 const int64_t UB_INDEX_NUM = 1536;
 const int64_t INDEX_BUFFER_SIZE = UB_INDEX_NUM * 2 * SIZE_OF_INT32;
@@ -205,8 +204,10 @@ ge::graphStatus InplaceIndexAddWithSortedTiling::RunKernelTiling()
 
 void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 {
-    maxSize = ((ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE) / SIZE_OF_FP32;
-    maxSize = (maxSize / 16) * 16;
+    maxSize = (ubSize / BUF_CNT) / BLOCK_SIZE * BLOCK_SIZE;
+    maxSize /= SIZE_OF_FP32; // 转为element
+    maxSize = (maxSize / 16) * 16; // 元素对齐
+
     usedCoreNum = indicesCount < coreNum ? indicesCount : coreNum;
     eachIndexCount = (indicesCount + usedCoreNum - 1) / usedCoreNum;
     usedCoreNum = (indicesCount + eachIndexCount - 1) / eachIndexCount;

@@ -27,7 +27,7 @@
 
 using namespace AscendC;
 
-constexpr int64_t BUFFER_NUM = 4;
+constexpr int64_t BUFFER_NUM = 2;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t INDEX_UB_NUM = 1536;
@@ -146,7 +146,7 @@ public:
         pipe->InitBuffer(inQueueSelfFix, BUFFER_NUM, maxSize * sizeof(float));
         pipe->InitBuffer(inQueueValueFix, BUFFER_NUM, maxSize * sizeof(float));
         pipe->InitBuffer(inQueueIndex, 1, NUM_TWO * INDEX_UB_NUM * sizeof(int32_t));
-        pipe->InitBuffer(outQueueOutFix, BUFFER_NUM, maxSize * sizeof(float));
+        pipe->InitBuffer(outQueueOutFix, BUFFER_NUM, maxSize * sizeof(T));
     }
 
     __aicore__ inline void Process()
@@ -165,7 +165,7 @@ public:
             } else if (coreId == usedCoreNum - 1) {
                 continue;
             }
-            PipeBarrier<PIPE_ALL>();
+            // PipeBarrier<PIPE_ALL>();
             SameIndexProcess(i);
         }
     }
@@ -290,7 +290,7 @@ private:
             }
         }
 
-        // 5. EnQue/DeQue float (sync MTE2 DMA)
+        // 5. EnQue/DeQue float (sync MTE2 DMA), alloc VECOUT buffer
         inQueueSelfFix.EnQue<float>(inputLocal);
         inputLocal = inQueueSelfFix.DeQue<float>();
     }
@@ -369,6 +369,7 @@ private:
     __aicore__ inline void CopyOut(int32_t index, int64_t progress, int64_t dataLen)
     {
         PipeBarrier<PIPE_V>();
+
         // Alloc from VECOUT queue — must EnQue to the same queue
         LocalTensor<T> outT = outQueueOutFix.AllocTensor<T>();
         // AscendC Cast float32 → T (only ONCE at CopyOut border)
@@ -393,7 +394,6 @@ private:
     GlobalTensor<int32_t> posGmFix;
     LocalTensor<float> inputLocal;
     LocalTensor<float> valueLocal;
-    LocalTensor<float> outLocal;
     LocalTensor<int32_t> indexLocal;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueSelfFix;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueValueFix;
