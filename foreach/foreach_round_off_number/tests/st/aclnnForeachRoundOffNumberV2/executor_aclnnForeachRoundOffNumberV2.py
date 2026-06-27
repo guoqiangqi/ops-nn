@@ -41,7 +41,10 @@ class aclnnForeachRoundOffNumberV2Executor(BaseApi):
         elif roundMode == ROUND_MODE_TRUNC:
             output = torch._foreach_trunc(x)
         elif roundMode == ROUND_MODE_FRAC:
-            output = torch._foreach_frac(x)
+            if x[0].dtype in [torch.int16, ]:
+                output = [torch.zeros_like(t) for t in x]
+            else:
+                output = torch._foreach_frac(x)
         return output
 
 @register("aclnnfunction_aclnnForeachRoundOffNumberV2")
