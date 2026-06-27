@@ -150,12 +150,16 @@ private:
         SetFlag<HardEvent::V_S>(eventVS);
         WaitFlag<HardEvent::V_S>(eventVS);
         float maxTemp = tmpTensor.GetValue(0);
-        float scaleTemp = this->quantMaxVal / maxTemp;
-        scaleTensor.SetValue(idx, 1 / scaleTemp);
+        // scale = maxTemp/127 先算，避免 127/maxTemp fp32 上溢
+        float scaleOutput = maxTemp / this->quantMaxVal;
+        scaleTensor.SetValue(idx, scaleOutput);
         event_t eventSV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_V));
         SetFlag<HardEvent::S_V>(eventSV);
         WaitFlag<HardEvent::S_V>(eventSV);
-        Muls(srcTensor, srcTensor, scaleTemp, this->numLastDim);
+        // 分两步乘, ratio = row/maxTemp ∈ [-1,1] 安全, 再 ×127
+        Muls(srcTensor, srcTensor, 1.0f / maxTemp, this->numLastDim);
+        PipeBarrier<PIPE_V>();
+        Muls(srcTensor, srcTensor, this->quantMaxVal, this->numLastDim);
         PipeBarrier<PIPE_V>();
     }
 
