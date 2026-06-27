@@ -595,13 +595,13 @@ inline static aclnnStatus CheckParams(
     }
     // MxFp8场景groupSize判断
     CHECK_RET(InferGroupSize(groupSize, isMxFp), ACLNN_ERR_PARAM_INVALID);
-    if (batch_split_factor != 1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            OP_NAME, "batchSplitFactor",
-            Ops::NN::FormatString("%d", batch_split_factor).c_str(),
-            Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    // if (batch_split_factor != 1) {
+    //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+    //         OP_NAME, "batchSplitFactor",
+    //         Ops::NN::FormatString("%d", batch_split_factor).c_str(),
+    //         Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
+    //     return ACLNN_ERR_PARAM_INVALID;
+    // }
     return ACLNN_SUCCESS;
 }
 

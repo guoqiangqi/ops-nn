@@ -238,9 +238,9 @@ static ge::graphStatus InferShapeForTransposeQuantBatchMatMul(InferShapeContext*
         return ge::GRAPH_FAILED);
 
     // batchSplitFactor only support 1
-    CHECK(
-        batchSplitFactor != nullptr && *batchSplitFactor != VALID_BATCH_SPLIT_FACTOR,
-        CUBE_INNER_ERR_REPORT(nameOp, "batchSplitFactor should be 1 ."), return ge::GRAPH_FAILED);
+    // CHECK(
+    //     batchSplitFactor != nullptr && *batchSplitFactor != VALID_BATCH_SPLIT_FACTOR,
+    //     CUBE_INNER_ERR_REPORT(nameOp, "batchSplitFactor should be 1 ."), return ge::GRAPH_FAILED);
 
     // Set shapeY
     ge::graphStatus ret = SetShapeY(*shapeY, shapeX1Transposed, shapeX2Transposed, *permY, *batchSplitFactor);

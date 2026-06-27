@@ -204,13 +204,13 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
         CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         int32_t batchSplitFactor = *(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
-        bool batchSplitFactorPermCheck = (batchSplitFactor == 1);
-        if (!batchSplitFactorPermCheck) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "batchSplitFactor", Ops::NN::FormatString("%d", batchSplitFactor).c_str(),
-                Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
-            return ge::GRAPH_FAILED;
-        }
+        // bool batchSplitFactorPermCheck = (batchSplitFactor == 1);
+        // if (!batchSplitFactorPermCheck) {
+        //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        //         args.opName, "batchSplitFactor", Ops::NN::FormatString("%d", batchSplitFactor).c_str(),
+        //         Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
+        //     return ge::GRAPH_FAILED;
+        // }
     }
     return ge::GRAPH_SUCCESS;
 }
