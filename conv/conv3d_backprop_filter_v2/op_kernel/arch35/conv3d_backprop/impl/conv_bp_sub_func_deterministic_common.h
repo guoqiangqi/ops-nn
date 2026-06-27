@@ -126,17 +126,23 @@ static __aicore__ inline void GatherDepthwise(Intf *self, uint32_t hwkLength, ui
 
         MicroAPI::UnalignReg u0;
         for (uint16_t i = 0; i < static_cast<uint16_t>(self->ctx.baseUseM_); i++) {
+            uint32_t srcBase = i * BLOCK_CUBE + i;
+            uint32_t dstBase = i * strideHwk;
             uint16_t j = 0;
+            uint32_t srcAcc = 0;
+            uint32_t dstAcc = 0;
             for (j = 0; j < (uint16_t)(loopSize - 1); j++) {
-                uint32_t srcoffset = i * BLOCK_CUBE + i + j * hwkSrcStride;
-                uint32_t dstoffset = i * strideHwk + j * indexLength;
+                uint32_t srcoffset = srcBase + srcAcc;
+                uint32_t dstoffset = dstBase + dstAcc;
                 MicroAPI::DataCopyGather(srcReg, srcPtr + srcoffset, vIndexReg, preg);
                 auto tmp = dstPtr + dstoffset;
                 MicroAPI::DataCopyUnAlign(tmp, srcReg, u0, indexLength);
                 MicroAPI::DataCopyUnAlignPost(tmp, u0, 0);
+                srcAcc += hwkSrcStride;
+                dstAcc += indexLength;
             }
-            uint32_t srcoffset = i * BLOCK_CUBE + i + j * hwkSrcStride;
-            uint32_t dstoffset = i * strideHwk + j * indexLength;
+            uint32_t srcoffset = srcBase + srcAcc;
+            uint32_t dstoffset = dstBase + dstAcc;
             MicroAPI::DataCopyGather(srcReg, srcPtr + srcoffset, vIndexReg, pregTail);
             auto tmp = dstPtr + dstoffset;
             MicroAPI::DataCopyUnAlign(tmp, srcReg, u0, indexLength);
@@ -299,15 +305,20 @@ static __aicore__ inline void Rearrange2GmScatter(Intf *self, uint32_t srcStride
                                         (cinIndex * cinSrcStride);
             uint32_t dstOffsetCin = cinIndex * cinDstStride;
             for (uint16_t hwkIndex = 0; hwkIndex < static_cast<uint16_t>(self->ctx.hwK_); hwkIndex++) {
+                uint32_t hwkSrcBase = hwkIndex * hwkSrcStride;
                 uint16_t coutIndex = 0;
+                uint32_t coutSrcAcc = 0;
+                uint32_t coutDstAcc = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                    uint32_t srcOffset = srcOffsetCin + hwkIndex * hwkSrcStride + coutIndex * sregU8;
-                    uint32_t dstOffset = dstOffsetCin + hwkIndex + coutIndex * coutDstStride;
+                    uint32_t srcOffset = srcOffsetCin + hwkSrcBase + coutSrcAcc;
+                    uint32_t dstOffset = dstOffsetCin + hwkIndex + coutDstAcc;
                     MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                     MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
+                    coutSrcAcc += sregU8;
+                    coutDstAcc += coutDstStride;
                 }
-                uint32_t srcOffset = srcOffsetCin + hwkIndex * hwkSrcStride + coutIndex * sregU8;
-                uint32_t dstOffset = dstOffsetCin + hwkIndex + coutIndex * coutDstStride;
+                uint32_t srcOffset = srcOffsetCin + hwkSrcBase + coutSrcAcc;
+                uint32_t dstOffset = dstOffsetCin + hwkIndex + coutDstAcc;
 
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, pregTail);
@@ -588,15 +599,21 @@ static __aicore__ inline void Rearrange2GmScatterBaseNUndivided(Intf *self, cons
         MicroAPI::DataCopy(vIndexReg, indexPtr);
 
         for (uint16_t wkIndex = 0; wkIndex < iterWk; wkIndex++) {
+            uint32_t wkSrcBase = wkIndex * wkSrcStride;
+            uint32_t wkDstBase = wkIndex * BLOCK_CUBE;
             uint16_t coutIndex = 0;
+            uint32_t coutSrcAcc = 0;
+            uint32_t coutDstAcc = 0;
             for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                uint32_t srcOffset = coutIndex * SREG_PROC_NUM + wkIndex * wkSrcStride;
-                uint32_t dstOffset = coutIndex * coutDstStride + wkIndex * BLOCK_CUBE;
+                uint32_t srcOffset = coutSrcAcc + wkSrcBase;
+                uint32_t dstOffset = coutDstAcc + wkDstBase;
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
+                coutSrcAcc += SREG_PROC_NUM;
+                coutDstAcc += coutDstStride;
             }
-            uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + wkIndex * wkSrcStride;
-            uint32_t dstOffsetTail = coutIndex * coutDstStride + wkIndex * BLOCK_CUBE;
+            uint32_t srcOffsetTail = coutSrcAcc + wkSrcBase;
+            uint32_t dstOffsetTail = coutDstAcc + wkDstBase;
             MicroAPI::DataCopy(srcReg, srcPtr + srcOffsetTail);
             MicroAPI::DataCopyScatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
         }
@@ -668,16 +685,23 @@ static __aicore__ inline void Rearrange2GmScatterDeterForNDHWC(
         MicroAPI::DataCopy(vIndexReg, indexPtr);
 
         for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
+            uint32_t cinSrcBase = cinIndex * cinSrcStride;
             for (uint16_t hkWkIndex = 0; hkWkIndex < iterHkWk; hkWkIndex++) {
+                uint32_t hwkSrcBase = hkWkIndex * hkWkSrcStride + cinSrcBase;
+                uint32_t hwkDstBase = cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
                 uint16_t coutIndex = 0;
+                uint32_t coutSrcAcc = 0;
+                uint32_t coutDstAcc = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                    uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                    uint32_t dstOffset = coutIndex * coutDstStride + cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
+                    uint32_t srcOffset = coutSrcAcc + hwkSrcBase;
+                    uint32_t dstOffset = coutDstAcc + hwkDstBase;
                     MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                     MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
+                    coutSrcAcc += SREG_PROC_NUM;
+                    coutDstAcc += coutDstStride;
                 }
-                uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                uint32_t dstOffsetTail = coutIndex * coutDstStride + cinIndex * BLOCK_CUBE + hkWkIndex * hkWkDstStride;
+                uint32_t srcOffsetTail = coutSrcAcc + hwkSrcBase;
+                uint32_t dstOffsetTail = coutDstAcc + hwkDstBase;
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffsetTail);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
             }
@@ -726,16 +750,24 @@ static __aicore__ inline void Rearrange2GmScatterDeterForDHWCN(
         MicroAPI::DataCopy(vIndexReg, indexPtr);
 
         for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
+            uint32_t cinSrcBase = cinIndex * cinSrcStride;
+            uint32_t cinDstBase = cinIndex * BLOCK_CUBE * coutNum;
             for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(srcStride); hkWkIndex++) {
+                uint32_t hwkSrcBase = hkWkIndex * hkWkSrcStride + cinSrcBase;
+                uint32_t hwkDstBase = hkWkIndex * (baseCin * coutNum) + cinDstBase;
                 uint16_t coutIndex = 0;
+                uint32_t coutSrcAcc = 0;
+                uint32_t coutDstAcc = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                    uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                    uint32_t dstOffset = hkWkIndex * (baseCin * coutNum) + (cinIndex * BLOCK_CUBE * coutNum) + coutIndex * C0_PER_REG;
+                    uint32_t srcOffset = coutSrcAcc + hwkSrcBase;
+                    uint32_t dstOffset = coutDstAcc + hwkDstBase;
                     MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                     MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
+                    coutSrcAcc += SREG_PROC_NUM;
+                    coutDstAcc += C0_PER_REG;
                 }
-                uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride + cinIndex * cinSrcStride;
-                uint32_t dstOffsetTail = hkWkIndex * (baseCin * coutNum) + (cinIndex * BLOCK_CUBE * coutNum) + coutIndex * C0_PER_REG;
+                uint32_t srcOffsetTail = coutSrcAcc + hwkSrcBase;
+                uint32_t dstOffsetTail = coutDstAcc + hwkDstBase;
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffsetTail);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
             }
@@ -784,18 +816,24 @@ static __aicore__ inline void Rearrange2GmScatterDeter(Intf *self, const uint32_
         MicroAPI::DataCopy(vIndexReg, indexPtr);
 
         for (uint16_t cinIndex = 0; cinIndex < iterCin; cinIndex++) {
+            uint32_t cinSrcBase = cinIndex * cinSrcStride;
+            uint32_t cinDstBase = cinIndex * cinDstStride;
             for (uint16_t hkWkIndex = 0; hkWkIndex < static_cast<uint16_t>(self->ctx.hwK_); hkWkIndex++) {
+                uint32_t hwkSrcBase = hkWkIndex * hkWkSrcStride + cinSrcBase;
+                uint32_t hwkDstBase = hkWkIndex + cinDstBase;
                 uint16_t coutIndex = 0;
+                uint32_t coutSrcAcc = 0;
+                uint32_t coutDstAcc = 0;
                 for (coutIndex = 0; coutIndex < static_cast<uint16_t>(iterCout - 1); coutIndex++) {
-                    uint32_t srcOffset = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride +
-                        cinIndex * cinSrcStride;
-                    uint32_t dstOffset = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                    uint32_t srcOffset = coutSrcAcc + hwkSrcBase;
+                    uint32_t dstOffset = coutDstAcc + hwkDstBase;
                     MicroAPI::DataCopy(srcReg, srcPtr + srcOffset);
                     MicroAPI::DataCopyScatter(dstPtr + dstOffset, srcReg, vIndexReg, preg);
+                    coutSrcAcc += SREG_PROC_NUM;
+                    coutDstAcc += coutDstStride;
                 }
-                uint32_t srcOffsetTail = coutIndex * SREG_PROC_NUM + hkWkIndex * hkWkSrcStride +
-                    cinIndex * cinSrcStride;
-                uint32_t dstOffsetTail = coutIndex * coutDstStride + hkWkIndex + cinIndex * cinDstStride;
+                uint32_t srcOffsetTail = coutSrcAcc + hwkSrcBase;
+                uint32_t dstOffsetTail = coutDstAcc + hwkDstBase;
                 MicroAPI::DataCopy(srcReg, srcPtr + srcOffsetTail);
                 MicroAPI::DataCopyScatter(dstPtr + dstOffsetTail, srcReg, vIndexReg, pregTail);
             }
@@ -880,19 +918,22 @@ static __aicore__ inline void GetCutShape(Intf *self, DeterMinisticShape &deterS
     uint64_t splitedMIter = Ceil(self->ctx.baseUseM_, cutMSize);
     uint64_t splitedNIter = Ceil(self->ctx.baseUseN_, cutNSize);
     uint64_t workspaceOffset = 0;
-    uint64_t pingpongIdx = 0;
+    uint64_t inx = 0;
 
     for (uint64_t i = 0; i < splitedNIter; i++) {
+        uint64_t usedNBase = i * cutNSize;
+        uint64_t usedMAcc = 0;
         for (uint64_t j = 0; j < splitedMIter; j++) {
-            uint64_t inx = pingpongIdx + i * splitedMIter + j;
-            deterShape.mSize[inx] = (j == (splitedMIter - 1)) ? (self->ctx.baseUseM_ - cutMSize * j) : cutMSize;
-            deterShape.nSize[inx] = (i == (splitedNIter - 1)) ? (self->ctx.baseUseN_ - cutNSize * i) : cutNSize;
+            deterShape.mSize[inx] = (j == (splitedMIter - 1)) ? (self->ctx.baseUseM_ - usedMAcc) : cutMSize;
+            deterShape.nSize[inx] = (i == (splitedNIter - 1)) ? (self->ctx.baseUseN_ - usedNBase) : cutNSize;
             deterShape.mnSize[inx] = deterShape.mSize[inx] * deterShape.nSize[inx];
-            deterShape.usedMSize[inx] = j * cutMSize;
-            deterShape.usedNSize[inx] = i * cutNSize;
+            deterShape.usedMSize[inx] = usedMAcc;
+            deterShape.usedNSize[inx] = usedNBase;
             deterShape.addrOffset[inx] = workspaceOffset;
             deterShape.isNTail[inx] = (self->ctx.curNIdx_ == self->ctx.nIter_ - 1) && (i == splitedNIter - 1);
             workspaceOffset += deterShape.mnSize[inx];
+            usedMAcc += cutMSize;
+            inx++;
         }
     }
 }
@@ -931,15 +972,18 @@ static __aicore__ inline void MovOutL0cForDeterministicRefactor(Intf *self, Loca
 
     uint64_t alignedUseM = ShiftMulM0(ShiftCeilM0(self->ctx.baseUseM_, BLOCK_CUBE), BLOCK_CUBE);
     for (uint64_t i = 0; i < splitedNIter; i++) {
-        fixPipeParams.nSize = (i == (splitedNIter - 1)) ? (self->ctx.baseUseN_ - cutNSize * i) : cutNSize;
+        uint64_t nUsedAcc = i * cutNSize;
+        uint64_t nL0cBase = nUsedAcc * alignedUseM;
+        fixPipeParams.nSize = (i == (splitedNIter - 1)) ? (self->ctx.baseUseN_ - nUsedAcc) : cutNSize;
+        uint64_t jMAcc = 0;
         for (uint64_t j = 0; j < splitedMIter; j++) {
-            fixPipeParams.mSize = (j == (splitedMIter - 1)) ? (self->ctx.baseUseM_ - cutMSize * j) : cutMSize;
+            fixPipeParams.mSize = (j == (splitedMIter - 1)) ? (self->ctx.baseUseM_ - jMAcc) : cutMSize;
             fixPipeParams.srcStride = alignedUseM;
             fixPipeParams.dstStride = ShiftMulM0(fixPipeParams.mSize, BLOCK_CUBE);
-            // l0c: cin1 hkwk cout1 cout0 cin0, gm: cin1 hkwk cout cin0, cin0=16
-            uint64_t l0cAddress = i * cutNSize * alignedUseM + ShiftMulM0(j * cutMSize, BLOCK_CUBE);
+            uint64_t l0cAddress = nL0cBase + ShiftMulM0(jMAcc, BLOCK_CUBE);
             Fixpipe<typename Intf::DstT, float, CFG_NZ>(output[workspaceOffset], l0c[l0cAddress], fixPipeParams);
             workspaceOffset += fixPipeParams.mSize * fixPipeParams.nSize;
+            jMAcc += cutMSize;
         }
     }
 }

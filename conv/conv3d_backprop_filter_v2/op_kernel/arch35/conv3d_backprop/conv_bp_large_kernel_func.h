@@ -145,10 +145,11 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
     uint64_t hwkLoopEnd = (usedN + self->ctx.baseUseN_) / self->ctx.tiling_->n0;
     uint64_t hkIdx = 0;
     uint64_t wkIdx = 0;
+    uint64_t dstL0cOffsetAcc = dstL0cOffsetBase;
+    uint64_t dstL0cOffsetStep = self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
     for (uint64_t hwkLoopIdx = hwkLoopStart; hwkLoopIdx < hwkLoopEnd; hwkLoopIdx++) {
         getHWkIdx(self, hwkLoopIdx, hkIdx, wkIdx);
-        self->ctx.dstL0cOffset_ =
-            dstL0cOffsetBase + (hwkLoopIdx - hwkLoopStart) * self->ctx.tiling_->baseM * self->ctx.tiling_->n0;
+        self->ctx.dstL0cOffset_ = dstL0cOffsetAcc;
         initParasSplitKernelHW(self);
         isFirstMmad = true;
 
@@ -234,7 +235,6 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
                     if (self->ctx.l0aPingPongFlag_) {
                         l0b = l0b[l0bPingPongAddr];
                     }
-                    // posM
                     self->ctx.load3d_.mStartPt = (k - kbIdx) * self->ctx.tiling_->baseK % self->ctx.singleShapeWo_ +
                                                  kbIdx * self->ctx.tiling_->baseK;
 
@@ -299,6 +299,7 @@ __aicore__ inline void ComputeSplitKernelHW(Intf* self, Out2L1ScalarParams& out2
         // batchout 偏移后的地址要还原回来
         out2L1Params.out2A1SrcAddr = out2A1BatchDoutSrcAddrStart;
         out2L1Params.out2B1SrcAddr = out2B1BatchDoutSrcAddrStart;
+        dstL0cOffsetAcc += dstL0cOffsetStep;
     }
     self->ctx.dstL0cOffset_ = dstL0cOffsetBase;
     self->ctx.baseUseM_ = baseUseMBak;
