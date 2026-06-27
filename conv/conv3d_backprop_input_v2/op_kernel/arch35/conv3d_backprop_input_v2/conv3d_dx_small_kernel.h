@@ -70,6 +70,7 @@ private:
 
     bool hasBias_ = false;
     bool hasScale_ = false;
+    bool hasLoadB1_ = false;
 
     __aicore__ inline uint32_t GetBiasL1OffBytes() const
     {
@@ -157,7 +158,11 @@ private:
         uint32_t localMStart = 0;
         CalcLocalA1Params(mStart, curMAlign, localHoStart, localHoSize, localPadUp, localMStart);
         LoadDedyL1(a1, batchIdx, localHoStart, localHoSize);
-        LoadWeightL1(b1, nStart, curN, curNAlign);
+        // tiling准入时要求B1矩阵全载，故只需要在开始时加载一次即可
+        if (!hasLoadB1_) {
+            LoadWeightL1(b1, nStart, curN, curNAlign);
+            hasLoadB1_ = true;
+        }
         LoadBiasScaleL1(nStart, curN);
         SetFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
         WaitFlag<HardEvent::MTE2_MTE1>(static_cast<event_t>(2));
