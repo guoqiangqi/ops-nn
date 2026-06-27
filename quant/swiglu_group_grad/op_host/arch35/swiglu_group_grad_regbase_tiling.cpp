@@ -32,10 +32,9 @@ ge::graphStatus SwigluGroupGradRegBaseTiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradRegBaseTiling::IsCapable()
 {
-    bool canUseSimt = (inputData.isYOrigin == 0);
-    bool preferSimt = canUseSimt &&
-        ((inputData.totalRows < coreNumAll_ / 2) || (inputData.H < VL_FP32_ARCH35 / 2));
-    return !preferSimt;
+    // bool preferSimt = (inputData.totalRows < coreNumAll_ / 2) || (inputData.H < VL_FP32_ARCH35 / 2);
+    // return !preferSimt;
+    return false;
 }
 
 ge::graphStatus SwigluGroupGradRegBaseTiling::DoLibApiTiling()

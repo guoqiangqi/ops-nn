@@ -33,7 +33,7 @@ ge::graphStatus SwigluGroupGradSimtTiling::GetShapeAttrsInfo()
 
 bool SwigluGroupGradSimtTiling::IsCapable()
 {
-    return (inputData.totalRows < coreNumAll_ / 2) || (inputData.H < VL_FP32_ARCH35 / 2);
+    return true;
 }
 
 ge::graphStatus SwigluGroupGradSimtTiling::DoLibApiTiling()
@@ -90,12 +90,12 @@ uint64_t SwigluGroupGradSimtTiling::GetTilingKey() const
 {
     uint64_t key = GET_TPL_TILING_KEY(
         static_cast<uint32_t>(schMode_), static_cast<uint32_t>(inputData.hasClamp),
-        static_cast<uint32_t>(inputData.isWeight), static_cast<uint32_t>(0),
+        static_cast<uint32_t>(inputData.isWeight), static_cast<uint32_t>(inputData.isYOrigin),
         static_cast<uint32_t>(inputData.isGroupIndex));
 
     OP_LOGI(context_->GetNodeName(),
-        "Simt GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=0(forced), isGroupIndex=%ld",
-        key, schMode_, inputData.hasClamp, inputData.isWeight, inputData.isGroupIndex);
+        "Simt GetTilingKey: key=%lu, schMode=%ld, hasClamp=%ld, isWeight=%ld, isYOrigin=%ld, isGroupIndex=%ld",
+        key, schMode_, inputData.hasClamp, inputData.isWeight, inputData.isYOrigin, inputData.isGroupIndex);
     return key;
 }
 

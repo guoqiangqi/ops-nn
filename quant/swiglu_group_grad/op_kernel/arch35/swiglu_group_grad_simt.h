@@ -23,6 +23,7 @@
  *   inType          — bfloat16_t / half / float
  *   HAS_CLAMP       — 0/1, compile-time prune of clamp/clip subgraph
  *   IS_WEIGHT       — 0/1, w_t broadcast & gradWeight computation
+ *   IS_Y_ORIGIN     — 0/1, y_origin load & gradWeight uses real y_origin (else zeros)
  *   IS_GROUP_INDEX  — 0/1, m_r mask via groupIndex/trunc
  *
  * Gradient formulas (open-interval convention, aligned with remote aclnn doc):
@@ -155,7 +156,7 @@ __simt_callee__ inline float SimtDu(float dy, float f, float w, float mu, float 
 // ── DwAccum — dw += dy · y_origin (NO mask on gradWeight!) ──────────────
 __simt_callee__ inline float SimtDwAccum(float dy, float yo) { return dy * yo; }
 
-template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_GROUP_INDEX>
+template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_Y_ORIGIN, uint64_t IS_GROUP_INDEX>
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt(
     __gm__ inType* dyAddr, __gm__ inType* xAddr, __gm__ inType* dxOutAddr, __gm__ float* weightAddr,
     __gm__ inType* yOriginAddr, __gm__ float* gradWeightAddr, int64_t H, int64_t dim2H, int64_t totalRows,
@@ -201,8 +202,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
             // B5: SiluPrime
             float sp = SimtSiluPrime(s, f);
 
-            // DwAccum: dw += dy · y_origin (before dg/du, reuse dy)
-            if constexpr (IS_WEIGHT) {
+            // DwAccum: dw += dy · y_origin (only when yOrigin provided, matches golden)
+            if constexpr (IS_WEIGHT && IS_Y_ORIGIN) {
                 if (yOriginAddr != nullptr) {
                     float yoVal = PromoteToFloat<inType>(yOriginAddr[r * H + h]);
                     dwAccum += SimtDwAccum(dyVal, yoVal);
@@ -224,7 +225,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_THREAD_NUM) inline void ComputeGradSimt
     }
 }
 
-template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_GROUP_INDEX>
+template <typename inType, uint64_t HAS_CLAMP, uint64_t IS_WEIGHT, uint64_t IS_Y_ORIGIN, uint64_t IS_GROUP_INDEX>
 class SwigluGroupGradSimt {
 public:
     __aicore__ inline SwigluGroupGradSimt() {}
@@ -254,8 +255,8 @@ private:
     float c_ = 0.0f;
 };
 
-template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HGI>
-__aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HGI>::Init(
+template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HGI>
+__aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Init(
     GM_ADDR dy, GM_ADDR x, GM_ADDR topkWeightOptional, GM_ADDR yOrigin, GM_ADDR availTokenOptional, GM_ADDR dxOut,
     GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, const SwigluGroupGradSimtTilingData* td)
 {
@@ -271,8 +272,11 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HGI>::Init(
 
     if constexpr (HTK) {
         weightAddr_ = reinterpret_cast<__gm__ float*>(topkWeightOptional);
-        yOriginAddr_ = reinterpret_cast<__gm__ inType*>(yOrigin);
         gradWeightAddr_ = reinterpret_cast<__gm__ float*>(dTopWeightsOutOptional);
+    }
+
+    if constexpr (HTK && HYO) {
+        yOriginAddr_ = reinterpret_cast<__gm__ inType*>(yOrigin);
     }
 
     if constexpr (HGI) {
@@ -282,8 +286,8 @@ __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HGI>::Init(
     trunc_ = ComputeTrunc();
 }
 
-template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HGI>
-__aicore__ inline int64_t SwigluGroupGradSimt<inType, HC, HTK, HGI>::ComputeTrunc()
+template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HGI>
+__aicore__ inline int64_t SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::ComputeTrunc()
 {
     int64_t trunc = totalRows_;
     if constexpr (HGI) {
@@ -302,14 +306,14 @@ __aicore__ inline int64_t SwigluGroupGradSimt<inType, HC, HTK, HGI>::ComputeTrun
     return trunc;
 }
 
-template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HGI>
-__aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HGI>::Process()
+template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HGI>
+__aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Process()
 {
     if (totalRows_ == 0) {
         return;
     }
 
-    AscendC::Simt::VF_CALL<ComputeGradSimt<inType, HC, HTK, HGI>>(
+    AscendC::Simt::VF_CALL<ComputeGradSimt<inType, HC, HTK, HYO, HGI>>(
         AscendC::Simt::Dim3(SIMT_THREAD_NUM), dyAddr_, xAddr_, dxOutAddr_, weightAddr_, yOriginAddr_, gradWeightAddr_,
         H_, dim2H_, totalRows_, trunc_, c_);
 }
