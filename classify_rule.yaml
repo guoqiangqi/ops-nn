@@ -476,6 +476,7 @@ conv_backward-c@ops-nn:
       style:
         - ops/ops-nn/rnn/dynamic_rnn/
         - ops/ops-nn/rnn/dynamic_rnnv2/
+        - ops/ops-nn/rnn/gru/
         - ops/ops-nn/rnn/single_layer_lstm_grad/
         - ops/ops-nn/rnn/thnn_fused_lstm_cell/
         - ops/ops-nn/rnn/thnn_fused_lstm_cell_grad/
@@ -573,6 +574,8 @@ conv_backward-c@ops-nn:
         - ops/ops-nn/conv/convolution_backward/examples/
         - ops/ops-nn/rnn/dynamic_rnn/tests/
         - ops/ops-nn/rnn/dynamic_rnn/examples/
+        - ops/ops-nn/rnn/gru/tests/
+        - ops/ops-nn/rnn/gru/examples/
         - ops/ops-nn/rnn/dynamic_rnnv2/tests/
         - ops/ops-nn/rnn/dynamic_rnnv2/examples/
         - ops/ops-nn/rnn/single_layer_lstm_grad/tests/
@@ -654,9 +657,8 @@ convolution_backprop@ops-nn:
   src:
     release:
       style:
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_graph
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/
+        - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2_arch35.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_dx_kernel_split_block.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_bp_common_func.h
@@ -666,26 +668,21 @@ convolution_backprop@ops-nn:
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_bp_util.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/arch35/convolution_3d_backprop/conv3d_bp_func.h
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h
-        - ops/ops-nn/conv/conv3d_transpose_v2/op_graph
-        - ops/ops-nn/conv/conv3d_transpose_v2/op_host/op_tiling/arch35
+        - ops/ops-nn/conv/conv3d_transpose_v2/op_host/op_tiling/arch35/
         - ops/ops-nn/conv/conv3d_transpose_v2/op_kernel/conv3d_transpose_v2_arch35_tiling_key.h
         - ops/ops-nn/conv/conv3d_transpose_v2/op_kernel/arch35/conv3d_transpose_v2_arch35.h
-        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_graph
-        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch35
-        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35
+        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_host/op_tiling/arch35/
+        - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop/conv_bp_func.h
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop/conv_bp_impl_base.h
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop/impl/dav_v310/conv_bp_sub_func_deterministic_calculate.h
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/op_kernel/arch35/conv3d_backprop_filter_v2/conv3d_backprop_filter_v2.h
-        - ops/ops-nn/conv/convolution_backward/op_api
+        - ops/ops-nn/conv/convolution_backward/op_api/
         - ops/ops-nn/conv/common/op_host/conv_backprop_infershape.cpp
       opensource_style: null
       kernel_style: null
     unrelease:
-      test_code:
-        - ops/ops-nn/conv/conv3d_transpose_v2/tests
-        - ops/ops-nn/conv/conv3d_backprop_input_v2/tests
-        - ops/ops-nn/conv/conv3d_backprop_filter_v2/tests
+      test_code: null
       non_delivery:
         - ops/ops-nn/conv/conv3d_backprop_input_v2/op_host/op_tiling/arch35/conv3d_backprop_input_v2_base_tiling_arch35.cpp
       open_source: null
@@ -802,7 +799,7 @@ activation-c@ops-nn:
         - ops/ops-nn/activation/swish/op_api/
         - ops/ops-nn/activation/swish_grad/op_api/
         - ops/ops-nn/activation/threshold/
-        - ops/ops-nn/activation/threshold_grad_v2_d/
+        - ops/ops-nn/activation/threshold_grad_v2_d/op_api/
         - ops/ops-nn/rnn/bidirection_lstm/op_host/bidirection_lstm_tiling.cpp
       opensource_style: null
       kernel_style: null
@@ -1065,7 +1062,10 @@ foreach-c@ops-nn:
         - ops/ops-nn/foreach/foreach_pow_scalar/op_host/foreach_pow_scalar_def.cpp
         - ops/ops-nn/foreach/foreach_pow_scalar/op_kernel/foreach_pow_scalar.cpp
         - ops/ops-nn/foreach/foreach_pow_scalar_and_tensor/
-        - ops/ops-nn/foreach/foreach_pow_scalar_list/
+        - ops/ops-nn/foreach/foreach_pow_scalar_list/op_graph/
+        - ops/ops-nn/foreach/foreach_pow_scalar_list/op_host/foreach_pow_scalar_list_def.cpp
+        - ops/ops-nn/foreach/foreach_pow_scalar_list/op_kernel/foreach_pow_scalar_list.cpp
+        - ops/ops-nn/foreach/foreach_pow_scalar_list/op_kernel/foreach_pow_scalar_list.h
         - ops/ops-nn/foreach/foreach_reciprocal/op_graph/
         - ops/ops-nn/foreach/foreach_reciprocal/op_host/foreach_reciprocal_def.cpp
         - ops/ops-nn/foreach/foreach_reciprocal/op_kernel/foreach_reciprocal.cpp
@@ -1721,6 +1721,7 @@ norm-c@ops-nn:
         - ops/ops-nn/norm/rms_norm_grad/op_kernel/rms_norm_grad_split_n_high_precision.h
         - ops/ops-nn/norm/rms_norm_grad/op_kernel/rms_norm_grad_whole_reduce_d.h
         - ops/ops-nn/norm/rms_norm_grad/op_kernel/rms_norm_grad_whole_reduce_n.h
+        - ops/ops-nn/norm/rms_norm_grad_quant/
         - ops/ops-nn/norm/rms_norm_quant/
         - ops/ops-nn/norm/sync_batch_norm_backward_elemt/
         - ops/ops-nn/norm/sync_batch_norm_backward_reduce/
@@ -2023,6 +2024,14 @@ loss-c@ops-nn:
         - ops/ops-nn/optim/apply_adam_w_v2/op_kernel/apply_adam_w_v2_fp.h
         - ops/ops-nn/optim/apply_adam_w_v2/op_kernel/apply_adam_w_v2_mix_dtype.h
         - ops/ops-nn/optim/apply_adam_w_v2/op_kernel/apply_adam_w_v2.cpp
+        - ops/ops-nn/optim/fused_sgd/docs/
+        - ops/ops-nn/optim/fused_sgd/README.md
+        - ops/ops-nn/optim/fused_sgd/op_host/
+        - ops/ops-nn/optim/fused_sgd/op_kernel/fused_sgd_base.h
+        - ops/ops-nn/optim/fused_sgd/op_kernel/fused_sgd_f16_bf16.h
+        - ops/ops-nn/optim/fused_sgd/op_kernel/fused_sgd_f32.h
+        - ops/ops-nn/optim/fused_sgd/op_kernel/fused_sgd_tiling_data.h
+        - ops/ops-nn/optim/fused_sgd/op_kernel/fused_sgd.cpp
         - ops/ops-nn/optim/apply_fused_ema_adam/
       opensource_style: null
       kernel_style: null
@@ -2089,6 +2098,8 @@ loss-c@ops-nn:
         - ops/ops-nn/optim/apply_adam_w_quant/tests/
         - ops/ops-nn/optim/apply_adam_w_v2/examples/
         - ops/ops-nn/optim/apply_adam_w_v2/tests/
+        - ops/ops-nn/optim/fused_sgd/examples/
+        - ops/ops-nn/optim/fused_sgd/tests/
         - ops/ops-nn/optim/apply_fused_ema_adam/examples/
         - ops/ops-nn/optim/apply_fused_ema_adam/tests/
       non_delivery: null
@@ -2209,7 +2220,6 @@ VC1@ops-nn:
         - ops/ops-nn/quant/trans_quant_param_v2/op_kernel/trans_quant_param_v2.h
         - ops/ops-nn/index/quant_update_scatter/
         - ops/ops-nn/index/sparse_slice/
-        - ops/ops-nn/quant/quant_max/
       opensource_style: null
       kernel_style: null
     unrelease:
@@ -2299,6 +2309,41 @@ VC2@ops-nn:
       kernel_style: null
     unrelease:
       test_code: null
+      non_delivery: null
+      open_source: null
+
+VC3@ops-nn:
+  src:
+    release:
+      style:
+        # concat_offset
+        - ops/ops-nn/index/concat_offset/op_host/arch35/
+        - ops/ops-nn/index/concat_offset/op_kernel/arch35/
+        # quant_max
+        - ops/ops-nn/quant/quant_max/
+        # reverse_sequence
+        - ops/ops-nn/index/reverse_sequence/
+        # glu
+        - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.cpp
+        - ops/ops-nn/activation/glu/op_host/glu_tiling_arch35.h
+        - ops/ops-nn/activation/glu/op_kernel/arch35/
+      opensource_style: null
+      kernel_style: null
+    unrelease:
+      test_code:
+        # concat_offset
+        - ops/ops-nn/index/concat_offset/tests/
+        # quant_max
+        - ops/ops-nn/quant/quant_max/examples/
+        - ops/ops-nn/quant/quant_max/tests/
+        # reverse_sequence
+        - ops/ops-nn/index/reverse_sequence/examples/
+        - ops/ops-nn/index/reverse_sequence/tests/
+        - ops/ops-nn/index/reverse_sequence/op_kernel_aicpu/
+        # glu
+        - ops/ops-nn/activation/glu/examples/*.cpp
+        - ops/ops-nn/activation/glu/tests/**/*.py
+        - ops/ops-nn/activation/glu/tests/**/*.cpp
       non_delivery: null
       open_source: null
 
@@ -2457,8 +2502,6 @@ VC8@ops-nn:
         - ops/ops-nn/index/gather_v2/op_kernel/arch35/
         - ops/ops-nn/index/embedding/op_host/arch35/
         - ops/ops-nn/index/embedding/op_kernel/arch35/
-        - ops/ops-nn/index/concat_offset/op_host/arch35/
-        - ops/ops-nn/index/concat_offset/op_kernel/arch35/
         - ops/ops-nn/index/sparse_segment_mean/op_host/arch35/
         - ops/ops-nn/index/sparse_segment_mean/op_kernel/arch35/
         - ops/ops-nn/index/scatter/op_host/arch35/
@@ -2505,7 +2548,6 @@ VC8@ops-nn:
         - ops/ops-nn/index/gather_v2/tests/
         - ops/ops-nn/index/embedding/examples/
         - ops/ops-nn/index/embedding/tests/
-        - ops/ops-nn/index/concat_offset/tests/
         - ops/ops-nn/index/sparse_segment_mean/tests/
         - ops/ops-nn/index/scatter_nd/examples/
         - ops/ops-nn/index/scatter_nd/tests/
