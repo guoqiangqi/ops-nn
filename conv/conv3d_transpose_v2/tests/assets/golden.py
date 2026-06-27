@@ -314,19 +314,18 @@ def process_output_format_a2_a3(out, output_format, output_ori_shapes):
     return out
 
 
-def process_output_format_a5(out, output_format, input_format):
+def process_output_format_a5(out, output_format):
     """
     Process output format conversion for Ascend 950PR/950DT (A5).
 
-    Supported formats:
+    PyTorch conv_transpose3d always outputs NCDHW; convert to the kernel's
+    physical output_format. Conversion direction depends only on output_format.
+    Supported:
     - y: NCDHW, NDHWC
     """
-    if output_format == NDHWC_FORMAT and input_format == NCDHW_FORMAT:
+    if output_format == NDHWC_FORMAT:
         # NCDHW -> NDHWC: (N, C, D, H, W) -> (N, D, H, W, C)
         out = out.transpose((0, 2, 3, 4, 1))
-    elif output_format == NCDHW_FORMAT and input_format == NDHWC_FORMAT:
-        # NDHWC -> NCDHW: (N, D, H, W, C) -> (N, C, D, H, W)
-        out = out.transpose((0, 4, 1, 2, 3))
 
     return out
 
@@ -406,7 +405,6 @@ def conv3d_transpose_v2_golden(input_size, x, filter, bias=None, offset_w=None,
     import torch.nn.functional as F
 
     input_formats = kwargs.get("input_formats", [NCDHW_FORMAT, NCDHW_FORMAT])
-    input_format = input_formats[0]
     short_soc_version = kwargs.get("short_soc_version", "")
     input_ori_shapes = kwargs.get("input_ori_shapes", None)
     is_950 = is_ascend950(short_soc_version)
@@ -526,7 +524,7 @@ def conv3d_transpose_v2_golden(input_size, x, filter, bias=None, offset_w=None,
 
     # Process output format conversion based on SoC version
     if is_950:
-        out = process_output_format_a5(out, output_format, input_format)
+        out = process_output_format_a5(out, output_format)
     else:
         out = process_output_format_a2_a3(out, output_format, output_ori_shapes)
 
