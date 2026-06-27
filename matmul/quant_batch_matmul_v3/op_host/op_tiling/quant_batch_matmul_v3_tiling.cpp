@@ -547,11 +547,17 @@ bool QuantBatchMatmulV3Tiling::CheckInputInBoundary() const
     if (inputParams_.scaleDtype != ge::DT_FLOAT && inputParams_.scaleDtype != ge::DT_BF16) {
         return false;
     }
+    auto scaleShape = context_->GetInputShape(SCALE_INDEX)->GetOriginShape();
+    auto pertokenShape = context_->GetOptionalInputShape(PERTOKEN_SCALE_INDEX);
 
-    if (!inputParams_.isPertoken || (!inputParams_.isPerTensor && !inputParams_.isPerChannel)) {
+    if (pertokenShape == nullptr) {
         return false;
     }
 
+    if (scaleShape.GetDimNum() != 1 || pertokenShape->GetStorageShape().GetDimNum() != 1) {
+        return false;
+    }
+    
     return true;
 }
 
