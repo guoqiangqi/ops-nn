@@ -8,12 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-# ★ 关键修复：直接在 op_host 中注册包
+# ★ 确保 package_name 有值
 if(NOT package_name)
     set(package_name "custom")
 endif()
 
-# ★ 直接注册包
+# ★ 注册包
 npu_op_package(${package_name}
     TYPE RUN
     CONFIG
@@ -61,11 +61,10 @@ target_compile_options(cust_optiling PRIVATE
     -fvisibility=hidden
 )
 
+# ★ 只添加 op_host 自己的库
 npu_op_package_add(${package_name}
     LIBRARY
         cust_optiling
         cust_opapi
         cust_op_proto
-        ascendc_kernels
-        cust_onnx_parsers
 )

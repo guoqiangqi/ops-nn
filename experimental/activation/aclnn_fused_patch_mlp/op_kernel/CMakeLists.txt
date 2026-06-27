@@ -8,6 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+# ★ 确保 package_name 有值
+if(NOT package_name)
+    set(package_name "custom")
+endif()
+
 if ("${CMAKE_BUILD_TYPE}x" STREQUAL "Debugx")
     npu_op_kernel_options(ascendc_kernels ALL OPTIONS -g -O0)
 endif()
@@ -21,5 +26,8 @@ npu_op_kernel_library(ascendc_kernels
     TILING_LIBRARY cust_optiling
 )
 
-# ★ 删除 npu_op_package_add，由 op_host 统一管理
-# 如果发现 ascendc_kernels 没有被正确打包，可以在 op_host 的 npu_op_package_add 中添加
+# ★ 在 op_kernel 自己的作用域内添加库
+npu_op_package_add(${package_name}
+    LIBRARY
+        ascendc_kernels
+)

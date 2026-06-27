@@ -24,7 +24,8 @@ set(package_name ${vendor_name})
 message(STATUS "vendor_name: ${vendor_name}")
 message(STATUS "package_name: ${package_name}")
 
-# ★ 不再在此处注册包，由 op_host/CMakeLists.txt 注册
+# ★ 将 package_name 传递给父作用域，确保子目录能继承
+set(package_name ${package_name} PARENT_SCOPE)
 
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/framework)
     add_subdirectory(framework)

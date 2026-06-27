@@ -8,6 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+# ★ 确保 package_name 有值
+if(NOT package_name)
+    set(package_name "custom")
+endif()
+
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR} plugin_srcs)
 if(NOT plugin_srcs)
     return()
@@ -17,4 +22,8 @@ npu_op_library(cust_onnx_parsers ONNX_PLUGIN
     ${plugin_srcs}
 )
 
-# ★ 删除 npu_op_package_add，由 op_host 统一管理
+# ★ 在 onnx_plugin 自己的作用域内添加库
+npu_op_package_add(${package_name}
+    LIBRARY
+        cust_onnx_parsers
+)
