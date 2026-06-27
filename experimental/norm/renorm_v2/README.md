@@ -71,4 +71,4 @@
 
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
-| aclnn调用 | [test_aclnn_renorm_v2](./examples/test_aclnn_renorm_v2.cpp) | 通过[aclnnRenormV2](./docs/aclnnRenorm.md)接口方式调用Renorm算子。 |    
+| aclnn调用 | [test_aclnn_renorm_v2](./examples/test_aclnn_renorm_v2.cpp) | 通过aclnnRenormV2接口方式调用Renorm算子。 |
