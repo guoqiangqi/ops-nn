@@ -29,7 +29,7 @@ constexpr uint32_t X2_SCALE_INDEX = 4;
 constexpr size_t QUANT_BATCH_MATMUL_V3_MIN_SHAPE_SIZE = 2;
 constexpr const char *OP_NAME = "QuantBatchMatmulInplaceAdd";
 
-const char *GetValidOpName(gert::InferShapeContext *context)
+const char *GetValidOpName(const gert::InferShapeContext *context)
 {
     if (context == nullptr) {
         return OP_NAME;
@@ -41,7 +41,7 @@ const char *GetValidOpName(gert::InferShapeContext *context)
     return OP_NAME;
 }
 
-static ge::graphStatus IsInputTensorNull(gert::InferShapeContext* context)
+static ge::graphStatus IsInputTensorNull(const gert::InferShapeContext* context)
 {
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X1_INDEX));
     OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputShape(X2_INDEX));
