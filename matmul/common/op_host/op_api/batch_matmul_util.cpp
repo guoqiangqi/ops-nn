@@ -57,6 +57,7 @@ static const uint64_t UB_SIZE = 248UL * 1024UL;
 static const uint64_t MIN_BATCH_NUM = 128UL;
 static const uint64_t MIN_BATCH_L0 = 4;
 static const uint32_t SOC_SPEC_INFO_LEN = 32;
+static constexpr int64_t FUSED_MATMUL_INNER_PRECISE_HIGH_PRECISION = 0L;
 
 // 根据API定义，需要列出所能支持的所有dtype
 static const std::initializer_list<op::DataType> DTYPE_SUPPORT_LIST = {
@@ -239,6 +240,19 @@ static bool CheckAscendCScenario(
     if (bias != nullptr) {
         OP_LOGI("Batch_mat_mul_v3 case does not support bias yet.");
         return false;
+    }
+
+    // vector kernel scenario: effective N dim of x2 is 1
+    // 当nDim = 1时，触发vector kernel场景
+    size_t x2DimNum = x2->GetViewShape().GetDimNum();
+    int64_t nDim = x2->GetViewShape().GetDim(x2DimNum - 2);
+    size_t x1DimNum = x1->GetViewShape().GetDimNum();
+    int64_t mDim = x1->GetViewShape().GetDim(x1DimNum - 2);
+    int64_t kDim = x1->GetViewShape().GetDim(x1DimNum - 1);
+    int64_t MAX_MK_DIM = 8;
+    if (npuArch == NpuArch::DAV_2201 && adjX2 == 1 && nDim == 1 && mDim <= MAX_MK_DIM && kDim <= MAX_MK_DIM) {
+        OP_LOGI("Hit batch_mat_mul_v3 vector kernel scenario: effective N dimension is 1.");
+        return true;
     }
 
     return Ops::NN::BmmCheckHitV3Shape(x1, x2, bias, adjX1, adjX2, mmOpInfo.support_info.self_format,
@@ -1357,7 +1371,7 @@ const aclTensor* ExecFusedmmOp(
     const char* fusedOpType = "add";
     const aclTensor* bmmOpOut = l0op::FusedMatMulNd(
         contiguousSelf, mat2Cast, nullptr, contiguousBias, transposeSelf, transposeMat2, cubeMathType, fusedOpType,
-        executor);
+        FUSED_MATMUL_INNER_PRECISE_HIGH_PRECISION, executor);
     return bmmOpOut;
 }
 }  // namespace Ops
