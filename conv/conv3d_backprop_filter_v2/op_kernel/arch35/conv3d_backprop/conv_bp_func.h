@@ -162,7 +162,6 @@ __aicore__ inline void ComputeNormal(Intf *self, Out2L1ScalarParams& out2L1Param
                 if (self->ctx.l0aPingPongFlag_) {
                     l0b = l0b[l0bPingPongAddr];
                 }
-                // posM
                 self->ctx.load3d_.mStartPt = (k - kbIdx) * self->ctx.tiling_->baseK % self->ctx.singleShapeWo_ +
                     kbIdx * self->ctx.tiling_->baseK;
 
