@@ -8,14 +8,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-# ★ 设置包名并传递给所有子目录
-if(NOT PACKAGE_NAME)
-    set(PACKAGE_NAME "custom")
-endif()
-set(PACKAGE_NAME ${PACKAGE_NAME} PARENT_SCOPE)
-
-message(STATUS "[experimental/activation] PACKAGE_NAME: ${PACKAGE_NAME}")
-
 set(OPTEST_NAME optest_${PKG_NAME})
 
 file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)

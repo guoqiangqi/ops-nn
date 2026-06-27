@@ -8,20 +8,22 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-# ★ 从父目录继承 PACKAGE_NAME，如果为空则设置默认值（防御性编程）
-if(NOT PACKAGE_NAME)
-    set(PACKAGE_NAME "custom")
-endif()
-
-message(STATUS "[onnx_plugin] PACKAGE_NAME: ${PACKAGE_NAME}")
-
 aux_source_directory(${CMAKE_CURRENT_SOURCE_DIR} plugin_srcs)
+
 if(NOT plugin_srcs)
     return()
 endif()
 
-npu_op_library(cust_onnx_parsers ONNX_PLUGIN
+npu_op_library(
+    cust_onnx_parsers
+    ONNX_PLUGIN
     ${plugin_srcs}
+)
+
+npu_op_package_add(
+    ${package_name}
+    LIBRARY
+        cust_onnx_parsers
 )
 
 npu_op_package_add(${PACKAGE_NAME}

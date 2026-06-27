@@ -9,7 +9,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  * ------------------------------------------------------------------------- */
 
-#include "data_utils.h"
+#include "aclnn_fused_patch_mlp_test_utils.h"
 
 #ifndef __CCE_KT_TEST__
 #include "acl/acl.h"
