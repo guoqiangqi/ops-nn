@@ -12,200 +12,153 @@
 
 /*!
  * \file foreach_pow_scalar_and_tensor_tiling.cpp
- * \brief Tiling implementation for foreach_pow_scalar_and_tensor operator.
- *        Uses tensor-level splitting per MDE §3.2 (tensorStart/tensorEnd + offset).
- *        TilingKey only encodes scene mode; dtype auto-instantiated by DTYPE_X macro.
+ * \brief tiling implementation for foreach_pow_scalar_and_tensor (arch35 / Ascend950)
  */
 
-#include <vector>
-#include <algorithm>
-#include "register/op_def_registry.h"
-#include "tiling/tiling_api.h"
-#include "platform/platform_ascendc.h"
-#include "platform/platform_info.h"
 #include "log/log.h"
 #include "util/math_util.h"
+#include "util/platform_util.h"
+#include "op_host/tiling_util.h"
+#include "op_host/tiling_templates_registry.h"
 #include "foreach_pow_scalar_and_tensor_tiling.h"
 #include "../../op_kernel/arch35/foreach_pow_scalar_and_tensor_tiling_key.h"
 
-using namespace AscendC;
-
 namespace optiling {
 
-constexpr int64_t DCACHE_SIZE = 128 * 1024;
-constexpr uint32_t STATIC_UB_ESTIMATE = 0;
-constexpr int64_t SINGLE_CORE_MIN_ELEMENTS = 1024;
-constexpr int64_t DYNAMIC_INPUT_IDX = 1;
+using namespace Ops::NN::OpTiling;
 
-static ge::graphStatus GetPlatformInfoFallback(
-    gert::TilingContext* context, int64_t& coreNum, int64_t& ubSize)
+constexpr uint32_t WS_SYS_SIZE = 0U;
+constexpr int32_t SCALAR_IDX = 0;
+constexpr int32_t X_IDX = 1;
+constexpr uint32_t DCACHE_SIZE = 128 * 1024;
+constexpr int64_t MIN_PER_CORE = 1024;
+
+static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t& ubSize, int64_t& coreNum)
 {
-    auto compileInfo = reinterpret_cast<const ForeachPowScalarAndTensorCompileInfo*>(
-        context->GetCompileInfo());
-    if (compileInfo != nullptr && compileInfo->coreNum > 0 && compileInfo->ubSize > 0) {
-        coreNum = compileInfo->coreNum;
-        ubSize = compileInfo->ubSize;
-        return ge::GRAPH_SUCCESS;
-    }
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
-    if (platformInfoPtr != nullptr) {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
-        coreNum = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ub = 0;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ub);
-        ubSize = static_cast<int64_t>(ub);
-        if (coreNum > 0 && ubSize > 0) {
-            return ge::GRAPH_SUCCESS;
-        }
-    }
-    return ge::GRAPH_FAILED;
+    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfoPtr);
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfoPtr);
+    coreNum = ascendcPlatform.GetCoreNumAiv();
+    OP_CHECK_IF(coreNum == 0, OP_LOGE(context, "coreNum is 0"), return ge::GRAPH_FAILED);
+    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
+    OP_CHECK_IF(ubSize == 0, OP_LOGE(context, "ubSize is 0"), return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
 }
 
-static void LocateTensorAndOffset(
-    int64_t globalIdx,
-    const std::vector<int64_t>& tensorDataCounts,
-    uint16_t& tensorIdx,
-    int64_t& offset)
+static ge::graphStatus GetTilingKeyByDtype(
+    gert::TilingContext* context, ge::DataType dataType, uint64_t& tilingKey)
 {
-    if (tensorDataCounts.empty()) {
-        tensorIdx = 0;
-        offset = 0;
+    if (dataType == ge::DT_FLOAT16) {
+        tilingKey = GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_FP32_FP16);
+    } else if (dataType == ge::DT_FLOAT) {
+        tilingKey = GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_FP32_FP32);
+    } else if (dataType == ge::DT_INT32) {
+        tilingKey = GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_INT64_INT32);
+    } else if (dataType == ge::DT_BF16) {
+        tilingKey = GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_FP32_BF16);
+    } else {
+        OP_LOGE(context, "unsupported dtype for foreach_pow_scalar_and_tensor");
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus GetTensorNumAndDtype(
+    gert::TilingContext* context, uint64_t& tensorNum, ge::DataType& dataType)
+{
+    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
+    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
+    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(X_IDX);
+    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
+    tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+
+    auto inputDesc = context->GetDynamicInputDesc(X_IDX, 0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
+    dataType = inputDesc->GetDataType();
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus FillTensorShapes(
+    gert::TilingContext* context, uint64_t tensorNum,
+    ForeachPowScalarAndTensorTilingData* tiling, int64_t& totalElements)
+{
+    tiling->tensorCount = static_cast<int32_t>(tensorNum);
+    totalElements = 0;
+    for (uint64_t i = 0; i < tensorNum; i++) {
+        auto shapePtr = context->GetDynamicInputShape(X_IDX, i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, shapePtr);
+        auto storageShape = shapePtr->GetStorageShape();
+        int64_t numel = storageShape.GetShapeSize();
+        tiling->tensorElements[i] = numel;
+        totalElements += numel;
+    }
+    tiling->totalElements = totalElements;
+    return ge::GRAPH_SUCCESS;
+}
+
+static void ComputeBlockDim(
+    gert::TilingContext* context, int64_t coreNum,
+    int64_t totalElements, ForeachPowScalarAndTensorTilingData* tiling)
+{
+    if (totalElements == 0) {
+        tiling->needCoreNum = 1;
+        context->SetBlockDim(1);
         return;
     }
-    int64_t cumSum = 0;
-    for (uint64_t t = 0; t < tensorDataCounts.size(); t++) {
-        int64_t nextCumSum = cumSum + tensorDataCounts[t];
-        if (globalIdx < nextCumSum) {
-            tensorIdx = static_cast<uint16_t>(t);
-            offset = globalIdx - cumSum;
-            return;
-        }
-        cumSum = nextCumSum;
-    }
-    tensorIdx = static_cast<uint16_t>(tensorDataCounts.size() - 1);
-    offset = tensorDataCounts.back() - 1;
-}
-
-static ge::graphStatus SetupForeachPowTilingContext(
-    gert::TilingContext* context, int64_t ubSize,
-    int64_t totalElements, int64_t perCoreElements, int64_t needCoreNum,
-    const std::vector<int64_t>& tensorDataCounts,
-    ForeachCommonTilingData* tilingData)
-{
-    tilingData->inputsTensorUbSize = static_cast<uint64_t>(ubSize - DCACHE_SIZE);
-
-    for (int64_t coreId = 0; coreId < needCoreNum; coreId++) {
-        int64_t coreStart = coreId * perCoreElements;
-        int64_t coreEnd = std::min((coreId + 1) * perCoreElements, totalElements) - 1;
-
-        uint16_t tStart = 0;
-        int64_t tStartOffset = 0;
-        LocateTensorAndOffset(coreStart, tensorDataCounts, tStart, tStartOffset);
-
-        uint16_t tEnd = 0;
-        int64_t tEndOffset = 0;
-        LocateTensorAndOffset(coreEnd, tensorDataCounts, tEnd, tEndOffset);
-
-        tilingData->tensorStartList[coreId] = tStart;
-        tilingData->tensorEndList[coreId] = tEnd;
-        tilingData->tensorStartOffsetList[coreId] = tStartOffset;
-        tilingData->tensorEndOffsetList[coreId] = tEndOffset;
-    }
-
-    context->SetBlockDim(needCoreNum);
-    uint64_t tilingKey = GET_TPL_TILING_KEY(FOREACH_POW_SAT_SCH_MODE_ND);
-    context->SetTilingKey(tilingKey);
-
-    auto res = context->SetLocalMemorySize(
-        static_cast<uint32_t>(ubSize - DCACHE_SIZE - STATIC_UB_ESTIMATE));
-    OP_CHECK_IF((res != ge::GRAPH_SUCCESS),
-        OP_LOGE(context, "SetLocalMemorySize failed"),
-        return ge::GRAPH_FAILED);
-
-    int64_t userWorkspaceSize = 0;
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
-    uint64_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
-    currentWorkspace[0] = static_cast<size_t>(
-        userWorkspaceSize + static_cast<int64_t>(sysWorkspaceSize));
-
-    return ge::GRAPH_SUCCESS;
+    int64_t needCoreNum = std::min(coreNum, Ops::Base::CeilDiv(totalElements, MIN_PER_CORE));
+    tiling->needCoreNum = static_cast<int32_t>(needCoreNum);
+    context->SetBlockDim(static_cast<uint32_t>(needCoreNum));
 }
 
 static ge::graphStatus ForeachPowScalarAndTensorTilingFunc(gert::TilingContext* context)
 {
-    int64_t coreNum = 0;
-    int64_t ubSize = 0;
-    OP_CHECK_IF(GetPlatformInfoFallback(context, coreNum, ubSize) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "Failed to get platform info"),
-        return ge::GRAPH_FAILED);
-    OP_CHECK_IF((ubSize <= DCACHE_SIZE + STATIC_UB_ESTIMATE),
-        OP_LOGE(context, "ubSize %ld <= DCACHE_SIZE + STATIC_UB_ESTIMATE", ubSize),
-        return ge::GRAPH_FAILED);
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(GetPlatformInfo(context, ubSize, coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
 
-    auto computeNodeInfoPtr = context->GetComputeNodeInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, computeNodeInfoPtr);
-    auto idxInstanceInfoPtr = computeNodeInfoPtr->GetInputInstanceInfo(DYNAMIC_INPUT_IDX);
-    OP_CHECK_NULL_WITH_CONTEXT(context, idxInstanceInfoPtr);
-    uint64_t tensorNum = idxInstanceInfoPtr->GetInstanceNum();
+    uint64_t tensorNum = 0;
+    ge::DataType dataType = ge::DT_FLOAT;
+    OP_CHECK_IF(GetTensorNumAndDtype(context, tensorNum, dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetTensorNumAndDtype error"), return ge::GRAPH_FAILED);
 
-    OP_CHECK_IF((static_cast<int32_t>(tensorNum) > MAX_TENSOR_CONT_HOST),
-        OP_LOGE(context, "tensorNum %lu exceeds MAX %d", tensorNum, MAX_TENSOR_CONT_HOST),
-        return ge::GRAPH_FAILED);
+    ForeachPowScalarAndTensorTilingData* tiling =
+        context->GetTilingData<ForeachPowScalarAndTensorTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ForeachPowScalarAndTensorTilingData), 0,
+                 sizeof(ForeachPowScalarAndTensorTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(tensorNum > static_cast<uint64_t>(MAX_TENSOR_NUM),
+        OP_LOGE(context, "tensorNum exceeds MAX_TENSOR_NUM"), return ge::GRAPH_FAILED);
 
-    std::vector<int64_t> tensorDataCounts(tensorNum);
     int64_t totalElements = 0;
-    ForeachCommonTilingData* tilingData =
-        context->GetTilingData<ForeachCommonTilingData>();
+    OP_CHECK_IF(FillTensorShapes(context, tensorNum, tiling, totalElements) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "FillTensorShapes error"), return ge::GRAPH_FAILED);
 
-    tilingData->tensorCount = static_cast<int32_t>(tensorNum);
+    ComputeBlockDim(context, coreNum, totalElements, tiling);
 
-    for (uint64_t i = 0; i < tensorNum; i++) {
-        auto idxTensorShapePtr = context->GetDynamicInputShape(DYNAMIC_INPUT_IDX, i);
-        OP_CHECK_NULL_WITH_CONTEXT(context, idxTensorShapePtr);
-        auto idxTensorShape = idxTensorShapePtr->GetStorageShape();
-        int64_t numel = idxTensorShape.GetShapeSize();
-        tensorDataCounts[i] = numel;
-        totalElements += numel;
-        tilingData->tensorDataCountList[i] = numel;
-    }
+    size_t* currentWorkspace = context->GetWorkspaceSizes(1);
+    OP_CHECK_NULL_WITH_CONTEXT(context, currentWorkspace);
+    currentWorkspace[0] = WS_SYS_SIZE;
+    context->SetLocalMemorySize(static_cast<uint32_t>(ubSize - DCACHE_SIZE));
 
-    int64_t perCoreElements = std::max(static_cast<int64_t>(SINGLE_CORE_MIN_ELEMENTS),
-        Ops::Base::CeilDiv(totalElements, coreNum));
-    int64_t needCoreNum = Ops::Base::CeilDiv(totalElements, perCoreElements);
-    needCoreNum = std::max(needCoreNum, static_cast<int64_t>(1));
-    needCoreNum = std::min(needCoreNum, static_cast<int64_t>(MAX_CORE_CONT_HOST));
+    uint64_t tilingKey = 0;
+    OP_CHECK_IF(GetTilingKeyByDtype(context, dataType, tilingKey) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetTilingKeyByDtype error"), return ge::GRAPH_FAILED);
+    context->SetTilingKey(tilingKey);
 
-    return SetupForeachPowTilingContext(context, ubSize, totalElements,
-                                        perCoreElements, needCoreNum,
-                                        tensorDataCounts, tilingData);
+    return ge::GRAPH_SUCCESS;
 }
 
 static ge::graphStatus TilingParseForForeachPowScalarAndTensor(
-    gert::TilingParseContext* context)
+    [[maybe_unused]] gert::TilingParseContext* context)
 {
-    auto compileInfo = context->GetCompiledInfo<ForeachPowScalarAndTensorCompileInfo>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
-    auto platformInfo = context->GetPlatformInfo();
-    OP_CHECK_NULL_WITH_CONTEXT(context, platformInfo);
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-    compileInfo->coreNum = ascendcPlatform.GetCoreNumAiv();
-    OP_CHECK_IF((compileInfo->coreNum <= 0),
-        OP_LOGE(context, "Failed to get core num."),
-        return ge::GRAPH_FAILED);
-    uint64_t ubSize;
-    ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
-    compileInfo->ubSize = static_cast<int64_t>(ubSize);
-    OP_CHECK_IF((compileInfo->ubSize <= 0),
-        OP_LOGE(context, "Failed to get ub size."),
-        return ge::GRAPH_FAILED);
     return ge::GRAPH_SUCCESS;
 }
 
 IMPL_OP_OPTILING(ForeachPowScalarAndTensor)
     .Tiling(ForeachPowScalarAndTensorTilingFunc)
-    .TilingParse<ForeachPowScalarAndTensorCompileInfo>(
-        TilingParseForForeachPowScalarAndTensor);
+    .TilingParse<ForeachPowScalarAndTensorCompileInfo>(TilingParseForForeachPowScalarAndTensor);
 
 } // namespace optiling

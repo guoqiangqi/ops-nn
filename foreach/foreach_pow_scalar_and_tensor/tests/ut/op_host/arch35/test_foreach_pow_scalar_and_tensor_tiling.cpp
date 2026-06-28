@@ -99,23 +99,23 @@ static void DoCase(std::initializer_list<int64_t> xShape,
 TEST_F(ForeachPowScalarAndTensorArch35TilingTest, foreach_pow_scalar_and_tensor_float32)
 {
     DoCase({4, 4}, ge::DT_FLOAT, ge::DT_FLOAT,
-           GET_TPL_TILING_KEY(FOREACH_POW_SAT_SCH_MODE_ND));
+           GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_FP32_FP32));
 }
 
 TEST_F(ForeachPowScalarAndTensorArch35TilingTest, foreach_pow_scalar_and_tensor_float16)
 {
     DoCase({4, 4}, ge::DT_FLOAT, ge::DT_FLOAT16,
-           GET_TPL_TILING_KEY(FOREACH_POW_SAT_SCH_MODE_ND));
+           GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_FP32_FP16));
 }
 
 TEST_F(ForeachPowScalarAndTensorArch35TilingTest, foreach_pow_scalar_and_tensor_int32)
 {
     DoCase({4, 4}, ge::DT_INT64, ge::DT_INT32,
-           GET_TPL_TILING_KEY(FOREACH_POW_SAT_SCH_MODE_ND));
+           GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_INT64_INT32));
 }
 
 TEST_F(ForeachPowScalarAndTensorArch35TilingTest, foreach_pow_scalar_and_tensor_bfloat16)
 {
     DoCase({4, 4}, ge::DT_FLOAT, ge::DT_BF16,
-           GET_TPL_TILING_KEY(FOREACH_POW_SAT_SCH_MODE_ND));
+           GET_TPL_TILING_KEY(FPST_TPL_SCH_MODE_FP32_BF16));
 }

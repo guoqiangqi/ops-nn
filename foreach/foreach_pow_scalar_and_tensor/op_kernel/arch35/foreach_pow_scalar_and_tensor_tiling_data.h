@@ -12,25 +12,21 @@
 
 /*!
  * \file foreach_pow_scalar_and_tensor_tiling_data.h
- * \brief Tiling data struct for foreach_pow_scalar_and_tensor operator.
- *        Reuses ForeachCommonTilingData (tensor-level splitting, per MDE §3.1).
+ * \brief Custom tiling data struct for foreach_pow_scalar_and_tensor (arch35 / Ascend950).
+ *        Tensor-level layout: per-tensor element counts, used by the SIMT VF to iterate
+ *        all tensors in the list. Fits within the registered ForeachCommonTilingData buffer.
  */
 
 #ifndef FOREACH_POW_SCALAR_AND_TENSOR_TILING_DATA_H
 #define FOREACH_POW_SCALAR_AND_TENSOR_TILING_DATA_H
 
-constexpr int32_t MAX_TENSOR_CONT = 50;
-constexpr int32_t MAX_CORE_CONT = 80;
+constexpr int32_t MAX_TENSOR_NUM = 256;
 
-class ForeachCommonTilingData {
-public:
-    int32_t tensorCount;
-    uint64_t inputsTensorUbSize;
-    int64_t tensorDataCountList[MAX_TENSOR_CONT];
-    uint16_t tensorStartList[MAX_CORE_CONT];
-    uint16_t tensorEndList[MAX_CORE_CONT];
-    int64_t tensorStartOffsetList[MAX_CORE_CONT];
-    int64_t tensorEndOffsetList[MAX_CORE_CONT];
+struct ForeachPowScalarAndTensorTilingData {
+    int32_t needCoreNum = 0;
+    int32_t tensorCount = 0;
+    int64_t totalElements = 0;
+    int64_t tensorElements[MAX_TENSOR_NUM] = {0};
 };
 
 #endif // FOREACH_POW_SCALAR_AND_TENSOR_TILING_DATA_H

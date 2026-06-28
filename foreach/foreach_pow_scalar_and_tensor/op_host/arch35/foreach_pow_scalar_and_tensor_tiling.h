@@ -12,31 +12,19 @@
 
 /*!
  * \file foreach_pow_scalar_and_tensor_tiling.h
- * \brief Tiling data structure and compile info for foreach_pow_scalar_and_tensor.
- *        Reuses ForeachCommonTilingData (tensor-level splitting, per MDE §3.1).
+ * \brief Host-side tiling helpers for foreach_pow_scalar_and_tensor (arch35 / Ascend950).
+ *        Shares the custom tiling data struct with the kernel side (single source of truth).
  */
 
 #ifndef FOREACH_POW_SCALAR_AND_TENSOR_TILING_H
 #define FOREACH_POW_SCALAR_AND_TENSOR_TILING_H
 
-#include "platform/platform_info.h"
+#include "../../op_kernel/arch35/foreach_pow_scalar_and_tensor_tiling_data.h"
 
-constexpr int32_t MAX_TENSOR_CONT_HOST = 50;
-constexpr int32_t MAX_CORE_CONT_HOST = 80;
+namespace optiling {
 
-struct ForeachCommonTilingData {
-    int32_t tensorCount;
-    uint64_t inputsTensorUbSize;
-    int64_t tensorDataCountList[MAX_TENSOR_CONT_HOST];
-    uint16_t tensorStartList[MAX_CORE_CONT_HOST];
-    uint16_t tensorEndList[MAX_CORE_CONT_HOST];
-    int64_t tensorStartOffsetList[MAX_CORE_CONT_HOST];
-    int64_t tensorEndOffsetList[MAX_CORE_CONT_HOST];
-};
+struct ForeachPowScalarAndTensorCompileInfo {};
 
-struct ForeachPowScalarAndTensorCompileInfo {
-    int64_t coreNum;
-    int64_t ubSize;
-};
+} // namespace optiling
 
 #endif // FOREACH_POW_SCALAR_AND_TENSOR_TILING_H

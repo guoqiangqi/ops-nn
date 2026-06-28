@@ -12,8 +12,8 @@
 
 /*!
  * \file foreach_pow_scalar_and_tensor_tiling_key.h
- * \brief Tiling key definitions for foreach_pow_scalar_and_tensor operator.
- *        TilingKey only encodes scene mode; dtype is auto-instantiated by DTYPE_X macro.
+ * \brief Tiling key declarations for foreach_pow_scalar_and_tensor (arch35 / Ascend950).
+ *        4 dtype combos: float32^float16, float32^float32, int64^int32, float32^bfloat16.
  */
 
 #ifndef FOREACH_POW_SCALAR_AND_TENSOR_TILING_KEY_H
@@ -21,15 +21,24 @@
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-#define FOREACH_POW_SAT_SCH_MODE_ND  0
+#define FPST_TPL_SCH_MODE_FP32_FP16   0
+#define FPST_TPL_SCH_MODE_FP32_FP32   1
+#define FPST_TPL_SCH_MODE_INT64_INT32 2
+#define FPST_TPL_SCH_MODE_FP32_BF16   3
 
 ASCENDC_TPL_ARGS_DECL(
     ForeachPowScalarAndTensor,
-    ASCENDC_TPL_UINT_DECL(schMode, 8, ASCENDC_TPL_UI_LIST,
-        FOREACH_POW_SAT_SCH_MODE_ND));
+    ASCENDC_TPL_UINT_DECL(schMode, 4, ASCENDC_TPL_UI_LIST,
+        FPST_TPL_SCH_MODE_FP32_FP16,
+        FPST_TPL_SCH_MODE_FP32_FP32,
+        FPST_TPL_SCH_MODE_INT64_INT32,
+        FPST_TPL_SCH_MODE_FP32_BF16));
 
 ASCENDC_TPL_SEL(ASCENDC_TPL_ARGS_SEL(
     ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
-        FOREACH_POW_SAT_SCH_MODE_ND)));
+        FPST_TPL_SCH_MODE_FP32_FP16,
+        FPST_TPL_SCH_MODE_FP32_FP32,
+        FPST_TPL_SCH_MODE_INT64_INT32,
+        FPST_TPL_SCH_MODE_FP32_BF16)));
 
 #endif // FOREACH_POW_SCALAR_AND_TENSOR_TILING_KEY_H
