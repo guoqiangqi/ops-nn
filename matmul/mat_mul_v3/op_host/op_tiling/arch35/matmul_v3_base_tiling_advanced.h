@@ -136,42 +136,32 @@ protected:
         bool flagB =
             args_.isBTrans ? (kbL1 * args_.bDtypeSize % ALIGN_128 == 0) : (nL1 * args_.bDtypeSize % ALIGN_128 == 0);
 
+        uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) +
+                             args_.mValue * args_.kValue * args_.aDtypeSize +
+                             args_.kValue * args_.nValue * args_.bDtypeSize;
+        if (batchInfo_ != nullptr) {
+            totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC +
+                        args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
+                        args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
+        }
+
+        OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
         if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
             if (!enableUncache_) {
+                OP_LOGD("MatMulV3", "DAV_RESV L2 cache disabled by enableUncache.");
                 return L2CacheMode::L2_CACHE_DEFAULT;
-            }
-            uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) +
-                                 args_.mValue * args_.kValue * args_.aDtypeSize +
-                                 args_.kValue * args_.nValue * args_.bDtypeSize;
-            if (batchInfo_ != nullptr) {
-                totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC +
-                            args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
-                            args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
             }
             if (totalSize < compileInfo_.l2Size) {
                 bool rightNotL2Cache = runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 &&
                     innerB * args_.bDtypeSize % ALIGN_128 == 0 && flagB;
                 L2CacheMode result = rightNotL2Cache ? L2CacheMode::B_L2_CACHE_DISABLE : L2CacheMode::L2_CACHE_DEFAULT;
-                OP_LOGD("MatMulV3", "L2 cache params: totalSize:%lu, flagB:%d, rightNotL2Cache:%d, cacheMode:%d.",
-                    totalSize, static_cast<int32_t>(flagB), static_cast<int32_t>(rightNotL2Cache),
-                    static_cast<int32_t>(result));
+                OP_LOGD("MatMulV3", "DAV_RESV L2 cache: flagB:%d, rightNotL2Cache:%d, cacheMode:%d.",
+                    static_cast<int32_t>(flagB), static_cast<int32_t>(rightNotL2Cache), static_cast<int32_t>(result));
                 return result;
             }
-            OP_LOGD("MatMulV3", "totalSize %lu exceeds l2Size %lu, consider both A and B.",
-                totalSize, compileInfo_.l2Size);
-        } else {
-            uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) +
-                                 args_.mValue * args_.kValue * args_.aDtypeSize +
-                                 args_.kValue * args_.nValue * args_.bDtypeSize;
-            if (batchInfo_ != nullptr) {
-                totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) * batchInfo_->batchC +
-                            args_.mValue * args_.kValue * args_.aDtypeSize * batchInfo_->batchA +
-                            args_.kValue * args_.nValue * args_.bDtypeSize * batchInfo_->batchB;
-            }
-            OP_LOGD("MatMulV3", "Input + Output totalSize: %lu, l2Size:%lu.", totalSize, compileInfo_.l2Size);
-            if (totalSize < compileInfo_.l2Size) {
-                return cacheMode;
-            }
+        }
+        if (totalSize < compileInfo_.l2Size) {
+            return cacheMode;
         }
         // 左矩阵UNCACHE
         bool leftNotL2Cache = runInfo_.baseN >= args_.nValue && runInfo_.tailInfo.nCnt <= 1 &&
