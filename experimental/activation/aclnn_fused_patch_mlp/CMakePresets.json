@@ -37,7 +37,7 @@
                     "type": "STRING",
                     "value": "customize"
                 },
-                "★ 修复: 使用环境变量占位符 ★": {
+                "ASCEND_CANN_PACKAGE_PATH": {
                     "type": "PATH",
                     "value": "$env{ASCEND_HOME_PATH}"
                 },

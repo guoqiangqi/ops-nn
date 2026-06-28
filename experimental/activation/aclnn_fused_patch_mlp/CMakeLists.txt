@@ -25,10 +25,6 @@ npu_op_package(${PACKAGE_NAME}
         INSTALL_PATH ${CMAKE_BINARY_DIR}/
 )
 
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/framework)
-    add_subdirectory(framework)
-endif()
-
 if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/op_host)
     add_subdirectory(op_host)
 endif()
