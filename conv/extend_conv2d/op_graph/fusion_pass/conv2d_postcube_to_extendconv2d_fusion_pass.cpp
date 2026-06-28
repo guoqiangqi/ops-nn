@@ -14,6 +14,7 @@
 #include "es_nn_ops.h"
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
+#include "version/ge-compiler_version.h"
 
 namespace Ops {
 using namespace NN;
@@ -22,6 +23,100 @@ using namespace ConvFusionUtils;
 using namespace Conv2DPostCubeToExtendConv2DFusion;
 using namespace ge;
 using namespace fusion;
+
+namespace {
+bool CheckTransposeValid(const GNodePtr &node)
+{
+    if (node == nullptr) {
+        return false;
+    }
+    AscendString nodeType;
+    if (node->GetType(nodeType) != GRAPH_SUCCESS || nodeType != TRANSPOSE_OP) {
+        return false;
+    }
+    TensorDesc inDesc;
+    TensorDesc outDesc;
+    if (node->GetInputDesc(0, inDesc) != GRAPH_SUCCESS || node->GetOutputDesc(0, outDesc) != GRAPH_SUCCESS) {
+        return false;
+    }
+    Format inFormat = inDesc.GetFormat();
+    Format outFormat = outDesc.GetFormat();
+    bool formatMatch = (inFormat == FORMAT_NCHW && outFormat == FORMAT_NHWC) ||
+                       (inFormat == FORMAT_NHWC && outFormat == FORMAT_NCHW);
+    return inDesc.GetDataType() == DT_FLOAT16 && outDesc.GetDataType() == DT_FLOAT16 && formatMatch;
+}
+
+std::vector<int64_t> ReorderNchwToNhwc(const std::vector<int64_t> &attr)
+{
+    return {attr[0], attr[2], attr[3], attr[1]};
+}
+
+std::vector<int64_t> ReorderNhwcToNchw(const std::vector<int64_t> &attr)
+{
+    return {attr[0], attr[3], attr[1], attr[2]};
+}
+
+bool RemoveTransposeNode(const GraphPtr &graph, GNode &transposeNode, GNode &downstreamNode,
+    int32_t downstreamPort, const std::string &fusionName)
+{
+    auto [preNode, prePort] = transposeNode.GetInDataNodesAndPortIndexs(0);
+    FUSION_PASS_CHECK(preNode == nullptr,
+        OP_LOGE(fusionName, "get transpose preNode unsuccessful."), return false);
+
+    FUSION_PASS_CHECK(graph->RemoveEdge(*preNode, prePort, transposeNode, 0) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "remove edge preNode->transpose failed."), return false);
+    FUSION_PASS_CHECK(graph->RemoveEdge(transposeNode, 0, downstreamNode, downstreamPort) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "remove edge transpose->downstream failed."), return false);
+    FUSION_PASS_CHECK(graph->AddDataEdge(*preNode, prePort, downstreamNode, downstreamPort) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "add edge preNode->downstream failed."), return false);
+    FUSION_PASS_CHECK(graph->RemoveNode(transposeNode) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "remove transpose node failed."), return false);
+    return true;
+}
+
+bool AdjustConvInputLayout(const GraphPtr &graph, GNode &convNode, const std::string &fusionName)
+{
+    auto [preNode, prePort] = convNode.GetInDataNodesAndPortIndexs(INPUT_FMAP_INDEX);
+    if (preNode == nullptr || !CheckTransposeValid(preNode)) {
+        return true;
+    }
+
+    TensorDesc transInDesc;
+    TensorDesc transOutDesc;
+    FUSION_PASS_CHECK(preNode->GetInputDesc(0, transInDesc) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "get transpose input desc failed."), return false);
+    FUSION_PASS_CHECK(preNode->GetOutputDesc(0, transOutDesc) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "get transpose output desc failed."), return false);
+    Format transInFormat = transInDesc.GetFormat();
+    Format transOutFormat = transOutDesc.GetFormat();
+
+    FUSION_PASS_CHECK_NOLOG(!RemoveTransposeNode(graph, *preNode, convNode, INPUT_FMAP_INDEX, fusionName),
+        return false);
+
+    FUSION_PASS_CHECK(convNode.UpdateInputDesc(INPUT_FMAP_INDEX, transInDesc) != GRAPH_SUCCESS,
+        OP_LOGE(fusionName, "update conv input desc failed."), return false);
+
+    std::vector<int64_t> strides;
+    std::vector<int64_t> dilations;
+    if (convNode.GetAttr(STRIDES, strides) == GRAPH_SUCCESS &&
+        convNode.GetAttr(DILATIONS, dilations) == GRAPH_SUCCESS &&
+        strides.size() == 4 && dilations.size() == 4) {
+        if (transInFormat == FORMAT_NCHW && transOutFormat == FORMAT_NHWC) {
+            auto newStrides = ReorderNhwcToNchw(strides);
+            auto newDilations = ReorderNhwcToNchw(dilations);
+            convNode.SetAttr(STRIDES, newStrides);
+            convNode.SetAttr(DILATIONS, newDilations);
+        } else if (transInFormat == FORMAT_NHWC && transOutFormat == FORMAT_NCHW) {
+            auto newStrides = ReorderNchwToNhwc(strides);
+            auto newDilations = ReorderNchwToNhwc(dilations);
+            convNode.SetAttr(STRIDES, newStrides);
+            convNode.SetAttr(DILATIONS, newDilations);
+        }
+    }
+    OP_LOGD(fusionName, "AdjustConvInputLayout Pre Transpose Success.");
+    return true;
+}
+} // namespace
 
 std::unique_ptr<SubgraphBoundary> Conv2DPostCubeToExtendConv2DFusionPass::ConstructBoundary(const GNode &convNode)
 {
@@ -582,6 +677,67 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::UpdateScaleReluDesc(GNodePtr postCu
     return true;
 }
 
-REG_FUSION_PASS(Conv2DFixPipeToExtendConv2DFusionPass).Stage(CustomPassStage::kCompatibleInherited);
+Status Conv2DPostCubeToExtendConv2DFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context)
+{
+    auto status = ConvFusionBasePass::Run(graph, pass_context);
+    if (status != SUCCESS) {
+        return status;
+    }
+
+    for (auto &node : graph->GetDirectNode()) {
+        AscendString nodeType;
+        if (node.GetType(nodeType) != GRAPH_SUCCESS) {
+            continue;
+        }
+        if (nodeType == EXTENDCONV2D_OP) {
+            FUSION_PASS_CHECK(!AdjustLayout(graph, node),
+                OP_LOGE(UTIL_NAME, "AdjustLayout failed for ExtendConv2D."), return FAILED);
+        }
+    }
+    return SUCCESS;
+}
+
+bool Conv2DPostCubeToExtendConv2DFusionPass::AdjustLayout(const GraphPtr &graph, GNode &convNode)
+{
+    OP_LOGD(convDescInfo.nodeNameStr, "ExtendConv2D AdjustLayout Start.");
+    FUSION_PASS_CHECK(npuArch != NpuArch::DAV_5102,
+        OP_LOGD(convDescInfo.nodeNameStr, "soc version not support adjust layout."), return true);
+
+    FUSION_PASS_CHECK_NOLOG(!AdjustConvInputLayout(graph, convNode, convDescInfo.nodeNameStr), return false);
+
+    auto outNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_0_INDEX);
+    FUSION_PASS_CHECK(outNodes.size() != 1,
+        OP_LOGD(convDescInfo.nodeNameStr, "fixpipe multi out not support adjust post layout."), return true);
+    FUSION_PASS_CHECK(outNodes[0].first == nullptr,
+        OP_LOGE(convDescInfo.nodeNameStr, "get peerInDataAnchors0 unsuccessful."), return false);
+
+    GNodePtr postNode = outNodes[0].first;
+    if (CheckTransposeValid(postNode)) {
+        auto transOutNodes = postNode->GetOutDataNodesAndPortIndexs(0);
+        FUSION_PASS_CHECK(transOutNodes.size() != 1,
+            OP_LOGD(convDescInfo.nodeNameStr, "post transpose output size > 1."), return true);
+        FUSION_PASS_CHECK(transOutNodes[0].first == nullptr,
+            OP_LOGE(convDescInfo.nodeNameStr, "get post transpose downstream unsuccessful."), return false);
+        GNodePtr downstreamNode = transOutNodes[0].first;
+        int32_t downstreamPort = transOutNodes[0].second;
+        TensorDesc postOutDesc;
+        FUSION_PASS_CHECK(postNode->GetOutputDesc(0, postOutDesc) != GRAPH_SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "get transpose output desc failed."), return false);
+        FUSION_PASS_CHECK_NOLOG(!RemoveTransposeNode(graph, *postNode, *downstreamNode, downstreamPort,
+            convDescInfo.nodeNameStr), return false);
+        FUSION_PASS_CHECK(convNode.UpdateOutputDesc(OUTPUT_0_INDEX, postOutDesc) != GRAPH_SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "update ExtendConv2D output0 tensor desc failed."), return false);
+        FUSION_PASS_CHECK(convNode.UpdateOutputDesc(OUTPUT_1_INDEX, postOutDesc) != GRAPH_SUCCESS,
+            OP_LOGE(convDescInfo.nodeNameStr, "update ExtendConv2D output1 tensor desc failed."), return false);
+        OP_LOGD(convDescInfo.nodeNameStr, "ExtendConv2D AdjustLayout Post Transpose Success.");
+    }
+    return true;
+}
+
+using Conv2DFixPipeToExtendConv2DFusionPass = Conv2DPostCubeToExtendConv2DFusionPass;
+#if GE_COMPILER_VERSION_NUM >= 90000000U
+REG_FUSION_PASS(Conv2DFixPipeToExtendConv2DFusionPass)
+    .Stage(CustomPassStage::kCompatibleInherited);
+#endif
 
 } // namespace Ops

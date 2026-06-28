@@ -49,6 +49,8 @@ const AscendString RELU_WEIGHT_0 = "relu_weight0";
 const AscendString RELU_WEIGHT_1 = "relu_weight1";
 const AscendString REARRANGE_A16W8_WEIGHT_FZ_OP = "RearrangeA16W8WeightFzOp";
 const AscendString REARRANGE_NODE_SUFFIX = "_BEFORE_rearrange_a16w8_weight";
+const AscendString EXTENDCONV2D_OP = "ExtendConv2D";
+const AscendString TRANSPOSE_OP = "Transpose";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510},
@@ -120,6 +122,9 @@ enum class OutputCase : std::uint8_t {
 } // namespace Conv2DPostCubeToExtendConv2DFusion
 
 class __attribute__((visibility("default"))) Conv2DPostCubeToExtendConv2DFusionPass : public ConvFusionBasePass {
+public:
+    ge::Status Run(ge::GraphPtr &graph, ge::CustomPassContext &pass_context) override;
+
 protected:
     std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode &convNode) override;
     bool PostCubeFusionImpl(
@@ -148,6 +153,7 @@ private:
     bool CreateRearrangeA16W8WeightFzOp(ge::es::EsGraphBuilder &graphBuilder,
         const ge::es::EsTensorHolder &filter, int64_t groups,
         ge::es::EsTensorHolder &rearrangedFilter) const;
+    bool AdjustLayout(const ge::GraphPtr &graph, ge::GNode &convNode);
 
     std::vector<std::vector<ge::AscendString>> postCubeFusionOps = {};
     std::vector<ge::GNodePtr> postCubeNodes = {};
