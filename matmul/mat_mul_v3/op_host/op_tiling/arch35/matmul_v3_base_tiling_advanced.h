@@ -157,6 +157,23 @@ protected:
             }
             OP_LOGD("MatMulV3", "totalSize %lu exceeds l2Size %lu, consider both A and B.",
                 totalSize, compileInfo_.l2Size);
+            // 左矩阵UNCACHE
+            bool leftNotL2Cache = runInfo_.baseN >= args_.nValue && runInfo_.tailInfo.nCnt <= 1 &&
+                innerA * args_.aDtypeSize % ALIGN_128 == 0 && flagA;
+            // 右矩阵UNCACHE
+            bool rightNotL2Cache = runInfo_.baseM >= args_.mValue && runInfo_.tailInfo.mCnt <= 1 &&
+                innerB * args_.bDtypeSize % ALIGN_128 == 0 && flagB;
+            if (leftNotL2Cache && rightNotL2Cache) {
+                cacheMode = L2CacheMode::ALL_L2_CACHE_DISABLE;
+            } else if (leftNotL2Cache) {
+                cacheMode = L2CacheMode::A_L2_CACHE_DISABLE;
+            } else if (rightNotL2Cache) {
+                cacheMode = L2CacheMode::B_L2_CACHE_DISABLE;
+            }
+            OP_LOGD("MatMulV3", "L2 cache params: flagA:%d, flagB:%d, leftNotL2Cache:%d, rightNotL2Cache:%d, cacheMode:%d.",
+                static_cast<int32_t>(flagA), static_cast<int32_t>(flagB), static_cast<int32_t>(leftNotL2Cache),
+                static_cast<int32_t>(rightNotL2Cache), static_cast<int32_t>(cacheMode));
+            return cacheMode;
         } else {
             uint64_t totalSize = args_.mValue * args_.nValue * ge::GetSizeByDataType(args_.cType) +
                                  args_.mValue * args_.kValue * args_.aDtypeSize +
