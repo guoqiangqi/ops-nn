@@ -42,7 +42,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::DoOpTiling()
     OP_LOGD(opName_, "DoOpTiling of adaptive sliding window tiling strategy.");
     OP_TILING_CHECK(InstantiateTilingData() == ge::GRAPH_FAILED,
                     OP_LOGE(opName_, "unable to get pointer of tiling data"),
-                    return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED);
 
     AnalyseSlidingWinInfo();
     CalL1Tiling();
@@ -59,7 +59,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::InstantiateTilingData()
             tilingData_ = std::make_unique<wqbmmv2_tiling::WeightQuantBatchMatmulV2ASWTilingDataParams>();
         } catch (std::bad_alloc &) {
             OP_LOGE(opName_, "tiling data memory allocation failed");
-            return ge::GRAPH_FAILED;
+        return ge::GRAPH_FAILED;
         }
     }
     OP_TILING_CHECK(
@@ -140,7 +140,7 @@ uint64_t WeightQuantBatchMatmulV2TilingASW::GetSizeWithDataType(uint64_t shapeSi
             OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(opName_, "elements", std::to_string(shapeSize).c_str(),
                                                       "When the dtype of the input is FLOAT4 or INT4, the shape size "
                                                       "of the input must be a positive even number"),
-            return 0);
+        return 0);
         // 1/2: 这几种数据类型的dsize=1/2
         return shapeSize / 2;
     } else {
@@ -285,8 +285,12 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
     uint32_t kbL1, uint32_t nL1) const
 {
     if (!enableUncache_) {
+        OP_LOGD(opName_, "enable_uncache is not set to 1, L2 uncache disabled.");
         return wqbmmv2_tiling::L2CacheMode::L2_CACHE_DEFAULT;
     }
+    uint64_t totalSize = matmulInfoPtr_->mSize * matmulInfoPtr_->nSize * ge::GetSizeByDataType(matmulInfoPtr_->cDtype) +
+                         matmulInfoPtr_->mSize * matmulInfoPtr_->kSize * ge::GetSizeByDataType(matmulInfoPtr_->aDtype) +
+                         matmulInfoPtr_->kSize * matmulInfoPtr_->nSize * ge::GetSizeByDataType(matmulInfoPtr_->bDtype);
     wqbmmv2_tiling::L2CacheMode cacheMode = wqbmmv2_tiling::L2CacheMode::L2_CACHE_DEFAULT;
     // 右矩阵关闭L2条件：baseM全载 + 单滑窗block + 内轴128B对齐 + L1切分块对齐
     uint64_t innerB = matmulInfoPtr_->transB ? matmulInfoPtr_->kSize : matmulInfoPtr_->nSize;
@@ -295,12 +299,35 @@ wqbmmv2_tiling::L2CacheMode WeightQuantBatchMatmulV2TilingASW::SetDisableL2cache
         L2_ALIGN_SIZE == 0UL);
     bool rightNotL2Cache = basicTiling_.baseM >= matmulInfoPtr_->mSize && adaptiveWin_.mBlockCnt <= 1UL &&
         GetSizeWithDataType(innerB, matmulInfoPtr_->bDtype) % L2_ALIGN_SIZE == 0UL && flagB;
-    if (rightNotL2Cache) {
+    if (totalSize < compileInfoPtr_->l2Size) {
+        if (rightNotL2Cache) {
+            cacheMode = wqbmmv2_tiling::L2CacheMode::B_L2_CACHE_DISABLE;
+        }
+        OP_LOGD(opName_,
+            "L2 cache params: totalSize:%lu, flagB:%d, rightNotL2Cache:%d, cacheMode:%d.",
+            totalSize, static_cast<int32_t>(flagB), static_cast<int32_t>(rightNotL2Cache),
+            static_cast<int32_t>(cacheMode));
+        return cacheMode;
+    }
+    // totalSize >= l2Size: 左右矩阵均考虑关闭L2
+    // 左矩阵关闭L2条件：baseN全载 + 单滑窗block + 内轴128B对齐 + L1切分块对齐
+    uint64_t innerA = matmulInfoPtr_->transA ? matmulInfoPtr_->mSize : matmulInfoPtr_->kSize;
+    bool flagA = matmulInfoPtr_->transA ? (GetSizeWithDataType(static_cast<uint64_t>(mL1), matmulInfoPtr_->aDtype) %
+        L2_ALIGN_SIZE == 0UL) : (GetSizeWithDataType(static_cast<uint64_t>(kaL1), matmulInfoPtr_->aDtype) %
+        L2_ALIGN_SIZE == 0UL);
+    bool leftNotL2Cache = basicTiling_.baseN >= matmulInfoPtr_->nSize && adaptiveWin_.nBlockCnt <= 1UL &&
+        GetSizeWithDataType(innerA, matmulInfoPtr_->aDtype) % L2_ALIGN_SIZE == 0UL && flagA;
+    if (leftNotL2Cache && rightNotL2Cache) {
+        cacheMode = wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE;
+    } else if (leftNotL2Cache) {
+        cacheMode = wqbmmv2_tiling::L2CacheMode::A_L2_CACHE_DISABLE;
+    } else if (rightNotL2Cache) {
         cacheMode = wqbmmv2_tiling::L2CacheMode::B_L2_CACHE_DISABLE;
     }
     OP_LOGD(opName_,
-        "L2 cache params: flagB:%d, rightNotL2Cache:%d, cacheMode:%d.",
-        static_cast<int32_t>(flagB), static_cast<int32_t>(rightNotL2Cache),
+        "L2 cache params: totalSize:%lu, flagA:%d, flagB:%d, leftNotL2Cache:%d, rightNotL2Cache:%d, cacheMode:%d.",
+        totalSize, static_cast<int32_t>(flagA), static_cast<int32_t>(flagB),
+        static_cast<int32_t>(leftNotL2Cache), static_cast<int32_t>(rightNotL2Cache),
         static_cast<int32_t>(cacheMode));
     return cacheMode;
 }
@@ -386,7 +413,7 @@ ge::graphStatus WeightQuantBatchMatmulV2TilingASW::GetWorkspaceSize()
 {
     size_t *workspaces = context_->GetWorkspaceSizes(1);
     OP_TILING_CHECK(workspaces == nullptr, OP_LOGE(opName_, "failed to get workspace size"),
-                    return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED);
     workspaces[0] = WORKSPACE_SIZE;  // asc要求workspace最低需要16 * 1024 * 1024 Byte
     return ge::GRAPH_SUCCESS;
 }
