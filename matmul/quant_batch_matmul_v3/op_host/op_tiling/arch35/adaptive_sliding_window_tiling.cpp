@@ -21,6 +21,8 @@
 #include <securec.h>
 #include "base_block_calculator.h"
 
+constexpr int64_t ENABLE_UNCACHE_INDEX = 5;
+
 using Ops::NN::MathUtil;
 using namespace QuantBatchMatmulV3Arch35TilingKey;
 namespace {
@@ -113,7 +115,14 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
         OP_TILING_CHECK(
             memset_s(context_->GetRawTilingData()->GetData(), tilingDataCapacity, 0, tilingDataCapacity) != EOK,
             CUBE_INNER_ERR_REPORT(inputParams_.opName, "Failed to clear tiling data."),
-            return ge::GRAPH_FAILED);
+        return ge::GRAPH_FAILED);
+    }
+    auto attrs = context_->GetAttrs();
+    if (attrs != nullptr) {
+        auto enableUncacheAttr = attrs->GetAttrPointer<int64_t>(ENABLE_UNCACHE_INDEX);
+        if (enableUncacheAttr != nullptr) {
+            enableUncache_ = (*enableUncacheAttr != 0);
+        }
     }
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
@@ -131,7 +140,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CheckContext()
     auto attrs = context_->GetAttrs();
     OP_TILING_CHECK(attrs == nullptr,
                     CUBE_INNER_ERR_REPORT(inputParams_.opName, "Function context_->GetAttrs() failed!"),
-                    return ge::GRAPH_FAILED);
+                return ge::GRAPH_FAILED);
     auto dtypeAttr = attrs->GetAttrPointer<int64_t>(0);
 
     OPS_CHECK_NULL_WITH_CONTEXT(context_, x1Shape);
@@ -392,9 +401,64 @@ bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL
     return !(isBiasInvalid || isScaleInvalid);
 }
 
+DequantBmm::L2CacheMode AdaptiveSlidingWindowTiling::SetDisableL2cache(uint64_t mL1, uint64_t kaL1, uint64_t kbL1,
+                                                                    uint64_t nL1) const
+{
+    if (!enableUncache_) {
+        OP_LOGD(inputParams_.opName, "enable_uncache is not set to 1, L2 uncache disabled.");
+        return DequantBmm::L2CacheMode::L2_CACHE_DEFAULT;
+    }
+    uint64_t totalSize = inputParams_.mSize * inputParams_.nSize * ge::GetSizeByDataType(inputParams_.cDtype) +
+                         inputParams_.mSize * inputParams_.kSize * ge::GetSizeByDataType(inputParams_.aDtype) +
+                         inputParams_.kSize * inputParams_.nSize * ge::GetSizeByDataType(inputParams_.bDtype);
+    DequantBmm::L2CacheMode cacheMode = DequantBmm::L2CacheMode::L2_CACHE_DEFAULT;
+    // 右矩阵关闭L2条件：baseM全载 + 单滑窗block + 内轴128B对齐 + L1切分块对齐
+    uint64_t innerB = inputParams_.transB ? inputParams_.kSize : inputParams_.nSize;
+    bool flagB = inputParams_.transB ? (GetSizeWithDataType(static_cast<uint64_t>(kbL1), inputParams_.bDtype) %
+                                      L2_ALIGN_SIZE == 0UL) :
+                                    (GetSizeWithDataType(static_cast<uint64_t>(nL1), inputParams_.bDtype) %
+                                      L2_ALIGN_SIZE == 0UL);
+    bool rightNotL2Cache = basicTiling_.baseM >= inputParams_.mSize && adaptiveWin_.mBlockCnt <= 1UL &&
+                           GetSizeWithDataType(innerB, inputParams_.bDtype) % L2_ALIGN_SIZE == 0UL && flagB;
+    if (totalSize < compileInfo_.l2Size) {
+        if (rightNotL2Cache) {
+            cacheMode = DequantBmm::L2CacheMode::B_L2_CACHE_DISABLE;
+        }
+        OP_LOGD(inputParams_.opName,
+                "L2 cache params: totalSize:%lu, flagB:%d, rightNotL2Cache:%d, cacheMode:%d.",
+                totalSize, static_cast<int32_t>(flagB), static_cast<int32_t>(rightNotL2Cache),
+                static_cast<int32_t>(cacheMode));
+        return cacheMode;
+    }
+    // totalSize >= l2Size: 左右矩阵均考虑关闭L2
+    // 左矩阵关闭L2条件：baseN全载 + 单滑窗block + 内轴128B对齐 + L1切分块对齐
+    uint64_t innerA = inputParams_.transA ? inputParams_.mSize : inputParams_.kSize;
+    bool flagA = inputParams_.transA ? (GetSizeWithDataType(static_cast<uint64_t>(mL1), inputParams_.aDtype) %
+                                      L2_ALIGN_SIZE == 0UL) :
+                                    (GetSizeWithDataType(static_cast<uint64_t>(kaL1), inputParams_.aDtype) %
+                                      L2_ALIGN_SIZE == 0UL);
+    bool leftNotL2Cache = basicTiling_.baseN >= inputParams_.nSize && adaptiveWin_.nBlockCnt <= 1UL &&
+                          GetSizeWithDataType(innerA, inputParams_.aDtype) % L2_ALIGN_SIZE == 0UL && flagA;
+    if (leftNotL2Cache && rightNotL2Cache) {
+        cacheMode = DequantBmm::L2CacheMode::ALL_L2_CACHE_DISABLE;
+    } else if (leftNotL2Cache) {
+        cacheMode = DequantBmm::L2CacheMode::A_L2_CACHE_DISABLE;
+    } else if (rightNotL2Cache) {
+        cacheMode = DequantBmm::L2CacheMode::B_L2_CACHE_DISABLE;
+    }
+    OP_LOGD(inputParams_.opName,
+            "L2 cache params: totalSize:%lu, flagA:%d, flagB:%d, leftNotL2Cache:%d, rightNotL2Cache:%d, cacheMode:%d.",
+            totalSize, static_cast<int32_t>(flagA), static_cast<int32_t>(flagB),
+            static_cast<int32_t>(leftNotL2Cache), static_cast<int32_t>(rightNotL2Cache),
+            static_cast<int32_t>(cacheMode));
+    return cacheMode;
+}
+
 void AdaptiveSlidingWindowTiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetBasicTilingData(inputParams_, basicTiling_, tilingData_);
+    tilingData_.params.l2CacheDisable = SetDisableL2cache(basicTiling_.baseM, basicTiling_.stepKa * basicTiling_.baseK,
+        basicTiling_.stepKb * basicTiling_.baseK, basicTiling_.baseN);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
     tilingData_.adaptiveSlidingWin.nTailTile = adaptiveWin_.nTailTile;
     tilingData_.adaptiveSlidingWin.mBaseTailSplitCnt = static_cast<uint32_t>(adaptiveWin_.mBaseTailSplitCnt);

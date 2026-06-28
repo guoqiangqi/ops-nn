@@ -72,6 +72,7 @@ public:
                                             GM_ADDR quantScale, GM_ADDR quantOffset, GM_ADDR bias, GM_ADDR y,
                                             GM_ADDR workspace);
     __aicore__ inline void Process();
+    __aicore__ inline void SetL2CacheHint();
 
 protected:
     __aicore__ inline void ComputeBasicOptiLoop();
@@ -125,10 +126,26 @@ __aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PAR
     // update global buffer
     aGlobal_.SetGlobalBuffer((__gm__ xType *)x);
     bGlobal_.SetGlobalBuffer((__gm__ wType *)weight);
+    SetL2CacheHint();
     cGlobal_.SetGlobalBuffer((__gm__ yType *)y);
     if (static_cast<bool>(tiling_->matmulTiling.isBias)) {
         biasGlobal_.SetGlobalBuffer((__gm__ biasType*)bias);
     }
+}
+
+LOCAL_TEMPLATE_CLASS_PARAMS
+__aicore__ inline void WeightQuantBatchMatmulV2ASWKernel<LOCAL_TEMPLATE_FUNC_PARAMS>::SetL2CacheHint()
+{
+#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
+    if (tiling_->l2CacheDisable == wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE ||
+        tiling_->l2CacheDisable == wqbmmv2_tiling::L2CacheMode::A_L2_CACHE_DISABLE) {
+        aGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+    }
+    if (tiling_->l2CacheDisable == wqbmmv2_tiling::L2CacheMode::ALL_L2_CACHE_DISABLE ||
+        tiling_->l2CacheDisable == wqbmmv2_tiling::L2CacheMode::B_L2_CACHE_DISABLE) {
+        bGlobal_.SetL2CacheHint(AscendC::CacheMode::CACHE_MODE_DISABLE);
+    }
+#endif
 }
 
 LOCAL_TEMPLATE_CLASS_PARAMS
