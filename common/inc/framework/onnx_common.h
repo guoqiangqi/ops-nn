@@ -90,7 +90,6 @@ inline int64_t GetEnableUncacheFromNode(const ge::onnx::NodeProto* node) {
   }
   return 0;
 }
-
 }  // namespace domi
 
 #endif  //  MATH_COMMON_ONNX_COMMON_H
