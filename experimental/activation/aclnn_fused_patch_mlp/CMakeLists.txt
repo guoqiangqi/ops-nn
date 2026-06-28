@@ -8,27 +8,12 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-cmake_minimum_required(VERSION 3.16.0)
-set(PKG_NAME nn)
-project(${PKG_NAME} VERSION 1.0.0)
-
-find_package(ASC REQUIRED)
-
-set(PACKAGE_NAME ${vendor_name})
-if(NOT PACKAGE_NAME)
-    set(PACKAGE_NAME "custom")
+file(GLOB CURRENT_DIRS RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
+if(NOT ENABLE_TEST AND NOT BENCHMARK)
+    list(REMOVE_ITEM CURRENT_DIRS tests)
 endif()
-
-npu_op_package(${PACKAGE_NAME}
-    TYPE RUN
-    CONFIG
-        INSTALL_PATH ${CMAKE_BINARY_DIR}/
-)
-
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/op_host)
-    add_subdirectory(op_host)
-endif()
-
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/op_kernel)
-    add_subdirectory(op_kernel)
-endif()
+foreach(SUB_DIR ${CURRENT_DIRS})
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${SUB_DIR}/CMakeLists.txt")
+        add_subdirectory(${SUB_DIR})
+    endif()
+endforeach()
