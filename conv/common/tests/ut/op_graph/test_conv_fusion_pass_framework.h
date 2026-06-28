@@ -539,6 +539,12 @@ public:
         return *this;
     }
 
+    // Set SoC to DAV_5102 (MC62CM12A) without the SetSocVersion side effect.
+    // SetSocMC62CM12A() uses SocConfig("MC62", "Ascend950PR_9589") whose socVersion
+    // "Ascend950PR_9589" causes PlatformInfoManager to derive shortSocVersion="Ascend950"
+    // (prefix extraction), overriding the intended "MC62" -> npuArch=DAV_3510 instead of DAV_5102.
+    // SetSocDAV5102 uses matching shortSoc/socVersion to avoid this override.
+    // Use this method when tests need npuArch=DAV_5102 for SoC-dependent logic.
     TestGraph& SetSocDAV5102(const std::string& shortSoc = "MC62CM12A") {
         SetSoc(SocConfig(shortSoc, shortSoc));
         return *this;

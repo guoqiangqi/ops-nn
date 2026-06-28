@@ -25,6 +25,9 @@ using namespace ConvFusionUtils;
 using namespace test_conv_fusion_framework;
 
 #define CONV_DEBUG false
+// Set CONV_DEBUG to true to dump graph before/after pass execution as .pbtxt files.
+// Files are named ge_onnx_<id>_graph_0_<passName>_before/after.pbtxt in the working dir.
+// Inspect the _before/_after pair to verify AdjustLayout removes Transpose nodes correctly.
 class Conv2DPostCubeToExtendConv2DFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase() {
@@ -1152,6 +1155,12 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_fp16_no_rearrange_fusi
 
 // ==========================================================================================
 // AdjustLayout: DAV_3510 skips layout adjustment, transpose preserved
+//
+// ConvFusionBasePass uses SubgraphRewriter::Replace which preserves edge chains,
+// so both pre- and post-Transpose can be found. However DAV_3510 skips AdjustLayout
+// entirely (only DAV_5102 executes it), so no Transpose is removed.
+//
+// To verify: set CONV_DEBUG=true and inspect the dumped .pbtxt files.
 // ==========================================================================================
 TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, extendconv2d_adjust_layout_dav3510_skip)
 {

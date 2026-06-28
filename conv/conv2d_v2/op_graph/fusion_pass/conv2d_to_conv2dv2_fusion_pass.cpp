@@ -24,6 +24,9 @@ using namespace ge;
 using namespace fusion;
 
 namespace {
+
+// Check whether a node is a valid Transpose (FP16 NCHW<->NHWC) that can be removed.
+// Used by AdjustLayout to identify removable Transpose nodes around Conv2DV2.
 bool CheckTransposeValid(const GNodePtr &node)
 {
     if (node == nullptr) {
@@ -55,6 +58,10 @@ std::vector<int64_t> ReorderNhwcToNchw(const std::vector<int64_t> &attr)
     return {attr[0], attr[3], attr[1], attr[2]};
 }
 
+// Remove a Transpose node by rewiring its predecessor directly to its downstream
+// consumer, then removing the node from the graph.
+// Note: the new ge Graph API (cann-9.0.0) provides RemoveEdge/AddDataEdge/RemoveNode
+// on Graph, replacing the old fe anchor-based API (UnlinkAll/GetPeerOutAnchor etc.).
 bool RemoveTransposeNode(const GraphPtr &graph, GNode &transposeNode, GNode &downstreamNode,
     int32_t downstreamPort, const std::string &fusionName)
 {
@@ -73,6 +80,15 @@ bool RemoveTransposeNode(const GraphPtr &graph, GNode &transposeNode, GNode &dow
     return true;
 }
 
+// Adjust Conv2DV2 input layout: if the fmap input has a preceding Transpose (NCHW->NHWC
+// or NHWC->NCHW, FP16), remove it and reorder strides/dilations accordingly.
+// Note: DecomposePass::Run replaces the matched Conv2D with Conv2DV2 by rebuilding edges
+// from the original graph inputs, so the preceding Transpose is bypassed during replacement.
+// This means AdjustConvInputLayout can only find and remove a Transpose that remains
+// connected after replacement. In practice, pre-Transpose removal works when the
+// SubgraphRewriter preserves the edge chain, but DecomposePass rebuilds edges from
+// graph inputs directly. Post-Transpose removal always works because the output edge
+// is preserved.
 bool AdjustConvInputLayout(const GraphPtr &graph, GNode &convNode, const std::string &fusionName)
 {
     auto [preNode, prePort] = convNode.GetInDataNodesAndPortIndexs(INPUT_FMAP_INDEX);
@@ -117,6 +133,13 @@ bool AdjustConvInputLayout(const GraphPtr &graph, GNode &convNode, const std::st
 }
 } // namespace
 
+// Override Run to call AdjustLayout after DecomposePass::Run completes node replacement.
+// DecomposePass::Run replaces Conv2D -> Conv2DV2 but does not provide a post-replacement
+// hook, so we override Run to: (1) call base Run, (2) iterate the graph to find new
+// Conv2DV2 nodes, (3) call AdjustLayout on each.
+// To observe graph changes during debugging, use:
+//   graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString("dump_after_pass"));
+// This produces a .pbtxt file showing all nodes and their input/output connections.
 Status Conv2dToConv2dV2FusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context)
 {
     auto status = DecomposePass::Run(graph, pass_context);
@@ -190,6 +213,12 @@ GraphUniqPtr Conv2dToConv2dV2FusionPass::Replacement(const GNode &convNode)
     return graphBuilder.BuildAndReset({conv2dV2});
 }
 
+// AdjustLayout: DAV_5102 only. Removes NCHW<->NHWC Transpose nodes around Conv2DV2
+// and reorders strides/dilations to match the layout change.
+// Pre-Transpose: removed if still connected after DecomposePass replacement.
+// Post-Transpose: removed if Conv2DV2 has exactly one output consumer that is a valid Transpose.
+// Multi-output or non-Transpose consumers are left unchanged.
+// Verification: dump graph before/after with DumpToFile to confirm Transpose nodes are removed.
 bool Conv2dToConv2dV2FusionPass::AdjustLayout(const GraphPtr &graph, GNode &convNode)
 {
     OP_LOGD(FUSION_NAME, "Conv2D AdjustLayout Start.");

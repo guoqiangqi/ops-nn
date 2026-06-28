@@ -25,6 +25,8 @@ using namespace ge;
 using namespace fusion;
 
 namespace {
+
+// Check whether a node is a valid Transpose (FP16 NCHW<->NHWC) that can be removed.
 bool CheckTransposeValid(const GNodePtr &node)
 {
     if (node == nullptr) {
@@ -56,6 +58,8 @@ std::vector<int64_t> ReorderNhwcToNchw(const std::vector<int64_t> &attr)
     return {attr[0], attr[3], attr[1], attr[2]};
 }
 
+// Remove a Transpose node by rewiring its predecessor directly to its downstream
+// consumer, then removing the node from the graph via the new ge Graph API.
 bool RemoveTransposeNode(const GraphPtr &graph, GNode &transposeNode, GNode &downstreamNode,
     int32_t downstreamPort, const std::string &fusionName)
 {
@@ -74,6 +78,9 @@ bool RemoveTransposeNode(const GraphPtr &graph, GNode &transposeNode, GNode &dow
     return true;
 }
 
+// Adjust Conv input layout: if the fmap input has a preceding Transpose (NCHW<->NHWC, FP16),
+// remove it and reorder strides/dilations. ConvFusionBasePass uses SubgraphRewriter::Replace
+// which preserves the input edge chain, so pre-Transpose removal works in this pass.
 bool AdjustConvInputLayout(const GraphPtr &graph, GNode &convNode, const std::string &fusionName)
 {
     auto [preNode, prePort] = convNode.GetInDataNodesAndPortIndexs(INPUT_FMAP_INDEX);
@@ -677,6 +684,11 @@ bool Conv2DPostCubeToExtendConv2DFusionPass::UpdateScaleReluDesc(GNodePtr postCu
     return true;
 }
 
+// Override Run to call AdjustLayout after ConvFusionBasePass::Run completes node replacement.
+// ConvFusionBasePass::Run uses SubgraphRewriter::Replace which preserves edge chains,
+// so both pre- and post-Transpose can be found and removed.
+// To observe graph changes during debugging, use:
+//   graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString("dump_after_pass"));
 Status Conv2DPostCubeToExtendConv2DFusionPass::Run(GraphPtr &graph, CustomPassContext &pass_context)
 {
     auto status = ConvFusionBasePass::Run(graph, pass_context);
@@ -697,6 +709,11 @@ Status Conv2DPostCubeToExtendConv2DFusionPass::Run(GraphPtr &graph, CustomPassCo
     return SUCCESS;
 }
 
+// AdjustLayout: DAV_5102 only. Removes NCHW<->NHWC Transpose nodes around ExtendConv2D.
+// Pre-Transpose: removed if connected to ExtendConv2D fmap input.
+// Post-Transpose: only for SINGLE output case; updates both y0 and y1 output desc.
+// Multi-output (DUAL_POST_CUBE etc.) skips post-Transpose removal.
+// Verification: dump graph before/after with DumpToFile to confirm node changes.
 bool Conv2DPostCubeToExtendConv2DFusionPass::AdjustLayout(const GraphPtr &graph, GNode &convNode)
 {
     OP_LOGD(convDescInfo.nodeNameStr, "ExtendConv2D AdjustLayout Start.");

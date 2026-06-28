@@ -27,6 +27,11 @@ using namespace ConvFusionUtils;
 using namespace test_conv_fusion_framework;
 
 #define CONV_DEBUG false
+// Set CONV_DEBUG to true to dump graph before/after pass execution as .pbtxt files.
+// Files are named ge_onnx_<id>_graph_0_<passName>_before/after.pbtxt in the working dir.
+// Each .pbtxt shows all nodes with their op_type and input connections, useful for
+// verifying that AdjustLayout correctly removes Transpose nodes after fusion.
+// Example: after enabling, run the test and inspect the _before/_after pair to compare.
 
 class Conv2dToConv2dV2FusionPassTest : public testing::Test {
 public:
@@ -389,6 +394,15 @@ TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_graph_topology)
 
 // ==========================================================================================
 // AdjustLayout: transpose removal around Conv2DV2 (DAV_5102 only)
+//
+// AdjustLayout runs after DecomposePass::Run replaces Conv2D->Conv2DV2.
+// It removes NCHW<->NHWC Transpose nodes around the new Conv2DV2 node.
+//
+// Key finding: DecomposePass rebuilds input edges from graph inputs during replacement,
+// bypassing any pre-Transpose. So pre-Transpose removal does not work in DecomposePass.
+// Post-Transpose removal works because the output edge chain is preserved.
+//
+// To verify graph changes: set CONV_DEBUG=true and inspect the dumped .pbtxt files.
 // ==========================================================================================
 TEST_F(Conv2dToConv2dV2FusionPassTest, conv2d_to_conv2dv2_adjust_layout_post_transpose)
 {
