@@ -17,11 +17,12 @@
 #define SWIGLU_GROUP_QUANT_DYNAMIC_QUANT_H
 
 #include "kernel_operator.h"
-#include "swiglu_group_quant_tiling_base.h"
+#include "swiglu_group_quant_tiling_struct.h"
 
 namespace SwigluGroupQuantDynamicQuantOps {
 using namespace AscendC;
 
+constexpr int64_t MAX_CORE_COUNT = 64;
 constexpr float EPS_NON_GROUP = 1e-8f;
 constexpr uint32_t TMP_BUFFER_INDEX = 2;
 constexpr uint32_t QUANT_TILE_BUFFER_NUM = 3;

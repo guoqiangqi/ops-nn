@@ -13,6 +13,7 @@
  * \brief
  */
 
+#include "arch35/swiglu_group_quant_tiling_struct.h"
 #include "arch35/swiglu_group_quant_perf.h"
 #include "arch35/swiglu_mx_quant_perf.h"
 #include "arch35/swiglu_mxfp4_quant_perf.h"
@@ -60,8 +61,9 @@ extern "C" __global__ __aicore__ void swiglu_group_quant(GM_ADDR x, GM_ADDR weig
         op.Init(x, weight, groupIndex, y, yScale, userWs, &tilingData, &pipe);
         op.Process();
     } else if (TILING_KEY_IS(DYNAMIC_QUANT_TILING_KEY)) {
+        GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantDynamicQuantTilingData, dynQuantTilingData, tiling);
         SwigluGroupQuantDynamicQuantOps::SwigluGroupQuantDynamicQuantKernel<DTYPE_X> op;
-        op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &tilingData, &pipe);
+        op.Init(x, weight, groupIndex, y, yScale, yOrigin, userWs, &dynQuantTilingData, &pipe);
         op.Process();
     }
     AscendC::SetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>(oriOverflowMode);
