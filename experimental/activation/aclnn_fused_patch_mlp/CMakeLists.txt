@@ -15,6 +15,9 @@ project(${PKG_NAME} VERSION 1.0.0)
 find_package(ASC REQUIRED)
 
 set(PACKAGE_NAME ${vendor_name})
+if(NOT PACKAGE_NAME)
+    set(PACKAGE_NAME "custom")
+endif()
 
 npu_op_package(${PACKAGE_NAME}
     TYPE RUN
