@@ -160,8 +160,20 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
     alignKValue_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     alignNValue_ = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
 
-    uint64_t sizeAOneBatch = alignMValue_ * alignKValue_ * args_.aDtypeSize;
-    uint64_t sizeBOneBatch = alignKValue_ * alignNValue_ * args_.aDtypeSize;
+    uint64_t c0Size = 32UL / args_.aDtypeSize;
+    uint64_t dtypeSize = args_.aDtypeSize;
+    uint64_t sizeAOneBatch = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
+        ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
+    if (args_.isATrans) {
+        sizeAOneBatch = ops::CeilAlign(args_.mValue, c0Size) *
+            ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
+    }
+    uint64_t sizeBOneBatch = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) *
+        ops::CeilAlign(args_.nValue, c0Size) * dtypeSize;
+    if (args_.isBTrans) {
+        sizeBOneBatch = ops::CeilAlign(args_.kValue, c0Size) *
+            ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
+    }
     uint64_t sizeCOneBatch = alignMValue_ * alignNValue_ * DATA_SIZE_FP32;
     uint64_t alignBiasSize = 0UL;
     if (args_.hasBias) {
@@ -170,14 +182,11 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
 
     uint64_t l1Avail = compileInfo_.l1Size / DB_SIZE;
     if (broadcastAxisA_ == 3) {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch - alignBiasSize,
-                                       sizeBOneBatch + sizeCOneBatch);
+        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch - alignBiasSize, sizeBOneBatch);
     } else if (broadcastAxisB_ == 3) {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch - alignBiasSize,
-                                       sizeAOneBatch + sizeCOneBatch);
+        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch - alignBiasSize, sizeAOneBatch);
     } else {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - alignBiasSize,
-                                       sizeAOneBatch + sizeBOneBatch);
+        iterBatchL1_ = ops::FloorDiv(l1Avail - alignBiasSize, sizeAOneBatch + sizeBOneBatch);
     }
 
     if (iterBatchL1_ < 2UL) {
@@ -188,17 +197,26 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
     uint64_t preCoreBatch = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
     iterBatchL1_ = std::min(iterBatchL1_, preCoreBatch);
 
-    uint64_t bcContiguityLimit = UINT64_MAX;
+    uint64_t innerDimsProduct = 0;
     if (broadcastAxisA_ < 4 && broadcastAxisA_ != 3) {
-        if (broadcastAxisA_ == 0) bcContiguityLimit = batchInfo_->batchA1 * batchInfo_->batchA2 * batchInfo_->batchA3;
-        else if (broadcastAxisA_ == 1) bcContiguityLimit = batchInfo_->batchA2 * batchInfo_->batchA3;
-        else bcContiguityLimit = batchInfo_->batchA3;
+        if (broadcastAxisA_ == 0) innerDimsProduct = batchInfo_->batchA1 * batchInfo_->batchA2 * batchInfo_->batchA3;
+        else if (broadcastAxisA_ == 1) innerDimsProduct = batchInfo_->batchA2 * batchInfo_->batchA3;
+        else innerDimsProduct = batchInfo_->batchA3;
     } else if (broadcastAxisB_ < 4 && broadcastAxisB_ != 3) {
-        if (broadcastAxisB_ == 0) bcContiguityLimit = batchInfo_->batchB1 * batchInfo_->batchB2 * batchInfo_->batchB3;
-        else if (broadcastAxisB_ == 1) bcContiguityLimit = batchInfo_->batchB2 * batchInfo_->batchB3;
-        else bcContiguityLimit = batchInfo_->batchB3;
+        if (broadcastAxisB_ == 0) innerDimsProduct = batchInfo_->batchB1 * batchInfo_->batchB2 * batchInfo_->batchB3;
+        else if (broadcastAxisB_ == 1) innerDimsProduct = batchInfo_->batchB2 * batchInfo_->batchB3;
+        else innerDimsProduct = batchInfo_->batchB3;
     }
-    iterBatchL1_ = std::min(iterBatchL1_, bcContiguityLimit);
+    if (innerDimsProduct > 0) {
+        uint64_t candidate = std::min(iterBatchL1_, innerDimsProduct);
+        while (candidate >= 2UL) {
+            if (innerDimsProduct % candidate == 0) {
+                break;
+            }
+            --candidate;
+        }
+        iterBatchL1_ = candidate;
+    }
 
     if (iterBatchL1_ < 2UL) {
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
