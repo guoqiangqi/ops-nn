@@ -1150,4 +1150,20 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_fp16_no_rearrange_fusi
     EXPECT_TRUE(GraphChecker::HasNode(graph, "ExtendConv2D"));
 }
 
+// ==========================================================================================
+// AdjustLayout: DAV_3510 skips layout adjustment, transpose preserved
+// ==========================================================================================
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, extendconv2d_adjust_layout_dav3510_skip)
+{
+    auto graph = TestGraph("g")
+        .SetSocAscend950()
+        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+        .Connect("Conv2D", 0, "Relu", 0)
+        .SetOutput("Relu")
+        .Build();
+
+    TestTotalPass("extendconv2d_adjust_layout_dav3510_skip", graph, SUCCESS);
+}
+
 #endif
