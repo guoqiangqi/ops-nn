@@ -84,6 +84,7 @@ struct MaxPool3DGradWithArgmaxNCDHWBaseInfo {
 struct MaxPool3DGradWithArgmaxNCDHWSplitInfo {
     // DoUBTiling
     uint32_t isCheckRange{0};
+    uint32_t isFull{0};
 
     int64_t highAxisInner{0};
     int64_t highAxisTail{0};
@@ -183,6 +184,7 @@ private:
     void SplitUnalignDHW();
     bool IsMeetTargetCoreNum() const;
     bool IsMeetUBSize();
+    bool IsMeetUBSizeNC();
     void SearchBestTiling();
     void DynamicAdjustmentDWH();
     void SetTilingData();
@@ -191,6 +193,7 @@ private:
     void PrintSplitData() const;
     void DoBlockTiling();
     void DoBufferCalculate();
+    void DoBufferCalculateNC();
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     ge::graphStatus PostTiling() override;

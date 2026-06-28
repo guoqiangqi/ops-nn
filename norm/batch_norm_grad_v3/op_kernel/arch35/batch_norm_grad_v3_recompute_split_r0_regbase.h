@@ -690,13 +690,13 @@ public:
         }
         int64_t processR = ubRDimFactor_;
         uint32_t binaryAddQuotient = binaryAddQuotient_;
-        uint32_t binaryAddK = binaryAddK_;
         uint32_t binaryAddLastNum = binaryAddLastNum_;
+        uint32_t binaryAddK = binaryAddK_;
         if (isHalf) {
             processR = ubRDimTailFactor_;
             binaryAddQuotient = halfBinaryAddQuotient_;
-            binaryAddK = halfBinaryAddK_;
             binaryAddLastNum = halfBinaryAddLastNum_;
+            binaryAddK = halfBinaryAddK_;
         }
         int64_t binaryAddRemainder = processR - binaryAddQuotient;
         uint16_t binaryAddRemainderLoop = CeilDiv(binaryAddRemainder, VL_FP32);
@@ -894,7 +894,6 @@ public:
             MicroAPI::RegTensor<float> subDy;
             MicroAPI::RegTensor<float> dx;
             MicroAPI::MaskReg preg = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::ALL>();
-            MicroAPI::MaskReg pregMerge = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(meanValue, (__local_mem__ float*)(meanAddr));
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(rstdValue, (__local_mem__ float*)(rstdAddr));
             MicroAPI::DataCopy<float, MicroAPI::LoadDist::DIST_BRC_B32>(

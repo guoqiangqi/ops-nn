@@ -22,6 +22,10 @@
 #include "op_kernel/math_util.h"
 #include "../inc/load_store_utils.h"
 #include "scatter_update_struct.h"
+#include "simt_api/asc_simt.h"
+#include "simt_api/device_atomic_functions.h"
+#include "simt_api/asc_fp16.h"
+#include "simt_api/asc_bf16.h"
 
 namespace ScatterUpdate {
 using namespace AscendC;
@@ -57,7 +61,7 @@ constexpr SortConfig sortConfig{SortType::RADIX_SORT, false};
 
 // todo：处理计数不同indices的核心逻辑
 template<typename IDX_T>
-__aicore__ inline void ComputeUniqueIdNumInt64(__local_mem__ IDX_T* indicesAddr, __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
+__simd_callee__ inline void ComputeUniqueIdNumInt64(__ubuf__ IDX_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
     AscendC::MicroAPI::RegTensor<int32_t> orderReg, selReg;
@@ -81,7 +85,7 @@ __aicore__ inline void ComputeUniqueIdNumInt64(__local_mem__ IDX_T* indicesAddr,
 }
 
 template<typename IDX_T>
-__aicore__ inline void ComputeUniqueIdNumInt32(__local_mem__ IDX_T* indicesAddr, __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
+__simd_callee__ inline void ComputeUniqueIdNumInt32(__ubuf__ IDX_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
     AscendC::MicroAPI::RegTensor<int32_t> orderReg, selReg;
@@ -104,7 +108,7 @@ __aicore__ inline void ComputeUniqueIdNumInt32(__local_mem__ IDX_T* indicesAddr,
 }
 
 template<typename IDX_T>
-__aicore__ inline void ComputeUniqueIdNumInt16(__local_mem__ IDX_T* indicesAddr, __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
+__simd_callee__ inline void ComputeUniqueIdNumInt16(__ubuf__ IDX_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
     AscendC::MicroAPI::RegTensor<int32_t> orderReg, orderReg2, selReg, selReg2;
@@ -123,15 +127,15 @@ __aicore__ inline void ComputeUniqueIdNumInt16(__local_mem__ IDX_T* indicesAddr,
         AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskDouble1, cmpMask);
         AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskDouble2, cmpMask);
         AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg, maskDouble1);
-        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskDouble2);
         AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg, uOut);
+        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskDouble2);
         AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg2, uOut);
     }
     AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
 }
 
 template<typename IDX_T>
-__aicore__ inline void ComputeUniqueIdNumUint8(__local_mem__ IDX_T* indicesAddr, __local_mem__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
+__simd_callee__ inline void ComputeUniqueIdNumUint8(__ubuf__ IDX_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
 {
     uint32_t counter = dataLen + 1;
     AscendC::MicroAPI::RegTensor<int32_t> orderReg, orderReg2, orderReg3, orderReg4;
@@ -157,41 +161,43 @@ __aicore__ inline void ComputeUniqueIdNumUint8(__local_mem__ IDX_T* indicesAddr,
         AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::LOWEST>(maskFour3, maskFour4);
         AscendC::MicroAPI::MaskUnPack<AscendC::MicroAPI::HighLowPart::HIGHEST>(maskFour4, maskFour4);
         AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg, orderReg, maskFour1);
-        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskFour2);
-        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg3, orderReg3, maskFour3);
-        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg4, orderReg4, maskFour4);
         AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg, uOut);
+        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg2, orderReg2, maskFour2);
         AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg2, uOut);
+        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg3, orderReg3, maskFour3);
         AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg3, uOut);
+        AscendC::MicroAPI::GatherMask<int32_t, AscendC::MicroAPI::GatherMaskMode::STORE_REG>(selReg4, orderReg4, maskFour4);
         AscendC::MicroAPI::DataCopyUnAlign<int32_t, AscendC::MicroAPI::PostLiteral::POST_MODE_UPDATE>(uniqueIdCountsAddr, selReg4, uOut);
     }
     AscendC::MicroAPI::DataCopyUnAlignPost(uniqueIdCountsAddr, uOut);
 }
 
 template<typename INX_T>
+__simd_vf__ inline void ComputeUniqueIdNumVf(__ubuf__ INX_T* indicesAddr, __ubuf__ int32_t* uniqueIdCountsAddr, uint16_t loopCnt, int64_t dataLen)
+{
+    AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
+
+    if constexpr (std::is_same<int64_t, INX_T>::value) {
+        ComputeUniqueIdNumInt64<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
+    } else if constexpr (std::is_same<int32_t, INX_T>::value) {
+        ComputeUniqueIdNumInt32<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
+    } else if constexpr (std::is_same<int16_t, INX_T>::value) {
+        ComputeUniqueIdNumInt16<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
+    } else {
+        ComputeUniqueIdNumUint8<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
+    }
+}
+
+template<typename INX_T>
 __aicore__ inline uint32_t ComputeUniqueIdNum(
     LocalTensor<INX_T> indicesLocal, LocalTensor<int32_t> uniqueIdCountLocal, int64_t dataLen)
 {
-    __local_mem__ INX_T* indicesAddr = (__local_mem__ INX_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(INX_T))].GetPhyAddr();
-    __local_mem__ int32_t* uniqueIdCountsAddr = (__local_mem__ int32_t*)uniqueIdCountLocal.GetPhyAddr();
-
     int64_t vfLen = platform::GetVRegSize() / sizeof(INX_T);
     uint16_t loopCnt = ops::CeilDiv(dataLen + 1, vfLen);
-    uint32_t counter = dataLen + 1;
-    __VEC_SCOPE__
-    {
-        AscendC::MicroAPI::ClearSpr<AscendC::SpecialPurposeReg::AR>();
-
-        if constexpr (std::is_same<int64_t, INX_T>::value) {
- 	        ComputeUniqueIdNumInt64<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
- 	    } else if constexpr (std::is_same<int32_t, INX_T>::value) {
- 	        ComputeUniqueIdNumInt32<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
- 	    } else if constexpr (std::is_same<int16_t, INX_T>::value) {
- 	        ComputeUniqueIdNumInt16<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
- 	    } else {  // uint8
- 	        ComputeUniqueIdNumUint8<INX_T>(indicesAddr, uniqueIdCountsAddr, loopCnt, dataLen);
-        }
-    }
+    ComputeUniqueIdNumVf<INX_T>(
+        (__ubuf__ INX_T*)indicesLocal[(UB_AGLIN_VALUE / sizeof(INX_T))].GetPhyAddr(),
+        (__ubuf__ int32_t*)uniqueIdCountLocal.GetPhyAddr(),
+        loopCnt, dataLen);
     uint32_t uniqueIdNum = ((AscendC::MicroAPI::GetSpr<AscendC::SpecialPurposeReg::AR>()) / sizeof(int32_t)) - 1;
     return uniqueIdNum;
 }
@@ -245,12 +251,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
     uint32_t indicesCount, uint64_t varFirstDimSize, uint64_t indicesStartGmOffset,
     __gm__ MASK_T* workspaceMaskAddr, __local_mem__ U* indicesLocalAddr)
 {
-    for (uint32_t i = Simt::GetThreadIdx(); i < indicesCount; i += Simt::GetThreadNum()) {
+    for (uint32_t i = threadIdx.x; i < indicesCount; i += blockDim.x) {
         U indicesValue = indicesLocalAddr[i];
         if (!(indicesValue >= 0 && indicesValue < varFirstDimSize)) {
             continue;
         }
-        Simt::AtomicMax(workspaceMaskAddr + indicesValue, static_cast<MASK_T>(indicesStartGmOffset + i));
+        asc_atomic_max(workspaceMaskAddr + indicesValue, static_cast<MASK_T>(indicesStartGmOffset + i));
     }
 }
 
@@ -259,7 +265,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
     uint32_t uniqueIdNum, uint64_t varFirstDimSize, uint64_t indicesStartGmOffset, __gm__ MASK_T* workspaceMaskAddr,
     __local_mem__ U* indicesSortedPtr, __local_mem__ uint32_t* updatesOriginIdxAddr, __local_mem__ int32_t* uniqueIdCountAddr)
 {
-    for (uint32_t i = Simt::GetThreadIdx(); i < uniqueIdNum; i += Simt::GetThreadNum()) {
+    for (uint32_t i = threadIdx.x; i < uniqueIdNum; i += blockDim.x) {
         int32_t repeatTimes = uniqueIdCountAddr[i + 1] - uniqueIdCountAddr[i];
         int32_t lastIndicesIdx = uniqueIdCountAddr[i] + repeatTimes - 1;
         U indicesValue = indicesSortedPtr[lastIndicesIdx];
@@ -268,7 +274,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_NUM_DETERMINISTIC) inline void Scatte
         }
 
         uint32_t indicesLocalOffset = updatesOriginIdxAddr[lastIndicesIdx];
-        Simt::AtomicMax(workspaceMaskAddr + indicesValue,
+        asc_atomic_max(workspaceMaskAddr + indicesValue,
                         static_cast<MASK_T>(indicesStartGmOffset + indicesLocalOffset));
     }
 }
@@ -402,12 +408,12 @@ __aicore__ inline void ScatterUpdateDeterministicCommon<T, U, MASK_T, splitCol, 
  	                            indicesCount, indicesCastLocal, indicesSortedLocal, uniqueIdCountLocal, updatesOriginIdxLocal);
             }
 
-            Simt::VF_CALL<ScatterUpdateSimtCalcMaskSort<T, CAST_T, MASK_T>>(Simt::Dim3(THREAD_NUM_DETERMINISTIC), 
+            asc_vf_call<ScatterUpdateSimtCalcMaskSort<T, CAST_T, MASK_T>>(dim3(THREAD_NUM_DETERMINISTIC), 
                     uniqueIdNum, varFirstDimSize, indicesStartGmOffset, workspaceMaskAddr, indicesSortedPtr,
                     updatesOriginIdxAddr, uniqueIdCountAddr);
         } else {
             __local_mem__ U* indicesLocalAddr = (__local_mem__ U*)(indicesLocal.GetPhyAddr());
-            Simt::VF_CALL<ScatterUpdateSimtCalcMaskUnSort<T, U, MASK_T>>(Simt::Dim3(THREAD_NUM_DETERMINISTIC), 
+            asc_vf_call<ScatterUpdateSimtCalcMaskUnSort<T, U, MASK_T>>(dim3(THREAD_NUM_DETERMINISTIC), 
                     indicesCount, varFirstDimSize, indicesStartGmOffset, workspaceMaskAddr, indicesLocalAddr);
         }
 

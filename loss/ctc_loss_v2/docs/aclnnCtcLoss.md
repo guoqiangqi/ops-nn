@@ -99,7 +99,7 @@ aclnnStatus aclnnCtcLoss(
         <td>输入</td>
         <td>表示输出的对数概率，公式中的y。</td>
         <td>-</td>
-        <td>FLOAT16、FLOAT、BFLOAT16</td>
+        <td>FLOAT16、FLOAT、BFLOAT16、DOUBLE</td>
         <td>ND</td>
         <td>(T,N,C)或(T,C)<br>T为输入长度，N为批处理大小，C为类别数，必须大于0，包括空白标识</td>
         <td>√</td>
@@ -109,7 +109,7 @@ aclnnStatus aclnnCtcLoss(
         <td>输入</td>
         <td>表示包含目标序列的标签，公式中的π。</td>
         <td>当shape为(N,S)，S为不小于targetLengths中的最大值的值；或者shape为(SUM(targetLengths))，假设targets是未填充的而且在1维内级联的。当logProbs为2维时，N=1。</td>
-        <td>INT64、INT32</td>
+        <td>INT64、INT32、BOOL、FLOAT、FLOAT16</td>
         <td>ND</td>
         <td>-</td>
         <td>√</td>
@@ -360,7 +360,7 @@ aclnnStatus aclnnCtcLoss(
   }
 
   int main() {
-    // 1. （固定写法）device/stream初始化, 参考acl API手册
+    // 1.（固定写法）device/stream初始化,参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -537,7 +537,7 @@ aclnnStatus aclnnCtcLoss(
     // 调用aclnnCtcLoss第二段接口
     ret = aclnnCtcLoss(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCtcLoss failed. ERROR: %d\n", ret); return ret);
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     // 5. 获取输出的negLoglikelihoodOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改
@@ -647,7 +647,7 @@ aclnnStatus aclnnCtcLoss(
   }
 
   int main() {
-    // 1. （固定写法）device/stream初始化, 参考acl API手册
+    // 1.（固定写法）device/stream初始化,参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -824,7 +824,7 @@ aclnnStatus aclnnCtcLoss(
     // 调用aclnnCtcLoss第二段接口
     ret = aclnnCtcLoss(workspaceAddr, workspaceSize, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnCtcLoss failed. ERROR: %d\n", ret); return ret);
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
     // 5. 获取输出的negLoglikelihoodOut值，将device侧内存上的结果拷贝至host侧，需要根据具体API的接口定义修改

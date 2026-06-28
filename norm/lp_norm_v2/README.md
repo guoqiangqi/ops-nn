@@ -16,13 +16,13 @@
 - 接口功能：返回给定张量的矩阵范数或者向量范数。
 
 - 计算公式：支持1/2范数、无穷范数以及其他`p`为float类型的范数计算。
-  - 1-范数：  
+  - 1-范数：
   
     $$
     \Vert x \Vert = \sum_{i=1}^{N}{\vert x_i \vert}
     $$
 
-  - 2-范数（默认值）：  
+  - 2-范数（默认值）：
 
     $$
     \Vert x \Vert_2 = (\sum_{i=1}^{N}{\vert x_i \vert^2})^{\frac{1}{2}}
@@ -116,3 +116,4 @@
 | ---------------- | --------------------------- | --------------------------------------------------- |
 | aclnn接口 | [test_aclnn_norm](./examples/test_aclnn_norm.cpp) | 通过[aclnnNorm](docs/aclnnNorm.md)接口方式调用LpNormV2算子。 |
 | aclnn接口 | [test_aclnn_linalg_vector_norm](./examples/test_aclnn_LinalgVectorNorm.cpp) | 通过[aclnnLinalgVectorNorm](docs/aclnnLinalgVectorNorm.md)接口方式调用LpNormV2算子。 |
+| 图模式 | - | 通过[算子IR](op_graph/lp_norm_v2_proto.h)构图方式调用LpNormV2算子。 |

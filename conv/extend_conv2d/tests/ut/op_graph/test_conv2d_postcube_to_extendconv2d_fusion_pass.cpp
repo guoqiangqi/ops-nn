@@ -11,6 +11,9 @@
 #include "../../../../common/tests/ut/op_graph/test_conv_fusion_pass_framework.h"
 #include "../../../op_graph/fusion_pass/conv2d_postcube_to_extendconv2d_fusion_pass.h"
 
+#include "version/ge-compiler_version.h"
+#if GE_COMPILER_VERSION_NUM >= 90000000U
+
 using namespace ge;
 using namespace es;
 using namespace fe;
@@ -38,7 +41,6 @@ protected:
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
         }
         CustomPassContext passContex;
-        passContex.SetPassName(passName.c_str());
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         auto res = pass.Run(graph, passContex);
         if (CONV_DEBUG) {
@@ -58,7 +60,6 @@ protected:
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
         }
         CustomPassContext passContex;
-        passContex.SetPassName(passName.c_str());
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         GNode convNode = testGraphBuilder.GetNode("Conv2D");
         ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
@@ -82,7 +83,6 @@ protected:
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
         }
         CustomPassContext passContex;
-        passContex.SetPassName(passName.c_str());
         Conv2DPostCubeToExtendConv2DFusionPass pass;
         GNode convNode = testGraphBuilder.GetNode("Conv2D");
         ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
@@ -797,7 +797,6 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, print_graph_structure_test)
         graph->DumpToFile(Graph::DumpFormat::kOnnx, "print_graph_structure_test_before");
     }
     CustomPassContext passContex;
-    passContex.SetPassName("print_graph_structure_test_before");
     Conv2DPostCubeToExtendConv2DFusionPass pass;
     GNode convNode = testGraphBuilder.GetNode("Conv2D");
     ConvFusionUtilsPass::GetConvDescInfo(convNode, pass.convDescInfo);
@@ -982,3 +981,29 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, fusion_failed_postcube_fp32_o
 
     TestConvPostCubeFusion(testGraphBuilder, "fusion_failed_postcube_fp32_out", graph, FAILED);
 }
+
+// ExtendConv2D from fusion resets _op_impl_mode_enum to 0x1 (default) on the fused node.
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, extendconv2d_fused_op_impl_mode_enum_is_default_0x1)
+{
+    TestGraph testGraphBuilder("extendconv2d_fused_op_impl_mode_enum_is_default_0x1");
+
+    Conv2DConfig convCfg = Conv2DConfig::Basic("Conv2D");
+    convCfg.SetAttr("_op_impl_mode_enum", int64_t(0x40));
+
+    auto graph = testGraphBuilder.SetSocAscend950()
+        .AddConv2D(convCfg)
+        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+        .Connect("Conv2D", 0, "AscendDequant", 0)
+        .SetOutput("AscendDequant")
+        .Build();
+
+    TestTotalPass("extendconv2d_fused_op_impl_mode_enum_is_default_0x1", graph, SUCCESS);
+
+    GNode fused;
+    ASSERT_TRUE(GraphChecker::FindFirstNodeByOpType(graph, "ExtendConv2D", fused));
+    int64_t implMode = static_cast<int64_t>(-1);
+    ASSERT_EQ(fused.GetAttr(AscendString("_op_impl_mode_enum"), implMode), GRAPH_SUCCESS);
+    EXPECT_EQ(implMode, int64_t{0x1});
+}
+
+#endif

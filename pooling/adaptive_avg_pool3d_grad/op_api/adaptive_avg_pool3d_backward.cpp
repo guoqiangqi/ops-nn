@@ -7,7 +7,7 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
-#include "adaptive_avg_pool3d_backward.h"
+#include "pooling/common/op_api/adaptive_avg_pool3d_backward.h"
 #include "opdev/common_types.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
@@ -51,7 +51,8 @@ const aclTensor* AdaptiveAvgPool3dGrad(const aclTensor* gradOutput, const aclTen
         outShape.SetDim(DIM_2, selfShape.GetDim(DIM_2));
         outShape.SetDim(DIM_3, selfShape.GetDim(DIM_3));
         outShape.SetDim(DIM_4, selfShape.GetDim(DIM_4));
-        if (dimNum == 5) {
+        constexpr int64_t DIM_3D = 5;
+        if (dimNum == DIM_3D) {
             outShape.SetDim(DIM_0, selfShape.GetDim(DIM_0));
         }
     } else {

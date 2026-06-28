@@ -21,7 +21,7 @@
 #include "aclnn_kernels/transdata.h"
 #include "op_api/op_api_def.h"
 #include "../../convolution_forward/op_host/op_api/convolution.h"
-#include "pooling/avg_pool3_d_grad/op_api/dilation.h"
+#include "op_api/dilation.h"
 #include "level0/fill.h"
 #include "level0/reduce_sum_op.h"
 #include "level0/squeeze.h"
@@ -44,6 +44,8 @@
 #include "acl/acl_rt.h"
 #include "deformable_conv2d_backward_checker.h"
 #include "../../deformable_offsets_grad/op_api/deformable_offsets_grad.h"
+#include "log/log.h"
+#include "matmul/common/op_host/log_format_util.h"
 
 using namespace op;
 using namespace l0op;
@@ -52,7 +54,13 @@ using namespace Ops::NN;
 extern "C" {
 #endif
 
+static constexpr const char* ACLNN_CONVOLUTION_BACKWARD_NAME = "aclnnConvolutionBackwardGetWorkspaceSize";
+static constexpr const char* ACLNN_CONV_TBC_BACKWARD_NAME = "aclnnConvTbcBackwardGetWorkspaceSize";
+const FVector<int64_t> WEIGHT_TRANSPOSE_SHAPE_DIMS = {0, 2, 3, 4, 1};
 constexpr int64_t DILATION_45 = 45;
+constexpr int64_t MIN_KL0_FP32 = 2;
+constexpr int64_t PAD_SIDE_MULTIPLIER = 2;
+constexpr int64_t PAD_DIM_SIMPLE = 2;
 const std::vector<DataType> REDUCESUM_SUPPORTED_DTYPES = {
   DataType::DT_FLOAT16, DataType::DT_FLOAT, DataType::DT_BF16
 };
@@ -111,10 +119,10 @@ static bool IsPostInsertDilation(const aclTensor *weight, const ConvolutionBackw
 
 static bool CheckDeterministic(const int64_t deterministicValue, int groups) {
     OP_CHECK(!((deterministicValue == 1) && (groups > 1)),
-        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "Conv3DBackpropFilter cannot support groups(%d) > 1 "
-                "in deterministic calculations.", groups),
-        return false;
-    );
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "groups",
+        (std::to_string(groups)).c_str(),
+        "the value of groups must be equal to 1 when in deterministic calculations"),
+        return false);
     return true;
 }
 
@@ -130,10 +138,10 @@ static bool IsPaddingValidFor3D(const aclTensor *weight, const ConvolutionBackwa
     int64_t kernelDilationH = 0;
     int64_t kernelDilationW = 0;
 
-    if (params.padding->Size() == 4) {
+    if (params.padding->Size() == CONV2DINPUTDIM) {
         padH = std::max((*params.padding)[kPadding4UpIdx], (*params.padding)[kPadding4DownIdx]);
         padW = std::max((*params.padding)[kPadding4LeftIdx], (*params.padding)[kPadding4RightIdx]);
-    } else if (params.padding->Size() == 2) {
+    } else if (params.padding->Size() == PAD_DIM_SIMPLE) {
         padH = (*params.padding)[kPADDINGUPIdx];
         padW = (*params.padding)[kPADDINGLEFTIdx];
     }
@@ -147,6 +155,75 @@ static bool IsPaddingValidFor3D(const aclTensor *weight, const ConvolutionBackwa
     }
     
     return true;
+}
+
+static bool IsExceedL1For3DDw(const aclTensor *gradOutput, const aclTensor *input,
+                          const aclTensor *weight, const ConvolutionBackwardParams &params) {
+    constexpr int64_t kDefaultC0 = 16;
+    constexpr int64_t kFp32BlockReduce = 8;
+
+    auto gradOutputShape = gradOutput->GetViewShape();
+    auto weightShape = weight->GetViewShape();
+    auto inputShape = input->GetViewShape();
+
+    int64_t wOut = gradOutputShape.GetDim(kWDimNCHWIdx);
+    int64_t wIn = inputShape.GetDim(kWDimNCHWIdx);
+
+    int64_t kernelH = weightShape.GetDim(kHDimNCHWIdx);
+    int64_t strideH = (*params.stride)[kSTRIDEHIdx];
+    int64_t dilationH = (*params.dilation)[kDILATIONHIdx];
+    int64_t kernelHDilation = (kernelH - 1) * dilationH + 1;
+
+    int64_t padU = (*params.padding)[0];
+    int64_t padD = (params.padding->Size() == 4) ? (*params.padding)[1] : padU;
+
+    bool strideHRead = (padU == 0 && padD == 0) && (strideH > kernelH && kernelH == 1);
+    int32_t tempStrideH = static_cast<int32_t>(strideHRead ? kernelH : strideH);
+
+    DataType gradOutputDtype = gradOutput->GetDataType();
+    DataType inputDtype = input->GetDataType();
+    int32_t aDtypeBytes = static_cast<int32_t>(ge::GetSizeByDataType(gradOutputDtype));
+    int32_t bDtypeBytes = static_cast<int32_t>(ge::GetSizeByDataType(inputDtype));
+
+    int32_t k0 = kDefaultC0;
+    int32_t minKL0 = 1;
+    if (inputDtype == DataType::DT_FLOAT) {
+        k0 = kFp32BlockReduce;
+        minKL0 = MIN_KL0_FP32;
+    }
+
+    int32_t al1MinSize = kDefaultC0 * k0 * aDtypeBytes * minKL0;
+    int32_t kl1Min = static_cast<int32_t>(wIn);
+    int32_t bl1MinSize = 0;
+
+    if (wOut >= kDefaultC0) {
+        if (wOut % kDefaultC0 == 0) {
+            bl1MinSize = kernelHDilation * kl1Min * minKL0 * k0 * bDtypeBytes;
+        } else {
+            bl1MinSize = (kernelHDilation + tempStrideH) * kl1Min * minKL0 * k0 * bDtypeBytes;
+        }
+    } else {
+        wOut = std::max(1, static_cast<int32_t>(wOut));
+        int32_t bl1AlignFactor = (kDefaultC0 + static_cast<int32_t>(wOut) - 1) / static_cast<int32_t>(wOut);
+        bl1AlignFactor += (kDefaultC0 % wOut != 0) ? 1 : 0;
+        int64_t raw = (kernelHDilation + (bl1AlignFactor - 1) * tempStrideH) * kl1Min;
+        int32_t alignedVal = (raw + kDefaultC0 - 1) / kDefaultC0 * kDefaultC0;
+        bl1MinSize = alignedVal * minKL0 * k0 * bDtypeBytes;
+    }
+
+    uint64_t l1Size = 0;
+    auto platformInfo = GetCurrentPlatformInfo().GetPlatformInfos();
+    if (platformInfo != nullptr) {
+        platformInfo->GetLocalMemSize(fe::LocalMemType::L1, l1Size);
+    }
+
+    OP_LOGD("IsExceedL1For3DDw: al1=%d, bl1=%d, l1=%lu", al1MinSize, bl1MinSize, l1Size);
+    return static_cast<uint64_t>(al1MinSize + bl1MinSize) > l1Size;
+}
+
+static bool isConv3dDwV2Valid(const aclTensor *gradOutput, const aclTensor *input,
+                                        const aclTensor *weight, const ConvolutionBackwardParams &params) {
+    return IsPaddingValidFor3D(weight, params) && !IsExceedL1For3DDw(gradOutput, input, weight, params);
 }
 
 static bool ConvBackGoHf32(const ConvolutionBackwardInputTensor& inputTensor, int8_t cubeMathType) {
@@ -219,18 +296,21 @@ static bool CheckSupportedForConv3dBackpropFilter(ConvolutionBackwardInputTensor
   }
 
   if (params.cubeMathType == USE_FP16) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is not supported for Conv3DBackpropFilter when promoted input dtype is fp16/bf16, "
-      "output dtype is fp32 and group > 1. cubeMathType=%d, please consider to change the cubeMathType to 0, 1 or 3."
-      , params.cubeMathType);
+    OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "cubeMathType", 
+      std::to_string(params.cubeMathType).c_str(), "the value of cubeMathType must be 0 or 1 or 3,"
+      "when promoted input dtype is fp16/bf16 and output dtype is fp32 and group > 1");
     return false;
   }
 
   auto promoteType = CalcPromoteType(inputTensor);
   if (promoteType == DataType::DT_FLOAT16 || promoteType == DataType::DT_BF16) {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID, "It is not supported for Conv3DBackpropFilter when promoted input dtype is fp16/bf16, "
-      "output dtype is fp32 and group > 1. gradOutputDtype=%d, inputDtype=%d, weightDtype=%d, "
-      "please consider to change the input dtype to fp32."
-      , (inputTensor.gradOutput)->GetDataType(), (inputTensor.input)->GetDataType(), (inputTensor.weight)->GetDataType());
+    OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+        "gradOutput, input, weight", 
+        FormatString("[%d,%d,%d]",inputTensor.gradOutput->GetDataType(),
+        inputTensor.input->GetDataType(),inputTensor.weight->GetDataType()),
+        "when promoted input dtype is fp16/bf16, output dtype is fp32 and group > 1"
+        "is not supported,please consider to change the input dtype to fp32"
+    );
     return false;
   }
 
@@ -398,7 +478,6 @@ static const aclTensor *ViewFZasFZ3D(const aclTensor *input, aclOpExecutor *exec
 
     op::Strides newViewStride = op::Strides({viewStride[0], viewStride[1], viewStride[1], viewStride[2], viewStride[3]});
     op::Shape newOriginalShape = op::Shape({originalShape[0], originalShape[1], 1, originalShape[2], originalShape[3]});
-    
     return CreateTensorView(input, newOriginalShape, storageShape, newViewStride,
                            Format::FORMAT_NCDHW, Format::FORMAT_NCDHW, newStorageFormat, executor);
 }
@@ -468,13 +547,15 @@ static aclnnStatus AttrPreProcess(ConvolutionBackwardParams &params, aclOpExecut
   } else if (params.padding->Size() == CONV2DINPUTDIM) {
     params.padding = ViewPad4dAs6d(params.padding, 0, executor);
   }
-  OP_CHECK(params.stride != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "stride preprocess failed, get nullptr."),
+  OP_CHECK(params.stride != nullptr, 
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "stride preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
-  OP_CHECK(params.padding != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "padding preprocess failed, get nullptr."),
+  OP_CHECK(params.padding != nullptr, 
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "padding preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
-  OP_CHECK(params.dilation != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dilation preprocess failed, get nullptr."),
+  OP_CHECK(params.dilation != nullptr, 
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "dilation preprocess failed, get nullptr."),
            return ACLNN_ERR_INNER_NULLPTR);
-
   return ACLNN_SUCCESS;
 }
 
@@ -483,7 +564,7 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
                                    aclOpExecutor *executor, bool c04Flag = false, bool transDataFlag = true) {
   // API输入预处理 l0ResultTensor -> l0op::Contiguous -> l0op::Cast -> l0op::TransData -> inputTensor
   inputTensor = l0op::Contiguous(inputTensor, executor);
-  OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, "
+  OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, "
           "%s with Contiguous return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   bool useFp16Input =
       (params.cubeMathType == USE_FP16 || (!IsInputSupportFp32Local() && params.cubeMathType == ALLOW_FP32_DOWN_PRECISION));
@@ -495,12 +576,12 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
     } else {
       OP_LOGD("According to the configuration of cubeMathType, use Fp16 to calculation.");
       inputTensor = l0op::Cast(inputTensor, DataType::DT_FLOAT16, executor);
-      OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, "
+      OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, "
                "%s with Cast return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
     }
   } else {
     inputTensor = l0op::Cast(inputTensor, promoteDtype, executor);
-    OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed,"
+    OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed,"
              " %s with Cast return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   }
   auto inputDim = inputTensor->GetViewShape().GetDimNum();
@@ -527,7 +608,7 @@ static aclnnStatus InputPreProcess(const aclTensor *&inputTensor, const string &
       inputTensor = l0op::TransData(inputTensor, Format::FORMAT_NC1HWC0, params.groups, executor);
     }
   }
-  OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input perprocess failed, %s with TransData"
+  OP_CHECK(inputTensor != nullptr, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The input preprocess failed, %s with TransData"
            " return nullptr.", tensorName.c_str()), return ACLNN_ERR_INNER_NULLPTR);
   return ACLNN_SUCCESS;
 }
@@ -662,8 +743,8 @@ static aclIntArray *View1dAs2d(const aclIntArray *intArray, int64_t expendValue,
   int64_t data[newDimSize];
   uint64_t arraySize = intArray->Size();
   OP_CHECK(arraySize == 1,
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The %s's dimension can only be set to 1 with Conv1D, actually is %ld.",
-                   tensorName.c_str(), arraySize),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
+           std::to_string(arraySize).c_str(), "1"),
            return nullptr);
 
   data[0] = expendValue;
@@ -734,8 +815,8 @@ static aclIntArray* View1dAs2dWithGroups(
     uint64_t arraySize = intArray->Size();
     OP_CHECK(
         arraySize == 1,
-        OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "The %s's dimension must be set to 1 for Conv1D, but the current value is %ld",
-                tensorName.c_str(), arraySize),
+        OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, tensorName.c_str(), 
+                   std::to_string(arraySize).c_str(), "1"),
                 return nullptr);
     if (groups == 1) {
         data[0] = expendValue;
@@ -876,8 +957,8 @@ static const aclTensor *PostDilation(const aclTensor *dxGradInputNC1HWC0, Convol
     postDilationPadLeft = -(*params.padding)[kPADDINGLEFTIdx];
     padUp = (*params.padding)[kPADDINGUPIdx];
     padLeft = (*params.padding)[kPADDINGLEFTIdx];
-    padH = 2 * (*params.padding)[kPADDINGUPIdx];
-    padW = 2 * (*params.padding)[kPADDINGLEFTIdx];
+    padH = PAD_SIDE_MULTIPLIER * (*params.padding)[kPADDINGUPIdx];
+    padW = PAD_SIDE_MULTIPLIER * (*params.padding)[kPADDINGLEFTIdx];
   }
   /* 当输出的h/w为1时，把传给Dilation算子的dilation值修正为fmap_h/w + pad，避免在dilation值超大时，Dilation算子超时 */
   if (inputTensor.gradOutput->GetViewShape().GetDim(kHDimNCHWIdx) == 1 &&
@@ -1009,10 +1090,9 @@ static aclnnStatus CalculateBiasGrad(ConvolutionBackwardInputTensor &inputTensor
         bool biasSupport = std::find(REDUCESUM_SUPPORTED_DTYPES.begin(), REDUCESUM_SUPPORTED_DTYPES.end(),
                                     outputTensor.gradBias->GetDataType()) != REDUCESUM_SUPPORTED_DTYPES.end();
         OP_CHECK(biasSupport,
-            OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-              "When outputMask[2] = True, the gradBias current dataType[%s] is not supported. "
-              "The supported dataType include: DT_FLOAT16, DT_FLOAT, DT_BF16. Please try set outputMask[2] = False",
-              op::ToString(outputTensor.gradBias->GetDataType()).GetString()),
+            OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, 
+              "gradBias", op::ToString(outputTensor.gradBias->GetDataType()).GetString(),
+              "When outputMask[2] = True, the gradBias dataType must be [DT_FLOAT16, DT_FLOAT, DT_BF16]"),
             return ACLNN_ERR_INNER_NULLPTR);
     }
 
@@ -1253,7 +1333,8 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   // 950：无2D原型，直接抛错
   OP_CHECK(!(Ops::NN::AclnnUtil::IsRegbase(curArch)),
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
+           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuarch",
+           std::to_string(static_cast<uint32_t>(curArch)).c_str(), "the value of npuarch must not be 3510, No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
@@ -1322,12 +1403,12 @@ static aclnnStatus CalculateConv2DBackward(ConvolutionBackwardInputTensor &input
       auto inputDtype = inputTensor.input->GetDataType();
 
       int64_t deterministicValue = GetDeterministicValue();
-
-      if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) {
+      if (deterministicValue && curArch == NpuArch::DAV_2201 &&
+        isConv3dDwV2Valid(inputTensor.gradOutput, inputTensor.input, inputTensor.weight, params)) {
           FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
           FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
           FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
-          if (params.padding->Size() == 4) {
+          if (params.padding->Size() == CONV2DINPUTDIM) {
               newPadding = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
           }
           auto stride3d = executor->AllocIntArray(newStride.data(), newStride.size());
@@ -1402,9 +1483,12 @@ static aclnnStatus CalcConv2DBackTransposeInputGrad(ConvolutionBackwardInputTens
 static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTensor &inputTensor,
                                                     ConvolutionBackwardResult &outputTensor,
                                                     ConvolutionBackwardParams &params, aclOpExecutor *executor) {
+  auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   // 950：无2D原型，直接抛错
   OP_CHECK(!(Ops::NN::AclnnUtil::IsRegbase()),
-           OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "No kernel for Conv2DBackwardFiler"),
+          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuarch",
+           std::to_string(static_cast<uint32_t>(curArch)).c_str(), 
+           "the value of npuarch must not be 3510, No kernel for Conv2DBackwardFiler"),
            return ACLNN_ERR_INNER_NULLPTR);
   // Index 为 2：进行bias grad运算
   aclnnStatus ret = CalculateBiasGrad(inputTensor, outputTensor, params, executor);
@@ -1435,11 +1519,12 @@ static aclnnStatus CalculateConv2DTransposeBackward(ConvolutionBackwardInputTens
       const aclTensor *gradWeightFZ = nullptr;
       
       int64_t deterministicValue = GetDeterministicValue();
-      if (deterministicValue && IsPaddingValidFor3D(inputTensor.weight, params)) {
+      if (deterministicValue && curArch == NpuArch::DAV_2201 &&
+        isConv3dDwV2Valid(inputTensor.input, inputTensor.gradOutput, inputTensor.weight, params)) {
           FVector<int64_t> newStride = {1, (*params.stride)[0], (*params.stride)[1]};
           FVector<int64_t> newDilation = {1, (*params.dilation)[0], (*params.dilation)[1]};
           FVector<int64_t> newPadding = {0, 0, (*params.padding)[0], (*params.padding)[0], (*params.padding)[1], (*params.padding)[1]};
-          if (params.padding->Size() == 4) {
+          if (params.padding->Size() == CONV2DINPUTDIM) {
               newPadding = {0, 0, (*params.padding)[0], (*params.padding)[1], (*params.padding)[2], (*params.padding)[3]};
           }
           auto stride3d = executor->AllocIntArray(newStride.data(), newStride.size());
@@ -2189,25 +2274,25 @@ static aclnnStatus CalculateConv3DBackwardByMatmulImpl(ConvolutionBackwardInputT
 namespace {
 static const aclTensor *GetGradInputNDC1HWC0(const ConvolutionBackwardInputTensor &inputTensor,
                                        const ConvolutionBackwardParams &params,
-                                       aclOpExecutor *executor, bool useHf32)
+                                       aclOpExecutor *executor, bool useHf32, AdaptParam *adptParams)
 {
     const aclTensor *gradInputNDC1HWC0 = nullptr;
     if (useHf32) {
       gradInputNDC1HWC0 = l0op::Conv3DBackpropInputHf32(inputTensor.input, inputTensor.weight,
                                                     inputTensor.gradOutput, params.stride,
-                                                    params.padding, params.dilation, params.groups, executor);
+                                                    params.padding, params.dilation, params.groups, executor, adptParams);
     } else if (inputTensor.weight->GetDataType() == DataType::DT_FLOAT) {
       gradInputNDC1HWC0 = l0op::Conv3DBackpropInputFp322Fp32(inputTensor.input, inputTensor.weight,
                                                             inputTensor.gradOutput, params.stride,
-                                                            params.padding, params.dilation, params.groups, executor);
+                                                            params.padding, params.dilation, params.groups, executor, adptParams);
     } else if (inputTensor.input->GetDataType() == DataType::DT_BF16) {
       gradInputNDC1HWC0 = l0op::Conv3DBackpropInputBf162Bf16(inputTensor.input, inputTensor.weight,
                                                             inputTensor.gradOutput, params.stride,
-                                                            params.padding, params.dilation, params.groups, executor);
+                                                            params.padding, params.dilation, params.groups, executor, adptParams);
     } else {
       gradInputNDC1HWC0 = l0op::Conv3DBackpropInputFp162Fp16(inputTensor.input, inputTensor.weight,
                                                             inputTensor.gradOutput, params.stride,
-                                                            params.padding, params.dilation, params.groups, executor);
+                                                            params.padding, params.dilation, params.groups, executor, adptParams);
     }
     return gradInputNDC1HWC0;
 }
@@ -2372,6 +2457,35 @@ static const aclTensor *Conv3DBackpropFilterBy1x1Dw(ConvolutionBackwardInputTens
   return gradWeightND;
 }
 
+static aclnnStatus PrepareConv3DBackpropInputParams(ConvolutionBackwardInputTensor &tempTensor, ConvolutionBackwardParams &params, AdaptParam &adptParams, aclOpExecutor *executor) {
+  GetConv3DBackpropAdapterParam(tempTensor.input, params.stride, params.padding, params.dilation, executor, &adptParams);
+  aclIntArray *stride5 = adptParams.adaptStride;   // Conv3d stride维度为5
+  aclIntArray *dilation5 = adptParams.adaptDilation; // Conv3d dilation维度为5
+  aclIntArray *pad6 = adptParams.adaptPad;          // conv3d pad维度为6
+  if (Ops::NN::AclnnUtil::IsRegbase() && CheckN2HEnable(tempTensor.weight, tempTensor.input, stride5, dilation5, pad6, params.groups)) {
+    auto ret = N2HOptimize(tempTensor.weight, tempTensor.gradOutput, &adptParams, executor);
+    if (ret != ACLNN_SUCCESS) {
+      OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "Conv3DBackpropInput N2HOptimize failed.");
+      return ACLNN_ERR_INNER_NULLPTR;
+    }
+  }
+
+  if (CheckWeightPreTransposeEnable(tempTensor.weight, tempTensor.input, stride5, params.groups)) {
+    OP_LOGD("Conv3d backpropInput v2 support weight pre transpose.");
+    // transpose weight NCDHW -> NDHWC
+    auto permAfter = executor->AllocIntArray(WEIGHT_TRANSPOSE_SHAPE_DIMS.data(), WEIGHT_TRANSPOSE_SHAPE_DIMS.size());
+    CHECK_RET(permAfter != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    tempTensor.weight = l0op::Transpose(tempTensor.weight, permAfter, executor);
+
+    // change weight format
+    CHECK_RET(tempTensor.weight != nullptr, ACLNN_ERR_INNER_NULLPTR);
+    const_cast<aclTensor*>(tempTensor.weight)->SetOriginalFormat(Format::FORMAT_NDHWC);
+    const_cast<aclTensor*>(tempTensor.weight)->SetStorageFormat(Format::FORMAT_NDHWC);
+    const_cast<aclTensor*>(tempTensor.weight)->SetViewFormat(Format::FORMAT_NDHWC);
+  }
+  return ACLNN_SUCCESS;
+}
+
 static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor &inputTensor,
                                            ConvolutionBackwardResult &outputTensor, ConvolutionBackwardParams &params,
                                            aclOpExecutor *executor) {
@@ -2420,13 +2534,17 @@ static aclnnStatus CalculateConv3DBackward(ConvolutionBackwardInputTensor &input
   if ((*params.outputMask)[0] && !conv3DBp2MatmulMask[0]) {
     OP_LOGD("Enter dx Calculate");
     const aclTensor *gradInputNDC1HWC0 = nullptr;
+    AdaptParam adptParams = {0};
+    auto tempTensor = inputTensor;
+    CHECK_RET(PrepareConv3DBackpropInputParams(tempTensor, params, adptParams, executor) == ACLNN_SUCCESS,
+          ACLNN_ERR_INNER_NULLPTR);
     if (Ops::NN::AclnnUtil::IsRegbase(curArch)) {
       useV2Flag = true;
-      gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(inputTensor, params, executor, useHf32);
+      gradInputNDC1HWC0 = l0op::Conv3DBackpropInput(tempTensor, params, executor, useHf32, &adptParams);
     } else {
-      gradInputNDC1HWC0 = GetGradInputNDC1HWC0(inputTensor, params, executor, useHf32);
+      gradInputNDC1HWC0 = GetGradInputNDC1HWC0(tempTensor, params, executor, useHf32, &adptParams);
     }
-    if (useV2Flag && !useHf32 && inputTensor.weight->GetDataType() != DataType::DT_FLOAT) {
+    if (useV2Flag && !useHf32 && tempTensor.weight->GetDataType() != DataType::DT_FLOAT) {
       outputTransdataFlag = false; // V2，非HF32，非FP32，不在黑名单
     }
     OP_CHECK(
@@ -2668,7 +2786,7 @@ static bool isConv2dTo3d(const ConvolutionBackwardInputTensor &inputTensor,
   if (curArch == NpuArch::DAV_2201) {
       int64_t deterministicValue = GetDeterministicValue();
       if (deterministicValue && (*params.outputMask)[1] && (!(*params.outputMask)[0])) {
-          if (!IsPaddingValidFor3D(inputTensor.weight, params)) {
+          if (!isConv3dDwV2Valid(inputTensor.gradOutput, inputTensor.input, inputTensor.weight, params)) {
               return false;
           }
           return true;
@@ -2716,19 +2834,19 @@ static const aclTensor *SwapDHDimensions(const aclTensor *input, aclOpExecutor *
 
 static const aclIntArray *SwapDHInArray3(const aclIntArray *arr, aclOpExecutor *executor)
 {
-  if (arr == nullptr || arr->Size() != 3) {
+  if (arr == nullptr || arr->Size() != CONV3D_ATTR_DIM) {
     return arr;
   }
   int64_t elemD = (*arr)[0]; // depth element
   int64_t elemH = (*arr)[1]; // height element
   int64_t elemW = (*arr)[2]; // width element
   int64_t newArray[] = {elemH, elemD, elemW}; // swap D and H
-  return executor->AllocIntArray(newArray, 3);
+  return executor->AllocIntArray(newArray, CONV3D_ATTR_DIM);
 }
 
 static const aclIntArray *SwapDHInPaddingArray6(const aclIntArray *arr, aclOpExecutor *executor)
 {
-  if (arr == nullptr || arr->Size() != 6) {
+  if (arr == nullptr || arr->Size() != CONV3D_PAD_DIM) {
     return arr;
   }
   int64_t padDHead = (*arr)[0];
@@ -2765,33 +2883,33 @@ static aclnnStatus ApplySwapDHBeforeCalculation(ConvolutionBackwardInputTensor &
            return ACLNN_ERR_INNER_NULLPTR);
   
   // Adjust stride, padding, dilation parameters by swapping D and H indices
-  if (params.stride->Size() == 3) {
+  if (params.stride->Size() == CONV3D_ATTR_DIM) {
     params.stride = SwapDHInArray3(params.stride, executor);
-    OP_CHECK(params.stride != nullptr, 
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for stride failed."), 
+    OP_CHECK(params.stride != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for stride failed."),
              return ACLNN_ERR_INNER_NULLPTR);
   }
-  
-  if (params.dilation->Size() == 3) {
+
+  if (params.dilation->Size() == CONV3D_ATTR_DIM) {
     params.dilation = SwapDHInArray3(params.dilation, executor);
-    OP_CHECK(params.dilation != nullptr, 
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for dilation failed."), 
+    OP_CHECK(params.dilation != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for dilation failed."),
              return ACLNN_ERR_INNER_NULLPTR);
   }
-  
-  if (params.padding->Size() == 6) {
+
+  if (params.padding->Size() == CONV3D_PAD_DIM) {
     params.padding = SwapDHInPaddingArray6(params.padding, executor);
-    OP_CHECK(params.padding != nullptr, 
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."), 
+    OP_CHECK(params.padding != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."),
              return ACLNN_ERR_INNER_NULLPTR);
-  } else if (params.padding->Size() == 3) {
+  } else if (params.padding->Size() == CONV3D_ATTR_DIM) {
     params.padding = SwapDHInArray3(params.padding, executor);
-    OP_CHECK(params.padding != nullptr, 
-             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."), 
+    OP_CHECK(params.padding != nullptr,
+             OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for padding failed."),
              return ACLNN_ERR_INNER_NULLPTR);
   }
-  
-  if (params.outputPadding->Size() == 3) {
+
+  if (params.outputPadding->Size() == CONV3D_ATTR_DIM) {
     params.outputPadding = SwapDHInArray3(params.outputPadding, executor);
     OP_CHECK(params.outputPadding != nullptr, 
              OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "AllocIntArray for outputPadding failed."), 
@@ -2833,7 +2951,8 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
 {
   auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
   OP_CHECK(curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch),
-           OP_LOGE(ACLNN_ERR_PARAM_INVALID, "not implemented for %u", static_cast<uint32_t>(curArch)),
+           OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(ACLNN_CONVOLUTION_BACKWARD_NAME, "npuArch",
+           std::to_string(static_cast<uint32_t>(curArch)).c_str(), "the value of npuarch must not be 2201 or 3510"),
            return ACLNN_ERR_PARAM_INVALID);
   auto ret = CheckCubeMathTypeFor3D(inputTensor, params);
   CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_INVALID);
@@ -2843,7 +2962,6 @@ static aclnnStatus CalculateConv3DBp(ConvolutionBackwardInputTensor &inputTensor
   
   // Check if need to swap D and H dimensions for Conv3D backward
   bool needSwapDH = l0op::NeedSwapDHForConv3DBackward(inputTensor, params);
-  
   // Apply D-H swap before calculation if needed
   if (needSwapDH) {
     ret = ApplySwapDHBeforeCalculation(inputTensor, params, executor);
@@ -2954,8 +3072,8 @@ static aclnnStatus CalculateConvolutionBackward(ConvolutionBackwardInputTensor &
     auto ret = CalculateConv3DBp(inputTensor, resultTensor, params, executor);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
   } else {
-    OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-            "aclnnConvolutionBackward only supports input with dimensions 3, 4, or 5, Actually is %ld.", inputDim);
+    OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONVOLUTION_BACKWARD_NAME, "input", 
+            std::to_string(inputDim).c_str(), "3 or 4 or 5");
     return ACLNN_ERR_PARAM_INVALID;
   }
   auto ret = OutputViewProcess(resultTensor, outputTensor, params.outputMask, executor);
@@ -3034,8 +3152,8 @@ static aclnnStatus CalculateConvolutionTbcBackward(ConvolutionBackwardInputTenso
       CHECK_RET(ret == ACLNN_SUCCESS, ACLNN_ERR_PARAM_NULLPTR);
     }
   } else {
-    OP_LOGE(ACLNN_ERR_INNER_NULLPTR,
-            "ConvolutionTbcBackward only supports input with dimensions 3, Actually is %ld.", inputDim);
+    OP_LOGE_FOR_INVALID_SHAPEDIM(ACLNN_CONV_TBC_BACKWARD_NAME, "input", 
+            std::to_string(inputDim).c_str(), "3");
     return ACLNN_ERR_INNER_NULLPTR;
   }
   // recover NCL to TBC
@@ -3476,7 +3594,7 @@ static aclnnStatus CalculateDeformableConv2dBackward(
     FVector<int64_t> newOutputPadding = {0, 0};
     auto* bp_outputPadding = executor->AllocIntArray(newOutputPadding.data(), 2);
     OP_CHECK_NULL(bp_outputPadding, return ACLNN_ERR_INNER_NULLPTR);
-    const int64_t bp_groups = params.groups;
+    const int bp_groups = params.groups;
     FVector<bool> newOutputMask = {1, 1, 1};
     auto* bp_outputMask = executor->AllocBoolArray(newOutputMask.data(), 3);
     OP_CHECK_NULL(bp_outputMask, return ACLNN_ERR_INNER_NULLPTR);
@@ -3561,7 +3679,7 @@ aclnnStatus aclnnConvTbcBackward(void *workspace, uint64_t workspaceSize, aclOpE
 }
 
  aclnnStatus aclnnDeformableConv2dBackward(
- 	     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, aclrtStream stream)
+ 	     void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream)
  	 {
  	     L2_DFX_PHASE_2(aclnnDeformableConv2dBackward);
  	     return CommonOpExecutorRun(workspace, workspaceSize, executor, stream);

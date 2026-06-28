@@ -21,7 +21,10 @@
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
 #include "op_host/tiling_base.h"
+
 namespace optiling {
+using SyncBatchNormBackwardElemtNs::SyncBatchNormBackwardElemtTilingData;
+
 class SyncBatchNormBackwardElemtTiling {
 public:
     explicit SyncBatchNormBackwardElemtTiling(gert::TilingContext *context) : tilingContext(context){};

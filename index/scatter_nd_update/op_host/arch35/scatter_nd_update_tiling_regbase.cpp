@@ -49,7 +49,7 @@ static constexpr int64_t MIN_SIZE_SIMD_NONDETERMINSTIC = 128;
 static constexpr int64_t INDICES_MIN_BLOCK_SIZE = 1024;
 static constexpr int64_t INT32_BYTES = 4;
 static constexpr int64_t FP32_BYTES = 4;
-static constexpr int64_t SIMT_SORT_LIMIT = 1;
+static constexpr int64_t SIMT_SORT_LIMIT = 3;
 static constexpr int64_t TWO = 2;
 static constexpr int64_t MASK_CORE = 1000;
 static constexpr int64_t MASK_VAR = 5;
@@ -59,6 +59,7 @@ static constexpr int64_t ROW_THRESH_SIZE = 4096;
 static constexpr float PARTIAL_UB = 0.1;
 static constexpr int64_t MIN_THREAD_NUM = 128;
 static constexpr int64_t MIN_SIZE_SIMD_DETERMINSTIC = 128;
+static constexpr int64_t MIN_INDICES_PER_CORE_FOR_SIMD_SORT = 64;
 
 static const std::set<ge::DataType> DETERMIN_DTYPE = {ge::DT_FLOAT, ge::DT_FLOAT16};
 
@@ -104,9 +105,11 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateVarInfo(const gert::Tensor* var, 
     for (int64_t i = 0; i < shapeRank_; i++) {
         outputShapeSize *= varOriginShape.GetDim(i);
     }
-    OP_CHECK_IF(
-        (outputShapeSize <= 0), OP_LOGE(opName, "output shape size is invalid(%ld)", outputShapeSize),
-        return ge::GRAPH_FAILED);
+    if (outputShapeSize <= 0) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            opName, "var", std::to_string(outputShapeSize).c_str(), "varShapeSize must be greater than 0");
+        return ge::GRAPH_FAILED;
+    }
 
     std::ostringstream originShapeStr;
     for (int64_t i = 0; i < shapeRank_; i++) {
@@ -128,9 +131,11 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(
     const gert::Tensor* indices, gert::Shape& indiceShape, int64_t& indiceDims)
 {
     indiceShapeSize = indices->GetShapeSize();
-    OP_CHECK_IF(
-        (indiceShapeSize < 0UL), OP_LOGE(opName, "indices shape size is invalid(%ld)", indiceShapeSize),
-        return ge::GRAPH_FAILED);
+    if (indiceShapeSize < 0UL) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            opName, "indices", std::to_string(indiceShapeSize).c_str(), "indices shapeSize cannot be negative");
+        return ge::GRAPH_FAILED;
+    }
     auto indicesDesc = context_->GetInputDesc(INPUT_IDX_INDICES);
     OP_CHECK_NULL_WITH_CONTEXT(context_, indicesDesc);
     indiceDtype_ = indicesDesc->GetDataType();
@@ -139,14 +144,17 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateIndicesInfo(
     indiceShape = indices->GetStorageShape();
     indiceDims = indiceShape.GetDimNum();
     rankSize_ = indiceShape.GetDim(indiceDims - 1);
-    OP_CHECK_IF(
-        (indiceDims < TWO),
-        OP_LOGE(opName, "indiceDims %lu less than %u, please check.", indiceDims, static_cast<uint16_t>(TWO)),
-        return ge::GRAPH_FAILED);
+    if (indiceDims < TWO) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            opName, "indices", std::to_string(indiceDims).c_str(), "The number of dimensions must be >= 2");
+        return ge::GRAPH_FAILED;
+    }
 
-    OP_CHECK_IF(
-        (RANK_MIN_VALUE > static_cast<uint16_t>(rankSize_) || static_cast<uint16_t>(rankSize_) > RANK_MAX_VALUE),
-        OP_LOGE(opName, "rankSize_ %u out of range[1, 7], please check.", rankSize_), return ge::GRAPH_FAILED);
+    if (RANK_MIN_VALUE > static_cast<uint16_t>(rankSize_) || static_cast<uint16_t>(rankSize_) > RANK_MAX_VALUE) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName, "rankSize", std::to_string(rankSize_).c_str(), "rankSize must be in the range [1, 7]");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -156,14 +164,11 @@ ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(
 {
     auto varViewStride = context_->GetInputStride(INPUT_IDX_VAR);
     constexpr uint16_t MAX_INDICES_RANK_FOR_VIEW = 4;
-    OP_CHECK_IF(
-        (static_cast<uint16_t>(rankSize_) > MAX_INDICES_RANK_FOR_VIEW),
-        OP_LOGE(
-            opName,
-            "viewstride exists but rankSize_ %u exceeds max limit %u, "
-            "non-contiguous scenario only supports rankSize <= 4.",
-            rankSize_, MAX_INDICES_RANK_FOR_VIEW),
-        return ge::GRAPH_FAILED);
+    if (static_cast<uint16_t>(rankSize_) > MAX_INDICES_RANK_FOR_VIEW) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+            opName, "rankSize", std::to_string(rankSize_).c_str(), "In non-contiguous scenarios, rankSize must be <= 4.");
+        return ge::GRAPH_FAILED;
+    }
 
     // 检查非索引轴是否连续：var 的 [rankSize_, shapeRank-1] 维度范围应连续
     bool nonIndexAxesContiguous = true;
@@ -180,13 +185,10 @@ ge::graphStatus ScatterNdUpdateTiling::HandleNonContiguousCase(
         }
     }
 
-    OP_CHECK_IF(
-        (!nonIndexAxesContiguous),
-        OP_LOGE(
-            opName,
-            "viewstride exists but non-index axes are not contiguous. "
-            "Non-contiguous scenario requires non-index axes to be contiguous."),
-        return ge::GRAPH_FAILED);
+    if (!nonIndexAxesContiguous) {
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(opName, "var", "non-contiguous strides", "non-indexed axis strides must be contiguous");
+        return ge::GRAPH_FAILED;
+    }
 
     IsContiguous_ = 0; // 非连续内存
 
@@ -210,20 +212,21 @@ ge::graphStatus ScatterNdUpdateTiling::HandleContiguousCase()
 ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(const gert::Tensor* updates, gert::Shape& updateShape)
 {
     updateShapeSize = updates->GetShapeSize();
-    OP_CHECK_IF(
-        (updateShapeSize < 0UL), OP_LOGE(opName, "update shape size is invalid(%ld)", updateShapeSize),
-        return ge::GRAPH_FAILED);
+    if (updateShapeSize < 0UL) {
+        OP_LOGE_FOR_INVALID_SHAPESIZE_WITH_REASON(
+            opName, "updates", std::to_string(updateShapeSize).c_str(), "updates shapeSize must not be negative.");
+        return ge::GRAPH_FAILED;
+    }
 
     auto updateDesc = context_->GetInputDesc(INPUT_IDX_UPDATES);
     OP_CHECK_NULL_WITH_CONTEXT(context_, updateDesc);
     updateShape = updates->GetStorageShape();
     updateDtype_ = updateDesc->GetDataType();
-    OP_CHECK_IF(
-        (updateDtype_ != varDtype_),
-        OP_LOGE(
-            opName, "updates [%s] and var [%s] must have the same dtype.", Ops::Base::ToString(updateDtype_).c_str(),
-            Ops::Base::ToString(varDtype_).c_str()),
-        return ge::GRAPH_FAILED);
+    if (updateDtype_ != varDtype_) {
+        OP_LOGE_FOR_INVALID_DTYPES_WITH_REASON(
+            opName, "updates, var", Ops::Base::ToString(updateDtype_).c_str(), "updates and var must have the same dtype");
+        return ge::GRAPH_FAILED;
+    }
 
     return ge::GRAPH_SUCCESS;
 }
@@ -231,10 +234,11 @@ ge::graphStatus ScatterNdUpdateTiling::ValidateUpdatesInfo(const gert::Tensor* u
 ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
     const gert::Shape& varOriginShape, gert::Shape& indiceShape, gert::Shape& updateShape)
 {
-    OP_CHECK_IF(
-        (shapeRank_ < rankSize_),
-        OP_LOGE(opName, "varShapeRank %lu less than rank %u, please check.", shapeRank_, rankSize_),
-        return ge::GRAPH_FAILED);
+    if (shapeRank_ < rankSize_) {
+        OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+            opName, "var", std::to_string(shapeRank_).c_str(), "var dimension count must be >= rankSize.");
+        return ge::GRAPH_FAILED;
+    }
 
     for (int64_t idx = 0; idx < shapeRank_; idx++) {
         outPutShape[idx] = varOriginShape.GetDim(idx);
@@ -248,10 +252,11 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
         return ge::GRAPH_SUCCESS;
     }
 
-    OP_CHECK_IF(
-        CheckScatterNdUpdateTensorShape(indiceShape, updateShape, varOriginShape),
-        OP_LOGE(opName, "the dim of updateRank and outputRank should be consistent, please check."),
-        return ge::GRAPH_FAILED);
+    if (CheckScatterNdUpdateTensorShape(indiceShape, updateShape, varOriginShape)) {
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            opName, "updates, output", "updates_shape, output_shape", "The trailing dimension counts of updateRank and outputRank must match");
+        return ge::GRAPH_FAILED;
+    }
 
     // indicesAxis_ equal updatesInAxis
     indicesAxis_ = static_cast<int64_t>(indiceShapeSize / rankSize_);
@@ -260,13 +265,24 @@ ge::graphStatus ScatterNdUpdateTiling::CalculateDerivedParams(
     varStorageInAxis_ = outputStorageShapeSize_ / afterAxis_;
     sliceSize = static_cast<uint64_t>(afterAxis_);
 
-    if (context_->GetDeterministic() == 1) {
+    if (context_->GetDeterministic() == 1 && indicesAxis_ > 1) {
         isDeterminstic_ = 1;
         context_->SetScheduleMode(1);
     }
     if (isDeterminstic_ != 1 && afterAxis_ * varTypeSize_ >= MIN_SIZE_SIMD_NONDETERMINSTIC) {
         isSimdNonDeterminstic_ = 1;
     }
+
+    // SIMD 排序条件
+    // 1. indicesAxis_ > varInAxis_：索引数量大于原始索引数量，表示高重复度
+    // 2. 单核 indices 数量 > MIN_INDICES_PER_CORE_FOR_SIMD_SORT(64)：批次足够大
+    int64_t estimatedIndicesPerCore = Ops::Base::CeilDiv(indicesAxis_, totalCoreNum_);
+    bool highDuplication = (indicesAxis_ > varInAxis_);
+    bool enoughBatchPerCore = (estimatedIndicesPerCore > MIN_INDICES_PER_CORE_FOR_SIMD_SORT);
+    if (isSimdNonDeterminstic_ == 1 && highDuplication && enoughBatchPerCore) {
+        isSimdWithSort_ = 1;
+    }
+
     if (indicesAxis_ / varInAxis_ >= SIMT_SORT_LIMIT) {
         isSimtWithSort_ = 1;
     }
@@ -428,11 +444,11 @@ ge::graphStatus ScatterNdUpdateTiling::SortTiling()
         int64_t totalIndexSize = Ops::Base::CeilAlign(mid * rankSize_ * indicesTypeSize_, ubBlockSize) + // indice
                                  Ops::Base::CeilAlign(mid * outOfSetTypeSize_, ubBlockSize) +            // outOfsetBuf
                                  Ops::Base::CeilAlign(mid * outOfSetTypeSize_, ubBlockSize) +
-                                 TWO * ubBlockSize +                                                    // sortIndiceBuf
-                                 Ops::Base::CeilAlign(mid * indicesTypeSize_, ubBlockSize) +            // updateOrigin
-                                 Ops::Base::CeilAlign((mid + 1) * indicesTypeSize_, ubBlockSize) +      // uniqeIdCount
+                                 TWO * ubBlockSize +                                               // sortIndiceBuf
+                                 Ops::Base::CeilAlign(mid * indicesTypeSize_, ubBlockSize) +       // updateOrigin
+                                 Ops::Base::CeilAlign((mid + 1) * indicesTypeSize_, ubBlockSize) + // uniqeIdCount
                                  Ops::Base::CeilAlign(STRIDE_MAX_VALUE * indicesTypeSize_, ubBlockSize) + // strideBuf
-                                 MIN_HANDLE_SIZE * FP32_BYTES;                                          // maxScore
+                                 MIN_HANDLE_SIZE * FP32_BYTES;                                            // maxScore
         sortTmpSize = GetSortTmpSize(outOfSetDtype_, mid, false);
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, ubBlockSize);
         int64_t tmpToTalSize = totalIndexSize + sortTmpSize + static_cast<int64_t>(MIN_TILING_SIZE);
@@ -814,7 +830,7 @@ void ScatterNdUpdateTiling::CalcDeterministicIndicesSplit(int64_t ubBlock)
             Ops::Base::CeilAlign(mid * outOfSetTypeSize_, ubBlockSize) + TWO * ubBlockSize +        // sortIndiceBuf
             Ops::Base::CeilAlign(mid * static_cast<int64_t>(sizeof(uint32_t)), ubBlockSize) +       // updateOrigin
             Ops::Base::CeilAlign((mid + 1) * static_cast<int64_t>(sizeof(uint32_t)), ubBlockSize) + // uniqeIdCount
-            Ops::Base::CeilAlign(STRIDE_MAX_VALUE * indicesTypeSize_, ubBlockSize) +                  // strideBuf
+            Ops::Base::CeilAlign(STRIDE_MAX_VALUE * indicesTypeSize_, ubBlockSize) +                // strideBuf
             MIN_HANDLE_SIZE * FP32_BYTES;                                                           // maxScore
         sortTmpSize = GetSortTmpSize(outOfSetDtype_, mid, false);
         sortTmpSize = Ops::Base::CeilAlign(sortTmpSize, ubBlockSize);
@@ -891,10 +907,7 @@ ge::graphStatus ScatterNdUpdateTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus ScatterNdUpdateTiling::DoLibApiTiling()
-{
-    return ge::GRAPH_SUCCESS;
-}
+ge::graphStatus ScatterNdUpdateTiling::DoLibApiTiling() { return ge::GRAPH_SUCCESS; }
 
 uint64_t ScatterNdUpdateTiling::GetTilingKey() const
 {
@@ -1019,6 +1032,7 @@ void ScatterNdUpdateTiling::SetTilingData()
     tilingData->ubRowFactor = ubRowFactor_;
     tilingData->isDeterminstic = isDeterminstic_;
     tilingData->isSimtWithSort = isSimtWithSort_;
+    tilingData->isSimdWithSort = isSimdWithSort_;
     tilingData->isSimdNonDeterminstic = isSimdNonDeterminstic_;
     tilingData->isMask = isMask_;
     tilingData->IsContiguous = IsContiguous_;
@@ -1062,11 +1076,13 @@ void ScatterNdUpdateTiling::DumpTilingInfo()
     info << "rankSize: " << rankSize_ << std::endl;
     info << "isMask: " << isMask_ << std::endl;
     info << "isSimtWithSort: " << isSimtWithSort_ << std::endl;
+    info << "isSimdWithSort: " << isSimdWithSort_ << std::endl;
     info << "isSimdNonDeterminstic: " << isSimdNonDeterminstic_ << std::endl;
     info << "isSplitAfterAxis: " << isSplitAfterAxis_ << std::endl;
     info << "isSplitOneLine: " << isSplitOneLine_ << std::endl;
     info << "ubRowFactor: " << ubRowFactor_ << std::endl;
     info << "ubQuantaIndxFactor: " << ubQuantaIndxFactor_ << std::endl;
+    info << "eachCoreAfterAxisCount: " << eachCoreAfterAxisCount_ << std::endl;
     OP_LOGI(opName, "Tiling info is: %s", info.str().c_str());
 }
 

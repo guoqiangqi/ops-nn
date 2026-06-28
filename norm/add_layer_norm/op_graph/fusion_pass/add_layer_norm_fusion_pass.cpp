@@ -13,7 +13,6 @@
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "add_layer_norm_utils.h"
-
 using namespace ge;
 using namespace fe;
 using namespace fusion;
@@ -259,23 +258,23 @@ std::vector<PatternUniqPtr> AddLayerNormFusionPass::Patterns()
 {
     std::vector<PatternUniqPtr> pattern_graphs;
     // 传入所有情况的bool值
-    pattern_graphs.emplace_back(MakePatternForLayernorm(false,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(false,true,false));
     pattern_graphs.emplace_back(MakePatternForLayernorm(false,false,true));
     pattern_graphs.emplace_back(MakePatternForLayernorm(false,false,false));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(true,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernorm(true,true,false));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(false,true,true));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(false,true,false));
     pattern_graphs.emplace_back(MakePatternForLayernorm(true,false,true));
     pattern_graphs.emplace_back(MakePatternForLayernorm(true,false,false));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(true,true,true));
+    pattern_graphs.emplace_back(MakePatternForLayernorm(true,true,false));
 
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,true,false));
     pattern_graphs.emplace_back(MakePatternForLayernormV3(false,false,true));
     pattern_graphs.emplace_back(MakePatternForLayernormV3(false,false,false));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,true,true));
-    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,true,false));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,true,true));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(false,true,false));
     pattern_graphs.emplace_back(MakePatternForLayernormV3(true,false,true));
     pattern_graphs.emplace_back(MakePatternForLayernormV3(true,false,false));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,true,true));
+    pattern_graphs.emplace_back(MakePatternForLayernormV3(true,true,false));
     return pattern_graphs;
 }
 
@@ -364,8 +363,7 @@ GraphUniqPtr AddLayerNormFusionPass::Replacement(const std::unique_ptr<MatchResu
         replace_outputs.emplace_back(es::Cast(addlayernorm.x, DT_FLOAT));
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
-    //infershape
-    if (InferShape(replaceGraph, subgraph_inputs) != SUCCESS) {
+    if (InferShapeForReplacement(replaceGraph, match_result, subgraph_inputs) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
         return nullptr;
     }

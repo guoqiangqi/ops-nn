@@ -227,7 +227,7 @@ aclnnStatus aclnnBatchMatMulWeightNz(
 - 确定性说明：
   - aclnnBatchMatMulWeightNz默认确定性实现。
 
-- 当输入self、mat2的数据类型都为FLOAT16或BFLOAT16，并且指定out数据类型为FLOAT32时，输出y的数据类型为FLOAT32。
+- 当输入self、mat2的数据类型都为FLOAT16或BFLOAT16，并且指定out数据类型为FLOAT32时，输出out的数据类型为FLOAT32。
 
 - 不支持两个输入分别为BFLOAT16和FLOAT16的数据类型推导。
 - self只支持3维, mat2只支持昇腾私有格式，调用此接口之前，必须完成mat2从ND到昇腾私有格式的转换。
@@ -357,7 +357,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
   }
 
   int main() {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 1.（固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -374,8 +374,8 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     aclTensor* self = nullptr;
     aclTensor* mat2 = nullptr;
     aclTensor* out = nullptr;
-    std::vector<uint16_t> selfHostData(1024, 0x3C00); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(1024, 0x3C00); // float16_t 用0x3C00表示int_16的1
+    std::vector<uint16_t> selfHostData(1024, 0x3C00); // float16_t用0x3C00表示int_16的1
+    std::vector<uint16_t> mat2HostData(1024, 0x3C00); // float16_t用0x3C00表示int_16的1
     std::vector<uint16_t> outHostData(512, 0);
     // 创建self aclTensor
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT16, &self);
@@ -421,7 +421,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     ret = aclnnBatchMatMulWeightNz(workspaceAddrMm, workspaceSizeMm, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNz failed. ERROR: %d\n", ret); return ret);
 
-    // 4. （固定写法）同步等待任务执行结束
+    // 4.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 
@@ -575,7 +575,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
   }
 
   int main() {
-    // 1. （固定写法）device/stream初始化，参考acl API手册
+    // 1.（固定写法）device/stream初始化，参考acl API手册
     // 根据自己的实际device填写deviceId
     int32_t deviceId = 0;
     aclrtStream stream;
@@ -587,8 +587,8 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     std::vector<int64_t> mat2Shape = {2, 32, 16};
     std::vector<int64_t> outShape = {2, 16, 16};
 
-    std::vector<uint16_t> selfHostData(1024, 0x3C00); // float16_t 用0x3C00表示int_16的1
-    std::vector<uint16_t> mat2HostData(1024, 0x3C00); // float16_t 用0x3C00表示int_16的1
+    std::vector<uint16_t> selfHostData(1024, 0x3C00); // float16_t用0x3C00表示int_16的1
+    std::vector<uint16_t> mat2HostData(1024, 0x3C00); // float16_t用0x3C00表示int_16的1
     std::vector<uint16_t> outHostData(512, 0);
 
     aclTensor* self = nullptr;
@@ -667,7 +667,7 @@ self和mat2数据类型为float16，mat2为NZ格式场景下的示例代码如�
     ret = aclnnBatchMatMulWeightNz(workspaceAddrMm, workspaceSizeMm, executor, stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnBatchMatMulWeightNz failed. ERROR: %d\n", ret); return ret);
 
-    // 5. （固定写法）同步等待任务执行结束
+    // 5.（固定写法）同步等待任务执行结束
     ret = aclrtSynchronizeStream(stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
 

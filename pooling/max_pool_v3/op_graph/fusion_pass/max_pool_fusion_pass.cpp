@@ -46,19 +46,17 @@ const int64_t kCaptureInput = 0L;
 const int64_t kCapturePool = 1L;
 const size_t kShapeAttrSize = 4U;
 
-bool IsTargetPlatform()
+inline static bool IsRegbasePlatform()
 {
-    PlatformInfo platformInfo;
-    OptionalInfo optionalInfo;
+    PlatformInfo info;
+    OptionalInfo optInfo;
     OP_LOGE_IF(
-        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platformInfo, optionalInfo) != SUCCESS,
+        PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(info, optInfo) != SUCCESS,
         false, kPassName.c_str(), "Get platform_info failed.");
-    const std::string soc = platformInfo.str_info.short_soc_version;
-    if (soc != "Ascend950") {
-        OPS_LOG_D(kPassName.c_str(), "Platform %s is not supported.", soc.c_str());
-        return false;
-    }
-    return true;
+    const std::string socVersion = info.str_info.short_soc_version;
+    bool isRegbasePlatform = (socVersion == "Ascend950" || socVersion == "MC62");
+    OPS_LOG_D(kPassName.c_str(), "Platform short soc: %s, is_regbase: %d", socVersion.c_str(), isRegbasePlatform);
+    return isRegbasePlatform;
 }
 
 bool IsSupportedDtype(const DataType dtype)
@@ -116,14 +114,14 @@ std::vector<PatternUniqPtr> MaxPoolFusionPass::Patterns()
     return patterns;
 }
 
-bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& matchResult)
+bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match_result)
 {
-    if (!IsTargetPlatform()) {
+    if (!IsRegbasePlatform()) {
         return false;
     }
 
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, false, kPassName.c_str(),
+    OP_LOGE_IF(match_result->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured input failed.");
     TensorDesc inputDesc;
     OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, false, kPassName.c_str(),
@@ -133,7 +131,7 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
     }
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, false, kPassName.c_str(),
+    OP_LOGE_IF(match_result->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, false, kPassName.c_str(),
         "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 
@@ -161,17 +159,19 @@ bool MaxPoolFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& mat
     return true;
 }
 
-GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& matchResult)
+GraphUniqPtr MaxPoolFusionPass::Replacement(const std::unique_ptr<MatchResult>& match_result)
 {
+    OPS_LOG_D(kPassName.c_str(), "Enter Replacement for MaxPoolFusionPass");
+
     NodeIo inputIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
+    OP_LOGE_IF(match_result->GetCapturedTensor(kCaptureInput, inputIo) != SUCCESS, nullptr, kPassName.c_str(),
         "Get captured input failed.");
     TensorDesc inputDesc;
     OP_LOGE_IF(inputIo.node.GetOutputDesc(inputIo.index, inputDesc) != SUCCESS, nullptr, kPassName.c_str(),
         "Get input desc failed.");
 
     NodeIo poolIo;
-    OP_LOGE_IF(matchResult->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, nullptr, kPassName.c_str(),
+    OP_LOGE_IF(match_result->GetCapturedTensor(kCapturePool, poolIo) != SUCCESS, nullptr, kPassName.c_str(),
         "Get captured pool failed.");
     GNode sourceNode = poolIo.node;
 

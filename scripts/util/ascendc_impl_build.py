@@ -174,12 +174,14 @@ def {}({}, kernel_name="{}", impl_mode=""):
         tikcpp_path = os.path.realpath(os.path.join(bisheng_path, "..", "..", "tikcpp"))
     else:
         tikcpp_path = os.path.realpath("/usr/local/Ascend/cann/compiler/tikcpp")
+    options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api", "include"))
+    options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common", "tensor_api"))
     options.append("-I" + tikcpp_path)
     options.append("-I" + os.path.join(tikcpp_path, "..", "..", "include"))
     options.append("-I" + os.path.join(tikcpp_path, "tikcfw"))
     options.append("-I" + os.path.join(tikcpp_path, "tikcfw", "impl"))
     options.append("-I" + os.path.join(tikcpp_path, "tikcfw", "interface"))
-    options.append("-I" + os.path.join(tikcpp_path, 
+    options.append("-I" + os.path.join(tikcpp_path,
         "..", "..", "..", "latest", os.uname().machine+"-linux", "asc", "atcos"))
     options.append("-I" + os.path.join(PYF_PATH, "..", "ascendc", "common"))
 
@@ -521,7 +523,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write('def _build_args({}):\n'.format(args))
         fd.write('    __inputs__ = []\n')
         fd.write('    for arg in [{}]:\n'.format(', '.join(self.input_name)))
-        fd.write('        if arg != None:\n')
+        fd.write('        if arg is not None:\n')
         fd.write('            if isinstance(arg, (list, tuple)):\n')
         fd.write('                if len(arg) == 0:\n')
         fd.write('                    continue\n')
@@ -532,7 +534,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write('            __inputs__.append(arg)\n')
         fd.write('    __outputs__ = []\n')
         fd.write('    for arg in [{}]:\n'.format(', '.join(self.output_name)))
-        fd.write('        if arg != None:\n')
+        fd.write('        if arg is not None:\n')
         fd.write('            if isinstance(arg, (list, tuple)):\n')
         fd.write('                if len(arg) == 0:\n')
         fd.write('                    continue\n')
@@ -543,7 +545,7 @@ class AdpBuilder(opdesc_parser.OpDesc):
         fd.write('            __outputs__.append(arg)\n')
         fd.write('    __attrs__ = []\n')
         for attr in self.attr_list:
-            fd.write('    if {} != None:\n'.format(attr))
+            fd.write('    if {} is not None:\n'.format(attr))
             fd.write('        attr = {}\n')
             fd.write('        attr["name"] = "{}"\n'.format(attr))
             fd.write('        attr["dtype"] = "{}"\n'.format(self.attr_val.get(attr).get('type')))

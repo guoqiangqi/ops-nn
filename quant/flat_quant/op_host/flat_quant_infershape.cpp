@@ -26,6 +26,7 @@ static constexpr size_t FLATQUANT_K_IDX = 0;
 static constexpr size_t FLATQUANT_M_IDX = 1;
 static constexpr size_t FLATQUANT_N_IDX = 2;
 static constexpr size_t FLATQUANT_ATTRS_NUM_TWO = 2;
+static constexpr size_t FLATQUANT_ATTRS_NUM_THREE = 3;
 static constexpr size_t FLATQUANT_MX_N_OUT_DIM = 2;
 static constexpr size_t FLATQUANT_N_IS_EVEN = 2;
 static constexpr size_t FLATQUANT_DOUBLE_CEIL_SIZE = 64;
@@ -35,6 +36,10 @@ constexpr int64_t DIGIT_TWO = 2;
 constexpr float ZERO_FLOAT = 0.0f;
 constexpr float SIX_FLOAT = 6.0f;
 constexpr float TWELVE_FLOAT = 12.0f;
+
+static bool IsFloatEqual(float a, float b) {
+    return std::abs(a - b) <= std::numeric_limits<float>::epsilon();
+}
 
 static bool IsFlatQuantMxFp4DavidSupport()
 {
@@ -63,10 +68,13 @@ static ge::graphStatus InferShape4FlatQuant(gert::InferShapeContext* context)
 
     if (IsFlatQuantMxFp4DavidSupport()) { // Only for 950
         // Validate dst_type_max parameter if provided
-        const float* dstTypeMax = attrs->GetAttrPointer<float>(ATTR_INDEX_OF_DST_TYPE_MAX);
+        const float* dstTypeMax = nullptr;
+        if (attrs->GetAttrNum() >= FLATQUANT_ATTRS_NUM_THREE) {
+            dstTypeMax = attrs->GetAttrPointer<float>(ATTR_INDEX_OF_DST_TYPE_MAX);
+        }
         if (dstTypeMax != nullptr) {
             OP_CHECK_IF(
-                (*dstTypeMax != ZERO_FLOAT) && (*dstTypeMax < SIX_FLOAT || *dstTypeMax > TWELVE_FLOAT),
+                (!IsFloatEqual(*dstTypeMax, ZERO_FLOAT)) && (*dstTypeMax < SIX_FLOAT || *dstTypeMax > TWELVE_FLOAT),
                 OP_LOGE(context, "The dst_type_max[%f] must be 0 or in range [6, 12].", *dstTypeMax),
                 return GRAPH_FAILED);
         }

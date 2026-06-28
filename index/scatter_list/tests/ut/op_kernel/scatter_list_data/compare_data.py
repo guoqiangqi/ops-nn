@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # coding: utf-8
-# Copyright (c) 2025 Huawei Technologies Co., Ltd.
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
 # This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -10,15 +10,13 @@
 
 import sys
 import numpy as np
-import torch
-import tensorflow as tf
 
 def compare_data(tensor_count):
     data_same = True
     print("===============compare data start==============")
     for i in range(int(tensor_count)):
-        tmp_output = np.fromfile(f"output_{i}.bin", np,int8)
-        tmp_golden = np.fromfile(f"golden_{i}.bin", np,int8)
+        tmp_output = np.fromfile(f"output_{i}.bin", np.int8)
+        tmp_golden = np.fromfile(f"golden_{i}.bin", np.int8)
         precision_value = 1/1000
         print(f"===============tensor[{i}]==============")
         for j in range(len(tmp_golden)):

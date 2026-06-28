@@ -48,7 +48,7 @@ const AscendString RELU_WEIGHT_1 = "relu_weight1";
 
 const std::map<std::string, NpuArch> SUPPORT_SOC_LIST = {
     {"Ascend950", NpuArch::DAV_3510},
-    {"MC62CM12A", NpuArch::DAV_5102}
+    {"MC62", NpuArch::DAV_5102}
 };
 
 constexpr int32_t EXTENDCONV2D_QUANT_SCALE_0_INDEX = 4;
@@ -104,7 +104,9 @@ const std::vector<std::vector<DataType>> SUPPORTED_DTYPES_WITH_POST_CUBE_DAV_510
 const std::vector<AscendString> SUPPORTED_NODE_TYPES = {
     "Conv2D", "AscendDequant", "AscendRequant", "AscendQuant", "Relu", "LeakyRelu"
 };
-
+const std::vector<AscendString> POST_CUBE_NODE_TYPES = {
+    "AscendDequant", "AscendRequant", "AscendQuant", "Relu", "LeakyRelu"
+};
 enum class OutputCase : std::uint8_t {
     SINGLE,
     DUAL_POST_CUBE,

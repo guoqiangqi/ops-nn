@@ -943,7 +943,6 @@ REG_OP(AscendAntiQuantV2)
     .ATTR(sqrt_mode, Bool, false)
     .OP_END_FACTORY_REG(AscendAntiQuantV2)
 
-// === 从文件: ./ops-nn-dev-1211/common/inc/op_graph/npu_geglu_proto.h 提取的内容 ===
 /**
  * @brief Compute the GeGluV2,
  * where the activations function in GLU is Gelu.
@@ -1845,7 +1844,7 @@ REG_OP(Rsqrt)
 
 *@par Inputs:
 *One input, including: \n
-* x: A ND Tensor. Must be one of the following types:int32,int16, float16, float32, bfloat16. \n
+* x: A ND Tensor. Must be one of the following types:int32,int16, float16, float32, bfloat16,int64. \n
 
 *@par Attributes:
 *value: A scale. Must be float. \n
@@ -1860,8 +1859,8 @@ REG_OP(Rsqrt)
 * precision loss occurs when the parameter value exceeds 2^24. it is recommended to use Add.
 */
 REG_OP(Adds)
-    .INPUT(x, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16}))
+    .INPUT(x, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
+    .OUTPUT(y, TensorType({DT_FLOAT, DT_INT16, DT_INT32, DT_FLOAT16, DT_BF16, DT_INT64}))
     .REQUIRED_ATTR(value, Float)
     .OP_END_FACTORY_REG(Adds)
 
@@ -2276,6 +2275,29 @@ REG_OP(Resize)
     .ATTR(mode, String, "nearest")
     .ATTR(nearest_mode, String, "round_prefer_floor")
     .OP_END_FACTORY_REG(Resize)
+
+/**
+* @brief According to the indices and indices_mask, return the value.
+
+* @par Inputs:
+* Four inputs, including:
+* @li x: A ND tensor. Must be one of the following types:
+*     float, float16, int64, int32, bool, uint8, int8.
+* @li indices: Dynamic input. A ND tensor of int64. return the value according to the indices.
+
+* @par Attributes:
+*
+* @li indices_mask: A list int. Indicates which dimensions of input needs to be indexed.
+
+* @par Outputs:
+* @li y: The indexed output tensor. Has the same type and format as input "x".
+*/
+REG_OP(IndexByTensor)
+    .INPUT(x, TensorType({TensorType::BasicType(), DT_BOOL}))
+    .DYNAMIC_INPUT(indices, TensorType({DT_INT64}))
+    .OUTPUT(y, TensorType({TensorType::BasicType(), DT_BOOL}))
+    .ATTR(indices_mask, ListInt, {})
+    .OP_END_FACTORY_REG(IndexByTensor)
 
 /**
 * @brief Gather slices from "params" according to "indices"."indices" must be

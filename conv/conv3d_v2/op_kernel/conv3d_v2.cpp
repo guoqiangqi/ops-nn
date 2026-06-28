@@ -50,6 +50,14 @@ constexpr ConvFormat filterFormat = ConvFormat::DHWCN;
 constexpr ConvFormat outputFormat = ConvFormat::NDHWC;
 #endif
 
+#if defined(FORMAT_X) && FORMAT_X == FORMAT_NCDHW && \
+    defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_FRACTAL_Z_3D && \
+    defined(FORMAT_Y) && FORMAT_Y == FORMAT_NDHWC
+constexpr ConvFormat fmapFormat   = ConvFormat::NCDHW;
+constexpr ConvFormat filterFormat = ConvFormat::FRACTAL_Z_3D;
+constexpr ConvFormat outputFormat = ConvFormat::NDHWC;
+#endif
+
 #else
 
 #if defined(FORMAT_X) && FORMAT_X == FORMAT_NCDHW && defined(FORMAT_FILTER) && FORMAT_FILTER == FORMAT_NCDHW && \
@@ -92,7 +100,7 @@ __global__ __aicore__ void conv3dv2(GM_ADDR x, GM_ADDR filter, GM_ADDR bias, GM_
 
     SetSysWorkspace(workspace);
     GM_ADDR user = GetUserWorkspace(workspace);
-    REGISTER_TILING_DEFAULT(Ops::NN::Conv3dV2::Conv3DV2TilingData);
+    REGISTER_TILING_DEFAULT(Ops::NN::Conv3dV2::Conv3DV2TilingDataV2);
     GET_TILING_DATA(tilingData, tiling);
 
 #if defined(DTYPE_X) && defined(DTYPE_FILTER) && defined(DTYPE_Y)

@@ -14,6 +14,8 @@
  */
 
 #pragma once
+
+#include "../../../inc/macro.h"
 #include "./block_mmad.h"
 #include "../utils/layout_utils.h"
 #include "../utils/tuple_utils.h"
@@ -34,6 +36,8 @@ class BlockMmad<
             AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>, DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2,
             AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_EMPTY>, DispatchPolicy_> ||
+        AscendC::Std::is_base_of_v<MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2,
+            AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_RELU>, DispatchPolicy_> ||
         AscendC::Std::is_base_of_v<MatmulIterBatch<MatMulL0C2Out::ND_FIXPIPE_1_2,
             AscendC::Shape<_0, _0, _0, _0>, OP_TYPE_ADD>, DispatchPolicy_>>> {
 public:
@@ -297,7 +301,7 @@ public:
         }
     }
 
-    __aicore__ inline void CopyOutForArch5102(
+    __aicore__ inline void CopyOutForFixedPoint(
         const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
         const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
@@ -325,7 +329,7 @@ public:
         AscendC::Fixpipe<C_T, L0cType, AscendC::CFG_ROW_MAJOR>(cGlobal, l0c, fixpipeParams);
     }
 
-    __aicore__ inline void CopyOutForOtherArch(
+    __aicore__ inline void CopyOutForOther(
         const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
         const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
@@ -339,6 +343,11 @@ public:
         } else if (AscendC::IsSameType<C_T, half>::value) {	
             intriParams.quantPre = QuantMode_t::F322F16;	
         }	
+        if constexpr (DispatchPolicy::enableRelu) {
+            intriParams.reluPre = 1;
+        } else {
+            intriParams.reluPre = 0;
+        }
         intriParams.nz2ndEn = true;	
         intriParams.unitFlag = 0;	
 
@@ -352,10 +361,10 @@ public:
         const AscendC::GlobalTensor<C_T>& cGlobal, const AscendC::LocalTensor<L0cType>& l0c, const uint64_t mInGM,
         const uint64_t nInGM, const uint64_t curIterBatchL0)
     {
-#if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 5102)
-        CopyOutForArch5102(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
+#if __FIXED_POINT_ONLY_CUBE_TO_L0C__
+        CopyOutForFixedPoint(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
 #else
-        CopyOutForOtherArch(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
+        CopyOutForOther(cGlobal, l0c, mInGM, nInGM, curIterBatchL0);
 #endif
     }
 
@@ -379,6 +388,11 @@ public:
             Align(mInGM, AscendC::BLOCK_CUBE) * Align(nInGM, AscendC::BLOCK_CUBE) / AscendC::BLOCK_CUBE;
         fixpipeParams.params.dstNdStride = mInGM * Align(nInGM, AscendC::BLOCK_CUBE);
         fixpipeParams.subBlockId = (l0CEventID_ & 0x1);
+        if constexpr (DispatchPolicy::enableRelu) {
+            fixpipeParams.reluEn = 1;
+        } else {
+            fixpipeParams.reluEn = 0;
+        }
         AscendC::Fixpipe<C_T, L0cType, AscendC::Impl::CFG_ROW_MAJOR_UB>(dstLocal, l0c, fixpipeParams);
     }
 

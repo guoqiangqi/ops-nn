@@ -141,7 +141,7 @@ GraphUniqPtr Conv3DDequantToQuantConv3DFusionPass::Replacement(const GNode &conv
 
     TensorDesc postCubeOutDesc;
     FUSION_PASS_CHECK(postCubeNode->GetOutputDesc(OUTPUT_INDEX, postCubeOutDesc) != GRAPH_SUCCESS,
-        OP_LOGE(convDescInfo.nodeNameStr, "Get fixpipe out tensor desc failed."), return nullptr);
+        OP_LOGE(convDescInfo.nodeNameStr, "Get PostCube out tensor desc failed."), return nullptr);
     auto outDtype = postCubeOutDesc.GetDataType();
 
     auto [fmap, filter] = replacement_graph_builder.CreateInputs<REQUIRED_INPUT_NUMS>();
@@ -155,6 +155,8 @@ GraphUniqPtr Conv3DDequantToQuantConv3DFusionPass::Replacement(const GNode &conv
 
     auto quantConv3DNode = quantConv3D.GetProducer();
     FUSION_PASS_CHECK_NOLOG(!UpdateQuantConv3DDesc(quantConv3DNode, postCubeOutDesc), return nullptr);
+    FUSION_PASS_CHECK(quantConv3DNode->SetAttr(OP_IMPL_MODE_ENUM, baseAttrs.opImplModeEnum) != GRAPH_SUCCESS,
+        OP_LOGE(convDescInfo.nodeNameStr, "Set _op_impl_mode_enum for QuantConv3D failed."), return nullptr);
 
     std::vector<es::EsTensorHolder> replaceOutput = {quantConv3D};
 
@@ -166,7 +168,7 @@ bool Conv3DDequantToQuantConv3DFusionPass::GetPostCubeNodes(const GNode &convNod
     auto outputNodes = convNode.GetOutDataNodesAndPortIndexs(OUTPUT_INDEX);
 
     FUSION_PASS_CHECK(outputNodes.size() != SINGLE_OUTPUTNUM,
-        OP_LOGE(convDescInfo.nodeNameStr, "After create Fixpipe, Conv3D output num is not one."), return false);
+        OP_LOGE(convDescInfo.nodeNameStr, "After create PostCube, Conv3D output num is not one."), return false);
 
     postCubeNode = outputNodes[0].first;
     FUSION_PASS_CHECK(postCubeNode == nullptr,

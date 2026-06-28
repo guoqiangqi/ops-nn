@@ -14,6 +14,7 @@
  */
 
 #include "conv2d_v2_api_tiling.h"
+#include "../conv2d_v2_tiling.h"
 #include <cstdint>
 #include <algorithm>
 #include <set>
@@ -21,15 +22,17 @@
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_HWmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_Mmode.h"
 #include "common/op_host/op_tiling/arch35/conv_api_tiling_algorithm_BBmode.h"
+#include "common/op_host/op_tiling/arch35/conv_base_numblocks_decision.h"
 
 using namespace conv_tiling_algo_m;
 using namespace conv_tiling_algo_hw;
 using namespace conv_tiling_algo_bb;
+using namespace optiling::conv_ops_tiling;
 using namespace std;
 #define UNUSED __attribute__((unused))
 
 namespace conv_tiling {
-int64_t Conv2dTiling::GetTiling(optiling::TConv2DTiling &tiling)
+int64_t Conv2dTiling::GetTiling(optiling::Conv2DTilingData &tiling)
 {
     if (!CheckParams()) {
         OP_LOGE(nodeType, "conv2d api tiling check params failed.");
@@ -55,7 +58,7 @@ int64_t Conv2dTiling::GetTiling(optiling::TConv2DTiling &tiling)
     return 0;
 }
 
-bool Conv2dTiling::GetTiling(Conv2DBasicBlockInfo& conv2DBasicBlockInfo, optiling::TConv2DTiling &tiling)
+bool Conv2dTiling::GetTiling(Conv2DBasicBlockInfo& conv2DBasicBlockInfo, optiling::Conv2DTilingData &tiling)
 {
     if (!CheckTilingAlgorithmType(conv2DBasicBlockInfo, BB_PHASE_2)) {
         return false;
@@ -258,7 +261,7 @@ void Conv2dTiling::GetDmaUbTiling(ConvDmaParams& params)
     params.khUb = static_cast<uint32_t>(khUbRange[khUbIdx]);
 }
 
-void Conv2dTiling::SetScalarParams(optiling::TConv2DTiling& tiling)
+void Conv2dTiling::SetScalarParams(optiling::Conv2DTilingData& tiling)
 {
     // calculate the follow params in tiling process, for scalar optimization in kernel
     uint32_t kernelHxkernelW = tiling.get_kernelH() * tiling.get_kernelW();
@@ -307,7 +310,7 @@ void Conv2dTiling::SetScalarParams(optiling::TConv2DTiling& tiling)
     tiling.set_aL1SpaceSize(CalcAL1SpaceSize(tiling));
 }
 
-void Conv2dTiling::SetUbTiling(optiling::TConv2DTiling& tiling)
+void Conv2dTiling::SetUbTiling(optiling::Conv2DTilingData& tiling)
 {
     if (isDmaFlag) {
         ConvDmaParams params = {l1TilingInfo.hoAL1, l1TilingInfo.woAL1, l1TilingInfo.khL1,
@@ -348,7 +351,7 @@ void Conv2dTiling::SetUbTiling(optiling::TConv2DTiling& tiling)
     tiling.set_bUbKStep(0);
 }
 
-void Conv2dTiling::SetExtendConv2DParams(optiling::TConv2DTiling& tiling)
+void Conv2dTiling::SetExtendConv2DParams(optiling::Conv2DTilingData& tiling)
 {
     // set extendConv2d fixpipe mode to tilingdata
     tiling.set_quantMode0(shapeInfo.quantMode0);
@@ -360,7 +363,7 @@ void Conv2dTiling::SetExtendConv2DParams(optiling::TConv2DTiling& tiling)
     tiling.set_dualOutput(shapeInfo.dualOutput);
 }
 
-void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
+void Conv2dTiling::SetTilingData(optiling::Conv2DTilingData& tiling)
 {
     if (outputOrder == static_cast<int8_t>(OutputOrder::M)) {
         tiling.set_singleCoreHo(static_cast<uint64_t>(shapeInfo.singleM));
@@ -415,7 +418,7 @@ void Conv2dTiling::SetTilingData(optiling::TConv2DTiling& tiling)
     SetExtendConv2DParams(tiling);
 }
 
-void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
+void Conv2dTiling::SetAttrsTilingData(optiling::Conv2DTilingData& tiling)
 {
     tiling.set_strideH(static_cast<uint32_t>(attrInfo.strideH));
     tiling.set_strideW(static_cast<uint32_t>(attrInfo.strideW));
@@ -438,7 +441,7 @@ void Conv2dTiling::SetAttrsTilingData(optiling::TConv2DTiling& tiling)
     tiling.set_roundMode(attrInfo.roundMode);
 }
 
-uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::TConv2DTiling& tiling)
+uint32_t Conv2dTiling::CalcAL1SpaceSize(optiling::Conv2DTilingData& tiling)
 {
     uint64_t aL1SpaceSize = 0;
     uint64_t fmapSize = DTYPE_SIZE_TAB.at(descInfo.fMapType.dtype);
@@ -1002,7 +1005,7 @@ bool Conv2dTiling::CheckFixpipeLimits()
     if (descInfo.fMapType.format == ConvFormat::NHWC && outputOrder == static_cast<int8_t>(OutputOrder::HW) &&
         fixpipeLoop3DstStride > fixpipeLoop3DstStrideLimit) {
         OP_LOGE(nodeType,
-            "Output shape does not satisfy Fixpipe's limits: wout(%lu)*cout(%lu)=%lu, which must <= %lu",
+            "Output shape does not satisfy Fixpipe's limits: wout(%ld)*cout(%ld)=%lu, which must <= %lu",
             shapeInfo.orgWo, shapeInfo.orgCo, fixpipeLoop3DstStride, fixpipeLoop3DstStrideLimit);
         return false;
     }
@@ -1048,9 +1051,18 @@ bool Conv2dTiling::CheckL1SizeLimitsKernelFullLoad(bool isC04)
     fmapUsedL1Size = AlignB(hiAL1min * wiAL1min * kAL1min * fMapDtypeSize, C0_SIZE) * innerBatch;
 
     uint64_t minL1LoadSize = biasUsedL1Size + scaleUsedL1Size + fmapUsedL1Size + weightUsedL1Size;
+    std::vector<int64_t> xShape = {shapeInfo.singleBatch, shapeInfo.orgCi, shapeInfo.orgHi, shapeInfo.orgWi};
+    std::vector<int64_t> filterShape = {shapeInfo.orgCo, shapeInfo.orgCi, shapeInfo.orgkH, shapeInfo.orgkW};
     if (minL1LoadSize > platformInfo.l1Size) {
-        OP_LOGD(nodeType, "KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
-            minL1LoadSize, platformInfo.l1Size);
+        if (platformInfo.npuArch == NpuArch::DAV_5102) {
+            OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(nodeType.c_str(), "x, filter",
+                VectorsToString(std::vector<std::vector<int64_t>>{xShape, filterShape}, IntToString<int64_t>).c_str(),
+                FormatString("KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
+                    minL1LoadSize, platformInfo.l1Size).c_str());
+        } else {
+            OP_LOGD(nodeType, "%s AscendC: KernelSplitMinL1LoadSize > L1size, current L1size: %lu, maxL1Size: %lu",
+                nodeType.c_str(), minL1LoadSize, platformInfo.l1Size);
+        }
         return false;
     }
     return true;
@@ -1060,6 +1072,12 @@ bool Conv2dTiling::CheckInstructionLimits()
 {
     if (!CheckLoad3DLimits() || !CheckL1SizeLimitsKernelFullLoad(isC04Flag)) {
         this->isDmaFlag = true;
+        if (platformInfo.npuArch == NpuArch::DAV_5102) {
+            OP_LOGE(nodeType,
+                "Conv2d does not support DMA mode. "
+                "Please adjust the parameters to satisfy Load3D constraints (see above error details).");
+            return false;
+        }
     }
 
     if (!CheckDataCopyLimits()) {

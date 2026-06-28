@@ -39,10 +39,10 @@ public:
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
-        baseM_ = tilingData->baseM;
         baseN_ = tilingData->baseN;
-        baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
+        baseM_ = tilingData->baseM;
         baseNReduceAlign_ = tilingData->baseNReduceAlign;
+        baseNDtypeAlign_ = tilingData->baseNDtypeAlign;
         powerSplit_ = tilingData->powerSplit;
         powerLoop_ = tilingData->powerLoop;
         mPerCore_ = tilingData->mPerCore;
@@ -385,9 +385,7 @@ private:
     int64_t nCnt_;
     int64_t tailN_;
     int64_t baseNB8Align_;
-#if (__NPU_ARCH__ == 3510)
     int64_t oriOverflowMode_{0};
-#endif
 };
 } // namespace AddRmsNormQuant
 #endif // ADD_RMS_NORM_QUANT_REGBASE_SPLIT_REDUCE_H_

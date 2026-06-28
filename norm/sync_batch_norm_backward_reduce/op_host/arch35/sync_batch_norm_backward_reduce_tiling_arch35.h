@@ -23,6 +23,8 @@
 #include "op_host/tiling_base.h"
 
 namespace optiling {
+using SyncBatchNormBackwardReduceNs::SyncBatchNormBackwardReduceTilingData;
+
 class SyncBatchNormBackwardReduceTiling
 {
 public:

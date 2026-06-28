@@ -113,7 +113,8 @@ ge::graphStatus LeakyReluTiling::RunTiling()
                         OP_LOGE(tilingContext->GetNodeName(), "do tiling failed for fp32"),
                         return ge::GRAPH_FAILED);
     } else {
-        OP_LOGE(tilingContext->GetNodeName(), "current dtype not supported");
+        OP_LOGE_FOR_INVALID_DTYPE(tilingContext->GetNodeName(), "output y",
+            ge::TypeUtils::DataTypeToSerialString(this->outputDtype), "DT_FLOAT16, DT_BF16, DT_FLOAT");
         return ge::GRAPH_FAILED;
     }
     tiling->negativeSlope = negativeSlope;
