@@ -231,6 +231,12 @@ void UniqueDimTilingHelper::SetTilingData(UniqueDimTilingData *tiling)
     context_->SetBlockDim(usedCoreNum_);
     context_->SetScheduleMode(1);
 
+    OP_LOGI("SetTilingData", "tilingDataSize=%zu, capacity=%zu",
+            tiling->GetDataSize(), context_->GetRawTilingData()->GetCapacity());
+    OP_CHECK_IF(tiling->GetDataSize() > context_->GetRawTilingData()->GetCapacity(),
+        OP_LOGE(context_->GetNodeName(), "tiling data size %zu exceeds capacity %zu",
+                tiling->GetDataSize(), context_->GetRawTilingData()->GetCapacity()),
+        return);
     tiling->SaveToBuffer(context_->GetRawTilingData()->GetData(), context_->GetRawTilingData()->GetCapacity());
     context_->GetRawTilingData()->SetDataSize(tiling->GetDataSize());
 
