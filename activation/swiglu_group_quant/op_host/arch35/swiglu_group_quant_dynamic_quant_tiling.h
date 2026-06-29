@@ -28,7 +28,7 @@
 #include "tiling/tiling_api.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
-#include "swiglu_group_quant_tiling_base.h"
+#include "swiglu_group_quant_tiling.h"
 
 namespace optiling {
 

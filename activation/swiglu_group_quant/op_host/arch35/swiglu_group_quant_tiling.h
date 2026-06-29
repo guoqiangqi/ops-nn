@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_blocl_quant_tiling.h
+ * \file swiglu_group_quant_tiling.h
  * \brief
  */
 
-#ifndef SWIGLU_BLOCK_QUANT_TILING_H
-#define SWIGLU_BLOCK_QUANT_TILING_H
+#ifndef SWIGLU_GROUP_QUANT_TILING_H
+#define SWIGLU_GROUP_QUANT_TILING_H
 
 
 #include <vector>
@@ -109,4 +109,4 @@ private:
 };
 
 }  // namespace optiling
-#endif  // SWIGLU_CLIP_QUANT_TILING_H
+#endif  // SWIGLU_GROUP_QUANT_TILING_H

@@ -17,7 +17,6 @@
 #define SWIGLU_GROUP_QUANT_DYNAMIC_QUANT_H
 
 #include "kernel_operator.h"
-#include "swiglu_group_quant_tiling_struct.h"
 
 namespace SwigluGroupQuantDynamicQuantOps {
 using namespace AscendC;

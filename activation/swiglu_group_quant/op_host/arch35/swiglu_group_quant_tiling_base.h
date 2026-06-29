@@ -87,8 +87,7 @@ TILING_DATA_FIELD_DEF(int64_t, tokensPerCore);
 TILING_DATA_FIELD_DEF(int64_t, groupNum);
 END_TILING_DATA_DEF;
 
-
-
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_4000, SwigluGroupQuantDynamicQuantTilingData)
 
 }  // namespace optiling
 
