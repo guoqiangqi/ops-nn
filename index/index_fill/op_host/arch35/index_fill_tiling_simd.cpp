@@ -106,15 +106,27 @@ void IndexFillSimdTiling::CalcUBBlock()
     uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, oneBlockNum);
     uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
     uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
-    if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+    uint64_t selectMask = Ops::Base::CeilAlign(blockFactorAlignQ, 32);
+    if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask + selectMask <= ubSize_) { // 一次全搬入，不需要切分
         blockFactorUbBufferMask_ = blockFactorAlignMask;
         blockFactorUbFactorQ_ = blockFactorAlignQ;
     } else {
         blockFactorUbBufferMask_ = std::min(MAX_MASK_SIZE, blockFactorAlignMask);
-        blockFactorUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockFactorUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
-        if (blockFactorUbFactorQ_ * TWO > blockFactorQ_) {
-            blockFactorUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockFactorQ_, TWO), oneBlockNum);
+        uint64_t remainUbSize = ubSize_ - blockFactorUbBufferMask_;
+        uint64_t ubFactorQ = Ops::Base::FloorAlign(remainUbSize / nBuffer / inputData.dtypeSize, oneBlockNum);
+        while (ubFactorQ > INDICES_UB_FACTOR_MIN_THRESHOLD) {
+            selectMask = Ops::Base::CeilAlign(ubFactorQ, 32);
+            if ((ubFactorQ * inputData.dtypeSize * nBuffer + selectMask) <= remainUbSize) {
+                break;
+            }
+            // 不满足则递减一个INDICES_UB_FACTOR_MIN_THRESHOLD大小
+            ubFactorQ = (ubFactorQ >= INDICES_UB_FACTOR_MIN_THRESHOLD) ? (ubFactorQ - INDICES_UB_FACTOR_MIN_THRESHOLD) : INDICES_UB_FACTOR_MIN_THRESHOLD;
         }
+
+        if (ubFactorQ * TWO > blockFactorQ_) {
+            ubFactorQ = Ops::Base::FloorAlign(Ops::Base::FloorDiv(blockFactorQ_, TWO), oneBlockNum);
+        }
+        blockFactorUbFactorQ_ = ubFactorQ;
     }
 
     blockFactorUbFactorQ_ = std::min(blockFactorUbFactorQ_, blockFactorQ_);
@@ -123,15 +135,27 @@ void IndexFillSimdTiling::CalcUBBlock()
 
     uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, oneBlockNum);
     uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
-    if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask <= ubSize_) { // 一次全搬入，不需要切分
+    selectMask = Ops::Base::CeilAlign(blockTailAlignQ, 32);
+    if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask + selectMask <= ubSize_) { // 一次全搬入，不需要切分
         blockTailUbBufferMask_ = blockTailAlignMask;
         blockTailUbFactorQ_ = blockTailAlignQ;
     } else {
         blockTailUbBufferMask_ = std::min(MAX_MASK_SIZE, blockTailAlignMask);
-        blockTailUbFactorQ_ = Ops::Base::FloorAlign((ubSize_ - blockTailUbBufferMask_) / nBuffer / inputData.dtypeSize, oneBlockNum);
-        if (blockTailUbFactorQ_ * TWO > blockTailQ_) {
-            blockTailUbFactorQ_ = Ops::Base::CeilAlign(Ops::Base::CeilDiv(blockTailQ_, TWO), oneBlockNum);
+        uint64_t remainUbSize = ubSize_ - blockTailUbBufferMask_;
+        uint64_t ubFactorQ = Ops::Base::FloorAlign(remainUbSize / nBuffer / inputData.dtypeSize, oneBlockNum);
+        while (ubFactorQ > INDICES_UB_FACTOR_MIN_THRESHOLD) {
+            selectMask = Ops::Base::CeilAlign(ubFactorQ, 32);
+            if ((ubFactorQ * inputData.dtypeSize * nBuffer + selectMask) <= remainUbSize) {
+                break;
+            }
+            // 不满足则递减一个INDICES_UB_FACTOR_MIN_THRESHOLD大小
+            ubFactorQ = (ubFactorQ >= INDICES_UB_FACTOR_MIN_THRESHOLD) ? (ubFactorQ - INDICES_UB_FACTOR_MIN_THRESHOLD) : INDICES_UB_FACTOR_MIN_THRESHOLD;
         }
+
+        if (ubFactorQ * TWO > blockTailQ_) {
+            ubFactorQ = Ops::Base::FloorAlign(Ops::Base::FloorDiv(blockTailQ_, TWO), oneBlockNum);
+        }
+        blockTailUbFactorQ_ = ubFactorQ;
     }
 
     blockTailUbFactorQ_ = std::min(blockTailUbFactorQ_, blockTailQ_);
