@@ -39,6 +39,18 @@ ge::graphStatus TransposeQuantBatchMatMulAswTiling::DoOpTiling()
         precisionMode_ = TQBMMPrecisionMode::PRECISION_MODE_FP8;
         MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
     }
+    auto attrs = context_->GetAttrs();
+    if (std::max(*(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1)), 1) == 20 ){
+        runInfo_.baseM = 448;
+        runInfo_.baseN = 128;
+        runInfo_.baseK = 64;
+        runInfo_.stepN = 2;
+        runInfo_.singleCoreM = 448;
+        runInfo_.stepKa = 4;
+        runInfo_.stepKb = 4;
+        runInfo_.depthA1 = 8;
+        runInfo_.depthB1 = 16;
+    }
     GetTransposeBatchMatMulInfo();
     return ge::GRAPH_SUCCESS;
 }

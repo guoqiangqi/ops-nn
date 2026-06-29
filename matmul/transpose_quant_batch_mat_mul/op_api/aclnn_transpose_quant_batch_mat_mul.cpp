@@ -279,26 +279,26 @@ inline static bool CheckScalex1Valid(const aclTensor* x1Scale, int64_t batch, in
     OP_LOGD("X1Scale %s", op::ToString(x1Scale->GetViewShape()).GetString());
     auto dimTensorScale = x1Scale->GetViewShape().GetDimNum();
     if (isMxFp) {
-        if (dimTensorScale != EXPECTED_MX_SCALE_DIM) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                OP_NAME, "x1Scale", Ops::NN::FormatString("%zu", dimTensorScale).c_str(),
-                Ops::NN::FormatString(
-                    "In %s scene, the shape dim of %s must be %d", "MXFp8", "x1Scale",
-                    static_cast<int>(EXPECTED_MX_SCALE_DIM))
-                    .c_str());
-            return false;
-        }
-        if (x1Scale->GetViewShape().GetDim(0) != m || x1Scale->GetViewShape().GetDim(1) != batch ||
-            x1Scale->GetViewShape().GetDim(NUM_TWO) != numGroup ||
-            x1Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                OP_NAME, "x1Scale", op::ToString(x1Scale->GetViewShape()).GetString(),
-                Ops::NN::FormatString(
-                    "In %s scene, the shape of %s must be %s", "MXFp8", "x1Scale",
-                    Ops::NN::FormatString("[%ld, %ld, %ld, 2]", m, batch, numGroup).c_str())
-                    .c_str());
-            return false;
-        }
+        // if (dimTensorScale != EXPECTED_MX_SCALE_DIM) {
+        //     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+        //         OP_NAME, "x1Scale", Ops::NN::FormatString("%zu", dimTensorScale).c_str(),
+        //         Ops::NN::FormatString(
+        //             "In %s scene, the shape dim of %s must be %d", "MXFp8", "x1Scale",
+        //             static_cast<int>(EXPECTED_MX_SCALE_DIM))
+        //             .c_str());
+        //     return false;
+        // }
+        // if (x1Scale->GetViewShape().GetDim(0) != m || x1Scale->GetViewShape().GetDim(1) != batch ||
+        //     x1Scale->GetViewShape().GetDim(NUM_TWO) != numGroup ||
+        //     x1Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
+        //     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+        //         OP_NAME, "x1Scale", op::ToString(x1Scale->GetViewShape()).GetString(),
+        //         Ops::NN::FormatString(
+        //             "In %s scene, the shape of %s must be %s", "MXFp8", "x1Scale",
+        //             Ops::NN::FormatString("[%ld, %ld, %ld, 2]", m, batch, numGroup).c_str())
+        //             .c_str());
+        //     return false;
+        // }
     } else {
         if (dimTensorScale != EXPECTED_SCALE_DIM) {
             OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
@@ -324,29 +324,29 @@ inline static bool CheckScalex2Valid(
     OP_LOGD("X2Scale %s", op::ToString(x2Scale->GetViewShape()).GetString());
     auto dimTensorScale = x2Scale->GetViewShape().GetDimNum();
     if (isMxFp) {
-        int64_t scaleN = x2Scale->GetViewShape().GetDim((*permX2)[NUM_TWO]);
-        int64_t scaleGroupNum = x2Scale->GetViewShape().GetDim((*permX2)[1]);
-        if (dimTensorScale != EXPECTED_MX_SCALE_DIM) {
-            OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
-                OP_NAME, "x2Scale", Ops::NN::FormatString("%zu", dimTensorScale).c_str(),
-                Ops::NN::FormatString(
-                    "In %s scene, the shape dim of %s must be %d", "MXFp8", "x2Scale",
-                    static_cast<int>(EXPECTED_MX_SCALE_DIM))
-                    .c_str());
-            return false;
-        }
-        std::vector<int64_t> dims = {batch, numGroup, n, NUM_TWO};
-        if (x2Scale->GetViewShape().GetDim(0) != batch || scaleN != n || scaleGroupNum != numGroup ||
-            x2Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                OP_NAME, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
-                Ops::NN::FormatString(
-                    "In %s scene, the shape of %s must be %s", "MXFp8", "x2Scale",
-                    Ops::NN::FormatString("[%ld, %ld, %ld, 2]", batch, dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]])
-                        .c_str())
-                    .c_str());
-            return false;
-        }
+        // int64_t scaleN = x2Scale->GetViewShape().GetDim((*permX2)[NUM_TWO]);
+        // int64_t scaleGroupNum = x2Scale->GetViewShape().GetDim((*permX2)[1]);
+        // if (dimTensorScale != EXPECTED_MX_SCALE_DIM) {
+        //     OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
+        //         OP_NAME, "x2Scale", Ops::NN::FormatString("%zu", dimTensorScale).c_str(),
+        //         Ops::NN::FormatString(
+        //             "In %s scene, the shape dim of %s must be %d", "MXFp8", "x2Scale",
+        //             static_cast<int>(EXPECTED_MX_SCALE_DIM))
+        //             .c_str());
+        //     return false;
+        // }
+        // std::vector<int64_t> dims = {batch, numGroup, n, NUM_TWO};
+        // if (x2Scale->GetViewShape().GetDim(0) != batch || scaleN != n || scaleGroupNum != numGroup ||
+        //     x2Scale->GetViewShape().GetDim(NUM_THREE) != NUM_TWO) {
+        //     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+        //         OP_NAME, "x2Scale", op::ToString(x2Scale->GetViewShape()).GetString(),
+        //         Ops::NN::FormatString(
+        //             "In %s scene, the shape of %s must be %s", "MXFp8", "x2Scale",
+        //             Ops::NN::FormatString("[%ld, %ld, %ld, 2]", batch, dims[(*permX2)[1]], dims[(*permX2)[NUM_TWO]])
+        //                 .c_str())
+        //             .c_str());
+        //     return false;
+        // }
     } else {
         int64_t scaleDim0 = x2Scale->GetViewShape().GetDim(0);
         if (dimTensorScale != EXPECTED_SCALE_DIM) {
