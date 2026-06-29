@@ -62,7 +62,7 @@ public:
     __aicore__ inline void UpdateBlockParams();
     __aicore__ inline uint64_t GetAlignedOriN() const { return alignedOriN_; }
     __aicore__ inline uint64_t GetAlignedKbSize() const { return alignedKbSize_; }
-    template <bool bTrans, CubeFormat bFormat, int8_t precisionMode>
+    template <bool aTrans, bool bTrans, CubeFormat bFormat, int8_t precisionMode>
     __aicore__ inline void CalcGMOffset(bool isMxType);
 
 public:
@@ -146,13 +146,19 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::UpdateBlockParams()
     params_.singleCoreN =
         params_.nIndex != (params_.nCnt - 1UL) ? tilingData_->matMulTilingData.tCubeTiling.baseN : params_.nBaseTail;
 }
-template <bool bTrans, CubeFormat bFormat, int8_t precisionMode>
+template <bool aTrans, bool bTrans, CubeFormat bFormat, int8_t precisionMode>
 __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMxType)
 {
     uint64_t mOffset = params_.mIndex * tilingData_->matMulTilingData.tCubeTiling.baseM;
     uint64_t nOffset = params_.nIndex * tilingData_->matMulTilingData.tCubeTiling.baseN;
-    offset_.offsetA = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka +
-                      offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.Ka;
+    if (!aTrans){
+        offset_.offsetA = offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.M *
+                              tilingData_->matMulTilingData.tCubeTiling.Ka +
+                          mOffset * tilingData_->matMulTilingData.tCubeTiling.Ka;
+    } else {
+        offset_.offsetA = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka +
+                    offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.Ka;
+    }
     if constexpr (bFormat == CubeFormat::NZ) {
         uint64_t offsetBBatch = offset_.batchOffset * alignedOriN_ * alignedKbSize_;
         offset_.offsetB = offsetBBatch + nOffset * (bTrans ? c0Size_ : alignedKbSize_);
@@ -162,8 +168,18 @@ __aicore__ inline void TransposeQuantBatchMatMulAswBlock::CalcGMOffset(bool isMx
         offset_.offsetB =
             bTrans ? offsetBBatch + nOffset * tilingData_->matMulTilingData.tCubeTiling.Kb : offsetBBatch + nOffset;
     }
-    offset_.offsetC = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N +
-                      offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N + nOffset;
+    if (tilingData_->batchSplitFactor == 1){
+        offset_.offsetC = mOffset * tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N +
+                        offset_.batchOffset * tilingData_->matMulTilingData.tCubeTiling.N + nOffset;
+    } else {
+        uint64_t N =
+            tilingData_->matMulTilingData.tCubeTiling.N / tilingData_->batchSplitFactor;
+        uint64_t batch = tilingData_->batchSplitFactor;
+        uint64_t batchIndex = params_.nIndex / (N / tilingData_->matMulTilingData.tCubeTiling.baseN);
+        uint64_t nIndex = params_.nIndex % (N / tilingData_->matMulTilingData.tCubeTiling.baseN);
+        offset_.offsetC = batchIndex * tilingData_->matMulTilingData.tCubeTiling.M * N +
+                        mOffset * N + nIndex * tilingData_->matMulTilingData.tCubeTiling.baseN;
+    }
     if (isMxType) {
         int32_t pertokenScaleK = MXFP_MULTI_BASE_SIZE;
         int32_t scaleK = MXFP_MULTI_BASE_SIZE;

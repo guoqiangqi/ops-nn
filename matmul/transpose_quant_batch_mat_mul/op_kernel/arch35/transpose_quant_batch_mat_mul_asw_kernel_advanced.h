@@ -207,10 +207,17 @@ LOCAL_TEMPLATE_CLASS_MIX_PARAMS
 __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MIX_PARAMS>::SetOrgShape()
 {
     uint64_t mergeBatchK = tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.Ka;
-    mm.SetOrgShape(
-        tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N, mergeBatchK,
-        tilingData_->matMulTilingData.tCubeTiling.Kb,
-        tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
+    if(tilingData_->batchSplitFactor == 1){
+        mm.SetOrgShape(
+            tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N, mergeBatchK,
+            tilingData_->matMulTilingData.tCubeTiling.Kb,
+            tilingData_->cBatchDimAll * tilingData_->matMulTilingData.tCubeTiling.N);
+    } else {
+        mm.SetOrgShape(
+            tilingData_->matMulTilingData.tCubeTiling.M, tilingData_->matMulTilingData.tCubeTiling.N, mergeBatchK,
+            tilingData_->matMulTilingData.tCubeTiling.Kb,
+            tilingData_->matMulTilingData.tCubeTiling.N / tilingData_->batchSplitFactor);
+    }
 }
 
 LOCAL_TEMPLATE_CLASS_MIX_PARAMS
@@ -248,7 +255,7 @@ __aicore__ inline void TransposeQuantBatchMatMulAswKernel<LOCAL_TEMPLATE_FUNC_MI
         if (block_.params_.index < block_.params_.totalCnt) {
             block_.UpdateBlockParams();
             if (block_.params_.singleCoreM > 0 && block_.params_.singleCoreN > 0) {
-                block_.template CalcGMOffset<bTrans, bFormat, precisionMode>(
+                block_.template CalcGMOffset<aTrans, bTrans, bFormat, precisionMode>(
                     TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>());
                 if constexpr (TransposeQuantBatchMatMulAdvanced::IsMxType<scaleType>()) {
                     if ASCEND_IS_AIV {

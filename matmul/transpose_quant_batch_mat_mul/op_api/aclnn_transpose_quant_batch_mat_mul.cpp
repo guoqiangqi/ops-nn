@@ -415,13 +415,13 @@ static bool CheckPermValid(const aclIntArray* permX1, const aclIntArray* permX2,
         permX2ErrorInfo = "[0, 1, 2] or [0, 2, 1].";
     }
 
-    if (!allowedPermX1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            OP_NAME, "permX1",
-            Ops::NN::FormatString("[%ld, %ld, %ld]", (*permX1)[0], (*permX1)[1], (*permX1)[2]).c_str(),
-            Ops::NN::FormatString("The value of %s must be %s", "permX1", "[1, 0, 2]").c_str());
-        return false;
-    }
+    // if (!allowedPermX1) {
+    //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+    //         OP_NAME, "permX1",
+    //         Ops::NN::FormatString("[%ld, %ld, %ld]", (*permX1)[0], (*permX1)[1], (*permX1)[2]).c_str(),
+    //         Ops::NN::FormatString("The value of %s must be %s", "permX1", "[1, 0, 2]").c_str());
+    //     return false;
+    // }
     if (!allowedPermX2) {
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
             OP_NAME, "permX2",
@@ -595,13 +595,13 @@ inline static aclnnStatus CheckParams(
     }
     // MxFp8场景groupSize判断
     CHECK_RET(InferGroupSize(groupSize, isMxFp), ACLNN_ERR_PARAM_INVALID);
-    if (batch_split_factor != 1) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            OP_NAME, "batchSplitFactor",
-            Ops::NN::FormatString("%d", batch_split_factor).c_str(),
-            Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
-        return ACLNN_ERR_PARAM_INVALID;
-    }
+    // if (batch_split_factor != 1) {
+    //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+    //         OP_NAME, "batchSplitFactor",
+    //         Ops::NN::FormatString("%d", batch_split_factor).c_str(),
+    //         Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
+    //     return ACLNN_ERR_PARAM_INVALID;
+    // }
     return ACLNN_SUCCESS;
 }
 

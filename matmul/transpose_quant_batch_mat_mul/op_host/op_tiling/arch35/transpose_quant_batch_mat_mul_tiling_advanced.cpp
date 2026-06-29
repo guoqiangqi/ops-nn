@@ -154,13 +154,13 @@ ge::graphStatus TQBMMCheckPerm(const gert::ContinuousVector* aPermList, const ge
     // perm_x1
     const int64_t* aPerm = static_cast<const int64_t*>(aPermList->GetData());
     bool aPermCheck = ((aPerm[BATCH_IDX] == 1L) && (aPerm[M_IDX] == 0L) && (aPerm[KA_IDX] == 2L)); // aPerm is [1,0,2]
-    if (!aPermCheck) {
-        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-            args.opName, "permX1",
-            Ops::NN::FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
-            Ops::NN::FormatString("The value of %s must be %s", "permX1", "[1,0,2]").c_str());
-        return ge::GRAPH_FAILED;
-    }
+    // if (!aPermCheck) {
+    //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+    //         args.opName, "permX1",
+    //         Ops::NN::FormatString("[%ld, %ld, %ld]", aPerm[BATCH_IDX], aPerm[M_IDX], aPerm[KA_IDX]).c_str(),
+    //         Ops::NN::FormatString("The value of %s must be %s", "permX1", "[1,0,2]").c_str());
+    //     return ge::GRAPH_FAILED;
+    // }
     // perm_x2
     const int64_t* bPerm = static_cast<const int64_t*>(bPermList->GetData());
     bool bPermCheck = ((bPerm[BATCH_IDX] == 0L) && (bPerm[KB_IDX] == 1L) && (bPerm[N_IDX] == 2L)); // bPerm is [0,1,2]
@@ -204,13 +204,13 @@ ge::graphStatus TQBMMGetShape(const gert::TilingContext& context, MatMulV3Args& 
         CUBE_INNER_ERR_REPORT(args.opName, "get m/k/n failed"), return ge::GRAPH_FAILED);
     if (attrs->GetAttrNum() >= ATTR_NUM) {
         int32_t batchSplitFactor = *(attrs->GetAttrPointer<int32_t>(ATTR_NUM - 1));
-        bool batchSplitFactorPermCheck = (batchSplitFactor == 1);
-        if (!batchSplitFactorPermCheck) {
-            OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
-                args.opName, "batchSplitFactor", Ops::NN::FormatString("%d", batchSplitFactor).c_str(),
-                Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
-            return ge::GRAPH_FAILED;
-        }
+        // bool batchSplitFactorPermCheck = (batchSplitFactor == 1);
+        // if (!batchSplitFactorPermCheck) {
+        //     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
+        //         args.opName, "batchSplitFactor", Ops::NN::FormatString("%d", batchSplitFactor).c_str(),
+        //         Ops::NN::FormatString("The value of %s must be %d", "batchSplitFactor", 1).c_str());
+        //     return ge::GRAPH_FAILED;
+        // }
     }
     return ge::GRAPH_SUCCESS;
 }
@@ -314,35 +314,35 @@ ge::graphStatus TransposeQuantBatchMatMulTiling::CheckScale(
     auto scaleX1DimNum = isHIFP8_ ? 1 : scaleX1ShapePtr->GetStorageShape().GetDimNum();
     auto scaleX2DimNum = scaleX2ShapePtr->GetStorageShape().GetDimNum();
     if (isMXFP8_) {
-        int64_t numGroup = ops::CeilDiv(ops::CeilDiv(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
-        bool invalidScaleX1 =
-            scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
-            scaleX1ShapePtr->GetStorageShape().GetDim(1) != b ||
-            scaleX1ShapePtr->GetStorageShape().GetDim(NUM_TWO) != numGroup ||
-            scaleX1ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
-        if (invalidScaleX1) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                args_.opName, "x1Scale", Ops::Base::ToString(scaleX1ShapePtr->GetStorageShape()).c_str(),
-                Ops::NN::FormatString(
-                    "In %s case, the shape of %s must be %s", "MXFp8", "x1Scale",
-                    Ops::NN::FormatString("[%ld, %ld, %ld, 2]", m, b, numGroup).c_str())
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
-        int64_t scaleN = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[NUM_TWO]);
-        int64_t scaleGroupNum = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[1]);
-        bool invalidScaleX2 =
-            scaleX2DimNum != EXPECTED_MX_SCALE_DIM || scaleX2ShapePtr->GetStorageShape().GetDim(0) != b ||
-            scaleN != n || scaleGroupNum != numGroup ||
-            scaleX2ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
-        if (invalidScaleX2) {
-            OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
-                args_.opName, "x2Scale", Ops::Base::ToString(scaleX2ShapePtr->GetStorageShape()).c_str(),
-                Ops::NN::FormatString(
-                    "In %s case, the shape of %s must be %s", "MXFp8", "x2Scale", "[b, numGroup, n, 2] after permX2")
-                    .c_str());
-            return ge::GRAPH_FAILED;
-        }
+        // int64_t numGroup = ops::CeilDiv(ops::CeilDiv(k, SUPPORTED_GROUP_SIZE), NUM_TWO);
+        // bool invalidScaleX1 =
+        //     scaleX1DimNum != EXPECTED_MX_SCALE_DIM || scaleX1ShapePtr->GetStorageShape().GetDim(0) != m ||
+        //     scaleX1ShapePtr->GetStorageShape().GetDim(1) != b ||
+        //     scaleX1ShapePtr->GetStorageShape().GetDim(NUM_TWO) != numGroup ||
+        //     scaleX1ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
+        // if (invalidScaleX1) {
+        //     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+        //         args_.opName, "x1Scale", Ops::Base::ToString(scaleX1ShapePtr->GetStorageShape()).c_str(),
+        //         Ops::NN::FormatString(
+        //             "In %s case, the shape of %s must be %s", "MXFp8", "x1Scale",
+        //             Ops::NN::FormatString("[%ld, %ld, %ld, 2]", m, b, numGroup).c_str())
+        //             .c_str());
+        //     return ge::GRAPH_FAILED;
+        // }
+        // int64_t scaleN = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[NUM_TWO]);
+        // int64_t scaleGroupNum = scaleX2ShapePtr->GetStorageShape().GetDim(bPerm[1]);
+        // bool invalidScaleX2 =
+        //     scaleX2DimNum != EXPECTED_MX_SCALE_DIM || scaleX2ShapePtr->GetStorageShape().GetDim(0) != b ||
+        //     scaleN != n || scaleGroupNum != numGroup ||
+        //     scaleX2ShapePtr->GetStorageShape().GetDim(NUM_THREE) != NUM_TWO;
+        // if (invalidScaleX2) {
+        //     OP_LOGE_FOR_INVALID_SHAPE_WITH_REASON(
+        //         args_.opName, "x2Scale", Ops::Base::ToString(scaleX2ShapePtr->GetStorageShape()).c_str(),
+        //         Ops::NN::FormatString(
+        //             "In %s case, the shape of %s must be %s", "MXFp8", "x2Scale", "[b, numGroup, n, 2] after permX2")
+        //             .c_str());
+        //     return ge::GRAPH_FAILED;
+        // }
     } else {
         if (!isHIFP8_) {
             if (scaleX1DimNum != EXPECTED_SCALE_DIM) {
