@@ -792,6 +792,10 @@ public:
         bool isFirstLoopKL1Half = false;
         uint64_t kL1OffsetLength = 0;
         uint64_t curKL1Iter = kL1Iter_;
+        if (AscendC::GetBlockIdx() == 0) {
+            printf("[DoB] blkK_=%lu kL1_=%lu curKL1=%lu kL1Iter_=%lu curKL1Iter=%lu baseK_=%lu mL0=%lu nL0=%lu\n",
+                   blkK_, kL1_, curKL1, kL1Iter_, curKL1Iter, baseK_, mmadParams.m, mmadParams.n);
+        }
         // 若stepK>=2,则开启首轮减半
         if (isFirstTile && kL1_ / baseK_ >= NUM_TWO) {
             isFirstLoopKL1Half = true;
@@ -894,6 +898,11 @@ public:
                 } else {
                     mmadParams.cmatrixInitVal = (iter0 == 0 && iter1 == 0 && !isBias_);
                 }
+                if (AscendC::GetBlockIdx() == 0 && iter0 == 0 && iter1 == 0) {
+                    printf("[DoB] Mmad call: m=%lu n=%lu k=%lu cmatrixInitVal=%d unitFlag=%u l0cOffset=%lu l0Offset=%lu\n",
+                           mmadParams.m, mmadParams.n, mmadParams.k, mmadParams.cmatrixInitVal,
+                           mmadParams.unitFlag, l0cOffset, l0Offset);
+                }
                 Mmad(mmadParams, l0cOffset, l0Offset, baseN_ * biasBufId, NeedBias(iter0, iter1));
                 AscendC::SetFlag<AscendC::HardEvent::M_MTE1>(static_cast<uint16_t>(mte1Flag));
                 l0PingPong_++;
@@ -905,6 +914,17 @@ public:
         if (enableL0cPingPong_) {
             AscendC::SetFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
             AscendC::WaitFlag<AscendC::HardEvent::M_FIX>(l0cPingPong_ & 0x1);
+        }
+        if (AscendC::GetBlockIdx() == 0) {
+            printf("[DoB] Before CopyOut: l0cOffset=%lu baseM=%lu baseN=%lu useContiguousStride=%d\n",
+                   l0cOffset, mmadParams.m, mmadParams.n, useContiguousStride);
+            // dump first 8 float elements from L0C
+            auto l0cDump = c1Local;
+            printf("[DoB] L0C dump[0..7]: %f %f %f %f %f %f %f %f\n",
+                   static_cast<float>(l0cDump.GetValue(0)), static_cast<float>(l0cDump.GetValue(1)),
+                   static_cast<float>(l0cDump.GetValue(2)), static_cast<float>(l0cDump.GetValue(3)),
+                   static_cast<float>(l0cDump.GetValue(4)), static_cast<float>(l0cDump.GetValue(5)),
+                   static_cast<float>(l0cDump.GetValue(6)), static_cast<float>(l0cDump.GetValue(7)));
         }
         // 数据搬出到GM或者ub（workspace 路径需要连续 stride）
         CopyOut(cTensor, c1Local, mmadParams.m, mmadParams.n, useContiguousStride);

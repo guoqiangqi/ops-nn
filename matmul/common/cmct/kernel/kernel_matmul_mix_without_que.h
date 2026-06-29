@@ -142,11 +142,11 @@ public:
                 blockMmadOp.template operator()<AscendC::GlobalTensor<MmOutType>, BlockMmadBuilder::formatB>(
                     workspaceGlobal_[wsOffset], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
                     blockShape, mOffset, nOffset, false, true, 0, false, false, true /* useContiguousStride */);
-                // AscendC::PipeBarrier<PIPE_FIX>();
-                // printf("[AIC ws-write] blk=%ld mOff=%ld nOff=%ld wsOff=%ld curM0=%ld curN0=%ld\n",
-                //        static_cast<int64_t>(AscendC::GetBlockIdx()), static_cast<int64_t>(mOffset),
-                //        static_cast<int64_t>(nOffset), wsOffset, curM0, curN0);
-                // DumpTensor(workspaceGlobal_[wsOffset], 0, 64);
+                AscendC::PipeBarrier<PIPE_FIX>();
+                printf("[AIC ws-write] blk=%ld mOff=%ld nOff=%ld wsOff=%ld curM0=%ld curN0=%ld\n",
+                       static_cast<int64_t>(AscendC::GetBlockIdx()), static_cast<int64_t>(mOffset),
+                       static_cast<int64_t>(nOffset), wsOffset, curM0, curN0);
+                DumpTensor(workspaceGlobal_[wsOffset], 0, 64);
             } else {
                 auto cLocal = epilogueOp.GetTensor();
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
