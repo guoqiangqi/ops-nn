@@ -45,7 +45,6 @@ private:
     void Reset();
     bool IsMxInput() const;
     bool CheckStreamKSKTiling() const;
-    bool CheckStreamKDPSKTiling() const;
     bool CalcBaseBlock();
     bool CalcL1Tiling();
     void SetTilingData();
