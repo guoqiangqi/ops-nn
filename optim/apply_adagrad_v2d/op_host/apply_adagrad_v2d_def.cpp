@@ -17,7 +17,7 @@
  *
  * 输入：var, accum, grad, lr, epsilon（lr/epsilon 为标量 Tensor, shape=[]）
  * 输出：out_var, out_accum（shape/dtype 与对应输入一致）
- * 属性：update_slots(bool)
+ * 属性：update_slots(bool), use_locking(bool)
  */
 
 #include "register/op_def_registry.h"
@@ -79,6 +79,7 @@ public:
             .AutoContiguous();
 
         this->Attr("update_slots").Bool(true);
+        this->Attr("use_locking").Bool(false);
 
         OpAICoreConfig aiCoreConfig;
         aiCoreConfig.DynamicCompileStaticFlag(true)

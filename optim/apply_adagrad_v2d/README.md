@@ -87,6 +87,13 @@
     <td>-</td>
   </tr>
   <tr>
+    <td>use_locking</td>
+    <td>属性</td>
+    <td>是否在更新时加锁。默认false。当前实现不强制互斥锁，仅作语义占位。</td>
+    <td>BOOL</td>
+    <td>-</td>
+  </tr>
+  <tr>
     <td>out_var</td>
     <td>输出</td>
     <td>更新后的参数张量。</td>

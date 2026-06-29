@@ -68,6 +68,7 @@ REG_OP(ApplyAdagradV2d)
     .OUTPUT(out_var, TensorType::NumberType())
     .OUTPUT(out_accum, TensorType::NumberType())
     .ATTR(update_slots, Bool, true)
+    .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdagradV2d)
 
 } // namespace ge

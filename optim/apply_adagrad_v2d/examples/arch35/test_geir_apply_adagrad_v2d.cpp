@@ -151,6 +151,8 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
 
     // update_slots attribute (default true)
     v2dOp.set_attr_update_slots(true);
+    // use_locking attribute (default false)
+    v2dOp.set_attr_use_locking(false);
 
     outputs.push_back(v2dOp);
     return SUCCESS;
