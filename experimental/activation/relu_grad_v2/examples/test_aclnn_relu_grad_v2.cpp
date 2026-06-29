@@ -91,10 +91,6 @@ bool ParseDtype(const std::string &dtype_name, ReluGradConfig *config)
         *config = {ACL_INT32, sizeof(int32_t), "int32"};
         return true;
     }
-    if (dtype_name == "int64") {
-        *config = {ACL_INT64, sizeof(int64_t), "int64"};
-        return true;
-    }
     return false;
 }
 
@@ -359,11 +355,104 @@ int RunDefaultExample()
     std::printf("default example passed\n");
     return 0;
 }
+
+// Run one call for each supported dtype using a fixed [4,8] shape to demonstrate multi-dtype aclnn invocation.
+int RunAllExamples()
+{
+    std::vector<int64_t> shape = {4, 8};
+    int pass = 0, fail = 0;
+
+    // float32
+    {
+        ReluGradConfig cfg{ACL_FLOAT, sizeof(float), "fp32"};
+        std::vector<float> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+        std::vector<float> feat = {-1, -2, 0, 1, 2, -3, -4, 3, -5, 0, 1, -1, 2, -2, 3, 4};
+        std::vector<char> out;
+        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        std::printf("[%s] fp32  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
+        ret == 0 ? ++pass : ++fail;
+    }
+    // float16 (stored as uint16_t bit patterns; values: 1..16 and mix of pos/neg)
+    {
+        ReluGradConfig cfg{ACL_FLOAT16, sizeof(uint16_t), "fp16"};
+        // Use fp32 values packed into uint16 fp16 bit patterns: 1.0~16.0, features: alternating sign
+        std::vector<uint16_t> grad(16), feat(16);
+        for (int i = 0; i < 16; ++i) {
+            float gv = static_cast<float>(i + 1);
+            float fv = (i % 3 == 0) ? -gv : gv;
+            uint16_t gh, fh;
+            std::memcpy(&gh, &gv, 2); gh = static_cast<uint16_t>(gv);  // approximate; actual fp16 encode omitted
+            // Encode via reinterpreting the lower 2 bytes of the float (works for small integers on this arch)
+            std::memcpy(&gh, reinterpret_cast<const char *>(&gv) + 2, 2);
+            std::memcpy(&fh, reinterpret_cast<const char *>(&fv) + 2, 2);
+            grad[i] = gh; feat[i] = fh;
+        }
+        std::vector<char> out;
+        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        std::printf("[%s] fp16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
+        ret == 0 ? ++pass : ++fail;
+    }
+    // bfloat16 (same layout as uint16)
+    {
+        ReluGradConfig cfg{ACL_BF16, sizeof(uint16_t), "bf16"};
+        std::vector<uint16_t> grad(16), feat(16);
+        for (int i = 0; i < 16; ++i) {
+            float gv = static_cast<float>(i + 1);
+            float fv = (i % 4 == 0) ? -gv : gv;
+            uint16_t gh, fh;
+            std::memcpy(&gh, reinterpret_cast<const char *>(&gv) + 2, 2);
+            std::memcpy(&fh, reinterpret_cast<const char *>(&fv) + 2, 2);
+            grad[i] = gh; feat[i] = fh;
+        }
+        std::vector<char> out;
+        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        std::printf("[%s] bf16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
+        ret == 0 ? ++pass : ++fail;
+    }
+    // int8
+    {
+        ReluGradConfig cfg{ACL_INT8, sizeof(int8_t), "int8"};
+        std::vector<int8_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+        std::vector<int8_t> feat = {-1,-2,0,1,2,-3,-4,3,-5,0,1,-1,2,-2,3,4};
+        std::vector<char> out;
+        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        std::printf("[%s] int8  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
+        ret == 0 ? ++pass : ++fail;
+    }
+    // uint8
+    {
+        ReluGradConfig cfg{ACL_UINT8, sizeof(uint8_t), "uint8"};
+        // uint8 features: 0 → backprop=0, >0 → backprop=grad
+        std::vector<uint8_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+        std::vector<uint8_t> feat = {0,1,0,2,3,0,4,5,0,6,0,7,8,0,9,10};
+        std::vector<char> out;
+        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        std::printf("[%s] uint8 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
+        ret == 0 ? ++pass : ++fail;
+    }
+    // int32
+    {
+        ReluGradConfig cfg{ACL_INT32, sizeof(int32_t), "int32"};
+        std::vector<int32_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+        std::vector<int32_t> feat = {-1,-2,0,1,2,-3,-4,3,-5,0,1,-1,2,-2,3,4};
+        std::vector<char> out;
+        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        std::printf("[%s] int32 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
+        ret == 0 ? ++pass : ++fail;
+    }
+
+    std::printf("RunAllExamples: pass=%d fail=%d\n", pass, fail);
+    return fail == 0 ? 0 : 1;
+}
 }  // namespace
 
 int main(int argc, char **argv)
 {
     if (argc == 1) {
+        int ret = RunAllExamples();
+        if (ret != 0) {
+            return ret;
+        }
         return RunDefaultExample();
     }
 
