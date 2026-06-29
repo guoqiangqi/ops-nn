@@ -375,7 +375,7 @@ inline void SimtUniqueDetect(int64_t coreStart, int64_t coreLen,
 // Simt Gather rows
 // ============================================================
 template <typename T>
-__simt_vf__ __aicore__ LAUNCH_BOUND(GM_BLOCK_DIM)
+__simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
 inline void SimtGatherRows(int64_t eStart, int64_t eLen,
                            __gm__ uint32_t *compactKeys,
                            __gm__ T *inputFlat, __gm__ T *valueOut,
