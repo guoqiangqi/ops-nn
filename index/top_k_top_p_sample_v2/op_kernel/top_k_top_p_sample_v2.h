@@ -139,6 +139,7 @@ public:
                         SetWaitFlag<HardEvent::S_MTE3>(HardEvent::S_MTE3);
                         DataCopyExtParams copyIndexOutParams{1, (uint32_t)sizeof(uint64_t), 0, 0, 0};
                         DataCopyPad(dstIndexGlobal[rowId], sampleIndexLocal, copyIndexOutParams);
+                        SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
                         continue;
                     }
                 } else {
@@ -443,8 +444,7 @@ private:
     {
         ReduceMax(reduceMaxMiddle, src, reduceMaxMiddle, countLen, true);
         PipeBarrier<PIPE_V>();
-        SetFlag<HardEvent::V_S>(EVENT_ID0);
-        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
         auto temp = reduceMaxMiddle.GetValue(0);
         if (temp > *rowMax){
             float index = reduceMaxMiddle.GetValue(1);
@@ -452,8 +452,7 @@ private:
             rowMaxIdx = indexOffset + tempIndex;
         }
         *rowMax = *rowMax > temp ? *rowMax : temp;
-        SetFlag<HardEvent::S_V>(EVENT_ID0);
-        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
     }
 
     __aicore__ inline void GetRowMaxandIndex(uint32_t rowId, float* rowMax, uint32_t& rowMaxIdx)
@@ -475,11 +474,9 @@ private:
             SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3); 
             DataCopyPad(srcIndexGlobalUser[gmOffset], localIndex, {1, static_cast<uint32_t>(countLen * SIZEOF_FP32), 0, 0, 0}); 
             DataCopyPad(valueLocalCast, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             GetRowMaxAndIndexInner(valueLocalCast, reduceMaxMiddle, countLen, rowMax, rowMaxIdx, indexOffset, logitsGlobalUser[gmOffset]);
-            SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
             indexOffset += countLen;
             gmOffset += innerCopyLen;
         }
@@ -521,8 +518,7 @@ private:
             DataCopyPad(logitsLocal, logitsGlobalUser[startIndex + gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
             DataCopyPad(srcIndexLocal, srcIndexGlobalUser[startIndex + indexOffset], {1, (uint32_t)(countLen * sizeof(uint32_t)), 0, 0, 0}, {false, 0, 0, 0});
 
-            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
 
             // 与minp比较
             GatherMaskParams gatherMaskParams{1, 1, 8, 8};
@@ -534,8 +530,7 @@ private:
             logitsLocal, logitsLocal, compareIndexMask.ReinterpretCast<uint32_t>(), true, countLen, gatherMaskParams, rsvdCnt);
             GatherMask(
             srcIndexLocal, srcIndexLocal, compareIndexMask.ReinterpretCast<uint32_t>(), true, countLen, gatherMaskParams, rsvdCnt);
-            SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
 
             // copy to workspace, 由rsvdCnt更新偏移
             DataCopyExtParams valueCopyParams{static_cast<uint16_t>(1), static_cast<uint32_t>((rsvdCnt) * sizeof(float)),
@@ -544,8 +539,7 @@ private:
             0, 0, 0};
             DataCopyPad(logitsGlobalUser[startIndex + copyOutOffset], logitsLocal, valueCopyParams);
             DataCopyPad(srcIndexGlobalUser[startIndex + copyOutOffset], srcIndexLocal, indexCopyParams);
-            SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
             
             // 更新偏移
             gmOffset += countLen;
@@ -563,12 +557,10 @@ private:
     {
         ReduceMax(reduceMaxMiddle, src, reduceMaxMiddle, countLen, false);
         PipeBarrier<PIPE_V>();
-        SetFlag<HardEvent::V_S>(EVENT_ID0);
-        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
         auto temp = reduceMaxMiddle.GetValue(0);
         *rowMax = *rowMax > temp ? *rowMax : temp;
-        SetFlag<HardEvent::S_V>(EVENT_ID0);
-        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        SetWaitFlag<HardEvent::S_V>(HardEvent::S_V);
         DataCopyPad(
             dist, src, {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}); // 将cast后未做排序的logits存入globalUser
     }
@@ -590,13 +582,11 @@ private:
             }
             if constexpr (std::is_same<DTYPE, float>::value) {
                 DataCopyPad(valueLocalCast, src[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-                SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-                WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+                SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             }
             else {
                 DataCopyPad(valueLocal, src[gmOffset], {1, (uint32_t)(countLen * sizeof(T)), 0, 0, 0}, {false, 0, 0, 0});
-                SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-                WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+                SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
                 Cast(valueLocalCast, valueLocal, RoundMode::CAST_NONE, countLen);
                 PipeBarrier<PIPE_V>();
             }
@@ -606,8 +596,7 @@ private:
                     dstLogitsGlobal[gmOffset], valueLocalCast, {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0});
                 hasCopyOutLogits = true;
             }
-            SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
         }
     }
 
@@ -629,16 +618,14 @@ private:
             DataCopyPad(
                 valueLocalCast, logitsGlobalUser[gmOffset],
                 {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0}); // 从globalUser里将GetRowMax函数中存储的未排序的做了cast的logits拿出来
-            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             Duplicate(valueLocalMiddle, rowMax, countLen); // 复制rowMax并填充
             PipeBarrier<PIPE_V>();
-            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             Sub(valueLocalMiddle, valueLocalCast, valueLocalMiddle, countLen);
             PipeBarrier<PIPE_V>();
             Exp(valueLocalMiddle, valueLocalMiddle, countLen);
             PipeBarrier<PIPE_V>();
-            SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
-            WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
+            SetWaitFlag<HardEvent::V_MTE3>(HardEvent::V_MTE3);
             if (needCopyOut) {
                 DataCopyPad(
                     logitsGlobalUser[gmOffset], valueLocalMiddle,
@@ -648,13 +635,9 @@ private:
 
             ReduceSum(reduceSumVal, valueLocalMiddle, reduceSumVal, countLen); // 基础API
             PipeBarrier<PIPE_V>();
-            SetFlag<HardEvent::V_S>(EVENT_ID0);
-            WaitFlag<HardEvent::V_S>(EVENT_ID0);
+            SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
             *reduceSumMax = *reduceSumMax + reduceSumVal.GetValue(0);
-            SetFlag<HardEvent::MTE3_V>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_V>(EVENT_ID0);
-            SetFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE3_MTE2>(EVENT_ID0);
+            SetWaitFlag<HardEvent::MTE3_MTE2>(HardEvent::MTE3_MTE2);
         }
     }
 
@@ -666,8 +649,7 @@ private:
         DataCopyPad(
             valueRs, logitsGlobalUser[gmOffset],
             {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0}); // 将softmaxFst中算的exp临时存储在了GM中，现在搬到local中
-        SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-        WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+        SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
         Duplicate(valueLocalCast, reduceSumMax, countLen);
         PipeBarrier<PIPE_V>();
         Div(valueLocalCast, valueRs, valueLocalCast, countLen); // softmax计算结果存储在valueLocalCast中
@@ -705,11 +687,12 @@ private:
                 PipeBarrier<PIPE_V>();
                 Div(localValueCast, localValueCast, sampleDistTemp, countLen);
                 PipeBarrier<PIPE_V>();
-                ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true);
+                LocalTensor<float> reduceDst = buf5.Get<float>();
+                ReduceMax(reduceDst, localValueCast, reduceDst, countLen, true);
                 PipeBarrier<PIPE_V>();
                 SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
-                float valueLocalFP = localValueCast.GetValue(0);
-                float indexLocalFP = localValueCast.GetValue(1);
+                float valueLocalFP = reduceDst.GetValue(0);
+                float indexLocalFP = reduceDst.GetValue(1);
                 auto tempIndex = *reinterpret_cast<uint32_t*>(&indexLocalFP);
                 if (valueLocalFP > maxValueTemp){
                     maxIndextemp = indexOffset + tempIndex;
@@ -965,8 +948,6 @@ private:
             }
             DataCopyPad(localValueCast, logitsGlobalUser[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
             DataCopyPad(sampleDist, qGlobal[gmOffset], {1, (uint32_t)(countLen * sizeof(float)), 0, 0, 0}, {false, 0, 0, 0});
-            SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
-            WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
             SetWaitFlag<HardEvent::MTE2_V>(HardEvent::MTE2_V);
             Abs(sampleDist, sampleDist, countLen);
             PipeBarrier<PIPE_V>();
@@ -974,11 +955,12 @@ private:
             PipeBarrier<PIPE_V>();
             Div(localValueCast, localValueCast, sampleDist, countLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true);
+            LocalTensor<float> reduceDst = buf5.Get<float>();
+            ReduceMax(reduceDst, localValueCast, reduceDst, countLen, true);
             PipeBarrier<PIPE_V>();
             SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
-            float value = localValueCast.GetValue(0);
-            float index = localValueCast.GetValue(1);
+            float value = reduceDst.GetValue(0);
+            float index = reduceDst.GetValue(1);
             auto tempIndex = *reinterpret_cast<uint32_t*>(&index);
             if (value > maxValue){
                 maxIndex = indexOffset + tempIndex;
