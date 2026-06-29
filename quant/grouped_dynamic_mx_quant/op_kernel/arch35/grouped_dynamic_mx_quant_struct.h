@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+* Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -23,7 +23,7 @@
 #define TPL_SCALE_ALG_2 2
 #define TPL_DST_TYPE_MAX_0 0  // normal
 #define TPL_DST_TYPE_MAX_1 1  // 0,6,7
-#define TPL_DST_TYPE_MAX_2 2  // 0,1.875
+#define TPL_DST_TYPE_MAX_2 2  // 1.875
 #define TPL_DST_TYPE_0 0      // fp8
 #define TPL_DST_TYPE_1 1      // fp4_e2m1
 #define TPL_DST_TYPE_2 2      // fp4_e1m2
