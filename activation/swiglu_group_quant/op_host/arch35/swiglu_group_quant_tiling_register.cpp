@@ -18,13 +18,13 @@
 #include "exe_graph/runtime/tiling_context.h"
 #include "log/log.h"
 #include "swiglu_group_quant_tiling.h"
-#include "swiglu_group_quant_dynamic_quant_tiling.h"
+#include "swiglu_group_quant_hifp8_tiling.h"
 
 using namespace ge;
 namespace optiling {
 namespace {
 constexpr int64_t BLOCK_QUANT = 0;
-constexpr int64_t DYNAMIC_QUANT = 3;
+constexpr int64_t HIFP8_QUANT = 3;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
 }
 
@@ -48,8 +48,8 @@ ge::graphStatus TilingForSwigluGroupQuant(gert::TilingContext *context)
         }
     }
 
-    if (quantMode == DYNAMIC_QUANT) {
-        SwigluGroupQuantDynamicQuantTiling tilingObj(context);
+    if (quantMode == HIFP8_QUANT) {
+        SwigluGroupQuantHifp8Tiling tilingObj(context);
         return tilingObj.DoOpTiling();
     }
 

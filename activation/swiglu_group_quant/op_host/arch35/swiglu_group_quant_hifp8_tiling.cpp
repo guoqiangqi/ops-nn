@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file swiglu_group_quant_dynamic_quant_tiling.cpp
+ * \file swiglu_group_quant_hifp8_tiling.cpp
  * \brief
  */
 
 #include <algorithm>
 #include <cmath>
 #include <sstream>
-#include "swiglu_group_quant_dynamic_quant_tiling.h"
+#include "swiglu_group_quant_hifp8_tiling.h"
 
 using namespace ge;
 namespace optiling {
@@ -50,7 +50,7 @@ constexpr size_t OUTPUT_INDEX_Y = 0;
 constexpr size_t OUTPUT_INDEX_Y_SCALE = 1;
 constexpr size_t OUTPUT_INDEX_Y_ORIGIN = 2;
 
-constexpr int64_t DYNAMIC_QUANT_TILING_KEY = 4000;
+constexpr int64_t HIFP8_TILING_KEY = 4000;
 
 int64_t CeilDiv(int64_t x, int64_t y)
 {
@@ -70,7 +70,7 @@ int64_t ShapeElementNum(const gert::Shape& shape)
 }
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetPlatformInfo()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::GetPlatformInfo()
 {
     auto platformInfo = context_->GetPlatformInfo();
     if (platformInfo == nullptr) {
@@ -93,7 +93,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckInputDtype()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckInputDtype()
 {
     auto xDtype = context_->GetInputDesc(INPUT_INDEX_X)->GetDataType();
     OP_CHECK_IF((xDtype != ge::DT_FLOAT16 && xDtype != ge::DT_BF16 && xDtype != ge::DT_FLOAT),
@@ -122,7 +122,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckInputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckOutputDtype()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckOutputDtype()
 {
     auto yDtype = context_->GetOutputDesc(OUTPUT_INDEX_Y)->GetDataType();
     OP_CHECK_IF((yDtype != ge::DT_HIFLOAT8),
@@ -139,7 +139,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckOutputDtype()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetAttr()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::GetAttr()
 {
     auto* attrs = context_->GetAttrs();
     OP_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -175,14 +175,14 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetAttr()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckWeightInfo()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckWeightInfo()
 {
     auto weightShape = context_->GetOptionalInputShape(INPUT_INDEX_WEIGHT);
     hasWeight_ = (weightShape != nullptr);
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckGroupIndexInfo()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckGroupIndexInfo()
 {
     auto groupIndexShape = context_->GetOptionalInputShape(INPUT_INDEX_GROUP_INDEX);
     if (groupIndexShape == nullptr) {
@@ -204,7 +204,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckGroupIndexInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckOutputInfo()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckOutputInfo()
 {
     auto xShape = context_->GetInputShape(INPUT_INDEX_X);
     auto xStorageShape = xShape->GetStorageShape();
@@ -282,7 +282,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CheckOutputInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetShapeAttrsInfoInner()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::GetShapeAttrsInfoInner()
 {
     auto shapeX = context_->GetInputShape(INPUT_INDEX_X);
     OP_CHECK_NULL_WITH_CONTEXT(context_, shapeX);
@@ -308,7 +308,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetShapeAttrsInfoInner()
     return ge::GRAPH_SUCCESS;
 }
 
-void SwigluGroupQuantDynamicQuantTiling::CalcTileTokens()
+void SwigluGroupQuantHifp8Tiling::CalcTileTokens()
 {
     int64_t ubAvailable = static_cast<int64_t>(ubSize_) - UB_RESERVE;
     int64_t ubPerToken = UB_FACTOR * dimH_ * SIZE_OF_FLOAT;
@@ -322,20 +322,20 @@ void SwigluGroupQuantDynamicQuantTiling::CalcTileTokens()
     }
 }
 
-void SwigluGroupQuantDynamicQuantTiling::CalcCoreDistribution()
+void SwigluGroupQuantHifp8Tiling::CalcCoreDistribution()
 {
     usedCoreNum_ = std::min(static_cast<int64_t>(coreNum_), totalTokens_);
     tokensPerCore_ = CeilDiv(totalTokens_, usedCoreNum_);
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::CalcOpTiling()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CalcOpTiling()
 {
     CalcTileTokens();
     CalcCoreDistribution();
     return ge::GRAPH_SUCCESS;
 }
 
-void SwigluGroupQuantDynamicQuantTiling::SetTilingData()
+void SwigluGroupQuantHifp8Tiling::SetTilingData()
 {
     tilingData_.set_totalTokens(totalTokens_);
     tilingData_.set_dim2H(dim2H_);
@@ -352,13 +352,13 @@ void SwigluGroupQuantDynamicQuantTiling::SetTilingData()
     tilingData_.set_groupNum(groupNum_);
 }
 
-void SwigluGroupQuantDynamicQuantTiling::SetTilingKey()
+void SwigluGroupQuantHifp8Tiling::SetTilingKey()
 {
-    tilingKey_ = DYNAMIC_QUANT_TILING_KEY;
+    tilingKey_ = HIFP8_TILING_KEY;
     context_->SetTilingKey(tilingKey_);
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetWorkspaceSize()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::GetWorkspaceSize()
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
@@ -366,7 +366,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::PostTiling()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::PostTiling()
 {
     context_->SetScheduleMode(BATCH_MODE);
     context_->SetBlockDim(usedCoreNum_);
@@ -377,7 +377,7 @@ ge::graphStatus SwigluGroupQuantDynamicQuantTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantDynamicQuantTiling::DoOpTiling()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::DoOpTiling()
 {
     if (GetPlatformInfo() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;

@@ -71,7 +71,7 @@ END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuant, SwigluGroupQuantTilingData)
 
-BEGIN_TILING_DATA_DEF(SwigluGroupQuantDynamicQuantTilingData)
+BEGIN_TILING_DATA_DEF(SwigluGroupQuantHifp8TilingData)
 TILING_DATA_FIELD_DEF(int64_t, totalTokens);
 TILING_DATA_FIELD_DEF(int64_t, dim2H);
 TILING_DATA_FIELD_DEF(int64_t, dimH);
@@ -87,7 +87,7 @@ TILING_DATA_FIELD_DEF(int64_t, tokensPerCore);
 TILING_DATA_FIELD_DEF(int64_t, groupNum);
 END_TILING_DATA_DEF;
 
-REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_4000, SwigluGroupQuantDynamicQuantTilingData)
+REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_4000, SwigluGroupQuantHifp8TilingData)
 
 }  // namespace optiling
 

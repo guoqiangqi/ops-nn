@@ -416,7 +416,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluGroupQuant_A950_dynamic_f32_hif8_f32_yorif32_j7n1r5t9v3y8",
+      "bin_filename": "SwigluGroupQuant_A950_hifp8_f32_hif8_f32_yorif32_j7n1r5t9v3y8",
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float32", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
@@ -439,7 +439,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluGroupQuant_A950_dynamic_f16_hif8_f32_yori16_a3e7h2k5m9p1",
+      "bin_filename": "SwigluGroupQuant_A950_hifp8_f16_hif8_f32_yori16_a3e7h2k5m9p1",
       "inputs": [
         { "name": "x", "index": 0, "dtype": "float16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },
@@ -462,7 +462,7 @@
       ]
     },
     {
-      "bin_filename": "SwigluGroupQuant_A950_dynamic_bf16_hif8_f32_yoribf16_e5j9m3p7r1t6",
+      "bin_filename": "SwigluGroupQuant_A950_hifp8_bf16_hif8_f32_yoribf16_e5j9m3p7r1t6",
       "inputs": [
         { "name": "x", "index": 0, "dtype": "bfloat16", "format": "ND", "paramType": "required", "shape": [-2], "format_match_mode": "FormatAgnostic" },
         { "name": "weight", "index": 1, "dtype": "float32", "format": "ND", "paramType": "optional", "shape": [-2], "format_match_mode": "FormatAgnostic" },

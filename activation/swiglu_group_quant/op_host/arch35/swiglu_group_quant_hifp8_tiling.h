@@ -9,12 +9,12 @@
  */
 
 /*!
- * \file swiglu_group_quant_dynamic_quant_tiling.h
+ * \file swiglu_group_quant_hifp8_tiling.h
  * \brief
  */
 
-#ifndef SWIGLU_GROUP_QUANT_DYNAMIC_QUANT_TILING_H
-#define SWIGLU_GROUP_QUANT_DYNAMIC_QUANT_TILING_H
+#ifndef SWIGLU_GROUP_QUANT_HIFP8_TILING_H
+#define SWIGLU_GROUP_QUANT_HIFP8_TILING_H
 
 
 #include <vector>
@@ -32,12 +32,12 @@
 
 namespace optiling {
 
-class SwigluGroupQuantDynamicQuantTiling {
+class SwigluGroupQuantHifp8Tiling {
 public:
-    explicit SwigluGroupQuantDynamicQuantTiling(gert::TilingContext* tilingContext) : context_(tilingContext)
+    explicit SwigluGroupQuantHifp8Tiling(gert::TilingContext* tilingContext) : context_(tilingContext)
     {
     }
-    ~SwigluGroupQuantDynamicQuantTiling() = default;
+    ~SwigluGroupQuantHifp8Tiling() = default;
 
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus DoOpTiling();
@@ -59,7 +59,7 @@ private:
 
     gert::TilingContext *context_ = nullptr;
     uint64_t tilingKey_ = 0;
-    SwigluGroupQuantDynamicQuantTilingData tilingData_;
+    SwigluGroupQuantHifp8TilingData tilingData_;
     uint64_t coreNum_ = 0;
     uint64_t workspaceSize_ = 0;
     uint64_t ubSize_ = 0;
@@ -79,4 +79,4 @@ private:
 };
 
 }  // namespace optiling
-#endif  // SWIGLU_GROUP_QUANT_DYNAMIC_QUANT_TILING_H
+#endif  // SWIGLU_GROUP_QUANT_HIFP8_TILING_H

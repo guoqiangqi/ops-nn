@@ -35,7 +35,7 @@ constexpr int64_t PER_BLOCK_FP16 = 128;
 constexpr int64_t PER_MX_FP16 = 32;
 constexpr int64_t BLOCK_QUANT_MODE = 0;
 constexpr int64_t MX_QUANT_MODE = 1;
-constexpr int64_t HIF8_DYNAMIC_QUANT_MODE = 3;
+constexpr int64_t HIFP8_QUANT_MODE = 3;
 constexpr int64_t MX_SCALE_ALIGN_FACTOR = 2;
 
 static const std::initializer_list<ge::DataType> Y_SUPPORT_DTYPE_SET = {
@@ -89,7 +89,7 @@ graphStatus InferShape4SwigluGroupQuant(gert::InferShapeContext* context)
 
     const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
-    bool isHif8Quant = quantModeAttr != nullptr && *quantModeAttr == HIF8_DYNAMIC_QUANT_MODE;
+    bool isHif8Quant = quantModeAttr != nullptr && *quantModeAttr == HIFP8_QUANT_MODE;
 
     const int64_t* dstTypePtr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
     ge::DataType dstType = isHif8Quant ? ge::DT_HIFLOAT8 :
@@ -138,7 +138,7 @@ graphStatus InferDtype4SwigluGroupQuant(gert::InferDataTypeContext* context)
 
     const int64_t* quantModeAttr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_QUANT_MODE);
     bool isMxQuant = quantModeAttr != nullptr && *quantModeAttr == MX_QUANT_MODE;
-    bool isHif8Quant = quantModeAttr != nullptr && *quantModeAttr == HIF8_DYNAMIC_QUANT_MODE;
+    bool isHif8Quant = quantModeAttr != nullptr && *quantModeAttr == HIFP8_QUANT_MODE;
 
     const int64_t* dstTypePtr = attrsPtr->GetAttrPointer<int64_t>(ATTR_INDEX_DST_TYPE);
     ge::DataType dstType = isHif8Quant ? ge::DT_HIFLOAT8 :
