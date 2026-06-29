@@ -229,12 +229,21 @@ private:
     }
 
     template <typename srcType>
-    __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor)
+    __aicore__ inline void InitL1ZeroValue(const LocalTensor<srcType>& tensor, bool useOffsetX = false)
     {
         uint32_t len = tensor.GetSize() * sizeof(srcType);
-        if constexpr (sizeof(srcType) == 1) {
+        uint16_t padValue = 0;
+        if constexpr(std::is_same<srcType, int8_t>::value) {
+            if (useOffsetX) {
+                uint8_t offsetX = static_cast<uint8_t>(tiling_->offsetX);
+                padValue = (static_cast<uint16_t>(offsetX)) << 8 | (static_cast<uint16_t>(offsetX));
+            }
+        }
+        if constexpr (std::is_same<srcType, hifloat8_t>::value ||
+        std::is_same<srcType, fp8_e4m3fn_t>::value ||
+        std::is_same<srcType, int8_t>::value) {
             InitConstValue(tensor.template ReinterpretCast<uint16_t>(),
-                {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, static_cast<uint16_t>(0)});
+                {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, static_cast<uint16_t>(0), padValue});
         } else {
             AscendC::InitConstValueParams<srcType> initParams;
             initParams.repeatTimes = 1;
@@ -248,7 +257,7 @@ private:
 
     __aicore__ inline void InitL1ZeroDedy(const LocalTensor<dedyType>& tensor)
     {
-        InitL1ZeroValue(tensor);
+        InitL1ZeroValue(tensor, true);
     }
 
     __aicore__ inline void InitL1ZeroFilter(const LocalTensor<filterType>& tensor)
