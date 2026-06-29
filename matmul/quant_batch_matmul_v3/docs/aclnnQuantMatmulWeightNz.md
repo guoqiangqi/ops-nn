@@ -557,6 +557,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
 
     - K-C量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(n,)，其中m与x1的m一致，n与x2的n一致;
     - K-T量化场景下，x1Scale的shape为(m,)，x2Scale的shape为(1,)，其中m与x1的m一致。
+    - 当x1与x2数据类型为FLOAT8_E4M3FN和HIFLOAT8时，仅支持transA为false。
   
   - **MX量化场景约束：**
   <a id="MX量化"></a>
