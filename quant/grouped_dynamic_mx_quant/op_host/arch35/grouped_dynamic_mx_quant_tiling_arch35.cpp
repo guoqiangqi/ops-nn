@@ -132,6 +132,16 @@ static ge::graphStatus GetAttr(const gert::TilingContext* context, GroupedDynami
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg), "If the dtype of output y is FLOAT8_E4M3FN/FLOAT8_E5M2, parameter scale_alg must be 0 or 1"),
         return ge::GRAPH_FAILED);
 
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 1 && Y_SUPPORT_DTYPE_FP4_SET.count(tilingParam.outDtype) != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg), "If the dtype of output y is FLOAT4_E2M1/FLOAT_E1M2, parameter scale_alg must be 0 or 2"),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        tilingParam.scaleAlg == 2 && Y_SUPPORT_DTYPE_FP8_SET.count(tilingParam.outDtype) != 0,
+        OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "scale_alg", std::to_string(tilingParam.scaleAlg), "If the dtype of output y is FLOAT8_E4M3FN/FLOAT8_E5M2, parameter scale_alg must be 0 or 1"),
+        return ge::GRAPH_FAILED);
+
     auto* attrDstTypeMax = attrs->GetAttrPointer<float>(INDEX_ATTR_DST_TYPE_MAX);
     OP_CHECK_NULL_WITH_CONTEXT(context, attrDstTypeMax);
     tilingParam.dstTypeMax = static_cast<float>(*attrDstTypeMax);
