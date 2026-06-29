@@ -64,19 +64,22 @@ TEST_F(softplus_grad_test, test_case_fp32_1)
     tilingDatafromBin->tileNum = 1024;
     tilingDatafromBin->blockNum = 1;
     tilingDatafromBin->scalarFlag = 0;
-    ReadFile(path + "/softplus_grad_data/input_gradients.bin", gradientsByteSize, gradients, gradientsByteSize);
-    ReadFile(path + "/softplus_grad_data/input_features.bin", featuresByteSize, features, featuresByteSize);
+    ReadFile(path + "/softplus_grad_data/float32_gradients.bin", gradientsByteSize, gradients, gradientsByteSize);
+    ReadFile(path + "/softplus_grad_data/float32_features.bin", featuresByteSize, features, featuresByteSize);
     auto KernelSoftplusGrad = [](GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops, GM_ADDR workspace, GM_ADDR tiling) {
         ::softplus_grad<202, 0>(gradients, features, backprops, workspace, tiling);
     };
     ICPU_SET_TILING_KEY(1003);
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
     ICPU_RUN_KF(KernelSoftplusGrad, blockDim, gradients, features, backprops, workspace, (uint8_t*)(tilingDatafromBin));
-    WriteFile(path + "/softplus_grad_data/output.bin", backprops, backpropsByteSize);
+    WriteFile(path + "/softplus_grad_data/float32_npuout.bin", backprops, backpropsByteSize);
 
     AscendC::GmFree(gradients);
     AscendC::GmFree(features);
     AscendC::GmFree(backprops);
     AscendC::GmFree(workspace);
     AscendC::GmFree(tiling);
+
+    // golden 比对：compare_data.py 读取 float32_golden.bin 与 float32_npuout.bin 比对
+    ASSERT_TRUE(kernel_ut::RunCompareData("./softplus_grad_data", {"float32"}));
 }

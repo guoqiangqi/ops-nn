@@ -34,6 +34,18 @@ using namespace Ops::Base;
 
 namespace optiling {
 
+// 辅助模板函数：执行 BroadcastBaseTiling 并设置 TilingKey，消除 3 个 dtype 分支的重复逻辑
+template <typename T>
+static ge::graphStatus DoBroadcastTiling(gert::TilingContext* context, uint64_t dtypeTpl)
+{
+    Ops::Base::BroadcastBaseTiling<typename SoftplusGradDag<T>::OpDag> brcBaseTiling(context);
+    OP_CHECK_IF(brcBaseTiling.DoTiling() == ge::GRAPH_FAILED,
+        OP_LOGE(context->GetNodeName(), "BroadcastBaseTiling DoTiling failed"),
+        return ge::GRAPH_FAILED);
+    context->SetTilingKey(GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), dtypeTpl));
+    return ge::GRAPH_SUCCESS;
+}
+
 static ge::graphStatus DoOpTiling(gert::TilingContext* context)
 {
     auto input0Desc = context->GetInputDesc(0);
@@ -59,44 +71,18 @@ static ge::graphStatus DoOpTiling(gert::TilingContext* context)
         return ge::GRAPH_FAILED;
     }
 
-    ge::graphStatus baseTilingResult = ge::GRAPH_FAILED;
-    uint64_t tilingKey = 0;
-
     if (input0DType == ge::DT_FLOAT16) {
-        Ops::Base::BroadcastBaseTiling<SoftplusGradDag<half>::OpDag> brcBaseTiling(context);
-        baseTilingResult = brcBaseTiling.DoTiling();
-        OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-            OP_LOGE(context->GetNodeName(),
-                "BroadcastBaseTiling<SoftplusGradDag<half>::OpDag> failed"),
-            return ge::GRAPH_FAILED);
-        tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), SOFTPLUS_GRAD_TPL_FP16);
-        context->SetTilingKey(tilingKey);
+        return DoBroadcastTiling<half>(context, SOFTPLUS_GRAD_TPL_FP16);
     } else if (input0DType == ge::DT_BF16) {
-        Ops::Base::BroadcastBaseTiling<SoftplusGradDag<bfloat16_t>::OpDag> brcBaseTiling(context);
-        baseTilingResult = brcBaseTiling.DoTiling();
-        OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-            OP_LOGE(context->GetNodeName(),
-                "BroadcastBaseTiling<SoftplusGradDag<bfloat16_t>::OpDag> failed"),
-            return ge::GRAPH_FAILED);
-        tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), SOFTPLUS_GRAD_TPL_BF16);
-        context->SetTilingKey(tilingKey);
+        return DoBroadcastTiling<bfloat16_t>(context, SOFTPLUS_GRAD_TPL_BF16);
     } else if (input0DType == ge::DT_FLOAT) {
-        Ops::Base::BroadcastBaseTiling<SoftplusGradDag<float>::OpDag> brcBaseTiling(context);
-        baseTilingResult = brcBaseTiling.DoTiling();
-        OP_CHECK_IF(baseTilingResult == ge::GRAPH_FAILED,
-            OP_LOGE(context->GetNodeName(),
-                "BroadcastBaseTiling<SoftplusGradDag<float>::OpDag> failed"),
-            return ge::GRAPH_FAILED);
-        tilingKey = GET_TPL_TILING_KEY(brcBaseTiling.GetSchMode(), SOFTPLUS_GRAD_TPL_FP32);
-        context->SetTilingKey(tilingKey);
-    } else {
-        OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "gradients, features",
-            ge::TypeUtils::DataTypeToSerialString(input0DType),
-            "DT_FLOAT16, DT_BF16, DT_FLOAT");
-        return ge::GRAPH_FAILED;
+        return DoBroadcastTiling<float>(context, SOFTPLUS_GRAD_TPL_FP32);
     }
 
-    return ge::GRAPH_SUCCESS;
+    OP_LOGE_FOR_INVALID_DTYPE(context->GetNodeName(), "gradients, features",
+        ge::TypeUtils::DataTypeToSerialString(input0DType),
+        "DT_FLOAT16, DT_BF16, DT_FLOAT");
+    return ge::GRAPH_FAILED;
 }
 
 // Tiling 入口
