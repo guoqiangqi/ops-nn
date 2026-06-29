@@ -10,24 +10,13 @@
 
 /*!
  * \file apply_adagrad_dad.cpp
- * \brief ApplyAdagradDAD kernel — COMPLETE implementation in entry file.
+ * \brief ApplyAdagradDAD kernel 实现（arch35 / DAV_3510）
  *
- * ALL computation logic is inlined here because the OPC tool does not
- * reliably pick up changes in header files during incremental builds.
+ * CACHE-SAFE 设计：标量值（lr, l1, l2, global_step）由 kernel 在运行时
+ * 直接从 GM_ADDR 读取，不存入 TilingData，避免 tiling data 缓存问题。
  *
- * CACHE-SAFE DESIGN: Scalar values (lr, l1, l2, global_step) are read
- * directly from GM_ADDR (device memory) at runtime, NOT from TilingData.
- * This avoids tiling data cache issues where the NPU runtime may reuse
- * cached tiling data from a previous invocation.
- *
- * PIPEBARRIER STRATEGY: This implementation uses PipeBarrier<PIPE_ALL>()
- * after nearly every API call. While more granular barriers (PIPE_MTE2,
- * PIPE_V, PIPE_MTE3) could theoretically allow MTE/Vector overlap, the
- * DAV_3510 architecture has WAR hazards when stageBuf is reused across
- * Cast operations in the fp16/bf16 path. Debugging on real hardware
- * confirmed that PIPE_ALL is necessary for correctness on the current
- * CANN version. Performance optimization with finer barriers can be
- * revisited after CANN runtime improvements. See review-report.md §4.1.
+ * 使用 PipeBarrier<PIPE_ALL>() 保证 fp16/bf16 路径下 stageBuf 跨 Cast
+ * 复用的正确性。
  */
 
 #include "kernel_operator.h"
@@ -413,16 +402,10 @@ private:
     // Output write paths (kernel output GM_ADDR params)
     GlobalTensor<T> varOutGM_, gAccOutGM_, ggAccOutGM_;
 
-    // DUAL-WRITE: Also write to input GM_ADDR.
-    // The framework's in-place aliasing (OP_OUTPUT using Ref tensors) may not
-    // reliably map all output GM_ADDR to the corresponding input GM_ADDR.
-    // Empirically, var_out aliasing works but g_acc_out/gg_acc_out do not.
-    // Dual-write ensures results reach the input addresses that TTK reads from.
-    // This is safe because:
-    // 1. TTK passes original host data to golden (host tensors are unaffected
-    //    by NPU device memory writes)
-    // 2. The input addresses are not read again after CopyIn (all computation
-    //    uses UB buffers), so overwriting them is safe
+    // DUAL-WRITE: 同时写回输入 GM_ADDR，保证 inplace 语义下输入地址被更新。
+    // 框架的 in-place aliasing 未必能将所有输出 GM_ADDR 映射到对应输入地址，
+    // 因此 kernel 显式双写。
+    // 安全性：CopyIn 后输入地址不再被读取（计算均在 UB buffer 进行），覆盖安全。
     GlobalTensor<T> varInGM_, gAccInGM_, ggAccInGM_;
 
     // GM_ADDR for scalar reads (cache-safe)
@@ -432,7 +415,7 @@ private:
     GM_ADDR globalStepAddr_ = nullptr;
 };
 
-// 提取参数列表为宏，避免双入口签名重复（OAT 重复代码检测）
+// 提取参数列表为宏，避免双入口签名重复
 #define APPLY_ADAGRAD_DAD_PARAMS                                           \
     GM_ADDR var, GM_ADDR gradient_accumulator, GM_ADDR gradient_squared_accumulator, \
     GM_ADDR grad, GM_ADDR lr, GM_ADDR l1, GM_ADDR l2, GM_ADDR global_step, \

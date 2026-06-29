@@ -10,18 +10,10 @@
 
 /*!
  * \file apply_adagrad_dad.h
- * \brief Include-forwarding header for ApplyAdagradDAD (arch35 / DAV_3510)
+ * \brief ApplyAdagradDAD kernel header (arch35 / DAV_3510)
  *
- * This header only forwards tiling_data.h and tiling_key.h includes.
- * The kernel implementation is fully self-contained in apply_adagrad_dad.cpp
- * (function-style, not class-style) to avoid OPC incremental-build issues
- * where header changes are not detected.
- *
- * The previous class-style implementation (Init/Process/ProcessChunk/ReadScalarFromGM)
- * was removed because:
- * 1. It had a parameter mismatch bug (8-param call vs 12-param Init signature)
- * 2. The entry-file version (apply_adagrad_dad.cpp) is the sole compiled source
- * 3. CMakeLists.txt only compiles apply_adagrad_dad.cpp
+ * Forwards tiling_data.h and tiling_key.h includes. The kernel implementation
+ * (class-style ApplyAdagradDADKernel) is self-contained in apply_adagrad_dad.cpp.
  */
 
 #ifndef APPLY_ADAGRAD_DAD_H

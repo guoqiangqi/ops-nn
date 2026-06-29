@@ -32,9 +32,7 @@
 // totalElements is stored as uint32_t (max ~4.29 billion elements).
 // For optimizer operators, this is sufficient: a single tensor with
 // >4G elements would require >16 GB of memory for fp32 alone, which
-// exceeds typical training model parameter sizes. The spec.yaml
-// rank_range is [0, 8], and practical shapes in recommendation models
-// (Wide & Deep, DeepFM) are far below this limit.
+// exceeds typical training model parameter sizes.
 // If truncation is a concern, the host-side tiling function should
 // add an overflow check (totalElements > UINT32_MAX → error).
 struct __attribute__((aligned(4))) ApplyAdagradDADTilingData {

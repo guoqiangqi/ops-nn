@@ -25,7 +25,7 @@
 
 #include "apply_adagrad_v2d.h"
 
-// 提取参数列表为宏，避免双入口签名重复（OAT 重复代码检测）
+// 提取参数列表为宏，避免双入口签名重复
 #define APPLY_ADAGRAD_V2D_PARAMS                                                  \
     GM_ADDR var, GM_ADDR accum, GM_ADDR grad, GM_ADDR lr, GM_ADDR epsilon,       \
     GM_ADDR outVar, GM_ADDR outAccum, GM_ADDR workspace, GM_ADDR tiling

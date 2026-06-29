@@ -12,30 +12,29 @@
  * \file apply_adagrad_v2d.h
  * \brief ApplyAdagradV2dKernel 算子 Kernel 类定义（arch35 架构，RegBase EleWise）
  *
- * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
+ * CACHE-SAFE 设计：lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
  * 运行时读取（DataCopyPad + GetValue），不存入 TilingData，避免缓存碰撞。
- * 对标 DAD 算子（apply_adagrad_dad.cpp 行 53-89）已验证的方案。
  *
  * 模板参数：
  *   - T: 数据类型（float / half / bfloat16_t）
  *   - UPDATE_SLOTS: 是否更新 accum（编译期 bool，编码到 TilingKey）
  *
- * 计算公式（DESIGN.md §1.3）：
+ * 计算公式：
  *   accum_new = (accum + grad²) if updateSlots else accum
  *   out_accum = accum_new
  *   out_var   = var - lr * grad / (sqrt(accum_new) + epsilon)
  *
- * Buffer 规划（DESIGN.md §3.9）：
- *   FP32 直算（穿刺优化 4-buffer）:
+ * Buffer 规划：
+ *   FP32 直算（4-buffer）:
  *     varQueue(VECIN), gradQueue(VECIN), outVarQueue(VECOUT+workBuf), outAccumQueue(VECOUT+in-place)
  *     总 UB: 4 × ubFormer × 4B ≤ 248 KB
- *   FP16/BF16 升精度（方案 B：所有中间计算在 FP32 下完成）:
+ *   FP16/BF16 升精度（所有中间计算在 FP32 下完成）:
  *     varHalfQueue(VECIN,T), accumQueue(VECIN,T), gradQueue(VECIN,T)
  *     + accumOutQueue(VECOUT,T), outVarHalfQueue(VECOUT,T)
  *     + bufAQueue(VECOUT,float), bufBQueue(VECOUT,float) 中间计算缓冲
  *     总 UB: 5 × ubFormer × 2B + 2 × ubFormer × 4B = 18 × ubFormer ≤ 248 KB
  *
- * 已知限制（P3-2）：
+ * 已知限制：
  *   所有 TQue 使用 bufferNum=1（Single Buffer），搬运和计算无法重叠。
  *   UB 空间已接近上限，无法使用 Double Buffer。
  */
@@ -134,8 +133,8 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     ubTailOfTailBlock_ = tilingData->ubTailOfTailBlock;
 
     // === CACHE-SAFE: 从 GM_ADDR 读取 lr/epsilon 标量 ===
-    // lr/epsilon 为标量 Tensor 输入（非属性），每次调用从 device memory 读取新值，
-    // 不受 TilingData 缓存碰撞影响。对标 DAD apply_adagrad_dad.cpp 行 53-89。
+    // lr/epsilon 为标量 Tensor 输入（非属性），每次调用从 GM_ADDR 读取新值，
+    // 不受 TilingData 缓存碰撞影响。
     pipe.InitBuffer(queSc, 1, 64);
 
     DataCopyParams cpSc;
@@ -220,7 +219,7 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Process()
     }
 
     // 尾部处理：最后一个可能不完整的 UB tile
-    // Fix G: tailNum=0 保护 — 当 blockTail 恰好是 ubFormer 的整数倍时，
+    // tailNum=0 保护：当 blockTail 恰好是 ubFormer 的整数倍时，
     // tailNum 可能为 0（此时所有元素已在主循环中处理），跳过避免 DataCopyPad(0) 异常
     if (tailNum > 0) {
         ProcessTile(offset, tailNum);
@@ -335,13 +334,13 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyOut(int64_t o
 }
 
 // =============================================================================
-// FP16/BF16 升精度路径（DESIGN.md §3.5 FP16/BF16 升精度路径）
+// FP16/BF16 升精度路径
 // T = half 或 bfloat16_t，共享同一计算逻辑
 // =============================================================================
 template <typename T, bool UPDATE_SLOTS>
 __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::CopyInHalf(int64_t offset, int64_t tileSize)
 {
-    // 穿刺修复：var 在 CopyIn 阶段通过独立 varHalfQueue 加载，避免 CopyOut 中复用 accumQueue
+    // var 在 CopyIn 阶段通过独立 varHalfQueue 加载，避免 CopyOut 中复用 accumQueue
     LocalTensor<T> varLocal = varHalfQueue.template AllocTensor<T>();
     LocalTensor<T> accumLocal = accumQueue.template AllocTensor<T>();
     LocalTensor<T> gradLocal = gradQueue.template AllocTensor<T>();
@@ -374,10 +373,9 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::ComputeHalf(int64
     LocalTensor<float> bufA = bufAQueue.template AllocTensor<float>();
     LocalTensor<float> bufB = bufBQueue.template AllocTensor<float>();
 
-    // === FP16/BF16 升精度路径（方案 B：所有中间计算在 FP32 下完成） ===
-    // 精度要求：REQUIREMENTS.md 和 DESIGN.md 明确规定 FP16/BF16 输入的中间计算
-    // （平方、加法、开方、除法）必须在 FP32 精度下完成，禁止在 FP16/BF16 下计算。
-    // 这确保 grad² 不会因 FP16 范围限制（max=65504）而溢出。
+    // === FP16/BF16 升精度路径：所有中间计算在 FP32 下完成 ===
+    // FP16/BF16 输入的中间计算（平方、加法、开方、除法）必须在 FP32 精度下完成，
+    // 确保 grad² 不会因 FP16 范围限制（max=65504）而溢出。
     //
     // 关键约束：只有 2 个 FP32 缓冲（bufA, bufB），需精心安排步骤顺序。
     // gradLocal 在重新 Cast 为 FP32 用于 Div 之前不能 Free。
