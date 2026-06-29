@@ -474,7 +474,7 @@ private:
 
         if (eLen > 0) {
             asc_vf_call<SimtGatherRows<T>>(
-                dim3(GM_BLOCK_DIM),
+                dim3(blockDimX_),
                 eStart, eLen,
                 (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                 effectiveInputFlat_,
