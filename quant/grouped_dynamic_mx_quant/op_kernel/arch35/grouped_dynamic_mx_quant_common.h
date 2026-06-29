@@ -24,14 +24,16 @@ namespace GroupedDynamicMxQuant {
 using namespace AscendC;
 template<typename Tp, Tp v>
 struct IntegralConstant {
-    static constexpr Tp value = v;
+  static constexpr Tp value = v;
 };
 using trueType = IntegralConstant<bool, true>;
 using falseType = IntegralConstant<bool, false>;
 template <typename, typename>
-struct IsSame : public falseType {};
+struct IsSame : public falseType {
+};
 template <typename Tp>
-struct IsSame<Tp, Tp> : public trueType {};
+struct IsSame<Tp, Tp> : public trueType {
+};
 
 constexpr int64_t DB_BUFFER = 2;
 constexpr int64_t BLOCK_SIZE = 32;
@@ -54,13 +56,10 @@ constexpr uint32_t MAX_EXP_FOR_FP32 = 0x7f800000;
 constexpr uint32_t NUMBER_ZERO = 0x00000000;
 constexpr uint32_t NUMBER_TWO_FIVE_FOUR = 0x000000fe;
 constexpr uint32_t NUMBER_HALF = 0x00400000;
-<<<<<<< HEAD
-constexpr float FP8_E4M3_INV_MAX = 0.002232142857; // 1/448
-constexpr float FP8_E5M2_INV_MAX = 0.000017438616; // 1/57344
-} // namespace GroupedDynamicMxQuant
-=======
 constexpr float FP8_E4M3_INV_MAX = 0.002232142857;        // 1/448
 constexpr float FP8_E5M2_INV_MAX = 0.000017438616;        // 1/57344
+constexpr float FP4_E2M1_INV_MAX = 0.166666666667;        // 1/6
+constexpr float FP4_E1M2_INV_MAX = 0.571428571429;        // 1/1.75
 
 
 static constexpr Reg::CastTrait castTraitZero = {
@@ -76,5 +75,4 @@ static constexpr Reg::CastTrait castTraitHalf2Bf16 = {
     Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
     Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC}; 
 }
->>>>>>> a7b1c8997... improve grouped_dynamic_mx_quant performance
 #endif // GRROUPED_DYNAMIC_MX_QUANT_COMMON_H
