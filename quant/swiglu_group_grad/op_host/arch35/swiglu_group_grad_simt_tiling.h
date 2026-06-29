@@ -39,7 +39,7 @@ protected:
 
 private:
     SwigluGroupGradInputInfo inputData;
-    SwigluGroupGradSimtTilingData* simtTiling = nullptr;
+    SwigluGroupGradTilingData* simtTiling = nullptr;
     int64_t coreNumAll_ = 0;
     uint64_t ubSize_ = 0;
     uint64_t schMode_ = TPL_SIMT_KERNEL;
