@@ -120,6 +120,7 @@ public:
     int64_t dArgmaxActual_ = 0;
     int64_t wArgmaxActual_ = 0;
     int64_t wArgmaxAligned_ = 0;
+    int64_t dhwPlaneAligned_ = 0;
 
     int64_t highAxisArgmaxOffset_ = 0;
     int64_t hAxisArgmaxOffset_ = 0;
@@ -263,6 +264,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     hArgmaxActual_ = hArgmaxActualEnd - hArgmaxActualStart;
     dArgmaxActual_ = dArgmaxActualEnd - dArgmaxActualStart;
 
+    int64_t dhwPlaneElems = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_;
+    dhwPlaneAligned_ = (dhwPlaneElems + MAX_DATA_NUM_IN_ONE_BLOCK - 1)
+                       / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+
     curDProBatchSize_ = dProBatchSize_ > dArgmaxActual_ ? dArgmaxActual_ : dProBatchSize_;
     curHProBatchSize_ = hProBatchSize_ > hArgmaxActual_ ? hArgmaxActual_ : hProBatchSize_;
     curWProBatchSize_ = wProBatchSize_ > wArgmaxActual_ ? wArgmaxActual_ : wProBatchSize_;
@@ -281,15 +286,13 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     int64_t argmaxGmOffset = highAxisArgmaxOffset_ + dAxisArgmaxOffset_ + hAxisArgmaxOffset_ + wAxisArgmaxOffset_;
 
     int64_t dhwPlaneElems = dArgmaxActual_ * hArgmaxActual_ * wArgmaxActual_;
-    int64_t dhwPlaneAligned = (dhwPlaneElems + MAX_DATA_NUM_IN_ONE_BLOCK - 1)
-                              / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
 
     int64_t dhwPlaneBytesT1 = dhwPlaneElems * sizeof(T1);
     int64_t dhwPlaneBytesT2 = dhwPlaneElems * sizeof(T2);
     int64_t gmSrcStrideT1 = (argmaxPlaneSize_ - dhwPlaneElems) * sizeof(T1);
     int64_t gmSrcStrideT2 = (argmaxPlaneSize_ - dhwPlaneElems) * sizeof(T2);
-    int64_t ubDstStrideT1 = (dhwPlaneAligned - dhwPlaneElems) * sizeof(T1) / BLOCK_SIZE;
-    int64_t ubDstStrideT2 = (dhwPlaneAligned - dhwPlaneElems) * sizeof(T2) / BLOCK_SIZE;
+    int64_t ubDstStrideT1 = (dhwPlaneAligned_ - dhwPlaneElems) * sizeof(T1) / BLOCK_SIZE;
+    int64_t ubDstStrideT2 = (dhwPlaneAligned_ - dhwPlaneElems) * sizeof(T2) / BLOCK_SIZE;
 
     DataCopyPadExtParams<T1> paramsT1 = {false, 0, 0, 0};
     DataCopyExtParams copyOutParamT1 = {
@@ -514,7 +517,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
-            uint32_t highArgmaxOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
+            uint32_t highArgmaxOffset = highIdx * dhwPlaneAligned_;
             uint32_t highOutputOffset = highIdx * dOutputActual * hOutputActual * wOutputActual;
             for (uint16_t dIdx = 0; dIdx < dArgmaxActual; dIdx++) {
                 uint32_t dArgmaxOffset = dIdx * hArgmaxActual * wArgmaxAligned;
@@ -595,7 +598,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
             AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
 
         for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
-            uint32_t highArgmaxOffset = highIdx * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
+            uint32_t highArgmaxOffset = highIdx * dhwPlaneAligned_;
             uint32_t highOutputOffset = highIdx * dOutputActual * hOutputActual * wOutputActual;
             for (uint16_t dIdx = 0; dIdx < dArgmaxActual; dIdx++) {
                 uint32_t dArgmaxOffset = dIdx * hArgmaxActual * wArgmaxAligned;
@@ -695,7 +698,7 @@ template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 
     uint16_t hRemainTail = hArgmaxActual - hFullBatchCount * hProBatchSize;
 
-    uint32_t highArgmaxStride = dArgmaxActual * hArgmaxActual * wArgmaxAligned;
+    uint32_t highArgmaxStride = dhwPlaneAligned_;
     uint32_t highOutputStride = dOutputActual * hOutputActual * wOutputActual;
 
     uint32_t mask0 = hwConcurrentCount * hwFullBatchCount;
@@ -897,9 +900,9 @@ template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
     uint16_t highBlockRemainTail = highAxisActual - highBlockConcurrentCount * highConcurrentCount;
 
     int64_t depthStride = hArgmaxActual * wArgmaxAligned * dProBatchSize;
-    int64_t highStride = dArgmaxActual * hArgmaxActual * wArgmaxAligned;
+    int64_t highStride = dhwPlaneAligned_;
 
-    uint32_t highArgmaxStride = highConcurrentCount * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
+    uint32_t highArgmaxStride = highConcurrentCount * dhwPlaneAligned_;
     uint32_t highOutputStride = highConcurrentCount * dOutputActual * hOutputActual * wOutputActual;
 
     uint32_t mask0 = highConcurrentCount * dFullBatchCount * hFullBatchCount * wFullBatchCount;
