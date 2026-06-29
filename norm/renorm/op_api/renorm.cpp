@@ -33,12 +33,8 @@ static bool RenormInferShape(const op::Shape& selfShape, op::Shape& outShape, co
     if (dim < 0 || static_cast<size_t>(dim) >= real_dim_num ) {
         return false;
     }
-    outShape.SetDimNum(real_dim_num);
-    for (size_t i = 0; i < real_dim_num; ++i) {
-        outShape.SetDim(i, 1);
-    }
-    // 仅dim指定的维度大小与self的保持一致，其余维度的大小为1。
-    outShape.SetDim(dim, selfShape.GetDim(dim));
+    // kernel 直接输出 input * scale，output shape 与 input shape 相同
+    outShape = selfShape;
     return true;
 }
 
