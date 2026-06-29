@@ -69,7 +69,19 @@ __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM
     using BiasType = BIAS_TYPE;
     using OutType = C_TYPE;
     using MmOutType = typename MmOutTypeSelector<INNER_PRECISE, C_TYPE>::type;
-    
+
+    if (GetBlockIdx() == 0) {
+        if constexpr (AscendC::IsSameType<MmOutType, half>::value) {
+            printf("\n\nMmOutType == half\n");
+        } else if constexpr (AscendC::IsSameType<MmOutType, bfloat16_t>::value) {
+            printf("\n\nMmOutType == bfloat16_t\n");
+        } else if constexpr (AscendC::IsSameType<MmOutType, float>::value) {
+            printf("\n\nMmOutType == float\n");
+        } else {
+            printf("\n\nMmOutType unknown\n");
+        }
+    }
+
     using LayoutA = A_LAYOUT;
     using LayoutB = B_LAYOUT;
     using LayoutC = C_LAYOUT;
