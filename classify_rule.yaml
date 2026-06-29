@@ -557,13 +557,6 @@ conv_backward-c@ops-nn:
       kernel_style: null
     unrelease:
       test_code:
-        - ops/ops-nn/scripts/
-        - ops/ops-nn/experimental/
-        - ops/ops-nn/examples/
-        - ops/ops-nn/build.sh
-        - ops/ops-nn/CMakeLists.txt
-        - ops/ops-nn/cmake/
-        - ops/ops-nn/tests/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/tests/
         - ops/ops-nn/conv/conv3d_backprop_filter_v2/examples/
         - ops/ops-nn/conv/conv3d_backprop_input_v2/tests/
@@ -1288,6 +1281,13 @@ matmul-c@ops-nn:
       kernel_style: null
     unrelease:
       test_code:
+        - ops/ops-nn/scripts/
+        - ops/ops-nn/experimental/
+        - ops/ops-nn/examples/
+        - ops/ops-nn/build.sh
+        - ops/ops-nn/CMakeLists.txt
+        - ops/ops-nn/cmake/
+        - ops/ops-nn/tests/
         - ops/ops-nn/matmul/addmv/tests/
         - ops/ops-nn/matmul/addmv/examples/
         - ops/ops-nn/matmul/batch_mat_mul_v3/tests/
