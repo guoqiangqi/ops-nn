@@ -30,7 +30,6 @@ using namespace QuantBatchMatmulV3Arch35TilingKey;
 
 namespace {
 constexpr uint64_t BASIC_BLOCK_SIZE_256 = 256UL;
-constexpr uint64_t BASIC_BLOCK_K_128_BYTE = 128UL;
 constexpr uint64_t BASIC_BLOCK_K_256_BYTE = 256UL;
 constexpr uint64_t STREAM_K_MIN_K_THRESHOLD = 8192UL;
 constexpr uint64_t MX_GROUP_SIZE = 32UL;
@@ -147,10 +146,6 @@ struct AswtShadowInfo {
     uint64_t mCnt = 0UL;
     uint64_t nCnt = 0UL;
     uint64_t mnCnt = 0UL;
-    uint64_t tailMnCnt = 0UL;
-    uint64_t totalWinCnt = 0UL;
-    uint64_t mBaseTail = 0UL;
-    uint64_t nBaseTail = 0UL;
     uint64_t mte2Bytes = 0UL;
 };
 
@@ -197,10 +192,6 @@ bool CalcAswtShadowInfo(const optiling::QuantBatchMatmulInfo& inputParams,
     info.mCnt = SafeCeilDiv(inputParams.mSize, info.baseM);
     info.nCnt = SafeCeilDiv(inputParams.nSize, info.baseN);
     info.mnCnt = info.mCnt * info.nCnt;
-    info.tailMnCnt = info.mnCnt % compileInfo.aicNum;
-    info.totalWinCnt = SafeCeilDiv(info.mnCnt, compileInfo.aicNum);
-    info.mBaseTail = inputParams.mSize % info.baseM;
-    info.nBaseTail = inputParams.nSize % info.baseN;
     info.mte2Bytes = EstimateMte2Bytes(inputParams, info.mCnt, info.nCnt);
     return info.mnCnt != 0UL;
 }
@@ -361,10 +352,6 @@ struct BenefitGateEval {
     uint64_t skUtilPermille = 0UL;
     uint64_t aswtMCnt = 0UL;
     uint64_t aswtNCnt = 0UL;
-    uint64_t aswtTailMnCnt = 0UL;
-    uint64_t aswtTotalWinCnt = 0UL;
-    uint64_t aswtMBaseTail = 0UL;
-    uint64_t aswtNBaseTail = 0UL;
 };
 
 BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
@@ -433,10 +420,6 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.aswtUtilPermille = std::min(aswtShadow.mnCnt, coreNum) * 1000UL / coreNum;
         eval.aswtMCnt = aswtShadow.mCnt;
         eval.aswtNCnt = aswtShadow.nCnt;
-        eval.aswtTailMnCnt = aswtShadow.tailMnCnt;
-        eval.aswtTotalWinCnt = aswtShadow.totalWinCnt;
-        eval.aswtMBaseTail = aswtShadow.mBaseTail;
-        eval.aswtNBaseTail = aswtShadow.nBaseTail;
     }
     if (hasActualSk) {
         BenefitExtraCost extraCost = EstimateStreamKExtraBytes(actualSk, inputParams);
@@ -460,6 +443,10 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
             eval.reason = "small_mn_no_sk_fill";
             return eval;
         }
+        if (eval.aswtMnCnt >= coreNum / NUM_HALF) {
+            eval.reason = "small_mn_aswt_half_core";
+            return eval;
+        }
         bool scheduleGainEnough = inputParams.kSize >= BENEFIT_MIN_K_THRESHOLD &&
                                   actualSk.mnCnt * actualSk.splitK >= coreNum;
         eval.admit = scheduleGainEnough;
@@ -472,20 +459,6 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         return eval;
     }
 
-    if (hasAswtShadow) {
-        bool hasResidueTail = aswtShadow.mnCnt > coreNum && aswtShadow.tailMnCnt > 0UL;
-        bool isPureScheduleTail = aswtShadow.mBaseTail == 0UL && aswtShadow.nBaseTail == 0UL &&
-                                  aswtShadow.totalWinCnt > 1UL;
-        bool canStreamKSplitTail = actualSk.splitK > 1UL && actualSk.mnCnt == aswtShadow.mnCnt &&
-                                   actualSk.baseM == aswtShadow.baseM && actualSk.baseN == aswtShadow.baseN &&
-                                   actualSk.mnCnt * actualSk.splitK >= coreNum;
-        bool scheduleGainEnough = inputParams.kSize >= BENEFIT_MIN_K_THRESHOLD;
-        if (hasResidueTail && isPureScheduleTail && canStreamKSplitTail && scheduleGainEnough) {
-            eval.admit = true;
-            eval.reason = "aswt_residue_tail_saving";
-            return eval;
-        }
-    }
 
     eval.aswtBaseM = bestAswtFullMte2.baseM;
     eval.aswtBaseN = bestAswtFullMte2.baseN;
@@ -607,32 +580,6 @@ bool QBMMV3StreamKTiling::CheckStreamKSKTiling() const
     return true;
 }
 
-bool QBMMV3StreamKTiling::CheckStreamKDPSKTiling() const
-{
-    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(inputParams_.aDtype));
-    if (inputParams_.aDtype == ge::DT_FLOAT4_E2M1 || inputParams_.aDtype == ge::DT_FLOAT4_E1M2) {
-        dtypeSize = 1UL;
-    }
-    OP_TILING_CHECK(dtypeSize == 0UL, CUBE_INNER_ERR_REPORT(inputParams_.opName, "Invalid StreamK dtype size."),
-                    return false);
-    uint64_t kThreshold = std::max(STREAM_K_MIN_K_THRESHOLD, aicoreParams_.aicNum * BASIC_BLOCK_K_128_BYTE) / dtypeSize;
-    if (inputParams_.mSize % BASIC_BLOCK_SIZE_256 != 0UL || inputParams_.nSize % BASIC_BLOCK_SIZE_256 != 0UL ||
-        inputParams_.kSize < kThreshold) {
-        OP_LOGD(inputParams_.opName, "QBMM StreamK tail reject: M/N not 256-aligned or kSize=%lu threshold=%lu.",
-                inputParams_.kSize, kThreshold);
-        return false;
-    }
-    uint64_t mCnt = ops::CeilDiv(inputParams_.mSize, BASIC_BLOCK_SIZE_256);
-    uint64_t nCnt = ops::CeilDiv(inputParams_.nSize, BASIC_BLOCK_SIZE_256);
-    uint64_t totalMNCnt = inputParams_.batchC * mCnt * nCnt;
-    uint64_t tailMnCnt = totalMNCnt % aicoreParams_.aicNum;
-    bool capable = totalMNCnt >= aicoreParams_.aicNum && tailMnCnt != 0UL && tailMnCnt <= aicoreParams_.aicNum / DB_SIZE;
-    OP_LOGI(inputParams_.opName,
-            "QBMM StreamK tail check: capable=%d mCnt=%lu nCnt=%lu batch=%lu totalMNCnt=%lu tailMnCnt=%lu.",
-            capable, mCnt, nCnt, inputParams_.batchC, totalMNCnt, tailMnCnt);
-    return capable;
-}
-
 bool QBMMV3StreamKTiling::IsCapable()
 {
     if (!IsMxInput()) {
@@ -645,74 +592,45 @@ bool QBMMV3StreamKTiling::IsCapable()
         return false;
     }
     BenefitGateEval benefitGate = EvaluateStreamKBenefitGate(inputParams_, compileInfo_);
-    if (benefitGate.admit) {
-        OP_LOGW(inputParams_.opName,
-                "QBMM_STREAMK_BENEFIT_GATE_ADMIT reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
-                "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
-                "aswtMCnt=%lu aswtNCnt=%lu aswtTailMnCnt=%lu aswtTotalWinCnt=%lu "
-                "aswtMBaseTail=%lu aswtNBaseTail=%lu "
-                "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
-                "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-                "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
-                "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu.",
-                benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.transA,
-                inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
-                benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt,
-                benefitGate.aswtMCnt, benefitGate.aswtNCnt, benefitGate.aswtTailMnCnt,
-                benefitGate.aswtTotalWinCnt, benefitGate.aswtMBaseTail, benefitGate.aswtNBaseTail,
-                benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
-                benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes,
-                benefitGate.skMte2Bytes, benefitGate.savedMte2Bytes, benefitGate.extraBytes,
-                benefitGate.workspaceExtraBytes, benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes,
-                benefitGate.transposeExtraBytes, benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille,
-                benefitGate.extraCostPermille, benefitGate.requiredSavedPermille);
-    } else {
-        OP_LOGW(inputParams_.opName,
-                "QBMM_STREAMK_BENEFIT_GATE_REJECT reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
-                "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
-                "aswtMCnt=%lu aswtNCnt=%lu aswtTailMnCnt=%lu aswtTotalWinCnt=%lu "
-                "aswtMBaseTail=%lu aswtNBaseTail=%lu "
-                "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
-                "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
-                "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
-                "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu.",
-                benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize, inputParams_.transA,
-                inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
-                benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt,
-                benefitGate.aswtMCnt, benefitGate.aswtNCnt, benefitGate.aswtTailMnCnt,
-                benefitGate.aswtTotalWinCnt, benefitGate.aswtMBaseTail, benefitGate.aswtNBaseTail,
-                benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
-                benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes,
-                benefitGate.skMte2Bytes, benefitGate.savedMte2Bytes, benefitGate.extraBytes,
-                benefitGate.workspaceExtraBytes, benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes,
-                benefitGate.transposeExtraBytes, benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille,
-                benefitGate.extraCostPermille, benefitGate.requiredSavedPermille);
-    }
+    const char* gateStatus = benefitGate.admit ? "ADMIT" : "REJECT";
+    OP_LOGW(inputParams_.opName,
+            "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
+            "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
+            "aswtMCnt=%lu aswtNCnt=%lu "
+            "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
+            "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
+            "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
+            "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu.",
+            gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
+            inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
+            benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
+            benefitGate.aswtNCnt, benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
+            benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
+            benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
+            benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
+            benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
+            benefitGate.requiredSavedPermille);
     std::fprintf(stderr,
                  "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
                  "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
-                 "aswtMCnt=%lu aswtNCnt=%lu aswtTailMnCnt=%lu aswtTotalWinCnt=%lu "
-                 "aswtMBaseTail=%lu aswtNBaseTail=%lu "
+                 "aswtMCnt=%lu aswtNCnt=%lu "
                  "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
                  "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
                  "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
                  "requiredSavedBytes=%lu savedMte2Permille=%lu extraCostPermille=%lu requiredSavedPermille=%lu\n",
-                 benefitGate.admit ? "ADMIT" : "REJECT", benefitGate.reason, inputParams_.mSize,
-                 inputParams_.nSize, inputParams_.kSize, inputParams_.transA, inputParams_.transB,
-                 benefitGate.aswtUtilPermille, benefitGate.skUtilPermille, benefitGate.aswtBaseM,
-                 benefitGate.aswtBaseN, benefitGate.aswtMnCnt,
-                 benefitGate.aswtMCnt, benefitGate.aswtNCnt, benefitGate.aswtTailMnCnt,
-                 benefitGate.aswtTotalWinCnt, benefitGate.aswtMBaseTail, benefitGate.aswtNBaseTail,
-                 benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
-                 benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes,
-                 benefitGate.skMte2Bytes, benefitGate.savedMte2Bytes, benefitGate.extraBytes,
-                 benefitGate.workspaceExtraBytes, benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes,
-                 benefitGate.transposeExtraBytes, benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille,
-                 benefitGate.extraCostPermille, benefitGate.requiredSavedPermille);
+                 gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
+                 inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
+                 benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
+                 benefitGate.aswtNCnt, benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
+                 benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
+                 benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
+                 benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
+                 benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille, benefitGate.extraCostPermille,
+                 benefitGate.requiredSavedPermille);
     std::fflush(stderr);
-    OP_LOGI(inputParams_.opName,
-            "QBMM StreamK capability gate bypassed for debug: force MX StreamK template after support checks.");
-    return true;
+    OP_LOGI(inputParams_.opName, "QBMM StreamK capability gate result: %s reason=%s.",
+            benefitGate.admit ? "admit" : "reject", benefitGate.reason);
+    return benefitGate.admit;
 }
 
 bool QBMMV3StreamKTiling::CalcBaseBlock()
