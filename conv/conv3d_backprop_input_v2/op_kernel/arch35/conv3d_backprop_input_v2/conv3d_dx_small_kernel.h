@@ -386,7 +386,7 @@ private:
         params.enTranspose = 0;
         params.fMatrixCtrl = 0;
         // 非对称量化计算场景需要在load3d时传入offsetX
-        if constexpr (std::is_same<typename L0cT, int32_t>::value) {
+        if constexpr (std::is_same<L0cT, int32_t>::value) {
             params.padValue = tiling_->offsetX;
         }
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
