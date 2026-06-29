@@ -18,7 +18,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 class ReluGradV2 : public testing::Test {
 protected:
@@ -36,13 +35,6 @@ protected:
 TEST_F(ReluGradV2, ReluGradV2_infershape_95_test)
 {
     // set version
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     ge::op::ReluGradV2 op;
 
     std::vector<std::pair<int64_t, int64_t>> shape_range = { {1, 16}, {1, 16} };
@@ -72,13 +64,6 @@ TEST_F(ReluGradV2, ReluGradV2_infershape_95_test)
 
 TEST_F(ReluGradV2, ReluGradV2_infershape_fp16_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluGradV2")->infer_shape;
 
@@ -101,13 +86,6 @@ TEST_F(ReluGradV2, ReluGradV2_infershape_fp16_test)
 
 TEST_F(ReluGradV2, ReluGradV2_infershape_4d_nchw_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluGradV2")->infer_shape;
 
@@ -130,13 +108,6 @@ TEST_F(ReluGradV2, ReluGradV2_infershape_4d_nchw_test)
 
 TEST_F(ReluGradV2, ReluGradV2_infershape_empty_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluGradV2")->infer_shape;
 
@@ -159,13 +130,6 @@ TEST_F(ReluGradV2, ReluGradV2_infershape_empty_test)
 
 TEST_F(ReluGradV2, ReluGradV2_infershape_scalar_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluGradV2")->infer_shape;
 
@@ -188,13 +152,6 @@ TEST_F(ReluGradV2, ReluGradV2_infershape_scalar_test)
 
 TEST_F(ReluGradV2, ReluGradV2_infershape_large_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluGradV2")->infer_shape;
 

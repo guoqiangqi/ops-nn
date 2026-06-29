@@ -109,7 +109,7 @@ static std::vector<int64_t> ParseShape(const std::string &shapeStr)
 
 static void InitPlatformInfo(const std::string &socVersion, gert::TilingContext *tilingContext, string &compileInfoStr)
 {
-    map<string, string> soc_version_infos = {{"Short_SoC_version", socVersion}, {"NpuArch", "3510"}};
+    map<string, string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;

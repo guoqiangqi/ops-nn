@@ -263,13 +263,6 @@ TEST_F(InstanceNormTest, instance_norm_infer_shape_float16_ndhwc_008)
 
 TEST_F(InstanceNormTest, instance_norm_infer_dtype_float16_float16)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     ge::op::InstanceNorm op;
     op.UpdateInputDesc("x", create_desc({1, 1152, 64, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gamma", create_desc({1152}, ge::DT_FLOAT16));
@@ -289,13 +282,6 @@ TEST_F(InstanceNormTest, instance_norm_infer_dtype_float16_float16)
 
 TEST_F(InstanceNormTest, instance_norm_infer_dtype_float16_float)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     ge::op::InstanceNorm op;
     op.UpdateInputDesc("x", create_desc({1, 1152, 64, 64}, ge::DT_FLOAT16));
     op.UpdateInputDesc("gamma", create_desc({1152}, ge::DT_FLOAT));

@@ -45,7 +45,7 @@ protected:
     }
 };
 
-std::vector<int64_t> ToVectorForFused(const gert::Shape& shape) {
+static std::vector<int64_t> ToVectorForFused(const gert::Shape& shape) {
   size_t shape_size = shape.GetDimNum();
   std::vector<int64_t> shape_vec(shape_size, 0);
 

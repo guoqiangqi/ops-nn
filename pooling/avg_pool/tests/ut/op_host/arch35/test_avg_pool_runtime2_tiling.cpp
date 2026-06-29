@@ -110,7 +110,7 @@ TEST_P(AvgPoolTilingRunTime2, general_cases) {
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     GetPlatFormInfos(platform_info_str.c_str(), soc_infos, aicore_spec, intrinsics);
     fe::PlatFormInfos platform_info;
     platform_info.Init();

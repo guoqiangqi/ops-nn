@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 #include "array_ops.h"
 
 using namespace ge;
@@ -34,13 +33,6 @@ protected:
 
 TEST_F(ApplyAdamWProtoTest, apply_adam_w_infershape_verify_test_01)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16, 48, 16, 32};
@@ -79,13 +71,6 @@ TEST_F(ApplyAdamWProtoTest, apply_adam_w_infershape_verify_test_01)
 
 TEST_F(ApplyAdamWProtoTest, apply_adam_w_infershape_test_01)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {-1, -1, -1};
@@ -122,13 +107,6 @@ TEST_F(ApplyAdamWProtoTest, apply_adam_w_infershape_test_01)
 
 TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_is_scalar)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {};
@@ -165,13 +143,6 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_is_scalar)
 
 TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_has_unknown_rank)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {-2};
@@ -208,13 +179,6 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_has_unknown_rank)
 
 TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_1)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16};
@@ -251,13 +215,6 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_1)
 
 TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_1_and_amsgrad_true)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {-1};
@@ -294,13 +251,6 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_1_and_amsg
 
 TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_2)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16, 8};
@@ -337,13 +287,6 @@ TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_2)
 
 TEST_F(ApplyAdamWProtoTest, infer_axis_type_with_input_dim_num_equals_3)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyAdamW")->infer_shape;
     gert::Shape inputShape1 = {16, 8, 7};

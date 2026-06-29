@@ -78,7 +78,7 @@ void ExecuteTilingCase(const TilingCase& tc)
     std::map<std::string, std::string> socInfos;
     std::map<std::string, std::string> aicoreSpec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> socVersions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> socVersions = GetVersionInfosByNpuArch("3510");
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);
 
     fe::PlatFormInfos platformInfo;

@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <map>
 #include <vector>
 
 #include "platform/platform_info.h"
@@ -25,8 +26,13 @@ using namespace fusion;
 using namespace ops;
 
 namespace {
-void SetPlatform(const std::string &soc)
+void SetPlatform(const std::string &npu_arch)
 {
+    static const std::map<std::string, std::string> archToSoc = {
+        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
+    };
+    auto it = archToSoc.find(npu_arch);
+    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
@@ -154,7 +160,7 @@ class MaxPoolWithArgmaxV3FusionPassTest : public testing::Test {
 protected:
     void SetUp() override
     {
-        SetPlatform("Ascend950");
+        SetPlatform("3510");
     }
 };
 
@@ -219,7 +225,7 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_invalid_dilation_
 
 TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_unsupported_soc_not_fused)
 {
-    SetPlatform("Ascend910_95");
+    SetPlatform("3510");
     auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_unsupported_soc_not_fused");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NCHW, {64, 32, 32, 32});
     auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmaxV1", x, {1, 2, 2, 1}, {1, 2, 2, 1},
@@ -352,7 +358,7 @@ TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v1_large_window_succ
 
 TEST_F(MaxPoolWithArgmaxV3FusionPassTest, maxpoolwithargmax_v2_unsupported_soc_950_fused)
 {
-    SetPlatform("Ascend950");
+    SetPlatform("3510");
     auto graphBuilder = es::EsGraphBuilder("maxpoolwithargmax_v2_unsupported_soc_950_fused");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NHWC, {2, 24, 24, 16});
     auto outputs = CreatePoolNode(graphBuilder, "MaxPoolWithArgmaxV2", x, {1, 3, 3, 1}, {1, 2, 2, 1},

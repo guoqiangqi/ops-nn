@@ -75,7 +75,7 @@ void TestSparseTensorDenseMatMulTiling(
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> version;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, version);
     version["Short_SoC_version"] = "Ascend950";
     version["SoC_version"] = "Ascend950PR_9589";
 

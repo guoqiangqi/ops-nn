@@ -268,7 +268,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingMsdTestParam &param)
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
     map<string, string> soc_version_infos;
     if (param.socVersion.compare("Ascend910B4") == 0) {
-        soc_version_infos.insert(make_pair("Short_SoC_version", "Ascend910B"));
+        soc_version_infos = GetVersionInfosByNpuArch("2201");
     }
     tilingContext->GetPlatformInfo()->SetPlatformRes("version", soc_version_infos);
     auto tilingParseFunc = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str())->tiling_parse;

@@ -178,8 +178,7 @@ static void TestOneParamCase(const Conv3DTransposeV2TilingTestParam& param)
             .Outputs({&compile_info})
             .Build();
 
-    map<string, string> soc_version_infos = {
-        {"SoC_version", param.soc_version}, {"Short_SoC_version", param.soc_version},{"NpuArch", param.short_soc_version}};
+    map<string, string> soc_version_infos = GetVersionInfosByNpuArch(param.short_soc_version);
 
     std::string op_type("Conv3DTransposeV2");
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);

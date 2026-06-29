@@ -16,7 +16,7 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
+#include "test_cube_util.h"
 
 namespace {
 template <typename T>
@@ -39,13 +39,7 @@ protected:
     static void SetUpTestCase()
     {
         std::cout << "MaxPool3DGradInferTest SetUp" << std::endl;
-        fe::PlatformInfo platformInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        optiCompilationInfo.soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        SetupPlatformInfoByNpuArch("3510", 64);
     }
 
     static void TearDownTestCase() { std::cout << "MaxPool3DGradInferTest TearDown" << std::endl; }
@@ -426,13 +420,7 @@ protected:
     static void SetUpTestCase()
     {
         std::cout << "MaxPool3DGradInferNon950Test SetUp" << std::endl;
-        fe::PlatformInfo platformInfo;
-        platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend910B";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-        fe::OptionalInfo optiCompilationInfo;
-        optiCompilationInfo.soc_version = "Ascend910B";
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        SetupPlatformInfoByNpuArch("2201", 64);
     }
 
     static void TearDownTestCase() { std::cout << "MaxPool3DGradInferNon950Test TearDown" << std::endl; }

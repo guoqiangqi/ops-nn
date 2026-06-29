@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 class binary_cross_entropy_grad : public testing::Test{
   protected:
@@ -27,13 +26,6 @@ class binary_cross_entropy_grad : public testing::Test{
 };
 
 TEST_F(binary_cross_entropy_grad, lp_norm_v2_infer_shape_fp16_p_1_keepdim_true) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BinaryCrossEntropyGrad")->infer_shape;
     gert::StorageShape xShape = {{16, 8, 375}, {16, 8, 375}};

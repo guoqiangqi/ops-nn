@@ -146,13 +146,13 @@ static void RunBatchNormV3InferTilingForTest(gert::StorageShape &x_shape, ge::Fo
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    GetPlatFormInfosWithNpuArch(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -258,13 +258,13 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_nd_format_ascend950_full_reduce)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    GetPlatFormInfosWithNpuArch(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -1360,14 +1360,14 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     map<string, string> soc_version;
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
+    GetPlatFormInfosWithNpuArch(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
 
     // platform info
     fe::PlatFormInfos platform_info;
@@ -1476,7 +1476,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_NCDHW_FORMAT)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1592,7 +1592,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_attr_default)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1704,7 +1704,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_error)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1807,7 +1807,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_tiling_welford_0001)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1917,7 +1917,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_tiling_welford_0002)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2028,7 +2028,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2141,7 +2141,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_fp16)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2254,7 +2254,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_large_A)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2367,7 +2367,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_large_A_fp16)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2480,7 +2480,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2593,7 +2593,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_fp16)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2706,7 +2706,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_ra_pattern)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2819,7 +2819,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_ra_pattern_fp16)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2932,7 +2932,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_block_split_r_fp16)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3046,7 +3046,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_welford_block_split_r_reuse_case)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 131072, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3159,7 +3159,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp32_nhwc)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3271,7 +3271,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_nhwc)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3383,7 +3383,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp32_ndhwc)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3495,7 +3495,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_ndhwc)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3607,7 +3607,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_last_channel_pattern_fp16_ndhwc_sm
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3719,7 +3719,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3834,7 +3834,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_small_ab1)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -3972,7 +3972,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_nchw_fp32_ub_overflow)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 8, "socVersion": "Ascend950"}
+                          "CORE_NUM": 8, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -4080,7 +4080,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_nchw_fp16_vector32_aligned_ub)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 131104, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 1, "socVersion": "Ascend950"}
+                          "CORE_NUM": 1, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -4200,7 +4200,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_ncdhw_to_ab)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -4363,7 +4363,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_infer_bab_fp32_nchw_to_ab)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -4474,7 +4474,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_ubSize
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 10, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -4578,7 +4578,7 @@ TEST_F(BatchNormV3Tiling, batch_norm_v3_full_reduce_ra_pattern_to_welford_fp16_u
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 10, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64, "NpuArch": "3510"}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;

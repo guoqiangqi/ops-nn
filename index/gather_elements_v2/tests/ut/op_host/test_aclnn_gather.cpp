@@ -427,7 +427,7 @@ TEST_F(l2Gather, case_ascend910B2_last_dim)
 
 TEST_F(l2Gather, ascend950_case_norm_int32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_NCHW).ValueRange(-1, 1);
     int64_t dim = 1;
     auto out_tensor_desc = TensorDesc({4, 4}, ACL_INT32, ACL_FORMAT_ND).ValueRange(-1, 1);

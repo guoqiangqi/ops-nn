@@ -19,7 +19,6 @@
 #include "../../../op_graph/layer_norm_proto.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "platform/platform_info.h"
 
 class LayerNormInfershapeTest : public testing::Test {
 protected:
@@ -36,13 +35,6 @@ protected:
 
 TEST_F(LayerNormInfershapeTest, layer_norm_infershape_test_1)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LayerNorm")->infer_shape;
 

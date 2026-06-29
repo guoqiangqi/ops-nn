@@ -35,11 +35,16 @@ class LayerNormRemoveBroadcastFusionPassTest : public testing::Test {
 protected:
     void SetUp() override
     {
-        SetPlatform("Ascend950");
+        SetPlatform("3510");
     }
 
-    static void SetPlatform(const std::string& soc)
+    static void SetPlatform(const std::string& npu_arch)
     {
+    static const std::map<std::string, std::string> archToSoc = {
+        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
+    };
+    auto it = archToSoc.find(npu_arch);
+    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
         PlatformInfo platform_info;
         OptionalInfo optional_info;
         platform_info.soc_info.ai_core_cnt = 64;
@@ -205,7 +210,7 @@ TEST_F(LayerNormRemoveBroadcastFusionPassTest, different_gamma_beta_shape_not_re
 
 TEST_F(LayerNormRemoveBroadcastFusionPassTest, unsupported_platform_not_remove_broadcast)
 {
-    SetPlatform("Ascend910B");
+    SetPlatform("2201");
     auto graph = BuildGraph({2, 4, 8}, {8}, {8});
 
     EXPECT_EQ(RunPass(graph), GRAPH_NOT_CHANGED);

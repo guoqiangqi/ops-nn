@@ -176,7 +176,6 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_fp16_hifloat8_success) {
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -245,7 +244,6 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_bf16_success) {
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -314,7 +312,6 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_fp8_e4m3fn_success) {
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -383,7 +380,6 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_hifloat8_hybrid_success) {
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -452,7 +448,6 @@ TEST_F(QuantMaxTilingTest, DISABLED_quant_max_tiling_large_shape_success) {
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -520,7 +515,6 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_x_dtype)
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -583,7 +577,6 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_x_dim_exceed_max)
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -647,7 +640,6 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_scale_dim)
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -710,7 +702,6 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_amax_dim)
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -773,7 +764,6 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_invalid_dst_type)
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };
@@ -836,7 +826,6 @@ TEST_F(QuantMaxTilingTest, quant_max_tiling_roundmode_mismatch)
 
     fe::PlatFormInfos platform_info;
     std::map<std::string, std::string> soc_infos = {
-        {"SoCInfo_soc_version", "Ascend950"},
         {"SoCInfo_core_num", "24"},
         {"SoCInfo_ai_core_num", "24"}
     };

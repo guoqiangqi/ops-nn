@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 class LpNormV2Test : public testing::Test {
 protected:
@@ -27,13 +26,6 @@ protected:
 };
 
 TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp16_p_1_keepdim_true) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormV2")->infer_shape;
     gert::Shape xShape = {2, 64, 224, 224};
@@ -61,13 +53,6 @@ TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp16_p_1_keepdim_true) {
 }
 
 TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp32_p_2_keepdim_false) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormV2")->infer_shape;
     gert::Shape xShape = {2, 64, 224, 224};
@@ -95,13 +80,6 @@ TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp32_p_2_keepdim_false) {
 }
 
 TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp32_p_3_5_keepdim_false) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormV2")->infer_shape;
     gert::Shape xShape = {2, 64, 224, 224};
@@ -129,13 +107,6 @@ TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp32_p_3_5_keepdim_false) {
 }
 
 TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp32_p_0_keepdim_true) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormV2")->infer_shape;
     gert::Shape xShape = {2, 64, 224, 224};
@@ -163,13 +134,6 @@ TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_fp32_p_0_keepdim_true) {
 }
 
 TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_dynamic_fp32_p_2_keepdim_true) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormV2")->infer_shape;
     gert::Shape xShape = {-1, -1, -1, 224};
@@ -197,13 +161,6 @@ TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_dynamic_fp32_p_2_keepdim_true) {
 }
 
 TEST_F(LpNormV2Test, lp_norm_v2_infer_shape_dynamic_fp32_p_neg_2_keepdim_false) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LpNormV2")->infer_shape;
     gert::Shape xShape = {-1, -1, -1, 224};

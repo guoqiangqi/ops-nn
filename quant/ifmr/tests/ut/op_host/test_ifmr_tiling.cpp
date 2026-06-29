@@ -89,7 +89,7 @@ ge::graphStatus IFMRTestCase(vector<vector<int64_t>> input_shapes, vector<vector
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), socInfos, aicoreSpec, intrinsics);
-    map<string, string> socVersionInfos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> socVersionInfos = GetVersionInfosByNpuArch("3510");
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
     auto tilingDataPtr = gert::TilingData::CreateCap(4096);

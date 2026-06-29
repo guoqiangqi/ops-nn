@@ -33,7 +33,7 @@ protected:
     }
 };
 
-std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
 /**
  * \brief Build expected tiling data string for ForeachLog2TilingData.

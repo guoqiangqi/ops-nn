@@ -18,7 +18,6 @@
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "platform/platform_info.h"
 #include "../../../op_graph/batch_norm_proto.h"
 
 class BatchNormInfershapeTest : public testing::Test {
@@ -36,13 +35,6 @@ protected:
 
 TEST_F(BatchNormInfershapeTest, batch_norm_infershape_test_0)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNorm"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNorm")->infer_shape;
@@ -83,13 +75,6 @@ TEST_F(BatchNormInfershapeTest, batch_norm_infershape_test_0)
 
 TEST_F(BatchNormInfershapeTest, batch_norm_inferdtype_test_0)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNorm"), nullptr);
     auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BatchNorm")->infer_datatype;

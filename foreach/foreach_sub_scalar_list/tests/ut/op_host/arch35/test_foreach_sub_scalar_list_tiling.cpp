@@ -37,7 +37,7 @@ protected:
     }
 };
 
-static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+static std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
 struct ForeachSubScalarListCompileInfo {
 };

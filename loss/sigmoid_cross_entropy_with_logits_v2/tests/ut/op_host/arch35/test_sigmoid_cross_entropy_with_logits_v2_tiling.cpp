@@ -79,7 +79,7 @@ static void DoSigmoidCEWithLogitsV2AscendcTilingCase(
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    map<string, string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics);
 
     optiling::SigmoidCEWithLogitsV2CompileInfo compileInfo;

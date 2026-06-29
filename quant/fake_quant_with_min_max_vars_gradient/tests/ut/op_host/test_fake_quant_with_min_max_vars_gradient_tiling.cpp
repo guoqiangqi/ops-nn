@@ -125,7 +125,7 @@ static void DoTilingCase(
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatform(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -532,7 +532,7 @@ static std::vector<uint8_t> RunTilingAndCapture(
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatform(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,

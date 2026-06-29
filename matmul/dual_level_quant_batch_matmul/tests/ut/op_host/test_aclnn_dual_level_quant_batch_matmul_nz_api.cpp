@@ -285,7 +285,7 @@ static void TestMultiThread(const DualLevelQuantMatmulNzTestParam* params, size_
 TEST_F(l2_dual_level_quant_batch_matmul_nz_test_950, ascend950_multi_thread)
 {
     // 用3个线程测试
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     TestMultiThread(
         casesParamsAscend950, sizeof(casesParamsAscend950) / sizeof(DualLevelQuantMatmulNzTestParam), 3);
 }

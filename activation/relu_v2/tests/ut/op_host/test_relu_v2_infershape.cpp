@@ -13,7 +13,7 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
+#include "test_cube_util.h"
 
 class ReluV2ProtoTest : public testing::Test {
 protected:
@@ -30,13 +30,7 @@ protected:
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_rt1_1982)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 24);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {2, 10, 11, 16};
@@ -61,13 +55,7 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_rt1_1982)
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_02)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 24);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {2, 10};
@@ -88,13 +76,7 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_02)
 
 TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_1)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 24);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {-1, -1, -1, -1};
@@ -115,13 +97,7 @@ TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_1)
 
 TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_2)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 24);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {-1, -1, -1, -1, -1};
@@ -142,13 +118,7 @@ TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_2)
 
 TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_3)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 24);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {-1, -1, -1, -1, -1};
@@ -169,13 +139,7 @@ TEST_F(ReluV2ProtoTest, infer_axis_type_with_input_dim_num_great_than_3)
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_1982_01)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 24);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {2, 10, 11, 16};
@@ -200,13 +164,7 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_1982_01)
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_dtype_1982)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 24);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {2, 10, 11, 16};
@@ -231,13 +189,7 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_dtype_1982)
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_fp32_nd)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {32, 64, 128};
@@ -258,13 +210,7 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_fp32_nd)
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_empty)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {0, 0};
@@ -285,13 +231,7 @@ TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_empty)
 
 TEST_F(ReluV2ProtoTest, relu_v2_infer_shape_large)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReluV2")->infer_shape;
     gert::Shape xShape = {1024, 1024};

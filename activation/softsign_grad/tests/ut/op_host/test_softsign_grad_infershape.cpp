@@ -16,7 +16,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 class SoftsignGradProtoTest : public testing::Test {
  protected:
@@ -30,13 +29,6 @@ class SoftsignGradProtoTest : public testing::Test {
 };
 
 TEST_F(SoftsignGradProtoTest, softsign_grad_infershape_3d_test) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftsignGrad")->infer_shape;
 
@@ -58,13 +50,6 @@ TEST_F(SoftsignGradProtoTest, softsign_grad_infershape_3d_test) {
 }
 
 TEST_F(SoftsignGradProtoTest, softsign_grad_infershape_2d_test) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftsignGrad")->infer_shape;
 
@@ -86,13 +71,6 @@ TEST_F(SoftsignGradProtoTest, softsign_grad_infershape_2d_test) {
 }
 
 TEST_F(SoftsignGradProtoTest, softsign_grad_infershape_1d_test) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SoftsignGrad")->infer_shape;
 

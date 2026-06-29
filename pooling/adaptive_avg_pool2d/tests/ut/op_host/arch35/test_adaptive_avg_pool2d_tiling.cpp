@@ -76,7 +76,7 @@ static void ExecuteAdaptiveAvgPool2d950TestCase(
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -169,7 +169,7 @@ static void ExecuteAdaptiveAvgPool2d950FailTestCase(
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
     fe::PlatFormInfos platform_info;
     platform_info.Init();
@@ -308,7 +308,7 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_tiling_invalid_output_dtype_int32)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     optiling::AdaptiveAvgPool2dCompileInfo compile_info;
@@ -377,7 +377,7 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_tiling_parse_invalid_core_num_zero)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     optiling::AdaptiveAvgPool2dCompileInfo compile_info;
@@ -420,7 +420,7 @@ TEST_F(AdaptiveAvgPool2dTiling950Test, test_tiling_parse_invalid_ub_size_zero)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     fe::PlatFormInfos platform_info;
     platform_info.Init();
     optiling::AdaptiveAvgPool2dCompileInfo compile_info;

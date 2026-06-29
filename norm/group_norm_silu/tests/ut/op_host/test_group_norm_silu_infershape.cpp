@@ -22,7 +22,7 @@
 #include "../../../op_graph/group_norm_silu_proto.h"             // NOLINT
 #include "ut_op_common.h"
 // #include "util/util.h"
-#include "platform/platform_info.h"
+#include "test_cube_util.h"
 
 class GroupNormSiluProto : public testing::Test {
  protected:
@@ -52,13 +52,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_infershape_test){
 }
 
 TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_test) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950PR_9589";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+  SetupPlatformInfoByNpuArch("3510", 64);
   ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormSilu"), nullptr);
   auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("GroupNormSilu")->infer_datatype;
 
@@ -84,13 +78,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_test) {
 
 TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test1) {
   // set version
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950PR_9589";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+  SetupPlatformInfoByNpuArch("3510", 64);
   ge::op::GroupNormSilu op;
   op.UpdateInputDesc("x", create_desc({1, 1152, 64, 64}, ge::DT_FLOAT16));
   op.UpdateInputDesc("gamma", create_desc({1152}, ge::DT_FLOAT));
@@ -110,13 +98,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test1) {
 
 TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test2) {
   // set version
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950PR_9589";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+  SetupPlatformInfoByNpuArch("3510", 64);
   ge::op::GroupNormSilu op;
   op.UpdateInputDesc("x", create_desc({1, 1152, 64, 64}, ge::DT_FLOAT16));
   op.UpdateInputDesc("gamma", create_desc({1152}, ge::DT_MAX));
@@ -136,13 +118,7 @@ TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test2) {
 
 TEST_F(GroupNormSiluProto, group_norm_silu_inferdtype_david_test3) {
   // set version
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950PR_9589";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+  SetupPlatformInfoByNpuArch("3510", 64);
   ge::op::GroupNormSilu op;
   op.UpdateInputDesc("x", create_desc({1, 1152, 64, 64}, ge::DT_FLOAT16));
   op.UpdateInputDesc("gamma", create_desc({1152}, ge::DT_MAX));

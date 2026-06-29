@@ -176,7 +176,7 @@ TEST_F(l2_baddbmm_test, case_only_one_empty_tensor)
 
 TEST_F(l2_baddbmm_test, baddbmm_950_case_two_empty_tensor)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({2, 3, 0}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({2, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({2, 5, 0}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -555,7 +555,7 @@ TEST_F(l2_baddbmm_test, case_beta_is_zero)
 // beta == 0 && USE_FP32_ADD 场景，910B上路由至GemmV3融合kernel
 TEST_F(l2_baddbmm_test, baddbmm_910b_beta_0_fp16_use_fp32_add)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    op::NpuArchManager versionManager(NpuArch::DAV_2201);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -573,7 +573,7 @@ TEST_F(l2_baddbmm_test, baddbmm_910b_beta_0_fp16_use_fp32_add)
 
 TEST_F(l2_baddbmm_test, baddbmm_910b_beta_0_bf16_use_fp32_add)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    op::NpuArchManager versionManager(NpuArch::DAV_2201);
     auto self = TensorDesc({1, 3, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -609,7 +609,7 @@ TEST_F(l2_baddbmm_test, case_alpha_is_not_one)
 // 接口整改异常用例 - 950
 TEST_F(l2_baddbmm_test, baddbmm_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -627,7 +627,7 @@ TEST_F(l2_baddbmm_test, baddbmm_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -645,7 +645,7 @@ TEST_F(l2_baddbmm_test, baddbmm_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -663,7 +663,7 @@ TEST_F(l2_baddbmm_test, baddbmm_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -681,7 +681,7 @@ TEST_F(l2_baddbmm_test, baddbmm_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -699,7 +699,7 @@ TEST_F(l2_baddbmm_test, baddbmm_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -718,7 +718,7 @@ TEST_F(l2_baddbmm_test, baddbmm_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
 // 接口整改异常用例 - 310
 TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -736,7 +736,7 @@ TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP16_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -754,7 +754,7 @@ TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP16_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP32_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -772,7 +772,7 @@ TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP32_USE_HF32)
 
 TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP16_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -790,7 +790,7 @@ TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP16_USE_HF32)
 
 TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -808,7 +808,7 @@ TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -828,7 +828,7 @@ TEST_F(l2_baddbmm_test, baddbmm_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
 // 接口整改异常用例 - 950
 TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -846,7 +846,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -864,7 +864,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inpalce_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -882,7 +882,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inpalce_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -900,7 +900,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -918,7 +918,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -937,7 +937,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
 // 接口整改异常用例 - 310
 TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -955,7 +955,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP16_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -973,7 +973,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP16_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP32_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -991,7 +991,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP32_USE_HF32)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP16_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -1009,7 +1009,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP16_USE_HF32)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -1027,7 +1027,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({1, 3, 5}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({1, 3, 4}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({1, 4, 5}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -1045,7 +1045,7 @@ TEST_F(l2_baddbmm_test, baddbmm_inplace_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_baddbmm_test, ascend950_test_bmm_transpose_add1)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({512, 150, 8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({512, 150, 150}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     // 原始shape排布k b n 转换后 b k n
@@ -1063,7 +1063,7 @@ TEST_F(l2_baddbmm_test, ascend950_test_bmm_transpose_add1)
 
 TEST_F(l2_baddbmm_test, ascend950_test_bmm_transpose_add2)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({512, 150, 8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({512, 150, 150}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     // 原始shape排布n b k [8 512 150] 转换后 b k n [512 150 8]
@@ -1081,7 +1081,7 @@ TEST_F(l2_baddbmm_test, ascend950_test_bmm_transpose_add2)
 
 TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_use_hf32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    op::NpuArchManager versionManager(NpuArch::DAV_2201);
     auto self = TensorDesc({4, 16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({4, 16, 32}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({4, 32, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -1099,7 +1099,7 @@ TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_use_hf32)
 
 TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_use_hf32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    op::NpuArchManager versionManager(NpuArch::DAV_2201);
     auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({4, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({4, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
@@ -1117,7 +1117,7 @@ TEST_F(l2_baddbmm_test, baddbmm_16in32out_bf16_bf16_fp32_use_hf32)
 
 TEST_F(l2_baddbmm_test, baddbmm_16in32out_fp16_fp16_fp32_use_fp32_add_bf16_out)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    op::NpuArchManager versionManager(NpuArch::DAV_2201);
     auto self = TensorDesc({4, 16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch1 = TensorDesc({4, 16, 32}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto batch2 = TensorDesc({4, 32, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);

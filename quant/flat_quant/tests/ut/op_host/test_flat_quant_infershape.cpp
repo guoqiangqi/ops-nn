@@ -12,7 +12,7 @@
 #include "infershape_test_util.h"
 #include "ut_op_common.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
+#include "test_cube_util.h"
 #include "../../../op_graph/flat_quant_proto.h"
 
 using namespace ge;
@@ -34,13 +34,7 @@ protected:
 TEST_F(FlatQuantProto, inferDtype_case_1)
 {
     // mock Ascend910B
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    optiCompilationInfo.soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("2201", 64);
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_datatype;
 
@@ -77,13 +71,7 @@ TEST_F(FlatQuantProto, inferDtype_case_1)
 TEST_F(FlatQuantProto, inferDtype_950_case_1)
 {
     // mock Ascend950
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_datatype;
@@ -121,13 +109,7 @@ TEST_F(FlatQuantProto, inferDtype_950_case_1)
 
 TEST_F(FlatQuantProto, inferDtype_950_case_2)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant"), nullptr);
     auto data_type_func = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_datatype;
@@ -166,13 +148,7 @@ TEST_F(FlatQuantProto, inferDtype_950_case_2)
 TEST_F(FlatQuantProto, infershape_case_1)
 {
     // mock Ascend910B
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    optiCompilationInfo.soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("2201", 64);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_shape;
 
     int64_t dimK = 16;
@@ -209,13 +185,7 @@ TEST_F(FlatQuantProto, infershape_case_1)
 TEST_F(FlatQuantProto, infershape_950_case_1)
 {
     // mock Ascend950
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_shape;
 
     int64_t dimK = 16;
@@ -255,13 +225,7 @@ TEST_F(FlatQuantProto, infershape_950_case_1)
 TEST_F(FlatQuantProto, infershape_950_case_2)
 {
     // mock Ascend950
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("FlatQuant")->infer_shape;
 
     int64_t dimK = 16;

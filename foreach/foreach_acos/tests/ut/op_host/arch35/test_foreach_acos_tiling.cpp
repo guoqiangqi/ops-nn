@@ -35,7 +35,7 @@ protected:
 
 using namespace std;
 
-static std::map<std::string, std::string> soc_version_infos_arch35 = {{"Short_SoC_version", "Ascend950"}};
+static std::map<std::string, std::string> soc_version_infos_arch35 = GetVersionInfosByNpuArch("3510");
 
 TEST_F(ForeachAcosArch35Tiling, foreach_acos_arch35_tiling_fp16)
 {

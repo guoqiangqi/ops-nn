@@ -17,7 +17,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 class ApplyGradientDescentProtoTest : public testing::Test {
  protected:
@@ -31,13 +30,6 @@ class ApplyGradientDescentProtoTest : public testing::Test {
 };
 
 TEST_F(ApplyGradientDescentProtoTest, apply_gradient_descent_infershape_verify_test) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ApplyGradientDescent")->infer_shape;
 

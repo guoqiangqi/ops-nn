@@ -32,7 +32,7 @@ protected:
     }
 };
 
-static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+static std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
 // FP32 tiling test: 1 tensor of shape (32, 4, 4, 4)
 // TilingKey: FP32=1 (FOREACH_ADDCDIV_SCALAR_LIST_TPL_SCH_MODE_FLOAT32)

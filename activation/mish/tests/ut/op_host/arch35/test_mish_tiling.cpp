@@ -47,7 +47,7 @@ protected:
 
 TEST_F(MishTilingTest, test_mish_tiling_fp16_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -136,7 +136,7 @@ TEST_F(MishTilingTest, test_mish_tiling_fp16_001)
 
 TEST_F(MishTilingTest, test_mish_tiling_bf16_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -225,7 +225,7 @@ TEST_F(MishTilingTest, test_mish_tiling_bf16_001)
 
 TEST_F(MishTilingTest, test_mish_tiling_fp32_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -314,7 +314,7 @@ TEST_F(MishTilingTest, test_mish_tiling_fp32_001)
 
 TEST_F(MishTilingTest, test_mish_tiling_dtype_mismatch_failed)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -402,7 +402,7 @@ TEST_F(MishTilingTest, test_mish_tiling_dtype_mismatch_failed)
 
 TEST_F(MishTilingTest, test_mish_tiling_shape_mismatch_failed)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -491,7 +491,7 @@ TEST_F(MishTilingTest, test_mish_tiling_shape_mismatch_failed)
 
 TEST_F(MishTilingTest, test_mish_tiling_unsupported_dtype_failed)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,

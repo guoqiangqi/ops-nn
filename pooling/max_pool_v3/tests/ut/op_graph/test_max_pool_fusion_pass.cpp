@@ -11,6 +11,7 @@
 #include <gtest/gtest.h>
 
 #include <string>
+#include <map>
 #include <vector>
 
 #include "platform/platform_info.h"
@@ -25,8 +26,13 @@ using namespace fusion;
 using namespace ops;
 
 namespace {
-void SetPlatform(const std::string &soc)
+void SetPlatform(const std::string &npu_arch)
 {
+    static const std::map<std::string, std::string> archToSoc = {
+        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
+    };
+    auto it = archToSoc.find(npu_arch);
+    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
@@ -139,7 +145,7 @@ class MaxPoolFusionPassTest : public testing::Test {
 protected:
     void SetUp() override
     {
-        SetPlatform("Ascend950");
+        SetPlatform("3510");
     }
 };
 
@@ -223,7 +229,7 @@ TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_test_nchw)
 // test6: unsupported soc Ascend310 -> 融合失败
 TEST_F(MaxPoolFusionPassTest, max_pool_fusion_pass_unsupported_soc)
 {
-    SetPlatform("Ascend310");
+    SetPlatform("2002");
     auto graphBuilder = es::EsGraphBuilder("max_pool_fusion_pass_unsupported_soc");
     auto x = graphBuilder.CreateInput(0, "x", DT_FLOAT, FORMAT_NHWC, {1, 8, 8, 3});
     auto y = CreatePoolNode(graphBuilder, "MaxPool", x,

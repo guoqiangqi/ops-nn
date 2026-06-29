@@ -135,7 +135,7 @@ TEST_F(SwiGluGradTiling, swi_glu_grad_tiling_002) {
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend310P"}, {"NpuArch", "2202"}}; //SocV
+    map<string, string> socversions = GetVersionInfosByNpuArch("2202"); //SocV
     map<string, string> npuarchs = {{"NpuArch", "2002"}};
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
@@ -215,13 +215,13 @@ TEST_F(SwiGluGradTiling, swi_glu_grad_tiling_003) {
                            "Intrinsic_data_move_out2l1_nd2nz": false,
                            "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                            "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                           "CORE_NUM": 64, "socVersion": "Ascend950"}})";
+                           "CORE_NUM": 64}})";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
-    map<string, string> socversions = {{"Short_SoC_version", "ASCEND950"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
-    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, socversions);
+    GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
 
     // platform info
     fe::PlatFormInfos platform_info;

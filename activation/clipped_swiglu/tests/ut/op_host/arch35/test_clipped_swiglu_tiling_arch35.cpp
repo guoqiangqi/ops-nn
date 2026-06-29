@@ -56,11 +56,10 @@ static const string kCompileInfoStr = R"({
     "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
     "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
     "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-    "CORE_NUM": 64, "socVersion": "Ascend950"}
+    "CORE_NUM": 64}
 })";
 
-static const map<string, string> kSocVersion = {
-    {"NpuArch", "3510"}, {"Short_SoC_version", "ASCEND950"}};
+static const map<string, string> kSocVersion = GetVersionInfosByNpuArch("3510");
 
 struct Arch35TilingTestParam {
     gert::StorageShape xShape;

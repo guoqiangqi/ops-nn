@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 class UniqueDimInfershapeTest : public testing::Test {
 protected:
@@ -31,13 +30,6 @@ protected:
 // Basic test: 2D input, check output shapes
 TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_basic_2d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueDim"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueDim")->infer_shape;
@@ -85,13 +77,6 @@ TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_basic_2d)
 // 1D input
 TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_1d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueDim")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
@@ -135,13 +120,6 @@ TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_1d)
 // 3D input
 TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_3d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueDim")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
@@ -185,13 +163,6 @@ TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_3d)
 // Empty input
 TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_empty_input)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueDim")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);
@@ -236,13 +207,6 @@ TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_empty_input)
 // dim != 0 should fail
 TEST_F(UniqueDimInfershapeTest, unique_dim_infershape_invalid_dim)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("UniqueDim")->infer_shape;
     ASSERT_NE(inferShapeFunc, nullptr);

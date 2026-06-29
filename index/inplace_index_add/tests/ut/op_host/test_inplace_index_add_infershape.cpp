@@ -12,7 +12,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 class inplace_index_add:public testing::Test{
     protected:
@@ -26,13 +25,6 @@ class inplace_index_add:public testing::Test{
 };
 
 TEST_F(inplace_index_add, inplace_index_add_infershape_diff_test) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("InplaceIndexAdd")->infer_shape;
     gert::Shape varShape = {-1, 8, 375};

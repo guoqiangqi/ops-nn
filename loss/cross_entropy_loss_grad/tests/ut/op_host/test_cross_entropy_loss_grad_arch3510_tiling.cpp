@@ -68,7 +68,7 @@ static void InitPlatForm(fe::PlatFormInfos& platFormInfo, map<string, string>& s
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}})";
+                          "CORE_NUM": 64}})";
     GetPlatFormInfos(compile_info_string.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
 
     // platform info
@@ -83,7 +83,7 @@ static void DoCELossGradRegbaseNoWeightTilingCase(std::initializer_list<int64_t>
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    map<string, string> socVersion = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socVersion = GetVersionInfosByNpuArch("3510");
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     std::string opType("CrossEntropyLossGrad");
@@ -170,7 +170,7 @@ static void DoCELossGradRegbaseHasWeightTilingCase(std::initializer_list<int64_t
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    map<string, string> socVersion = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socVersion = GetVersionInfosByNpuArch("3510");
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
 
     std::string opType("CrossEntropyLossGrad");

@@ -18,7 +18,6 @@
 #include "ut_op_util.h"
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
-#include "platform/platform_info.h"
 #include "../../../op_graph/confusion_softmax_grad_proto.h"
 
 class ConfusionSoftmaxGradInfershapeTest : public testing::Test {
@@ -36,13 +35,6 @@ protected:
 
 TEST_F(ConfusionSoftmaxGradInfershapeTest, confusion_softmax_grad_infershape_test_0)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     ASSERT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl("ConfusionSoftmaxGrad"), nullptr);
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ConfusionSoftmaxGrad")->infer_shape;

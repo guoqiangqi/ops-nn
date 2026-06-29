@@ -20,6 +20,7 @@
 #include "../../../op_graph/fusion_pass/gather_fusion_pass.h"
 
 #include "version/ge-compiler_version.h"
+#include <map>
 #if GE_COMPILER_VERSION_NUM >= 90000000U
 
 using namespace ut_util;
@@ -28,6 +29,23 @@ using namespace ge;
 using namespace fe;
 using namespace fusion;
 using namespace OPS::NN;
+
+
+static void SetPlatformByArch(const std::string& npu_arch)
+{
+    static const std::map<std::string, std::string> archToSoc = {
+        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
+    };
+    auto it = archToSoc.find(npu_arch);
+    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = soc;
+    optiCompilationInfo.soc_version = soc;
+    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
 
 // ---------------------------------------------------------------------------
 // 辅助函数：构建包含 Gather 节点的测试图
@@ -143,10 +161,7 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend950";
-        optiCompilationInfo.soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        SetPlatformByArch("3510");
     }
 
     void SetUp() override
@@ -154,10 +169,7 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend950";
-        optiCompilationInfo.soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        SetPlatformByArch("3510");
     }
 };
 
@@ -215,10 +227,7 @@ TEST_F(GatherToGatherV2FusionPassTest, gather_ascend950_success)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatformByArch("3510");
 
     auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
     CustomPassContext pass_context;
@@ -235,10 +244,7 @@ TEST_F(GatherToGatherV2FusionPassTest, unsupported_platform_fail)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    optiCompilationInfo.soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatformByArch("2201");
 
     auto graph = BuildGatherTestGraph(DT_FLOAT, {8, 16}, {4});
     CustomPassContext pass_context;

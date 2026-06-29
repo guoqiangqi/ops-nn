@@ -106,7 +106,7 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
     gert::StorageShape outputShape({m, n}, {m, n});
 
     std::string compileInfoStr;
-    if (param.socVersion == "Ascend910B") {
+    if (param.socVersion == "2201") {
         compileInfoStr = R"({
         "hardware_info": {"BT_SIZE": 1024, "load3d_constraints": "0",
                           "Intrinsic_fix_pipe_l0c2out": true, "Intrinsic_data_move_l12ub": true,
@@ -136,7 +136,7 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
             "cube_core_cnt": 32,
             "vector_core_cnt": 64,
             "core_type_list": "CubeCore,VectorCore",
-            "socVersion" : "Ascend950",
+            "NpuArch": "3510",
             "NpuArch" : "3510"
         }})";
     }
@@ -145,10 +145,10 @@ static PergroupBasicApiCaseResult RunPergroupBasicApiCase(const PergroupBasicApi
     std::map<std::string, std::string> aicoreSpec;
     std::map<std::string, std::string> intrinsics;
     std::map<std::string, std::string> version;
-    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, version);
-    socInfos["socVersion"] = param.socVersion;
+    GetPlatFormInfosWithNpuArch(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, version);
+    socInfos["NpuArch"] = param.socVersion;
     aicoreSpec["cube_freq"] = "1800";
-    if (param.socVersion == "Ascend910B") {
+    if (param.socVersion == "2201") {
         version["Short_SoC_version"] = "Ascend910B";
     }
 

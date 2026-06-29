@@ -18,12 +18,30 @@
 #include "ge/compliant_node_builder.h"
 #include "../../../op_graph/fusion_pass/bucketize_v2_fusion_pass.h"
 #include "register/register_custom_pass.h"
+#include <map>
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
 using namespace fe;
 using namespace ops;
+
+
+static void SetPlatformByArch(const std::string& npu_arch)
+{
+    static const std::map<std::string, std::string> archToSoc = {
+        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
+    };
+    auto it = archToSoc.find(npu_arch);
+    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
+    fe::PlatformInfo platformInfo;
+    fe::OptionalInfo optiCompilationInfo;
+    platformInfo.soc_info.ai_core_cnt = 64;
+    platformInfo.str_info.short_soc_version = soc;
+    optiCompilationInfo.soc_version = soc;
+    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+}
 
 class BucketizeFusionPassTest : public testing::Test {
 protected:
@@ -32,10 +50,7 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        platformInfo.str_info.short_soc_version = "Ascend950";
-        optiCompilationInfo.soc_version = "Ascend950";
-        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+        SetPlatformByArch("3510");
     }
 
     static GNode CreateBucketizeNode(es::EsGraphBuilder &graphBuilder, const std::string &nodeName)
@@ -265,10 +280,7 @@ TEST_F(BucketizeFusionPassTest, unsupportedPlatform910_93Fail)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910_93";
-    optiCompilationInfo.soc_version = "Ascend910_93";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatformByArch("2201");
 
     std::vector<int64_t> dimsX{2, 3, 4};
     Shape shapeX(dimsX);
@@ -304,10 +316,7 @@ TEST_F(BucketizeFusionPassTest, unsupportedPlatform910BFail)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910B";
-    optiCompilationInfo.soc_version = "Ascend910B";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetPlatformByArch("2201");
 
     std::vector<int64_t> dimsX{2, 3, 4};
     Shape shapeX(dimsX);
