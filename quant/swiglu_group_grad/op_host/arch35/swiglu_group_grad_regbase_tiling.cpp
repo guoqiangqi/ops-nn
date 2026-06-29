@@ -587,5 +587,6 @@ uint64_t SwigluGroupGradArch35Tiling::GetTilingKey() const
     return key;
 }
 
+REGISTER_OPS_TILING_TEMPLATE(SwigluGroupGrad, SwigluGroupGradArch35Tiling, 0);
 
 }
