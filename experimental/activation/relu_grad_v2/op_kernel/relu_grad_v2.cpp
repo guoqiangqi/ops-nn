@@ -33,7 +33,7 @@ __global__ __aicore__ void relu_grad_v2(GM_ADDR gradients, GM_ADDR features, GM_
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();
     } else if constexpr (std::is_same_v<D_T_X, int8_t> || std::is_same_v<D_T_X, uint8_t>) {
-        NsReluGradV2::KernelReluGradCastVec<D_T_X, half> op; // int8/uint8 -> half (exact), Compare+Select
+        NsReluGradV2::KernelReluGradInt8Vec<D_T_X> op; // int8/uint8 -> half -> fp32 Compare+Select, cast back
         op.Init(gradients, features, backprops, &tilingData, &pipe);
         op.Process();
     } else if constexpr (std::is_same_v<D_T_X, int32_t>) {

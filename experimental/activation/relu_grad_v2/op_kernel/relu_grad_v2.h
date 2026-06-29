@@ -345,6 +345,67 @@ private:
     TBuf<TPosition::VECCALC> maskBuf_;
 };
 
+// Vectorized path for int8 / uint8: Compare/Select on 1-byte types is unreliable, and there is
+// no direct int8->float cast intrinsic, so cast in two steps int8 -> half -> float, do Compare+Select
+// in fp32 (reliable, exact for the int8/uint8 value range), then cast back float -> half -> int8.
+template <typename T>
+class KernelReluGradInt8Vec : public KernelReluGradBase<T, KernelReluGradInt8Vec<T>> {
+public:
+    __aicore__ inline KernelReluGradInt8Vec() = default;
+
+    __aicore__ inline void InitExtraBuffers()
+    {
+        this->pipe_->InitBuffer(featHalfBuf_, this->tileLength_ * sizeof(half));
+        this->pipe_->InitBuffer(gradHalfBuf_, this->tileLength_ * sizeof(half));
+        this->pipe_->InitBuffer(featFpBuf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(gradFpBuf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(outFpBuf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(zeroFpBuf_, this->tileLength_ * sizeof(float));
+        this->pipe_->InitBuffer(maskBuf_, this->tileLength_ * sizeof(uint8_t));
+        LocalTensor<float> zero = zeroFpBuf_.template Get<float>();
+        Duplicate(zero, 0.0f, static_cast<int32_t>(this->tileLength_));
+    }
+
+    __aicore__ inline void Compute(int64_t computeLength)
+    {
+        LocalTensor<T> gradientsLocal = this->inQueueGradients_.template DeQue<T>();
+        LocalTensor<T> featuresLocal = this->inQueueFeatures_.template DeQue<T>();
+        LocalTensor<T> backpropsLocal = this->outQueueBackprops_.template AllocTensor<T>();
+        LocalTensor<half> featHalf = featHalfBuf_.template Get<half>();
+        LocalTensor<half> gradHalf = gradHalfBuf_.template Get<half>();
+        LocalTensor<float> featFp = featFpBuf_.template Get<float>();
+        LocalTensor<float> gradFp = gradFpBuf_.template Get<float>();
+        LocalTensor<float> outFp = outFpBuf_.template Get<float>();
+        LocalTensor<float> zero = zeroFpBuf_.template Get<float>();
+        LocalTensor<uint8_t> mask = maskBuf_.template Get<uint8_t>();
+        int32_t n = static_cast<int32_t>(computeLength);
+
+        Cast(featHalf, featuresLocal, RoundMode::CAST_NONE, n); // int8 -> half
+        Cast(gradHalf, gradientsLocal, RoundMode::CAST_NONE, n);
+        PipeBarrier<PIPE_V>();
+        Cast(featFp, featHalf, RoundMode::CAST_NONE, n); // half -> fp32
+        Cast(gradFp, gradHalf, RoundMode::CAST_NONE, n);
+        PipeBarrier<PIPE_V>();
+        Compare(mask, featFp, zero, CMPMODE::GT, n); // fp32 compare (reliable)
+        PipeBarrier<PIPE_V>();
+        Select(outFp, mask, gradFp, zero, SELMODE::VSEL_TENSOR_TENSOR_MODE, n);
+        PipeBarrier<PIPE_V>();
+        Cast(featHalf, outFp, RoundMode::CAST_RINT, n); // fp32 -> half (reuse featHalf)
+        PipeBarrier<PIPE_V>();
+        Cast(backpropsLocal, featHalf, RoundMode::CAST_RINT, n); // half -> int8
+        this->FinishCompute(backpropsLocal, gradientsLocal, featuresLocal);
+    }
+
+private:
+    TBuf<TPosition::VECCALC> featHalfBuf_;
+    TBuf<TPosition::VECCALC> gradHalfBuf_;
+    TBuf<TPosition::VECCALC> featFpBuf_;
+    TBuf<TPosition::VECCALC> gradFpBuf_;
+    TBuf<TPosition::VECCALC> outFpBuf_;
+    TBuf<TPosition::VECCALC> zeroFpBuf_;
+    TBuf<TPosition::VECCALC> maskBuf_;
+};
+
 } // namespace NsReluGradV2
 
 #endif
