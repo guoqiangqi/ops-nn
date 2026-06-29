@@ -49,7 +49,7 @@
 #include "simt_api/device_functions.h"
 #include "simt_api/asc_fp16.h"
 #include "simt_api/asc_bf16.h"
-#include "swiglu_group_grad_tiling_key.h"
+#include "../swiglu_group_grad_tiling_key.h"
 
 namespace SwigluGroupGradOps {
 using namespace AscendC;
@@ -232,7 +232,7 @@ public:
 
     __aicore__ inline void Init(
         GM_ADDR dy, GM_ADDR x, GM_ADDR topkWeightOptional, GM_ADDR yOrigin, GM_ADDR availTokenOptional, GM_ADDR dxOut,
-        GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, const SwigluGroupGradSimtTilingData* td);
+        GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, const SwigluGroupGradTilingData* td);
 
     __aicore__ inline void Process();
 
@@ -247,7 +247,7 @@ private:
     __gm__ float* gradWeightAddr_ = nullptr;
     __gm__ int64_t* groupIndexAddr_ = nullptr;
 
-    const SwigluGroupGradSimtTilingData* td_ = nullptr;
+    const SwigluGroupGradTilingData* td_ = nullptr;
     int64_t H_ = 0;
     int64_t dim2H_ = 0;
     int64_t totalRows_ = 0;
@@ -258,7 +258,7 @@ private:
 template <typename inType, uint64_t HC, uint64_t HTK, uint64_t HYO, uint64_t HGI>
 __aicore__ inline void SwigluGroupGradSimt<inType, HC, HTK, HYO, HGI>::Init(
     GM_ADDR dy, GM_ADDR x, GM_ADDR topkWeightOptional, GM_ADDR yOrigin, GM_ADDR availTokenOptional, GM_ADDR dxOut,
-    GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, const SwigluGroupGradSimtTilingData* td)
+    GM_ADDR dTopWeightsOutOptional, GM_ADDR workspace, const SwigluGroupGradTilingData* td)
 {
     td_ = td;
     H_ = td->H;
