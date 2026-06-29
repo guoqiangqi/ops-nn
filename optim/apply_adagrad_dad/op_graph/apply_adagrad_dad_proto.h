@@ -16,18 +16,53 @@
 
 namespace ge {
 
+/**
+*@brief Updates "var" according to the ApplyAdagradDA scheme . \n
+
+*@par Inputs:
+*Eight inputs, including:
+* @li var: A mutable Tensor. Must be one of the following types:
+*     TensorType::NumberType(). Should be a Variable Tensor.
+* @li gradient_accumulator: A mutable Tensor. Must have the same
+*     type as "var". Should be a Variable Tensor.
+* @li gradient_squared_accumulator: A mutable Tensor of the same type as "var".
+*     Should be a Variable Tensor.
+* @li grad: A Tensor of the same type as "var", for the gradient.
+* @li lr: A Tensor of the same type as "var".
+*     Learning rate. Must be a scalar.
+* @li l1: A Tensor of the same type as "var".
+*     L1 regularization. Must be a scalar.
+* @li l2: A Tensor of the same type as "var".
+*     L2 regularization. Must be a scalar.
+* @li global_step: A Tensor of type int32 or int64.
+*     Training step number. Must be a scalar . \n
+
+*@par Attributes:
+*use_locking: An optional bool. Defaults to "False".
+*     If "True", updating of the var and accum tensors will be
+*     protected by a lock; otherwise the behavior is undefined,
+*     but may exhibit less contention . \n
+
+*@par Outputs:
+*var: A mutable Tensor. Has the same type as "var".
+*gradient_accumulator: A mutable Tensor. Has the same type as "var".
+*gradient_squared_accumulator: A mutable Tensor. Has the same type as "var" . \n
+
+*@par Third-party framework compatibility
+*Compatible with the TensorFlow operator ApplyAdagradDA.
+*/
 REG_OP(ApplyAdagradDAD)
-    .INPUT(var, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .INPUT(gradient_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .INPUT(gradient_squared_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .INPUT(grad, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .INPUT(lr, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .INPUT(l1, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .INPUT(l2, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
+    .INPUT(var, TensorType::NumberType())
+    .INPUT(gradient_accumulator, TensorType::NumberType())
+    .INPUT(gradient_squared_accumulator, TensorType::NumberType())
+    .INPUT(grad, TensorType::NumberType())
+    .INPUT(lr, TensorType::NumberType())
+    .INPUT(l1, TensorType::NumberType())
+    .INPUT(l2, TensorType::NumberType())
     .INPUT(global_step, TensorType({DT_INT32, DT_INT64}))
-    .OUTPUT(var, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .OUTPUT(gradient_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
-    .OUTPUT(gradient_squared_accumulator, TensorType({DT_FLOAT16, DT_BFLOAT16, DT_FLOAT}))
+    .OUTPUT(var, TensorType::NumberType())
+    .OUTPUT(gradient_accumulator, TensorType::NumberType())
+    .OUTPUT(gradient_squared_accumulator, TensorType::NumberType())
     .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdagradDAD)
 
