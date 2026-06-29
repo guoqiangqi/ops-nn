@@ -21,7 +21,7 @@
 #endif
 #include "../../utils/common_utils.h"
 #include "../../utils/device_utils.h"
-#include "fusion_x3_copy_utils.h"
+#include "../../tile/x3_copy_utils.h"
 
 namespace Cmct {
 namespace Gemm {
