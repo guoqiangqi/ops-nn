@@ -58,6 +58,8 @@ constexpr size_t WORKSPACE_NUM = 1;
 //   total = 20*baseLen + 160 + reserved
 constexpr int64_t BYTES_PER_ELEM = 20;       // (8+8+4) for x, y, int32temp
 
+// arch35 平台信息接入：获取 AIV 核数与 UB 容量，供后续多核切分与 UB 预算计算使用。
+// 本函数为 arch35 tiling 的标准平台接入段，与同族算子保持一致的获取方式。
 static ge::graphStatus GetPlatformInfo(gert::TilingContext* context, uint64_t* ubSize, int64_t* coreNum)
 {
     fe::PlatFormInfos* platformInfoPtr = context->GetPlatformInfo();
@@ -76,11 +78,7 @@ static ge::graphStatus GetShapeAttrsInfo(
     int64_t* numBits,
     bool* narrowRange)
 {
-    auto inputX = context->GetInputShape(0);
-    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
-    auto shapeX = inputX->GetStorageShape();
-    *totalLength = shapeX.GetShapeSize();
-
+    // 读取属性并校验 num_bits 范围 [2,16]（TF 原生规范，与 canndev TBE 实现一致）
     // attrs: [0]=num_bits(Int64), [1]=narrow_range(Bool)
     auto attrs = context->GetAttrs();
     if (attrs != nullptr) {
@@ -92,6 +90,16 @@ static ge::graphStatus GetShapeAttrsInfo(
         *numBits = 8;
         *narrowRange = false;
     }
+
+    OP_CHECK_IF(*numBits < 2 || *numBits > 16,
+                OP_LOGE(context, "FakeQuantWithMinMaxVars num_bits must be in [2,16], got %ld.", *numBits),
+                return ge::GRAPH_FAILED);
+
+    // 获取输入 x 的 shape 信息，计算总元素数供后续多核切分使用
+    auto inputX = context->GetInputShape(0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, inputX);
+    auto shapeX = inputX->GetStorageShape();
+    *totalLength = shapeX.GetShapeSize();
 
     return ge::GRAPH_SUCCESS;
 }
