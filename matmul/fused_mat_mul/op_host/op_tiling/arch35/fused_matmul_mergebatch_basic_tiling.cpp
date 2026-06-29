@@ -14,6 +14,7 @@
  */
 
 #include "fused_matmul_mergebatch_basic_tiling.h"
+#include "fused_matmul_builtin_tiling.h"
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
@@ -31,25 +32,7 @@ bool FusedMatMulMergeBatchBasicApiTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
-    if (opType == "add" || opType == "mul") {
-        if (compileInfo_.aivNum != (compileInfo_.aicNum * NUM_TWO)) {
-            OP_LOGW(args_.opName, "FusedMatMul MergeBatch add/mul only supports aivNum == aicNum * 2");
-            return false;
-        }
-        if (args_.aFormat != ge::FORMAT_ND || args_.bFormat != ge::FORMAT_ND) {
-            OP_LOGD(args_.opName, "FusedMatMul MergeBatch add/mul only supports ND format");
-            return false;
-        }
-        auto x3Desc = context_->GetOptionalInputDesc(INPUT_X3_IDX);
-        if (x3Desc == nullptr) {
-            OP_LOGD(args_.opName, "FusedMatMul MergeBatch add/mul requires x3 input");
-            return false;
-        }
-        if (x3Desc->GetStorageFormat() != ge::FORMAT_ND) {
-            OP_LOGD(args_.opName, "FusedMatMul MergeBatch add/mul only supports ND x3 format");
-            return false;
-        }
-    } else if (opType != "relu" && !opType.empty()) {
+    if (opType != "relu" && opType != "add" && opType != "mul" && !opType.empty()) {
         OP_LOGD(args_.opName, "MergeBatch model only supports add, mul, relu or empty op type in FusedMatMul");
         return false;
     }
