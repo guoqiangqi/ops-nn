@@ -14,6 +14,7 @@
  */
 
 #include "swiglu_group_grad_tiling_base.h"
+#include <string>
 #include <graph/utils/type_utils.h>
 
 namespace optiling {
@@ -106,7 +107,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
     auto yOriginShapePtr = context->GetInputShape(YORIGIN_INDEX);
     auto groupIndexShapePtr = context->GetInputShape(GROUP_INDEX_INDEX);
 
-    auto dumpShape = [](int64_t idx, const gert::Shape* shapePtr) -> std::string {
+    auto dumpShape = [](int64_t idx, const gert::StorageShape* shapePtr) -> std::string {
         if (shapePtr == nullptr) {
             return std::string("idx ") + std::to_string(idx) + ": nullptr";
         }
@@ -114,7 +115,7 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
         std::string msg = "idx " + std::to_string(idx) + ": dimNum=" + std::to_string(s.GetDimNum());
         if (s.GetDimNum() > 0) {
             msg += " dims=[";
-            for (int64_t d = 0; d < s.GetDimNum(); d++) {
+            for (size_t d = 0; d < s.GetDimNum(); d++) {
                 if (d > 0) { msg += ","; }
                 msg += std::to_string(s.GetDim(d));
             }
