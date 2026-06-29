@@ -298,12 +298,18 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
   CHECK_RET(sourceContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
   const aclTensor* alphaTensor = nullptr;
   bool is91095 = Ops::NN::AclnnUtil::IsRegbase();
+  OP_LOGI("inside aclnn index add");
   bool useNewOp = (GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910B ||
     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND910_93 ||
     GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950) && dim == 0 &&
     self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM &&
     (self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16) &&
     (!(self->GetViewShape().GetDimNum() == 0 && index->GetViewShape().GetShapeSize() == 1));
+  OP_LOGI("307usedNew=%d, is950=%d, dim is %d", useNewOp, GetCurrentPlatformInfo().GetSocVersion() == SocVersion::ASCEND950, dim);
+  bool otherCondition1 = self->GetViewShape().GetDim(0) < MAX_SORT_SHAPE_DIM;
+  bool otherCondition2 = self->GetDataType() == op::DataType::DT_BF16 || self->GetDataType() == op::DataType::DT_FLOAT16;
+  bool otherCondition3 = (!(self->GetViewShape().GetDimNum() == 0 && index->GetViewShape().GetShapeSize() == 1));
+  OP_LOGI("311otherCondition1 = %d, otherCondition2 = %d, otherCondition3 = %d", otherCondition1, otherCondition2, otherCondition3);
   if (self->GetDataType() == op::DataType::DT_BF16 && !useNewOp && !is91095) {
     selfContiguous = l0op::Cast(selfContiguous, op::DataType::DT_FLOAT, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
@@ -324,12 +330,15 @@ aclnnStatus aclnnIndexAddGetWorkspaceSize(const aclTensor *self, const int64_t d
   if (inplaceScatterAddSupport(selfContiguous, dim, alpha)) {
  	  indexAddOut = l0op::InplaceScatterAddAiCore(selfContiguous, indexContiguous, sourceContiguous, uniqueExecutor.get());
  	} else if (useNewOp) {
+    OP_LOGI("inside usedNewOp327");
     indexAddOut = DoIndexAddWithSorted(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
                                        uniqueExecutor.get());
   } else if (IsAICoreSupport(self)) {
+    OP_LOGI("inside 332");
     indexAddOut = l0op::InplaceIndexAddAiCore(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
                                               uniqueExecutor.get());
   } else {
+    OP_LOGI("inside 336");
     indexAddOut = l0op::InplaceIndexAddAiCpu(selfContiguous, dim, indexContiguous, sourceContiguous, alphaTensor,
                                              uniqueExecutor.get());
   }
