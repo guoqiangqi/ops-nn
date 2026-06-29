@@ -41,7 +41,7 @@ struct FusionOpSelector<0, MmOutType, X3Type> {
     using type = Block::DefaultFusion<MmOutType, MmOutType>;
 };
 
-template<uint64_t InnerPrecise, class C_TYPE>
+template<int8_t InnerPrecise, class C_TYPE>
 struct MmOutTypeSelector;
 
 template<class C_TYPE>
@@ -55,7 +55,8 @@ struct MmOutTypeSelector<1, C_TYPE> {
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE, class A_LAYOUT,
-          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0, uint64_t INNER_PRECISE = 0>
+          class B_LAYOUT, class C_LAYOUT, uint64_t FULL_LOAD_MODE = 0, uint64_t FUSED_OP_TYPE = 0,
+          int8_t INNER_PRECISE = 0>
 __aicore__ inline void MatMulMixWithoutQueActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
     GM_ADDR yGM, GM_ADDR x3GM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData, int64_t batch = 0)
 {
