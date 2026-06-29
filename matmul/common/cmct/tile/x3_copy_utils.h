@@ -8,6 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+/*!
+ * \file tile/x3_copy_utils.h
+ * \brief Utilities for copying the x3 tensor used by fused add/mul epilogues.
+ */
+
 #pragma once
 
 namespace Cmct {
@@ -73,12 +78,11 @@ __aicore__ inline void CopyFusionX3Broadcast(
 }
 
 template <typename DataTypeIn, typename DataTypeOut, typename LocalTensor>
-__aicore__ inline bool CopyFusionX3(
+__aicore__ inline bool CopyFusionX3Aligned(
     LocalTensor inputLocal, AscendC::GlobalTensor<DataTypeIn>& inputGlobal, int64_t offset, int64_t curAivM,
-    int64_t curAivN, int64_t strideN, int64_t stageSize, bool needNdDma, bool fixp1v2, bool x3BatchBroadcast,
-    int64_t x3M, bool enablePad)
+    int64_t curAivN, int64_t strideN, int64_t stageSize, bool needNdDma, int64_t curAivNAlign,
+    uint32_t dstStride, bool x3BatchBroadcast, int64_t x3M, bool enablePad, bool enableMte3Mte2Sync = true)
 {
-    int64_t curAivNAlign = fixp1v2 ? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<DataTypeIn>(curAivN);
     if (curAivNAlign <= 0 || curAivN <= 0 || strideN <= 0 || stageSize <= 0) {
         return false;
     }
@@ -87,13 +91,13 @@ __aicore__ inline bool CopyFusionX3(
             inputLocal, inputGlobal, curAivM, curAivNAlign, strideN, stageSize);
     }
 
-    AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+    if (enableMte3Mte2Sync) {
+        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
+    }
     uint16_t blockCount = static_cast<uint16_t>(stageSize / curAivNAlign);
     uint32_t blockLen = static_cast<uint32_t>(curAivN * sizeof(DataTypeOut));
     uint32_t srcStride = static_cast<uint32_t>((strideN - curAivN) * sizeof(DataTypeIn));
-    uint32_t dstStride =
-        fixp1v2 ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE) : 0;
     AscendC::DataCopyExtParams copyParams{blockCount, blockLen, srcStride, dstStride, 0};
     AscendC::DataCopyPadExtParams<DataTypeIn> padParams{enablePad, 0, 0, 0};
     if (!x3BatchBroadcast || x3M <= 0) {
@@ -104,6 +108,20 @@ __aicore__ inline bool CopyFusionX3(
             padParams);
     }
     return true;
+}
+
+template <typename DataTypeIn, typename DataTypeOut, typename LocalTensor>
+__aicore__ inline bool CopyFusionX3(
+    LocalTensor inputLocal, AscendC::GlobalTensor<DataTypeIn>& inputGlobal, int64_t offset, int64_t curAivM,
+    int64_t curAivN, int64_t strideN, int64_t stageSize, bool needNdDma, bool fixp1v2, bool x3BatchBroadcast,
+    int64_t x3M, bool enablePad)
+{
+    int64_t curAivNAlign = fixp1v2 ? CeilAlign(curAivN, AscendC::BLOCK_CUBE) : AlignBlock<DataTypeIn>(curAivN);
+    uint32_t dstStride =
+        fixp1v2 ? static_cast<uint32_t>((curAivNAlign - curAivN) * sizeof(DataTypeOut) / UB_ALIGN_SIZE) : 0;
+    return CopyFusionX3Aligned<DataTypeIn, DataTypeOut>(
+        inputLocal, inputGlobal, offset, curAivM, curAivN, strideN, stageSize, needNdDma, curAivNAlign, dstStride,
+        x3BatchBroadcast, x3M, enablePad);
 }
 } // namespace Detail
 } // namespace Block
