@@ -666,6 +666,7 @@ bool QBMMV3StreamKTiling::IsCapable()
                 benefitGate.workspaceExtraBytes, benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes,
                 benefitGate.transposeExtraBytes, benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille,
                 benefitGate.extraCostPermille, benefitGate.requiredSavedPermille);
+        return true;
     } else {
         OP_LOGW(inputParams_.opName,
                 "QBMM_STREAMK_BENEFIT_GATE_REJECT reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
@@ -687,6 +688,7 @@ bool QBMMV3StreamKTiling::IsCapable()
                 benefitGate.workspaceExtraBytes, benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes,
                 benefitGate.transposeExtraBytes, benefitGate.requiredSavedBytes, benefitGate.savedMte2Permille,
                 benefitGate.extraCostPermille, benefitGate.requiredSavedPermille);
+        return false;
     }
     std::fprintf(stderr,
                  "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
