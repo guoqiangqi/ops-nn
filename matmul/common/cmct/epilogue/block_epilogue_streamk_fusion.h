@@ -67,7 +67,6 @@ public:
     uint64_t round_ = 1;
     uint64_t aivMte2Num_ = 0;
     uint64_t usedCoreNum_ = 0;
-    bool innerPrecise_ = false;
 
     struct AivParams {
         uint64_t indexParams = 0;
@@ -160,7 +159,7 @@ public:
         // innerPrecise_为true时fp16、bf16升精度计算
         if constexpr (sizeof(OutType) == sizeof(float)) {
             RunFusionFloat(ubAddTensor, paddedN, tilePaddedSize);
-        } else if (innerPrecise_) {
+        } else  if constexpr (INNER_PRECISE == 1) {
             RunFusionNormalPrecision(ubAddTensor, paddedN, tilePaddedSize);
         } else {
             RunFusionHighPrecision(ubAddTensor, paddedN, tilePaddedSize);

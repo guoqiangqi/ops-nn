@@ -420,6 +420,7 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
     int64_t innerPrecise = *(context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX));
+    printf("=============== FusedMatMulTiling inner_precise is %ld\n", innerPrecise);
 
     // high level, trans, mm basic, no fullload, on the fly, fuse_op_type, inner_precise
     uint64_t tilingKey = GET_TPL_TILING_KEY(
