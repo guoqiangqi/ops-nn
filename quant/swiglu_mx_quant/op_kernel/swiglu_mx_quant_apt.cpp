@@ -50,7 +50,7 @@ struct RoundModeMapper {
 template <template<typename, typename, typename, bool, AscendC::RoundMode, bool> class OpClass,
           bool IsActLast, uint64_t GroupIndexType, uint64_t RoundMode>
 __aicore__ inline void LaunchQuantOp(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR mxscale,
-                                     GM_ADDR usrWorkspace, SwigluMxQuantTilingData* tilingData, TPipe* pipe)
+                                     GM_ADDR usrWorkspace, const SwigluMxQuantTilingData* tilingData, TPipe* pipe)
 {
     constexpr AscendC::RoundMode ascendcRoundMode = RoundModeMapper<RoundMode>::value;
     if constexpr (GroupIndexType == TPL_NO_GROUP_INDEX) {
