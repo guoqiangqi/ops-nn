@@ -45,51 +45,38 @@ uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetTilingKey() const
         .GetTilingKey();
 }
 
-bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsMat2TransposeNonContiguous(
-    const gert::Shape& viewShape) const
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsInputNonContiguous(uint32_t inputIdx) const
 {
-    auto mat2ViewStride = context_->GetInputStride(1);
-    int64_t dimNum = mat2ViewStride->GetDimNum();
-    StrideIndexPairs strideIndexPairs;
-    strideIndexPairs.reserve(dimNum);
-    auto lastStride = INT64_MAX;
-    bool isTranspose = false;
+    if (!context_->InputIsView(inputIdx)) {
+        return false;
+    }
+    auto strides = context_->GetInputStride(inputIdx);
+    auto viewShape = context_->GetInputShape(inputIdx)->GetOriginShape();
+    int64_t dimNum = strides->GetDimNum();
+    StrideIndexPairs pairs;
+    pairs.reserve(dimNum);
     for (int64_t i = 0; i < dimNum; i++) {
-        int64_t curStride = mat2ViewStride->GetStride(i);
+        int64_t curStride = strides->GetStride(i);
         if (curStride == 0 || viewShape[i] == 1) {
-            return false;
+            continue;
         }
-        if (lastStride < curStride) {
-            isTranspose = true;
-        }
-        lastStride = curStride;
-        strideIndexPairs.emplace_back(std::make_pair(curStride, std::make_pair(i, viewShape[i])));
+        pairs.emplace_back(std::make_pair(curStride, std::make_pair(i, viewShape[i])));
     }
-    if (!isTranspose) {
+    if (pairs.empty()) {
         return false;
     }
-    std::sort(strideIndexPairs.rbegin(), strideIndexPairs.rend());
-    if (!IsContiguousStride(strideIndexPairs)) {
-        return false;
-    }
-    std::vector<int> indexs;
-    for (auto it = strideIndexPairs.begin(); it != strideIndexPairs.end(); it++) {
-        indexs.push_back(it->second.first);
-    }
-    std::set<std::vector<int>> transposeNeed = {{2, 0, 1}};
-    std::set<std::vector<int>> transposeNoNeed = {{1, 0, 2}};
-    auto isNeedSwap = find(transposeNeed.begin(), transposeNeed.end(), indexs);
-    auto isNoNeedSwap = find(transposeNoNeed.begin(), transposeNoNeed.end(), indexs);
-    if (isNeedSwap == transposeNeed.end() && isNoNeedSwap == transposeNoNeed.end()) {
-        return false;
-    }
-    return true;
+    std::sort(pairs.rbegin(), pairs.rend());
+    return !IsContiguousStride(pairs);
 }
 
 bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
 {
     if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] The NZ format is not supported.");
+        return false;
+    }
+    if (IsInputNonContiguous(0) || IsInputNonContiguous(1)) {
+        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Non-contiguous input strides not supported.");
         return false;
     }
     if (batchInfo_->batchBias > 1UL) {
@@ -263,25 +250,6 @@ ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::DoOpTiling()
     runInfo_.iterBatchL0 = std::max(std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_, iterBatchL1_}), 1UL);
     runInfo_.bmmRunInfo.broadcastAxisA = broadcastAxisA_;
     runInfo_.bmmRunInfo.broadcastAxisB = broadcastAxisB_;
-
-
-    auto mat2ViewShape = context_->GetInputShape(1)->GetOriginShape();
-    if (context_->InputIsView(1) && IsMat2TransposeNonContiguous(mat2ViewShape)) {
-        const size_t mat2DimNum = mat2ViewShape.GetDimNum();
-        size_t innerBatch = mat2ViewShape[mat2DimNum - NUM_THREE];
-        size_t upperBound = std::min(innerBatch, runInfo_.iterBatchL1);
-        size_t iterBatchL1 = 1;
-        for (size_t x = upperBound; x >= 1; --x) {
-            if (innerBatch % x == 0) {
-                iterBatchL1 = x;
-                break;
-            }
-        }
-        runInfo_.iterBatchL1 = iterBatchL1;
-        runInfo_.innerBatch = innerBatch;
-        runInfo_.iterBatchL0 =
-            std::max(std::min({iterBatchL0A_, iterBatchL0C_, runInfo_.iterBatchL0, runInfo_.iterBatchL1}), 1UL);
-    }
 
     if (l0CanLoadBatch_) {
         runInfo_.baseM = alignMValue_;

@@ -34,9 +34,9 @@ protected:
 
     ge::graphStatus GetTilingData(TilingResult& tiling) const override;
 
-    bool IsMat2TransposeNonContiguous(const gert::Shape& viewShape) const;
-
     bool IsContiguousStride(StrideIndexPairs& strideIndexPairs) const;
+
+    bool IsInputNonContiguous(uint32_t inputIdx) const;
 
 private:
     uint64_t alignMValue_{0};
