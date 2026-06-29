@@ -111,7 +111,7 @@ public:
         AscendC::DataCopyExtParams loadParams{
             1, static_cast<uint32_t>(copyElems * sizeof(DataTypeIn)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
-        printf("============   matmul cpoyin ============\n")
+        printf("============   matmul cpoyin ============\n");
         DumpTensor(workspaceGlobal_[wsBase], 0 ,copyElems);
         AscendC::DataCopyPad(cLocal_, workspaceGlobal_[wsBase], loadParams, padParams);
         DumpTensor(cLocal_, 0 ,copyElems);
