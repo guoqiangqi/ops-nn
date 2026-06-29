@@ -17,7 +17,6 @@
 #include "tiling/platform/platform_ascendc.h"
 
 #include "../op_kernel/logsigmoid_grad_tiling_data.h"
-#include "../op_kernel/logsigmoid_grad_tiling_key.h"
 
 namespace optiling {
 
@@ -257,7 +256,7 @@ static ge::graphStatus LogsigmoidGradTilingFunc(gert::TilingContext *context)
                 OP_LOGE(context, "FillTilingData error"), return ge::GRAPH_FAILED);
 
     context->SetBlockDim(blockDim);
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint64_t>(LOGSIGMOID_GRAD_TPL_SCH_MODE_0));
+    context->SetTilingKey(0);
     return ge::GRAPH_SUCCESS;
 }
 

@@ -4,6 +4,7 @@
 
 | 产品 | 是否支持 |
 | :--- | :---: |
+| <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> | √ |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term> | √ |
 
 ## 功能说明
@@ -53,6 +54,7 @@ aclnnStatus aclnnLogSigmoidBackward(
 - `gradOutput`、`self`、`gradInput` 的 `shape` 必须完全一致。
 - `buffer` 在当前 ACLNN 首段仅要求非空；推荐调用方传入与 `self` 同 dtype、同 shape 的 Tensor。
 - 支持标量、空 Tensor 和 1 到 8 维 Tensor；低精度路径在 kernel 内升精度到 `float32` 计算。
+- <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>、<term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term> 额外支持 `bfloat16`。
 
 ## 返回值
 

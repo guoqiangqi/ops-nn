@@ -12,11 +12,9 @@
 
 #include "logsigmoid_grad.h"
 
-template <uint32_t schMode>
-__global__ __aicore__ void logsigmoid_grad(
+extern "C" __global__ __aicore__ void logsigmoid_grad(
     GM_ADDR gradOutput, GM_ADDR self, GM_ADDR buffer, GM_ADDR out, GM_ADDR workspace, GM_ADDR tiling)
 {
-    (void)schMode;
     (void)workspace;
     REGISTER_TILING_DEFAULT(LogsigmoidGradTilingData);
     GET_TILING_DATA_WITH_STRUCT(LogsigmoidGradTilingData, tilingData, tiling);

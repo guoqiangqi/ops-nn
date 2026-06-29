@@ -31,8 +31,11 @@ const std::initializer_list<op::DataType> ASCEND910B_DTYPE_SUPPORT_LIST = {
 
 inline bool CheckNpuArchSupportsBf16()
 {
-    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
+    const auto curSoc = GetCurrentPlatformInfo().GetSocVersion();
+    if (curSoc == SocVersion::ASCEND910B || curSoc == SocVersion::ASCEND910_93) {
+        return true;
+    }
+    return Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch());
 }
 
 inline const std::initializer_list<op::DataType> &GetDtypeSupportList()

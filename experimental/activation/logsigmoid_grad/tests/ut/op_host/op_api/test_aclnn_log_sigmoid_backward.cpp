@@ -23,8 +23,11 @@ namespace {
 
 bool CheckCurrentArchSupportsBf16()
 {
-    const auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    return curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch);
+    const auto curSoc = GetCurrentPlatformInfo().GetSocVersion();
+    if (curSoc == SocVersion::ASCEND910B || curSoc == SocVersion::ASCEND910_93) {
+        return true;
+    }
+    return Ops::NN::AclnnUtil::IsRegbase(GetCurrentPlatformInfo().GetCurNpuArch());
 }
 
 }  // namespace

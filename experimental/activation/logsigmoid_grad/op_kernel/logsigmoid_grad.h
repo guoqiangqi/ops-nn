@@ -14,7 +14,6 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "logsigmoid_grad_tiling_data.h"
-#include "logsigmoid_grad_tiling_key.h"
 
 namespace NsLogsigmoidGrad {
 
