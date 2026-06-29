@@ -105,7 +105,7 @@ static ge::graphStatus GetShapeAttrsInfo(
                 OP_LOGE(context, "ApplyAdagradV2d: unsupported dtype"),
                 return ge::GRAPH_FAILED);
 
-    // 获取 update_slots 属性（lr/epsilon 已改为 Tensor 输入，不在属性中）
+    // 获取 update_slots 属性（lr/epsilon 为 Tensor 输入，不在属性中）
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {
         const bool* usPtr = attrs->GetBool(0);
@@ -227,7 +227,7 @@ static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
     context->SetBlockDim(static_cast<uint32_t>(tiling->blockNum));
 
     // 8. 设置 TilingKey（编码 dtype + updateSlots = 6 组合）
-    // lr/epsilon 已改为 Tensor 输入，无需 TilingKey 编码（CACHE-SAFE）
+    // lr/epsilon 为 Tensor 输入，无需 TilingKey 编码（CACHE-SAFE）
     uint32_t dTypeX = static_cast<uint32_t>(dataType);
     uint64_t usVal = static_cast<uint64_t>(updateSlots ? 1 : 0);
     ASCENDC_TPL_SEL_PARAM(context, dTypeX, usVal);

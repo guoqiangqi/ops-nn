@@ -178,8 +178,7 @@ static ge::graphStatus TilingParseForApplyAdagradDAD([[maybe_unused]] gert::Tili
 struct ApplyAdagradDADCompileInfo {};
 
 // Tiling registration
-// CACHE-SAFE: No TilingInputsDataDependency needed since scalar values
-// are no longer stored in TilingData. The kernel reads them from GM_ADDR.
+// CACHE-SAFE: 标量值不存入 TilingData，kernel 从 GM_ADDR 读取，无需 TilingInputsDataDependency。
 IMPL_OP_OPTILING(ApplyAdagradDAD)
     .Tiling(ApplyAdagradDADTilingFunc)
     .TilingParse<ApplyAdagradDADCompileInfo>(TilingParseForApplyAdagradDAD);
