@@ -29,7 +29,7 @@ constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t SIZE_OF_FLOAT = 4;
 constexpr int64_t UB_FACTOR = 7;
 
-constexpr double CLAMP_LIMIT_DEFAULT = 0.0;
+constexpr double CLAMP_LIMIT_DEFAULT = -1.0;
 constexpr double DST_TYPE_MAX_FINITE_DEFAULT = 448.0;
 
 constexpr int64_t QUANT_MODE_DYNAMIC = 3;
@@ -155,10 +155,10 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::GetAttr()
 
     auto clampLimitPtr = attrs->GetAttrPointer<float>(ATTR_INDEX_CLAMP_LIMIT);
     clampLimit_ = (clampLimitPtr != nullptr) ? static_cast<double>(*clampLimitPtr) : CLAMP_LIMIT_DEFAULT;
-    OP_CHECK_IF((clampLimit_ < 0.0),
-        OP_LOGE(context_->GetNodeName(), "clamp_limit must be >= 0.0, got %f.", clampLimit_),
+    OP_CHECK_IF((clampLimit_ < 0.0 && clampLimit_ != -1.0),
+        OP_LOGE(context_->GetNodeName(), "clamp_limit must be -1 or > 0.0, got %f.", clampLimit_),
         return ge::GRAPH_FAILED);
-    hasClamp_ = (clampLimit_ != 0.0);
+    hasClamp_ = (clampLimit_ > 0.0);
 
     auto dstTypeMaxFinitePtr = attrs->GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX_FINITE);
     dstTypeMaxFinite_ = (dstTypeMaxFinitePtr != nullptr) ? static_cast<double>(*dstTypeMaxFinitePtr)

@@ -71,7 +71,7 @@ private:
     int64_t groupNum_ = 0;
     bool hasClamp_ = false;
     bool outputOrigin_ = false;
-    double clampLimit_ = 0.0;
+    double clampLimit_ = -1.0;
     double dstTypeMaxFinite_ = 448.0;
     int64_t usedCoreNum_ = 1;
     int64_t tokensPerCore_ = 0;
