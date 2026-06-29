@@ -43,10 +43,20 @@ public:
         const GlobalTensor<ChannelWiseT> &tensorGm, uint64_t loadNum, uint64_t gmStartAddr)
     {
         uint64_t byteNum = sizeof(ChannelWiseT);
-        InitConstValueParams<ChannelWiseT> initParams(
-            1, static_cast<uint16_t>(AlignB(loadNum, BLOCK_L0_N) * byteNum / C0_SIZE), 0, 0);
+        InitConstValueParams<ChannelWiseT> initParams;
+        DataCopyParams dataCopyParams;
+        uint16_t initDataNum = AlignB(loadNum, BLOCK_L0_N) * byteNum / C0_SIZE;
+        if constexpr (Intf::groupOptPreloadFlag) {
+            initParams = InitConstValueParams<ChannelWiseT>(1,
+                static_cast<uint16_t>(initDataNum * self_->ctx.singleGroupOpt), 0, 0);
+            dataCopyParams = DataCopyParams(self_->ctx.singleGroupOpt, loadNum * byteNum,
+                (self_->ctx.convTilingData->coutOpt - loadNum) * byteNum, 0);
+        } else {
+            initParams = InitConstValueParams<ChannelWiseT>(1, static_cast<uint16_t>(initDataNum), 0, 0);
+            dataCopyParams = DataCopyParams(1, loadNum * byteNum, 0, 0);
+        }
         InitConstValue<ChannelWiseT>(tensorL1, initParams);
-        DataCopyParams dataCopyParams(1, loadNum * byteNum, 0, 0);
+        PipeBarrier<PIPE_MTE2>();
         uint8_t rightPadding = (uint8_t)(AlignB(loadNum * byteNum, PADDING_ALIGN_SIZE) / byteNum - loadNum);
         DataCopyPadParams padParams(true, 0, rightPadding, 0);
         DataCopyPad<ChannelWiseT>(tensorL1, tensorGm[gmStartAddr], dataCopyParams, padParams);
@@ -99,9 +109,7 @@ public:
                           self_->ctx.nL0Iter * self_->ctx.convTilingData->nL0;
             }
             if constexpr (Intf::groupOptPreloadFlag) {
-                offset += self_->ctx.groupOptIter * self_->ctx.convTilingData->orgCo /
-                          self_->ctx.convTilingData->groups *
-                          self_->ctx.convTilingData->enlarge;
+                offset += self_->ctx.groupOptIter * currentNL0_;
             }
         }
 
@@ -168,10 +176,13 @@ public:
         isLoaded = true;
         param_.SetMStartPosition(0);
         param_.SetKStartPosition(0);
-        param_.SetMStep(static_cast<uint16_t>(self_->ctx.currentNL0Align / BLOCK_L0_N)); 
-        param_.SetKStep(static_cast<uint16_t>(AlignB(self_->ctx.convTilingData->kBL1, Intf::k0)/Intf::k0));
+        uint16_t nL0Tail = self_->ctx.nBL1Tail % self_->ctx.convTilingData->nL0;
+        nL0Tail = nL0Tail == 0 ? self_->ctx.convTilingData->nL0 : nL0Tail;
+        uint16_t mGap = static_cast<uint16_t>(CeilDiv(nL0Tail, BLOCK_L0_N));
+        param_.SetMStep(mGap);
+        param_.SetKStep(static_cast<uint16_t>(CeilDiv(self_->ctx.convTilingData->kBL1, Intf::k0)));
         param_.SetSrcStride(static_cast<uint16_t>(self_->ctx.convTilingData->nBL1 / BLOCK_L0_N));
-        param_.SetDstStride(static_cast<uint16_t>(self_->ctx.currentNL0Align / BLOCK_L0_N));
+        param_.SetDstStride(mGap);
         param_.SetIfTranspose(false);
         LoadData<TPosition::B2, TPosition::B1, typename Intf::WeightT>(bl0, self_->ctx.bl1, param_);
     }

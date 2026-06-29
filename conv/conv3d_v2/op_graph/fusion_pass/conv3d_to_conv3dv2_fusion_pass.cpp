@@ -15,6 +15,7 @@
 #include "graph/utils/type_utils.h"
 #include "log/log.h"
 #include "platform/platform_info.h"
+#include "version/ge-compiler_version.h"
 
 namespace Ops {
 using namespace NN;
@@ -110,7 +111,7 @@ bool Conv3dToConv3dV2FusionPass::CheckIFMRInSameOutputNode(const GNode &convNode
         if (outNode == nullptr) {
             continue;
         }
-        for (int32_t idx = 0; idx < outNode->GetInputsSize(); ++idx) {
+        for (size_t idx = 0; idx < outNode->GetInputsSize(); ++idx) {
             auto inNode = outNode->GetInDataNodesAndPortIndexs(idx).first;
             if (inNode == nullptr) {
                 continue;

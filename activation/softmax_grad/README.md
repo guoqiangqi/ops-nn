@@ -69,8 +69,9 @@
     </tr>
     </tbody>
      </table>
-- <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。 
 
+  - <term>Atlas 推理系列产品</term>、<term>Atlas 训练系列产品</term>：数据类型支持FLOAT16、FLOAT32。
+  
 ## 约束说明
 
 无

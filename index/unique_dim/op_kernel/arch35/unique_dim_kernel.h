@@ -423,6 +423,7 @@ private:
             (__gm__ uint32_t *)flagsGm_.GetPhyAddr(),
             coreId_,
             (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr());
+        SyncAll();
     }
 
     // ============================================================
@@ -464,14 +465,17 @@ private:
         __gm__ uint32_t *gpPtr2 = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
         int64_t numOut = static_cast<int64_t>(gpPtr2[coreNum_]);
 
-        int64_t outPerCore = CeilDiv64(numOut, coreNum_);
-        int64_t outStart = coreId_ * outPerCore;
-        int64_t outEnd = Min64(outStart + outPerCore, numOut);
+        // Split the gather over total output elements (numOut * rowLen) so all
+        // cores participate even when numOut is small but rows are long, and
+        // launch with GM_BLOCK_DIM (2048) threads like the transpose/copy path.
+        int64_t gatherTotal = numOut * rowLen_;
+        int64_t eStart, eLen;
+        SplitWorkByCore(gatherTotal, eStart, eLen);
 
-        if (outStart < outEnd) {
+        if (eLen > 0) {
             asc_vf_call<SimtGatherRows<T>>(
-                dim3(blockDimX_),
-                outStart, outEnd,
+                dim3(GM_BLOCK_DIM),
+                eStart, eLen,
                 (__gm__ uint32_t *)sortBufGm_.GetPhyAddr(),
                 effectiveInputFlat_,
                 (__gm__ T *)valueOutGm_.GetPhyAddr(),
@@ -488,6 +492,8 @@ private:
                     numOut, static_cast<uint32_t>(numInp_));
             }
             SyncAll();
+        } else {
+            SyncAll();
         }
     }
 
@@ -500,7 +506,6 @@ private:
         int64_t cntPerCore = CeilDiv64(numOut, coreNum_);
         int64_t cntStart = coreId_ * cntPerCore;
         int64_t cntEnd = Min64(cntStart + cntPerCore, numOut);
-
         if (cntStart < cntEnd) {
             asc_vf_call<SimtComputeCounts>(
                 dim3(blockDimX_),
@@ -526,22 +531,11 @@ private:
         Duplicate(shapeTensor, (uint64_t)1, SHAPE_LEN);
         SyncEvent<HardEvent::V_S>();
 
-        // Shape0: valueOut — preserve original ndim, replace dim_k with numOut
-        if (dim_ == 0) {
-            if (inputDimNum_ >= 2) {
-                shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_TWO);
-                shapeTensor.SetValue(SHAPE0_DIM0_IDX, numOut);
-                shapeTensor.SetValue(SHAPE0_DIM1_IDX, rowLen_);
-            } else {
-                shapeTensor.SetValue(SHAPE0_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
-                shapeTensor.SetValue(SHAPE0_DIM0_IDX, numOut);
-            }
-        } else {
-            shapeTensor.SetValue(SHAPE0_SIZE_IDX, 0x80000000 | inputDimNum_);
-            for (int64_t i = 0; i < inputDimNum_; i++) {
-                int64_t dimVal = (i == dim_) ? numOut : inputDims_[i];
-                shapeTensor.SetValue(SHAPE0_DIM0_IDX + i, dimVal);
-            }
+        // Shape0: valueOut — always preserve original ndim, replace dim_k with numOut
+        shapeTensor.SetValue(SHAPE0_SIZE_IDX, 0x80000000 | inputDimNum_);
+        for (int64_t i = 0; i < inputDimNum_; i++) {
+            int64_t dimVal = (i == dim_) ? numOut : inputDims_[i];
+            shapeTensor.SetValue(SHAPE0_DIM0_IDX + i, dimVal);
         }
 
         shapeTensor.SetValue(SHAPE1_SIZE_IDX, UINT64_SHAPE_DIM_ONE);
