@@ -282,7 +282,6 @@ public:
                 ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC, ge::FORMAT_NDHWC});
 
         this->AICore().AddConfig("ascend950", aicore_config_950);
-        this->AICore().AddConfig("ascend910_55", aicore_config_950);
     }
 };
 
