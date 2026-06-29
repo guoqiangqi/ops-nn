@@ -139,14 +139,16 @@ __aicore__ inline void LoadL12L0bFp32(
 #endif
 
     // 由于load3d不支持配置k_dst_stride, 因此循环下hkwk条load3d命令去实现k_dst_stride
+    uint32_t iBaseBlock = 0;
     for (uint16_t i = 0; i < dstStride; i++) {
         // 每次k方向的dst地址跳512B
         constexpr uint32_t baseBlock = 128; // self->ctx.tiling_->n0 * self->ctx.tiling_->k0
 #if defined(ASC_DEVKIT_VERSION_NUM) && (ASC_DEVKIT_VERSION_NUM >= 90000000)
-        LoadDataWithStride(l0b[i * baseBlock], l1BMatrix, self->ctx.load3d_);
+        LoadDataWithStride(l0b[iBaseBlock], l1BMatrix, self->ctx.load3d_);
 #else
-        LoadData(l0b[i * baseBlock], l1BMatrix, self->ctx.load3d_);
+        LoadData(l0b[iBaseBlock], l1BMatrix, self->ctx.load3d_);
 #endif
+        iBaseBlock += baseBlock;
         // 每次k方向上src跳一个cin0,取的是连续cin0， 即hkwk上的cin0
         self->ctx.load3d_.kStartPt += self->ctx.tiling_->channelSize;
         if (self->ctx.tiling_->singleCoreCin > 8 &&

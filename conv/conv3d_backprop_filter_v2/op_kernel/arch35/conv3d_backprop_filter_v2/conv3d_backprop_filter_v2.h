@@ -234,9 +234,10 @@ protected:
 
     __aicore__ inline void ReCalcSingleCoreBatchDout(uint64_t doutIdx, uint32_t dkIdx, bool& invalidDIndex)
     {
+        uint64_t dkDilationOffset = static_cast<uint64_t>(dkIdx) * tiling_->dilationD;
         for (uint64_t i = 0; i < singleShapeBatch_; i++) {
             uint64_t doutCurIdx = (doutIdx + i) % tiling_->dout;
-            uint64_t dinCurIdx = doutCurIdx * tiling_->strideD + dkIdx * tiling_->dilationD;
+            uint64_t dinCurIdx = doutCurIdx * tiling_->strideD + dkDilationOffset;
             if ((dinCurIdx >= tiling_->padFront) && (dinCurIdx < (tiling_->di + tiling_->padFront))) {
                 invalidDIndex = false;
                 return;
