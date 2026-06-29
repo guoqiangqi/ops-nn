@@ -243,7 +243,7 @@ private:
         std::is_same<srcType, fp8_e4m3fn_t>::value ||
         std::is_same<srcType, int8_t>::value) {
             InitConstValue(tensor.template ReinterpretCast<uint16_t>(),
-                {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, static_cast<uint16_t>(0), padValue});
+                {1, static_cast<uint16_t>(len / ONE_BLK_SIZE), 0, padValue});
         } else {
             AscendC::InitConstValueParams<srcType> initParams;
             initParams.repeatTimes = 1;
