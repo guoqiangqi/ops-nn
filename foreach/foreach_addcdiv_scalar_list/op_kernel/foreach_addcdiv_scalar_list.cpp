@@ -15,9 +15,10 @@
 
 #include "kernel_operator.h"
 
+#define DTYPE_SCALAR DTYPE_SCALARS
 // op kernel building at build_out directory, it's not fully aligned with source code structure
 // current op_kernel folder is absent in build_out directory, so the relative path to common has just one layer
-#include "../foreach_utils/foreach_one_scalar_quaternary.h"
+#include "../foreach_utils/foreach_one_scalar_list_quaternary_implict_output.h"
 
 using namespace AscendC;
 using namespace Common::OpKernel;
@@ -25,21 +26,58 @@ using namespace Common::OpKernel;
 constexpr uint8_t ADDCDIV_SCALAR_LIST_BYTE_PER_BLOCK = 32;
 
 template <typename T>
-__aicore__ void AddcDivListFloatAdapter(
-    const LocalTensor<T>& dstLocal, const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local,
-    const LocalTensor<T>& tensor3Local, const T& scalarVal, const int32_t& uValue)
+__aicore__ void AddcDivScalarAdapterForFloat(
+ 	     const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+ 	     const LocalTensor<T>& float32Tensor, const T scalarVal, const uint32_t maxCastDataCount, const int64_t dataCount)
 {
-    Div(tensor2Local, tensor2Local, tensor3Local, uValue);
+    static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
+ 	AscendC::Div<T, config>(tensor2Local, tensor2Local, tensor3Local, dataCount);
     PipeBarrier<PIPE_V>();
-    Axpy<T, T>(tensor1Local, tensor2Local, scalarVal, uValue);
-    if (dstLocal.GetPhyAddr() != tensor1Local.GetPhyAddr()) {
-        PipeBarrier<PIPE_V>();
-        if (uValue * sizeof(T) % ADDCDIV_SCALAR_LIST_BYTE_PER_BLOCK == 0) {
-            DataCopy(dstLocal, tensor1Local, uValue);
-        } else {
-            int32_t dataCountInBlock = ADDCDIV_SCALAR_LIST_BYTE_PER_BLOCK / sizeof(T);
-            DataCopy(dstLocal, tensor1Local, (uValue + dataCountInBlock - 1) / dataCountInBlock * dataCountInBlock);
-        }
+    Axpy<T, T>(tensor1Local, tensor2Local, scalarVal, dataCount);
+}
+
+template <typename T>
+__aicore__ void ComputerPerCastForAddcDivScalarList(
+    const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+    const LocalTensor<float>& float32Tensor, const float scalarValue, const uint32_t maxCastDataCount,
+    const uint32_t index, const int64_t dataCount)
+{
+    Cast(float32Tensor, tensor2Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
+    Cast(float32Tensor[maxCastDataCount], tensor3Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
+    Cast(float32Tensor[maxCastDataCount * 2], tensor1Local[index * maxCastDataCount], RoundMode::CAST_NONE, dataCount);
+    PipeBarrier<PIPE_V>();
+
+    static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
+    AscendC::Div(float32Tensor, float32Tensor, float32Tensor[maxCastDataCount], dataCount);
+    PipeBarrier<PIPE_V>();
+    Axpy<float, float>(float32Tensor[maxCastDataCount * 2], float32Tensor, scalarValue, dataCount);
+    PipeBarrier<PIPE_V>();
+
+    Cast(tensor1Local[index * maxCastDataCount], float32Tensor[maxCastDataCount * 2], RoundMode::CAST_RINT, dataCount);
+}
+
+// === 新增：half/bfloat16 的 FP32 adapter（参照 AddcMulScalarListAdapter）===
+template <typename T>
+__aicore__ void AddcDivScalarListAdapter(
+    const LocalTensor<T>& tensor1Local, const LocalTensor<T>& tensor2Local, const LocalTensor<T>& tensor3Local,
+    const LocalTensor<float>& float32Tensor, const float scalarValue, const uint32_t maxCastDataCount,
+    const int64_t dataCount)
+{
+    uint32_t castTimes = dataCount / maxCastDataCount;
+    uint32_t castTimesRemainder = dataCount % maxCastDataCount;
+
+    for (uint32_t i = 0; i < castTimes; i++) {
+        ComputerPerCastForAddcDivScalarList<T>(
+            tensor1Local, tensor2Local, tensor3Local, float32Tensor, scalarValue, maxCastDataCount, i,
+            maxCastDataCount);
+    }
+
+    if (castTimesRemainder > 0) {
+        ComputerPerCastForAddcDivScalarList<T>(
+            tensor1Local, tensor2Local, tensor3Local, float32Tensor, scalarValue, maxCastDataCount, castTimes,
+            castTimesRemainder);
     }
 }
 
