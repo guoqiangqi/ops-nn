@@ -87,19 +87,6 @@ std::shared_ptr<Graph> BuildWhereTestGraph(DataType dtype, const std::vector<int
 
 } // namespace
 
-namespace ge {
-
-NpuArch GetNpuArch() { return g_npuArch_mock; }
-
-bool IsRegBase()
-{
-    static const std::set<NpuArch> supportNpuArchList = {NpuArch::DAV_3510, NpuArch::DAV_5102};
-    NpuArch npuArch = GetNpuArch();
-    return supportNpuArchList.count(npuArch) > 0;
-}
-
-} // namespace ge
-
 using namespace ut_util;
 using namespace std;
 using namespace ge;

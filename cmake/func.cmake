@@ -339,9 +339,6 @@ function(add_graph_plugin_modules)
       ${ASCEND_DIR}/include/ge
     )
     target_compile_definitions(${GRAPH_PLUGIN_NAME}_obj PRIVATE OPS_UTILS_LOG_SUB_MOD_NAME="GRAPH_PLUGIN" LOG_CPP)
-    target_sources(${GRAPH_PLUGIN_NAME}_obj PRIVATE
-      ${PROJECT_SOURCE_DIR}/common/graph_fusion/fusion_pass_utils.cpp
-    )
     if(BUILD_WITH_INSTALLED_DEPENDENCY_CANN_PKG)
       target_compile_options(
         ${GRAPH_PLUGIN_NAME}_obj PRIVATE -Dgoogle=ascend_private -fvisibility=hidden
