@@ -37,7 +37,7 @@ static const int X2_FIXED_DIM_NUM_A4W4 = 2;
 static const int64_t INT4_NUMS_IN_INT8 = 2;
 static const int64_t MIN_DIM_NUM_ND = 2;
 static const size_t MX_SCALE_DIM = 3;
-static const size_t MX_SCALE_MIN_DIM_WITH_BATCH = 3;
+static const size_t MX_SCALE_MIN_DIM = 3;
 static const size_t PENULTIMATE_DIM = 2;
 static const size_t BATCH_TAILENDER_DIM = 3;
 static const size_t NZ_K1_INDEX = 3;
@@ -985,20 +985,20 @@ bool QuantMatmulChecker::CheckShapeInt4() const
 
 bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleDim) const
 {
-    if (x1ScaleDim < MX_SCALE_MIN_DIM_WITH_BATCH) {
+    if (x1ScaleDim < MX_SCALE_MIN_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             apiName_, GetX1ScaleName().c_str(),
             FormatString("%zuD", x1ScaleDim).c_str(),
             FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
-                GetX1ScaleName().c_str(), MX_SCALE_MIN_DIM_WITH_BATCH).c_str());
+                GetX1ScaleName().c_str(), MX_SCALE_MIN_DIM).c_str());
         return false;
     }
-    if (x2ScaleDim < MX_SCALE_MIN_DIM_WITH_BATCH) {
+    if (x2ScaleDim < MX_SCALE_MIN_DIM) {
         OP_LOGE_FOR_INVALID_SHAPEDIM_WITH_REASON(
             apiName_, GetX2ScaleName().c_str(),
             FormatString("%zuD", x2ScaleDim).c_str(),
             FormatString("when the quantization mode is mx, the shape dim of %s must be at least %zuD",
-                GetX2ScaleName().c_str(), MX_SCALE_MIN_DIM_WITH_BATCH).c_str());
+                GetX2ScaleName().c_str(), MX_SCALE_MIN_DIM).c_str());
         return false;
     }
     // batch dim count alignment: scale removes MX fixed 3 dims, x removes last 2 dims
@@ -1011,13 +1011,13 @@ bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleD
     if (x1BatchDimNum != x1InputBatchDimNum) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_, "pertokenBatchDimNum, x1BatchDimNum",
             FormatString("%zu, %zu", x1BatchDimNum, x1InputBatchDimNum).c_str(),
-            "when the quantization mode is mx, the batch dimension num of pertokenScale must be equal to that of x1");
+            "when the quantization mode is mx, the batch dimension num of x1Scale must be equal to that of x1");
         return false;
     }
     if (x2BatchDimNum != x2InputBatchDimNum) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_, "scaleBatchDimNum, x2BatchDimNum",
             FormatString("%zu, %zu", x2BatchDimNum, x2InputBatchDimNum).c_str(),
-            "when the quantization mode is mx, the batch dimension num of scale must be equal to that of x2");
+            "when the quantization mode is mx, the batch dimension num of x2Scale must be equal to that of x2");
         return false;
     }
     // per-batch dim value match
@@ -1029,7 +1029,7 @@ bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleD
         if (x1ScaleShape.GetDim(i) != x1Shape.GetDim(i)) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_, "dimIndex, x1Batch, pertokenBatch",
                 FormatString("%zu, %ld, %ld", i, x1Shape.GetDim(i), x1ScaleShape.GetDim(i)).c_str(),
-                "when the quantization mode is mx, the batch dimension of pertokenScale must be equal to that of x1");
+                "when the quantization mode is mx, the batch dimension of x1Scale must be equal to that of x1");
             return false;
         }
     }
@@ -1037,7 +1037,7 @@ bool QuantMatmulChecker::CheckMxScaleDimRange(size_t x1ScaleDim, size_t x2ScaleD
         if (x2ScaleShape.GetDim(i) != x2Shape.GetDim(i)) {
             OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(apiName_, "dimIndex, x2Batch, scaleBatch",
                 FormatString("%zu, %ld, %ld", i, x2Shape.GetDim(i), x2ScaleShape.GetDim(i)).c_str(),
-                "when the quantization mode is mx, the batch dimension of scale must be equal to that of x2");
+                "when the quantization mode is mx, the batch dimension of x2Scale must be equal to that of x2");
             return false;
         }
     }

@@ -323,10 +323,6 @@ int8_t QuantBatchMatmulV3TilingBase::CheckFusionBatchA(const gert::Shape& x1Shap
         if (inputParams_.groupSizeM > 1 && x1Shape.GetDim(x1ShapeLen - MIN_DIM_NUM_ND) % inputParams_.groupSizeM != 0) {
             return 0;
         }
-        // mx量化模式不能batch合轴
-        if (IsMicroScaling()) {
-            return 0;
-        }
         OP_LOGD(inputParams_.opName, "CheckFusionBatchA success, start fusion batch A to m dimension.");
         return OUTPUT_INFER_SUCCESS;
     }

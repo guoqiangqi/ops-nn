@@ -667,20 +667,20 @@ bool QuantBatchMatmulV3Checker::CheckBatchValidInMxPerGroupMode(const gert::Shap
 {
     auto x1ShapeLen = x1Shape.GetDimNum();
     auto x2ShapeLen = x2Shape.GetDimNum();
-    auto scaleBatchLen = scaleShape.GetDimNum() - SCALE_THREE_DIM;
-    auto pertokenBatchLen = pertoken.GetDimNum() - SCALE_THREE_DIM;
+    auto perGroupX2ScaleBatchLen = scaleShape.GetDimNum() - SCALE_THREE_DIM;
+    auto perGroupX1ScaleBatchLen = pertoken.GetDimNum() - SCALE_THREE_DIM;
     auto x1BatchLen = (x1ShapeLen > DIM_NUM_TWO) ? (x1ShapeLen - DIM_NUM_TWO) : 0;
     auto x2BatchLen = (x2ShapeLen > DIM_NUM_TWO) ? (x2ShapeLen - DIM_NUM_TWO) : 0;
-    OP_TILING_CHECK(scaleBatchLen != x2BatchLen,
+    OP_TILING_CHECK(perGroupX2ScaleBatchLen != x2BatchLen,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                         inputParams_.opName, "scaleBatchDimNum, x2BatchDimNum",
-                        FormatString("%zu, %zu", scaleBatchLen, x2BatchLen).c_str(),
+                        FormatString("%zu, %zu", perGroupX2ScaleBatchLen, x2BatchLen).c_str(),
                         "when the quantization mode is mx, the batch dimension num of scale must be equal to that of x2"),
                     return false);
-    OP_TILING_CHECK(pertokenBatchLen != x1BatchLen,
+    OP_TILING_CHECK(perGroupX1ScaleBatchLen != x1BatchLen,
                     OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
                         inputParams_.opName, "pertokenBatchDimNum, x1BatchDimNum",
-                        FormatString("%zu, %zu", pertokenBatchLen, x1BatchLen).c_str(),
+                        FormatString("%zu, %zu", perGroupX1ScaleBatchLen, x1BatchLen).c_str(),
                         "when the quantization mode is mx, the batch dimension num of pertokenScale must be equal to that of x1"),
                     return false);
     for (size_t i = 0; i < x2BatchLen; ++i) {
