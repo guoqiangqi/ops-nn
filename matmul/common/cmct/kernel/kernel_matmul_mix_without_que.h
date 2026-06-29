@@ -151,13 +151,13 @@ public:
                 auto cLocal = epilogueOp.GetTensor();
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
                     cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape, mOffset,
-                    nOffset, false, true, 0, false, false, false /* useContiguousStride */);
+                    nOffset, false, true);
             }
         } else {
             auto cLocal = epilogueOp.GetTensor();
             blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
                 cLocal, aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias], blockShape, mOffset, nOffset,
-                false, true, 0, false, false, false /* useContiguousStride */);
+                false, true);
         }
     }
 
