@@ -86,7 +86,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::Reset()
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
 {
-    return IsTensorapiCapable() && inputParams_.batchC == 1UL;
+    return false;
 }
 
 bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
