@@ -394,7 +394,6 @@ inline void SimtGatherRows(int64_t outStart, int64_t outEnd,
         int64_t srcIdx = static_cast<int64_t>(compactKeys[outIdx]);
         valueOut[outIdx * rowLen + j] = inputFlat[srcIdx * rowLen + j];
     }
-    }
     __syncthreads();
     if (threadIdx.x == 0) {
         __builtin_cce_dcci(nullptr, 1, 0);
