@@ -413,8 +413,8 @@ private:
 
         SyncAll();
 
-        __gm__ uint32_t *gpPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
-        totalUnique_ = static_cast<int64_t>(gpPtr[coreNum_]);
+        DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(globalPrefixGm_[coreNum_]);
+        totalUnique_ = static_cast<int64_t>(globalPrefixGm_.GetValue(coreNum_));
 
         asc_vf_call<SimtAddGlobalPrefix>(
             dim3(blockDimX_),
