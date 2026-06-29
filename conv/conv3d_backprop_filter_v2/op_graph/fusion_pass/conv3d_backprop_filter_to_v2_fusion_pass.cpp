@@ -21,7 +21,6 @@ using namespace fusion;
 using namespace ConvBackpropFusionUtils;
 
 // FilterV2特有的常量
-constexpr int64_t CONDICTION_DIVIDE_K = 16 * 32 * 32;
 const std::vector<int32_t> TRANSPOSE_PERM_NDHWC = {0, 2, 3, 4, 1};   // NCDHW -> NDHWC
 const std::vector<int32_t> TRANSPOSE_PERM_DHWCN = {2, 3, 4, 1, 0};   // NCDHW -> DHWCN
 
@@ -73,20 +72,8 @@ bool Conv3DBackpropFilterToV2FusionPass::GetInputDepthDim(int64_t& di) const
     return true;
 }
 
-bool Conv3DBackpropFilterToV2FusionPass::MeetDivideKCondition(int64_t di, int64_t cin, int64_t cout) const
+bool Conv3DBackpropFilterToV2FusionPass::IsShapeNeedTranspose() const
 {
-    int64_t product = di * cin * cout;
-    return product < CONDICTION_DIVIDE_K;
-}
-
-bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
-{
-    auto outputOriginFormat = outputDesc.GetOriginFormat();
-    if (outputOriginFormat == Format::FORMAT_NCDHW) {
-        OP_LOGD(GetNodeType().GetString(), "y format is NCDHW, need not insert transpose node.");
-        return false;
-    }
-
     if (IsDynamicShape()) {
         OP_LOGD(GetNodeType().GetString(), "all shape must be specify.");
         return false;
@@ -98,7 +85,36 @@ bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
     OP_CHECK_IF(!GetInputDepthDim(di),
                 OP_LOGE(GetNodeType().GetString(), "GetInputDepthDim failed"), return false);
 
-    if (!MeetDivideKCondition(di, cin, cout)) {
+    int64_t coreCount = ConvBackpropFusionUtilsPass::GetAiCoreCount();
+    if (coreCount <= 0) {
+        OP_LOGI(GetNodeType().GetString(), "coreCount=%lld is invalid, not meet divide k condition", coreCount);
+        return false;
+    }
+
+    int64_t totalCount = di * cin * cout;
+
+    //总计算量估算不超过4个轮次，否则transpose代价大
+    int64_t shapeLimit = coreCount * 32 * 32 * 4;
+    if (di == 1) {
+        shapeLimit = coreCount * 32 * 32 / 2;
+    }
+
+    OP_LOGD(GetNodeType().GetString(),
+            "IsShapeNeedTranspose di=%lld, cin=%lld, cout=%lld, coreCount=%lld, totalCount=%lld, shapeLimit=%lld",
+            di, cin, cout, coreCount, totalCount, shapeLimit);
+
+    return totalCount <= shapeLimit;
+}
+
+bool Conv3DBackpropFilterToV2FusionPass::CheckTransposeNeeded()
+{
+    auto outputOriginFormat = outputDesc.GetOriginFormat();
+    if (outputOriginFormat == Format::FORMAT_NCDHW) {
+        OP_LOGD(GetNodeType().GetString(), "y format is NCDHW, need not insert transpose node.");
+        return false;
+    }
+
+    if (!IsShapeNeedTranspose()) {
         OP_LOGD(GetNodeType().GetString(), "not divide k condition");
         return false;
     }
