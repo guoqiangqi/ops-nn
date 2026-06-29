@@ -128,30 +128,56 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
         dumpShape(YORIGIN_INDEX, yOriginShapePtr).c_str(),
         dumpShape(GROUP_INDEX_INDEX, groupIndexShapePtr).c_str());
 
-    inputData.isWeight = (weightShapePtr != nullptr && weightShapePtr->GetStorageShape().GetDimNum() > 0) ? 1 : 0;
-    inputData.isYOrigin = (yOriginShapePtr != nullptr && yOriginShapePtr->GetStorageShape().GetDimNum() > 0) ? 1 : 0;
-    inputData.isGroupIndex =
-        (groupIndexShapePtr != nullptr && groupIndexShapePtr->GetStorageShape().GetDimNum() > 0) ? 1 : 0;
+    const gert::Shape* weightShape = nullptr;
+    const gert::Shape* yOriginShape = nullptr;
+    const gert::Shape* groupIndexShape = nullptr;
+    int64_t floatOptCount = 0;
+    for (int64_t i = WEIGHT_INDEX; i <= GROUP_INDEX_INDEX; i++) {
+        auto shapePtr = context->GetInputShape(i);
+        if (shapePtr == nullptr) {
+            continue;
+        }
+        const gert::Shape& optShape = shapePtr->GetStorageShape();
+        if (optShape.GetDimNum() == 0) {
+            continue;
+        }
+        auto desc = context->GetInputDesc(i);
+        if (desc == nullptr) {
+            continue;
+        }
+        if (desc->GetDataType() == ge::DT_INT64) {
+            groupIndexShape = &optShape;
+        } else {
+            floatOptCount++;
+            if (floatOptCount == 1) {
+                weightShape = &optShape;
+            } else {
+                yOriginShape = &optShape;
+            }
+        }
+    }
 
-    if (inputData.isWeight == 1) {
+    if (weightShape != nullptr) {
+        inputData.isWeight = 1;
         auto gradWeightOut = context->GetOutputShape(1);
         OP_CHECK_IF(
             gradWeightOut == nullptr,
             OP_LOGE(context->GetNodeName(), "grad_weight must be non-null when weight is present"),
             return ge::GRAPH_FAILED);
         OP_CHECK_IF(
-            inputData.isYOrigin != 1,
+            yOriginShape == nullptr,
             OP_LOGE(context->GetNodeName(), "y_origin must be present when weight is present"),
             return ge::GRAPH_FAILED);
+        inputData.isYOrigin = 1;
     }
 
-    if (inputData.isGroupIndex == 1) {
-        const gert::Shape& groupIndexShape = groupIndexShapePtr->GetStorageShape();
+    if (groupIndexShape != nullptr) {
+        inputData.isGroupIndex = 1;
         OP_CHECK_IF(
-            groupIndexShape.GetDimNum() != 1,
-            OP_LOGE(context->GetNodeName(), "group_index must be 1D, got %ld dims.", groupIndexShape.GetDimNum()),
+            groupIndexShape->GetDimNum() != 1,
+            OP_LOGE(context->GetNodeName(), "group_index must be 1D, got %ld dims.", groupIndexShape->GetDimNum()),
             return ge::GRAPH_FAILED);
-        inputData.groupIndexG = groupIndexShape.GetDim(0);
+        inputData.groupIndexG = groupIndexShape->GetDim(0);
     }
 
     return ge::GRAPH_SUCCESS;
