@@ -103,7 +103,7 @@ inline static bool CheckWeightNzDtypeValid(
     OP_CHECK_DTYPE_NOT_SUPPORT(mat2, dtypeList, return false);
     OP_CHECK_DTYPE_NOT_SUPPORT(out, dtypeList, return false);
     // 目前仅A2,A3支持Float32 weight NZ
-    if ((socVersion != SocVersion::ASCEND910B || socVersion != SocVersion::ASCEND910_93) &&
+    if ((socVersion != SocVersion::ASCEND910B && socVersion != SocVersion::ASCEND910_93) &&
         mat2->GetStorageFormat() == Format::FORMAT_FRACTAL_NZ && 
        (self->GetDataType() == DataType::DT_FLOAT || mat2->GetDataType() == DataType::DT_FLOAT)) {
         OP_LOGE( 
