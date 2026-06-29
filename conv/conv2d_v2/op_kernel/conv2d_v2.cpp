@@ -12,7 +12,7 @@
  * \file conv2dv2_apt.cpp
  * \brief
  */
-
+// rdv test
 #define K_MAX_SHAPE_DIM 0
 
 #include "arch35/conv2d_v2.h"

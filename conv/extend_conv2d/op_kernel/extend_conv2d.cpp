@@ -12,7 +12,7 @@
  * \file extend_conv2d.cpp
  * \brief
  */
-
+// rdv test
 #define K_MAX_SHAPE_DIM 0
 
 #include "../conv2d_v2/arch35/conv2d_v2.h"
