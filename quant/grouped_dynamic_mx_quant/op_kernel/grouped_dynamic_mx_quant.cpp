@@ -14,6 +14,7 @@
  */
 
 #include "arch35/grouped_dynamic_mx_quant_not_tail_axis_fp8.h"
+#include "arch35/grouped_dynamic_mx_quant_demo.h"
 #include "arch35/grouped_dynamic_mx_quant_tilingdata.h"
 
 #define FLOAT_OVERFLOW_MODE_CTRL 60
@@ -33,8 +34,9 @@ __global__ __aicore__ void grouped_dynamic_mx_quant(GM_ADDR x, GM_ADDR groupInde
     int64_t oriOverflowMode = AscendC::GetCtrlSpr<FLOAT_OVERFLOW_MODE_CTRL, FLOAT_OVERFLOW_MODE_CTRL>();
     #endif
 
-    GroupedDynamicMxQuant::GroupedDynamicMxQuantBaseFP8<DTYPE_X, DTYPE_Y> op;
-    op.Init(x, groupIndex, y, mxScale, tilingData);
+    TPipe pipe;
+    GroupedDynamicMxQuant::GroupedDynamicMxQuantFP8<DTYPE_X, DTYPE_Y> op(&tilingData, &pipe);
+    op.Init(x, groupIndex, y, mxScale);
     op.Process();
 
     #if (__NPU_ARCH__ == 3510)
