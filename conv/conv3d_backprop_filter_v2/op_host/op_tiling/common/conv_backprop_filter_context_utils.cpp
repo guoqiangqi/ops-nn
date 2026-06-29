@@ -43,9 +43,6 @@ constexpr size_t DIALTIONS_INDEX = 2;
 constexpr size_t GROUPS_INDEX = 3;
 constexpr size_t ENABLE_HF32_INDEX = 5;
 constexpr size_t PADDING_INDEX = 6;
-// output_padding is appended after runtime-added attrs (paddingString@6, useHf32@7),
-// so proto-defined output_padding occupies index 8 in gert::RuntimeAttrs
-constexpr size_t OUTPUT_PADDING_INDEX = 8;
 
 constexpr size_t DEFAULT_C0 = 16;
 constexpr size_t DEFAULT_FP32_C0 = 8;
@@ -262,15 +259,10 @@ bool SetOutputPaddingAttr(const gert::TilingContext* context, Conv3dBpFilterV2Ru
     const auto attrs = context->GetAttrs();
     OP_CHECK_IF(attrs == nullptr, OP_LOGE(op_name, "failed to get attrs from context."), return false);
 
-    if (attrs->GetAttrNum() <= OUTPUT_PADDING_INDEX) {
-        OP_LOGD(op_name, "no output_padding attr, use default value 0");
-        runInfoV2.output_padding.output_padding_d = 0;
-        runInfoV2.output_padding.output_padding_h = 0;
-        runInfoV2.output_padding.output_padding_w = 0;
-        return true;
-    }
-
-    const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(OUTPUT_PADDING_INDEX);
+    // output_padding is the last attr in proto definition and runtime attrs,
+    // using GetAttrNum() - 1 to avoid hard-coded index dependency on runtime-injected attrs
+    const size_t outputPaddingIndex = attrs->GetAttrNum() - 1;
+    const auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(outputPaddingIndex);
     OP_CHECK_IF(outputPadding == nullptr, OP_LOGE(op_name, "get output_padding from context fail."), return false);
     if (outputPadding->GetSize() != CONV_BACKPROP_SHAPE_DIM) {
         OP_LOGD(op_name, "output_padding length = %zu, not 5, use default value 0", outputPadding->GetSize());
