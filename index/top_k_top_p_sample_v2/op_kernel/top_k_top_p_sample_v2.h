@@ -705,7 +705,8 @@ private:
                 PipeBarrier<PIPE_V>();
                 Div(localValueCast, localValueCast, sampleDistTemp, countLen);
                 PipeBarrier<PIPE_V>();
-                ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true);
+                LocalTensor<float> reduceTmp = buf5.Get<float>();
+                ReduceMax(localValueCast, localValueCast, reduceTmp, countLen, true);
                 PipeBarrier<PIPE_V>();
                 SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
                 float valueLocalFP = localValueCast.GetValue(0);
@@ -974,7 +975,8 @@ private:
             PipeBarrier<PIPE_V>();
             Div(localValueCast, localValueCast, sampleDist, countLen);
             PipeBarrier<PIPE_V>();
-            ReduceMax(localValueCast, localValueCast, localValueCast, countLen, true);
+            LocalTensor<float> reduceTmp = buf5.Get<float>();
+            ReduceMax(localValueCast, localValueCast, reduceTmp, countLen, true);
             PipeBarrier<PIPE_V>();
             SetWaitFlag<HardEvent::V_S>(HardEvent::V_S);
             float value = localValueCast.GetValue(0);
