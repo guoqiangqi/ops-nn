@@ -102,9 +102,35 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
     inputData.isGroupIndex = 0;
     inputData.groupIndexG = 0;
 
-    inputData.isWeight = (context->GetInputShape(WEIGHT_INDEX) != nullptr) ? 1 : 0;
-    inputData.isYOrigin = (context->GetInputShape(YORIGIN_INDEX) != nullptr) ? 1 : 0;
-    inputData.isGroupIndex = (context->GetInputShape(GROUP_INDEX_INDEX) != nullptr) ? 1 : 0;
+    auto weightShapePtr = context->GetInputShape(WEIGHT_INDEX);
+    auto yOriginShapePtr = context->GetInputShape(YORIGIN_INDEX);
+    auto groupIndexShapePtr = context->GetInputShape(GROUP_INDEX_INDEX);
+
+    auto dumpShape = [](int64_t idx, const gert::Shape* shapePtr) -> std::string {
+        if (shapePtr == nullptr) {
+            return std::string("idx ") + std::to_string(idx) + ": nullptr";
+        }
+        const gert::Shape& s = shapePtr->GetStorageShape();
+        std::string msg = "idx " + std::to_string(idx) + ": dimNum=" + std::to_string(s.GetDimNum());
+        if (s.GetDimNum() > 0) {
+            msg += " dims=[";
+            for (int64_t d = 0; d < s.GetDimNum(); d++) {
+                if (d > 0) { msg += ","; }
+                msg += std::to_string(s.GetDim(d));
+            }
+            msg += "]";
+        }
+        return msg;
+    };
+    OP_LOGI(context->GetNodeName(), "ParseOptionalInputs optional shapes: %s; %s; %s",
+        dumpShape(WEIGHT_INDEX, weightShapePtr).c_str(),
+        dumpShape(YORIGIN_INDEX, yOriginShapePtr).c_str(),
+        dumpShape(GROUP_INDEX_INDEX, groupIndexShapePtr).c_str());
+
+    inputData.isWeight = (weightShapePtr != nullptr && weightShapePtr->GetStorageShape().GetDimNum() > 0) ? 1 : 0;
+    inputData.isYOrigin = (yOriginShapePtr != nullptr && yOriginShapePtr->GetStorageShape().GetDimNum() > 0) ? 1 : 0;
+    inputData.isGroupIndex =
+        (groupIndexShapePtr != nullptr && groupIndexShapePtr->GetStorageShape().GetDimNum() > 0) ? 1 : 0;
 
     if (inputData.isWeight == 1) {
         auto gradWeightOut = context->GetOutputShape(1);
@@ -119,15 +145,11 @@ static ge::graphStatus ParseOptionalInputs(gert::TilingContext* context, SwigluG
     }
 
     if (inputData.isGroupIndex == 1) {
-        auto groupIndexStorageShape = context->GetInputShape(GROUP_INDEX_INDEX);
-        OP_CHECK_NULL_WITH_CONTEXT(context, groupIndexStorageShape);
-        const gert::Shape& groupIndexShape = groupIndexStorageShape->GetStorageShape();
-
+        const gert::Shape& groupIndexShape = groupIndexShapePtr->GetStorageShape();
         OP_CHECK_IF(
             groupIndexShape.GetDimNum() != 1,
             OP_LOGE(context->GetNodeName(), "group_index must be 1D, got %ld dims.", groupIndexShape.GetDimNum()),
             return ge::GRAPH_FAILED);
-
         inputData.groupIndexG = groupIndexShape.GetDim(0);
     }
 
