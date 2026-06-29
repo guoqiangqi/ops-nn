@@ -14,9 +14,8 @@
  */
 #pragma once
 #include "cmct/kernel/kernel_matmul_merge_batch.h"
-#include "cmct/epilogue/block_epilogue_fixpipe_fusion.h"
-#include "cmct/epilogue/fusion/fusion_add.h"
-#include "cmct/epilogue/fusion/fusion_mul.h"
+#include "cmct/epilogue/block_epilogue_mergebatch.h"
+#include "cmct/epilogue/fusion/merge_batch_fusion.h"
 #include "batch_mat_mul_v3_mergebatch_basicapi_block_scheduler.h"
 
 using namespace Cmct;
@@ -29,12 +28,12 @@ struct MergeBatchFusionSelector;
 
 template <class OutType>
 struct MergeBatchFusionSelector<OP_TYPE_ADD, OutType> {
-    using type = Block::FusionAdd<OutType, OutType>;
+    using type = Block::MergeBatchFusionAdd<OutType, OutType>;
 };
 
 template <class OutType>
 struct MergeBatchFusionSelector<OP_TYPE_MUL, OutType> {
-    using type = Block::FusionMul<OutType, OutType>;
+    using type = Block::MergeBatchFusionMul<OutType, OutType>;
 };
 
 template <class BlockMmad, class DispatchPolicy, class OutType, uint64_t FUSED_OPTYPE>
@@ -44,23 +43,22 @@ __aicore__ inline void RunMergeBatchFusionKernel(GM_ADDR aGM, GM_ADDR bGM, GM_AD
     using ProblemShape = MatmulShape;
     using BlockScheduler = BuiltInMergeBatchScheduler;
     using FusionOp = typename MergeBatchFusionSelector<FUSED_OPTYPE, OutType>::type;
-    using BlockEpilogue =
-        Block::BlockEpilogueFixpipeFusion<AscendC::Shape<_0, _0, _0>, OutType, OutType, DispatchPolicy, FusionOp>;
+    using BlockEpilogue = Block::BlockEpilogueMergeBatch<OutType, OutType, FusionOp>;
     using MatmulKernel = Kernel::KernelMatMulMergeBatch<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     using EpilogueParams = typename BlockEpilogue::Params;
 
     EpilogueParams epilogueParams;
-    epilogueParams.outGmAddr = cGM;
+    epilogueParams.cGmAddr = cGM;
     epilogueParams.fusionParams.inputGmAddr = x3GM;
+    epilogueParams.fusionParams.x3BatchBroadcast = (x3GM != nullptr && tilingDataGM.b > 1 && tilingDataGM.batchX3 == 1);
+    epilogueParams.fusionParams.x3M = tilingDataGM.m;
     Params params = {
         {tilingDataGM.m, tilingDataGM.n, tilingDataGM.k, tilingDataGM.b},
         {aGM, bGM, cGM, biasGM},
         epilogueParams,
         {&tilingDataGM}
     };
-    params.x3GmAddr = x3GM;
-    params.x3BatchBroadcast = (x3GM != nullptr && tilingDataGM.b > 1 && tilingDataGM.batchX3 == 1);
     MatmulKernel mm;
     mm(params);
 }

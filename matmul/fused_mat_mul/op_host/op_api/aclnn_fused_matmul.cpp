@@ -221,18 +221,20 @@ static inline bool CheckX3Shape(const aclTensor* x3, const aclTensor* y)
 
     // mm or bmm
     if (y->GetViewShape().GetDimNum() == DIM_LEN_MIN && x3->GetViewShape() != y->GetViewShape()) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID, "Shape of x3 and y should be the same, but x3shape is %s, yshape is %s.",
-            op::ToString(x3->GetViewShape()).GetString(), op::ToString(y->GetViewShape()).GetString());
+        OP_LOGE_FOR_INVALID_SHAPES_WITH_REASON(
+            "aclnnFusedMatmul", "x3, y",
+            FormatString("%s, %s", op::ToString(x3->GetViewShape()).GetString(),
+                op::ToString(y->GetViewShape()).GetString()).c_str(),
+            "The shape of x3 and y must be the same when y is 2D");
         return false;
     }
 
     if (x3->GetViewShape().GetDimNum() == DIM_LEN_MAX && x3->GetViewShape()[0] != 1 &&
         x3->GetViewShape()[0] != y->GetViewShape()[0]) {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "Batch of x3 must be 1 or same as batch of y, but x3batch is %ld, ybatch is %ld.",
-            x3->GetViewShape()[0], y->GetViewShape()[0]);
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+            "aclnnFusedMatmul", "x3 batch, y batch",
+            FormatString("%ld, %ld", x3->GetViewShape()[0], y->GetViewShape()[0]).c_str(),
+            "The batch of x3 must be 1 or same as the batch of y");
         return false;
     }
 
@@ -243,10 +245,10 @@ static inline bool CheckX3Shape(const aclTensor* x3, const aclTensor* y)
         int64_t x3M = x3->GetViewShape()[x3DimNum - 2];
         int64_t x3N = x3->GetViewShape()[x3DimNum - 1];
         if (x3M != yM || x3N != yN) {
-            OP_LOGE(
-                ACLNN_ERR_PARAM_INVALID,
-                "x3 tail dims must match y's M/N, but x3[M,N]=[%ld,%ld], y[M,N]=[%ld,%ld].",
-                x3M, x3N, yM, yN);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                "aclnnFusedMatmul", "x3 M/N, y M/N",
+                FormatString("[%ld,%ld], [%ld,%ld]", x3M, x3N, yM, yN).c_str(),
+                "The last two dimensions of x3 must match the M/N dimensions of y");
             return false;
         }
     }
@@ -363,9 +365,10 @@ static const aclTensor* BuildSplitEpilogueOp(
         int64_t x3Numel = contiguousX3->GetViewShape().GetShapeSize();
         int64_t mmOutNumel = contiguousMmOut->GetViewShape().GetShapeSize();
         if (x3Numel <= 0 || mmOutNumel % x3Numel != 0) {
-            OP_LOGE(ACLNN_ERR_PARAM_INVALID,
-                "FusedMatMul split epilogue: mmOutNumel(%ld) not divisible by x3Numel(%ld).",
-                mmOutNumel, x3Numel);
+            OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
+                "aclnnFusedMatmul", "mmOutNumel, x3Numel",
+                FormatString("%ld, %ld", mmOutNumel, x3Numel).c_str(),
+                "mmOutNumel must be divisible by x3Numel in FusedMatMul split epilogue");
             return nullptr;
         }
         int64_t batchDim = mmOutNumel / x3Numel;
