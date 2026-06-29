@@ -36,10 +36,10 @@
   $$
 
   $$
-    y = Cast(Mul(y_{tmp}, scale))
+    y = Cast(Mul(y_{tmp}, 1/scale))
   $$
 
-  quant_mode为0时输出FP8类型的yOut和FLOAT32类型的yScaleOut；quant_mode为1时输出FP8/FP4类型的yOut和FLOAT8_E8M0类型的yScaleOut。
+  quant_mode为0时输出FP8类型的yOut和FLOAT32类型的yScaleOut；quant_mode为1时输出FP8/FP4类型的yOut和FLOAT8_E8M0类型的yScaleOut；quant_mode为2、3时输出HIFP8类型的yOut和FLOAT32类型的yScaleOut。
 
 ## 函数原型
 
@@ -50,11 +50,13 @@ aclnnStatus aclnnSwigluGroupQuantGetWorkspaceSize(
   const aclTensor *x,
   const aclTensor *weightOptional,
   const aclTensor *groupIndexOptional,
+  const aclTensor *scaleOptional,
   int64_t          dstType,
   int64_t          quantMode,
   int64_t          blockSize,
   bool             roundScale,
-  double           clampLimit,
+  float            clampLimit,
+  float            dstTypeMax,
   bool             outputOrigin,
   const aclTensor *yOut,
   const aclTensor *yScaleOut,
@@ -102,7 +104,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>输入</td>
       <td>SwiGLU输入。</td>
       <td><ul><li>shape为[...,D]。</li><li>D必须大于等于256，且能被256整除。</li><li>不支持空Tensor。</li></ul></td>
-      <td>FLOAT16、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
       <td>×</td>
@@ -128,6 +130,16 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>×</td>
     </tr>
     <tr>
+      <td>scaleOptional（aclTensor*）</td>
+      <td>输入</td>
+      <td>静态量化输入的scale张量。</td>
+      <td><ul><li>可选参数，仅quant_mode为2时使用。</li><li>quant_mode为3时不使用，可传空。</li></ul></td>
+      <td>FLOAT32</td>
+      <td>ND</td>
+      <td>1</td>
+      <td>×</td>
+    </tr>
+    <tr>
       <td>dstType（int64_t）</td>
       <td>输入</td>
       <td>目标量化类型。</td>
@@ -141,7 +153,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>quantMode（int64_t）</td>
       <td>输入</td>
       <td>量化模式。</td>
-      <td><ul><li>支持取值0和1。</li><li>0表示Block FP8模式。</li><li>1表示MX模式。</li></ul></td>
+      <td><ul><li>支持取值0、1、2、3。</li><li>0表示Block FP8模式。</li><li>1表示MX模式。</li><li>2表示HIFP8静态量化模式。</li><li>3表示HIFP8动态量化模式。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -151,7 +163,7 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>blockSize（int64_t）</td>
       <td>输入</td>
       <td>量化块大小。</td>
-      <td><ul><li>0表示使用当前量化模式的默认block大小。</li><li>quantMode为0时，支持0或128。</li><li>quantMode为1时，支持0或32。</li></ul></td>
+      <td><ul><li>0表示使用当前量化模式的默认block大小。</li><li>quantMode为0时，支持0或128。</li><li>quantMode为1时，支持0或32。</li><li>quantMode为2或3时，该参数不生效，默认0。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
@@ -161,14 +173,14 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>roundScale（bool）</td>
       <td>输入</td>
       <td>是否将scale取整为2的幂。</td>
-      <td>quantMode为1时，roundScale必须为true。</td>
+      <td><ul><li>quantMode为1时，roundScale必须为true。</li><li>quantMode为2或3时，该参数不生效。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>clampLimit（double）</td>
+      <td>clampLimit（float）</td>
       <td>输入</td>
       <td>SwiGLU计算前的clamp阈值。</td>
       <td><ul><li>-1.0表示不启用clamp。</li><li>启用clamp时，clampLimit必须大于0。</li></ul></td>
@@ -178,41 +190,51 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>-</td>
     </tr>
     <tr>
-      <td>outputOrigin（bool）</td>
+      <td>dstTypeMax（float）</td>
       <td>输入</td>
-      <td>是否输出量化前的SwiGLU结果。</td>
-      <td>MX FP4模式下，yOriginOut仅作占位。</td>
+      <td>目标量化类型的最大有限值。</td>
+      <td><ul><li>quant_mode为2或3时，用于计算scale = amax / dstTypeMax。</li><li>默认值为15.0（HIFLOAT8的最大值）。</li></ul></td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
       <td>-</td>
     </tr>
     <tr>
-      <td>yOut（aclTensor*）</td>
+      <td>outputOrigin（bool）</td>
+      <td>输入</td>
+      <td>是否输出量化前的SwiGLU结果。</td>
+      <td><ul><li>MX FP4模式下，yOriginOut仅作占位。</li><li>quant_mode为2或3时，支持输出原始激活值。</li></ul></td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+      <td>-</td>
+    </tr>
+    <tr>
+      <td>y（aclTensor*）</td>
       <td>输出</td>
       <td>量化输出。</td>
-      <td><ul><li>dstType为35或36时，shape为[...,D/2]。</li><li>dstType为40或41时，shape为[...,D/4]。</li><li>数据类型需与dstType一致。</li><li>不支持空Tensor。</li></ul></td>
-      <td>FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
+      <td><ul><li>dstType为35或36时，shape为[...,D/2]。</li><li>dstType为40或41时，shape为[...,D/4]。</li><li>dstType为27时，shape为[...,D/2]。</li><li>数据类型需与dstType一致。</li><li>不支持空Tensor。</li></ul></td>
+      <td>HIFLOAT8、FLOAT8_E5M2、FLOAT8_E4M3FN、FLOAT4_E2M1、FLOAT4_E1M2</td>
       <td>ND</td>
       <td>1-7</td>
       <td>×</td>
     </tr>
     <tr>
-      <td>yScaleOut（aclTensor*）</td>
+      <td>yScale（aclTensor*）</td>
       <td>输出</td>
       <td>量化scale输出。</td>
-      <td><ul><li>quantMode为0时，shape为[...,ceil((D/2)/128)]，数据类型为FLOAT32。</li><li>quantMode为1时，shape为[...,ceil(ceil((D/2)/32)/2),2]，数据类型为FLOAT8_E8M0。</li><li>不支持空Tensor。</li></ul></td>
+      <td><ul><li>quantMode为0时，shape为[...,ceil((D/2)/128)]，数据类型为FLOAT32。</li><li>quantMode为1时，shape为[...,ceil(ceil((D/2)/32)/2),2]，数据类型为FLOAT8_E8M0。</li><li>quantMode为2或3时，无groupIndex时shape为[1]，有groupIndex时shape为[G]，数据类型为FLOAT32。</li><li>不支持空Tensor。</li></ul></td>
       <td>FLOAT32、FLOAT8_E8M0</td>
       <td>ND</td>
       <td>1-8</td>
       <td>×</td>
     </tr>
     <tr>
-      <td>yOriginOut（aclTensor*）</td>
+      <td>yOrigin（aclTensor*）</td>
       <td>输出</td>
       <td>量化前的SwiGLU结果。</td>
       <td><ul><li>shape为[...,D/2]。</li><li>数据类型需与x一致。</li><li>不支持空Tensor。</li></ul></td>
-      <td>FLOAT16、BFLOAT16</td>
+      <td>FLOAT、FLOAT16、BFLOAT16</td>
       <td>ND</td>
       <td>1-7</td>
       <td>×</td>
@@ -281,9 +303,9 @@ aclnnStatus aclnnSwigluGroupQuant(
       <td>weightOptional或groupIndexOptional不满足可选输入约束。</td>
     </tr>
     <tr>
-      <td>ACLNN_ERR_RUNTIME_ERROR</td>
-      <td>361001</td>
-      <td>当前平台不在支持的平台范围内。</td>
+      <td>ACLNN_ERR_INNER_TILING_ERROR</td>
+      <td>561002</td>
+      <td>多个输入tensor之间的shape信息不匹配、输入属性不在取值范围（详见参数说明）。</td>
     </tr>
   </tbody></table>
 
@@ -333,8 +355,11 @@ aclnnStatus aclnnSwigluGroupQuant(
 
 - quantMode为0时，仅支持FP8输出，blockSize支持0或128。
 - quantMode为1时，支持FP8/FP4输出，blockSize支持0或32，roundScale必须为true。
+- quantMode为2时，支持HIFP8静态量化输出，dstType, blockSize和roundScale不生效。
+- quantMode为3时，支持HIFP8动态量化输出，dstType, blockSize和roundScale不生效。
 - dstType为FLOAT4_E2M1或FLOAT4_E1M2时，必须使用quantMode=1。
-- yScaleOut的数据类型必须与quantMode匹配：Block FP8为FLOAT32，MX为FLOAT8_E8M0。
+- yScale的数据类型必须与quantMode匹配：Block FP8为FLOAT32，MX为FLOAT8_E8M0，HIFP8为FLOAT32。
+- quantMode为2或3时，groupIndexOptional可用于MoE场景的分组量化，yScaleOut的shape为[G]（G为group数量）。
 - 确定性计算：
   - aclnnSwigluGroupQuant默认确定性实现。
 
