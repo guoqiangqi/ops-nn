@@ -130,6 +130,59 @@ ge::graphStatus Conv3DDXV2InnerProductTiling::GetPublicShapeAttrsInfo()
     return ge::GRAPH_SUCCESS;
 }
 
+uint64_t Conv3DDXV2InnerProductTiling::CalSmallKernelLocalHo(uint64_t maxM, uint64_t wi, uint64_t hk, uint64_t dilationH, uint64_t hoExpand)
+{
+    uint64_t hiCount = Ops::Base::CeilDiv(maxM + wi - 1, wi);
+    uint64_t receptiveHo = hiCount + (hk - 1) * dilationH;
+    return std::min(receptiveHo, hoExpand);
+}
+
+bool Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()
+{
+    // D=1
+    if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1) {
+        return false;
+    }
+    // group=1
+    if (runInfo_.groups > 1) {
+        return false;
+    }
+    // format支持
+    // outBackprop/y: NCDHW, filter: NDHWC
+    if (!(runInfo_.outBackpropFormat == ge::FORMAT_NCDHW && runInfo_.filterFormat == ge::FORMAT_NDHWC && runInfo_.yFormat == ge::FORMAT_NCDHW)) {
+        return false;
+    }
+    // L1支持A矩阵和B矩阵全载
+    uint64_t hoExpand = (static_cast<uint64_t>(runInfo_.dedy_h) - 1) * runInfo_.stride_h + 1;
+    uint64_t woExpand = (static_cast<uint64_t>(runInfo_.dedy_w) - 1) * runInfo_.stride_w + 1;
+    uint64_t coutAlign = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedy_cout_g), static_cast<uint64_t>(tilingRunInfo_.k0));
+    uint64_t cinAlign = Ops::Base::CeilAlign(
+        static_cast<uint64_t>(runInfo_.dedx_cin_g), static_cast<uint64_t>(tilingRunInfo_.n0));
+    uint64_t hwI = static_cast<uint64_t>(runInfo_.dedx_h) * runInfo_.dedx_w;
+    uint64_t maxSingleCoreM = std::min(hwI, static_cast<uint64_t>(MAX_BASE_MN));
+    uint64_t maxSingleCoreCin = std::min(cinAlign, static_cast<uint64_t>(MAX_BASE_MN));
+    uint64_t localHoExpand = CalSmallKernelLocalHo(maxSingleCoreM, runInfo_.dedx_w, runInfo_.kernel_h,
+        runInfo_.dilation_h, hoExpand);
+    uint64_t a1Size = localHoExpand * woExpand * coutAlign * dtypeByteL0a_;
+    uint64_t b1Size = static_cast<uint64_t>(runInfo_.kernel_h) * runInfo_.kernel_w * coutAlign *
+        maxSingleCoreCin * dtypeByteL0b_;
+    uint64_t biasSize = 0;
+    if (hasBiasFlag_) {
+        uint64_t dtypeByteBtBuffer = (runInfo_.a_dtype_bytes == ge::GetSizeByDataType(ge::DT_INT8)) ?
+            ge::GetSizeByDataType(ge::DT_INT32) : ge::GetSizeByDataType(ge::DT_FLOAT16);
+        biasSize = Ops::Base::CeilAlign(maxSingleCoreCin * dtypeByteBtBuffer, static_cast<uint64_t>(BYTE_BLOCK));
+    }
+    uint64_t scaleSize = 0;
+    if (hasScaleFlag_ && runInfo_.quantMode == static_cast<uint8_t>(QuantMode::VECTOR_QUANT)) {
+        scaleSize = maxSingleCoreCin * ge::GetSizeByDataType(ge::DT_INT64);
+    }
+    uint64_t l1UsedSize = a1Size + b1Size + biasSize + scaleSize;
+    OP_LOGD(context_->GetNodeName(), "Small kernel L1 estimate: a1=%lu, b1=%lu, bias=%lu, scale=%lu, l1=%lu",
+        a1Size, b1Size, biasSize, scaleSize, platformInfo_.l1_size);
+    return l1UsedSize <= platformInfo_.l1_size;
+}
+
 bool Conv3DDXV2InnerProductTiling::CheckBasicSplitKCondition()
 {
     // 拦截c04场景,group场景和8bit场景

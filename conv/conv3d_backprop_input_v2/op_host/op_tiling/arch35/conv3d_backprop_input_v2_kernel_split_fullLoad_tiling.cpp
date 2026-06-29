@@ -30,7 +30,6 @@ namespace Conv {
 
 bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
 {
-    return false;
     if (context_->GetCompileInfo<Conv3DBackpropV2CompileInfo>()->npuArch !=
         NpuArch::DAV_3510 &&
         !IsSocVersionFuse(context_)) {
@@ -52,6 +51,11 @@ bool Conv3DDXV2KernelSplitFullLoadTiling::IsCapable()
     // Cout>256时会导致baseM/N过小，性能劣化明显, 需要走正常Kernel Split模板和重置kSCoutFullLoad_标志
     if (static_cast<uint32_t>(runInfo_.dedy_cout_g) > BASIC_BLOCK_SIZE_256) {
         kSCoutFullLoad_ = false;
+        return false;
+    }
+
+    if (Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()) {
+        // 当准入small kernel时优先准入
         return false;
     }
 
