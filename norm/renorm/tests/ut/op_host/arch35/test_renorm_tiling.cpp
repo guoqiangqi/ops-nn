@@ -16,7 +16,8 @@
 #include "platform/platform_infos_def.h"
 #include "ut_op_common.h"
 #include "tests/ut/common/ut_op_util.h"
-#include "norm/renorm/op_host/arch35/renorm_tiling_arch35.h"
+// TODO: UT needs rewrite for basic Ascend C tiling (was reduce framework)
+// #include "norm/renorm/op_host/arch35/renorm_tiling_arch35.h"
 #include "kernel_run_context_facker.h"
 #include "test_cube_util.h"
 #include "exe_graph/runtime/storage_format.h"
