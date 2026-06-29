@@ -21,6 +21,7 @@
 #include "grouped_dynamic_mx_quant_tilingdata.h"
 
 namespace GroupedDynamicMxQuant {
+using namespace AscendC;
 template<typename Tp, Tp v>
 struct IntegralConstant {
   static constexpr Tp value = v;
@@ -35,6 +36,7 @@ struct IsSame<Tp, Tp> : public trueType {
 };
 
 constexpr int64_t DB_BUFFER = 2;
+constexpr int64_t BLOCK_SIZE = 32;
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 constexpr uint16_t MAX_EXP_FOR_BF16 = 0x7f80;
 constexpr uint16_t MAX_EXP_FOR_FP8 = 0x00ff;
@@ -56,5 +58,19 @@ constexpr uint32_t NUMBER_TWO_FIVE_FOUR = 0x000000fe;
 constexpr uint32_t NUMBER_HALF = 0x00400000;
 constexpr float FP8_E4M3_INV_MAX = 0.002232142857;        // 1/448
 constexpr float FP8_E5M2_INV_MAX = 0.000017438616;        // 1/57344
+
+
+static constexpr Reg::CastTrait castTraitZero = {
+    Reg::RegLayout::ZERO, Reg::SatMode::UNKNOWN,
+    Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+static constexpr Reg::CastTrait castTraitOne = {
+    Reg::RegLayout::ONE, Reg::SatMode::UNKNOWN,
+    Reg::MaskMergeMode::ZEROING, RoundMode::UNKNOWN};
+static constexpr Reg::CastTrait castTrait32to8 = {
+    Reg::RegLayout::ZERO, Reg::SatMode::SAT,
+    Reg::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
+static constexpr Reg::CastTrait castTraitHalf2Bf16 = {
+    Reg::RegLayout::UNKNOWN, Reg::SatMode::UNKNOWN,
+    Reg::MaskMergeMode::ZEROING, RoundMode::CAST_TRUNC}; 
 }
 #endif // GRROUPED_DYNAMIC_MX_QUANT_COMMON_H
