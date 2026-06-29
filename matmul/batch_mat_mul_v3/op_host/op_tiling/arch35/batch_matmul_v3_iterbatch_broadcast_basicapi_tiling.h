@@ -49,6 +49,14 @@ private:
     bool l0CanLoadBatch_{false};
     uint32_t broadcastAxisA_{4};
     uint32_t broadcastAxisB_{4};
+
+    bool DetectBroadcastAxis();
+    bool CheckNonBroadcastAxisMatch() const;
+    bool CalcIterBatchL1();
+    bool CheckLoadBalance() const;
+    void CalcL0Budget();
+    uint64_t GetABatchDim(int32_t idx) const;
+    uint64_t GetBBatchDim(int32_t idx) const;
 };
 }
 }

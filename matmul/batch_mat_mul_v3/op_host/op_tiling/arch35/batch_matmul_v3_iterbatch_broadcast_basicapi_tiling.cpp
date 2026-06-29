@@ -69,21 +69,20 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsInputNonContiguous(uint32_
     return !IsContiguousStride(pairs);
 }
 
-bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
+uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetABatchDim(int32_t idx) const
 {
-    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
-        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] The NZ format is not supported.");
-        return false;
-    }
-    if (IsInputNonContiguous(0) || IsInputNonContiguous(1)) {
-        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Non-contiguous input strides not supported.");
-        return false;
-    }
-    if (batchInfo_->batchBias > 1UL) {
-        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Multi-batch bias is not supported.");
-        return false;
-    }
+    return (idx == 0) ? batchInfo_->batchA0 : (idx == 1) ? batchInfo_->batchA1 :
+           (idx == 2) ? batchInfo_->batchA2 : batchInfo_->batchA3;
+}
 
+uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetBBatchDim(int32_t idx) const
+{
+    return (idx == 0) ? batchInfo_->batchB0 : (idx == 1) ? batchInfo_->batchB1 :
+           (idx == 2) ? batchInfo_->batchB2 : batchInfo_->batchB3;
+}
+
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::DetectBroadcastAxis()
+{
     int32_t bcA = 0, bcB = 0;
     broadcastAxisA_ = 4;
     broadcastAxisB_ = 4;
@@ -109,46 +108,35 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] No broadcast axis detected, should use ITER_BATCH.");
         return false;
     }
+    return true;
+}
 
-    if (bcA == 1) {
-        for (int32_t i = 0; i < 4; ++i) {
-            if (static_cast<uint32_t>(i) != broadcastAxisA_) {
-                uint64_t aDim = (i == 0) ? batchInfo_->batchA0 : (i == 1) ? batchInfo_->batchA1 :
-                                (i == 2) ? batchInfo_->batchA2 : batchInfo_->batchA3;
-                uint64_t bDim = (i == 0) ? batchInfo_->batchB0 : (i == 1) ? batchInfo_->batchB1 :
-                                (i == 2) ? batchInfo_->batchB2 : batchInfo_->batchB3;
-                if (aDim != bDim) {
-                    OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Non-broadcast axis mismatch on axis %d.", i);
-                    return false;
-                }
-            }
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckNonBroadcastAxisMatch() const
+{
+    uint32_t bcAxis = (broadcastAxisA_ < 4) ? broadcastAxisA_ : broadcastAxisB_;
+    for (int32_t i = 0; i < 4; ++i) {
+        if (static_cast<uint32_t>(i) == bcAxis) {
+            continue;
         }
-    } else if (bcB == 1) {
-        for (int32_t i = 0; i < 4; ++i) {
-            if (static_cast<uint32_t>(i) != broadcastAxisB_) {
-                uint64_t aDim = (i == 0) ? batchInfo_->batchA0 : (i == 1) ? batchInfo_->batchA1 :
-                                (i == 2) ? batchInfo_->batchA2 : batchInfo_->batchA3;
-                uint64_t bDim = (i == 0) ? batchInfo_->batchB0 : (i == 1) ? batchInfo_->batchB1 :
-                                (i == 2) ? batchInfo_->batchB2 : batchInfo_->batchB3;
-                if (bDim != aDim) {
-                    OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Non-broadcast axis mismatch on axis %d.", i);
-                    return false;
-                }
-            }
+        uint64_t aDim = GetABatchDim(i);
+        uint64_t bDim = GetBBatchDim(i);
+        if (aDim != bDim) {
+            OP_LOGD(args_.opName,
+                "[iterbatch_broadcast_basicapi] Non-broadcast axis mismatch on axis %d.", i);
+            return false;
         }
     }
+    return true;
+}
 
-    if (batchInfo_->batchC <= compileInfo_.aicNum) {
-        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] batchC <= aicNum, no need for iterbatch.");
-        return false;
-    }
-
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
+{
     alignMValue_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     alignKValue_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     alignNValue_ = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
 
-    uint64_t c0Size = 32UL / args_.aDtypeSize;
-    uint64_t dtypeSize = args_.aDtypeSize;
+    const uint64_t c0Size = 32UL / args_.aDtypeSize;
+    const uint64_t dtypeSize = args_.aDtypeSize;
     uint64_t sizeAOneBatch = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
         ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
     if (args_.isATrans) {
@@ -161,7 +149,6 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
         sizeBOneBatch = ops::CeilAlign(args_.kValue, c0Size) *
             ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
     }
-    uint64_t sizeCOneBatch = alignMValue_ * alignNValue_ * DATA_SIZE_FP32;
     uint64_t alignBiasSize = 0UL;
     if (args_.hasBias) {
         alignBiasSize = alignNValue_ * GetSizeByDataType(args_.biasType);
@@ -186,13 +173,21 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
 
     uint64_t innerDimsProduct = 0;
     if (broadcastAxisA_ < 4 && broadcastAxisA_ != 3) {
-        if (broadcastAxisA_ == 0) innerDimsProduct = batchInfo_->batchA1 * batchInfo_->batchA2 * batchInfo_->batchA3;
-        else if (broadcastAxisA_ == 1) innerDimsProduct = batchInfo_->batchA2 * batchInfo_->batchA3;
-        else innerDimsProduct = batchInfo_->batchA3;
+        if (broadcastAxisA_ == 0) {
+            innerDimsProduct = batchInfo_->batchA1 * batchInfo_->batchA2 * batchInfo_->batchA3;
+        } else if (broadcastAxisA_ == 1) {
+            innerDimsProduct = batchInfo_->batchA2 * batchInfo_->batchA3;
+        } else {
+            innerDimsProduct = batchInfo_->batchA3;
+        }
     } else if (broadcastAxisB_ < 4 && broadcastAxisB_ != 3) {
-        if (broadcastAxisB_ == 0) innerDimsProduct = batchInfo_->batchB1 * batchInfo_->batchB2 * batchInfo_->batchB3;
-        else if (broadcastAxisB_ == 1) innerDimsProduct = batchInfo_->batchB2 * batchInfo_->batchB3;
-        else innerDimsProduct = batchInfo_->batchB3;
+        if (broadcastAxisB_ == 0) {
+            innerDimsProduct = batchInfo_->batchB1 * batchInfo_->batchB2 * batchInfo_->batchB3;
+        } else if (broadcastAxisB_ == 1) {
+            innerDimsProduct = batchInfo_->batchB2 * batchInfo_->batchB3;
+        } else {
+            innerDimsProduct = batchInfo_->batchB3;
+        }
     }
     if (innerDimsProduct > 0) {
         uint64_t candidate = std::min(iterBatchL1_, innerDimsProduct);
@@ -206,7 +201,8 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
     }
 
     if (iterBatchL1_ < 2UL) {
-        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
+        OP_LOGD(args_.opName,
+            "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
         return false;
     }
 
@@ -215,25 +211,85 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
     if (mmadCount * (sizeAOneBatch + sizeBOneBatch) > fullCopySize) {
         iterBatchL1_ = std::min(iterBatchL1_, mmadCount);
     }
+    return true;
+}
 
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckLoadBalance() const
+{
     double avgIterBatch = static_cast<double>(batchInfo_->batchC) / static_cast<double>(compileInfo_.aicNum);
-    double actualMaxIterBatch = static_cast<double>(ops::CeilDiv(ops::CeilDiv(batchInfo_->batchC, iterBatchL1_),
-                                  compileInfo_.aicNum) * iterBatchL1_);
-    constexpr static double defaultBalanceOfBatch = 0.8;
+    double actualMaxIterBatch = static_cast<double>(
+        ops::CeilDiv(ops::CeilDiv(batchInfo_->batchC, iterBatchL1_), compileInfo_.aicNum) * iterBatchL1_);
+    constexpr double defaultBalanceOfBatch = 0.8;
     double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch;
     if (balanceRateOfBatch < defaultBalanceOfBatch) {
-        OP_LOGI(args_.opName, "[iterbatch_broadcast_basicapi] Balance rate %.3f < 0.8, reject.", balanceRateOfBatch);
+        OP_LOGI(args_.opName,
+            "[iterbatch_broadcast_basicapi] Balance rate %.3f < 0.8, reject.", balanceRateOfBatch);
         return false;
     }
+    return true;
+}
+
+void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcL0Budget()
+{
+    const uint64_t c0Size = 32UL / args_.aDtypeSize;
+    const uint64_t dtypeSize = args_.aDtypeSize;
+    uint64_t sizeAOneBatch = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
+        ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
+    if (args_.isATrans) {
+        sizeAOneBatch = ops::CeilAlign(args_.mValue, c0Size) *
+            ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
+    }
+    uint64_t sizeBOneBatch = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) *
+        ops::CeilAlign(args_.nValue, c0Size) * dtypeSize;
+    if (args_.isBTrans) {
+        sizeBOneBatch = ops::CeilAlign(args_.kValue, c0Size) *
+            ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
+    }
+    uint64_t sizeCOneBatch = alignMValue_ * alignNValue_ * DATA_SIZE_FP32;
 
     iterBatchL0A_ = ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE, sizeAOneBatch);
     iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, sizeBOneBatch);
     iterBatchL0C_ = ops::FloorDiv(compileInfo_.l0CSize / DB_SIZE, sizeCOneBatch);
     l0CanLoadBatch_ = (std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_}) >= 1UL);
     if (args_.hasBias) {
-        uint64_t iterBatchBiasBt = ops::FloorDiv(compileInfo_.btSize / DB_SIZE, alignNValue_ * DATA_SIZE_FP32);
+        uint64_t iterBatchBiasBt = ops::FloorDiv(
+            compileInfo_.btSize / DB_SIZE, alignNValue_ * DATA_SIZE_FP32);
         l0CanLoadBatch_ = l0CanLoadBatch_ && (iterBatchBiasBt >= 1UL);
     }
+}
+
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
+{
+    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] The NZ format is not supported.");
+        return false;
+    }
+    if (IsInputNonContiguous(0) || IsInputNonContiguous(1)) {
+        OP_LOGD(args_.opName,
+            "[iterbatch_broadcast_basicapi] Non-contiguous input strides not supported.");
+        return false;
+    }
+    if (batchInfo_->batchBias > 1UL) {
+        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Multi-batch bias is not supported.");
+        return false;
+    }
+    if (!DetectBroadcastAxis()) {
+        return false;
+    }
+    if (!CheckNonBroadcastAxisMatch()) {
+        return false;
+    }
+    if (batchInfo_->batchC <= compileInfo_.aicNum) {
+        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] batchC <= aicNum, no need for iterbatch.");
+        return false;
+    }
+    if (!CalcIterBatchL1()) {
+        return false;
+    }
+    if (!CheckLoadBalance()) {
+        return false;
+    }
+    CalcL0Budget();
 
     OP_LOGI(args_.opName, "Enter BatchMatmul basicapi iterbatch_broadcast module.");
     return true;

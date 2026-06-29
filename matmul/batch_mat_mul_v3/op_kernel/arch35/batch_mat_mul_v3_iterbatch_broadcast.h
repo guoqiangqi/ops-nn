@@ -54,7 +54,6 @@ __aicore__ inline void BatchMatMulIterBatchBroadcastKernel(
         static_cast<uint32_t>(tilingData.baseK),
         static_cast<uint32_t>(tilingData.iterBatchL1),
         static_cast<uint32_t>(tilingData.iterBatchL0),
-        static_cast<uint32_t>(tilingData.innerBatch),
         static_cast<uint32_t>(tilingData.broadcastAxisA),
         static_cast<uint32_t>(tilingData.broadcastAxisB),
         static_cast<uint32_t>(tilingData.aBatchDim0),
