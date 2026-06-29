@@ -520,12 +520,12 @@
   <tr>
     <td>activation</td>
     <td><a href="../../activation/selu_grad/README.md">selu_grad</a></td>
-    <td>✗</td>
-    <td>✗</td>
     <td>✓</td>
-    <td>✗</td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✓</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>完成SELU激活函数的反向梯度计算。给定上游梯度gradients和前向输出outputs，按元素计算输出梯度。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -629,7 +629,7 @@
   </tr>
   <tr>
     <td>activation</td>
-    <td><a href="../../activation/softsign_grad/README.md">softshrink</a></td>
+    <td><a href="../../activation/softshrink/README.md">softshrink</a></td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
@@ -646,6 +646,16 @@
     <td>✗</td>
     <td>AI Core</td>
     <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+  </tr>
+  <tr>
+    <td>activation</td>
+    <td><a href="../../activation/softsign/README.md">softsign</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入张量应用Softsign激活函数：y = x / (1 + |x|)，输出值域为(-1, 1)。</td>
   </tr>
   <tr>
     <td>activation</td>
@@ -2030,6 +2040,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/sparse_segment_sum_grad/README.md">sparse_segment_sum_grad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>SparseSegmentSumGrad 是 SparseSegmentSum 的反向传播算子，用于计算稀疏分段求和操作的梯度。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/sparse_to_dense/README.md">sparse_to_dense</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -2401,12 +2421,12 @@
   <tr>
     <td>loss</td>
     <td><a href="../../loss/soft_margin_loss_grad/README.md">soft_margin_loss_grad</a></td>
-    <td>✗</td>
+    <td>✓</td>
     <td>✓</td>
     <td>✓</td>
     <td>✗</td>
     <td>AI Core</td>
-    <td>该算子暂无Ascend C代码实现，欢迎开发者补充贡献，贡献方式参考<a href="../../CONTRIBUTING.md">贡献指南</a>。</td>
+    <td>求soft_margin_loss反向传播的梯度值。</td>
   </tr>
   <tr>
     <td>loss</td>
@@ -3771,6 +3791,16 @@
   </tr>
   <tr>
     <td>quant</td>
+    <td><a href="../../quant/acts_ulq/README.md">acts_ulq</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对输入数据进行均匀线性量化（ULQ），支持broadcast和固定下界，输出量化结果及上下界掩码和量化损失。</td>
+  </tr>
+  <tr>
+    <td>quant</td>
     <td><a href="../../quant/anti_mx_quant/README.md">anti_mx_quant</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4141,6 +4171,16 @@
   </tr>
   <tr>
     <td>index</td>
+    <td><a href="../../index/unsorted_segment_max/README.md">unsorted_segment_max</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>unsorted_segment_max主要功能是对一个张量分段求最大值。</td>
+  </tr>
+  <tr>
+    <td>index</td>
     <td><a href="../../index/unsorted_segment_sum/README.md">unsorted_segment_sum</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -4148,6 +4188,16 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>unsorted_segment_sum主要功能是对一个张量分段求和。</td>
+  </tr>
+  <tr>
+    <td>index</td>
+    <td><a href="../../index/unsorted_segment_prod/README.md">unsorted_segment_prod</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>unsorted_segment_prod主要功能是对一个张量分段求乘积。</td>
   </tr>
   <tr>
     <td>rnn</td>
@@ -4258,6 +4308,36 @@
     <td>✓</td>
     <td>AI Core</td>
     <td>实现ftrl优化器功能。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_rms_prop/README.md">sparse_apply_rms_prop</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对indices指定的稀疏行执行RMSProp优化器更新，gather对应行应用更新公式后scatter写回，原地更新var/ms/mom，未命中行保持不变。对标TensorFlow的SparseApplyRMSProp接口。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_proximal_adagrad/README.md">sparse_apply_proximal_adagrad</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对indices指定的稀疏行执行ProximalAdagrad优化（Adagrad自适应学习率结合FOBOS近端的L1软阈值与L2缩放），原地更新var/accum。对标TensorFlow的SparseApplyProximalAdagrad接口。</td>
+  </tr>
+  <tr>
+    <td>optim</td>
+    <td><a href="../../optim/sparse_apply_ftrl_v2/README.md">sparse_apply_ftrl_v2</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>✗</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>对indices指定的稀疏行执行FTRL-proximal V2优化器更新，原地更新var/accum/linear。对标TensorFlow的ResourceSparseApplyFtrlV2接口。</td>
   </tr>
   <tr>
     <td>optim</td>
