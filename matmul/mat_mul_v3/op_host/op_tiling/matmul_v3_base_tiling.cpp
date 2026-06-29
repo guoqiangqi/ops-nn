@@ -15,6 +15,7 @@
 
 #include <cinttypes>
 #include "matmul_v3_base_tiling.h"
+#include "matmul_v3_sc_splitk_al1_fullload_tiling.h"
 #include "../../op_kernel/mat_mul_v3_tiling_key.h"
 
 #include "matmul_v3_l2_cache.h"
@@ -1397,6 +1398,7 @@ void MatmulV3BaseTiling::DoSelectTiling()
         case TilingCalcSelect::ALL:
             DO_CACL_TILING_ENABLE(DoBL1FullloadWithFixpipeTiling())
             DO_CACL_TILING_ENABLE(DoAL1FullLoadTiling())
+            DO_CACL_TILING_ENABLE(DoSingleCoreSplitKAL1FullLoadTiling())
             DO_CACL_TILING_ENABLE(DoBL1FullLoadTiling())
             DO_CACL_TILING_ENABLE(DoL2CacheTiling())
             DO_CACL_TILING_ENABLE(DoSingleCoreSplitKTiling())
@@ -2742,7 +2744,10 @@ ge::graphStatus MatmulV3BaseTiling::DoLibApiTiling()
         tilingData_.matmulTiling.stepKa = static_cast<uint32_t>(runInfo_.stepKa);
         tilingData_.matmulTiling.stepKb = static_cast<uint32_t>(runInfo_.stepKb);
         tilingData_.matmulTiling.iterateOrder = static_cast<uint32_t>(runInfo_.iterateOrder);
-        tilingData_.matmulTiling.dbL0C = static_cast<uint32_t>(runInfo_.dbL0c);
+        if (tilingEnable_.tilingEnableFullLoad != TilingEnableFullLoad::AL1_FULL_LOAD ||
+            tilingEnable_.tilingEnableSplitCore != TilingEnableSplitCore::SINGLE_CORE_SPLIT_K) {
+            tilingData_.matmulTiling.dbL0C = static_cast<uint32_t>(runInfo_.dbL0c);
+        }
         if (!compileInfo_.supportL0c2out) {
             tilingData_.matmulTiling.transLength = static_cast<uint32_t>(L0C_SIZE_256_KB / NUM_HALF);
             tilingData_.matmulTiling.shareUbSize = 0;
@@ -2886,6 +2891,76 @@ ge::graphStatus MatmulV3BaseTiling::PostTiling()
     workspaces[0] = workspaceSize_;
 
     return ge::GRAPH_SUCCESS;
+}
+
+bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
+{
+    if (!compileInfo_.supportL0c2out) {
+        OP_LOGI(args_.opName, "Not support L0c2out, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
+
+    if (args_.isATrans) {
+        OP_LOGI(args_.opName, "A transposed not supported yet, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
+
+    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_M_MAX = 256;
+    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_K_MIN = 4096;
+    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_N_MIN = 4096;
+
+    if (args_.mValue > SC_SPLITK_AL1_FULLLOAD_M_MAX) {
+        OP_LOGI(args_.opName, "M=%lu > %lu, skip ScSplitK+AL1FullLoad template",
+            args_.mValue, SC_SPLITK_AL1_FULLLOAD_M_MAX);
+        return false;
+    }
+
+    if (args_.kValue < SC_SPLITK_AL1_FULLLOAD_K_MIN) {
+        OP_LOGI(args_.opName, "K=%lu < %lu, skip ScSplitK+AL1FullLoad template",
+            args_.kValue, SC_SPLITK_AL1_FULLLOAD_K_MIN);
+        return false;
+    }
+
+    if (args_.nValue < SC_SPLITK_AL1_FULLLOAD_N_MIN) {
+        OP_LOGI(args_.opName, "N=%lu < %lu, skip ScSplitK+AL1FullLoad template",
+            args_.nValue, SC_SPLITK_AL1_FULLLOAD_N_MIN);
+        return false;
+    }
+
+    return true;
+}
+
+bool MatmulV3BaseTiling::DoSingleCoreSplitKAL1FullLoadTiling()
+{
+    OP_LOGI(args_.opName, "Start DoSingleCoreSplitKAL1FullLoadTiling");
+
+    if (!IsSupportSingleCoreSplitKAL1FullLoad()) {
+        return false;
+    }
+
+    MatmulV3RunInfo tmpRunInfo = runInfo_;
+
+    if (!matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::DoTiling(args_.opName, args_, compileInfo_,
+            aDtypeSize_, bDtypeSize_, tmpRunInfo)) {
+        return false;
+    }
+
+    if (!CheckSingleCoreSplitKAL1FullLoadTilingOk(tmpRunInfo)) {
+        OP_LOGI(args_.opName, "CheckSingleCoreSplitKAL1FullLoadTilingOk failed");
+        return false;
+    }
+
+    runInfo_ = tmpRunInfo;
+    runInfo_.needUpdate = true;
+    tilingEnable_.tilingEnableFullLoad = TilingEnableFullLoad::AL1_FULL_LOAD;
+    tilingEnable_.tilingEnableSplitCore = TilingEnableSplitCore::SINGLE_CORE_SPLIT_K;
+    return true;
+}
+
+bool MatmulV3BaseTiling::CheckSingleCoreSplitKAL1FullLoadTilingOk(const MatmulV3RunInfo &tmpRunInfo)
+{
+    return matmul_v3::MatmulV3ScSplitKAl1FullLoadTiling::CheckTilingOk(args_.opName, tmpRunInfo, compileInfo_,
+        aDtypeSize_, bDtypeSize_);
 }
 }
 }
