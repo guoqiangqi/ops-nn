@@ -14,7 +14,7 @@ using namespace AscendC;
 // using namespace matmul;
 
 template<
-    int8_t A_TRANS, int8_t B_TRANS>
+    int8_t A_TRANS, int8_t B_TRANS, uint64_t FULL_LOAD_MODE = 0>
 __global__ __aicore__ void quant_matmul_activation_quant(
     GM_ADDR x1, GM_ADDR x2, GM_ADDR x1_scale, GM_ADDR x2_scale,
     GM_ADDR bias, GM_ADDR y, GM_ADDR y_scale, GM_ADDR workspace,
@@ -36,7 +36,7 @@ __global__ __aicore__ void quant_matmul_activation_quant(
 
     QuantMatmulActivationQuantKernel<                                                                             
                 DTYPE_X1, DTYPE_X2, DTYPE_Y, layoutA, layoutB,
-                AscendC::Te::NDExtLayoutPtn, 0>
+                AscendC::Te::NDExtLayoutPtn, FULL_LOAD_MODE>
                 (x1, x2, x1_scale, x2_scale, bias, y, y_scale, workspace, &tilingData);
 
 }
