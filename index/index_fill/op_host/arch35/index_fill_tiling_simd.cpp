@@ -102,11 +102,12 @@ void IndexFillSimdTiling::CalcUBBlock()
     ubSize_ = ubSize_ - SIMT_DCACHE_SIZE;
     uint64_t ubBlock = static_cast<uint64_t>(Ops::Base::GetUbBlockSize(context_));
     uint64_t oneBlockNum = ubBlock / inputData.dtypeSize;
+    uint64_t compareAlignElements = static_cast<uint64_t>(COMPARE_ALIGN_BYTES / sizeof(uint8_t));
 
     uint64_t blockFactorAlignQ = Ops::Base::CeilAlign(blockFactorQ_, oneBlockNum);
     uint64_t blockFactorAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
     uint64_t nBuffer = static_cast<uint64_t>(DOUBLE_BUFFER + 1);
-    uint64_t selectMask = Ops::Base::CeilAlign(blockFactorAlignQ, 32);
+    uint64_t selectMask = Ops::Base::CeilAlign(blockFactorAlignQ, compareAlignElements);
     if (blockFactorAlignQ * inputData.dtypeSize * nBuffer + blockFactorAlignMask + selectMask <= ubSize_) { // 一次全搬入，不需要切分
         blockFactorUbBufferMask_ = blockFactorAlignMask;
         blockFactorUbFactorQ_ = blockFactorAlignQ;
@@ -115,7 +116,7 @@ void IndexFillSimdTiling::CalcUBBlock()
         uint64_t remainUbSize = ubSize_ - blockFactorUbBufferMask_;
         uint64_t ubFactorQ = Ops::Base::FloorAlign(remainUbSize / nBuffer / inputData.dtypeSize, oneBlockNum);
         while (ubFactorQ > INDICES_UB_FACTOR_MIN_THRESHOLD) {
-            selectMask = Ops::Base::CeilAlign(ubFactorQ, 32);
+            selectMask = Ops::Base::CeilAlign(ubFactorQ, compareAlignElements);
             if ((ubFactorQ * inputData.dtypeSize * nBuffer + selectMask) <= remainUbSize) {
                 break;
             }
@@ -135,7 +136,7 @@ void IndexFillSimdTiling::CalcUBBlock()
 
     uint64_t blockTailAlignQ = Ops::Base::CeilAlign(blockTailQ_, oneBlockNum);
     uint64_t blockTailAlignMask = Ops::Base::CeilAlign(inputData.N, ubBlock / ge::GetSizeByDataType(ge::DT_INT8));
-    selectMask = Ops::Base::CeilAlign(blockTailAlignQ, 32);
+    selectMask = Ops::Base::CeilAlign(blockTailAlignQ, compareAlignElements);
     if (blockTailAlignQ * inputData.dtypeSize * nBuffer + blockTailAlignMask + selectMask <= ubSize_) { // 一次全搬入，不需要切分
         blockTailUbBufferMask_ = blockTailAlignMask;
         blockTailUbFactorQ_ = blockTailAlignQ;
@@ -144,7 +145,7 @@ void IndexFillSimdTiling::CalcUBBlock()
         uint64_t remainUbSize = ubSize_ - blockTailUbBufferMask_;
         uint64_t ubFactorQ = Ops::Base::FloorAlign(remainUbSize / nBuffer / inputData.dtypeSize, oneBlockNum);
         while (ubFactorQ > INDICES_UB_FACTOR_MIN_THRESHOLD) {
-            selectMask = Ops::Base::CeilAlign(ubFactorQ, 32);
+            selectMask = Ops::Base::CeilAlign(ubFactorQ, compareAlignElements);
             if ((ubFactorQ * inputData.dtypeSize * nBuffer + selectMask) <= remainUbSize) {
                 break;
             }

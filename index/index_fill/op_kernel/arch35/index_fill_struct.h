@@ -28,6 +28,7 @@ constexpr uint64_t B64 = 8;
 constexpr int32_t MASK_THRESHPLD = 512;
 constexpr uint32_t THREAD_NUM = 2048;
 constexpr uint8_t DB_BUFFER = 2;
+constexpr uint32_t COMPARE_ALIGN_BYTES = 256;
 
 constexpr int64_t SIMT_COMPUTE_MODE_BY_INDICES = 1;
 constexpr int64_t SIMT_COMPUTE_MODE_BY_N = 0;

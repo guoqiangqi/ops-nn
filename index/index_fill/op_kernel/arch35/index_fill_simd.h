@@ -25,7 +25,6 @@ namespace IndexFill {
 using namespace AscendC;
 
 constexpr int32_t DOUBLE_BUFFER = 2;
-constexpr uint32_t COMPARE_ALIGN_BYTES = 256;
 
 template<typename T, typename INDEX_TYPE, typename COM_T>
 class IndexFillSimdImpl : public IndexFillCommonBase<T, INDEX_TYPE, COM_T> {
