@@ -23,8 +23,8 @@
 
 #include "gtest/gtest.h"
 // #include "renorm_tiling_def.h"
-#include "../../../op_kernel/renorm_apt.cpp"
-#include "../../../op_kernel/arch35/renorm_tiling_struct.h"
+#include "../../../op_kernel/renorm.cpp"
+#include "../../../op_kernel/arch35/renorm_tiling_data.h"
 
 #ifdef __CCE_KT_TEST__
 #include "tikicpulib.h"

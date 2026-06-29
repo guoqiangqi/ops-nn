@@ -1,0 +1,77 @@
+self:
+  type: aclTensor
+  factors:
+    self.exist:
+    - true
+    self.format:
+    - ND
+    self.dimensions:
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    self.dtype:
+    - float16
+    - float32
+    - bfloat16
+    self.value_range_float16:
+    - - -65504.0
+      - 65504.0
+    self.value_range_float32:
+    - - -3.4e+38
+      - 3.4e+38
+    self.value_range_bfloat16:
+    - - -3.38e+38
+      - 3.38e+38
+p:
+  type: aclScalar
+  factors:
+    p.exist:
+    - true
+    p.dtype:
+    - float32
+    p.value_range_float32:
+    - - 0.0
+      - 100.0
+dim:
+  type: int64_t
+  factors:
+    dim.exist:
+    - true
+    dim.dtype:
+    - int64_t
+    dim.value_range_int64_t:
+    - - -8
+      - 7
+maxNorm:
+  type: aclScalar
+  factors:
+    maxNorm.exist:
+    - true
+    maxNorm.dtype:
+    - float32
+    maxNorm.value_range_float32:
+    - - 0.0
+      - 100000.0
+out:
+  type: aclTensor
+  factors:
+    out.exist:
+    - true
+    out.format:
+    - ND
+    out.dimensions:
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    out.dtype:
+    - float16
+    - float32
+    - bfloat16
