@@ -492,14 +492,14 @@ public:
 #if __FIXED_POINT_ONLY_CUBE_TO_L0C__
         CopyOutForFixedPoint(cGlobal, c1Local, baseM, baseN);
 #else
-        CopyOutForOtherArch(cGlobal, c1Local, baseM, baseN, useContiguousStride);
+        CopyOutForOther(cGlobal, c1Local, baseM, baseN, useContiguousStride);
 #endif
     }
 
     // fixpipe CopyOut实现c01拷贝到UB
     __aicore__ inline void CopyOut(
         const AscendC::LocalTensor<C_T>& dstLocal, AscendC::LocalTensor<L0cType>& c1Local, uint64_t baseM,
-        uint64_t baseN)
+        uint64_t baseN, bool useContiguousStride = false)
     {
         AscendC::FixpipeParamsC310<AscendC::CO2Layout::ROW_MAJOR> fixpipeParams; // ROW_MAJOR默认使能NZ2ND
         uint64_t c0 = AscendC::AuxGetC0Size<C_T>();

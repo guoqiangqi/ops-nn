@@ -95,7 +95,7 @@ __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     // 定义BlockEpilogue类型: ADD/MUL用BlockEpilogueStreamKFusion, 其他用BlockEpilogueStreamK
     using DispatchPolicy = MatmulMultiBlockWithStreamK<MATMUL_L0C2OUT, FUSED_OP_TYPE>;
     using BlockEpilogue = typename StreamKInternal::BlockEpilogueSelector<
-        FUSED_OP_TYPE, OutType, DispatchPolicy>::type;
+        FUSED_OP_TYPE, OutType, DispatchPolicy, INNER_PRECISE>::type;
 
     // FusedEpilogue不再使用(融合已在BlockEpilogueStreamKFusion中完成)，保持Empty以兼容模板
     using FusedEpilogue = Block::BlockEpilogueEmpty;
