@@ -54,6 +54,16 @@ __global__ __aicore__ void grouped_dynamic_mx_quant(GM_ADDR x, GM_ADDR groupInde
         op.Process();
     } 
 
+<<<<<<< HEAD
+=======
+    if constexpr (dstType == TPL_DST_TYPE_0) {
+        TPipe pipe;
+        GroupedDynamicMxQuant::GroupedDynamicMxQuantFP8<DTYPE_X, DTYPE_Y, scaleAlg, dstTypeMax, getRoundMode<roundMode>()> op(&tilingData, &pipe);
+        op.Init(x, groupIndex, y, mxScale);
+        op.Process();
+    } 
+
+>>>>>>> cbf719188... improve grouped_dynamic_mx_quant performance
     
 
 #if (__NPU_ARCH__ == 3510)
