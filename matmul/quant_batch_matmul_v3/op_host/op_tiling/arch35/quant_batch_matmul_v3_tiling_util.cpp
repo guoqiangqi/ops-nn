@@ -25,8 +25,19 @@ constexpr double CUBE_BOUND_GM_BW = 1.6;
 constexpr uint64_t CUBE_BOUND_BLOCK_SIZE = 256UL;
 constexpr double CUBE_BOUND_L2_BW = 5.2;
 constexpr uint64_t CUBE_BOUND_SCALE_GROUP_SIZE = 32UL;
+constexpr uint64_t CUBE_BOUND_OUTPUT_DTYPE_BYTES = 2UL;
+constexpr uint64_t CUBE_BOUND_L2_CACHE_SIZE = 128UL * 1024UL * 1024UL;
+constexpr uint64_t CUBE_BOUND_L2_CACHE_THRESHOLD_SIZE = CUBE_BOUND_L2_CACHE_SIZE * 80UL / 100UL;
 constexpr double CUBE_BOUND_FP4_CUBE_THROUGHPUT = 1728.0;
 constexpr double CUBE_BOUND_FP8_CUBE_THROUGHPUT = 864.0;
+
+uint64_t GetCubeBoundSizeWithDataType(uint64_t shape, ge::DataType dtype)
+{
+    if (dtype == ge::DT_FLOAT4_E2M1) {
+        return ops::CeilDiv(shape, 2UL);
+    }
+    return shape * static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+}
 
 template <typename Checker>
 bool CheckDtypeWithChecker(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
@@ -60,16 +71,25 @@ bool IsCubeBound(const QuantBatchMatmulInfo& inputParams)
     const double cubeThroughput = isFp4Input ? CUBE_BOUND_FP4_CUBE_THROUGHPUT : CUBE_BOUND_FP8_CUBE_THROUGHPUT;
     const uint64_t aGmCost = m * k;
     const uint64_t bGmCost = n * k;
+    const uint64_t aScaleCost = ops::CeilDiv(aGmCost, CUBE_BOUND_SCALE_GROUP_SIZE);
+    const uint64_t bScaleCost = ops::CeilDiv(bGmCost, CUBE_BOUND_SCALE_GROUP_SIZE);
+    const uint64_t copyOutCost = m * n * CUBE_BOUND_OUTPUT_DTYPE_BYTES;
+    const uint64_t l2Footprint =
+        GetCubeBoundSizeWithDataType(aGmCost, inputParams.aDtype) +
+        aScaleCost * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams.perTokenScaleDtype)) +
+        GetCubeBoundSizeWithDataType(bGmCost, inputParams.bDtype) +
+        bScaleCost * static_cast<uint64_t>(ge::GetSizeByDataType(inputParams.scaleDtype)) + copyOutCost;
+    const double copyOutBandwidth =
+        l2Footprint < CUBE_BOUND_L2_CACHE_THRESHOLD_SIZE ? CUBE_BOUND_L2_BW : CUBE_BOUND_GM_BW;
     const uint64_t aL2Cost = m * k * (ops::CeilDiv(n, CUBE_BOUND_BLOCK_SIZE) - 1UL);
     const uint64_t bL2Cost = n * k * (ops::CeilDiv(m, CUBE_BOUND_BLOCK_SIZE) - 1UL);
-    const uint64_t gmCost =
-        aGmCost + ops::CeilDiv(aGmCost, CUBE_BOUND_SCALE_GROUP_SIZE) +
-        bGmCost + ops::CeilDiv(bGmCost, CUBE_BOUND_SCALE_GROUP_SIZE);
+    const uint64_t gmCost = aGmCost + aScaleCost + bGmCost + bScaleCost;
     const uint64_t l2Cost =
-        aL2Cost + ops::CeilDiv(aL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE) +
-        bL2Cost + ops::CeilDiv(bL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE);
+        aL2Cost + ops::CeilDiv(aL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE) + bL2Cost +
+        ops::CeilDiv(bL2Cost, CUBE_BOUND_SCALE_GROUP_SIZE);
     const double transferCost =
-        static_cast<double>(gmCost) / CUBE_BOUND_GM_BW + static_cast<double>(l2Cost) / CUBE_BOUND_L2_BW;
+        static_cast<double>(gmCost) / CUBE_BOUND_GM_BW + static_cast<double>(l2Cost) / CUBE_BOUND_L2_BW +
+        static_cast<double>(copyOutCost) / copyOutBandwidth;
     const double cubeCost = 2.0 * static_cast<double>(m) * static_cast<double>(n) * static_cast<double>(k) /
                             cubeThroughput;
     return cubeCost > transferCost;
@@ -82,8 +102,9 @@ bool IsMxSplitMPerfCapable(const QuantBatchMatmulInfo& inputParams)
          inputParams.aDtype == ge::DT_FLOAT8_E5M2) &&
         (inputParams.bDtype == ge::DT_FLOAT4_E2M1 || inputParams.bDtype == ge::DT_FLOAT8_E4M3FN ||
          inputParams.bDtype == ge::DT_FLOAT8_E5M2);
+    bool isSupportedOutputDtype = inputParams.cDtype == ge::DT_FLOAT16 || inputParams.cDtype == ge::DT_BF16;
     return inputParams.isMxPerGroup && inputParams.scaleDtype == ge::DT_FLOAT8_E8M0 && IsTensorapiCapable() &&
-           isMxDataInput && IsCubeBound(inputParams);
+           isMxDataInput && isSupportedOutputDtype && IsCubeBound(inputParams);
 }
 } // namespace
 
