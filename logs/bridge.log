@@ -1,0 +1,7 @@
+[2026-06-25T08:31:25.076Z] ℹ️  🧩 [INFO] [Plugin] bridge entry initializing logFile=E:\code\ops-nn_9782\logs\bridge.log pid=35904 instance=35904-v3iyicyj
+[2026-06-25T08:31:25.617Z] ℹ️  📁 [INFO] [FileStore] using default store dir: E:\code\ops-nn_9782\.opencode\bridge_files
+[2026-06-25T08:31:25.629Z] ℹ️  🔹 [INFO] ✅ Feishu WebSocket Connected!
+[2026-06-25T08:31:25.630Z] ℹ️  🧩 [INFO] [Plugin] started adapter=lark-bridge
+[2026-06-25T08:31:25.630Z] ℹ️  🎧 [INFO] [Listener] starting global event subscription (MUX)
+[2026-06-25T08:31:25.631Z] ℹ️  🧩 [INFO] [Plugin] BridgePlugin ready
+[2026-06-25T08:31:25.632Z] ℹ️  🎧 [INFO] [Listener] connected to OpenCode event stream
