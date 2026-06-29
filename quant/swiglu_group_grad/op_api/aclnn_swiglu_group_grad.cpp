@@ -158,19 +158,9 @@ static inline bool CheckShape(
     return true;
 }
 
-// ── Scalar attribute check ─────────────────────────────────────────────────
-static inline bool CheckClampLimitOptional(const aclScalar* clampLimitOptional)
-{
-    if (clampLimitOptional != nullptr) {
-        OP_CHECK_DTYPE_NOT_MATCH(clampLimitOptional, DataType::DT_FLOAT, return false);
-    }
-    return true;
-}
-
-// ── Combined parameter validation ──────────────────────────────────────────
 static aclnnStatus CheckParams(
     const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, const aclScalar* clampLimitOptional, const aclTensor* gradXOut,
+    const aclTensor* groupIndexOptional, float clampLimit, const aclTensor* gradXOut,
     const aclTensor* gradWeightOutOptional)
 {
     CHECK_RET(CheckNotNull(gradY, x, gradXOut, gradWeightOutOptional, weightOptional), ACLNN_ERR_PARAM_NULLPTR);
@@ -181,26 +171,25 @@ static aclnnStatus CheckParams(
     CHECK_RET(
         CheckShape(gradY, x, weightOptional, yOriginOptional, groupIndexOptional, gradXOut, gradWeightOutOptional),
         ACLNN_ERR_PARAM_INVALID);
-    CHECK_RET(CheckClampLimitOptional(clampLimitOptional), ACLNN_ERR_PARAM_INVALID);
     return ACLNN_SUCCESS;
 }
 
 // ── GetWorkspaceSize implementation ─────────────────────────────────────────
 aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
     const aclTensor* gradY, const aclTensor* x, const aclTensor* weightOptional, const aclTensor* yOriginOptional,
-    const aclTensor* groupIndexOptional, const aclScalar* clampLimitOptional, const aclTensor* gradXOut,
+    const aclTensor* groupIndexOptional, float clampLimit, const aclTensor* gradXOut,
     const aclTensor* gradWeightOutOptional, uint64_t* workspaceSize, aclOpExecutor** executor)
 {
     L2_DFX_PHASE_1(
         aclnnSwigluGroupGrad,
-        DFX_IN(gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimitOptional),
+        DFX_IN(gradY, x, weightOptional, yOriginOptional, groupIndexOptional),
         DFX_OUT(gradXOut, gradWeightOutOptional));
 
     auto uniqueExecutor = CREATE_EXECUTOR();
     CHECK_RET(uniqueExecutor.get() != nullptr, ACLNN_ERR_INNER_CREATE_EXECUTOR);
 
     auto ret = CheckParams(
-        gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimitOptional, gradXOut,
+        gradY, x, weightOptional, yOriginOptional, groupIndexOptional, clampLimit, gradXOut,
         gradWeightOutOptional);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
 
@@ -211,13 +200,8 @@ aclnnStatus aclnnSwigluGroupGradGetWorkspaceSize(
         return ACLNN_SUCCESS;
     }
 
-    // Extract clamp value from aclScalar
-    float clampLimit = 0.0f;
-    bool hasClamp = false;
-    if (clampLimitOptional != nullptr) {
-        clampLimit = clampLimitOptional->ToFloat();
-        hasClamp = true;
-    }
+    // Clamp value from float parameter
+    bool hasClamp = (clampLimit > 0.0f);
 
     // Make inputs contiguous
     auto contiguousGradOutput = l0op::Contiguous(gradY, uniqueExecutor.get());
