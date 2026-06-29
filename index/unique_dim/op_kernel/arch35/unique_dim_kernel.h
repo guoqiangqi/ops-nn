@@ -109,6 +109,10 @@ public:
         int64_t shapeBufSize = CeilAlign(SHAPE_LEN * sizeof(uint64_t), blockSize);
         pipe_->InitBuffer(shapeBuf_, shapeBufSize);
 
+        int64_t scratchBufSize = CeilAlign(sizeof(uint32_t), blockSize);
+        pipe_->InitBuffer(scratchBuf_, scratchBufSize);
+        scratchPtr_ = (__local_mem__ uint32_t *)scratchBuf_.Get<uint32_t>().GetPhyAddr();
+
         effectiveInputFlat_ = (__gm__ T *)inputFlatGm_.GetPhyAddr();
     }
 
@@ -413,9 +417,13 @@ private:
 
         SyncAll();
 
-        // Read totalUnique from globalPrefix[coreNum] (written by SimtGlobalPrefixScan, flushed by MTE3_S)
-        __gm__ uint32_t *gpPtr = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
-        totalUnique_ = static_cast<int64_t>(gpPtr[coreNum_]);
+        // Read totalUnique via SIMT to avoid scalar GM cache staleness
+        asc_vf_call<SimtReadGmU32>(
+            dim3(1),
+            (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr(), coreNum_,
+            scratchPtr_);
+        SyncEvent<HardEvent::V_S>();
+        totalUnique_ = static_cast<int64_t>(scratchBuf_.Get<uint32_t>().GetValue(0));
 
         asc_vf_call<SimtAddGlobalPrefix>(
             dim3(blockDimX_),
@@ -454,16 +462,9 @@ private:
             (__gm__ uint32_t *)positionsGm_.GetPhyAddr(),
             returnCountsFlag);
 
-        if (coreId_ == 0) {
-            asc_vf_call<SimtWriteValue>(
-                dim3(blockDimX_),
-                (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr(),
-                coreNum_, static_cast<uint32_t>(totalUnique_));
-        }
         SyncAll();
 
-        __gm__ uint32_t *gpPtr2 = (__gm__ uint32_t *)globalPrefixGm_.GetPhyAddr();
-        int64_t numOut = static_cast<int64_t>(gpPtr2[coreNum_]);
+        int64_t numOut = totalUnique_;
 
         int64_t outPerCore = CeilDiv64(numOut, coreNum_);
         int64_t outStart = coreId_ * outPerCore;
@@ -580,6 +581,8 @@ private:
     // UB buffers: combined sort/tile merge buffer + shape output
     TBuf<TPosition::VECCALC> ubBuf_;
     TBuf<TPosition::VECCALC> shapeBuf_;
+    TBuf<TPosition::VECCALC> scratchBuf_;
+    __local_mem__ uint32_t *scratchPtr_ = nullptr;
 
     // Cached UB pointer for Simt (single pointer, halves via index offset)
     __local_mem__ int64_t *ubBufPtr64_ = nullptr;

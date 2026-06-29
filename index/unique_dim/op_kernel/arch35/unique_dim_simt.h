@@ -339,6 +339,24 @@ inline void SimtScatterInverse(int64_t coreStart, int64_t coreLen,
 }
 
 // ============================================================
+// Simt helper: Read one uint32 from GM to UB (avoids scalar GM read cache issues)
+// ============================================================
+__simt_vf__ __aicore__ LAUNCH_BOUND(1)
+inline void SimtReadGmU32(__gm__ uint32_t *src, int64_t idx,
+                          __local_mem__ uint32_t *dst)
+{
+    if (threadIdx.x == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+    __syncthreads();
+    dst[0] = src[idx];
+    __syncthreads();
+    if (threadIdx.x == 0) {
+        __builtin_cce_dcci(nullptr, 1, 0);
+    }
+}
+
+// ============================================================
 // Simt Phase 6: Unique detect
 // ============================================================
 __simt_vf__ __aicore__ LAUNCH_BOUND(SIMT_BLOCK_DIM)
