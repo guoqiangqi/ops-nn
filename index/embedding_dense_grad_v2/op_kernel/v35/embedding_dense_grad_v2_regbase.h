@@ -1087,8 +1087,6 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         Muls(index, index, (IDX_T)interval, pMaskAll);
         indexCast = (RegCastType&)index;
 
-        // sreg 初值取元素总数，配合 UpdateMask 的 POST_UPDATE 按 perVfProcessNum 链式递减：
-        // 满迭代取满 64 位（等价 pMaskAll），尾迭代取残余量；残余为 0 时不进入循环，主循环与尾部统一处理
         uint32_t sregBegin = beginNumber;
         for (uint16_t i = 0; i < beginLoop; ++i) {
             MicroAPI::MaskReg pMask;
@@ -1148,9 +1146,6 @@ __aicore__ inline void EmbeddingDenseGradV2Kernel<GRAD_T, CAST_T, IDX_T, isScale
         RegTensorType vDstReg0;
         RegTensorType vDstReg1;
 
-        // sreg 初值取元素总数，配合 UpdateMask 的 POST_UPDATE 按 perVfProcessNum 链式递减：
-        // 每轮第一次覆盖 vDstReg0（满迭代取满 64 位、等价 pMaskAll），残余量交给第二次覆盖 vDstReg1；
-        // 尾轮残余为 0 时 mask 为空、DataCopy 为 no-op，主循环与尾部统一处理，无需分支
         uint32_t sreg = totalIndicesNum;
         for (uint16_t i = 0; i < totalLoop; i++) {
             AscendC::MicroAPI::DataCopy(vSrcReg0, ubIdxEndSrc);
