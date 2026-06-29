@@ -98,6 +98,7 @@ static constexpr uint64_t GROUP_N_OFFSET = 16;
 static constexpr uint64_t GROUP_MNK_BIT_SIZE = 0xFFFF;
 static constexpr size_t MX_SCALE_MAX_DIM = 3;
 static constexpr size_t MX_SCALE_DIM_NUM = 3;
+static constexpr size_t MX_SCALE_MAX_DIM_NUM = 7;
 static constexpr int64_t MAX_SHAPE_SIZE_A8W4_INT = 29576;
 static constexpr int64_t PPMATMUL_PRIORITY_M = 1024;
 static constexpr int64_t NO_BATCH_DIM_SUM = 2;
@@ -518,7 +519,7 @@ static inline bool CheckDimRange(const aclTensor *x1, const aclTensor *x2, const
     OP_CHECK_MAX_DIM(out, MAX_DIM_NUM_ND, return false);
     if (isMx(scale)) {
         OP_CHECK_MIN_DIM(scale, MX_SCALE_DIM_NUM, return false);
-        OP_CHECK_MAX_DIM(scale, MAX_DIM_NUM_ND, return false);
+        OP_CHECK_MAX_DIM(scale, MX_SCALE_MAX_DIM_NUM, return false);
     } else {
         OP_CHECK_WRONG_DIMENSION(scale, 1, return false);
     }
