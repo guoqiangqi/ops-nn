@@ -1,0 +1,4 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
+    AddOpTestCase(softplus_grad "ascend950pr_9599" "-DDTYPE_GRADIENTS=float" )
+endif()
