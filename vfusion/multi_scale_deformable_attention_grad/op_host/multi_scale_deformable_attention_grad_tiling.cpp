@@ -20,12 +20,15 @@
 #include "tiling/platform/platform_ascendc.h"
 #include "util/math_util.h"
 #include "multi_scale_deformable_attention_grad_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace {
   constexpr uint32_t WORKSPACE_16MBYTE_SIZE = 16 * 1024 * 1024;
 }
 
 namespace optiling {
+  ge::graphStatus Tiling4MultiScaleDeformableAttentionGradRegbase(gert::TilingContext* context);
+
   constexpr static int64_t FP32_MODE = 0;
   constexpr static int64_t FP16_MODE = 1;
   static uint64_t RESERVE_SAPCE = 1024;
@@ -153,6 +156,9 @@ namespace optiling {
   }
 
   static ge::graphStatus TilingMultiScaleDeformableAttentionGrad(gert::TilingContext* context) {
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+      return Tiling4MultiScaleDeformableAttentionGradRegbase(context);
+    }
     MultiScaleDeformableAttentionGradTiling tilingObject(context);
     tilingObject.Init();
     return tilingObject.RunKernelTiling();

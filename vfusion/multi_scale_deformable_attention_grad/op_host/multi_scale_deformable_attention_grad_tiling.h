@@ -29,7 +29,26 @@ BEGIN_TILING_DATA_DEF(MultiScaleDeformableAttentionGradTilingData)
     TILING_DATA_FIELD_DEF(uint64_t, coreNum)
     END_TILING_DATA_DEF;
 
+BEGIN_TILING_DATA_DEF(MultiScaleDeformableAttentionGradRegbaseTilingData)
+    TILING_DATA_FIELD_DEF(uint64_t, batchSize)
+    TILING_DATA_FIELD_DEF(uint64_t, numKeys)
+    TILING_DATA_FIELD_DEF(uint64_t, numHeads)
+    TILING_DATA_FIELD_DEF(uint64_t, embedDims)
+    TILING_DATA_FIELD_DEF(uint64_t, numLevels)
+    TILING_DATA_FIELD_DEF(uint64_t, numQueries)
+    TILING_DATA_FIELD_DEF(uint64_t, numPoints)
+    TILING_DATA_FIELD_DEF(uint64_t, maxUbNum)
+    TILING_DATA_FIELD_DEF(uint64_t, coreNum)
+    TILING_DATA_FIELD_DEF(uint64_t, isDeterministic)
+    TILING_DATA_FIELD_DEF(uint64_t, tilingKey)
+    TILING_DATA_FIELD_DEF(uint64_t, blockNum)
+    END_TILING_DATA_DEF;
+
     REGISTER_TILING_DATA_CLASS(MultiScaleDeformableAttentionGrad, MultiScaleDeformableAttentionGradTilingData)
+    REGISTER_TILING_DATA_CLASS(MultiScaleDeformableAttentionGrad_0, MultiScaleDeformableAttentionGradRegbaseTilingData)
+    REGISTER_TILING_DATA_CLASS(MultiScaleDeformableAttentionGrad_1, MultiScaleDeformableAttentionGradRegbaseTilingData)
+    REGISTER_TILING_DATA_CLASS(MultiScaleDeformableAttentionGrad_2, MultiScaleDeformableAttentionGradRegbaseTilingData)
+    REGISTER_TILING_DATA_CLASS(MultiScaleDeformableAttentionGrad_3, MultiScaleDeformableAttentionGradRegbaseTilingData)
 }
 
 struct MultiScaleDeformableAttentionGradCompileInfo {

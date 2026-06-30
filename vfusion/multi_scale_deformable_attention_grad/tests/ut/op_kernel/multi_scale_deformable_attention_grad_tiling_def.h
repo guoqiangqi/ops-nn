@@ -24,6 +24,21 @@ struct MultiScaleDeformableAttentionGradTilingData {
   uint64_t coreNum = 0;
 };
 
+struct MultiScaleDeformableAttentionGradRegbaseTilingData {
+  uint64_t batchSize = 0;
+  uint64_t numKeys = 0;
+  uint64_t numHeads = 0;
+  uint64_t embedDims = 0;
+  uint64_t numLevels = 0;
+  uint64_t numQueries = 0;
+  uint64_t numPoints = 0;
+  uint64_t maxUbNum = 0;
+  uint64_t coreNum = 0;
+  uint64_t isDeterministic = 0;
+  uint64_t tilingKey = 0;
+  uint64_t blockNum = 0;
+};
+
 #define DTYPE_X int64_t
 #define DTYPE_VALUE float
 #define DTYPE_SPATIAL_SHAPES int32_t
@@ -51,4 +66,20 @@ struct MultiScaleDeformableAttentionGradTilingData {
   (tilingData).numPoints = tilingDataPointer->numPoints;                            \
   (tilingData).maxUbNum = tilingDataPointer->maxUbNum;                            \
   (tilingData).coreNum = tilingDataPointer->coreNum;
+
+#define GET_TILING_DATA_REGBASE(tilingData, tilingPointer)                                          \
+  MultiScaleDeformableAttentionGradRegbaseTilingData tilingData;                                    \
+  INIT_TILING_DATA(MultiScaleDeformableAttentionGradRegbaseTilingData, tilingDataPointer, tilingPointer);\
+  (tilingData).batchSize = tilingDataPointer->batchSize;                                            \
+  (tilingData).numKeys = tilingDataPointer->numKeys;                                                \
+  (tilingData).numHeads = tilingDataPointer->numHeads;                                              \
+  (tilingData).embedDims = tilingDataPointer->embedDims;                                            \
+  (tilingData).numLevels = tilingDataPointer->numLevels;                                            \
+  (tilingData).numQueries = tilingDataPointer->numQueries;                                          \
+  (tilingData).numPoints = tilingDataPointer->numPoints;                                            \
+  (tilingData).maxUbNum = tilingDataPointer->maxUbNum;                                              \
+  (tilingData).coreNum = tilingDataPointer->coreNum;                                                \
+  (tilingData).isDeterministic = tilingDataPointer->isDeterministic;                                \
+  (tilingData).tilingKey = tilingDataPointer->tilingKey;                                            \
+  (tilingData).blockNum = tilingDataPointer->blockNum;
 #endif
