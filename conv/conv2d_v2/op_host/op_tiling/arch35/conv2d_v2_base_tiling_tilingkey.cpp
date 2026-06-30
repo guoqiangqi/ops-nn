@@ -199,7 +199,17 @@ uint64_t Conv2dBaseTiling::GetSmallKernelVal()
     bool bl1Fullload = kBL1FullloadFlag && nL1FullloadFlag;
     if (flagInfo_.mSplitModeFlag && al1Fullload && bl1Fullload &&
         (flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV || tilingData_.get_groupOpt() == 1)) {
-        return CONV_SMALL_KERNEL;
+        if (!IsWeightNZFormat(descInfo_.weightFormat)) {
+            if (paramInfo_.nodeType == "Conv2DV2" &&
+                flagInfo_.convGroupType == ConvGroupType::NORMAL_CONV &&
+                (descInfo_.fMapDtype == ge::DataType::DT_FLOAT16 ||
+                 descInfo_.fMapDtype == ge::DataType::DT_BF16 ||
+                 descInfo_.fMapDtype == ge::DataType::DT_FLOAT)) {
+                return CONV_SMALL_KERNEL;
+            }
+        } else {
+            return CONV_SMALL_KERNEL;
+        }
     }
 
     return CONV_NOT_SMALL_KERNEL;
@@ -333,8 +343,8 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
         tilingKeyPara_.batchOne = static_cast<uint64_t>(tilingData_.get_singleCoreBatch() == 1);
         tilingKeyPara_.noPad = GetNoPad();
         tilingKeyPara_.smallWeight = GetSmallWeightVal();
-        tilingKeyPara_.smallKernel = GetSmallKernelVal();
     }
+    tilingKeyPara_.smallKernel = GetSmallKernelVal();
     ReSetTilingKeyPara();
     if (IsWeightNZFormat(descInfo_.weightFormat)) {
         tilingKey_ = GET_TPL_TILING_KEY(tilingKeyPara_.fmpTiling,
@@ -369,7 +379,7 @@ ge::graphStatus Conv2dBaseTiling::SetTilingKey()
                                         0,
                                         0,
                                         0,
-                                        0);
+                                        tilingKeyPara_.smallKernel);
     }
 
     OP_LOGD(context_->GetNodeName(), "%s AscendC: c04 mode status is: %d",
