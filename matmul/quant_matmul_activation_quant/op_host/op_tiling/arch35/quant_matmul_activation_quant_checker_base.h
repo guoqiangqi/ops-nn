@@ -9,11 +9,11 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_checker_base.h
- * \brief Base checker utilities for QuantBatchMatmulV3 tiling.
+ * \file quant_matmul_activation_quant_base.h
+ * \brief Base checker utilities for QuantMatmulActivationQuant tiling.
  */
 #pragma once
-#include "../quant_batch_matmul_v3_tiling_base.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
 #include <cstdint>
 #include <vector>
 #include "exe_graph/runtime/storage_shape.h"
@@ -22,14 +22,14 @@
 
 namespace optiling {
 
-class QuantBatchMatmulV3CheckerBase {
+class QuantMatmulActivationQuantCheckerBase {
 public:
-    explicit QuantBatchMatmulV3CheckerBase(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
+    explicit QuantMatmulActivationQuantCheckerBase(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
         : context_(context), inputParams_(inputParams)
     {
     }
 
-    virtual ~QuantBatchMatmulV3CheckerBase() = default;
+    virtual ~QuantMatmulActivationQuantCheckerBase() = default;
     virtual bool CheckDtype() const
     {
         return false;

@@ -17,10 +17,10 @@
 #include "log/log.h"
 #include "error_util.h"
 #include "op_host/tiling_templates_registry.h"
-#include "adaptive_sliding_window_mx_basic_api_tiling.h"
-#include "base_block_calculator.h"
-#include "l1_tiling_data_calculator.h"
-#include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_adaptive_sliding_window_mx_basic_api_tiling.h"
+#include "quant_base_block_calculator.h"
+#include "quant_l1_tiling_data_calculator.h"
+#include "quant_matmul_activation_quant_tiling_strategy.h"
 
 namespace {
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
@@ -46,16 +46,16 @@ constexpr int32_t TILING_PRIORITY = optiling::strategy::MX_BASIC_API_ASW;
 
 namespace optiling {
 
-AdaptiveSlidingWindowMXBasicAPITiling::AdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context)
-    : AdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
+QuantAdaptiveSlidingWindowMXBasicAPITiling::QuantAdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context)
+    : QuantAdaptiveSlidingWindowTiling(context), tilingData_(tilingDataSelf_)
 {
     Reset();
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
-AdaptiveSlidingWindowMXBasicAPITiling::AdaptiveSlidingWindowMXBasicAPITiling(
+QuantAdaptiveSlidingWindowMXBasicAPITiling::QuantAdaptiveSlidingWindowMXBasicAPITiling(
     gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out)
-    : AdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
+    : QuantAdaptiveSlidingWindowTiling(context, nullptr), tilingData_(*out)
 {
     Reset();
     InitCompileInfo();
@@ -63,14 +63,14 @@ AdaptiveSlidingWindowMXBasicAPITiling::AdaptiveSlidingWindowMXBasicAPITiling(
     tilingDataSize_ = sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::Reset()
+void QuantAdaptiveSlidingWindowMXBasicAPITiling::Reset()
 {
     if (!isTilingOut_) {
         tilingData_ = DequantBmm::QuantBatchMatmulV3BasicAPITilingData();
     }
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
+bool QuantAdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
 {
     bool isMxfp8 = (inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_FLOAT8_E5M2) &&
                    (inputParams_.bDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.bDtype == ge::DT_FLOAT8_E5M2) &&
@@ -80,19 +80,19 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
     return isMxfp8 || isMxfp4;
 }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const
+uint64_t QuantAdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const
 {
     return inputParams_.batchC;
 }
 
-const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
+const void* QuantAdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 {
     return &tilingData_;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
+bool QuantAdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
 {
-    BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
+    QuantBaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
     if (!calculator.Compute(BaseBlockMode::DEFAULT)) {
         return false;
     }
@@ -104,7 +104,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalcBasicBlock()
     return true;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
+bool QuantAdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
 {
     basicTiling_.usedCoreNum = CalUsedCoreNum();
     OP_LOGD(inputParams_.opName, "CoreNum: %u", basicTiling_.usedCoreNum);
@@ -125,7 +125,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
             1U;
 
     L1TilingMode mode = isAFullLoad_ ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
-    L1TilingDataCalculator l1Calculator(
+    QuantL1TilingDataCalculator l1Calculator(
         inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
     if (!l1Calculator.Compute(mode)) {
         return false;
@@ -140,7 +140,7 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
     return true;
 }
 
-ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
+ge::graphStatus QuantAdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
 {
     tilingData_.matmulTiling.m = inputParams_.mSize;
     tilingData_.matmulTiling.n = inputParams_.nSize;
@@ -167,7 +167,7 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
+void QuantAdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
 {
     tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
     tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
@@ -197,7 +197,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
+void QuantAdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
 {
     uint64_t realBaseMSize = adaptiveWin_.mBaseTailSplitCnt == 1UL ? adaptiveWin_.baseM : adaptiveWin_.mTailMain;
     uint64_t singleCoreASize = GetSizeWithDataType(realBaseMSize * inputParams_.kSize, inputParams_.aDtype);
@@ -211,14 +211,14 @@ void AdaptiveSlidingWindowMXBasicAPITiling::UpdateAFullLoadStatus()
     }
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
+void QuantAdaptiveSlidingWindowMXBasicAPITiling::AnalyseFullLoadInfo()
 {
     isABFullLoad_ = false;
     isBFullLoad_ = false;
     UpdateAFullLoadStatus();
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
+void QuantAdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
 {
     if (!adaptiveWin_.useTailWinLogic) {
         return;
@@ -230,7 +230,7 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalcTailRoundBasicBlockSplit()
     }
 }
 
-void AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
+void QuantAdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
@@ -244,5 +244,5 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
 }
 
 REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantBatchMatmulV3, AdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
+    QuantBatchMatmulV3, QuantAdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
 } // namespace optiling

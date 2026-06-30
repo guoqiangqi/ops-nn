@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file base_block_calculator.h
+ * \file quant_base_block_calculator.h
  * \brief
  */
 #pragma once
 
 #include <cstdint>
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
 
 namespace optiling {
 
@@ -34,12 +34,12 @@ enum class BaseBlockMode
     MMAD_S8S4
 };
 
-class BaseBlockCalculator {
+class QuantBaseBlockCalculator {
 public:
-    BaseBlockCalculator(
+    QuantBaseBlockCalculator(
         const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
         uint64_t batchCoreCnt = 1UL);
-    virtual ~BaseBlockCalculator() = default;
+    virtual ~QuantBaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
