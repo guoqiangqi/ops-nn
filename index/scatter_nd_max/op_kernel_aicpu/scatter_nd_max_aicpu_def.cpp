@@ -13,21 +13,21 @@
 
 namespace ops {
 class ScatterNdMax : public OpDef {
- public:
-  explicit ScatterNdMax(const char *name) : OpDef(name)
-  {
-    // Keep this list strictly aligned with scatter_nd_max_aicpu.cpp Compute() switch-case.
-    const std::vector<ge::DataType> data_types = {
-      ge::DT_DOUBLE, ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_INT16, ge::DT_INT32, ge::DT_INT64,
-      ge::DT_INT8, ge::DT_UINT16, ge::DT_UINT32, ge::DT_UINT64, ge::DT_UINT8};
-    this->Input("var").ParamType(REQUIRED).DataType(data_types);
-    this->Input("indices").ParamType(REQUIRED).DataType({ge::DT_INT32, ge::DT_INT64});
-    this->Input("updates").ParamType(REQUIRED).DataType(data_types);
-    this->Output("var").ParamType(REQUIRED).DataType(data_types);
+public:
+    explicit ScatterNdMax(const char* name) : OpDef(name)
+    {
+        // Keep this list strictly aligned with scatter_nd_max_aicpu.cpp Compute() switch-case.
+        const std::vector<ge::DataType> data_types = {ge::DT_DOUBLE, ge::DT_FLOAT,  ge::DT_FLOAT16, ge::DT_INT16,
+                                                      ge::DT_INT32,  ge::DT_INT64,  ge::DT_INT8,    ge::DT_UINT16,
+                                                      ge::DT_UINT32, ge::DT_UINT64, ge::DT_UINT8};
+        this->Input("var").ParamType(REQUIRED).DataType(data_types);
+        this->Input("indices").ParamType(REQUIRED).DataType({ge::DT_INT32, ge::DT_INT64});
+        this->Input("updates").ParamType(REQUIRED).DataType(data_types);
+        this->Output("var").ParamType(REQUIRED).DataType(data_types);
 
-    ApplyNnAicpuDefaultCfg(*this);
-  }
+        ApplyNnAicpuDefaultCfg(*this);
+    }
 };
 
 OP_ADD(ScatterNdMax);
-}  // namespace ops
+} // namespace ops

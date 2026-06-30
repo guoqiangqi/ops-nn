@@ -22,19 +22,19 @@
 
 namespace aicpu {
 class ScatterNdMaxCpuKernel : public CpuKernel {
- public:
-  ScatterNdMaxCpuKernel() = default;
-  ~ScatterNdMaxCpuKernel() override = default;
-  uint32_t Compute(CpuKernelContext &ctx) override;
+public:
+    ScatterNdMaxCpuKernel() = default;
+    ~ScatterNdMaxCpuKernel() override = default;
+    uint32_t Compute(CpuKernelContext& ctx) override;
 
- private:
-  template <typename T, typename TI>
-  uint32_t DoCompute(CpuKernelContext &ctx);
-  template <typename TI>
-  uint32_t CheckShapeAndData(const CpuKernelContext &ctx);
-  template <typename T>
-  uint32_t InitOutput(const CpuKernelContext &ctx);
+private:
+    template <typename T, typename TI>
+    uint32_t DoCompute(CpuKernelContext& ctx);
+    template <typename TI>
+    uint32_t CheckShapeAndData(const CpuKernelContext& ctx);
+    template <typename T>
+    uint32_t InitOutput(const CpuKernelContext& ctx);
 };
-}  // namespace aicpu
+} // namespace aicpu
 
 #endif

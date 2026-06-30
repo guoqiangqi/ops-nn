@@ -24,7 +24,7 @@ static constexpr uint32_t OUTPUT_VAR_IDX = 0;
 static constexpr uint32_t INPUT_NODE_NUM = 3;
 static constexpr uint32_t OUTPUT_NODE_NUM = 1;
 
-static ge::graphStatus InferShape4ScatterNdMin(gert::InferShapeContext *context)
+static ge::graphStatus InferShape4ScatterNdMin(gert::InferShapeContext* context)
 {
     OP_LOGD("InferShape4ScatterNdMin", "Begin to do InferShape4ScatterNdMin");
 
@@ -32,14 +32,13 @@ static ge::graphStatus InferShape4ScatterNdMin(gert::InferShapeContext *context)
         OP_LOGE("InferShape4ScatterNdMin", "Context is nullptr, check failed.");
         return GRAPH_FAILED;
     }
-    if (context->GetComputeNodeInputNum() != INPUT_NODE_NUM ||
-        context->GetComputeNodeOutputNum() != OUTPUT_NODE_NUM) {
+    if (context->GetComputeNodeInputNum() != INPUT_NODE_NUM || context->GetComputeNodeOutputNum() != OUTPUT_NODE_NUM) {
         return GRAPH_FAILED;
     }
 
-    const gert::Shape *var_shape = context->GetInputShape(INPUT_VAR_IDX);
+    const gert::Shape* var_shape = context->GetInputShape(INPUT_VAR_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, var_shape);
-    gert::Shape *output_shape = context->GetOutputShape(OUTPUT_VAR_IDX);
+    gert::Shape* output_shape = context->GetOutputShape(OUTPUT_VAR_IDX);
     OP_CHECK_NULL_WITH_CONTEXT(context, output_shape);
 
     *output_shape = *var_shape;
@@ -47,7 +46,7 @@ static ge::graphStatus InferShape4ScatterNdMin(gert::InferShapeContext *context)
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferDataType4ScatterNdMin(gert::InferDataTypeContext *context)
+static ge::graphStatus InferDataType4ScatterNdMin(gert::InferDataTypeContext* context)
 {
     OP_LOGD(context->GetNodeName(), "Begin to do InferDataType4ScatterNdMin");
 
@@ -58,7 +57,7 @@ static ge::graphStatus InferDataType4ScatterNdMin(gert::InferDataTypeContext *co
     return GRAPH_SUCCESS;
 }
 
-static ge::graphStatus InferShapeRange4ScatterNdMin(gert::InferShapeRangeContext *context)
+static ge::graphStatus InferShapeRange4ScatterNdMin(gert::InferShapeRangeContext* context)
 {
     OP_LOGD("InferShapeRange4ScatterNdMin", "Begin to do InferShapeRange4ScatterNdMin");
 
@@ -88,4 +87,4 @@ IMPL_OP_INFERSHAPE(ScatterNdMin)
     .InferDataType(InferDataType4ScatterNdMin)
     .InferShapeRange(InferShapeRange4ScatterNdMin);
 
-}  // namespace ops
+} // namespace ops
