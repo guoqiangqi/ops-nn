@@ -9,6 +9,7 @@
  */
 
 #include "aclnn_fused_matmul.h"
+#include <cstdio>
 #include <cstring>
 
 #include "matmul/common/op_host/op_api/fusedmatmul.h"
