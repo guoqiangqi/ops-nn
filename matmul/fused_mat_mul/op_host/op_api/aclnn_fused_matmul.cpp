@@ -434,7 +434,7 @@ static const aclTensor* BuildFusedMatMulGraph(
         int64_t realN = transposeX2 ? mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
         bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
                      mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
-        bool needSplit = (realK == 1) || (realN < SMALL_N_THRESHOLD) || IsX3NoBatch(x3);
+        bool needSplit = (realK == 1) || (realN < SMALL_N_THRESHOLD);
         if (needSplit) {
             auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
             CHECK_RET(splitMmOut != nullptr, nullptr);
