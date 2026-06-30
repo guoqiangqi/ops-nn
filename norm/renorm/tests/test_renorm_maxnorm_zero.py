@@ -26,7 +26,7 @@ def test_renorm_maxnorm_zero(shape, dim, p, dtype_str):
 
     # 创建随机输入
     x = torch.randn(shape, dtype=dtype, device="cpu")
-    x_npu = x.npu()
+    x_npu = x.npu(2)
 
     # CPU golden: torch.renorm(x, p, dim, maxnorm=0) 应输出全零
     # 注意：PyTorch CPU 不支持 p<=0 和 p=inf，但 maxNorm=0 时输出一定是全零

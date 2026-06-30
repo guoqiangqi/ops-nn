@@ -38,6 +38,11 @@ __aicore__ inline int64_t LoadChunkAndCastToFP32(
     int64_t gmOffset,
     int64_t chunkLen)
 {
+    // V→MTE2 同步（确保上一次 V 读 dataBuf 完成，防止循环间数据覆盖）
+    TEventID eventIDV = GetTPipePtr()->FetchEventID(HardEvent::V_MTE2);
+    SetFlag<HardEvent::V_MTE2>(eventIDV);
+    WaitFlag<HardEvent::V_MTE2>(eventIDV);
+
     // DataCopyPad 从 GM 加载到 dataBuf，同时 padding 到 32 字节对齐
     int64_t alignedLen = AlignUpFp32(chunkLen);
     DataCopyExtParams copyParams;
@@ -60,6 +65,7 @@ __aicore__ inline int64_t LoadChunkAndCastToFP32(
     } else {
         Cast(workBuf, dataBuf, RoundMode::CAST_NONE, static_cast<int32_t>(alignedLen));
     }
+    PipeBarrier<PIPE_V>();
 
     return alignedLen;
 }
@@ -115,6 +121,7 @@ __aicore__ inline void ScaleAndStoreSlice(
 
             // 乘以 scale
             Muls(workBuf, workBuf, scale, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
 
             // Cast 回原 dtype
             CastBackToDtype<D_T_X>(dataBuf, workBuf, alignedLen);
@@ -187,8 +194,23 @@ __aicore__ inline void StoreZerosSlice(
 __aicore__ inline float ScalarSqrt(LocalTensor<float>& tmpBuf, float val)
 {
     Duplicate(tmpBuf, 0.0f, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID0);
+        WaitFlag<HardEvent::V_S>(eventID0);
+    }
     tmpBuf.SetValue(0, val);
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventID);
+        WaitFlag<HardEvent::S_V>(eventID);
+    }
     Sqrt(tmpBuf, tmpBuf, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID);
+        WaitFlag<HardEvent::V_S>(eventID);
+    }
     return tmpBuf.GetValue(0);
 }
 
@@ -196,11 +218,29 @@ __aicore__ inline float ScalarSqrt(LocalTensor<float>& tmpBuf, float val)
 __aicore__ inline float ScalarPow(LocalTensor<float>& tmpBuf, float val, float exponent, float eps)
 {
     Duplicate(tmpBuf, 0.0f, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID0);
+        WaitFlag<HardEvent::V_S>(eventID0);
+    }
     tmpBuf.SetValue(0, val);
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventID);
+        WaitFlag<HardEvent::S_V>(eventID);
+    }
     Maxs(tmpBuf, tmpBuf, eps, static_cast<int32_t>(FP32_ALIGN));
+    PipeBarrier<PIPE_V>();
     Log(tmpBuf, tmpBuf, static_cast<int32_t>(FP32_ALIGN));
+    PipeBarrier<PIPE_V>();
     Muls(tmpBuf, tmpBuf, exponent, static_cast<int32_t>(FP32_ALIGN));
+    PipeBarrier<PIPE_V>();
     Exp(tmpBuf, tmpBuf, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID);
+        WaitFlag<HardEvent::V_S>(eventID);
+    }
     return tmpBuf.GetValue(0);
 }
 
@@ -208,8 +248,23 @@ __aicore__ inline float ScalarPow(LocalTensor<float>& tmpBuf, float val, float e
 __aicore__ inline float ScalarLog(LocalTensor<float>& tmpBuf, float val)
 {
     Duplicate(tmpBuf, 0.0f, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID0);
+        WaitFlag<HardEvent::V_S>(eventID0);
+    }
     tmpBuf.SetValue(0, val);
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventID);
+        WaitFlag<HardEvent::S_V>(eventID);
+    }
     Log(tmpBuf, tmpBuf, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID);
+        WaitFlag<HardEvent::V_S>(eventID);
+    }
     return tmpBuf.GetValue(0);
 }
 
@@ -217,8 +272,23 @@ __aicore__ inline float ScalarLog(LocalTensor<float>& tmpBuf, float val)
 __aicore__ inline float ScalarExp(LocalTensor<float>& tmpBuf, float val)
 {
     Duplicate(tmpBuf, 0.0f, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID0 = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID0);
+        WaitFlag<HardEvent::V_S>(eventID0);
+    }
     tmpBuf.SetValue(0, val);
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::S_V);
+        SetFlag<HardEvent::S_V>(eventID);
+        WaitFlag<HardEvent::S_V>(eventID);
+    }
     Exp(tmpBuf, tmpBuf, static_cast<int32_t>(FP32_ALIGN));
+    {
+        TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+        SetFlag<HardEvent::V_S>(eventID);
+        WaitFlag<HardEvent::V_S>(eventID);
+    }
     return tmpBuf.GetValue(0);
 }
 

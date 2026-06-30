@@ -47,9 +47,15 @@ __aicore__ inline float ComputeNormPInf(
 
             // Abs → workBuf = |x|
             Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
 
             // ReduceMax → chunk 内最大值
             ReduceMax<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen));
+            {
+                TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                SetFlag<HardEvent::V_S>(eventID);
+                WaitFlag<HardEvent::V_S>(eventID);
+            }
             float chunkMax = reduceLocal.GetValue(0);
             if (chunkMax > maxVal) {
                 maxVal = chunkMax;

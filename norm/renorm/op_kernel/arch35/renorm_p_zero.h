@@ -57,24 +57,33 @@ __aicore__ inline float ComputeNormPZero(
             if (alignedLen64 > alignedLen8) {
                 Duplicate(workBuf[alignedLen8], 0.0f,
                     static_cast<int32_t>(alignedLen64 - alignedLen8));
+                PipeBarrier<PIPE_V>();
             }
 
             // 准备 zerosBuf 和 onesBuf
             Duplicate(zerosBuf, 0.0f, static_cast<int32_t>(alignedLen64));
             Duplicate(onesBuf, 1.0f, static_cast<int32_t>(alignedLen64));
+            PipeBarrier<PIPE_V>();
 
             // Compare(workBuf != zerosBuf) → mask (uint8_t: 1=非零, 0=零)
             Compare(maskBuf, workBuf, zerosBuf, CMPMODE::NE,
                 static_cast<int32_t>(alignedLen64));
+            PipeBarrier<PIPE_V>();
 
             // Select: mask ? ones(1.0f) : zeros(0.0f)
             Select(workBuf, maskBuf, onesBuf, zerosBuf,
                 SELMODE::VSEL_TENSOR_TENSOR_MODE,
                 static_cast<int32_t>(alignedLen64));
+            PipeBarrier<PIPE_V>();
 
             // ReduceSum → 非零计数
             ReduceSum<float>(reduceLocal, workBuf, workBuf,
                 static_cast<uint32_t>(alignedLen64));
+            {
+                TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                SetFlag<HardEvent::V_S>(eventID);
+                WaitFlag<HardEvent::V_S>(eventID);
+            }
             count += reduceLocal.GetValue(0);
 
             remaining -= chunkLen;

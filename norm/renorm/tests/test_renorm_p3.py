@@ -32,7 +32,7 @@ def test_renorm_p3(shape, dim, maxnorm, dtype_str, rtol, atol):
 
     # 随机输入（控制幅值避免高次幂溢出，FP16 上 3.0^3=27 仍在范围内）
     x = torch.randn(shape, dtype=dtype, device="cpu") * 2.0
-    x_npu = x.npu()
+    x_npu = x.npu(2)
 
     golden = torch.renorm(x, 3.0, dim, maxnorm)
 

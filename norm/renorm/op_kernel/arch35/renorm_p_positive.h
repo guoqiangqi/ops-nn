@@ -40,6 +40,12 @@ __aicore__ inline float ComputeNormPPositive(
         int64_t gmOffset = sliceIdx;
         LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM, gmOffset, 1);
         Abs(workBuf, workBuf, 1);
+        PipeBarrier<PIPE_V>();
+        {
+            TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+            SetFlag<HardEvent::V_S>(eventID);
+            WaitFlag<HardEvent::V_S>(eventID);
+        }
         return workBuf.GetValue(0);
     }
 
@@ -55,10 +61,17 @@ __aicore__ inline float ComputeNormPPositive(
                 int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
                     gmOffset + chunkStart, chunkLen);
                 Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
+                PipeBarrier<PIPE_V>();
                 if (p == 2.0f) {
                     Mul(workBuf, workBuf, workBuf, static_cast<int32_t>(alignedLen));
+                    PipeBarrier<PIPE_V>();
                 }
                 ReduceSum<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen));
+                {
+                    TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                    SetFlag<HardEvent::V_S>(eventID);
+                    WaitFlag<HardEvent::V_S>(eventID);
+                }
                 norm += reduceLocal.GetValue(0);
                 remaining -= chunkLen;
                 chunkStart += chunkLen;
@@ -70,9 +83,9 @@ __aicore__ inline float ComputeNormPPositive(
         return norm;
     }
 
-    // 通用 p: 用 log-sum-exp 避免溢出
-    // norm = (sum(|x|^p))^(1/p) = exp((maxPLogX + log(sumExp)) / p)
-    float maxPLogX = -1e30f;
+    // 通用 p: 直接计算 |x|^p = exp(p*log|x|)，与 CPU 行为一致（大值溢出到 inf）
+    // norm = (sum(|x|^p))^(1/p)
+    float sumPow = 0.0f;
     for (int64_t b = 0; b < numBlocks; ++b) {
         int64_t gmOffset = b * sliceCount * blockSize + sliceIdx * blockSize;
         int64_t remaining = blockSize;
@@ -82,46 +95,29 @@ __aicore__ inline float ComputeNormPPositive(
             int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
                 gmOffset + chunkStart, chunkLen);
             Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
             Maxs(workBuf, workBuf, eps, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
             Log(workBuf, workBuf, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
             Muls(workBuf, workBuf, p, static_cast<int32_t>(alignedLen));
-            ReduceMax<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen));
-            float chunkMax = reduceLocal.GetValue(0);
-            if (chunkMax > maxPLogX) {
-                maxPLogX = chunkMax;
-            }
-            remaining -= chunkLen;
-            chunkStart += chunkLen;
-        }
-    }
-
-    float sumExp = 0.0f;
-    for (int64_t b = 0; b < numBlocks; ++b) {
-        int64_t gmOffset = b * sliceCount * blockSize + sliceIdx * blockSize;
-        int64_t remaining = blockSize;
-        int64_t chunkStart = 0;
-        while (remaining > 0) {
-            int64_t chunkLen = (remaining > tileLength) ? tileLength : remaining;
-            int64_t alignedLen = LoadChunkAndCastToFP32(workBuf, dataBuf, inputGM,
-                gmOffset + chunkStart, chunkLen);
-            Abs(workBuf, workBuf, static_cast<int32_t>(alignedLen));
-            Maxs(workBuf, workBuf, eps, static_cast<int32_t>(alignedLen));
-            Log(workBuf, workBuf, static_cast<int32_t>(alignedLen));
-            Muls(workBuf, workBuf, p, static_cast<int32_t>(alignedLen));
-            Adds(workBuf, workBuf, -maxPLogX, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
             Exp(workBuf, workBuf, static_cast<int32_t>(alignedLen));
+            PipeBarrier<PIPE_V>();
             ReduceSum<float>(reduceLocal, workBuf, workBuf, static_cast<uint32_t>(alignedLen));
-            sumExp += reduceLocal.GetValue(0);
+            {
+                TEventID eventID = GetTPipePtr()->FetchEventID(HardEvent::V_S);
+                SetFlag<HardEvent::V_S>(eventID);
+                WaitFlag<HardEvent::V_S>(eventID);
+            }
+            sumPow += reduceLocal.GetValue(0);
             remaining -= chunkLen;
             chunkStart += chunkLen;
         }
     }
 
-    if (sumExp <= 0.0f) {
-        return 0.0f;
-    }
-    float logSumExp = maxPLogX + ScalarLog(tmpBuf, sumExp);
-    return ScalarExp(tmpBuf, logSumExp / p);
+    // sumPow 为 inf 时，norm = inf，scale = 0，输出全零（与 CPU 一致）
+    return ScalarPow(tmpBuf, sumPow, 1.0f / p, eps);
 }
 
 } // namespace NsRenorm

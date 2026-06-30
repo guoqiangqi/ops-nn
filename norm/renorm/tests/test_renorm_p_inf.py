@@ -51,7 +51,7 @@ def test_renorm_pinf(shape, dim, maxnorm, dtype_str, rtol, atol):
     dtype = dtype_map[dtype_str]
 
     x = torch.randn(shape, dtype=dtype, device="cpu") * 3.0
-    x_npu = x.npu()
+    x_npu = x.npu(2)
 
     golden = golden_renorm_pinf(x, dim, maxnorm)
 

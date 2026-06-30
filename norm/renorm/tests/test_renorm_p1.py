@@ -32,7 +32,7 @@ def test_renorm_p1(shape, dim, maxnorm, dtype_str, rtol, atol):
 
     # 随机输入（含正负值）
     x = torch.randn(shape, dtype=dtype, device="cpu") * 3.0
-    x_npu = x.npu()
+    x_npu = x.npu(2)
 
     golden = torch.renorm(x, 1.0, dim, maxnorm)
 

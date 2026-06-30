@@ -2,95 +2,21 @@
 
 ## 开发规则
 下面开发规则需要严格遵守：
-1. 使用 conda `rrh` 环境，环境变量：`source /opt/rrh/zhengbao/0609/ascend-toolkit/set_env.sh`
-2. 编译时优先使用 opc 快速编译脚本（仅编译 kernel binary），再复制到 CANN 安装目录，减少全量编译耗时
+1. 使用agent：D:\code\cannbot-skills\plugins-official\ops-registry-invoke\AGENTS.md
+2. 使用 conda `rrh` 环境，环境变量：`source /home/npu_user1/r00858213/zhengbao/0625/cann/set_env.sh`
 3. 遇到超过 3 次修改仍未解决问题，必须把错误信息和修改思路与用户讨论，确认后再修改
 4. 精度调试时优先验证简单场景：p=0 → p=1 → p=2 → p=inf，逐步递进
 5. 精度测试脚本归档在 `tests/` 目录下，不要每次运行时重写
-6. 不要对build和build_out目录进行删除
+6. 不要对build目录进行删除
 7. 不要再L2中进行转置或者小算子拼接，保证尽量不使用额外内存
 8. 某个测试脚本精度失败时，停止其他测试脚本运行，确认问题所在
 9. 代码本地修改之后不需要同步到环境上，会进行自动同步
 10. 哪里不懂，直接问我，不要乱搞
 
 ## 开发环境
-1. linux机器，用户名：root，密码：A#E(8eKqj4
-2. conda 环境 rrh，环境变量：`source /opt/rrh/zhengbao/0609/ascend-toolkit/set_env.sh`
+1. linux机器，192.168.13.241用户名：npu_user1，密码：KEueOcOerriTg61y
+2. conda 环境 rrh，环境变量：`source /home/npu_user1/r00858213/zhengbao/0625/cann/set_env.sh`
 3. CANN 安装目录：/opt/rrh/zhengbao/0609/cann-9.1.0/opp/vendors/custom_nn/.../renorm
-
-## opc 快速编译脚本
-
-仅修改 kernel 代码后，无需全量 `build.sh`，可用 opc 直接编译单个 kernel binary 并替换到 build_out 目录，然后运行安装包部署：
-
-```bash
-#!/bin/bash
-# quick_build.sh — renorm kernel 快速编译脚本
-# 4 个功能：1.复制kernel源码到build目录 2.执行opc编译 3.检查二进制文件 4.复制二进制到build_out打包目录
-# 用法: bash quick_build.sh [fp32|fp16|bf16|all]
-
-set -e
-SRC_DIR=/opt/rrh/code/ops-nn
-BUILD_DIR=$SRC_DIR/build/binary/ascend910b
-BUILD_OUT=$SRC_DIR/build_out
-
-source /opt/rrh/zhengbao/0609/ascend-toolkit/set_env.sh
-export ASCEND_GLOBAL_LOG_LEVEL=3
-
-# 1. 复制 kernel 源码到 build 目录
-mkdir -p $BUILD_DIR/src/arch35/common
-cp $SRC_DIR/norm/renorm/op_kernel/renorm.cpp $BUILD_DIR/src/renorm.cpp
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/renorm.h $BUILD_DIR/src/arch35/renorm.h
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/renorm_tiling_data.h $BUILD_DIR/src/arch35/renorm_tiling_data.h
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/renorm_tiling_key.h $BUILD_DIR/src/arch35/renorm_tiling_key.h
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/common/renorm_common.h $BUILD_DIR/src/arch35/common/renorm_common.h
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/renorm_p_positive.h $BUILD_DIR/src/arch35/renorm_p_positive.h
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/renorm_p_zero.h $BUILD_DIR/src/arch35/renorm_p_zero.h
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/renorm_p_inf.h $BUILD_DIR/src/arch35/renorm_p_inf.h
-cp $SRC_DIR/norm/renorm/op_kernel/arch35/renorm_maxnorm_zero.h $BUILD_DIR/src/arch35/renorm_maxnorm_zero.h
-
-OPC_SRC=$BUILD_DIR/src/renorm.py
-export BUILD_KERNEL_SRC=$BUILD_DIR/src/renorm.cpp
-OUTPUT_DIR=/tmp/renorm_opc_out
-mkdir -p $OUTPUT_DIR
-
-TARGET=${1:-all}
-
-# 2-4: 编译 + 检查 + 复制到 build_out
-compile_one() {
-    local DTYPE=$1
-    local PARAM_JSON=$2
-    local BIN_NAME=$3
-    echo "[INFO] Compiling $DTYPE..."
-    rm -rf $OUTPUT_DIR/*
-    opc $OPC_SRC --main_func=renorm --input_param=$PARAM_JSON --soc_version=Ascend910B1 --output=$OUTPUT_DIR --impl_mode=high_performance --op_mode=dynamic
-    if [ ! -f "$OUTPUT_DIR/${BIN_NAME}.o" ] || [ ! -f "$OUTPUT_DIR/${BIN_NAME}.json" ]; then
-        echo "[ERROR] $DTYPE kernel binary not generated!"
-        exit 1
-    fi
-    local DEST=$BUILD_OUT/opp/vendors/custom_nn/op_impl/ai_core/tbe/kernel/ascend910b/renorm
-    mkdir -p $DEST
-    cp $OUTPUT_DIR/${BIN_NAME}.o $DEST/
-    cp $OUTPUT_DIR/${BIN_NAME}.json $DEST/
-    echo "[OK] $DTYPE kernel → $DEST"
-}
-
-if [ "$TARGET" == "fp32" ] || [ "$TARGET" == "all" ]; then
-    compile_one fp32 $BUILD_DIR/gen/renorm/Renorm_1256fb427252eee2462eaada54e75499_param.json Renorm_1256fb427252eee2462eaada54e75499
-fi
-if [ "$TARGET" == "fp16" ] || [ "$TARGET" == "all" ]; then
-    compile_one fp16 $BUILD_DIR/gen/renorm/Renorm_dda2f6716e52355cb0d94d7dbc514d84_param.json Renorm_dda2f6716e52355cb0d94d7dbc514d84
-fi
-if [ "$TARGET" == "bf16" ] || [ "$TARGET" == "all" ]; then
-    compile_one bf16 $BUILD_DIR/gen/renorm/Renorm_9b7966e936873ea64320fa5b115c7b56_param.json Renorm_9b7966e936873ea64320fa5b115c7b56
-fi
-
-echo "[DONE] Run install: cd $BUILD_OUT && ./cann-ops-nn-custom_linux-aarch64.run --force"
-```
-
-> **注意**：
-> - 首次使用前需要先运行一次全量 `bash build.sh --ops=renorm --soc=ascend910b -j8 --pkg` 生成 build 目录和安装包
-> - `opc` 命令需要传 `.py` wrapper 文件（不是 `.cpp` 目录），同时设置 `BUILD_KERNEL_SRC` 环境变量指向 `.cpp` 文件
-> - 编译产物直接 cp 到 CANN vendor 目录（需要权限允许）
 
 ## 运行验证命令
 
@@ -311,6 +237,18 @@ python3 tests/test_renorm_maxnorm_zero.py
 **原因**：`CastBackToDtype` 中 FP32→BF16 的 Cast 使用了 `CAST_NONE`，应使用 `CAST_RINT`。FP16→FP32 用 `CAST_NONE` 正确，但 BF16 的尾数精度不同，需要 RINT 舍入。
 **修复**：`renorm_common.h` CastBackToDtype 中 BF16 分支的 RoundMode 由 `CAST_NONE` 改为 `CAST_RINT`。
 **结果**：BF16 全部场景精度通过。
+
+### 问题8：关闭 auto_sync 后跨函数边界缺少 PipeBarrier<PIPE_V>（待修复）
+
+**现象**：关闭 auto_sync（`ascendc_config.json` 中 `auto_sync: false`）后，p=2/p=3 精度失败（norm 偏大），p=0/p=1/p=inf 通过。
+**根因**：`LoadChunkAndCastToFP32` 函数结尾的 `Cast`/`DataCopy`（V 操作）返回后，调用方直接执行 `Abs`/`Muls`/`Duplicate`（V 操作），跨函数边界缺少 `PipeBarrier<PIPE_V>` 同步。关闭 auto_sync 后编译器不再自动插入 V 内部同步，导致前一个 V 操作未完成时后一个 V 操作读到脏数据。
+**典型场景**：
+```
+LoadChunkAndCastToFP32()  // 结尾: Cast(workBuf, dataBuf, ...) 或 DataCopy(workBuf, dataBuf, ...)
+Abs(workBuf, workBuf, ...)  // 紧接着读 workBuf，缺 PipeBarrier<PIPE_V>
+```
+**修复方案**：在 `LoadChunkAndCastToFP32` 的 return 前加 `PipeBarrier<PIPE_V>`，确保所有调用方都受保护。
+**教训**：关闭 auto_sync 后，不仅要检查同一函数内的 V 指令间同步，还要检查**跨函数调用边界**的 V 指令同步。函数封装隐藏了 V 操作的细节，容易遗漏。
 
 ### 问题7：p=0 场景 UB buffer 对齐不足导致溢出（已修复）
 
