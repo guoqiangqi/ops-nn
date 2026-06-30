@@ -21,6 +21,9 @@ enum class ForeachMulListTilingKey : uint32_t {
     TILING_KEY_FLOAT16 = 1,
     TILING_KEY_BF16 = 2,
     TILING_KEY_INT32 = 3,
+    TILING_KEY_INT16 = 4,
+    TILING_KEY_INT8 = 5,
+    TILING_KEY_UINT8 = 6,
 };
 
 template <uint32_t schMode>
@@ -38,5 +41,11 @@ __global__ __aicore__ void foreach_mul_list(
         NsForeachMulList::Process<bfloat16_t, 2>(x1, x2, y, &tilingData);
     } else if constexpr (schMode == static_cast<uint32_t>(ForeachMulListTilingKey::TILING_KEY_INT32)) {
         NsForeachMulList::Process<int32_t, 3>(x1, x2, y, &tilingData);
+    } else if constexpr (schMode == static_cast<uint32_t>(ForeachMulListTilingKey::TILING_KEY_INT16)) {
+        NsForeachMulList::Process<int16_t, 4>(x1, x2, y, &tilingData);
+    } else if constexpr (schMode == static_cast<uint32_t>(ForeachMulListTilingKey::TILING_KEY_INT8)) {
+        NsForeachMulList::Process<int8_t, 5>(x1, x2, y, &tilingData);
+    } else if constexpr (schMode == static_cast<uint32_t>(ForeachMulListTilingKey::TILING_KEY_UINT8)) {
+        NsForeachMulList::Process<uint8_t, 6>(x1, x2, y, &tilingData);
     }
 }
