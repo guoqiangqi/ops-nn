@@ -393,8 +393,8 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
         }
         m.srcNode = srcNode;
         m.srcPort = srcPort;
-        if (transNode->GetInputDesc(0, m.srcDesc) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to get transpose input desc");
+        if (srcNode->GetOutputDesc(srcPort, m.srcDesc) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to get source output desc");
             return GRAPH_NOT_CHANGED;
         }
         mappings.push_back(std::move(m));
