@@ -731,7 +731,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      2UL,
-     "32 320 32 32 160 32 32 160 32 32 32 1 1 1 1 0 0 33686528 0 160 1 0 100 0 "},
+     "32 320 32 32 160 32 32 160 32 32 32 1 1 1 1 0 0 33686528 0 160 1 0 100 1 "},
     // singleCoreM 256->16
     {"BatchMatMulV3_950_test_asw_1",
      "BatchMatMulV3",
@@ -758,7 +758,7 @@ static TilingTestParam ascend950_cases_params[] = {
      0,
      32,
      2UL,
-     "1 1 1 1 16 16 16 16 16 16 1 1 1 1 1 0 0 33686529 0 16 1 0 1 0"},
+     "1 1 1 1 16 16 16 16 16 16 1 1 1 1 1 0 0 33686529 0 16 1 0 1 1"},
     // singeCoreK / baseK < 8  -> 之前stepK= 1 全载场景去掉上述判断代码以后, stepK = 2
     // bmm aFullLoad basic
     {"BatchMatMulV3_950_test_al1fullload_2",
