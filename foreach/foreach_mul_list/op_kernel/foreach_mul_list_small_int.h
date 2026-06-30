@@ -36,6 +36,10 @@ private:
     __aicore__ inline void SingleTensorProcess(int64_t dataCount);
     __aicore__ inline void CopyIn(uint32_t index, int64_t dataCount, bool isRemainder);
     __aicore__ inline void Compute(uint32_t index, int64_t dataCount, bool isRemainder);
+    __aicore__ inline void ComputeInt8(const LocalTensor<T>& inputLocal1, const LocalTensor<T>& inputLocal2,
+        const LocalTensor<T>& outputLocal, int64_t dataCount);
+    __aicore__ inline void ComputeUint8(const LocalTensor<T>& inputLocal1, const LocalTensor<T>& inputLocal2,
+        const LocalTensor<T>& outputLocal, int64_t dataCount);
     __aicore__ inline __gm__ T* GetTensorAddr(uint16_t index, GM_ADDR tensorPtr);
 
 private:
@@ -164,15 +168,21 @@ __aicore__ inline void ForeachMulListSmallInt<T, P>::Compute(uint32_t index, int
     LocalTensor<T> outputLocal = outputQueue.template AllocTensor<T>();
     LocalTensor<P> castTensor = castBuf.Get<P>();
 
-    PipeBarrier<PIPE_V>();
-    Cast(castTensor, inputLocal1, RoundMode::CAST_NONE, dataCount);
-    PipeBarrier<PIPE_V>();
-    Cast(castTensor[maxCastDataCount], inputLocal2, RoundMode::CAST_NONE, dataCount);
-    PipeBarrier<PIPE_V>();
-    Mul(castTensor, castTensor, castTensor[maxCastDataCount], dataCount);
-    PipeBarrier<PIPE_V>();
-    Cast(outputLocal, castTensor, RoundMode::CAST_RINT, dataCount);
-    PipeBarrier<PIPE_V>();
+    if constexpr (IsSameType<T, int8_t>::value) {
+        ComputeInt8(inputLocal1, inputLocal2, outputLocal, dataCount);
+    } else if constexpr (IsSameType<T, uint8_t>::value) {
+        ComputeUint8(inputLocal1, inputLocal2, outputLocal, dataCount);
+    } else {
+        PipeBarrier<PIPE_V>();
+        Cast(castTensor, inputLocal1, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(castTensor[maxCastDataCount], inputLocal2, RoundMode::CAST_NONE, dataCount);
+        PipeBarrier<PIPE_V>();
+        Mul(castTensor, castTensor, castTensor[maxCastDataCount], dataCount);
+        PipeBarrier<PIPE_V>();
+        Cast(outputLocal, castTensor, RoundMode::CAST_RINT, dataCount);
+        PipeBarrier<PIPE_V>();
+    }
 
     inputQueue1.FreeTensor(inputLocal1);
     inputQueue2.FreeTensor(inputLocal2);
@@ -186,6 +196,70 @@ __aicore__ inline void ForeachMulListSmallInt<T, P>::Compute(uint32_t index, int
         DataCopy(outputGm[1ULL * index * maxDataCount], retLocal, dataCount);
     }
     outputQueue.FreeTensor(retLocal);
+}
+
+template <typename T, typename P>
+__aicore__ inline void ForeachMulListSmallInt<T, P>::ComputeInt8(const LocalTensor<T>& inputLocal1,
+    const LocalTensor<T>& inputLocal2, const LocalTensor<T>& outputLocal, int64_t dataCount)
+{
+    __local_mem__ int8_t* inputAddr1 = (__local_mem__ int8_t*)inputLocal1.GetPhyAddr();
+    __local_mem__ int8_t* inputAddr2 = (__local_mem__ int8_t*)inputLocal2.GetPhyAddr();
+    __local_mem__ int8_t* outputAddr = (__local_mem__ int8_t*)outputLocal.GetPhyAddr();
+
+    constexpr uint32_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(int16_t);
+    uint16_t loopTimes = static_cast<uint16_t>((static_cast<uint32_t>(dataCount) + vfLen - 1) / vfLen);
+    uint32_t maskLen = static_cast<uint32_t>(dataCount);
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<int16_t> inputReg1;
+        AscendC::MicroAPI::RegTensor<int16_t> inputReg2;
+        AscendC::MicroAPI::RegTensor<int16_t> outputReg;
+        AscendC::MicroAPI::MaskReg maskReg;
+        for (uint16_t i = 0; i < loopTimes; ++i) {
+            uint32_t offset = i * vfLen;
+            maskReg = AscendC::MicroAPI::UpdateMask<int16_t>(maskLen);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B8>(
+                (AscendC::MicroAPI::RegTensor<int8_t>&)inputReg1, inputAddr1 + offset);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B8>(
+                (AscendC::MicroAPI::RegTensor<int8_t>&)inputReg2, inputAddr2 + offset);
+            AscendC::MicroAPI::Mul(outputReg, inputReg1, inputReg2, maskReg);
+            AscendC::MicroAPI::DataCopy<int8_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
+                outputAddr + offset, (AscendC::MicroAPI::RegTensor<int8_t>&)outputReg, maskReg);
+            maskLen -= vfLen;
+        }
+    }
+}
+
+template <typename T, typename P>
+__aicore__ inline void ForeachMulListSmallInt<T, P>::ComputeUint8(const LocalTensor<T>& inputLocal1,
+    const LocalTensor<T>& inputLocal2, const LocalTensor<T>& outputLocal, int64_t dataCount)
+{
+    __local_mem__ uint8_t* inputAddr1 = (__local_mem__ uint8_t*)inputLocal1.GetPhyAddr();
+    __local_mem__ uint8_t* inputAddr2 = (__local_mem__ uint8_t*)inputLocal2.GetPhyAddr();
+    __local_mem__ uint8_t* outputAddr = (__local_mem__ uint8_t*)outputLocal.GetPhyAddr();
+
+    constexpr uint32_t vfLen = AscendC::VECTOR_REG_WIDTH / sizeof(uint16_t);
+    uint16_t loopTimes = static_cast<uint16_t>((static_cast<uint32_t>(dataCount) + vfLen - 1) / vfLen);
+    uint32_t maskLen = static_cast<uint32_t>(dataCount);
+    __VEC_SCOPE__
+    {
+        AscendC::MicroAPI::RegTensor<uint16_t> inputReg1;
+        AscendC::MicroAPI::RegTensor<uint16_t> inputReg2;
+        AscendC::MicroAPI::RegTensor<uint16_t> outputReg;
+        AscendC::MicroAPI::MaskReg maskReg;
+        for (uint16_t i = 0; i < loopTimes; ++i) {
+            uint32_t offset = i * vfLen;
+            maskReg = AscendC::MicroAPI::UpdateMask<uint16_t>(maskLen);
+            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B8>(
+                (AscendC::MicroAPI::RegTensor<uint8_t>&)inputReg1, inputAddr1 + offset);
+            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::LoadDist::DIST_UNPACK_B8>(
+                (AscendC::MicroAPI::RegTensor<uint8_t>&)inputReg2, inputAddr2 + offset);
+            AscendC::MicroAPI::Mul(outputReg, inputReg1, inputReg2, maskReg);
+            AscendC::MicroAPI::DataCopy<uint8_t, AscendC::MicroAPI::StoreDist::DIST_PACK_B16>(
+                outputAddr + offset, (AscendC::MicroAPI::RegTensor<uint8_t>&)outputReg, maskReg);
+            maskLen -= vfLen;
+        }
+    }
 }
 
 template <typename T, typename P>

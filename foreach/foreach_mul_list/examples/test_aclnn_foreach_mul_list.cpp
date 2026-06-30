@@ -147,13 +147,32 @@ int CheckOutput<float>(const std::string& caseName, const std::vector<std::vecto
 }
 
 template <typename T>
+T CastMulResult(T lhs, T rhs) {
+  return static_cast<T>(lhs * rhs);
+}
+
+template <>
+int8_t CastMulResult<int8_t>(int8_t lhs, int8_t rhs) {
+  int32_t product = static_cast<int32_t>(lhs) * static_cast<int32_t>(rhs);
+  uint32_t lowByte = static_cast<uint32_t>(product) & 0xFFU;
+  int32_t wrappedValue = (lowByte >= 0x80U) ? static_cast<int32_t>(lowByte) - 0x100 : static_cast<int32_t>(lowByte);
+  return static_cast<int8_t>(wrappedValue);
+}
+
+template <>
+uint8_t CastMulResult<uint8_t>(uint8_t lhs, uint8_t rhs) {
+  uint32_t product = static_cast<uint32_t>(lhs) * static_cast<uint32_t>(rhs);
+  return static_cast<uint8_t>(product & 0xFFU);
+}
+
+template <typename T>
 std::vector<std::vector<T>> CalcExpected(const std::vector<std::vector<T>>& x1,
                                          const std::vector<std::vector<T>>& x2) {
   std::vector<std::vector<T>> expected(x1.size());
   for (size_t tensorIdx = 0; tensorIdx < x1.size(); ++tensorIdx) {
     expected[tensorIdx].resize(x1[tensorIdx].size());
     for (size_t elemIdx = 0; elemIdx < x1[tensorIdx].size(); ++elemIdx) {
-      expected[tensorIdx][elemIdx] = static_cast<T>(x1[tensorIdx][elemIdx] * x2[tensorIdx][elemIdx]);
+      expected[tensorIdx][elemIdx] = CastMulResult<T>(x1[tensorIdx][elemIdx], x2[tensorIdx][elemIdx]);
     }
   }
   return expected;
@@ -301,6 +320,20 @@ int RunCases(aclrtStream stream) {
     std::vector<std::vector<uint8_t>> x1 = {{7, 7, 7, 7, 7, 7}, {2, 3, 4}};
     std::vector<std::vector<uint8_t>> x2 = {{3, 3, 3, 3, 3, 3}, {4, 5, 6}};
     auto ret = RunForeachMulListCase("uint8_multi_tensor", stream, ACL_UINT8, shapes, x1, x2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+  }
+  {
+    std::vector<std::vector<int64_t>> shapes = {{2, 4}, {1, 4}};
+    std::vector<std::vector<int8_t>> x1 = {{127, 127, -128, -128, 123, -127, 100, -100}, {9, -9, 64, -64}};
+    std::vector<std::vector<int8_t>> x2 = {{127, -128, 127, -128, 123, -127, -100, 100}, {-127, -127, 4, 4}};
+    auto ret = RunForeachMulListCase("int8_overflow_tensor", stream, ACL_INT8, shapes, x1, x2);
+    CHECK_RET(ret == ACL_SUCCESS, return ret);
+  }
+  {
+    std::vector<std::vector<int64_t>> shapes = {{2, 4}, {1, 4}};
+    std::vector<std::vector<uint8_t>> x1 = {{255, 255, 254, 253, 251, 240, 200, 129}, {9, 127, 128, 255}};
+    std::vector<std::vector<uint8_t>> x2 = {{255, 254, 253, 251, 249, 240, 200, 129}, {229, 3, 3, 2}};
+    auto ret = RunForeachMulListCase("uint8_overflow_tensor", stream, ACL_UINT8, shapes, x1, x2);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
   }
   {
