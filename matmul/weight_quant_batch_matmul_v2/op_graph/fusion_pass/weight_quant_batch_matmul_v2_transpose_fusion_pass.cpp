@@ -278,42 +278,6 @@ static void CleanupOrphanConstNodes(const GraphPtr& graph, const std::vector<GNo
     }
 }
 
-static bool RelinkNode(
-    const GraphPtr& graph, const GNodePtr& nodeToRelink, GNode& targetNode, int64_t targetInputIdx)
-{
-    OP_LOGD(kFusedOpType, "Relinking node to input %ld of target node", targetInputIdx);
-
-    auto [dataNode, dataOutputIdx] = nodeToRelink->GetInDataNodesAndPortIndexs(0);
-    if (!dataNode) {
-        OP_LOGW(kFusedOpType, "Failed to get input data node of node to relink");
-        return false;
-    }
-
-    TensorDesc dataDesc;
-    if (dataNode->GetOutputDesc(dataOutputIdx, dataDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to get output desc of data node");
-        return false;
-    }
-
-    if (graph->RemoveEdge(*nodeToRelink, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove edge from node to target");
-        return false;
-    }
-
-    if (graph->AddDataEdge(*dataNode, dataOutputIdx, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to add data edge from data node to target");
-        return false;
-    }
-
-    if (targetNode.UpdateInputDesc(targetInputIdx, dataDesc) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to update input desc of target node");
-        return false;
-    }
-
-    OP_LOGD(kFusedOpType, "Successfully relinked node");
-    return true;
-}
-
 static bool FlipTransposeAttr(GNode& n, const char* attrName)
 {
     bool val = false;
@@ -411,55 +375,64 @@ static Status FuseWeightTranspose(GNode& n,
     return SUCCESS;
 }
 
-static bool SetTransposeAttrs(GNode& n, const std::vector<GNodePtr>& nodesToRemove)
-{
-    bool needFlipX = (In(n, kX) != nullptr &&
-        std::find(nodesToRemove.begin(), nodesToRemove.end(), In(n, kX)) != nodesToRemove.end());
-    bool needFlipW = (In(n, kWeight) != nullptr &&
-        std::find(nodesToRemove.begin(), nodesToRemove.end(), In(n, kWeight)) != nodesToRemove.end());
-
-    if (needFlipX) {
-        bool val = false;
-        if (n.GetAttr("transpose_x", val) == GRAPH_SUCCESS && val) {
-            needFlipX = false;
-        }
-    }
-    if (needFlipW) {
-        bool val = false;
-        if (n.GetAttr("transpose_weight", val) == GRAPH_SUCCESS && val) {
-            needFlipW = false;
-        }
-    }
-
-    if (needFlipX && !FlipTransposeAttr(n, "transpose_x")) {
-        return false;
-    }
-    if (needFlipW && !FlipTransposeAttr(n, "transpose_weight")) {
-        return false;
-    }
-    return true;
-}
-
 static Status CommitFusion(const GraphPtr& graph, GNode& n,
     const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNodePtr>& nodesToRemove,
     CustomPassContext& passContext)
 {
-    if (!SetTransposeAttrs(n, nodesToRemove)) {
-        return FAILED;
-    }
-
     constexpr std::array<int64_t, 4> inputPorts = {kX, kWeight, kAntiQuantScale, kAntiQuantOffset};
-    for (int64_t port : inputPorts) {
-        auto inNode = In(n, port);
-        if (inNode == nullptr) {
+
+    for (const auto& transNode : nodesToRemove) {
+        std::vector<int64_t> targetPorts;
+        for (int64_t port : inputPorts) {
+            if (In(n, port) == transNode) {
+                targetPorts.push_back(port);
+            }
+        }
+        if (targetPorts.empty()) {
             continue;
         }
-        if (std::find(nodesToRemove.begin(), nodesToRemove.end(), inNode) == nodesToRemove.end()) {
-            continue;
+
+        for (int64_t port : targetPorts) {
+            if (port == kX && !FlipTransposeAttr(n, "transpose_x")) {
+                return FAILED;
+            }
+            if (port == kWeight && !FlipTransposeAttr(n, "transpose_weight")) {
+                return FAILED;
+            }
         }
-        if (!RelinkNode(graph, inNode, n, port)) {
-            OP_LOGW(kFusedOpType, "Failed to relink node at port %ld", port);
+
+        auto [srcNode, srcPort] = transNode->GetInDataNodesAndPortIndexs(0);
+        if (!srcNode) {
+            OP_LOGW(kFusedOpType, "Failed to get source node");
             return FAILED;
+        }
+        TensorDesc srcDesc;
+        if (srcNode->GetOutputDesc(srcPort, srcDesc) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to get source output desc");
+            return FAILED;
+        }
+
+        if (graph->RemoveEdge(*transNode, 0, n, targetPorts[0]) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", targetPorts[0]);
+            return FAILED;
+        }
+
+        for (int64_t port : targetPorts) {
+            if (graph->AddDataEdge(*srcNode, srcPort, n, port) != GRAPH_SUCCESS) {
+                OP_LOGW(kFusedOpType, "Failed to add edge to port %ld", port);
+                return FAILED;
+            }
+            if (n.UpdateInputDesc(port, srcDesc) != GRAPH_SUCCESS) {
+                OP_LOGW(kFusedOpType, "Failed to update input desc for port %ld", port);
+                return FAILED;
+            }
+        }
+
+        for (size_t i = 1; i < targetPorts.size(); ++i) {
+            if (graph->RemoveEdge(*transNode, 0, n, targetPorts[i]) != GRAPH_SUCCESS) {
+                OP_LOGW(kFusedOpType, "Failed to remove extra edge to port %ld", targetPorts[i]);
+                return FAILED;
+            }
         }
     }
 
