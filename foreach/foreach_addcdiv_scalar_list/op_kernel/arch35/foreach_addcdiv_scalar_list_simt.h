@@ -130,9 +130,7 @@ inline void OpForeachAddcdivScalarListBf16SimtKernel(
         float x2_val = static_cast<float>(x2_i_gm[index]);
         float x3_val = static_cast<float>(x3_i_gm[index]);
 
-        float divResult = x2_val / x3_val;
-        float scaledResult = scalar_val * divResult;
-        float result = x1_val + scaledResult;
+        float result = x1_val + scalar_val * (x2_val / x3_val);
 
         y_i_gm[index] = static_cast<bfloat16_t>(result);
     }
