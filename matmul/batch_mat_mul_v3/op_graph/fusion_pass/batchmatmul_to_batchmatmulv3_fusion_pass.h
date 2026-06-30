@@ -43,13 +43,17 @@ struct BatchMatmulShapeDtypeInfo {
     int64_t innerB = 1;
 };
 
-class __attribute__((visibility("default"))) BatchMatMulToBatchMatmulV3FusionPass : public ge::fusion::PatternFusionPass {
+class __attribute__((visibility("default"))) BatchMatMulToBatchMatmulV3FusionPass
+    : public ge::fusion::PatternFusionPass {
 protected:
     std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
 
     bool MeetRequirements(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
 
     std::unique_ptr<ge::Graph> Replacement(const std::unique_ptr<ge::fusion::MatchResult>& matchResult) override;
+
+private:
+    static bool ValidateNodeInputs(const ge::GNode& matchedNode);
 };
 
 } // namespace ops
