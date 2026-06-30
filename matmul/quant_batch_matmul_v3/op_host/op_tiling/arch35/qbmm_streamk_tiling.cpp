@@ -796,7 +796,7 @@ uint64_t QBMMV3StreamKTiling::GetKernelType() const
 uint64_t QBMMV3StreamKTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBiasMode(), GetKernelType());
+                              GetBiasMode(), GetKernelType(), TPL_API_LEVEL_BLAZE);
 }
 
 ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
