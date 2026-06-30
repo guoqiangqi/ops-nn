@@ -17,7 +17,6 @@
 #include "es_nn_ops.h"
 #include "compliant_node_builder.h"
 #include "../../../op_graph/fusion_pass/ascend_quant_v2_scatter_fusion_pass.h"
-#include <map>
 
 using namespace ut_util;
 using namespace std;
@@ -27,37 +26,26 @@ using namespace fusion;
 using namespace es;
 using namespace ops;
 
-
-static void SetPlatformByArch(const std::string& npu_arch)
-{
-    static const std::map<std::string, std::string> archToSoc = {
-        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
-    };
-    auto it = archToSoc.find(npu_arch);
-    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = soc;
-    optiCompilationInfo.soc_version = soc;
-    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-}
-
 class AscendQuantV2ScatterFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase() {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        SetPlatformByArch("3510");
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        optiCompilationInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
     void SetUp() override {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        SetPlatformByArch("3510");
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        optiCompilationInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
     static void InferShapeForTest(

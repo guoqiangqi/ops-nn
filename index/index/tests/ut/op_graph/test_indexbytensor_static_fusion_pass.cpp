@@ -20,7 +20,6 @@
 #include "es_nn_ops.h"
 #include "../../../op_graph/fusion_pass/indexbytensor_static_fusion_pass.h"
 #include "register/register_custom_pass.h"
-#include <map>
 
 using namespace ut_util;
 using namespace std;
@@ -29,23 +28,6 @@ using namespace fe;
 using namespace fusion;
 using namespace ops;
 
-
-static void SetPlatformByArch(const std::string& npu_arch)
-{
-    static const std::map<std::string, std::string> archToSoc = {
-        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
-    };
-    auto it = archToSoc.find(npu_arch);
-    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = soc;
-    optiCompilationInfo.soc_version = soc;
-    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-}
-
 class IndexByTensorStaticFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase()
@@ -53,7 +35,10 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        SetPlatformByArch("2201");
+        platformInfo.str_info.short_soc_version = "Ascend910_93";
+        optiCompilationInfo.soc_version = "Ascend910_93";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
     void SetUp() override
@@ -61,7 +46,10 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        SetPlatformByArch("2201");
+        platformInfo.str_info.short_soc_version = "Ascend910_93";
+        optiCompilationInfo.soc_version = "Ascend910_93";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 };
 

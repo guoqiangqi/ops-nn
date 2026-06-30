@@ -19,7 +19,6 @@
 #include "compliant_node_builder.h"
 #include "../../../op_graph/fusion_pass/prelu_grad_fusion_pass.h"
 #include "register/register_custom_pass.h"
-#include <map>
 
 using namespace ut_util;
 using namespace std;
@@ -29,37 +28,26 @@ using namespace fusion;
 using namespace es;
 using namespace ops;
 
-
-static void SetPlatformByArch(const std::string& npu_arch)
-{
-    static const std::map<std::string, std::string> archToSoc = {
-        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
-    };
-    auto it = archToSoc.find(npu_arch);
-    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = soc;
-    optiCompilationInfo.soc_version = soc;
-    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-}
-
 class PReluGradFusionPassTest : public testing::Test {
 protected:
     static void SetUpTestCase() {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        SetPlatformByArch("3510");
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        optiCompilationInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
     void SetUp() override {
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        SetPlatformByArch("3510");
+        platformInfo.str_info.short_soc_version = "Ascend950";
+        optiCompilationInfo.soc_version = "Ascend950";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
     std::shared_ptr<Graph> BuildPReluGradGraph(DataType dtype) {
@@ -178,7 +166,10 @@ TEST_F(PReluGradFusionPassTest, prelu_grad_fusion_950_success) {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    SetPlatformByArch("3510");
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     std::shared_ptr<Graph> graph = BuildPReluGradGraph(DT_FLOAT);
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_prelu_grad_test3");
@@ -208,7 +199,10 @@ TEST_F(PReluGradFusionPassTest, prelu_grad_fusion_unsupported_platform_fail) {
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    SetPlatformByArch("2201");
+    platformInfo.str_info.short_soc_version = "Ascend910_93";
+    optiCompilationInfo.soc_version = "Ascend910_93";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     std::shared_ptr<Graph> graph = BuildPReluGradGraph(DT_FLOAT);
     graph->DumpToFile(Graph::DumpFormat::kOnnx, "dump_graph_for_prelu_grad_test4");

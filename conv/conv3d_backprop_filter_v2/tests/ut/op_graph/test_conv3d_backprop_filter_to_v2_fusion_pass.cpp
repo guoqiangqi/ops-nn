@@ -26,13 +26,8 @@ using namespace ops::ConvBackpropFusionUtils;
 
 namespace {
 
-void SetPlatform(const std::string& npu_arch)
-    {
-    static const std::map<std::string, std::string> archToSoc = {
-        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
-    };
-    auto it = archToSoc.find(npu_arch);
-    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
+void SetPlatform(const std::string& soc)
+{
     PlatformInfo platformInfo;
     OptionalInfo optionalInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
@@ -104,7 +99,7 @@ bool CheckNodeExists(GraphPtr& graph, const std::string& type)
 
 class Conv3dBpFilterToV2FusionPassTest : public testing::Test {
 protected:
-    void SetUp() override { SetPlatform("3510"); }
+    void SetUp() override { SetPlatform("Ascend950"); }
 };
 
 // Test 1: patternTest - FP16 basic fusion success (需要 Transpose)
@@ -129,7 +124,7 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, patternTest)
 // Test 2: unsupportedPlatformFail - Ascend910_93 不支持
 TEST_F(Conv3dBpFilterToV2FusionPassTest, unsupportedPlatformFail)
 {
-    SetPlatform("2201");
+    SetPlatform("Ascend910_93");
     auto builder = es::EsGraphBuilder("unsupportedPlatformFail");
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});
@@ -187,7 +182,7 @@ TEST_F(Conv3dBpFilterToV2FusionPassTest, fp32FusionSuccess)
 // Test 6: mc62cm12APlatformFail - MC62CM12A 平台不支持
 TEST_F(Conv3dBpFilterToV2FusionPassTest, mc62cm12APlatformFail)
 {
-    SetPlatform("5102");
+    SetPlatform("MC62CM12A");
     auto builder = es::EsGraphBuilder("mc62cm12APlatformFail");
     auto x = builder.CreateInput(0, "x", DT_FLOAT16, FORMAT_NCDHW, {2, 32, 16, 16, 16});
     auto filterSize = builder.CreateInput(1, "filter_size", DT_INT64, FORMAT_ND, {5});

@@ -19,30 +19,12 @@
 #include "es_math_ops.h"
 #include "../../../op_graph/fusion_pass/add_layer_norm_fusion_pass.h"
 #include "register/register_custom_pass.h"
-#include <map>
 
 using namespace ut_util;
 using namespace std;
 using namespace ge;
 using namespace fe;
 using namespace ops;
-
-
-static void SetPlatformByArch(const std::string& npu_arch)
-{
-    static const std::map<std::string, std::string> archToSoc = {
-        {"3510", "Ascend950"}, {"2201", "Ascend910B"}, {"2002", "Ascend310P"}, {"5102", "MC62CM12A"}
-    };
-    auto it = archToSoc.find(npu_arch);
-    std::string soc = (it != archToSoc.end()) ? it->second : npu_arch;
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = soc;
-    optiCompilationInfo.soc_version = soc;
-    fe::PlatformInfoManager::Instance().platform_info_map_[soc] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
-}
 
 class AddLayerNormFusionPassTest : public testing::Test {
 protected:
@@ -52,7 +34,10 @@ protected:
         fe::PlatformInfo platformInfo;
         fe::OptionalInfo optiCompilationInfo;
         platformInfo.soc_info.ai_core_cnt = 64;
-        SetPlatformByArch("2201");
+        platformInfo.str_info.short_soc_version = "Ascend910_93";
+        optiCompilationInfo.soc_version = "Ascend910_93";
+        fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
+        fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     }
 
     static void InferShapeForTest(
@@ -299,7 +284,10 @@ TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_95_fp_OK)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    SetPlatformByArch("3510");
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     std::vector<int64_t> dims_x{1, 128, 1024};
     std::vector<int64_t> dims_gamma{1024};
@@ -645,7 +633,10 @@ TEST_F(AddLayerNormFusionPassTest, add_layer_norm_fusion_PlatformNotRight_Fail)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    SetPlatformByArch("2201");
+    platformInfo.str_info.short_soc_version = "Ascend910B";
+    optiCompilationInfo.soc_version = "Ascend910B";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     std::vector<int64_t> dims_x{1, 128, 128, 256};
     std::vector<int64_t> dims_gamma{256};
@@ -683,7 +674,10 @@ TEST_F(AddLayerNormFusionPassTest, for2_add_layer_norm_fusion_95_fp_OK)
     fe::PlatformInfo platformInfo;
     fe::OptionalInfo optiCompilationInfo;
     platformInfo.soc_info.ai_core_cnt = 64;
-    SetPlatformByArch("3510");
+    platformInfo.str_info.short_soc_version = "Ascend950";
+    optiCompilationInfo.soc_version = "Ascend950";
+    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
+    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     std::vector<int64_t> dims_x{1, 128, 1024};
     std::vector<int64_t> dims_gamma{1024};
