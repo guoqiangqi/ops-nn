@@ -136,7 +136,7 @@ bool ConvTbcBackwardChecker::CheckTbcCubeMathType() {
 bool ConvTbcBackwardChecker::CheckTbcCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType)
 {
   if (cubeMathType < 3 && cubeMathType >=0) {
-      return CheckTbcCubeMathType(promoteTypeFinal, params_.cubeMathType);
+      return CheckTbcCubeMathType(cubeTensorDtype, params_.cubeMathType);
   } else {
       OP_LOGE(
           ACLNN_ERR_PARAM_INVALID,
