@@ -27,8 +27,6 @@
 #include "conv/conv3d_backprop_input_v2/op_kernel/conv3d_backprop_input_v2_arch35_tiling_key.h"
 #include "runtime_kb_api.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
-#include "tbe_tiling_api.h"
-#include "conv/conv3d_backprop_input_v2/op_kernel/arch35/conv3d_backprop_input_v2/conv3d_backprop_input_v2_tiling_data.h"
 #include "conv/common/op_host/op_tiling/convbp_tiling_debug_util.h"
 
 using Ops::NN::Optiling::RecursiveSum;
@@ -1844,12 +1842,20 @@ bool Conv3DDXV2InnerProductTiling::PrintInputsAttrs(conv_bp_v2_kernel::TConv3DIn
     size_t enable_hf32_index = (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose) ? TRANSPOSE_ENABLE_HF32_INDEX : ENABLE_HF32_INDEX; // dx hf32 idx 5 | transpose hf32 idx 7
     const auto enableHf32 = attrs->GetAttrPointer<bool>(enable_hf32_index);
     OP_CHECK_IF(groups == nullptr, CUBE_INNER_ERR_REPORT(op_name, "get groups from context fail."), return false);
-    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2 || opType_ == optiling::OpTypeV2::kExtendConvTranspose){
+    if (opType_ == optiling::OpTypeV2::kConv3DTransposeV2){
         auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
         const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
         OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d, output_padding: %s, offset_x: %ld", 
         DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
         *groups, *enableHf32, DebugString(output_paddingShape).c_str(), *offset);
+    } else if (opType_ == optiling::OpTypeV2::kExtendConvTranspose) {
+        const auto fusion_mode = attrs->GetAttrPointer<int32_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
+        auto output_paddingShape = GetAttrVector(context_, OUTPUT_PADDING_INDEX, kConv3DbpDim, "output_padding");
+        const auto offset = attrs->GetAttrPointer<bool>(OFFSET_X_INDEX);
+        const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
+        OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, output_padding: %s, offset_x: %ld, fusion_mode: %s, y_quant_mode: %s", 
+        DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
+        *groups, DebugString(output_paddingShape).c_str(), *offset, std::to_string(*fusion_mode).c_str(), std::to_string(*y_quant_mode).c_str());
     } else {
         OP_LOGD(op_name, "Attrs stride: %s, pads: %s, dilation: %s, groups: %ld, enable_hf32: %d.", 
         DebugString(stridesShape).c_str(), DebugString(padsShape).c_str(), DebugString(dilationsShape).c_str(), 
