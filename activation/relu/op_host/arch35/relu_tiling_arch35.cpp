@@ -105,10 +105,7 @@ ge::graphStatus ReluTiling::RunTiling()
 static ge::graphStatus Tiling4Relu(gert::TilingContext *context)
 {
     OP_LOGD("ReluTiling", "Enter Tiling4Relu");
-    if (context == nullptr) {
-        OP_LOGE("ReluTiling", "Tiling context is null");
-        return ge::GRAPH_FAILED;
-    }
+    OP_CHECK_NULL_WITH_CONTEXT(nullptr, context);
 
     auto compileInfo = reinterpret_cast<const ReluCompileInfo*>(context->GetCompileInfo());
     OP_CHECK_NULL_WITH_CONTEXT(context, compileInfo);
