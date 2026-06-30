@@ -9,4 +9,5 @@
 
 if ((UT_TEST_ALL OR OP_KERNEL_UT) AND NOT UT_DONE)
     AddOpTestCase(hard_swish_grad_v2 "ascend910B1" "-DDTYPE_SELF=bfloat16_t")
+    AddOpTestCase(hard_swish_grad_v2 "ascend950pr_9599" "-DDTYPE_X=half" MULTI_KERNEL_TARGET)
 endif()

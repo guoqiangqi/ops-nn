@@ -171,6 +171,7 @@ function(add_opkernel_ut_modules OP_KERNEL_MODULE_NAME)
     )
     target_include_directories(${OP_KERNEL_MODULE_NAME}_common_obj PRIVATE
         ${JSON_INCLUDE}
+        ${PROJECT_SOURCE_DIR}/common/inc
         ${GTEST_INCLUDE}
         ${ASCEND_DIR}/include/base/context_builder
         ${UT_KERNEL_INC}
