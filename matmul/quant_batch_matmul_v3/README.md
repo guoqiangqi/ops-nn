@@ -52,7 +52,7 @@
     - pertoken， bias BFLOAT16/FLOAT16/FLOAT32（此场景无offset）：
 
       $$
-      out = x1@x2 * scale * pertokenScaleOptional + bias
+      out = x1@x2 * scale * pertokenScaleOptional + bias 
       $$
   
   - <term>Atlas 推理系列产品</term>：
