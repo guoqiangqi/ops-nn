@@ -223,7 +223,7 @@ static ge::graphStatus TilingPrepare4LogitTiling([[maybe_unused]] gert::TilingPa
 static ge::graphStatus TilingLogitTiling(gert::TilingContext* context)
 {
     LogitTiling tilingObject(context);
-    return tilingObject.RunBigKernelTiling();
+    return tilingObject.RunBigKernelTiling(context);
 }
 
 IMPL_OP_OPTILING(Logit).Tiling(TilingLogitTiling).TilingParse<LogitCompileInfo>(TilingPrepare4LogitTiling);
