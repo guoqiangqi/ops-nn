@@ -9,7 +9,7 @@
  */
 
 #include "convtbc_backward_checker.h"
-#include "conv_cube_checker.h"
+#include "convolution_backward_checker.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 
@@ -130,7 +130,7 @@ bool ConvTbcBackwardChecker::CheckTbcCubeMathType() {
   auto weightDtype = inputTensor_.weight->GetDataType();
   auto promoteType1 = op::PromoteType(gradOutputDtype, inputDtype);
   auto promoteTypeFinal = op::PromoteType(promoteType1, weightDtype);
-  return Ops::NN::Conv::CheckCubeMathTypeConvBackwardCommon(promoteTypeFinal, params_.cubeMathType);
+  return CheckCubeMathTypeConvBackwardCommon(promoteTypeFinal, params_.cubeMathType);
 }
 
 aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {

@@ -148,6 +148,7 @@ struct ExpectValue {
 bool CheckDtypeValid(const aclTensor *inputTensor, bool transposed = false);
 bool CheckParamsValueAllZero(const aclIntArray *params);
 bool CheckParamsValue(const aclIntArray *params, bool isPad);
+bool CheckCubeMathTypeConvBackwardCommon(const op::DataType cubeTensorDtype, int8_t cubeMathType);
 // 需要调整
 void GetChannleIndex(const op::Shape &shape, const op::Format &format, int64_t &channelIndex);
 bool CheckResolutionGEKernelShape(const op::Shape &inputShape, const op::Shape &weightShape, const l0op::ConvolutionBackwardParams &params, int64_t dimIdx);
