@@ -76,8 +76,11 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::IsCapable()
     bool isScaleVecPostProcess = inputParams_.isPerChannel &&
                                  !(inputParams_.scaleDtype == ge::DT_UINT64 || inputParams_.scaleDtype == ge::DT_INT64);
     bool isFp8OrHif8TTBiasMix = IsFp8OrHif8TTFloatBiasMix();
-    bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ ||
-                    isFp8OrHif8TTBiasMix) && inputParams_.cDtype != ge::DT_INT32 && inputParams_.transA == 0 &&
+    bool isMixType = ((inputParams_.aDtype == ge::DT_INT8 && inputParams_.cDtype == ge::DT_BF16) || 
+                inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN || inputParams_.aDtype == ge::DT_HIFLOAT8) && 
+                inputParams_.aDtype == inputParams_.bDtype;
+    bool capable = (isScaleVecPostProcess || inputParams_.isPertoken || isBf16Mix_ || isFp8OrHif8TTBiasMix) && 
+                    inputParams_.transA == 0 && isMixType && inputParams_.cDtype != ge::DT_INT32 &&
                     inputParams_.bFormat == ge::FORMAT_FRACTAL_NZ && IsTensorapiCapable();
     return capable;
 }
@@ -97,11 +100,6 @@ ge::graphStatus AdaptiveSlidingWindowMixBasicAPITiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
-}
-
-uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBatchCoreCnt() const
-{
-    return inputParams_.batchC;
 }
 
 const void* AdaptiveSlidingWindowMixBasicAPITiling::GetTilingData() const
