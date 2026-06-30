@@ -30,13 +30,25 @@ def gen_data_and_golden(shape_str, d_type="float32"):
         "float32": np.float32,
         "float16": np.float16,
         "int32": np.int32,
-        "bfloat16_t": tf.bfloat16.as_numpy_dtype
+        "bfloat16_t": tf.bfloat16.as_numpy_dtype,
+        "int16": np.int16,
+        "int8": np.int8,
+        "uint8": np.uint8
     }
     np_type = d_type_dict[d_type]
     shape_list = parse_str_to_shape_list(shape_str)
     for index, shape in enumerate(shape_list):
         tmp_input_1 = np.ones(shape) * 10
         tmp_input_2 = np.ones(shape) * 10
+        if d_type == "int16":
+            tmp_input_1 = np.full(shape, 301)
+            tmp_input_2 = np.full(shape, 100)
+        elif d_type == "int8":
+            tmp_input_1 = np.full(shape, 7)
+            tmp_input_2 = np.full(shape, -3)
+        elif d_type == "uint8":
+            tmp_input_1 = np.full(shape, 7)
+            tmp_input_2 = np.full(shape, 3)
         tmp_golden = tmp_input_1.astype(np_type) * tmp_input_2.astype(np_type)
 
         tmp_input_1.astype(np_type).tofile(f"{d_type}_input_t_foreach_mul{index}_1.bin")
