@@ -12,8 +12,8 @@
  * \file apply_adagrad_v2d.cpp
  * \brief ApplyAdagradV2d 算子 Kernel 入口（arch35 / DAV_3510 架构）
  *
- * CACHE-SAFE DESIGN: lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
- * 运行时读取，不存入 TilingData，避免缓存碰撞。
+ * 对齐 CANNDEV ApplyAdagradV2：inplace 语义，1 输出（var）。
+ * lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR 运行时读取，不存入 TilingData。
  *
  * 模板参数：
  *   - D_T_X: 数据类型（float / half / bfloat16_t）
@@ -27,8 +27,8 @@
 
 // 提取参数列表为宏，避免双入口签名重复
 #define APPLY_ADAGRAD_V2D_PARAMS                                                  \
-    GM_ADDR var, GM_ADDR accum, GM_ADDR grad, GM_ADDR lr, GM_ADDR epsilon,       \
-    GM_ADDR outVar, GM_ADDR outAccum, GM_ADDR workspace, GM_ADDR tiling
+    GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR epsilon,                     \
+    GM_ADDR grad, GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling
 
 #ifdef __CCE_KT_TEST__
 // CPU UT 入口：保留单一非模板 extern "C" 符号，dtype 通过编译期宏
@@ -37,7 +37,7 @@ extern "C" __global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS
 {
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2dTilingData, tilingData, tiling);
     NsApplyAdagradV2d::ApplyAdagradV2dKernel<DTYPE_X, true> op;
-    op.Init(var, accum, grad, lr, epsilon, outVar, outAccum, &tilingData);
+    op.Init(var, accum, lr, epsilon, grad, var_out, &tilingData);
     op.Process();
 }
 #else
@@ -48,7 +48,7 @@ __global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS)
     REGISTER_TILING_DEFAULT(ApplyAdagradV2dTilingData);
     GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2dTilingData, tilingData, tiling);
     NsApplyAdagradV2d::ApplyAdagradV2dKernel<D_T_X, UPDATE_SLOTS> op;
-    op.Init(var, accum, grad, lr, epsilon, outVar, outAccum, &tilingData);
+    op.Init(var, accum, lr, epsilon, grad, var_out, &tilingData);
     op.Process();
 }
 #endif

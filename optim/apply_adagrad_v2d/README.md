@@ -13,7 +13,7 @@
 
 ## 功能说明
 
-- **算子功能**：执行 Adagrad V2 优化器的单步参数更新。通过累积历史梯度的平方和来自适应调整每个参数的学习率，V2 相比 V1 在分母添加 epsilon 参数提供数值稳定性保护。非 inplace 语义，输出为独立 Tensor。对标 TensorFlow 中 `tf.raw_ops.ApplyAdagradV2` 接口的计算语义。
+- **算子功能**：执行 Adagrad V2 优化器的单步参数更新。通过累积历史梯度的平方和来自适应调整每个参数的学习率，V2 相比 V1 在分母添加 epsilon 参数提供数值稳定性保护。Inplace 语义，var 输出与输入共享 Device 内存。对标 TensorFlow 中 `tf.raw_ops.ApplyAdagradV2` 接口的计算语义。
 
 - **计算公式**：
 
@@ -46,22 +46,15 @@
 <tbody>
   <tr>
     <td>var</td>
-    <td>输入</td>
-    <td>待更新的参数张量，应来自Variable。对应公式中的var。</td>
+    <td>输入 / 输出 (inplace)</td>
+    <td>待更新的参数张量，应来自Variable。对应公式中的var。Kernel内inplace更新，输出与输入var共享Device内存。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
   <tr>
     <td>accum</td>
-    <td>输入</td>
-    <td>梯度平方累积和，应来自Variable。对应公式中的accum。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>grad</td>
-    <td>输入</td>
-    <td>当前梯度Tensor，对应公式中的grad。shape/dtype 必须与var一致。</td>
+    <td>输入 (inplace 更新)</td>
+    <td>梯度平方累积和，应来自Variable。对应公式中的accum。shape/dtype 必须与var一致；Kernel内显式写回输入GM地址。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>
@@ -80,6 +73,13 @@
     <td>ND</td>
   </tr>
   <tr>
+    <td>grad</td>
+    <td>输入</td>
+    <td>当前梯度Tensor，对应公式中的grad。shape/dtype 必须与var一致。</td>
+    <td>FLOAT16、FLOAT、BFLOAT16</td>
+    <td>ND</td>
+  </tr>
+  <tr>
     <td>update_slots</td>
     <td>属性</td>
     <td>是否更新accum。默认true。当设为false时，accum保持不变。</td>
@@ -94,16 +94,9 @@
     <td>-</td>
   </tr>
   <tr>
-    <td>out_var</td>
+    <td>var (output)</td>
     <td>输出</td>
-    <td>更新后的参数张量。</td>
-    <td>FLOAT16、FLOAT、BFLOAT16</td>
-    <td>ND</td>
-  </tr>
-  <tr>
-    <td>out_accum</td>
-    <td>输出</td>
-    <td>更新后的梯度平方累积和。</td>
+    <td>更新后的var Tensor，与输入var共享Device内存（inplace）。</td>
     <td>FLOAT16、FLOAT、BFLOAT16</td>
     <td>ND</td>
   </tr>

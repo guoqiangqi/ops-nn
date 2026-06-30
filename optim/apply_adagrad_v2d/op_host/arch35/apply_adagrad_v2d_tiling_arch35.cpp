@@ -81,11 +81,12 @@ static ge::graphStatus GetShapeAttrsInfo(
     *dim0 = varShape.GetShapeSize();
 
     // shape 一致性校验（var, accum, grad 三者 shape 必须一致）
+    // 输入顺序：var(0), accum(1), lr(2), epsilon(3), grad(4)
     auto inputAccum = context->GetInputShape(1);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputAccum);
     auto accumShape = NormalizeScalarShape(inputAccum->GetStorageShape());
 
-    auto inputGrad = context->GetInputShape(2);
+    auto inputGrad = context->GetInputShape(4);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputGrad);
     auto gradShape = NormalizeScalarShape(inputGrad->GetStorageShape());
 

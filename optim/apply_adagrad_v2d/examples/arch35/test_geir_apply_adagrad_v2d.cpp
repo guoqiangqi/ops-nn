@@ -111,10 +111,11 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
     Status ret = SUCCESS;
     auto v2dOp = op::ApplyAdagradV2d("apply_adagrad_v2d");
 
-    // var, accum, grad (3 tensors, same shape, same dtype)
+    // 输入顺序对齐 CANNDEV：var, accum, lr, epsilon, grad
+    // var, accum (2 tensors, same shape, same dtype)
     std::vector<int64_t> tensorShape = {8};
-    float tensorValues[] = {1.0f, 0.5f, 0.2f}; // var, accum, grad
-    for (int32_t i = 0; i < 3; i++) {
+    float tensorValues[] = {1.0f, 0.5f}; // var, accum
+    for (int32_t i = 0; i < 2; i++) {
         auto dataOp = op::Data("placeholder" + std::to_string(i));
         TensorDesc desc = TensorDesc(ge::Shape(tensorShape), FORMAT_ND, varDtype);
         desc.SetPlacement(ge::kPlacementHost);
@@ -127,25 +128,40 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
         graph.AddOp(dataOp);
         if (i == 0) { v2dOp.set_input_var(dataOp); }
         else if (i == 1) { v2dOp.set_input_accum(dataOp); }
-        else if (i == 2) { v2dOp.set_input_grad(dataOp); }
         inputs.push_back(dataOp);
     }
 
     // lr, epsilon (2 scalar tensors, dtype must be FLOAT per proto)
     float scalarValues[] = {0.01f, 1e-10f}; // lr, epsilon
-    for (int32_t i = 3; i < 5; i++) {
+    for (int32_t i = 2; i < 4; i++) {
         auto dataOp = op::Data("placeholder" + std::to_string(i));
         TensorDesc desc = TensorDesc(ge::Shape({1}), FORMAT_ND, DT_FLOAT);
         desc.SetPlacement(ge::kPlacementHost);
         Tensor tensor;
-        ret = GenScalarData(tensor, desc, scalarValues[i - 3]);
+        ret = GenScalarData(tensor, desc, scalarValues[i - 2]);
         if (ret != SUCCESS) { return FAILED; }
         dataOp.update_input_desc_x(desc);
         dataOp.update_output_desc_y(desc);
         input.push_back(tensor);
         graph.AddOp(dataOp);
-        if (i == 3) { v2dOp.set_input_lr(dataOp); }
-        else if (i == 4) { v2dOp.set_input_epsilon(dataOp); }
+        if (i == 2) { v2dOp.set_input_lr(dataOp); }
+        else if (i == 3) { v2dOp.set_input_epsilon(dataOp); }
+        inputs.push_back(dataOp);
+    }
+
+    // grad (1 tensor, same shape/dtype as var)
+    {
+        auto dataOp = op::Data("placeholder4");
+        TensorDesc desc = TensorDesc(ge::Shape(tensorShape), FORMAT_ND, varDtype);
+        desc.SetPlacement(ge::kPlacementHost);
+        Tensor tensor;
+        ret = GenData(tensorShape, tensor, desc, 0.2f); // grad
+        if (ret != SUCCESS) { return FAILED; }
+        dataOp.update_input_desc_x(desc);
+        dataOp.update_output_desc_y(desc);
+        input.push_back(tensor);
+        graph.AddOp(dataOp);
+        v2dOp.set_input_grad(dataOp);
         inputs.push_back(dataOp);
     }
 

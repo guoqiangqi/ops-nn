@@ -12,10 +12,9 @@
  * \file apply_adagrad_v2d_infershape.cpp
  * \brief ApplyAdagradV2d 形状推导
  *
- * CACHE-SAFE: lr/epsilon 为标量 Tensor 输入（input 3/4），不影响输出 shape。
- * 输出 shape = 对应输入 shape（无广播）：
- *   out_var.shape = var.shape
- *   out_accum.shape = accum.shape
+ * lr/epsilon 为标量 Tensor 输入（input 2/3），不影响输出 shape。
+ * 输出 shape = var shape（inplace 语义，1 输出）：
+ *   var.shape = input var.shape
  */
 
 #include "register/op_impl_registry.h"
@@ -28,7 +27,7 @@ namespace ops {
 
 static ge::graphStatus InferShape4ApplyAdagradV2d(gert::InferShapeContext* context)
 {
-    // Format 校验 — 仅支持 ND format（检查 5 个输入: var, accum, grad, lr, epsilon）
+    // Format 校验 — 仅支持 ND format（检查 5 个输入: var, accum, lr, epsilon, grad）
     for (uint32_t i = 0; i < 5; ++i) {
         const auto* inputTensor = context->GetInputTensor(i);
         if (inputTensor != nullptr) {
@@ -40,21 +39,13 @@ static ge::graphStatus InferShape4ApplyAdagradV2d(gert::InferShapeContext* conte
         }
     }
 
-    // var shape → out_var shape
+    // var shape → output var shape（inplace，1 输出）
     const gert::Shape* varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
     gert::Shape* outVarShape = context->GetOutputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, outVarShape);
     *outVarShape = *varShape;
-
-    // accum shape → out_accum shape
-    const gert::Shape* accumShape = context->GetInputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, accumShape);
-
-    gert::Shape* outAccumShape = context->GetOutputShape(1);
-    OP_CHECK_NULL_WITH_CONTEXT(context, outAccumShape);
-    *outAccumShape = *accumShape;
 
     return ge::GRAPH_SUCCESS;
 }
