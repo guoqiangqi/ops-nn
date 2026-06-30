@@ -14,8 +14,11 @@
  */
 #include <iostream>
 #include "deep_norm_grad_tiling.h"
+#include "op_host/tiling_util.h"
 
 namespace optiling {
+
+ge::graphStatus DeepNormGradArch35TilingFunc(gert::TilingContext* context);
 
 static constexpr uint32_t BLOCK_ALIGN_SIZE = 32;
 static constexpr uint32_t REDUCE_BUF_ELEM = 64;
@@ -492,6 +495,9 @@ ge::graphStatus SetWorkspace(gert::TilingContext* context)
 ge::graphStatus Tiling4DeepNormGradCompileInfo(gert::TilingContext* context)
 {
     OP_LOGD(context->GetNodeName(), "[DeepNormGrad] TilingFunc begin");
+    if (Ops::NN::OpTiling::IsRegbaseSocVersion(context)) {
+        return DeepNormGradArch35TilingFunc(context);
+    }
     context->SetScheduleMode(BATCH_MODE);
     DeepNormGradTilingData tiling;
     OP_TILING_CHECK(
