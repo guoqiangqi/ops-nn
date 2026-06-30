@@ -71,8 +71,7 @@ public:
             .DynamicFormatFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "unsorted_segment_min_apt");
+            .NeedCheckSupportFlag(false);
         this->AICore().AddConfig("ascend950", aicoreConfig);
     }
 };
