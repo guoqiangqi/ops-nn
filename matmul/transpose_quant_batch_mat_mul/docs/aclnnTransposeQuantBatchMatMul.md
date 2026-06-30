@@ -36,7 +36,7 @@ aclnnStatus aclnnTransposeQuantBatchMatMulGetWorkspaceSize(
     const aclIntArray *permX1, 
     const aclIntArray *permX2,
     const aclIntArray *permY, 
-    const int32_t      batchSplitFactor, 
+    int32_t            batchSplitFactor, 
     aclTensor         *out, 
     uint64_t          *workspaceSize,
     aclOpExecutor    **executor)
