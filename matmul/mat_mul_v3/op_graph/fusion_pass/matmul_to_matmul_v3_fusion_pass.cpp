@@ -231,6 +231,12 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
                       OPS_LOG_E(kPassName, "inputDtypes size[%zu] less than 2.", inputDtypes.size()), return nullptr);
     DataType x1Dtype = inputDtypes[0];
     DataType x2Dtype = inputDtypes[1];
+    DataType computeDtype = x1Dtype;
+    if (x1Dtype == DT_INT8 && x2Dtype != DT_INT8) {
+        computeDtype = x2Dtype;
+    } else if (x1Dtype != DT_INT8 && x2Dtype == DT_INT8) {
+        computeDtype = x1Dtype;
+    }
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
@@ -249,8 +255,10 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     es::EsTensorHolder rX2ForV3 = v3Input[kX2InputIdx];
     if (x1Dtype == DT_INT8 && x2Dtype != DT_INT8) {
         rX1ForV3 = es::Cast(v3Input[kX1InputIdx], static_cast<int64_t>(x2Dtype));
+        v3InputDesc[kX1InputIdx].SetDataType(x2Dtype);
     } else if (x1Dtype != DT_INT8 && x2Dtype == DT_INT8) {
         rX2ForV3 = es::Cast(v3Input[kX2InputIdx], static_cast<int64_t>(x1Dtype));
+        v3InputDesc[kX2InputIdx].SetDataType(x1Dtype);
     }
 
     es::EsTensorHolder rY;
@@ -272,6 +280,9 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     TensorDesc outputDesc;
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get output tensor desc failed."), return nullptr);
+    if (computeDtype != x1Dtype) {
+        outputDesc.SetDataType(computeDtype);
+    }
     FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Update output tensor desc failed."), return nullptr);
 
