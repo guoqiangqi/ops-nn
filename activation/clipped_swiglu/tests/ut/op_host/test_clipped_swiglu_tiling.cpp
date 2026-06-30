@@ -52,9 +52,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_half_ungrouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -144,9 +144,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_half_ungrouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -237,9 +237,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_half_ungrouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -330,9 +330,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_interleaved_ungrouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -423,9 +423,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_interleaved_ungrouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -516,9 +516,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_interleaved_ungrouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -610,9 +610,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_half_grouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -704,9 +704,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_half_grouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -798,9 +798,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_half_grouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -892,9 +892,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp16_interleaved_grouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -986,9 +986,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_fp32_interleaved_grouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1080,9 +1080,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_bf16_interleaved_grouped)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1174,9 +1174,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_x_is_None_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1263,9 +1263,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_x_dim_div2_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1352,9 +1352,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_x_dtpye_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1441,9 +1441,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_groupindex_dtpye_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1530,9 +1530,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_groupindex_dims_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1619,9 +1619,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_y_dims_diff_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1708,9 +1708,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_y_dim_equal_x_dim_div2_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
@@ -1797,9 +1797,9 @@ TEST_F(ClippedSwigluTiling, test_ClippedSwiglu_dim_value_wrong)
                             "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                             "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                             "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                            "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                            "CORE_NUM": 40}
                             })";
-    std::map<std::string, std::string> soc_version = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version = GetVersionInfosByNpuArch("2201");
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
     map<string, string> intrinsics;

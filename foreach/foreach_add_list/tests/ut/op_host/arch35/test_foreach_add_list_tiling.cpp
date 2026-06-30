@@ -69,7 +69,7 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_float16_arch35) {
                                             "CORE_NUM": 24
                                         }
                                     })";
-    map<string, string> soc_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> soc_infos = GetVersionInfosByNpuArch("3510");
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
@@ -152,7 +152,7 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_float32_arch35) {
                                             "CORE_NUM": 24
                                         }
                                     })";
-    map<string, string> soc_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> soc_infos = GetVersionInfosByNpuArch("3510");
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);
@@ -235,7 +235,7 @@ TEST_F(ForeachAddListTilingArch35, test_tiling_int32_arch35) {
                                             "CORE_NUM": 24
                                         }
                                     })";
-    map<string, string> soc_infos = {{"Short_SoC_version", "Ascend950"}};
+    map<string, string> soc_infos = GetVersionInfosByNpuArch("3510");
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics);

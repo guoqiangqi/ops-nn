@@ -21,7 +21,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 class BucketizeV2ProtoTest : public testing::Test {
  protected:
@@ -35,13 +34,6 @@ class BucketizeV2ProtoTest : public testing::Test {
 };
 
 TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_test0) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_shape;
 
@@ -75,13 +67,6 @@ TEST_F(BucketizeV2ProtoTest, bucketize_v2_infershape_test0) {
 }
 
 TEST_F(BucketizeV2ProtoTest, bucketize_v2_inferdtype_test0) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_datatype;
 
@@ -112,13 +97,6 @@ TEST_F(BucketizeV2ProtoTest, bucketize_v2_inferdtype_test0) {
 }
 
 TEST_F(BucketizeV2ProtoTest, bucketize_v2_inferdtype_test1) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BucketizeV2")->infer_datatype;
 

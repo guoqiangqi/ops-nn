@@ -21,7 +21,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 class EluProtoTest : public testing::Test {
  protected:
@@ -35,13 +34,6 @@ class EluProtoTest : public testing::Test {
 };
 
 TEST_F(EluProtoTest, elu_infershape_diff_test) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Elu")->infer_shape;
 
@@ -61,13 +53,6 @@ TEST_F(EluProtoTest, elu_infershape_diff_test) {
 }
 
 TEST_F(EluProtoTest, elu_infershape_same_test) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Elu")->infer_shape;
 

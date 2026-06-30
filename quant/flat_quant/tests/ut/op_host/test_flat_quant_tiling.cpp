@@ -955,8 +955,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_int4_tiling_001)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1056,8 +1055,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_int4_tiling_002)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1157,8 +1155,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_001)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1257,8 +1254,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_002)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1358,8 +1354,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_003)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1459,8 +1454,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_004)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1559,8 +1553,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_005)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1659,8 +1652,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_006)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1760,8 +1752,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_007)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;
@@ -1857,8 +1848,7 @@ TEST_F(FlatQuantTiling, 910d_flat_quant_mxfp4_tiling_008)
                                             "L0B_SIZE": 65536,
                                             "L0C_SIZE": 131072,
                                             "CORE_NUM": 32,
-                                            "vector_core_cnt": 64,
-                                            "socVersion": "Ascend950"
+                                            "vector_core_cnt": 64
                                         }
                                     })";
     map<string, string> soc_infos;

@@ -54,7 +54,7 @@ TEST_F(LayerNormQuantTiling, layer_norm_qaunt_tiling_regbase_001)
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     std::string compile_info_string = R"({
       "hardware_info": {

@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 using namespace ge;
 
@@ -29,13 +28,6 @@ class log_softmax_v2 : public testing::Test {
 };
 
 TEST_F(log_softmax_v2, infer_axis_type_test_01) {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LogSoftmaxV2")->infer_shape;
     gert::Shape xShape = {6, 7, 8, 9};

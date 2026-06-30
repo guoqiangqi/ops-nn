@@ -66,7 +66,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_001_normal_x1a_fp16)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -165,7 +165,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_002_single_row_x1abc_fp16)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -266,7 +266,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_003_cut_d_x1abc_bf16)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -366,7 +366,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_004_single_row_x1abc_smooth_no1no
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -462,7 +462,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_005_single_row_x1abc_smooth_has1n
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -559,7 +559,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_006_single_row_x1abc_smooth_no1ha
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -653,7 +653,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_007_single_row_x1abcdef_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -749,7 +749,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_008_single_row_x1_x2_shape_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -843,7 +843,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_009_single_row_x1ab_shape_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -936,7 +936,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_010_single_row_x1_gamma_shape_err
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1036,7 +1036,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_011_single_row_x1_smooth_shape_er
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1137,7 +1137,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_012_single_row_smooth1smooth2_sha
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1233,7 +1233,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_013_normal_y2_shape_err_no_s2_no_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1331,7 +1331,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_014_normal_y1y2_shape_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1426,7 +1426,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_015_normal_scale1scale2_shape_err
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1522,7 +1522,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_016_normal_x_shape_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1619,7 +1619,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_017_normal_y_shape_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1715,7 +1715,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_018_normal_minus_eps_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1810,7 +1810,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_019_normal_x1_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -1905,7 +1905,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_020_normal_xab_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2000,7 +2000,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_021_normal_x1x2_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2095,7 +2095,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_022_normal_x1_gamma_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2190,7 +2190,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_023_normal_x1_smooth1_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2285,7 +2285,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_024_normal_x1_smooth2_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2380,7 +2380,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_025_normal_x1_x_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2475,7 +2475,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_026_normal_x1_y_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2570,7 +2570,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_027_normal_y1y2_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2665,7 +2665,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_028_normal_y2_dtype_err_no_s2_no_
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -2762,7 +2762,7 @@ TEST_F(MultiAddRmsNormDynamicQuantTiling, test_029_normal_scal1scale2_dtype_err)
                          "Intrinsic_fix_pipe_l0c2out": false, "Intrinsic_data_move_l12ub": true, "Intrinsic_data_move_l0c2ub": true, "Intrinsic_data_move_out2l1_nd2nz": false,
                          "UB_SIZE": 196608, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                          "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                         "CORE_NUM": 40, "socVersion": "Ascend910B"}
+                         "CORE_NUM": 40}
                          })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;

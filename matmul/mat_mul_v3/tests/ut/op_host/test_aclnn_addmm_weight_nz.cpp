@@ -361,7 +361,7 @@ TEST_F(l2_addmmWeightNz_test, ascend910B2_case_error_self_mat1_dtype_nz)
 // 接口整改异常用例 - 950
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_fp16_fp16_fp32_keep_dtype)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -379,7 +379,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_fp16_fp16_fp32_keep_dtype)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_bf16_bf16_fp32_keep_dtype)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -397,7 +397,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_bf16_bf16_fp32_keep_dtype)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_fp16_fp16_use_fp32_add_with_2d_self)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -415,7 +415,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_fp16_fp16_use_fp32_add_with_2d_self)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_bf16_bf16_use_fp32_add_with_2d_self)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -433,7 +433,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_bf16_bf16_use_fp32_add_with_2d_self)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -451,7 +451,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -469,7 +469,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -487,7 +487,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -505,7 +505,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP16_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -523,7 +523,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -542,7 +542,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_950_BF16_BF16_FP16FP32_KEEP_DTYPE)
 // 接口整改异常用例 - 310
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -560,7 +560,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP32_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP16_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -578,7 +578,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP16_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP32_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -596,7 +596,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP32_USE_HF32)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP16_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -614,7 +614,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP16_USE_HF32)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});
@@ -632,7 +632,7 @@ TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_addmmWeightNz_test, addmm_NZ_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     auto self = TensorDesc({16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat1 = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(0, 2);
     auto mat2 = TensorDesc({16, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {1, 1, 16, 16});

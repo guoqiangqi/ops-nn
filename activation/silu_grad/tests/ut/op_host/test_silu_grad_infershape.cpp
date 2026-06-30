@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 class SiluGrad : public testing::Test {
 protected:
@@ -30,13 +29,6 @@ protected:
 
 TEST_F(SiluGrad, siluGrad_test1)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;
     gert::Shape dyShape = {3, 4, 5};
@@ -58,13 +50,6 @@ TEST_F(SiluGrad, siluGrad_test1)
 
 TEST_F(SiluGrad, siluGrad_fp16_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;
     gert::Shape dyShape = {32, 64, 128};
@@ -86,13 +71,6 @@ TEST_F(SiluGrad, siluGrad_fp16_test)
 
 TEST_F(SiluGrad, siluGrad_4d_nchw_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;
     gert::Shape dyShape = {2, 64, 112, 112};
@@ -114,13 +92,6 @@ TEST_F(SiluGrad, siluGrad_4d_nchw_test)
 
 TEST_F(SiluGrad, siluGrad_8d_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;
     gert::Shape dyShape = {1, 2, 3, 4, 5, 6, 7, 8};
@@ -142,13 +113,6 @@ TEST_F(SiluGrad, siluGrad_8d_test)
 
 TEST_F(SiluGrad, siluGrad_empty_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;
     gert::Shape dyShape = {0, 0};
@@ -170,13 +134,6 @@ TEST_F(SiluGrad, siluGrad_empty_test)
 
 TEST_F(SiluGrad, siluGrad_scalar_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;
     gert::Shape dyShape = {};
@@ -198,13 +155,6 @@ TEST_F(SiluGrad, siluGrad_scalar_test)
 
 TEST_F(SiluGrad, siluGrad_large_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("SiluGrad")->infer_shape;
     gert::Shape dyShape = {1024, 1024};

@@ -18,7 +18,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 class ReverseSequenceInfershapeTest : public testing::Test {
 protected:
@@ -35,13 +34,6 @@ protected:
 
 TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_float16_2d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReverseSequence")->infer_shape;
 
@@ -69,13 +61,6 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_float16_2d)
 
 TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_float32_4d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReverseSequence")->infer_shape;
 
@@ -105,13 +90,6 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_float32_4d)
 
 TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_int32_3d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReverseSequence")->infer_shape;
 
@@ -140,13 +118,6 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_int32_3d)
 
 TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_bfloat16_5d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReverseSequence")->infer_shape;
 
@@ -177,13 +148,6 @@ TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_bfloat16_5d)
 
 TEST_F(ReverseSequenceInfershapeTest, reverse_sequence_infershape_int8_2d)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("ReverseSequence")->infer_shape;
 

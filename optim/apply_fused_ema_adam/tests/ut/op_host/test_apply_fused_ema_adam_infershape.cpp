@@ -14,7 +14,7 @@
 #include "ut_op_common.h"
 #include "../../../op_graph/apply_fused_ema_adam_proto.h"
 
-std::vector<int64_t> ToVectorForFused(const gert::Shape& shape) {
+static std::vector<int64_t> ToVectorForFused(const gert::Shape& shape) {
   size_t shape_size = shape.GetDimNum();
   std::vector<int64_t> shape_vec(shape_size, 0);
 

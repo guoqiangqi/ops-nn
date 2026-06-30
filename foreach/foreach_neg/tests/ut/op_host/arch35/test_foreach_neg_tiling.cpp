@@ -43,7 +43,7 @@ protected:
 
 static void DoCase(std::initializer_list<int64_t> xShape, ge::DataType dt, uint64_t expectKey)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,

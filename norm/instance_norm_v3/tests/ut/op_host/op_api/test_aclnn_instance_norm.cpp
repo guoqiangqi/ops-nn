@@ -500,7 +500,7 @@ TEST_F(l2_instance_norm_test, case_dataformat_empty_abnormal)
 
 TEST_F(l2_instance_norm_test, case_nchw_float_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 8, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -522,7 +522,7 @@ TEST_F(l2_instance_norm_test, case_nchw_float_normal)
 
 TEST_F(l2_instance_norm_test, case_nchw_float16_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 8, 16}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -544,7 +544,7 @@ TEST_F(l2_instance_norm_test, case_nchw_float16_normal)
 
 TEST_F(l2_instance_norm_test, case_nhwc_float_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 16, 8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -566,7 +566,7 @@ TEST_F(l2_instance_norm_test, case_nhwc_float_normal)
 
 TEST_F(l2_instance_norm_test, case_nhwc_float16_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 16, 8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -588,7 +588,7 @@ TEST_F(l2_instance_norm_test, case_nhwc_float16_normal)
 
 TEST_F(l2_instance_norm_test, case_nchw_float_small_shape_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({1, 1, 1, 1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -610,7 +610,7 @@ TEST_F(l2_instance_norm_test, case_nchw_float_small_shape_normal)
 
 TEST_F(l2_instance_norm_test, case_nchw_float_eps_zero_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 8, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -632,7 +632,7 @@ TEST_F(l2_instance_norm_test, case_nchw_float_eps_zero_normal)
 
 TEST_F(l2_instance_norm_test, case_nchw_float_large_shape_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({4, 32, 16, 32}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({32}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -654,7 +654,7 @@ TEST_F(l2_instance_norm_test, case_nchw_float_large_shape_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_x_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 0, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -676,7 +676,7 @@ TEST_F(l2_instance_norm_test, case_empty_x_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_y_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -698,7 +698,7 @@ TEST_F(l2_instance_norm_test, case_empty_y_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_gamma_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 0, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto gammaDesc = TensorDesc({0}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -720,7 +720,7 @@ TEST_F(l2_instance_norm_test, case_empty_gamma_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_mean_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -742,7 +742,7 @@ TEST_F(l2_instance_norm_test, case_empty_mean_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_variance_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -764,7 +764,7 @@ TEST_F(l2_instance_norm_test, case_empty_variance_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_x_nhwc_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 0, 16, 8}, ACL_FLOAT, ACL_FORMAT_ND);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -786,7 +786,7 @@ TEST_F(l2_instance_norm_test, case_empty_x_nhwc_normal)
 
 TEST_F(l2_instance_norm_test, case_non_contiguous_x_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND, {512, 64, 16, 1}).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -808,7 +808,7 @@ TEST_F(l2_instance_norm_test, case_non_contiguous_x_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_non_contiguous_x_nhwc_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 4, 16, 8}, ACL_FLOAT, ACL_FORMAT_ND, {512, 128, 8, 1}).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -830,7 +830,7 @@ TEST_F(l2_instance_norm_test, case_non_contiguous_x_nhwc_normal)
 
 TEST_F(l2_instance_norm_test, case_platform_not_310p_abnormal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND910B);
+    op::NpuArchManager versionManager(NpuArch::DAV_2201);
 
     auto xDesc = TensorDesc({2, 8, 8, 16}, ACL_FLOAT, ACL_FORMAT_ND);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -852,7 +852,7 @@ TEST_F(l2_instance_norm_test, case_platform_not_310p_abnormal)
 
 TEST_F(l2_instance_norm_test, case_nchw_float16_small_shape_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({1, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({2}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -874,7 +874,7 @@ TEST_F(l2_instance_norm_test, case_nchw_float16_small_shape_normal)
 
 TEST_F(l2_instance_norm_test, case_nhwc_float16_small_shape_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({1, 2, 2, 2}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({2}, ACL_FLOAT16, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -896,7 +896,7 @@ TEST_F(l2_instance_norm_test, case_nhwc_float16_small_shape_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_beta_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 4, 16}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -918,7 +918,7 @@ TEST_F(l2_instance_norm_test, case_empty_beta_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_nhwc_float_eps_zero_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 16, 8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT, ACL_FORMAT_ND).ValueRange(-1, 1);
@@ -940,7 +940,7 @@ TEST_F(l2_instance_norm_test, case_nhwc_float_eps_zero_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_x_float16_nchw_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 8, 0, 16}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);
@@ -962,7 +962,7 @@ TEST_F(l2_instance_norm_test, case_empty_x_float16_nchw_normal)
 
 TEST_F(l2_instance_norm_test, case_empty_x_float16_nhwc_normal)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310P);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
 
     auto xDesc = TensorDesc({2, 0, 16, 8}, ACL_FLOAT16, ACL_FORMAT_ND);
     auto gammaDesc = TensorDesc({8}, ACL_FLOAT16, ACL_FORMAT_ND);

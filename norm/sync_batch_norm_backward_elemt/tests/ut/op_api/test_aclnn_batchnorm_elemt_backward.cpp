@@ -31,7 +31,7 @@ protected:
 
 TEST_F(l2BatchNormElemtBackwardTest, l2_batch_norm_elemt_backward_float32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto gradOutDesc = TensorDesc({2, 3, 1, 4}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
     auto selfDesc = TensorDesc({2, 3, 1, 4}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
 
@@ -197,7 +197,7 @@ TEST_F(l2BatchNormElemtBackwardTest, l2_batch_norm_elemt_backward_err_null_invst
 
 TEST_F(l2BatchNormElemtBackwardTest, l2_batch_norm_elemt_backward_err_null_weight)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto gradOutDesc = TensorDesc({2, 3, 1, 4}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
     auto selfDesc = TensorDesc({2, 3, 1, 4}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
 
@@ -566,7 +566,7 @@ TEST_F(l2BatchNormElemtBackwardTest, l2_batch_norm_elemt_backward_input_empty)
 
 TEST_F(l2BatchNormElemtBackwardTest, l2_batch_norm_elemt_backward_empty)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto gradOutDesc = TensorDesc({2, 1, 1, 4}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
     auto selfDesc = TensorDesc({2, 1, 1, 4}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 1);
 

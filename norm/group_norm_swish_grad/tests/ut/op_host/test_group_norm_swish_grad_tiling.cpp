@@ -83,10 +83,10 @@ struct TilingRunResult {
     string tilingData;
 };
 
-static string BuildCompileInfoString(const string& socVersion)
+static string BuildCompileInfoString(const string& npuArch)
 {
-    const uint64_t ubSize = (socVersion == "Ascend950") ? ASCEND_950_UB_SIZE : A2_A3_UB_SIZE;
-    const uint64_t coreNum = (socVersion == "Ascend950") ? ASCEND_950_CORE_NUM : A2_A3_CORE_NUM;
+    const uint64_t ubSize = (npuArch == "3510") ? ASCEND_950_UB_SIZE : A2_A3_UB_SIZE;
+    const uint64_t coreNum = (npuArch == "3510") ? ASCEND_950_CORE_NUM : A2_A3_CORE_NUM;
     return R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -98,7 +98,7 @@ static string BuildCompileInfoString(const string& socVersion)
            R"(, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
                           "CORE_NUM": )" +
-           std::to_string(coreNum) + R"(, "socVersion": ")" + socVersion + R"("}
+           std::to_string(coreNum) + R"(, "NpuArch": ")" + npuArch + R"("}
                           })";
 }
 
@@ -108,7 +108,7 @@ static void SetPlatformResource(const string& compileInfoString, fe::PlatFormInf
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
     map<string, string> version;
-    GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics, version);
+    GetPlatFormInfosWithNpuArch(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics, version);
 
     platformInfo.SetPlatformRes("SoCInfo", socInfos);
     platformInfo.SetPlatformRes("AICoreSpec", aicoreSpec);
@@ -118,11 +118,11 @@ static void SetPlatformResource(const string& compileInfoString, fe::PlatFormInf
 }
 
 static TilingRunResult RunIsolatedSocTilingCase(
-    const string& socVersion, bool setDeterministic, int32_t deterministic, uint32_t c = 64, uint32_t g = 32,
+    const string& npuArch, bool setDeterministic, int32_t deterministic, uint32_t c = 64, uint32_t g = 32,
     uint32_t h = 128, uint32_t w = 128, uint32_t n = 12, ge::DataType dtype = ge::DT_FLOAT)
 {
     std::string opType("GroupNormSwishGrad");
-    string compileInfoString = BuildCompileInfoString(socVersion);
+    string compileInfoString = BuildCompileInfoString(npuArch);
 
     fe::PlatFormInfos platformInfo;
     platformInfo.Init();
@@ -226,30 +226,30 @@ static TilingRunResult RunIsolatedSocTilingCase(
 
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_A2_A3_default_fast_path)
 {
-    const vector<string> socVersions = {"Ascend910B", "ASCEND910_93"};
-    for (const auto& socVersion : socVersions) {
-        auto result = RunIsolatedSocTilingCase(socVersion, false, 0);
-        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << socVersion;
-        EXPECT_EQ(result.tilingKey, FP32_TILING_KEY) << socVersion;
+    const vector<string> socVersions = {"2201", "2201"};
+    for (const auto& npuArch : socVersions) {
+        auto result = RunIsolatedSocTilingCase(npuArch, false, 0);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << npuArch;
+        EXPECT_EQ(result.tilingKey, FP32_TILING_KEY) << npuArch;
     }
 }
 
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_A2_A3_explicit_deterministic)
 {
-    const vector<string> socVersions = {"Ascend910B", "ASCEND910_93"};
-    for (const auto& socVersion : socVersions) {
-        auto result = RunIsolatedSocTilingCase(socVersion, true, 1, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1);
-        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << socVersion;
-        EXPECT_EQ(result.tilingKey, FP32_DETERMINISTIC_TILING_KEY) << socVersion;
-        EXPECT_EQ(result.castEleNum, STAGE_ISOLATION_A2_A3_CAST_ELE_NUM) << socVersion;
-        EXPECT_GT(result.coreBatchParts, 0) << socVersion;
-        EXPECT_GT(result.workspaceSize, 0) << socVersion;
+    const vector<string> socVersions = {"2201", "2201"};
+    for (const auto& npuArch : socVersions) {
+        auto result = RunIsolatedSocTilingCase(npuArch, true, 1, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << npuArch;
+        EXPECT_EQ(result.tilingKey, FP32_DETERMINISTIC_TILING_KEY) << npuArch;
+        EXPECT_EQ(result.castEleNum, STAGE_ISOLATION_A2_A3_CAST_ELE_NUM) << npuArch;
+        EXPECT_GT(result.coreBatchParts, 0) << npuArch;
+        EXPECT_GT(result.workspaceSize, 0) << npuArch;
     }
 }
 
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_default_deterministic)
 {
-    auto result = RunIsolatedSocTilingCase("Ascend950", false, 0, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1);
+    auto result = RunIsolatedSocTilingCase("3510", false, 0, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1);
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, FP32_DETERMINISTIC_TILING_KEY);
     EXPECT_EQ(result.castEleNum, STAGE_ISOLATION_ASCEND_950_CAST_ELE_NUM);
@@ -260,7 +260,7 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_default_det
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_fp16_default_deterministic)
 {
     auto result =
-        RunIsolatedSocTilingCase("Ascend950", false, 0, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1, 12, ge::DT_FLOAT16);
+        RunIsolatedSocTilingCase("3510", false, 0, STAGE_ISOLATION_C, STAGE_ISOLATION_G, 1, 1, 12, ge::DT_FLOAT16);
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, FP16_DETERMINISTIC_TILING_KEY);
     EXPECT_GT(result.stage2CoreUsed, 0);
@@ -275,7 +275,7 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_stage2_tail
 {
     constexpr uint32_t tailRepeatC = 128000;
     constexpr uint32_t tailRepeatN = 41;
-    auto result = RunIsolatedSocTilingCase("Ascend950", true, 1, tailRepeatC, STAGE_ISOLATION_G, 1, 1, tailRepeatN);
+    auto result = RunIsolatedSocTilingCase("3510", true, 1, tailRepeatC, STAGE_ISOLATION_G, 1, 1, tailRepeatN);
     EXPECT_EQ(result.status, ge::GRAPH_SUCCESS);
     EXPECT_EQ(result.tilingKey, FP32_DETERMINISTIC_TILING_KEY);
     EXPECT_EQ(result.castEleNum, 4032);
@@ -287,14 +287,14 @@ TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_Ascend950_stage2_tail
 
 TEST_F(GroupNormSwishGradTiling, GroupNormSwishGrad_tiling_A2_A3_tail_core_distribution)
 {
-    const vector<string> socVersions = {"Ascend910B", "ASCEND910_93"};
-    for (const auto& socVersion : socVersions) {
-        auto result = RunIsolatedSocTilingCase(socVersion, false, 0, 100, 10, 1, 1, 10);
-        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << socVersion;
-        EXPECT_EQ(result.tilingKey, FP32_TILING_KEY) << socVersion;
-        EXPECT_EQ(result.taskNumPerCore, 3) << socVersion;
-        EXPECT_EQ(result.taskNumPerTailCore, 2) << socVersion;
-        EXPECT_GT(result.tailCore, 0) << socVersion;
+    const vector<string> socVersions = {"2201", "2201"};
+    for (const auto& npuArch : socVersions) {
+        auto result = RunIsolatedSocTilingCase(npuArch, false, 0, 100, 10, 1, 1, 10);
+        EXPECT_EQ(result.status, ge::GRAPH_SUCCESS) << npuArch;
+        EXPECT_EQ(result.tilingKey, FP32_TILING_KEY) << npuArch;
+        EXPECT_EQ(result.taskNumPerCore, 3) << npuArch;
+        EXPECT_EQ(result.taskNumPerTailCore, 2) << npuArch;
+        EXPECT_GT(result.tailCore, 0) << npuArch;
     }
 }
 

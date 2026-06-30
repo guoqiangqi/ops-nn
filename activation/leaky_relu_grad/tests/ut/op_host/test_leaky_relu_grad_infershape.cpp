@@ -18,7 +18,6 @@
 #include "exe_graph/runtime/storage_format.h"
 #include "exe_graph/runtime/storage_shape.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 class LeakyReluGradTest : public testing::Test {
 protected:
@@ -35,13 +34,6 @@ protected:
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 24;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
     ge::op::LeakyReluGrad op;
 
     std::vector<std::pair<int64_t, int64_t>> shape_range = {{1, 16}, {1, 16}};
@@ -62,13 +54,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_test)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_test2)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -91,13 +76,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_test2)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_910_93)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend910_93";
-    optiCompilationInfo.soc_version = "Ascend910_93";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910_93"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -120,13 +98,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_910_93)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_float16_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -149,13 +120,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_float16_test)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_bf16_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -178,13 +142,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_bf16_test)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_4d_nchw_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -207,13 +164,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_4d_nchw_test)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_5d_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -236,13 +186,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_5d_test)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_empty_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -265,13 +208,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_empty_test)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_scalar_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 
@@ -294,13 +230,6 @@ TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_scalar_test)
 
 TEST_F(LeakyReluGradTest, leaky_relu_grad_infershape_950_large_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("LeakyReluGrad")->infer_shape;
 

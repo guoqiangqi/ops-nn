@@ -16,7 +16,6 @@
 #include "../../../op_graph/transpose_batch_mat_mul_proto.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 
 namespace {
 class TransposeBatchMatMulInferShape : public testing::Test {
@@ -24,13 +23,6 @@ class TransposeBatchMatMulInferShape : public testing::Test {
 
 //   pass cases
 TEST_F(TransposeBatchMatMulInferShape, Basic) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend950";
-  optiCompilationInfo.soc_version = "Ascend950PR_9589";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
 
@@ -62,13 +54,6 @@ TEST_F(TransposeBatchMatMulInferShape, Basic) {
 }
 
 TEST_F(TransposeBatchMatMulInferShape, Basic_Scale) {
-  fe::PlatformInfo platformInfo;
-  fe::OptionalInfo optiCompilationInfo;
-  platformInfo.soc_info.ai_core_cnt = 64;
-  platformInfo.str_info.short_soc_version = "Ascend910B";
-  optiCompilationInfo.soc_version = "Ascend910B1";
-  fe::PlatformInfoManager::Instance().platform_info_map_["Ascend910B1"] = platformInfo;
-  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
   
   auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("TransposeBatchMatMul")->infer_shape;
 

@@ -121,7 +121,7 @@
     {                                                                                                                  \
         buildSocVersion = socToUpper[buildSocVersion];                                                                 \
     }                                                                                                                  \
-    string compileInfoStringSuffix = R"(, "socVersion":)" R"(")" + buildSocVersion + R"("} })";                        \
+    string compileInfoStringSuffix = R"(} })";                        \
     string compileInfoString = compileInfoStringPrefix +                                                               \
                                std::to_string(tilingContextPara.ubSize_) +                                             \
                                compileInfoStringMiddle +                                                               \

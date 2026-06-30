@@ -50,7 +50,7 @@ static void InitPlatForm(
     map<string, string>& intrinsics, map<string, string>& socVersion)
 {
     string hardwareInfo = R"({
-        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 64, "socVersion": "Ascend950"}
+        "hardware_info": {"UB_SIZE": 253952, "CORE_NUM": 64}
                           })";
     GetPlatFormInfos(hardwareInfo.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
 
@@ -82,7 +82,7 @@ static void DoCrossEntropyLossTilingCase(
     map<string, string> socInfos;
     map<string, string> aicoreSpec;
     map<string, string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, soc_version_infos);
 
     // compile info

@@ -751,7 +751,7 @@ TEST_F(l2FastBatchNormBackwardTest, l2_batch_norm_backward_empty_mask)
 
 TEST_F(l2FastBatchNormBackwardTest, arch3510_l2_batch_norm_backward_shape_error)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto gradOutDesc = TensorDesc({3, 5, 4, 6}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);
     auto selfDesc = TensorDesc({3, 5, 4, 6}, ACL_FLOAT, ACL_FORMAT_NCHW).ValueRange(1, 10);
 

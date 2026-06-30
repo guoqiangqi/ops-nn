@@ -37,7 +37,7 @@
  };
 
  TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_01) {
-  op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+  op::NpuArchManager versionManager(NpuArch::DAV_3510);
    int64_t M = 32;
    int64_t K = 512;
    int64_t N = 128;
@@ -71,7 +71,7 @@
 
 
  TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_02) {
-  op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+  op::NpuArchManager versionManager(NpuArch::DAV_3510);
    int64_t M = 32;
    int64_t K = 512;
    int64_t N = 128;
@@ -104,7 +104,7 @@
  }
 
  TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_03) {
-  op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+  op::NpuArchManager versionManager(NpuArch::DAV_3510);
    int64_t M = 32;
    int64_t K = 512;
    int64_t N = 128;
@@ -137,7 +137,7 @@
  }
 
  TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_04) {
-  op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+  op::NpuArchManager versionManager(NpuArch::DAV_3510);
    int64_t M = 32;
    int64_t K = 512;
    int64_t N = 128;
@@ -170,7 +170,7 @@
  }
 
   TEST_F(l2_transpose_quant_batch_mat_mul_test, ascend91095_tqbmm_case_05) {
-  op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+  op::NpuArchManager versionManager(NpuArch::DAV_3510);
    int64_t M = 35;
    int64_t K = 192;
    int64_t N = 744;

@@ -131,7 +131,7 @@ TEST_F(SoftplusV2TilingTest, fp32_basic_shape_1024_default_params)
     auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
     gert::StorageShape x = {{1024}, {1024}};
     gert::StorageShape y = {{1024}, {1024}};
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
     auto holder = gert::TilingContextFaker()
                     .SetOpType(op_type)

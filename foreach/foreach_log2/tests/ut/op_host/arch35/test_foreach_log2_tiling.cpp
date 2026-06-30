@@ -17,6 +17,7 @@
 #include "tiling_case_executor.h"
 #include "../../../../op_kernel/arch35/foreach_log2_tiling_data.h"
 
+#include "test_cube_util.h"
 using namespace std;
 using namespace ge;
 
@@ -33,7 +34,7 @@ protected:
     }
 };
 
-std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+static std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
 /**
  * \brief Build expected tiling data string for ForeachLog2TilingData.

@@ -461,7 +461,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend910B2_scale_cannot_broadcast_1)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_1)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_HIFLOAT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -482,7 +482,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_1)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_2)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_HIFLOAT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -502,7 +502,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_2)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_3)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -523,7 +523,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_3)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_4)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_FLOAT8_E5M2, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -543,7 +543,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_4)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_5)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -564,7 +564,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_5)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_6)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_FLOAT8_E4M3FN, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -584,7 +584,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_6)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_7)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -605,7 +605,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_7)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_8)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -625,7 +625,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_8)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_9)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -646,7 +646,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_9)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_10)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -667,7 +667,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_10)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_11)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -687,7 +687,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_normal_11)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_int4)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 4}, ACL_INT4, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12});
@@ -708,7 +708,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_int4)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_int32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT32, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -729,7 +729,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_int32)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_scale_dim_not_1_01)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_HIFLOAT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -750,7 +750,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_scale_dim_not_1_01)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_per_head_1)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_HIFLOAT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -771,7 +771,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_per_head_1)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_per_head_2)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 4}, ACL_INT4, ACL_FORMAT_ND)
                              .ValueRange(-2, 2);
     auto tensor_scale = TensorDesc({3}, ACL_BF16, ACL_FORMAT_ND);
@@ -791,7 +791,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_per_head_2)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_int32_scalar)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({}, ACL_INT32, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{
@@ -818,7 +818,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_int32_scalar)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_hifloat8_scalar)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({}, ACL_HIFLOAT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{
@@ -845,7 +845,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_hifloat8_scalar)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_input_out_dtype_dif_1)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -866,7 +866,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_input_out_dtype_dif_1)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_input_out_dtype_dif_2)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -886,7 +886,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_input_out_dtype_dif_2)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_offset_dim_not_1)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -907,7 +907,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_offset_dim_not_1)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_scale_dim_not_1_Nonoffset)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 5}, ACL_INT8, ACL_FORMAT_ND)
                              .ValueRange(-2, 2)
                              .Value(vector<float>{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15});
@@ -927,7 +927,7 @@ TEST_F(l2_ascend_anti_quant_test, ascend950PR_scale_dim_not_1_Nonoffset)
 
 TEST_F(l2_ascend_anti_quant_test, ascend950PR_empty_tensor)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_1_desc = TensorDesc({3, 0}, ACL_INT8, ACL_FORMAT_ND).ValueRange(-2, 2);
     auto tensor_scale = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);
     auto tensor_offset = TensorDesc({1}, ACL_FLOAT, ACL_FORMAT_ND);

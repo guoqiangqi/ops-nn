@@ -51,7 +51,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_basic_float32)
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     std::string compile_info_string = R"({
         "hardware_info": {
             "BT_SIZE": 0, "load3d_constraints": "1",
@@ -143,7 +143,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_float16)
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     std::string compile_info_string = R"({
         "hardware_info": {
             "BT_SIZE": 0, "load3d_constraints": "1",
@@ -228,7 +228,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_empty_input)
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     std::string compile_info_string = R"({
         "hardware_info": {
             "BT_SIZE": 0, "load3d_constraints": "1",
@@ -315,7 +315,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_large_input)
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     std::string compile_info_string = R"({
         "hardware_info": {
             "BT_SIZE": 0, "load3d_constraints": "1",
@@ -400,7 +400,7 @@ TEST_F(UniqueDimTilingTest, unique_dim_tiling_1d)
     std::map<std::string, std::string> soc_infos;
     std::map<std::string, std::string> aicore_spec;
     std::map<std::string, std::string> intrinsics;
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     std::string compile_info_string = R"({
         "hardware_info": {
             "BT_SIZE": 0, "load3d_constraints": "1",

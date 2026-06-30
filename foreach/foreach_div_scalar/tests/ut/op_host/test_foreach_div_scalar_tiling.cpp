@@ -51,7 +51,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float16_1) {
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("2201");
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -140,7 +140,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float32_2) {
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend910B"}, {"NpuArch", "2201"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("2201");
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -229,7 +229,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float16_950_3) {
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -319,7 +319,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_float32_950_4) {
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,
@@ -408,7 +408,7 @@ TEST_F(foreach_div_scalar_ltiling_test, test_tiling_bfloat16_950_5) {
     auto tiling_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling;
     auto tiling_parse_func = gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str())->tiling_parse;
 
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                         "hardware_info": {
                                             "BT_SIZE": 0,

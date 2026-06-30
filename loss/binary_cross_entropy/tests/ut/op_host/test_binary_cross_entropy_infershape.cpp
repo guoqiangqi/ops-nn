@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 class binary_cross_entropy : public testing::Test {
 protected:
@@ -30,13 +29,6 @@ protected:
 
 TEST_F(binary_cross_entropy, binary_cross_entropy_infershape_diff_test)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BinaryCrossEntropy")->infer_shape;
     gert::StorageShape xShape = {{16, 8, 375}, {16, 8, 375}};
@@ -65,13 +57,6 @@ TEST_F(binary_cross_entropy, binary_cross_entropy_infershape_diff_test)
 
 TEST_F(binary_cross_entropy, binary_cross_entropy_infershape_diff_test_none)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("BinaryCrossEntropy")->infer_shape;
     gert::StorageShape xShape = {{16, 8, 375}, {16, 8, 375}};

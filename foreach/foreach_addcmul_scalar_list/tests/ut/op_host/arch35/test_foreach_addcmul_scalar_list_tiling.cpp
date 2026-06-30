@@ -16,6 +16,7 @@
 #include "tiling_case_executor.h"
 #include "../../../../op_host/arch35/foreach_addcmul_scalar_list_tiling.h"
 
+#include "test_cube_util.h"
 using namespace std;
 using namespace ge;
 
@@ -32,7 +33,7 @@ protected:
     }
 };
 
-static std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}};
+static std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
 // FP32 case: shape (1024,)
 // TilingData: tensorCount=1, needCoreNum=1, perCoreElements=1024

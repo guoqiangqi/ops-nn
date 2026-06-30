@@ -14,7 +14,7 @@
 #include "infershape_test_util.h"
 #include "log/log.h"
 #include "../../../op_graph/trans_quant_param_v2_proto.h"
-#include "platform/platform_info.h"
+#include "test_cube_util.h"
 
 class TransQuantParamV2Test : public testing::Test {
 protected:
@@ -89,13 +89,7 @@ TEST_F(TransQuantParamV2Test, trans_quant_paramV2_test_case_3)
 
 TEST_F(TransQuantParamV2Test, ascend950_test_offset_greater_than_scale_1)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     ge::op::TransQuantParamV2 op;
     ge::TensorDesc tensor_scale;
@@ -117,13 +111,7 @@ TEST_F(TransQuantParamV2Test, ascend950_test_offset_greater_than_scale_1)
 
 TEST_F(TransQuantParamV2Test, ascend950_test_offset_greater_than_scale_2)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     ge::op::TransQuantParamV2 op;
     ge::TensorDesc tensor_scale;
@@ -145,13 +133,7 @@ TEST_F(TransQuantParamV2Test, ascend950_test_offset_greater_than_scale_2)
 
 TEST_F(TransQuantParamV2Test, ascend950_test_offset_less_than_scale_3)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
+    SetupPlatformInfoByNpuArch("3510", 64);
 
     ge::op::TransQuantParamV2 op;
     ge::TensorDesc tensor_scale;

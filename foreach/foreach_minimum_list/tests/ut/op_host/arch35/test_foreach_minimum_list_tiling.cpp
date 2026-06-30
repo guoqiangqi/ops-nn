@@ -54,7 +54,7 @@ protected:
 
 TEST_F(ForeachMinimumListTilingTest, test_tiling_float32_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -135,7 +135,7 @@ TEST_F(ForeachMinimumListTilingTest, test_tiling_float32_001)
 
 TEST_F(ForeachMinimumListTilingTest, test_tiling_float16_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -216,7 +216,7 @@ TEST_F(ForeachMinimumListTilingTest, test_tiling_float16_001)
 
 TEST_F(ForeachMinimumListTilingTest, test_tiling_int32_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,
@@ -297,7 +297,7 @@ TEST_F(ForeachMinimumListTilingTest, test_tiling_int32_001)
 
 TEST_F(ForeachMinimumListTilingTest, test_tiling_bf16_001)
 {
-    std::map<std::string, std::string> soc_version_infos = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
                                     "hardware_info": {
                                         "BT_SIZE": 0,

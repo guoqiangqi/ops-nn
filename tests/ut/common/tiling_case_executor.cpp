@@ -14,6 +14,8 @@
 #include "platform/platform_infos_def.h"
 #include "base/registry/op_impl_space_registry_v2.h"
 
+std::map<std::string, std::string> GetVersionInfosByNpuArch(const std::string &npu_arch);
+
 #define STR_IMPL(x) #x
 #define STR(x) STR_IMPL(x)
 #define DO_TILING(tilingContextPara)                                                                                   \
@@ -123,7 +125,7 @@
     {                                                                                                                  \
         buildSocVersion = socToUpper[buildSocVersion];                                                                 \
     }                                                                                                                  \
-    string compileInfoStringSuffix = R"(, "socVersion":)" R"(")" + buildSocVersion + R"("} })";                        \
+    string compileInfoStringSuffix = R"(} })";                                                                                   \
     string compileInfoString = compileInfoStringPrefix +                                                               \
                                std::to_string(tilingContextPara.ubSize_) +                                             \
                                compileInfoStringMiddle +                                                               \
@@ -139,8 +141,7 @@
     map<string, string> socInfos;                                                                                      \
     map<string, string> aicoreSpec;                                                                                    \
     map<string, string> intrinsics;                                                                                    \
-    map<string, string> socversions = {                                                                                \
-        {"NpuArch", socToArch[buildSocVersion]}, {"Short_SoC_version", buildSocVersion}};                              \
+    map<string, string> socversions = GetVersionInfosByNpuArch(socToArch[buildSocVersion]);                             \
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);                                     \
     auto tilingContext = contextHolder.GetContext<gert::TilingContext>();                                              \
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);                                             \

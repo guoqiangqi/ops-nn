@@ -16,6 +16,7 @@
 #include <climits>
 #include <map>
 #include "test_cube_util.h"
+#include "platform/platform_info.h"
 
 const std::map<std::string, std::string> g_socToNpuArchMap = {
   {"Ascend910",     "1001"},
@@ -24,6 +25,17 @@ const std::map<std::string, std::string> g_socToNpuArchMap = {
   {"Ascend950",     "3510"},
   {"Ascend310",     "2002"},
   {"Ascend310P",    "2002"}
+};
+
+const std::map<std::string, std::string> g_npuArchToSocMap = {
+  {"1001",  "Ascend910"},
+  {"1101",  "Ascend910"},
+  {"2001",  "Ascend910B"},
+  {"2002",  "Ascend310P"},
+  {"2201",  "Ascend910B"},
+  {"2202",  "Ascend310P"},
+  {"3510",  "Ascend950"},
+  {"5102",  "MC62CM12A"}
 };
 
 void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_infos, map<string, string> &aicore_spec,
@@ -117,6 +129,30 @@ void GetPlatFormInfos(const char *compile_info_str, map<string, string> &soc_inf
   version["NpuArch"] = npuArch;
 }
 
+void GetPlatFormInfosWithNpuArch(const char *compile_info_str, map<string, string> &soc_infos,
+                                 map<string, string> &aicore_spec, map<string, string> &intrinsics,
+                                 map<string, string> &version) {
+  GetPlatFormInfos(compile_info_str, soc_infos, aicore_spec, intrinsics);
+  nlohmann::json compile_info_json = nlohmann::json::parse(compile_info_str);
+  if (compile_info_json.type() != nlohmann::json::value_t::object) {
+    return;
+  }
+
+  std::string npuArch = "2001";
+  if (compile_info_json.contains("hardware_info") && compile_info_json["hardware_info"].contains("NpuArch")) {
+    auto &archJson = compile_info_json["hardware_info"]["NpuArch"];
+    if (archJson.is_string()) {
+      npuArch = archJson.get<std::string>();
+    } else if (archJson.is_number_integer()) {
+      npuArch = to_string(archJson.get<uint32_t>());
+    }
+  }
+
+  std::string socVersion = GetSocVersionByNpuArch(npuArch);
+  version["Short_SoC_version"] = socVersion;
+  version["NpuArch"] = npuArch;
+}
+
 std::string GetExeDirPath() {
   std::string exe_path("./");
   char path[PATH_MAX];
@@ -133,4 +169,29 @@ std::string GetExeDirPath() {
   }
 
   return exe_path;
+}
+
+std::string GetSocVersionByNpuArch(const std::string &npu_arch) {
+  const auto it = g_npuArchToSocMap.find(npu_arch);
+  if (it != g_npuArchToSocMap.end()) {
+    return it->second;
+  }
+  std::cout << "cannot find the corresponding soc version for npu arch: " << npu_arch << std::endl;
+  return "Ascend950";
+}
+
+std::map<std::string, std::string> GetVersionInfosByNpuArch(const std::string &npu_arch) {
+  std::string soc_version = GetSocVersionByNpuArch(npu_arch);
+  return {{"Short_SoC_version", soc_version}, {"NpuArch", npu_arch}};
+}
+
+void SetupPlatformInfoByNpuArch(const std::string &npu_arch, uint32_t ai_core_cnt) {
+  std::string soc_version = GetSocVersionByNpuArch(npu_arch);
+  fe::PlatformInfo platform_info;
+  fe::OptionalInfo opti_compilation_info;
+  platform_info.soc_info.ai_core_cnt = ai_core_cnt;
+  platform_info.str_info.short_soc_version = soc_version;
+  opti_compilation_info.soc_version = soc_version;
+  fe::PlatformInfoManager::Instance().platform_info_map_[soc_version] = platform_info;
+  fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(opti_compilation_info);
 }

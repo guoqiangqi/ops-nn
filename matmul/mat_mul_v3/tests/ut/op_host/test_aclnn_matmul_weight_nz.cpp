@@ -108,7 +108,7 @@ TEST_F(l2_matmulWeightNz_test, ascend950_test_aligned_bf16_out_weight_nz)
 
 TEST_F(l2_matmulWeightNz_test, ascend950_test_aligned_bf16_fp32_out_weight_nz)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     TensorDesc a_desc = TensorDesc({16, 32}, ACL_BF16, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 16}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
     TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -133,7 +133,7 @@ TEST_F(l2_matmulWeightNz_test, ascend950_test_aligned_fp16_out_weight_nz)
 
 TEST_F(l2_matmulWeightNz_test, ascend950_test_aligned_fp16_fp32_out_weight_nz)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     TensorDesc a_desc = TensorDesc({16, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 16}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 1, 16, 16});
     TensorDesc out_desc = TensorDesc({16, 16}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -151,7 +151,7 @@ TEST_F(l2_matmulWeightNz_test, ascend910B2_test_aligned_fp32_not_support_weight_
 // 接口整改异常用例 - 950
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -160,7 +160,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -169,7 +169,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP32_FP16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -178,7 +178,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP32_BF16_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_BF16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -188,7 +188,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_950_FP16_BF16_FP16FP32_KEEP_DTYPE)
 // 接口整改异常用例 - 310
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -197,7 +197,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP32_KEEP_DTYPE)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP16_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -206,7 +206,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP16_KEEP_DTYPE)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP32_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -215,7 +215,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP32_USE_HF32)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP16_USE_HF32)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -224,7 +224,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP16_USE_HF32)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
@@ -233,7 +233,7 @@ TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP32_FP16FP32_KEEP_DTYPE)
 
 TEST_F(l2_matmulWeightNz_test, matmul_NZ_310_FP32_FP16_FP16FP32_KEEP_DTYPE)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND310);
+    op::NpuArchManager versionManager(NpuArch::DAV_2002);
     TensorDesc a_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);
     TensorDesc b_desc = TensorDesc({32, 32}, ACL_FLOAT16, ACL_FORMAT_FRACTAL_NZ, {}, 0, {2, 2, 16, 16});
     TensorDesc out_desc = TensorDesc({32, 32}, ACL_FLOAT, ACL_FORMAT_ND);

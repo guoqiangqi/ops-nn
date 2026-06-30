@@ -47,7 +47,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_bf16
   int64_t dstType = static_cast<int64_t>(ACL_FLOAT8_E4M3FN);
   int64_t blocksize = 32;
   const char* roundMode = "rint";
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
 
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
@@ -65,7 +65,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_bf16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -82,7 +82,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -99,7 +99,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -116,7 +116,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -133,7 +133,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -150,7 +150,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -167,7 +167,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -184,7 +184,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -201,7 +201,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_fp16
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -218,7 +218,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_x_dt
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -235,7 +235,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_grou
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -252,7 +252,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_y_dt
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -269,7 +269,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_mxsc
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -301,7 +301,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_bloc
   int64_t blocksize = 64;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -318,7 +318,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend950_grouped_dynamic_mx_quant_dstT
   int64_t blocksize = 32;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;
@@ -335,7 +335,7 @@ TEST_F(l2_grouped_dynamic_mx_quant_test, ascend910B2_grouped_dynamic_mx_quant_so
   int64_t blocksize = 64;
   const char* roundMode = "rint";
 
-  class SocVersionManager testSocVersion(SocVersion::ASCEND950);
+  class NpuArchManager testSocVersion(NpuArch::DAV_3510);
   auto ut = OP_API_UT(aclnnGroupedDynamicMxQuant, INPUT(x_desc, group_index_desc, roundMode, dstType, blocksize),
                       OUTPUT(y_desc, mxscale_desc));
   uint64_t workspace_size = 0;

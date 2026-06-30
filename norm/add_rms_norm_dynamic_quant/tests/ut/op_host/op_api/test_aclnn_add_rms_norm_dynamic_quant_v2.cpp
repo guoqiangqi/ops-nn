@@ -211,7 +211,7 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend910B_case_004)
 
 TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend950_case_001)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_BF16, ACL_FORMAT_ND);
     auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_BF16, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({64,}, ACL_BF16, ACL_FORMAT_ND);
@@ -238,7 +238,7 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend950_case_001)
 
 TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend950_case_002)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_desc_x1 = TensorDesc({8, 64}, ACL_BF16, ACL_FORMAT_ND);
     auto tensor_desc_x2 = TensorDesc({8, 64}, ACL_BF16, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({64,}, ACL_BF16, ACL_FORMAT_ND);
@@ -265,7 +265,7 @@ TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend950_case_002)
 
 TEST_F(l2_add_rms_norm_dynamic_quant_v2_test, ascend950_case_003)
 {
-    op::SocVersionManager versionManager(op::SocVersion::ASCEND950);
+    op::NpuArchManager versionManager(NpuArch::DAV_3510);
     auto tensor_desc_x1 = TensorDesc({8, 0}, ACL_BF16, ACL_FORMAT_ND);
     auto tensor_desc_x2 = TensorDesc({8, 0}, ACL_BF16, ACL_FORMAT_ND);
     auto tensor_desc_gamma = TensorDesc({0,}, ACL_BF16, ACL_FORMAT_ND);

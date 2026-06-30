@@ -40,7 +40,7 @@ TEST_F(LambNextRightTilingTest, lamb_next_right_tiling_test_fp32)
     gert::StorageShape in5_shape = {{1}, {1}};
     gert::StorageShape out0_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape out1_shape = {{16, 8, 375}, {16, 8, 375}};
-    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64, "socVersion": "Ascend950"}})";
+    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}})";
     map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
     fe::PlatFormInfos platform_info;
@@ -104,7 +104,7 @@ TEST_F(LambNextRightTilingTest, lamb_next_right_tiling_test_fp16)
     gert::StorageShape in5_shape = {{1}, {1}};
     gert::StorageShape out0_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape out1_shape = {{16, 8, 375}, {16, 8, 375}};
-    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64, "socVersion": "Ascend950"}})";
+    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}})";
     map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
     fe::PlatFormInfos platform_info;
@@ -168,7 +168,7 @@ TEST_F(LambNextRightTilingTest, lamb_next_right_tiling_test_dtype_mismatch)
     gert::StorageShape in5_shape = {{1}, {1}};
     gert::StorageShape out0_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape out1_shape = {{16, 8, 375}, {16, 8, 375}};
-    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64, "socVersion": "Ascend950"}})";
+    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}})";
     map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
     fe::PlatFormInfos platform_info;
@@ -232,7 +232,7 @@ TEST_F(LambNextRightTilingTest, lamb_next_right_tiling_test_invalid_dtype)
     gert::StorageShape in5_shape = {{1}, {1}};
     gert::StorageShape out0_shape = {{16, 8, 375}, {16, 8, 375}};
     gert::StorageShape out1_shape = {{16, 8, 375}, {16, 8, 375}};
-    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64, "socVersion": "Ascend950"}})";
+    string compile_info_string = R"({"hardware_info": {"UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288, "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072, "CORE_NUM": 64}})";
     map<string, string> soc_infos, aicore_spec, intrinsics, soc_version;
     GetPlatFormInfos(compile_info_string.c_str(), soc_infos, aicore_spec, intrinsics, soc_version);
     fe::PlatFormInfos platform_info;

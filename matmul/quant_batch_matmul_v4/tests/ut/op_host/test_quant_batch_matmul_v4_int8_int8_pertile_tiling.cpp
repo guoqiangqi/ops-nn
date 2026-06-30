@@ -234,7 +234,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
                                 "cube_core_cnt": aicNum,
                                 "vector_core_cnt": aivNum,
                                 "core_type_list": "CubeCore,VectorCore",
-                                "socVersion" : "Ascend950",
+                                "NpuArch": "3510",
                                 "NpuArch" : "3510"
                             }})";
     map<string, string> socInfos;
@@ -247,7 +247,7 @@ static void TestOneParamCase(const QuantBatchMatmulV4TilingTestParam& param)
     compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aicNum"), 6, to_string(aicNum));
     // 6为替换原aivNum字符串的长度，配置vector_core_cnt
     compileInfoStr = compileInfoStr.replace(compileInfoStr.find("aivNum"), 6, to_string(aivNum));
-    GetPlatFormInfos(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
+    GetPlatFormInfosWithNpuArch(compileInfoStr.c_str(), socInfos, aicoreSpec, intrinsics, socVersion);
     aicoreSpec["cube_freq"] = "1650";
 
     // platform info

@@ -22,7 +22,6 @@
 #include "kernel_run_context_facker.h"
 #include "register/op_impl_registry.h"
 #include "log/log.h"
-#include "platform/platform_info.h"
 #include "../../../op_graph/index_proto.h"
 
 class IndexTest : public testing::Test {
@@ -169,13 +168,6 @@ TEST_F(IndexTest, index_infershape_success_03)
 
 TEST_F(IndexTest, index_inferdtype_success_01)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950PR_9589";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950PR_9589"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferDtypeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("Index")->infer_datatype;
 

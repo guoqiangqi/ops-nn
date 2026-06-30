@@ -82,7 +82,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_channel_950_1)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -166,7 +166,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_tensor_950_2)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -254,7 +254,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_channel_no_offse
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -335,7 +335,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_tensor_no_offset
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -416,7 +416,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_int4_950_5)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -499,7 +499,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_head_950_6)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -582,7 +582,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_head_950_7)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -665,7 +665,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_per_head_no_offset_9
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                           "Intrinsic_fix_pipe_l0c2out": false,
@@ -746,7 +746,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_950_error_shape_1)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     string compile_info_string = R"({
          "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
                            "Intrinsic_fix_pipe_l0c2out": false,
@@ -829,7 +829,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_950_error_shape_2)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -915,7 +915,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_950_error_shape_3)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1001,7 +1001,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_950_error_sqrtMode_4
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",
@@ -1087,7 +1087,7 @@ TEST_F(AscendAntiQuantV2Tiling, ascend_anti_quant_v2_tiling_950_error_Float_4)
     map<string, string> aicore_spec;
     map<string, string> intrinsics;
     InitPlatForm(platform_info, soc_infos, aicore_spec, intrinsics);
-    map<string, string> socversions = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+    map<string, string> socversions = GetVersionInfosByNpuArch("3510");
     map<string, string> npuarchs = {{"NpuArch", "3510"}};
     string compile_info_string = R"({
         "hardware_info": {"BT_SIZE": 0, "load3d_constraints": "1",

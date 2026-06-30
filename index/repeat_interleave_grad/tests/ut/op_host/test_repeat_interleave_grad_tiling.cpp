@@ -125,7 +125,7 @@ static void RunTilingTestInternal(gert::StorageShape input_shape, gert::StorageS
 
     EXPECT_EQ(tiling_func(tiling_context), expect_result);
 }
-static const map<string, string> kSoc950 = {{"Short_SoC_version", "Ascend950"}, {"NpuArch", "3510"}};
+static const map<string, string> kSoc950 = GetVersionInfosByNpuArch("3510");
 
 static void RunTilingTest(gert::StorageShape in, gert::StorageShape rpt, gert::StorageShape out,
                           ge::DataType gdt, ge::DataType idt, int64_t axis, bool is_ascend_c)

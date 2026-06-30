@@ -13,7 +13,6 @@
 #include "log/log.h"
 #include "ut_op_common.h"
 #include "infershape_test_util.h"
-#include "platform/platform_info.h"
 
 // ----------------KlDivTargetLossGrad--------------
 class KlDivTargetLossGradInfershapeTest : public testing::Test {
@@ -31,13 +30,6 @@ protected:
 
 TEST_F(KlDivTargetLossGradInfershapeTest, kl_div_target_loss_grad_test1)
 {
-    fe::PlatformInfo platformInfo;
-    fe::OptionalInfo optiCompilationInfo;
-    platformInfo.soc_info.ai_core_cnt = 64;
-    platformInfo.str_info.short_soc_version = "Ascend950";
-    optiCompilationInfo.soc_version = "Ascend950";
-    fe::PlatformInfoManager::Instance().platform_info_map_["Ascend950"] = platformInfo;
-    fe::PlatformInfoManager::Instance().SetOptionalCompilationInfo(optiCompilationInfo);
 
     auto inferShapeFunc = gert::OpImplRegistry::GetInstance().GetOpImpl("KlDivTargetLossGrad")->infer_shape;
     gert::Shape gradShape = {3, 4, 5};

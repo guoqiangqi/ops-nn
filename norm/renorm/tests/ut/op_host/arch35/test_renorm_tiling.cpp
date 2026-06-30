@@ -68,7 +68,7 @@ TEST_F(RenormDavidTiling, renorm_david_tiling1_p1)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -164,7 +164,7 @@ TEST_F(RenormDavidTiling, renorm_david_tiling2_p2)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -259,7 +259,7 @@ TEST_F(RenormDavidTiling, renorm_david_tiling3_p3)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
@@ -354,7 +354,7 @@ TEST_F(RenormDavidTiling, renorm_david_tiling6_p4)
                           "Intrinsic_data_move_out2l1_nd2nz": false,
                           "UB_SIZE": 245760, "L2_SIZE": 33554432, "L1_SIZE": 524288,
                           "L0A_SIZE": 65536, "L0B_SIZE": 65536, "L0C_SIZE": 131072,
-                          "CORE_NUM": 64, "socVersion": "Ascend950"}
+                          "CORE_NUM": 64}
                           })";
     map<string, string> soc_infos;
     map<string, string> aicore_spec;
