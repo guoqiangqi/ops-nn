@@ -29,7 +29,7 @@ namespace ops {
 
 bool IsSupportL12BtBf16(const fe::PlatformInfo& platformInfo);
 
-bool CheckInputDtype(const ge::GNode& nodeMatmul);
+bool IsDav3510Platform(const std::string& passName);
 
 bool CopyOtherAttrs(const ge::GNode& matchedNode, ge::GNode& v3Node, const std::string& passName);
 
