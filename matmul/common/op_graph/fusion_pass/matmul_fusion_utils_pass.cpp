@@ -16,6 +16,7 @@
 
 #include "common/inc/error_util.h"
 #include "graph/operator.h"
+#include "runtime/base.h"
 
 using namespace ge;
 using namespace fe;
@@ -23,8 +24,7 @@ using namespace fe;
 namespace ops {
 namespace {
 
-constexpr int64_t kX1InputIdx = 0;
-constexpr int64_t kX2InputIdx = 1;
+constexpr uint32_t kMaxNpuArchLen = 32U;
 
 bool CopyAscendStringAttr(const GNode& matchedNode, GNode& v3Node, const char* attrName, const std::string& passName)
 {
@@ -49,17 +49,15 @@ bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
     return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
 }
 
-bool CheckInputDtype(const GNode& nodeMatmul)
+bool IsDav3510Platform(const std::string& passName)
 {
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    nodeMatmul.GetInputDesc(kX1InputIdx, x1Desc);
-    nodeMatmul.GetInputDesc(kX2InputIdx, x2Desc);
-    DataType x1Dtype = x1Desc.GetDataType();
-    DataType x2Dtype = x2Desc.GetDataType();
-    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
-    return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
-           std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
+    char npuArch[kMaxNpuArchLen] = {0};
+    const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, sizeof(npuArch));
+    if (ret != RT_ERROR_NONE) {
+        OPS_LOG_W(passName.c_str(), "call rtGetSocSpec failed");
+        return false;
+    }
+    return (std::string(npuArch) == "3510");
 }
 
 bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node, const std::string& passName)

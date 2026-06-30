@@ -123,6 +123,19 @@ PatternUniqPtr BuildBatchMatMulLikePattern(const char* patternName, bool isBatch
     return pattern;
 }
 
+bool CheckInputDtype(const GNode& nodeMatmul)
+{
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    nodeMatmul.GetInputDesc(kX1InputIdx, x1Desc);
+    nodeMatmul.GetInputDesc(kX2InputIdx, x2Desc);
+    DataType x1Dtype = x1Desc.GetDataType();
+    DataType x2Dtype = x2Desc.GetDataType();
+    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
+    return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
+           std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
+}
+
 bool ValidateNodeInputs(const ge::GNode& matchedNode)
 {
     TensorDesc x1Desc;

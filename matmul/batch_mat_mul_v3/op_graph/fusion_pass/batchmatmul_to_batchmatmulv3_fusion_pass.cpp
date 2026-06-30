@@ -20,7 +20,6 @@
 #include "common/op_host/math_util.h"
 #include "es_nn_ops.h"
 
-#include "runtime/base.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
@@ -53,22 +52,10 @@ constexpr int kFullSizeShape = 6;
 constexpr int kBaseNodeNum = 2;
 constexpr int32_t kV3InputNum = 4;
 constexpr int32_t kV3OffsetWIdx = 3;
-constexpr uint32_t maxNpuArchLen = 32U;
 
 const std::vector<uint64_t> kSupportNd2nzGm2l0Without32b = {64, 96, 128, 160, 192, 224, 256, 384};
 
 const std::vector<std::string> kWhitelist = {};
-
-bool IsTargetPlatform()
-{
-    char npuArch[maxNpuArchLen] = {0};
-    const auto ret = rtGetSocSpec("version", "NpuArch", npuArch, sizeof(npuArch));
-    if (ret != RT_ERROR_NONE) {
-        OPS_LOG_W(kPassName, "call rtGetSocSpec failed");
-        return false;
-    }
-    return (std::string(npuArch) == "3510");
-}
 
 int64_t GetDataTypeSize(DataType dtype)
 { return static_cast<int64_t>(ge::GetSizeByDataType(dtype)); }
@@ -417,6 +404,19 @@ void GetShapeInfo(const GNode& nodeMatmul, const PlatformInfo& platformInfo, int
     OPS_LOG_I(kPassName, "Shape string is %s.", shapeStr.c_str());
 }
 
+bool CheckInputDtype(const GNode& nodeMatmul)
+{
+    TensorDesc x1Desc;
+    TensorDesc x2Desc;
+    nodeMatmul.GetInputDesc(kX1InputIdx, x1Desc);
+    nodeMatmul.GetInputDesc(kX2InputIdx, x2Desc);
+    DataType x1Dtype = x1Desc.GetDataType();
+    DataType x2Dtype = x2Desc.GetDataType();
+    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
+    return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
+           std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
+}
+
 bool CheckShape(const GNode& nodeMatmul, int32_t coreNum, const PlatformInfo& platformInfo)
 {
     BatchMatmulShapeInfo shapeInfo;
@@ -604,5 +604,5 @@ BatchMatMulToBatchMatmulV3FusionPass::Replacement(const std::unique_ptr<MatchRes
 }
 
 REG_FUSION_PASS(BatchMatMulToBatchMatmulV3FusionPass)
-    .Stage(IsTargetPlatform() ? CustomPassStage::kCompatibleInherited : CustomPassStage::kInvalid);
+    .Stage(IsDav3510Platform(kPassName) ? CustomPassStage::kCompatibleInherited : CustomPassStage::kInvalid);
 } // namespace ops
