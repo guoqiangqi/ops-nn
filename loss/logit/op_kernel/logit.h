@@ -264,13 +264,14 @@ private:
     AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0, tmpQueue1, tmpQueue2, tmpQueueMask1, tmpQueueMask2, tmpQueueMask3;
 
     AscendC::GlobalTensor<T> inputGm, outGm;
-    uint64_t coreDataNum;
-    uint64_t tileNum;
-    uint64_t tileDataNum;
-    uint64_t tailDataNum;
-    uint64_t processDataNum;
+    uint64_t coreDataNum = 0;
+    uint64_t tileNum = 0;
+    uint64_t tileDataNum = 0;
+    uint64_t tailDataNum = 0;
+    uint64_t processDataNum = 0;
 
-    float eps;
+    float eps = 0.0f;
+    float hi = 0.0f;
 };
 
 template <typename T>
@@ -312,6 +313,7 @@ __aicore__ inline void KernelLogit<T>::Init(GM_ADDR input, GM_ADDR output, GM_AD
         pipe.InitBuffer(tmpQueue2, this->tileDataNum * sizeof(half));
     }
     this->eps = tilingData->eps;
+    this->hi = static_cast<float>(1.0) - (this->eps);
 }
 
 template <typename T>
@@ -356,7 +358,6 @@ __aicore__ inline void KernelLogit<T>::ComputeUint8(int32_t progress) {
     AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
     AscendC::Cast(tmp0Local, tmp2Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);  
     PipeBarrier<PIPE_V>();    
-    float hi = static_cast<float>(1.0) - eps;
     float nanValue = sqrt(static_cast<float>(-1.0));
     AscendC::Compare(mask1Local, tmp0Local, tmp0Local, CMPMODE::EQ, this->processDataNum);
     AscendC::Duplicate(tmp1Local, static_cast<float>(eps), this->processDataNum);
@@ -395,7 +396,6 @@ __aicore__ inline void KernelLogit<T>::ComputeInt8(int32_t progress) {
     AscendC::LocalTensor<uint8_t> mask3Local = tmpQueueMask3.AllocTensor<uint8_t>();
     AscendC::Cast(tmp2Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
     AscendC::Cast(tmp0Local, tmp2Local, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-    float hi = static_cast<float>(1.0) - eps;
     float nanValue = sqrt(static_cast<float>(-1.0));
     AscendC::Compare(mask1Local, tmp0Local, tmp0Local, CMPMODE::EQ, this->processDataNum);
     AscendC::Duplicate(tmp1Local, static_cast<float>(eps), this->processDataNum);
@@ -427,7 +427,6 @@ __aicore__ inline void KernelLogit<T>::ComputeInt16(int32_t progress) {
     AscendC::LocalTensor<uint8_t> mask3Local = tmpQueueMask3.AllocTensor<uint8_t>();
 
     AscendC::Cast(tmp0Local, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
-    float hi = static_cast<float>(1.0) - eps;
     float nanValue = sqrt(static_cast<float>(-1.0));
 
     AscendC::Compare(mask1Local, tmp0Local, tmp0Local, CMPMODE::EQ, this->processDataNum);
