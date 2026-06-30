@@ -231,12 +231,7 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
                       OPS_LOG_E(kPassName, "inputDtypes size[%zu] less than 2.", inputDtypes.size()), return nullptr);
     DataType x1Dtype = inputDtypes[0];
     DataType x2Dtype = inputDtypes[1];
-    DataType computeDtype = x1Dtype;
-    if (x1Dtype == DT_INT8 && x2Dtype != DT_INT8) {
-        computeDtype = x2Dtype;
-    } else if (x1Dtype != DT_INT8 && x2Dtype == DT_INT8) {
-        computeDtype = x1Dtype;
-    }
+    DataType outputDtype = x1Dtype;
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
@@ -247,7 +242,11 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
         if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
             v3InputDesc[v3Idx] = matchedInputDesc;
-            v3Input[v3Idx] = replaceGraphBuilder.CreateInput(createIndex++);
+            const char* inputName = (v3Idx == kX1InputIdx) ? "x1" : (v3Idx == kX2InputIdx) ? "x2" : "extra";
+            v3Input[v3Idx] = replaceGraphBuilder.CreateInput(createIndex++, inputName,
+                                                             matchedInputDesc.GetDataType(),
+                                                             matchedInputDesc.GetFormat(),
+                                                             matchedInputDesc.GetShape().GetDims());
         }
     }
 
@@ -256,9 +255,11 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     if (x1Dtype == DT_INT8 && x2Dtype != DT_INT8) {
         rX1ForV3 = es::Cast(v3Input[kX1InputIdx], static_cast<int64_t>(x2Dtype));
         v3InputDesc[kX1InputIdx].SetDataType(x2Dtype);
+        outputDtype = x2Dtype;
     } else if (x1Dtype != DT_INT8 && x2Dtype == DT_INT8) {
         rX2ForV3 = es::Cast(v3Input[kX2InputIdx], static_cast<int64_t>(x1Dtype));
         v3InputDesc[kX2InputIdx].SetDataType(x1Dtype);
+        outputDtype = x1Dtype;
     }
 
     es::EsTensorHolder rY;
@@ -280,9 +281,7 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     TensorDesc outputDesc;
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get output tensor desc failed."), return nullptr);
-    if (computeDtype != x1Dtype) {
-        outputDesc.SetDataType(computeDtype);
-    }
+    outputDesc.SetDataType(outputDtype);
     FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Update output tensor desc failed."), return nullptr);
 
