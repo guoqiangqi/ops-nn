@@ -235,7 +235,7 @@ __global__ __aicore__ void batch_mat_mul_v3(
         BATCH_L0C2OUT_MODEL == MAT_MUL_ON_THE_FLY &&
         (BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_A ||
          BATCH_ITER_MODEL == MAT_MUL_ITER_BATCH_BROADCAST_B)) {
-        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3IterBatchBroadcastBasicTilingData, tilingData, tilingGM);
+        GET_TILING_DATA_WITH_STRUCT(BatchMatMulV3TilingData, tilingData, tilingGM);
 #if IS_BLAZE
         if constexpr (format_x2 == CubeFormat::NZ) {
             BMMV3_IMPL_CLASS_COMMON_TRNAS(

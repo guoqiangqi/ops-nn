@@ -22,7 +22,7 @@ template <
     bool A_BC, bool B_BC>
 __aicore__ inline void BatchMatMulIterBatchBroadcastKernel(
     GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM, GM_ADDR cGM, GM_ADDR workspaceGM,
-    const BatchMatMulV3IterBatchBroadcastBasicTilingData& tilingData)
+    const BatchMatMulV3TilingData& tilingData)
 {
     using AType = A_TYPE;
     using BType = B_TYPE;
@@ -49,9 +49,9 @@ __aicore__ inline void BatchMatMulIterBatchBroadcastKernel(
     using SchedulerParams = typename BlockScheduler::Params;
 
     SchedulerParams schParams = {
-        static_cast<uint32_t>(tilingData.baseM),
-        static_cast<uint32_t>(tilingData.baseN),
-        static_cast<uint32_t>(tilingData.baseK),
+        static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseM),
+        static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseN),
+        static_cast<uint32_t>(tilingData.matMulTilingData.tCubeTiling.baseK),
         static_cast<uint32_t>(tilingData.iterBatchL1),
         static_cast<uint32_t>(tilingData.iterBatchL0),
         static_cast<uint32_t>(tilingData.broadcastAxisA),
@@ -72,7 +72,8 @@ __aicore__ inline void BatchMatMulIterBatchBroadcastKernel(
         tilingData.l2CacheDisable};
 
     Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, tilingData.b},
+        {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
+         tilingData.matMulTilingData.tCubeTiling.Ka, tilingData.cBatchDimAll},
         {aGM, bGM, cGM, biasGM},
         {},
         schParams};

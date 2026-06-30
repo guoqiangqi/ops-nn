@@ -87,11 +87,18 @@ struct BatchMatMulV3TilingData {
     uint32_t mL1 = 0;
     uint32_t nL1 = 0;
     uint32_t kL1 = 0;
+    uint8_t isHf32 = 0;
     uint8_t l1BufferNum = 0;
-    uint8_t ubDB = 1;         // ub默认不开db为1
-    uint32_t sliceM = 1;      // 非连续场景m轴
-    uint32_t srcNdStride = 1; // 非连续场景m轴stride
-    uint32_t innerBatch = 1;  // 非连续transpose场景内轴batch值
+    uint8_t ubDB = 1;          // ub默认不开db为1
+    uint8_t l0cDB = 1;         // ub默认不开db为1
+    uint32_t sliceM = 1;       // 非连续场景m轴
+    uint32_t srcNdStride = 1;  // 非连续场景m轴stride
+    uint32_t innerBatch = 1;   // 非连续transpose场景内轴batch值
+    uint32_t iterBatchL1 = 1;
+    uint32_t iterBatchL0 = 1;
+    uint32_t broadcastAxisA = 4;
+    uint32_t broadcastAxisB = 4;
+    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
 };
 #pragma pack(pop)
 
@@ -149,36 +156,6 @@ struct BatchMatMulV3IterBatchBasicTilingData {
     uint32_t batchX3 = 1;
     uint32_t needNdDma = 0;
     L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
-};
-#pragma pack(pop)
-
-#pragma pack(push, 8)
-struct BatchMatMulV3IterBatchBroadcastBasicTilingData {
-    uint32_t m = 1;
-    uint32_t n = 1;
-    uint32_t k = 1;
-    uint32_t b = 1;
-    uint32_t iterBatchL1 = 1;
-    uint32_t iterBatchL0 = 1;
-    uint32_t isHf32 = 0;
-    uint32_t baseM = 16;
-    uint32_t baseN = 16;
-    uint32_t baseK = 16;
-    L2CacheMode l2CacheDisable = L2CacheMode::L2_CACHE_DEFAULT;
-    uint32_t broadcastAxisA = 4;
-    uint32_t broadcastAxisB = 4;
-    uint32_t aBatchDim0 = 1;
-    uint32_t aBatchDim1 = 1;
-    uint32_t aBatchDim2 = 1;
-    uint32_t aBatchDim3 = 1;
-    uint32_t bBatchDim0 = 1;
-    uint32_t bBatchDim1 = 1;
-    uint32_t bBatchDim2 = 1;
-    uint32_t bBatchDim3 = 1;
-    uint32_t cBatchDim0 = 1;
-    uint32_t cBatchDim1 = 1;
-    uint32_t cBatchDim2 = 1;
-    uint32_t cBatchDim3 = 1;
 };
 #pragma pack(pop)
 

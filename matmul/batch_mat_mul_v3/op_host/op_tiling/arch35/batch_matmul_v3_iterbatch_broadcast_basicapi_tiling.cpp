@@ -209,7 +209,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
     return true;
 }
 
-void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL0IterBatch()
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL0IterBatch()
 {
     iterBatchL0A_ = ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE, sizeAOneBatch_);
     iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, sizeBOneBatch_);
@@ -217,16 +217,16 @@ void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL0IterBatch()
     l0CanLoadBatch_ = (std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_}) >= 1UL);
     constexpr static double defaultBalanceOfBatch = 0.8;
     if (!l0CanLoadBatch_) {
-        // if l0 can not load multi part of batch, cal to avoid formulate unbalance issue.
         double avgIterBatch = static_cast<double>(batchInfo_->batchC) / static_cast<double>(compileInfo_.aicNum);
         double actualMaxIterBatch = static_cast<double>(ops::CeilDiv(ops::CeilDiv(batchInfo_->batchC, iterBatchL1_),
-                                    compileInfo_.aicNum) * iterBatchL1_); // calculate one of the core load max batch
-        double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch; // calculate fb rate of batch
-        if (balanceRateOfBatch < defaultBalanceOfBatch) { // balance of batch lower than 0.8
+                                    compileInfo_.aicNum) * iterBatchL1_);
+        double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch;
+        if (balanceRateOfBatch < defaultBalanceOfBatch) {
             OP_LOGI(args_.opName, "FormulateBalanceRate lower than 0.8, unable to enter in bmm iterbatch module");
             return false;
         }
     }
+    return true;
 }
 
 bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
@@ -254,7 +254,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] batchC <= aicNum, no need for iterbatch.");
         return false;
     }
-    if (!CheckL1IterBatch() || !CheckL0IterBatch();) {
+    if (!CheckL1IterBatch() || !CheckL0IterBatch()) {
         return false;
     }
     OP_LOGI(args_.opName, "Enter BatchMatmul basicapi iterbatch_broadcast module.");
@@ -282,23 +282,23 @@ ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::DoOpTiling()
             runInfo_.baseK = alignKValue_;
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseK), alignMValue_);
-            runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize,
+            runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseK), alignNValue_);
         } else if ((alignMValue_ < alignNValue_) && (alignMValue_ <= alignKValue_)) {
             runInfo_.baseM = alignMValue_;
             runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseM), alignKValue_);
-            runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize,
+            runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseK), alignNValue_);
         } else if ((alignMValue_ >= alignNValue_) && (alignNValue_ > alignKValue_)) {
             runInfo_.baseK = alignKValue_;
-            runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize,
+            runInfo_.baseN = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseK), alignNValue_);
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseK), alignMValue_);
         } else if ((alignMValue_ >= alignNValue_) && (alignNValue_ <= alignKValue_)) {
             runInfo_.baseN = alignNValue_;
-            runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.bDtypeSize,
+            runInfo_.baseK = std::min(ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseN), alignKValue_);
             runInfo_.baseM = std::min(ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE / args_.aDtypeSize,
                               runInfo_.baseK), alignMValue_);
@@ -330,7 +330,7 @@ ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::DoOpTiling()
 
 ge::graphStatus BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetTilingData(TilingResult& tiling) const
 {
-    return GetTilingDataImpl<BatchMatMulV3IterBatchBroadcastBasicTilingData>(tiling);
+    return GetTilingDataImpl<BatchMatMulV3TilingData>(tiling);
 }
 
 } // namespace batch_matmul_v3_advanced
