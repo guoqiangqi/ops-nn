@@ -130,7 +130,7 @@ public:
 
     __aicore__ inline void RunMmad(
         BlockMmadOp& blockMmadOp, BlockEpilogue& epilogueOp, const TupleL1L0Shape& blockShape, int64_t offsetA,
-        int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset)
+        int64_t offsetB, int64_t offsetC, int64_t offsetBias, uint64_t mOffset, uint64_t nOffset, uint64_t workspaceSlotM, uint64_t workspaceSlotN)
     {
         // INNER_PRECISE=0 且当前块 n%16<8 时，把 cube 输出落到 workspaceGm 的连续 baseM*baseN 槽位；
         // 其余情况维持原路径（落到 epilogue 的 UB cLocal）。
@@ -138,7 +138,7 @@ public:
             int64_t curN0 = Get<MNK_N0>(blockShape);
             if (((curN0 & 0xF) > 0 && (curN0 & 0xF) <= 8)) {
                 int64_t curM0 = Get<MNK_M0>(blockShape);
-                int64_t wsOffset = AscendC::GetBlockIdx() * curM0 * curN0;
+                int64_t wsOffset = AscendC::GetBlockIdx() * workspaceSlotM * workspaceSlotN;
                 blockMmadOp.template operator()<AscendC::GlobalTensor<MmOutType>, BlockMmadBuilder::formatB>(
                     workspaceGlobal_[wsOffset], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
                     blockShape, mOffset, nOffset, false, true, 0, false, false, true /* useContiguousStride */);
@@ -216,7 +216,7 @@ public:
         // printf("============= Get<0>(tileL0):%ld    Get<1>(tileL0):%ld\n", Get<0>(tileL0), Get<1>(tileL0));
         epilogueOp.Init(
             params.epilogueParams, Cmct::Gemm::CeilDiv(Get<0>(tileL0), AscendC::GetTaskRation()), Get<1>(tileL0),
-            problemShape_);
+            problemShape_, Get<0>(tileL0), Get<1>(tileL0));
         if ASCEND_IS_AIC {
             blockMmadOp.template Init<BlockScheduler::FULL_LOAD_MODE>(
                 problemShape_, tileL1, tileL0, isBias_, bs.GetL1BuferNum_(), bs.GetL0cDB(),
@@ -271,7 +271,7 @@ public:
                                 AIV_SYNC_AIC_FLAG + countId + FLAG_ID_MAX);
                         }
                         RunMmad(blockMmadOp, epilogueOp, blockShape, offsetA, offsetB, offsetC, offsetBias, mOffset,
-                            nOffset);
+                            nOffset, Get<0>(tileL0), Get<1>(tileL0));
 
                         enableCVSync = true;
                         count++;
@@ -286,10 +286,12 @@ public:
                     if ASCEND_IS_AIV {
                         count++;
                         countId = count / COUNT_ID_MAX % COUNT_FLAG;
-                        // Synchronize with aic
-                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
+                        // Synchronize with the matching AIC flag for this AIV sub-block.
+                        int64_t subBlockFlagOffset = AscendC::GetSubBlockIdx() * FLAG_ID_MAX;
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(
+                            AIC_SYNC_AIV_FLAG + countId + subBlockFlagOffset);
                         // Calulate epilogue
-                        RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId);
+                        RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId + subBlockFlagOffset);
                     }
                 }
             }

@@ -420,7 +420,12 @@ static const aclTensor* BuildFusedMatMulGraph(
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
-    printf("=========== aclnn innerPrecise:%ld\n", innerPrecise);
+    printf("[FMM_INNER_TRACE][aclnn] fusedOpType=%s cubeMathType=%d x_dtype=%d x2_dtype=%d x3_dtype=%d "
+           "y_dtype=%d innerPrecise=%ld\n",
+           fusedOpType == nullptr ? "<null>" : fusedOpType, static_cast<int>(cubeMathType),
+           static_cast<int>(x->GetDataType()), static_cast<int>(x2->GetDataType()),
+           x3 == nullptr ? -1 : static_cast<int>(x3->GetDataType()), static_cast<int>(y->GetDataType()),
+           innerPrecise);
     // Split small cases through common MatMul/BMM graph builders.
     if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
         innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE) {
@@ -434,7 +439,13 @@ static const aclTensor* BuildFusedMatMulGraph(
         int64_t realN = transposeX2 ? mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
         bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
                      mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
-        bool needSplit = (realK == 1) || (realN < SMALL_N_THRESHOLD) || IsX3NoBatch(x3);
+        bool x3NoBatch = IsX3NoBatch(x3);
+        bool needSplit = (realK == 1) || (realN < SMALL_N_THRESHOLD);
+        if (!is2D) {
+            needSplit = needSplit || x3NoBatch;
+        }
+        printf("[FMM_INNER_TRACE][aclnn_split] is2D=%d realK=%ld realN=%ld x3NoBatch=%d needSplit=%d\n",
+            static_cast<int>(is2D), realK, realN, static_cast<int>(x3NoBatch), static_cast<int>(needSplit));
         if (needSplit) {
             auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
             CHECK_RET(splitMmOut != nullptr, nullptr);

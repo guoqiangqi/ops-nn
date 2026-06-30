@@ -84,11 +84,16 @@ public:
     // attribute
     FusionOp fusionOp_;
     ProblemShape problemShape_;
+    int64_t workspaceSlotM_{0};
+    int64_t workspaceSlotN_{0};
 
-    __aicore__ inline void Init(Params const& params, int64_t l1M, int64_t l1N, ProblemShape& problemShape)
+    __aicore__ inline void Init(Params const& params, int64_t l1M, int64_t l1N, ProblemShape& problemShape,
+        int64_t workspaceSlotM = 0, int64_t workspaceSlotN = 0)
     {
         outputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ DataTypeOut*>(params.outGmAddr));
         problemShape_ = problemShape;
+        workspaceSlotM_ = workspaceSlotM > 0 ? workspaceSlotM : l1M * AscendC::GetTaskRation();
+        workspaceSlotN_ = workspaceSlotN > 0 ? workspaceSlotN : l1N;
         int64_t l1NAlign = AlignBlock<DataTypeOut>(l1N);
         int64_t ubOffset = l1M * l1NAlign;
         int64_t N = Get<MNK_N>(problemShape_);
@@ -223,10 +228,9 @@ public:
         // cube 经 DoubleCopyOutDualSplitM 写 workspace：行 stride = nSize = Align(curN0, C0)（float 时 C0=8）。
         // 同一逻辑 block 的两个 AIV 子核共享该槽位，再按 GetSubBlockIdx() 各取 halfBlockShapeM 行。
 
-        int64_t wsBase = (AscendC::GetBlockIdx() / AscendC::GetTaskRation()) * fullM * blockShapeN
-                       + AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
+        int64_t wsSlotBase = (AscendC::GetBlockIdx() / AscendC::GetTaskRation()) * workspaceSlotM_ * workspaceSlotN_;
+        int64_t wsBase = wsSlotBase + AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
         int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
-
         // printf("[DEBUG wsBase] blockIdx=%lld, taskRation=%lld, subBlockIdx=%lld, "
         //         "fullM=%lld, blockShapeN=%lld, halfBlockShapeM=%lld, "
         //         "wsBase=%lld, N:%d\n",

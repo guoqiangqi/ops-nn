@@ -67,7 +67,13 @@ __aicore__ inline void MatMulStreamKActKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR 
     GM_ADDR cGM, GM_ADDR workspaceGM, const MatMulV3BasicTilingData& tilingData,
     int64_t batch = 1, GM_ADDR x3GM = nullptr)
 {
-    printf("==============   INNER_PRECISE:%d\n", INNER_PRECISE);
+    if (AscendC::GetBlockIdx() == 0) {
+        printf("[FMM_INNER_TRACE][streamk_kernel] FUSED_OP_TYPE=%llu INNER_PRECISE=%d MATMUL_L0C2OUT=%d "
+               "m=%u n=%u k=%u batch=%ld x3=%d bias=%d workspace=%d\n",
+               static_cast<unsigned long long>(FUSED_OP_TYPE), INNER_PRECISE, static_cast<int>(MATMUL_L0C2OUT),
+               tilingData.m, tilingData.n, tilingData.k, batch, x3GM == nullptr ? 0 : 1,
+               biasGM == nullptr ? 0 : 1, workspaceGM == nullptr ? 0 : 1);
+    }
     // 定义L1和L0的TileShape
     using L1TileShape = AscendC::Shape<_0, _0, _0>;
     using L0TileShape = AscendC::Shape<_0, _0, _0>;
