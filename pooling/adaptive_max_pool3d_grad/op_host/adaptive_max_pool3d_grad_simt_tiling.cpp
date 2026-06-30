@@ -19,7 +19,6 @@ using namespace AdaptiveMaxPool3dGradOp;
 namespace optiling {
 
 static constexpr uint64_t DCACHE_SIZE = 128 * 1024UL;
-static constexpr int64_t MAX_THREAD_NUM = 1024;
 
 bool AdaptiveMaxPool3dGradTilingSimt::IsCapable()
 {
