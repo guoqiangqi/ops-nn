@@ -424,7 +424,7 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t selfDimNum = x->GetViewShape().GetDimNum();
         int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
         const auto& selfShape = x->GetViewShape();
-        const auto& mat2Shape = x2->GetViewShape();ns
+        const auto& mat2Shape = x2->GetViewShape();
         int64_t realM = selfShape[selfDimNum - 2];
         int64_t realK = selfShape[selfDimNum - 1];
         int64_t realN = mat2Shape[mat2DimNum - 1];
