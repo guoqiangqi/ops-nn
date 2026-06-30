@@ -34,7 +34,7 @@ protected:
     }
 };
 
-std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
+static std::map<std::string, std::string> soc_version_infos = GetVersionInfosByNpuArch("3510");
 
 /**
  * \brief Build expected tiling data string for ForeachLog2TilingData.
