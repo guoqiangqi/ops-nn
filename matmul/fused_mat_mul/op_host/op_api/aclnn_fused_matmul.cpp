@@ -9,7 +9,6 @@
  */
 
 #include "aclnn_fused_matmul.h"
-#include <cstdio>
 #include <cstring>
 
 #include "matmul/common/op_host/op_api/fusedmatmul.h"
@@ -346,8 +345,7 @@ static const aclTensor* BuildSplitMatmulOp(
     if (is2D) {
         OP_LOGI("FusedMatMul split to MatmulCommonProcess.");
         MmOpInfo splitMmOpInfo;
-        return MatmulCommonProcess(
-            x, x2, bias, y, cubeMathType, splitMmOpInfo, executor, Ops::NN::IsTransposeLastTwoDims(x2), true);
+        return MatmulCommonProcess(x, x2, bias, y, cubeMathType, splitMmOpInfo, executor, false, true);
     }
     OP_LOGI("FusedMatMul split to ExecBmmOpWithBiasV2.");
     return ExecBmmOpWithBiasV2(x, x2, bias, y, cubeMathType, executor);
@@ -426,12 +424,10 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t selfDimNum = x->GetViewShape().GetDimNum();
         int64_t mat2DimNum = x2->GetViewShape().GetDimNum();
         const auto& selfShape = x->GetViewShape();
-        const auto& mat2Shape = x2->GetViewShape();
-        bool transposeX1 = Ops::NN::IsTransposeLastTwoDims(x);
-        bool transposeX2 = Ops::NN::IsTransposeLastTwoDims(x2);
-        int64_t realM = transposeX1 ? selfShape[selfDimNum - 1] : selfShape[selfDimNum - 2];
-        int64_t realK = transposeX1 ? selfShape[selfDimNum - 2] : selfShape[selfDimNum - 1];
-        int64_t realN = transposeX2 ? mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
+        const auto& mat2Shape = x2->GetViewShape();ns
+        int64_t realM = selfShape[selfDimNum - 2];
+        int64_t realK = selfShape[selfDimNum - 1];
+        int64_t realN = mat2Shape[mat2DimNum - 1];
         bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
                      mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
         bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
