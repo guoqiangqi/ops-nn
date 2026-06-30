@@ -33,6 +33,7 @@
  */
 
 #include <algorithm>
+#include <array>
 #include "ge/fusion/pass/fusion_base_pass.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
 #include "log/log.h"
@@ -277,14 +278,14 @@ static void CleanupOrphanConstNodes(const GraphPtr& graph, const std::vector<GNo
     }
 }
 
-static bool RemoveNodeAndRelink(
-    const GraphPtr& graph, const GNodePtr& nodeToRemove, GNode& targetNode, int64_t targetInputIdx)
+static bool RelinkNode(
+    const GraphPtr& graph, const GNodePtr& nodeToRelink, GNode& targetNode, int64_t targetInputIdx)
 {
-    OP_LOGD(kFusedOpType, "Removing node and relinking to input %ld of target node", targetInputIdx);
+    OP_LOGD(kFusedOpType, "Relinking node to input %ld of target node", targetInputIdx);
 
-    auto [dataNode, dataOutputIdx] = nodeToRemove->GetInDataNodesAndPortIndexs(0);
+    auto [dataNode, dataOutputIdx] = nodeToRelink->GetInDataNodesAndPortIndexs(0);
     if (!dataNode) {
-        OP_LOGW(kFusedOpType, "Failed to get input data node of node to remove");
+        OP_LOGW(kFusedOpType, "Failed to get input data node of node to relink");
         return false;
     }
 
@@ -294,14 +295,8 @@ static bool RemoveNodeAndRelink(
         return false;
     }
 
-    auto orphanConstNodes = CollectOrphanConstNodes(nodeToRemove);
-
-    if (!DisconnectNodeInputs(graph, nodeToRemove)) {
-        return false;
-    }
-
-    if (graph->RemoveEdge(*nodeToRemove, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove edge from node to remove to target");
+    if (graph->RemoveEdge(*nodeToRelink, 0, targetNode, targetInputIdx) != GRAPH_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to remove edge from node to target");
         return false;
     }
 
@@ -315,14 +310,7 @@ static bool RemoveNodeAndRelink(
         return false;
     }
 
-    if (graph->RemoveNode(*nodeToRemove) != GRAPH_SUCCESS) {
-        OP_LOGW(kFusedOpType, "Failed to remove node");
-        return false;
-    }
-
-    CleanupOrphanConstNodes(graph, orphanConstNodes);
-
-    OP_LOGD(kFusedOpType, "Successfully removed node and relinked");
+    OP_LOGD(kFusedOpType, "Successfully relinked node");
     return true;
 }
 
@@ -359,7 +347,7 @@ static void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNo
     nodesBeforeFuse.emplace_back(*node);
 }
 
-static Status FuseXTranspose(const GraphPtr& graph, GNode& n,
+static Status FuseXTranspose(GNode& n,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
     auto xTrans = In(n, kX);
@@ -376,18 +364,11 @@ static Status FuseXTranspose(const GraphPtr& graph, GNode& n,
     }
 
     AddNodeToRemove(nodesBeforeFuse, nodesToRemove, xTrans);
-    if (!RemoveNodeAndRelink(graph, xTrans, n, kX)) {
-        OP_LOGW(kFusedOpType, "Failed to remove x transpose node and relink");
-        return FAILED;
-    }
-    if (!FlipTransposeAttr(n, "transpose_x")) {
-        return FAILED;
-    }
-    OP_LOGD(kFusedOpType, "Successfully removed x transpose node");
+    OP_LOGD(kFusedOpType, "Detected x transpose node for fusion");
     return SUCCESS;
 }
 
-static Status FuseScaleOffsetTranspose(const GraphPtr& graph, GNode& n, int64_t idx,
+static Status FuseScaleOffsetTranspose(GNode& n, int64_t idx,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
     auto node = In(n, idx);
@@ -395,15 +376,11 @@ static Status FuseScaleOffsetTranspose(const GraphPtr& graph, GNode& n, int64_t 
         return SUCCESS;
     }
     AddNodeToRemove(nodesBeforeFuse, nodesToRemove, node);
-    if (!RemoveNodeAndRelink(graph, node, n, idx)) {
-        OP_LOGW(kFusedOpType, "Failed to remove anti-quant scale/offset transpose/reshape node");
-        return FAILED;
-    }
-    OP_LOGD(kFusedOpType, "Successfully removed anti-quant scale/offset transpose/reshape node");
+    OP_LOGD(kFusedOpType, "Detected anti-quant scale/offset transpose/reshape node for fusion");
     return SUCCESS;
 }
 
-static Status FuseWeightTranspose(const GraphPtr& graph, GNode& n,
+static Status FuseWeightTranspose(GNode& n,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
     auto wTrans = In(n, kWeight);
@@ -420,24 +397,93 @@ static Status FuseWeightTranspose(const GraphPtr& graph, GNode& n,
     }
 
     AddNodeToRemove(nodesBeforeFuse, nodesToRemove, wTrans);
-    if (!RemoveNodeAndRelink(graph, wTrans, n, kWeight)) {
-        OP_LOGW(kFusedOpType, "Failed to remove weight transpose node and relink");
-        return FAILED;
-    }
-    OP_LOGD(kFusedOpType, "Successfully removed weight transpose node");
+    OP_LOGD(kFusedOpType, "Detected weight transpose node for fusion");
 
-    auto status = FuseScaleOffsetTranspose(graph, n, kAntiQuantScale, nodesBeforeFuse, nodesToRemove);
+    auto status = FuseScaleOffsetTranspose(n, kAntiQuantScale, nodesBeforeFuse, nodesToRemove);
     if (status != SUCCESS) {
         return status;
     }
-    status = FuseScaleOffsetTranspose(graph, n, kAntiQuantOffset, nodesBeforeFuse, nodesToRemove);
+    status = FuseScaleOffsetTranspose(n, kAntiQuantOffset, nodesBeforeFuse, nodesToRemove);
     if (status != SUCCESS) {
         return status;
     }
 
-    if (!FlipTransposeAttr(n, "transpose_weight")) {
+    return SUCCESS;
+}
+
+static bool SetTransposeAttrs(GNode& n, const std::vector<GNodePtr>& nodesToRemove)
+{
+    bool needFlipX = (In(n, kX) != nullptr &&
+        std::find(nodesToRemove.begin(), nodesToRemove.end(), In(n, kX)) != nodesToRemove.end());
+    bool needFlipW = (In(n, kWeight) != nullptr &&
+        std::find(nodesToRemove.begin(), nodesToRemove.end(), In(n, kWeight)) != nodesToRemove.end());
+
+    if (needFlipX) {
+        bool val = false;
+        if (n.GetAttr("transpose_x", val) == GRAPH_SUCCESS && val) {
+            needFlipX = false;
+        }
+    }
+    if (needFlipW) {
+        bool val = false;
+        if (n.GetAttr("transpose_weight", val) == GRAPH_SUCCESS && val) {
+            needFlipW = false;
+        }
+    }
+
+    if (needFlipX && !FlipTransposeAttr(n, "transpose_x")) {
+        return false;
+    }
+    if (needFlipW && !FlipTransposeAttr(n, "transpose_weight")) {
+        return false;
+    }
+    return true;
+}
+
+static Status CommitFusion(const GraphPtr& graph, GNode& n,
+    const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNodePtr>& nodesToRemove,
+    CustomPassContext& passContext)
+{
+    if (!SetTransposeAttrs(n, nodesToRemove)) {
         return FAILED;
     }
+
+    constexpr std::array<int64_t, 4> inputPorts = {kX, kWeight, kAntiQuantScale, kAntiQuantOffset};
+    for (const auto& node : nodesToRemove) {
+        int64_t targetPort = -1;
+        for (int64_t port : inputPorts) {
+            if (In(n, port) == node) {
+                targetPort = port;
+                break;
+            }
+        }
+        if (targetPort < 0) {
+            OP_LOGW(kFusedOpType, "Failed to determine input port for node");
+            return FAILED;
+        }
+        if (!RelinkNode(graph, node, n, targetPort)) {
+            OP_LOGW(kFusedOpType, "Failed to relink node");
+            return FAILED;
+        }
+    }
+
+    ReportTransposeFusion(nodesBeforeFuse, n, passContext);
+
+    std::vector<GNodePtr> orphanConstNodes;
+    for (const auto& node : nodesToRemove) {
+        auto orphans = CollectOrphanConstNodes(node);
+        orphanConstNodes.insert(orphanConstNodes.end(), orphans.begin(), orphans.end());
+
+        if (!DisconnectNodeInputs(graph, node)) {
+            return FAILED;
+        }
+        if (graph->RemoveNode(*node) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to remove node");
+            return FAILED;
+        }
+    }
+    CleanupOrphanConstNodes(graph, orphanConstNodes);
+
     return SUCCESS;
 }
 
@@ -447,21 +493,21 @@ static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPas
     std::vector<GNodePtr> nodesToRemove;
     nodesBeforeFuse.emplace_back(n);
 
-    auto status = FuseXTranspose(graph, n, nodesBeforeFuse, nodesToRemove);
+    auto status = FuseXTranspose(n, nodesBeforeFuse, nodesToRemove);
     if (status != SUCCESS) {
         return status;
     }
 
-    status = FuseWeightTranspose(graph, n, nodesBeforeFuse, nodesToRemove);
+    status = FuseWeightTranspose(n, nodesBeforeFuse, nodesToRemove);
     if (status != SUCCESS) {
         return status;
     }
 
-    if (nodesToRemove.size() > 0) {
-        ReportTransposeFusion(nodesBeforeFuse, n, passContext);
+    if (nodesToRemove.empty()) {
+        return SUCCESS;
     }
 
-    return SUCCESS;
+    return CommitFusion(graph, n, nodesBeforeFuse, nodesToRemove, passContext);
 }
 
 Status WeightQuantBatchMatmulV2TransposeFusionPass::Run(GraphPtr& graph, CustomPassContext& passContext)
