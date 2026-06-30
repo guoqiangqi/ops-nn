@@ -155,9 +155,7 @@ public:
 private:
     __aicore__ inline void ResetCache()
     {
-        cacheCount = 0;
-        meanTensor = outQueueMean.template AllocTensor<float>();
-        lastoutTensor = outQueueLastout.template AllocTensor<float>();
+        WelfordResetCache(cacheCount, meanTensor, lastoutTensor, outQueueMean, outQueueLastout);
     }
 
     __aicore__ inline void ProcessNormalize(
