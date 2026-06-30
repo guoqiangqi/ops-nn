@@ -449,20 +449,16 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
     }
 
     constexpr std::array<int64_t, 4> inputPorts = {kX, kWeight, kAntiQuantScale, kAntiQuantOffset};
-    for (const auto& node : nodesToRemove) {
-        int64_t targetPort = -1;
-        for (int64_t port : inputPorts) {
-            if (In(n, port) == node) {
-                targetPort = port;
-                break;
-            }
+    for (int64_t port : inputPorts) {
+        auto inNode = In(n, port);
+        if (inNode == nullptr) {
+            continue;
         }
-        if (targetPort < 0) {
-            OP_LOGW(kFusedOpType, "Failed to determine input port for node");
-            return FAILED;
+        if (std::find(nodesToRemove.begin(), nodesToRemove.end(), inNode) == nodesToRemove.end()) {
+            continue;
         }
-        if (!RelinkNode(graph, node, n, targetPort)) {
-            OP_LOGW(kFusedOpType, "Failed to relink node");
+        if (!RelinkNode(graph, inNode, n, port)) {
+            OP_LOGW(kFusedOpType, "Failed to relink node at port %ld", port);
             return FAILED;
         }
     }
