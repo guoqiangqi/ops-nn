@@ -16,12 +16,14 @@
 #include "fused_matmul_builtin_tiling_strategy.h"
 #include "fused_matmul_common.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
+#include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_tiling_helper.h"
 #include "matmul/common/op_host/math_util.h"
 #include "matmul/common/op_host/log_format_util.h"
 
 namespace {
 using namespace optiling;
 using namespace optiling::matmul_v3_advanced;
+using Ops::NN::MathUtil;
 // ------------------------------ CheckBatch -------------------------------------------//
 bool CheckBatchDefault(const MatMulV3Args& args)
 {
@@ -100,6 +102,42 @@ void FusedMatMulAswBasicApiTiling::UpdateAswDepth()
     runInfo_.depthB1 = runInfo_.stepKb * DB_SIZE;
 }
 
+bool FusedMatMulAswBasicApiTiling::NeedLimitWorkspaceFusedTile(const std::string& opType, int64_t innerPrecise) const
+{
+    const bool isWorkspaceFusedOp = (opType == "add" || opType == "mul");
+    const bool isLowPrecisionOutput = (args_.cType == ge::DT_FLOAT16 || args_.cType == ge::DT_BF16);
+    return isWorkspaceFusedOp && innerPrecise == 0 && isLowPrecisionOutput &&
+        fullLoad_ == MatMulV3FullLoad::NONE_FULL_LOAD && l0C2Out_ == MatMulV3L0C2Out::ON_THE_FLY &&
+        runInfo_.baseM > BASIC_BLOCK_SIZE_128;
+}
+
+void FusedMatMulAswBasicApiTiling::LimitWorkspaceFusedTile()
+{
+    uint64_t oldBaseM = runInfo_.baseM;
+    uint64_t oldBaseN = runInfo_.baseN;
+    runInfo_.baseM = BASIC_BLOCK_SIZE_128;
+    runInfo_.baseN = std::min(runInfo_.baseN, BASIC_BLOCK_SIZE_256);
+
+    CalcTailBasicBlock();
+    MatMulV3TilingHelper::CalL1Tiling(compileInfo_, args_, runInfo_);
+
+    uint64_t mCore = MathUtil::CeilDivision(args_.mValue, runInfo_.baseM);
+    uint64_t nCore = MathUtil::CeilDivision(args_.nValue, runInfo_.baseN);
+    uint64_t batchNum = args_.batchInfo == nullptr ? 1UL : args_.batchInfo->batchA;
+    runInfo_.usedCoreNum = std::min(batchNum * mCore * nCore, compileInfo_.aicNum);
+    runInfo_.dbL0C =
+        runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
+    runInfo_.mixInfo.ubDB =
+        runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <= compileInfo_.ubSize ? DB_SIZE : 1UL;
+
+    printf("[FMM_INNER_TRACE][basic_aswt_tile_limit] baseM %lu->%lu baseN %lu->%lu "
+           "mL1=%lu nL1=%lu kL1=%lu usedCore=%lu l0cDB=%lu ubDB=%lu\n",
+           oldBaseM, runInfo_.baseM, oldBaseN, runInfo_.baseN,
+           runInfo_.baseM * runInfo_.stepM, runInfo_.baseN * runInfo_.stepN,
+           runInfo_.baseK * std::min(std::min(runInfo_.stepKa, runInfo_.stepKb), 4UL), runInfo_.usedCoreNum,
+           runInfo_.dbL0C, runInfo_.mixInfo.ubDB);
+}
+
 ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
@@ -116,10 +154,15 @@ ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {
         UpdateAswDepth();
         return ge::GRAPH_SUCCESS;
     }
+    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, innerPrecise);
     // 16cast32 "" 等支持基础API全载模板
     ge::graphStatus status = MatMulV3BasicAswtTiling::DoOpTiling();
     if (l0C2Out_ == MatMulV3L0C2Out::ND_FIXPIPE_1_1) {
         l0C2Out_ = MatMulV3L0C2Out::ON_THE_FLY;
+    }
+    if (status == ge::GRAPH_SUCCESS && NeedLimitWorkspaceFusedTile(opType, *innerPrecise)) {
+        LimitWorkspaceFusedTile();
     }
     return status;
 }
