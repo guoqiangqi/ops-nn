@@ -61,9 +61,7 @@ public:
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
     // workspace 连续路径条件：升精度（DataTypeIn != DataTypeOut，对应 INNER_PRECISE=0）
-    // 且融合算子声明支持（add/mul=true，gelu/default=false）。
-    // 注意：kSupportsWorkspaceCopy=false 时，下文 RunFromWorkspace 整体被 if constexpr 跳过，
-    // 不会调用 fusionOp_(..., contiguous=true)，因此 gelu 等不需要新增 contiguous 重载。
+    // 且融合算子声明支持（add/mul=true，gelu/default=false）
     static constexpr bool useWorkspaceForC =
         !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value && FusionOp::kSupportsWorkspaceCopy;
     static constexpr uint16_t ZERO_FLAG = 0;
@@ -184,9 +182,6 @@ public:
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
             int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
             
-            // printf("===== wsBase=%ld stageOffset=%ld stageSize=%ld\n", wsBase, stageOffset, stageSize);
-            // DumpTensor(workspaceGlobal_[wsBase + stageOffset], 0, stageSize);
-            
             LoadCFromWorkspacePadded(wsBase + stageOffset, stageSize, blockShapeN);
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
@@ -215,23 +210,13 @@ public:
         BlockShape const& blockShape, int64_t blockShapeM, int64_t halfBlockShapeM, int64_t blockShapeN,
         int64_t dstOffset, int64_t N, int64_t flagId)
     {
-        // printf("===============  tail small 8 element ============\n");
-        // cube 侧 wsOffset = GetBlockIdx()(AIC 即逻辑 block idx) * curM0 * curN0。
-        // AIV 的 GetBlockIdx() 是 vector 原始编号（= 逻辑block * TaskRation + sub），与 AIC 不在同一编号空间，
-        // 必须除以 GetTaskRation() 归一化到逻辑 block，才能与 cube 写入的 workspace 槽位对齐。
         int64_t fullM = Get<0>(blockShape);
-        // cube 经 DoubleCopyOutDualSplitM 写 workspace：行 stride = nSize = Align(curN0, C0)（float 时 C0=8）。
-        // 同一逻辑 block 的两个 AIV 子核共享该槽位，再按 GetSubBlockIdx() 各取 halfBlockShapeM 行。
-
         int64_t wsBase = (AscendC::GetBlockIdx() / AscendC::GetTaskRation()) * fullM * blockShapeN
                        + AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
         int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
 
-        // printf("[DEBUG wsBase] blockIdx=%lld, taskRation=%lld, subBlockIdx=%lld, "
-        //         "fullM=%lld, blockShapeN=%lld, halfBlockShapeM=%lld, "
-        //         "wsBase=%lld, N:%d\n",
-        //         AscendC::GetBlockIdx(), AscendC::GetTaskRation(), AscendC::GetSubBlockIdx(),
-        //         fullM, blockShapeN, halfBlockShapeM, wsBase, N);
+        // Synchronize with aic: wait for workspace DataCopy (FIX) to complete
+        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(0);
 
         if (N <= blockShapeN) {
             RunFromWorkspaceContiguous(wsBase, baseOffset, blockShapeM, blockShapeN, N);
@@ -247,16 +232,11 @@ public:
     {
         // Do fusionOp{add, mul, gelu} in ub:  (cLocal_[stageOffset], x3 or None) -> cLocal_
         fusionOp_(cLocal_[stageOffset], cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
-        AscendC::LocalTensor<DataTypeOut> outputLocal =
-            cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
+        AscendC::LocalTensor<DataTypeOut> outputLocal = cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
         if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
             outputLocal = cLocalTmp_;
-            // printf("================= matmul add result =============\n");
-            // DumpTensor(outputLocal, 0, stageSize);
         } else {
             Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
-            // printf("================= matmul add  cast result =============\n");
-            // DumpTensor(outputLocal, 0, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
         }
         return outputLocal;
@@ -313,7 +293,6 @@ public:
                           (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
-        // printf("=============== blockShapeN: %ld\n", blockShapeN);
         int64_t N = Get<MNK_N>(problemShape_);
         if constexpr (useWorkspaceForC) {
             if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) <= 8)) {

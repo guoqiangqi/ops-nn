@@ -66,19 +66,14 @@ public:
         ASCENDC_ASSERT((lastUBSize > ubCalcN * sizeof(X3Type)), {
             KERNEL_LOG(KERNEL_ERROR, , "ub size limit %ld, %ld!", lastUBSize, ubCalcN * sizeof(X3Type));
         });
-        // 单 stage 字节预算：低精度路径只算一份 inputLocal_(X3Type)；
-        // 升精度路径还要再扣掉 castedInputLocal_(MmDataTypeIn)
-        // constexpr int64_t bytesPerElem =
-        //     static_cast<int64_t>(sizeof(X3Type)) + (highPrecision ? static_cast<int64_t>(sizeof(MmDataTypeIn)) : 0);
         stageSize_ = AscendC::Std::min(
             static_cast<int64_t>(lastUBSize / stageNum / sizeof(MmDataTypeIn)  / ubCalcN * ubCalcN),
             ubCalcM * ubCalcN);
         inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<X3Type>();
-        // ubOffset 单位是 MmDataTypeIn 元素数，把 X3Type 占用换算回去
         ubOffset += stageSize_;
         if constexpr (highPrecision) {
             castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn>();
-            ubOffset += stageSize_;  // MmDataTypeIn 元素数 = stageSize_
+            ubOffset += stageSize_;
         }
         stageSize = stageSize_;
     }
@@ -92,8 +87,6 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         if (contiguous) {
-            // printf("===============  tail x3 copy in ============\n");
-            // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入（无步长、无对齐 padding）
             AscendC::DataCopyExtParams copyParams{
                 1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
             AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};
