@@ -15,13 +15,13 @@
 #pragma once
 #include <vector>
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
-#include "quant_batch_matmul_v3_tiling_util.h"
-#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
+#include "quant_matmul_activation_quant_tiling_util.h"
+#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
 
 namespace optiling {
 
-void ResetAdaptiveSlidingWindowPlatformInfoCache();
+void ResetQuantAdaptiveSlidingWindowPlatformInfoCache();
 
 struct AdaptiveSlidingWindow {
     uint64_t baseM = 0;             // Base M block size for the main window.
@@ -46,11 +46,11 @@ struct AdaptiveSlidingWindow {
     bool useTailWinLogic = true;    // Whether tail-window specific logic is enabled.
 };
 
-class AdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
+class QuantAdaptiveSlidingWindowTiling : public QuantMatmulActivationQuantTilingBase {
 public:
-    explicit AdaptiveSlidingWindowTiling(gert::TilingContext* context);
-    AdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
-    ~AdaptiveSlidingWindowTiling() override = default;
+    explicit QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context);
+    QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
+    ~QuantAdaptiveSlidingWindowTiling() override = default;
 
     // 1. Query platform information such as core count and memory sizes.
     ge::graphStatus GetPlatformInfo() override;

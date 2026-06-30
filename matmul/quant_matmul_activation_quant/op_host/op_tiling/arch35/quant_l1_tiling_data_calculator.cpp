@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file l1_tiling_data_calculator.cpp
+ * \file quant_l1_tiling_data_calculator.cpp
  * \brief
  */
-#include "l1_tiling_data_calculator.h"
+#include "quant_l1_tiling_data_calculator.h"
 
 #include <algorithm>
 #include "error_util.h"
@@ -41,13 +41,13 @@ uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 
 namespace optiling {
 
-L1TilingDataCalculator::L1TilingDataCalculator(
-    const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+QuantL1TilingDataCalculator::QuantL1TilingDataCalculator(
+    const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
     uint64_t baseN, uint64_t baseK)
     : inputParams_(inputParams), compileInfo_(compileInfo), baseM_(baseM), baseN_(baseN), baseK_(baseK)
 {}
 
-bool L1TilingDataCalculator::Compute(L1TilingMode mode)
+bool QuantL1TilingDataCalculator::Compute(L1TilingMode mode)
 {
     l1TilingData_ = L1TilingData();
     if (!ValidateInput() || !InitLeftL1Size()) {
@@ -62,12 +62,12 @@ bool L1TilingDataCalculator::Compute(L1TilingMode mode)
     }
 }
 
-const L1TilingData& L1TilingDataCalculator::GetOutput() const
+const L1TilingData& QuantL1TilingDataCalculator::GetOutput() const
 {
     return l1TilingData_;
 }
 
-bool L1TilingDataCalculator::ValidateInput() const
+bool QuantL1TilingDataCalculator::ValidateInput() const
 {
     OP_TILING_CHECK(
         baseM_ == 0UL || baseN_ == 0UL || baseK_ == 0UL,
@@ -79,7 +79,7 @@ bool L1TilingDataCalculator::ValidateInput() const
     return true;
 }
 
-bool L1TilingDataCalculator::InitLeftL1Size()
+bool QuantL1TilingDataCalculator::InitLeftL1Size()
 {
     uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
     uint64_t scaleDtypeSize = ge::GetSizeByDataType(inputParams_.scaleDtype);
@@ -105,7 +105,7 @@ bool L1TilingDataCalculator::InitLeftL1Size()
     return true;
 }
 
-bool L1TilingDataCalculator::ComputeL1TilingDefault()
+bool QuantL1TilingDataCalculator::ComputeL1TilingDefault()
 {
     if (inputParams_.isMxPerGroup) {
         uint64_t baseASize = GetSizeWithDataType(baseM_ * baseK_, inputParams_.aDtype);
@@ -160,7 +160,7 @@ bool L1TilingDataCalculator::ComputeL1TilingDefault()
     return true;
 }
 
-bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
+bool QuantL1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
 {
     l1TilingData_.stepKa_ = ops::CeilDiv(inputParams_.kSize, baseK_);
     l1TilingData_.depthKa_ = l1TilingData_.stepKa_;
@@ -209,7 +209,7 @@ bool L1TilingDataCalculator::ComputeL1TilingAL1FullLoad()
     return true;
 }
 
-bool L1TilingDataCalculator::CalStepKs()
+bool QuantL1TilingDataCalculator::CalStepKs()
 {
     l1TilingData_.stepKa_ = l1TilingData_.depthKa_ / DB_SIZE;
     l1TilingData_.stepKb_ = l1TilingData_.depthKb_ / DB_SIZE;
@@ -247,7 +247,7 @@ bool L1TilingDataCalculator::CalStepKs()
     return true;
 }
 
-bool L1TilingDataCalculator::CalScaleFactors(
+bool QuantL1TilingDataCalculator::CalScaleFactors(
     uint64_t baseASize, uint64_t baseBSize, uint64_t baseScaleASize, uint64_t baseScaleBSize)
 {
     uint64_t biasDtypeSize = ge::GetSizeByDataType(inputParams_.biasDtype);
@@ -317,7 +317,7 @@ bool L1TilingDataCalculator::CalScaleFactors(
     return true;
 }
 
-uint64_t L1TilingDataCalculator::GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const
+uint64_t QuantL1TilingDataCalculator::GetDepthA1B1(uint64_t leftSize, uint64_t perDepthSize, uint64_t depthInit) const
 {
     if (perDepthSize == 0UL) {
         return depthInit;
@@ -352,7 +352,7 @@ uint64_t L1TilingDataCalculator::GetDepthA1B1(uint64_t leftSize, uint64_t perDep
     return depthInit * depthScale;
 }
 
-uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
+uint64_t QuantL1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
 {
     // Align inner axis to 128B.
     uint64_t stepKbBase = 1UL;
@@ -386,7 +386,7 @@ uint64_t L1TilingDataCalculator::GetDepthB1AfullLoad(uint64_t leftSize) const
     return stepKbBase * DB_SIZE;
 }
 
-uint64_t L1TilingDataCalculator::GetScaleFactorBAfullLoad(uint64_t leftSize) const
+uint64_t QuantL1TilingDataCalculator::GetScaleFactorBAfullLoad(uint64_t leftSize) const
 {
     uint64_t scaleBaseK = ops::CeilAlign(ops::CeilDiv(baseK_, MX_GROUP_SIZE), MXFP_MULTI_BASE_SIZE);
     uint64_t baseScaleBSize = GetSizeWithDataType(baseN_ * scaleBaseK, inputParams_.scaleDtype);

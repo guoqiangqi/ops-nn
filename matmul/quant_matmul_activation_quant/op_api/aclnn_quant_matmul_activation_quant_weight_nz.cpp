@@ -26,7 +26,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "quant_matmul_activation_quant.h"
-#include "quant_matmul_common_check.h"
+#include "quant_matmul_activation_quant_check.h"
 #include "util/math_util.h"
 
 using namespace op;
@@ -175,10 +175,10 @@ static MatmulShapeInfo GetMatmulShapeInfo(const QBMMActivationQuant::QuantMatmul
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     return {
         params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
-                             params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM),
-        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) :
+                             params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM),
+        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
                              params.x1->GetViewShape().GetDim(x1DimNum - 1),
-        params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+        params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
                              params.x2->GetViewShape().GetDim(x2DimNum - 1),
     };
 }
@@ -208,7 +208,7 @@ static aclnnStatus CheckShapeInfoMatch(
 {
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - 1) :
-                                          params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
+                                          params.x2->GetViewShape().GetDim(x2DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
     if (shapeInfo.kDim != x2KDim) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1 K, x2 K",
@@ -395,10 +395,10 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     auto transposeFlag = false;
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
-    int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
+    int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
     int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
     if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3: 倒数第3维
-        mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
+        mxScaleTensor->GetViewStrides()[dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
         // 4: batch维度从倒数第4维起
@@ -423,7 +423,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
 
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
-        swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
+        swapedShape.SetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM, lastThirdDim);
         swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3: 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
@@ -484,15 +484,15 @@ static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
 static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
-    params.x2Scale = SetTensorToNDFormat(params.x2Scale);
-    params.x1Scale = SetTensorToNDFormat(params.x1Scale);
+    params.x2Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
+    params.x1Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
 
-    TensorContiguousProcess(params.x1, params.transposeX1, executor);
+    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
     MxScaleContiguousProcess(params.x1Scale, executor);
     MxScaleContiguousProcess(params.x2Scale, executor);
 
     // 设置x2的OriginalShape为它的ViewShape
-    auto retNZProcess = WeightNZCaseProcess(params.x2, params.transposeX2, executor);
+    auto retNZProcess = QuantMatmulActivationQuantAclnnCheck::WeightNZCaseProcess(params.x2, params.transposeX2, executor);
     CHECK_RET(retNZProcess == ACLNN_SUCCESS, retNZProcess);
 
     PrintTensorShapes(params.x2, "params.x2");
@@ -560,7 +560,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    x2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
     params.x2 = x2;
     PrintTensorShapes(params.x2, "params.x2");
     PrintTensorShapes(x2, "x2");

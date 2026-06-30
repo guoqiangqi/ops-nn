@@ -19,7 +19,7 @@
 #include <set>
 #include "register/tilingdata_base.h"
 #include "tiling/tiling_api.h"
-#include "quant_batch_matmul_v3_compile_info.h"
+#include "quant_matmul_activation_quant_compile_info.h"
 #include "op_host/tiling_base.h"
 #include "op_cache_tiling.h"
 #include "matmul/common/op_host/math_util.h"
@@ -41,7 +41,7 @@ constexpr uint32_t Y_OFFSET_INDEX_V4 = 8;
 constexpr uint32_t X2_TABLE_INDEX_V4 = 9;
 
 /**
- * QuantBatchMatmulInfo 增改参数规则：
+ * QuantMatmulActivationQuantInfo 增改参数规则：
  *   1. 新增参数需要初始化
  *   2. 检查mc2依赖文件,清单列表:
  *     ops/built-in/op_tiling/runtime/matmul_all_reduce/quant_matmul_all_reduce_tiling.h
@@ -51,7 +51,7 @@ constexpr uint32_t X2_TABLE_INDEX_V4 = 9;
  *     ops/built-in/op_tiling/runtime/quant_batch_matmul_v3/quant_batch_matmul_v3_tiling.cc
  *   3. 增加新参数需要和MC2开发者说明
  */
-struct QuantBatchMatmulInfo {
+struct QuantMatmulActivationQuantInfo {
 public:
     uint64_t GetMatmulApiMSize() const;  // mm api单次计算的M
     uint64_t GetTotalMatmulApiMSize(uint64_t baseM) const;
@@ -129,12 +129,12 @@ enum class BasicQuantMode : uint32_t {
     PERGROUP_MODE = 0x1U << 5,
 };
 
-void ResetQuantBatchMatmulV3InputParams();
+void ResetQuantMatmulActivationQuantInputParams();
 
-class QuantBatchMatmulV3TilingBase : public Ops::NN::Optiling::TilingBaseClass {
+class QuantMatmulActivationQuantTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:
-    explicit QuantBatchMatmulV3TilingBase(gert::TilingContext *context, bool isTilingOut);
-    ~QuantBatchMatmulV3TilingBase() override = default;
+    explicit QuantMatmulActivationQuantTilingBase(gert::TilingContext *context, bool isTilingOut);
+    ~QuantMatmulActivationQuantTilingBase() override = default;
 
 protected:
     ge::graphStatus GetShapeAttrsInfo() override;
@@ -248,8 +248,8 @@ protected:
     static constexpr uint64_t WEIGHTNZ_STORAGE_LAST_DIM_64 = 64UL;
     static constexpr uint64_t WEIGHTNZ_STORAGE_PENULTIMATE_DIM = 16UL;
 
-    // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantBatchMatmulInfo结构体中，或者保证在DoOpTiling赋值
-    QuantBatchMatmulInfo &inputParams_;
+    // 新增数据成员请注意：如果是在GetShapeAttrsInfo函数过程中获取的，请放到QuantMatmulActivationQuantInfo结构体中，或者保证在DoOpTiling赋值
+    QuantMatmulActivationQuantInfo &inputParams_;
     bool isBf16Opt_ = false;
     bool isUbQuant_ = false;
     CacheTilingData tbeTiling_;

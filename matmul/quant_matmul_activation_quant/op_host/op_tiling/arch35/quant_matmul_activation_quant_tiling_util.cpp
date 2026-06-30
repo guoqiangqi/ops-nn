@@ -12,16 +12,16 @@
  * \file quant_batch_matmul_v3_tiling_util.cpp
  * \brief
  */
-#include "quant_batch_matmul_v3_tiling_util.h"
+#include "quant_matmul_activation_quant_tiling_util.h"
 
 #include <new>
 #include "error_util.h"
-#include "quant_batch_matmul_v3_checker.h"
+#include "quant_matmul_activation_quant_checker.h"
 
 namespace optiling {
 namespace {
 template <typename Checker>
-bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams)
+bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams)
 {
     auto *qmmV3Checker = new (std::nothrow) Checker(context, inputParams);
     OP_TILING_CHECK(
@@ -34,7 +34,7 @@ bool CheckDtypeWithChecker(gert::TilingContext *context, const QuantBatchMatmulI
 
 template <typename Checker>
 bool CheckShapeWithChecker(
-    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+    gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
     const std::vector<gert::Shape *>& mandatoryShape, const gert::StorageShape *biasShape,
     const gert::StorageShape *pertokenShape, const std::vector<int64_t>& dimValueOfMKN)
 {
@@ -48,8 +48,8 @@ bool CheckShapeWithChecker(
 }
 } // namespace
 
-void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
-    const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+void QuantMatmulActivationQuantTilingUtil::SetBasicTilingData(
+    const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
     DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
     SetCommonTilingData(inputParams, tilingData);
@@ -60,7 +60,7 @@ void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
     tilingData.params.isDoubleScale = static_cast<uint32_t>(inputParams.isDoubleScale);
 }
 
-void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulInfo& inputParams,
+void QuantMatmulActivationQuantTilingUtil::SetBasicLibApiTiling(const QuantMatmulActivationQuantInfo& inputParams,
                                                         const BasicRunInfoTiling& basicTiling,
                                                         DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
@@ -88,28 +88,28 @@ void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulIn
     tilingData.matmulTiling.dbL0C = basicTiling.dbL0c;
 }
 
-bool QuantBatchMatMulV3TilingUtil::CheckDtype(
-    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+bool QuantMatmulActivationQuantTilingUtil::CheckDtype(
+    gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
     const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
     switch (compileInfo.npuArch) {
         case NpuArch::DAV_3510:
-            return CheckDtypeWithChecker<QuantBatchMatmulV3Checker>(context, inputParams);
+            return CheckDtypeWithChecker<QuantMatmulActivationQuantChecker>(context, inputParams);
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckDtype function for current NPU architecture.");
             return false;
     }
 }
 
-bool QuantBatchMatMulV3TilingUtil::CheckShape(
-    gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+bool QuantMatmulActivationQuantTilingUtil::CheckShape(
+    gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
     const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
     const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
     const std::vector<int64_t>& dimValueOfMKN)
 {
     switch (compileInfo.npuArch) {
         case NpuArch::DAV_3510:
-            return CheckShapeWithChecker<QuantBatchMatmulV3Checker>(
+            return CheckShapeWithChecker<QuantMatmulActivationQuantChecker>(
                 context, inputParams, mandatoryShape, biasShape, pertokenShape, dimValueOfMKN);
         default:
             CUBE_INNER_ERR_REPORT(inputParams.opName, "Failed to find CheckShape function for current NPU architecture.");
@@ -117,7 +117,7 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(
     }
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& inputParams)
+uint64_t QuantMatmulActivationQuantTilingUtil::GetBiasMode(const QuantMatmulActivationQuantInfo& inputParams)
 {
     uint64_t biasMode = 0UL;
     if (!inputParams.hasBias) {
@@ -136,7 +136,7 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& i
     return biasMode;
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
+uint64_t QuantMatmulActivationQuantTilingUtil::GetKernelType(const QuantMatmulActivationQuantInfo& inputParams,
                                                     const BasicRunInfoTiling& basicTiling,  bool isBf16Mix,
                                                     bool isAFullLoad, bool isBFullLoad, bool isABFullLoad)
 {

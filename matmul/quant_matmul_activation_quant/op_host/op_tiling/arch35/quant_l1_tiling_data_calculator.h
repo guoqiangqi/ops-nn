@@ -9,14 +9,14 @@
  */
 
 /*!
- * \file l1_tiling_data_calculator.h
+ * \file quant_l1_tiling_data_calculator.h
  * \brief
  */
 #pragma once
 
 #include <cstdint>
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
 
 namespace optiling {
 
@@ -35,12 +35,12 @@ enum class L1TilingMode
     A_L1_FULL_LOAD
 };
 
-class L1TilingDataCalculator {
+class QuantL1TilingDataCalculator {
 public:
-    L1TilingDataCalculator(
-        const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+    QuantL1TilingDataCalculator(
+        const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
         uint64_t baseN, uint64_t baseK);
-    virtual ~L1TilingDataCalculator() = default;
+    virtual ~QuantL1TilingDataCalculator() = default;
 
     bool Compute(L1TilingMode mode);
     const L1TilingData& GetOutput() const;
@@ -56,7 +56,7 @@ private:
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize) const;
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize) const;
 
-    const QuantBatchMatmulInfo& inputParams_;
+    const QuantMatmulActivationQuantInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t baseM_ = 0UL;
     uint64_t baseN_ = 0UL;
