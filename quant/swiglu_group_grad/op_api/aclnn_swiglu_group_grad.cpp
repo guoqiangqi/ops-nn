@@ -89,49 +89,49 @@ static inline bool CheckShape(
 
     auto xShape = x->GetViewShape();
     OP_CHECK(
-        xShape.GetDimNum() != 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must be 2D, got %zu dims.", xShape.GetDimNum()),
+        xShape.GetDimNum() == 2, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x must be 2D, got %zu dims.", xShape.GetDimNum()),
         return false);
     OP_CHECK(
-        xShape.GetDim(0) != T,
+        xShape.GetDim(0) == T,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x.shape[0]=%ld != gradY.shape[0]=%ld", xShape.GetDim(0), T),
         return false);
     OP_CHECK(
-        xShape.GetDim(1) != H * 2,
+        xShape.GetDim(1) == H * 2,
         OP_LOGE(ACLNN_ERR_PARAM_INVALID, "x.shape[1]=%ld != 2*H=%ld", xShape.GetDim(1), H * 2), return false);
 
-    OP_CHECK(H <= 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "H=%ld must be > 0", H), return false);
+    OP_CHECK(H > 0, OP_LOGE(ACLNN_ERR_PARAM_INVALID, "H=%ld must be > 0", H), return false);
 
     OP_CHECK_SHAPE_NOT_EQUAL(gradXOut, x, return false);
 
     if (weightOptional != nullptr) {
         auto weightShape = weightOptional->GetViewShape();
         OP_CHECK(
-            weightShape.GetDimNum() != 2,
+            weightShape.GetDimNum() == 2,
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional must be 2D, got %zu dims.", weightShape.GetDimNum()),
             return false);
         OP_CHECK(
-            weightShape.GetDim(0) != T,
+            weightShape.GetDim(0) == T,
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[0]=%ld != T=%ld", weightShape.GetDim(0), T),
             return false);
         OP_CHECK(
-            weightShape.GetDim(1) != 1,
+            weightShape.GetDim(1) == 1,
             OP_LOGE(ACLNN_ERR_PARAM_INVALID, "weightOptional.shape[1]=%ld != 1", weightShape.GetDim(1)), return false);
 
         if (gradWeightOutOptional != nullptr) {
             auto gWeightShape = gradWeightOutOptional->GetViewShape();
             OP_CHECK(
-                gWeightShape.GetDimNum() != 2,
+                gWeightShape.GetDimNum() == 2,
                 OP_LOGE(
                     ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional must be 2D, got %zu dims.",
                     gWeightShape.GetDimNum()),
                 return false);
             OP_CHECK(
-                gWeightShape.GetDim(0) != T,
+                gWeightShape.GetDim(0) == T,
                 OP_LOGE(
                     ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional.shape[0]=%ld != T=%ld", gWeightShape.GetDim(0), T),
                 return false);
             OP_CHECK(
-                gWeightShape.GetDim(1) != 1,
+                gWeightShape.GetDim(1) == 1,
                 OP_LOGE(ACLNN_ERR_PARAM_INVALID, "gradWeightOutOptional.shape[1]=%ld != 1", gWeightShape.GetDim(1)),
                 return false);
         }
@@ -144,12 +144,12 @@ static inline bool CheckShape(
     if (groupIndexOptional != nullptr) {
         auto groupIndexShape = groupIndexOptional->GetViewShape();
         OP_CHECK(
-            groupIndexShape.GetDimNum() != 1,
+            groupIndexShape.GetDimNum() == 1,
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "groupIndexOptional must be 1D, got %zu dims.", groupIndexShape.GetDimNum()),
             return false);
         OP_CHECK(
-            groupIndexShape.GetDim(0) < 1,
+            groupIndexShape.GetDim(0) >= 1,
             OP_LOGE(
                 ACLNN_ERR_PARAM_INVALID, "groupIndexOptional must have numel>=1, got %ld.", groupIndexShape.GetDim(0)),
             return false);
