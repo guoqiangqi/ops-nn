@@ -134,7 +134,8 @@ __aicore__ inline void MultiScaleDeformableAttentionGradSimtKernel<T>::Init(
                                   batchSize_ * numQueries_ * numHeads_ * numLevels_ * numPoints_);
 }
 
-__device__ __inline__ void AtomicAddFloat4(__gm__ T* addr, float4 val)
+template <typename T>
+__simt_vf__ __inline__ void AtomicAddFloat4(__gm__ T* addr, float4 val)
 {
     asc_atomic_add(addr, static_cast<T>(val.x));
     asc_atomic_add(addr + 1, static_cast<T>(val.y));
