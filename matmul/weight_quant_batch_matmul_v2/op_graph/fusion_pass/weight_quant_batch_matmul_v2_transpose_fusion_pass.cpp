@@ -377,6 +377,9 @@ static Status FuseWeightTranspose(GNode& n,
 
 struct TransNodeMapping {
     GNodePtr transNode;
+    GNodePtr srcNode;
+    int64_t srcPort;
+    TensorDesc srcDesc;
     std::vector<int64_t> targetPorts;
 };
 
@@ -395,9 +398,21 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
                 m.targetPorts.push_back(port);
             }
         }
-        if (!m.targetPorts.empty()) {
-            mappings.push_back(std::move(m));
+        if (m.targetPorts.empty()) {
+            continue;
         }
+        auto [srcNode, srcPort] = transNode->GetInDataNodesAndPortIndexs(0);
+        if (!srcNode) {
+            OP_LOGW(kFusedOpType, "Failed to get source node");
+            return FAILED;
+        }
+        m.srcNode = srcNode;
+        m.srcPort = srcPort;
+        if (transNode->GetInputDesc(0, m.srcDesc) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to get transpose input desc");
+            return FAILED;
+        }
+        mappings.push_back(std::move(m));
     }
 
     for (const auto& m : mappings) {
@@ -412,33 +427,25 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
     }
 
     for (const auto& m : mappings) {
-        auto [srcNode, srcPort] = m.transNode->GetInDataNodesAndPortIndexs(0);
-        if (!srcNode) {
-            OP_LOGW(kFusedOpType, "Failed to get source node");
-            return FAILED;
-        }
-        TensorDesc srcDesc;
-        if (srcNode->GetOutputDesc(srcPort, srcDesc) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to get source output desc");
-            return FAILED;
-        }
-
-        if (graph->RemoveEdge(*m.transNode, 0, n, m.targetPorts[0]) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", m.targetPorts[0]);
-            return FAILED;
-        }
-
         for (int64_t port : m.targetPorts) {
-            if (graph->AddDataEdge(*srcNode, srcPort, n, port) != GRAPH_SUCCESS) {
-                OP_LOGW(kFusedOpType, "Failed to add edge to port %ld", port);
-                return FAILED;
-            }
-            if (n.UpdateInputDesc(port, srcDesc) != GRAPH_SUCCESS) {
+            if (n.UpdateInputDesc(port, m.srcDesc) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to update input desc for port %ld", port);
                 return FAILED;
             }
         }
+    }
 
+    for (const auto& m : mappings) {
+        if (graph->RemoveEdge(*m.transNode, 0, n, m.targetPorts[0]) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", m.targetPorts[0]);
+            return FAILED;
+        }
+        for (int64_t port : m.targetPorts) {
+            if (graph->AddDataEdge(*m.srcNode, m.srcPort, n, port) != GRAPH_SUCCESS) {
+                OP_LOGW(kFusedOpType, "Failed to add edge to port %ld", port);
+                return FAILED;
+            }
+        }
         for (size_t i = 1; i < m.targetPorts.size(); ++i) {
             if (graph->RemoveEdge(*m.transNode, 0, n, m.targetPorts[i]) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to remove extra edge to port %ld", m.targetPorts[i]);
