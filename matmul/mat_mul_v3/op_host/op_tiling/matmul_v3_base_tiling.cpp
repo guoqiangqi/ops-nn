@@ -2938,7 +2938,7 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
     if (!isKMiddleShape && !isNMiddleShape) {
         return false;
     }
-    OP_LOGI(args_.opName, "Hit ScSplitK+AL1FullLoad template",)
+    OP_LOGI(args_.opName, "Hit ScSplitK+AL1FullLoad template");
     return true;
 }
 
