@@ -43,7 +43,8 @@ struct BatchMatmulShapeDtypeInfo {
     int64_t innerB = 1;
 };
 
-class __attribute__((visibility("default"))) BatchMatMulToBatchMatmulV3FusionPass : public ge::fusion::PatternFusionPass {
+class __attribute__((visibility("default"))) BatchMatMulToBatchMatmulV3FusionPass
+    : public ge::fusion::PatternFusionPass {
 protected:
     std::vector<ge::fusion::PatternUniqPtr> Patterns() override;
 
