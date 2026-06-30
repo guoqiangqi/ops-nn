@@ -61,17 +61,16 @@
         - [batch, in_depth, in_height, in_width, in_channels]
         - [batch, in_channels, in_depth, in_height, in_width]
 * filter
-    - kernel_height(H)与kernel_width(W)维长度须在[1,511]范围内。
+    - kernel_height(H)与kernel_width(W)维长度须在 [1,511] 范围内。
 * strides
     - N和C的维度必须为1。
-    - H和W的维度的取值范围必须在 [1,63] 之间。
-    - D维度的取值范围必须在 [1,255] 之间。
+    - D、H和W维度的取值范围必须在 [1,2147483647] 之间。
 * pads
     - 填充顺序为：[front, back, top, bottom, left, right]。
-    - H、W和D维度的取值范围必须在 [0,255] 之间。
+    - D、H和W维度的取值范围必须在 [0,2147483647] 之间。
 * dilations
     - N与C的维度必须为1。
-    - W、H和D维度的取值范围必须在 [1,255] 之间。
+    - D、H和W维度的取值范围必须在 [1,2147483647] 之间。
 
 ## 调用说明
 
