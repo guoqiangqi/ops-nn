@@ -102,6 +102,11 @@ ge::graphStatus AdaptiveSlidingWindowMixBasicAPITiling::GetWorkspaceSize()
     return ge::GRAPH_SUCCESS;
 }
 
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBatchCoreCnt() const
+{
+    return inputParams_.batchC;
+}
+
 const void* AdaptiveSlidingWindowMixBasicAPITiling::GetTilingData() const
 {
     return useWithoutBatchTilingData_ ? static_cast<const void*>(&withoutBatchTilingData_) :
