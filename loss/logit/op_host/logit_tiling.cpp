@@ -43,7 +43,7 @@ class LogitTiling
 {
 public:
     explicit LogitTiling(gert::TilingContext* context) : tilingContext(context) {};
-    ge::graphStatus RunBigKernelTiling();
+    ge::graphStatus RunBigKernelTiling(gert::TilingContext* context);
 
 private:
     ge::DataType dataType = ge::DT_UNDEFINED;
@@ -69,7 +69,7 @@ private:
     }
 };
 
-ge::graphStatus LogitTiling::RunBigKernelTiling()
+ge::graphStatus LogitTiling::RunBigKernelTiling(gert::TilingContext* context)
 {
     // 获取输入矩阵
     auto srcTensor = tilingContext->GetInputTensor(0);
