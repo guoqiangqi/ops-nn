@@ -86,28 +86,10 @@ static ge::graphStatus Tiling4ForeachMulScalarListTiling(gert::TilingContext* co
     return Ops::NN::Optiling::TilingRegistry::GetInstance().DoTilingImpl(context);
 }
 
-static ge::graphStatus Tiling4ForeachPowListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POW_TENSOR_OP_CODE) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
 static ge::graphStatus Tiling4ForeachPowScalarAndTensorTiling(gert::TilingContext* context)
 {
     ForeachCommonTiling tilingObject(context);
     if (tilingObject.Init(FOREACH_POW_SCALAR_AND_TENSOR_OP_CODE, ForeachInputType::TYPE_SCALAR) != ge::GRAPH_SUCCESS) {
-        return ge::GRAPH_FAILED;
-    }
-    return tilingObject.RunBigKernelTiling();
-}
-
-static ge::graphStatus Tiling4ForeachPowScalarListTiling(gert::TilingContext* context)
-{
-    ForeachCommonTiling tilingObject(context);
-    if (tilingObject.Init(FOREACH_POW_SCALAR_OP_CODE, ForeachInputType::TYPE_SCALARS_TENSOR) != ge::GRAPH_SUCCESS) {
         return ge::GRAPH_FAILED;
     }
     return tilingObject.RunBigKernelTiling();
@@ -278,16 +260,8 @@ IMPL_OP_OPTILING(ForeachMulScalarList)
     .Tiling(Tiling4ForeachMulScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
-IMPL_OP_OPTILING(ForeachPowList)
-    .Tiling(Tiling4ForeachPowListTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
 IMPL_OP_OPTILING(ForeachPowScalarAndTensor)
     .Tiling(Tiling4ForeachPowScalarAndTensorTiling)
-    .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
-
-IMPL_OP_OPTILING(ForeachPowScalarList)
-    .Tiling(Tiling4ForeachPowScalarListTiling)
     .TilingParse<ForeachCompileInfo>(TilingPrepare4ForeachTiling);
 
 IMPL_OP_OPTILING(ForeachSqrt)
