@@ -13,7 +13,7 @@
  * \brief Base checker utilities for QuantBatchMatmulV3 tiling.
  */
 #pragma once
-#include "../quant_batch_matmul_v3_tiling_base.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
 #include <cstdint>
 #include <vector>
 #include "exe_graph/runtime/storage_shape.h"

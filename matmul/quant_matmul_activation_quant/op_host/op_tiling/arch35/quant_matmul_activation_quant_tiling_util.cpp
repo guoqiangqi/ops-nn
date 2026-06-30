@@ -12,11 +12,11 @@
  * \file quant_batch_matmul_v3_tiling_util.cpp
  * \brief
  */
-#include "quant_batch_matmul_v3_tiling_util.h"
+#include "quant_matmul_activation_quant_tiling_util.h"
 
 #include <new>
 #include "error_util.h"
-#include "quant_batch_matmul_v3_checker.h"
+#include "quant_matmul_activation_quant_checker.h"
 
 namespace optiling {
 namespace {

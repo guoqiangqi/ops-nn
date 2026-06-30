@@ -20,7 +20,7 @@
 #include "adaptive_sliding_window_mx_basic_api_tiling.h"
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
-#include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "quant_matmul_activation_quant_tiling_strategy.h"
 
 namespace {
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
