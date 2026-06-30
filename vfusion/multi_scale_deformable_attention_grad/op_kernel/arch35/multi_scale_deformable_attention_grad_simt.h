@@ -134,6 +134,14 @@ __aicore__ inline void MultiScaleDeformableAttentionGradSimtKernel<T>::Init(
                                   batchSize_ * numQueries_ * numHeads_ * numLevels_ * numPoints_);
 }
 
+__device__ __inline__ void AtomicAddFloat4(__gm__ T* addr, float4 val)
+{
+    asc_atomic_add(addr, static_cast<T>(val.x));
+    asc_atomic_add(addr + 1, static_cast<T>(val.y));
+    asc_atomic_add(addr + 2, static_cast<T>(val.z));
+    asc_atomic_add(addr + 3, static_cast<T>(val.w));
+}
+
 template <typename T>
 __simt_vf__ LAUNCH_BOUND(VF_MAX_THREAD_NUM) __aicore__
 void ComputeMsdaGrad(
@@ -201,46 +209,92 @@ void ComputeMsdaGrad(
             float gradWWeightSum = 0.0f;
             float gradHWeightSum = 0.0f;
 
-            for (uint64_t m = 0; m < embedDims; m++) {
-                float topGrad = static_cast<float>(gradOutputPtr[offsetGrad + query * gradOutStride1 + m]);
+            __gm__ T* baseGradPtr = gradOutputPtr + offsetGrad + query * gradOutStride1;
+            __gm__ T* baseV1Ptr = (hLow >= 0 && wLow >= 0)
+                ? valuePtr + offsetValue + hLow * hStride + wLow * wStride : nullptr;
+            __gm__ T* baseV2Ptr = (hLow >= 0 && wLow < w - 1)
+                ? valuePtr + offsetValue + hLow * hStride + (wLow + 1) * wStride : nullptr;
+            __gm__ T* baseV3Ptr = (hLow < h - 1 && wLow >= 0)
+                ? valuePtr + offsetValue + (hLow + 1) * hStride + wLow * wStride : nullptr;
+            __gm__ T* baseV4Ptr = (hLow < h - 1 && wLow < w - 1)
+                ? valuePtr + offsetValue + (hLow + 1) * hStride + (wLow + 1) * wStride : nullptr;
+
+            __gm__ T* baseGV1Ptr = (hLow >= 0 && wLow >= 0)
+                ? gradValuePtr + offsetValue + hLow * hStride + wLow * wStride : nullptr;
+            __gm__ T* baseGV2Ptr = (hLow >= 0 && wLow < w - 1)
+                ? gradValuePtr + offsetValue + hLow * hStride + (wLow + 1) * wStride : nullptr;
+            __gm__ T* baseGV3Ptr = (hLow < h - 1 && wLow >= 0)
+                ? gradValuePtr + offsetValue + (hLow + 1) * hStride + wLow * wStride : nullptr;
+            __gm__ T* baseGV4Ptr = (hLow < h - 1 && wLow < w - 1)
+                ? gradValuePtr + offsetValue + (hLow + 1) * hStride + (wLow + 1) * wStride : nullptr;
+
+            uint64_t embedDimsVec = embedDims & ~3ULL;
+
+            for (uint64_t m = 0; m < embedDimsVec; m += 4) {
+                float4 topGrad4 = *reinterpret_cast<__gm__ float4*>(baseGradPtr + m);
+                float4 topGradAttn4 = make_float4(
+                    topGrad4.x * attnWeight, topGrad4.y * attnWeight,
+                    topGrad4.z * attnWeight, topGrad4.w * attnWeight);
+
+                float4 v1 = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+                float4 v2 = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+                float4 v3 = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+                float4 v4 = make_float4(0.0f, 0.0f, 0.0f, 0.0f);
+                if (baseV1Ptr) v1 = *reinterpret_cast<__gm__ float4*>(baseV1Ptr + m);
+                if (baseV2Ptr) v2 = *reinterpret_cast<__gm__ float4*>(baseV2Ptr + m);
+                if (baseV3Ptr) v3 = *reinterpret_cast<__gm__ float4*>(baseV3Ptr + m);
+                if (baseV4Ptr) v4 = *reinterpret_cast<__gm__ float4*>(baseV4Ptr + m);
+
+                if (baseGV1Ptr) AtomicAddFloat4<T>(baseGV1Ptr + m, make_float4(
+                    w1 * topGradAttn4.x, w1 * topGradAttn4.y,
+                    w1 * topGradAttn4.z, w1 * topGradAttn4.w));
+                if (baseGV2Ptr) AtomicAddFloat4<T>(baseGV2Ptr + m, make_float4(
+                    w2 * topGradAttn4.x, w2 * topGradAttn4.y,
+                    w2 * topGradAttn4.z, w2 * topGradAttn4.w));
+                if (baseGV3Ptr) AtomicAddFloat4<T>(baseGV3Ptr + m, make_float4(
+                    w3 * topGradAttn4.x, w3 * topGradAttn4.y,
+                    w3 * topGradAttn4.z, w3 * topGradAttn4.w));
+                if (baseGV4Ptr) AtomicAddFloat4<T>(baseGV4Ptr + m, make_float4(
+                    w4 * topGradAttn4.x, w4 * topGradAttn4.y,
+                    w4 * topGradAttn4.z, w4 * topGradAttn4.w));
+
+                gradWeightSum += topGrad4.x * (w1 * v1.x + w2 * v2.x + w3 * v3.x + w4 * v4.x)
+                               + topGrad4.y * (w1 * v1.y + w2 * v2.y + w3 * v3.y + w4 * v4.y)
+                               + topGrad4.z * (w1 * v1.z + w2 * v2.z + w3 * v3.z + w4 * v4.z)
+                               + topGrad4.w * (w1 * v1.w + w2 * v2.w + w3 * v3.w + w4 * v4.w);
+
+                float4 gradH4 = make_float4(
+                    topGradAttn4.x * ((v3.x - v1.x) + (v4.x + v1.x - v3.x - v2.x) * distW),
+                    topGradAttn4.y * ((v3.y - v1.y) + (v4.y + v1.y - v3.y - v2.y) * distW),
+                    topGradAttn4.z * ((v3.z - v1.z) + (v4.z + v1.z - v3.z - v2.z) * distW),
+                    topGradAttn4.w * ((v3.w - v1.w) + (v4.w + v1.w - v3.w - v2.w) * distW));
+                float4 gradW4 = make_float4(
+                    topGradAttn4.x * ((v2.x - v1.x) + (v4.x + v1.x - v3.x - v2.x) * distH),
+                    topGradAttn4.y * ((v2.y - v1.y) + (v4.y + v1.y - v3.y - v2.y) * distH),
+                    topGradAttn4.z * ((v2.z - v1.z) + (v4.z + v1.z - v3.z - v2.z) * distH),
+                    topGradAttn4.w * ((v2.w - v1.w) + (v4.w + v1.w - v3.w - v2.w) * distH));
+
+                gradHWeightSum += gradH4.x + gradH4.y + gradH4.z + gradH4.w;
+                gradWWeightSum += gradW4.x + gradW4.y + gradW4.z + gradW4.w;
+            }
+
+            for (uint64_t m = embedDimsVec; m < embedDims; m++) {
+                float topGrad = static_cast<float>(baseGradPtr[m]);
                 float topGradAttn = topGrad * attnWeight;
 
-                float v1 = 0.0f, v2 = 0.0f, v3 = 0.0f, v4 = 0.0f;
-                if (hLow >= 0 && wLow >= 0) {
-                    v1 = static_cast<float>(valuePtr[offsetValue + hLow * hStride + wLow * wStride + m]);
-                }
-                if (hLow >= 0 && wLow < w - 1) {
-                    v2 = static_cast<float>(valuePtr[offsetValue + hLow * hStride + (wLow + 1) * wStride + m]);
-                }
-                if (hLow < h - 1 && wLow >= 0) {
-                    v3 = static_cast<float>(valuePtr[offsetValue + (hLow + 1) * hStride + wLow * wStride + m]);
-                }
-                if (hLow < h - 1 && wLow < w - 1) {
-                    v4 = static_cast<float>(valuePtr[offsetValue + (hLow + 1) * hStride + (wLow + 1) * wStride + m]);
-                }
+                float v1 = baseV1Ptr ? static_cast<float>(baseV1Ptr[m]) : 0.0f;
+                float v2 = baseV2Ptr ? static_cast<float>(baseV2Ptr[m]) : 0.0f;
+                float v3 = baseV3Ptr ? static_cast<float>(baseV3Ptr[m]) : 0.0f;
+                float v4 = baseV4Ptr ? static_cast<float>(baseV4Ptr[m]) : 0.0f;
 
-                if (hLow >= 0 && wLow >= 0) {
-                    asc_atomic_add(gradValuePtr + offsetValue + hLow * hStride + wLow * wStride + m,
-                                   static_cast<T>(w1 * topGradAttn));
-                }
-                if (hLow >= 0 && wLow < w - 1) {
-                    asc_atomic_add(gradValuePtr + offsetValue + hLow * hStride + (wLow + 1) * wStride + m,
-                                   static_cast<T>(w2 * topGradAttn));
-                }
-                if (hLow < h - 1 && wLow >= 0) {
-                    asc_atomic_add(gradValuePtr + offsetValue + (hLow + 1) * hStride + wLow * wStride + m,
-                                   static_cast<T>(w3 * topGradAttn));
-                }
-                if (hLow < h - 1 && wLow < w - 1) {
-                    asc_atomic_add(gradValuePtr + offsetValue + (hLow + 1) * hStride + (wLow + 1) * wStride + m,
-                                   static_cast<T>(w4 * topGradAttn));
-                }
+                if (baseGV1Ptr) asc_atomic_add(baseGV1Ptr + m, static_cast<T>(w1 * topGradAttn));
+                if (baseGV2Ptr) asc_atomic_add(baseGV2Ptr + m, static_cast<T>(w2 * topGradAttn));
+                if (baseGV3Ptr) asc_atomic_add(baseGV3Ptr + m, static_cast<T>(w3 * topGradAttn));
+                if (baseGV4Ptr) asc_atomic_add(baseGV4Ptr + m, static_cast<T>(w4 * topGradAttn));
 
                 gradWeightSum += topGrad * (w1 * v1 + w2 * v2 + w3 * v3 + w4 * v4);
-                float gradHVal = topGradAttn * ((v3 - v1) + (v4 + v1 - v3 - v2) * distW);
-                float gradWVal = topGradAttn * ((v2 - v1) + (v4 + v1 - v3 - v2) * distH);
-                gradHWeightSum += gradHVal;
-                gradWWeightSum += gradWVal;
+                gradHWeightSum += topGradAttn * ((v3 - v1) + (v4 + v1 - v3 - v2) * distW);
+                gradWWeightSum += topGradAttn * ((v2 - v1) + (v4 + v1 - v3 - v2) * distH);
             }
 
             gradWeightPtr[offsetWeight + nqloop * maxUbNum + query] = static_cast<T>(gradWeightSum);
