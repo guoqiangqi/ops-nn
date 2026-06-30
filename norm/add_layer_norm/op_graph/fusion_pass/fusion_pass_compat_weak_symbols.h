@@ -23,16 +23,14 @@ namespace fusion {
 // InferShapeUtil (9.1.0) - 用于 Replacement 阶段对 replacement graph 做 shape/dtype 推导
 // 注意：使用此头文件时，不要同时 include infer_shape_util.h
 class InferShapeUtil {
- public:
-  __attribute__((weak))
-  static Status InferShape(const Graph &replacement_graph, const SubgraphBoundary &subgraph_boundary);
-  __attribute__((weak))
-  static Status InferShape(const Graph &replacement_graph, const MatchResult &match_result);
-  __attribute__((weak))
-  static Status InferShape(const Graph &replacement_graph, const GNode &matched_node);
+public:
+    __attribute__((weak)) static Status InferShape(const Graph& replacement_graph,
+                                                   const SubgraphBoundary& subgraph_boundary);
+    __attribute__((weak)) static Status InferShape(const Graph& replacement_graph, const MatchResult& match_result);
+    __attribute__((weak)) static Status InferShape(const Graph& replacement_graph, const GNode& matched_node);
 };
 
-}  // namespace fusion
-}  // namespace ge
+} // namespace fusion
+} // namespace ge
 
-#endif  // FUSION_PASS_COMPAT_WEAK_SYMBOLS_H_
+#endif // FUSION_PASS_COMPAT_WEAK_SYMBOLS_H_

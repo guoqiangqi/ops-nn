@@ -21,7 +21,7 @@ constexpr float DEFAULT_CLAMP_LIMIT = -1.0f;
 
 class SwigluGroupQuant : public OpDef {
 public:
-    explicit SwigluGroupQuant(const char *name) : OpDef(name)
+    explicit SwigluGroupQuant(const char* name) : OpDef(name)
     {
         this->Input("x")
             .ParamType(REQUIRED)

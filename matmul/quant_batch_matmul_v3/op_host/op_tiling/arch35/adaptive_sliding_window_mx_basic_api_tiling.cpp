@@ -78,15 +78,9 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::IsWithoutBatchTilingData() const
     return IsTensorapiCapable() && inputParams_.batchC == 1UL;
 }
 
-bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable()
-{
-    return IsMxBasicApiCapable(inputParams_);
-}
+bool AdaptiveSlidingWindowMXBasicAPITiling::IsCapable() { return IsMxBasicApiCapable(inputParams_); }
 
-uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const
-{
-    return inputParams_.batchC;
-}
+uint64_t AdaptiveSlidingWindowMXBasicAPITiling::GetBatchCoreCnt() const { return inputParams_.batchC; }
 
 const void* AdaptiveSlidingWindowMXBasicAPITiling::GetTilingData() const
 {
@@ -128,15 +122,15 @@ bool AdaptiveSlidingWindowMXBasicAPITiling::CalL1Tiling()
     basicTiling_.singleCoreK = inputParams_.kSize;
 
     basicTiling_.iterateOrder = 0U;
-    basicTiling_.dbL0c =
-        ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <= aicoreParams_.l0cSize) &&
-         CheckBiasAndScale(basicTiling_.baseN, DB_SIZE)) ?
-            DB_SIZE :
-            1U;
+    basicTiling_.dbL0c = ((basicTiling_.baseM * basicTiling_.baseN * DATA_SIZE_L0C * DB_SIZE <=
+                           aicoreParams_.l0cSize) &&
+                          CheckBiasAndScale(basicTiling_.baseN, DB_SIZE)) ?
+                             DB_SIZE :
+                             1U;
 
     L1TilingMode mode = isAFullLoad_ ? L1TilingMode::A_L1_FULL_LOAD : L1TilingMode::DEFAULT;
-    L1TilingDataCalculator l1Calculator(
-        inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN, basicTiling_.baseK);
+    L1TilingDataCalculator l1Calculator(inputParams_, compileInfo_, basicTiling_.baseM, basicTiling_.baseN,
+                                        basicTiling_.baseK);
     if (!l1Calculator.Compute(mode)) {
         return false;
     }
@@ -162,9 +156,8 @@ ge::graphStatus AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling()
     tilingData_.matmulTiling.isBias = inputParams_.hasBias ? 1UL : 0UL;
     tilingData_.matmulTiling.dbL0C = static_cast<uint8_t>(basicTiling_.dbL0c);
 
-    tilingData_.matmulTiling.scaleKL1 = std::min(
-        basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
-        basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
+    tilingData_.matmulTiling.scaleKL1 = std::min(basicTiling_.scaleFactorA * basicTiling_.stepKa * basicTiling_.baseK,
+                                                 basicTiling_.scaleFactorB * basicTiling_.stepKb * basicTiling_.baseK);
     CalculateNBufferNum4MX();
     if (basicTiling_.scaleFactorA >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorA <= SCALER_FACTOR_MAX &&
         basicTiling_.scaleFactorB >= SCALER_FACTOR_MIN && basicTiling_.scaleFactorB <= SCALER_FACTOR_MAX) {
@@ -186,11 +179,11 @@ void AdaptiveSlidingWindowMXBasicAPITiling::CalculateNBufferNum4MX()
     tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
     uint64_t kL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
     uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
-    usedL1Size +=
-        GetSizeWithDataType(
-            basicTiling_.baseN * ops::CeilDiv(static_cast<uint64_t>(tilingData_.matmulTiling.scaleKL1), MX_GROUP_SIZE),
-            inputParams_.scaleDtype) *
-        L1_TWO_BUFFER;
+    usedL1Size += GetSizeWithDataType(
+                      basicTiling_.baseN *
+                          ops::CeilDiv(static_cast<uint64_t>(tilingData_.matmulTiling.scaleKL1), MX_GROUP_SIZE),
+                      inputParams_.scaleDtype) *
+                  L1_TWO_BUFFER;
     if (inputParams_.hasBias) {
         usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
     }
@@ -247,8 +240,8 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData()
 {
     useWithoutBatchTilingData_ = IsWithoutBatchTilingData();
     tilingDataSize_ = useWithoutBatchTilingData_ ?
-        sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) :
-        sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
+                          sizeof(DequantBmm::QuantBatchMatmulV3TensorAPIWithoutBatchTilingData) :
+                          sizeof(DequantBmm::QuantBatchMatmulV3BasicAPITilingData);
 
     QuantBatchMatMulV3TilingUtil::SetCommonTilingData(inputParams_, tilingData_);
     tilingData_.params.x1QuantMode = static_cast<uint32_t>(optiling::BasicQuantMode::MX_PERGROUP_MODE);
@@ -293,6 +286,6 @@ void AdaptiveSlidingWindowMXBasicAPITiling::SetWithoutBatchTilingData()
     withoutBatchTilingData_.dbL0C = tilingData_.matmulTiling.dbL0C;
 }
 
-REGISTER_TILING_TEMPLATE_WITH_ARCH(
-    QuantBatchMatmulV3, AdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch, TILING_PRIORITY);
+REGISTER_TILING_TEMPLATE_WITH_ARCH(QuantBatchMatmulV3, AdaptiveSlidingWindowMXBasicAPITiling, supportedNpuArch,
+                                   TILING_PRIORITY);
 } // namespace optiling

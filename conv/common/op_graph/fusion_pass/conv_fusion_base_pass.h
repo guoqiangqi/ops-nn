@@ -27,19 +27,19 @@ namespace Conv {
 // Conv fusion base pass is used for single node matching, multi nodes replacing
 class __attribute__((visibility("default"))) ConvFusionBasePass : public ge::fusion::FusionBasePass {
 public:
-    ge::Status Run(ge::GraphPtr &graph, ge::CustomPassContext &pass_context) override;
+    ge::Status Run(ge::GraphPtr& graph, ge::CustomPassContext& pass_context) override;
 
 protected:
-    virtual std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode &convNode) = 0;
+    virtual std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convNode) = 0;
     // Required in quantization scene for creating PostCube node.
-    virtual bool PostCubeFusionImpl(
-        ge::GraphPtr &graph, ge::GNode &convNode, const ge::CustomPassContext &pass_context) = 0;
+    virtual bool PostCubeFusionImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                                    const ge::CustomPassContext& pass_context) = 0;
     virtual void InitMember() = 0;
-    virtual bool MeetRequirements(const ge::GNode &convNode) = 0;
+    virtual bool MeetRequirements(const ge::GNode& convNode) = 0;
     virtual ge::AscendString GetNodeType() const = 0;
     virtual std::map<std::string, NpuArch> GetSocSupportList() const = 0;
     virtual void PrintGraphStructure() const = 0;
-    virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode &convNode) = 0;
+    virtual ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convNode) = 0;
 
 protected:
     NpuArch npuArch = NpuArch::DAV_RESV;

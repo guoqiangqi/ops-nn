@@ -18,17 +18,16 @@
 
 #include "max_pool3d_grad_with_argmax_simd.h"
 using namespace AscendC;
-namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
-{
+namespace MaxPool3DGradWithArgmaxNCDHWNameSpace {
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-class MaxPool3DGradWithArgmaxNCDHWFullLoadKernel
-{
+class MaxPool3DGradWithArgmaxNCDHWFullLoadKernel {
 public:
     __aicore__ inline MaxPool3DGradWithArgmaxNCDHWFullLoadKernel(void){};
     __aicore__ inline void Init(GM_ADDR x, GM_ADDR grad, GM_ADDR argmax, GM_ADDR y, TPipe& pipeIn,
                                 const MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData& tilingData);
-    __aicore__ inline void ParseTilingData(const MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData& tilingData);
+    __aicore__ inline void ParseTilingData(
+        const MaxPool3DGradWithArgmaxOp::MaxPool3DGradWithArgmaxNCDHWTilingData& tilingData);
     __aicore__ inline void Process();
     __aicore__ inline void ScalarCompute(int64_t loopNum);
     __aicore__ inline void ProcessPerLoop();
@@ -36,13 +35,16 @@ public:
     __aicore__ inline void Compute();
 
     __aicore__ inline void fullLoadSingleLineProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                                  __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
+                                                       __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
     __aicore__ inline void fullLoadMultipleLineHwProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                                  __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
-    __aicore__ inline void fullLoadMultipleLineDhwProcessVF(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                                  __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
+                                                           __local_mem__ T2* argmaxAddr,
+                                                           __local_mem__ uint32_t* helpAddr);
+    __aicore__ inline void fullLoadMultipleLineDhwProcessVF(__local_mem__ computeType* yAddr,
+                                                            __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+                                                            __local_mem__ uint32_t* helpAddr);
     __aicore__ inline void fullLoadMultipleLineProcessVF2(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                                                  __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr);
+                                                          __local_mem__ T2* argmaxAddr,
+                                                          __local_mem__ uint32_t* helpAddr);
     __aicore__ inline void ProcessNoArgmaxBlock();
     __aicore__ inline void CopyOut();
 
@@ -141,11 +143,11 @@ public:
     constexpr static int32_t BLOCK_SIZE = platform::GetUbBlockSize();
     constexpr static int32_t V_REG_SIZE = platform::GetVRegSize();
 
-    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK =
-        BLOCK_SIZE / sizeof(T1) >= BLOCK_SIZE / sizeof(T2) ? BLOCK_SIZE / sizeof(T1) : BLOCK_SIZE / sizeof(T2);
+    constexpr static int64_t MAX_DATA_NUM_IN_ONE_BLOCK = BLOCK_SIZE / sizeof(T1) >= BLOCK_SIZE / sizeof(T2) ?
+                                                             BLOCK_SIZE / sizeof(T1) :
+                                                             BLOCK_SIZE / sizeof(T2);
     constexpr static int64_t VREG_LENGTH_DATA_NUM_T2 = platform::GetVRegSize() / sizeof(T2);
 };
-
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::Init(
@@ -230,7 +232,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::ScalarCompute(int64_t loopNum)
+__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::ScalarCompute(
+    int64_t loopNum)
 {
     int64_t baseBlockIdx = blockIdx_ * normalCoreProcessNum_ + loopNum;
     outPutGmOffset = baseBlockIdx * highAxisInner_ * dOutput_ * hOutput_ * wOutput_;
@@ -248,8 +251,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     wAxisIndex_ = 0;
     wOutputActual_ = wOutput_;
 
-    wOutputAligned_ =
-        (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+    wOutputAligned_ = (wOutputActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
+                      MAX_DATA_NUM_IN_ONE_BLOCK;
 
     int64_t dArgmaxActualStart = 0;
     int64_t dArgmaxActualEnd = dArgmax_;
@@ -259,8 +262,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     int64_t wArgmaxActualEnd = wArgmax_;
 
     wArgmaxActual_ = wArgmaxActualEnd - wArgmaxActualStart;
-    wArgmaxAligned_ =
-        (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK * MAX_DATA_NUM_IN_ONE_BLOCK;
+    wArgmaxAligned_ = (wArgmaxActual_ + MAX_DATA_NUM_IN_ONE_BLOCK - 1) / MAX_DATA_NUM_IN_ONE_BLOCK *
+                      MAX_DATA_NUM_IN_ONE_BLOCK;
     hArgmaxActual_ = hArgmaxActualEnd - hArgmaxActualStart;
     dArgmaxActual_ = dArgmaxActualEnd - dArgmaxActualStart;
 
@@ -272,7 +275,6 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     hAxisArgmaxOffset_ = hArgmaxActualStart * wArgmax_;
     wAxisArgmaxOffset_ = wArgmaxActualStart;
 }
-
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::CopyIn()
@@ -291,11 +293,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     loopModeParamsT1.loop2DstStride = dArgmaxActual_ * hArgmaxActual_ * wArgmaxAligned_ * sizeof(T1);
 
     SetLoopModePara(loopModeParamsT1, DataCopyMVType::OUT_TO_UB);
-    DataCopyExtParams copyOutParamT1 = {
-        static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)),
-        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+    DataCopyExtParams copyOutParamT1 = {static_cast<uint16_t>(hArgmaxActual_),
+                                        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T1)),
+                                        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T1)),
+                                        static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
 
     DataCopyPad(gradLocal, gradGm_[argmaxGmOffset], copyOutParamT1, paramsT1);
 
@@ -310,11 +311,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 
     uint32_t dstStrideT2 = (wArgmaxAligned_ - wArgmaxActual_) * sizeof(T2) / BLOCK_SIZE;
     SetLoopModePara(loopModeParamsT2, DataCopyMVType::OUT_TO_UB);
-    DataCopyExtParams copyOutParamT2 = {
-        static_cast<uint16_t>(hArgmaxActual_),
-        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T2)),
-        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T2)),
-        static_cast<uint32_t>(dstStrideT2), static_cast<uint32_t>(0)};
+    DataCopyExtParams copyOutParamT2 = {static_cast<uint16_t>(hArgmaxActual_),
+                                        static_cast<uint32_t>(wArgmaxActual_ * sizeof(T2)),
+                                        static_cast<uint32_t>((wArgmax_ - wArgmaxActual_) * sizeof(T2)),
+                                        static_cast<uint32_t>(dstStrideT2), static_cast<uint32_t>(0)};
 
     DataCopyPad(argmaxLocal, argmaxGm_[argmaxGmOffset], copyOutParamT2, paramsT2);
     ResetLoopModePara(DataCopyMVType::OUT_TO_UB);
@@ -361,7 +361,7 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     Duplicate(yLocal, computeType(0), calCount);
     LocalTensor<T1> gradLocal = gradQue_.DeQue<T1>();
     LocalTensor<T2> argmaxLocal = argmaxQue_.DeQue<T2>();
-    //UB
+    // UB
     __local_mem__ computeType* yAddr = (__local_mem__ computeType*)yLocal.GetPhyAddr();
     __local_mem__ T1* gradAddr = (__local_mem__ T1*)gradLocal.GetPhyAddr();
     __local_mem__ T2* argmaxAddr = (__local_mem__ T2*)argmaxLocal.GetPhyAddr();
@@ -415,9 +415,9 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 }
 
 template <typename T>
-__aicore__ inline void IndexConvNcNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxReg,
-                                     int64_t fullBatchCount,
-                                     int64_t highOutputOffset, int64_t highOutputSize, MicroAPI::MaskReg& pregT3)
+__aicore__ inline void IndexConvNcNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxReg, int64_t fullBatchCount,
+                                                int64_t highOutputOffset, int64_t highOutputSize,
+                                                MicroAPI::MaskReg& pregT3)
 {
     AscendC::MicroAPI::RegTensor<T> constReg;
     AscendC::MicroAPI::Duplicate(constReg, fullBatchCount);
@@ -428,26 +428,25 @@ __aicore__ inline void IndexConvNcNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxRe
     AscendC::MicroAPI::RegTensor<T> ncIndexIncReg;
     AscendC::MicroAPI::Div(ncIndexIncReg, indexIncReg, constReg, pregT3);
 
-    AscendC::MicroAPI::Muls(ncIndexIncReg, ncIndexIncReg, highOutputSize,
-                            pregT3);
+    AscendC::MicroAPI::Muls(ncIndexIncReg, ncIndexIncReg, highOutputSize, pregT3);
 
     AscendC::MicroAPI::Adds(argmaxReg, argmaxReg, highOutputOffset, pregT3);
     AscendC::MicroAPI::Add(argmaxReg, argmaxReg, ncIndexIncReg, pregT3);
 }
 
-
 template <typename T>
-__aicore__ inline void IndexConvNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxReg,
-                                     int64_t highOutputOffset, MicroAPI::MaskReg& pregT3)
+__aicore__ inline void IndexConvNcdhwFullLoad(MicroAPI::RegTensor<T>& argmaxReg, int64_t highOutputOffset,
+                                              MicroAPI::MaskReg& pregT3)
 {
     AscendC::MicroAPI::Adds(argmaxReg, argmaxReg, highOutputOffset, pregT3);
 }
 
 template <typename T1, typename T2>
 __aicore__ inline void DoMulNCNcdhwFullLoad(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                              __local_mem__ T2* argmaxAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
-                              uint32_t argmaxMaskCount, int32_t highOutputOffset,
-                              int32_t highOutputPlaneActual, int32_t highArgmaxPlaneActual, __local_mem__ uint32_t* helpAddr)
+                                            __local_mem__ T2* argmaxAddr,
+                                            MicroAPI::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount,
+                                            int32_t highOutputOffset, int32_t highOutputPlaneActual,
+                                            int32_t highArgmaxPlaneActual, __local_mem__ uint32_t* helpAddr)
 {
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<int32_t> argmaxReg;
@@ -460,7 +459,8 @@ __aicore__ inline void DoMulNCNcdhwFullLoad(__local_mem__ computeType* yAddr, __
     AscendC::MicroAPI::MaskReg pregT3 = AscendC::MicroAPI::UpdateMask<int32_t>(maskT3);
     GetConCurrentInput<T1, T2>(argmaxReg, gradReg, gradAddr, argmaxAddr, parallelRegIndex, pregT1, pregT2);
 
-    IndexConvNcNcdhwFullLoad<int32_t>(argmaxReg, highArgmaxPlaneActual, highOutputOffset, highOutputPlaneActual, pregT3);
+    IndexConvNcNcdhwFullLoad<int32_t>(argmaxReg, highArgmaxPlaneActual, highOutputOffset, highOutputPlaneActual,
+                                      pregT3);
     uint32_t argmaxMask = argmaxMaskCount;
     AscendC::MicroAPI::MaskReg pregArgmax = AscendC::MicroAPI::UpdateMask<int32_t>(argmaxMask);
     GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
@@ -468,8 +468,9 @@ __aicore__ inline void DoMulNCNcdhwFullLoad(__local_mem__ computeType* yAddr, __
 
 template <typename T1, typename T2>
 __aicore__ inline void DoSingleNchwFullLoad(__local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr,
-                              __local_mem__ T2* argmaxAddr, MicroAPI::RegTensor<uint32_t>& parallelRegIndex,
-                              uint32_t argmaxMaskCount, int32_t highOutputOffset)
+                                            __local_mem__ T2* argmaxAddr,
+                                            MicroAPI::RegTensor<uint32_t>& parallelRegIndex, uint32_t argmaxMaskCount,
+                                            int32_t highOutputOffset)
 {
     AscendC::MicroAPI::RegTensor<computeType> gradReg;
     AscendC::MicroAPI::RegTensor<int32_t> argmaxReg;
@@ -489,10 +490,10 @@ __aicore__ inline void DoSingleNchwFullLoad(__local_mem__ computeType* yAddr, __
     GradientAcc<int32_t>(yAddr, gradReg, argmaxReg, pregArgmax);
 }
 
-
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
 __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadSingleLineProcessVF(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ uint32_t* helpAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t wOutputActual = wOutputActual_;
@@ -521,8 +522,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
         GenInitial1DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize);
 
-        AscendC::MicroAPI::MaskReg allMask =
-            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg
+            allMask = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMask);
     }
     for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
@@ -536,16 +537,16 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                         AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                         for (uint16_t wRepeatIdx = 0; wRepeatIdx < repeatimes; wRepeatIdx++) {
                             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                                 uint32_t offset = (wBatchIdx + wRepeatIdx * computeSizeT2 * wProBatchSize +
-                                                hIdx * wArgmaxAligned + dArgmaxOffset + highArgmaxOffset);
+                                                   hIdx * wArgmaxAligned + dArgmaxOffset + highArgmaxOffset);
                                 AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                                DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, all, highOutputOffset);
+                                DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, all,
+                                                             highOutputOffset);
                             }
                         }
                     }
@@ -554,22 +555,24 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                         AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                            uint32_t offset = (wBatchIdx + repeatimes * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned + dArgmaxOffset +
-                                        highArgmaxOffset);
+                            uint32_t offset = (wBatchIdx + repeatimes * computeSizeT2 * wProBatchSize +
+                                               hIdx * wArgmaxAligned + dArgmaxOffset + highArgmaxOffset);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                            DoSingleNchwFullLoad<T1, T2>(
-                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, wRemainBatchCount, highOutputOffset);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex,
+                                                         wRemainBatchCount, highOutputOffset);
                         }
 
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                             uint32_t offset = (wBatchIdx + wRemainBatchCount * wProBatchSize +
-                                        repeatimes * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned + dArgmaxOffset + highArgmaxOffset);
+                                               repeatimes * computeSizeT2 * wProBatchSize + hIdx * wArgmaxAligned +
+                                               dArgmaxOffset + highArgmaxOffset);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, one, highOutputOffset);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, one,
+                                                         highOutputOffset);
                         }
                     }
                 }
@@ -579,8 +582,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineHwProcessVF(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
+__aicore__ inline void
+MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineHwProcessVF(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ uint32_t* helpAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t hOutput = hOutput_;
@@ -626,10 +631,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
         DhwGenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndex, wProBatchSize, hProBatchSize,
-                                    wArgmaxAligned, wFullBatchCount);
+                               wArgmaxAligned, wFullBatchCount);
         DhwGen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initialRegIndexOne, hProBatchSize, wArgmaxAligned);
-        AscendC::MicroAPI::MaskReg allMask =
-            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        AscendC::MicroAPI::MaskReg
+            allMask = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::DataCopy(helpAddr, initialRegIndex, allMask);
         AscendC::MicroAPI::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), initialRegIndexOne, allMask);
     }
@@ -644,8 +649,8 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                 AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
 
-                AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                 AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
 
@@ -653,17 +658,18 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
                             T2 offset = (dArgmaxOffset + highArgmaxOffset + wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                                        hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount);
+                                         hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                            DoSingleNchwFullLoad<T1, T2>(
-                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskBlock, highOutputOffset);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskBlock,
+                                                         highOutputOffset);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
                             T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                                        hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + dArgmaxOffset + highArgmaxOffset);
+                                         hIdx * wArgmaxAligned * hProBatchSize * hConcurrentCount + dArgmaxOffset +
+                                         highArgmaxOffset);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                            DoSingleNchwFullLoad<T1, T2>(
-                                yAddr, gradAddr, argmaxAddr, parallelRegIndex, blockOne, highOutputOffset);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, blockOne,
+                                                         highOutputOffset);
                         }
                     }
                 }
@@ -675,26 +681,26 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                 AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
 
-                AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                 AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                            blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset+ highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskRemainBatch, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskRemainBatch,
+                                                     highOutputOffset);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                            blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, remainBatchOne, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, remainBatchOne,
+                                                     highOutputOffset);
                     }
                 }
             }
@@ -704,28 +710,28 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                 AscendC::MicroAPI::RegTensor<uint32_t> initialRegIndexOne;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
 
-                AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 AscendC::MicroAPI::DataCopy(initialRegIndex, helpAddr);
                 AscendC::MicroAPI::DataCopy(initialRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + hProBatchIdx * wArgmaxAligned +
-                            hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                            blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndex, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskRemainTail, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, maskRemainTail,
+                                                     highOutputOffset);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset =
-                            (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
-                            hRemainBatchCount * hProBatchSize * wArgmaxAligned +
-                            blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned + dArgmaxOffset + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     hRemainBatchCount * hProBatchSize * wArgmaxAligned +
+                                     blockConcurrentCount * hConcurrentCount * hProBatchSize * wArgmaxAligned +
+                                     dArgmaxOffset + highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initialRegIndexOne, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                            yAddr, gradAddr, argmaxAddr, parallelRegIndex, remainTailOne, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, remainTailOne,
+                                                     highOutputOffset);
                     }
                 }
             }
@@ -734,8 +740,10 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
 }
 
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineDhwProcessVF(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
+__aicore__ inline void
+MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineDhwProcessVF(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ uint32_t* helpAddr)
 {
     int64_t wOutput = wOutput_;
     int64_t hOutput = hOutput_;
@@ -802,30 +810,30 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
 
-        GenInitial3DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize, wProBatchSize,
-                                        hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
-        Gen3DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize, wArgmaxAligned,
-                                        hFullBatchCount, hArgmaxActual);
-        GenInitial3DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize, wProBatchSize,
-                                        1, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
-        Gen3DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize, wArgmaxAligned,
-                                        1, hArgmaxActual);
+        GenInitial3DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, dProBatchSize, hProBatchSize,
+                            wProBatchSize, hFullBatchCount, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+        Gen3DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, dProBatchSize, hProBatchSize,
+                      wArgmaxAligned, hFullBatchCount, hArgmaxActual);
+        GenInitial3DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexDw, dProBatchSize, hProBatchSize,
+                            wProBatchSize, 1, hArgmaxActual, wFullBatchCount, wArgmaxAligned);
+        Gen3DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOneDw, dProBatchSize, hProBatchSize,
+                      wArgmaxAligned, 1, hArgmaxActual);
         DhwGenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, hProBatchSize,
-                                        wArgmaxAligned, wFullBatchCount);
+                               wArgmaxAligned, wFullBatchCount);
         DhwGen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, hProBatchSize, wArgmaxAligned);
-        
-        AscendC::MicroAPI::MaskReg allMask =
-            AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+
+        AscendC::MicroAPI::MaskReg
+            allMask = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::DataCopy(helpAddr, initial3DRegIndex, allMask);
         AscendC::MicroAPI::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
 
         AscendC::MicroAPI::DataCopy(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexDw, allMask);
-        AscendC::MicroAPI::DataCopy(
-            helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOneDw, allMask);
+        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOneDw,
+                                    allMask);
 
         AscendC::MicroAPI::DataCopy(helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
-        AscendC::MicroAPI::DataCopy(
-            helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
+        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne,
+                                    allMask);
     }
 
     for (uint16_t highIdx = 0; highIdx < highAxisActual; ++highIdx) {
@@ -838,33 +846,31 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                     AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
                     AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     AscendC::MicroAPI::DataCopy(initial3DRegIndex, helpAddr);
                     AscendC::MicroAPI::DataCopy(initial3DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                            T2 offset = (wBatchIdx
-                                        + hProBatchIdx * wArgmaxAligned
-                                        + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                        + dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount
-                                        + highArgmaxOffset);
+                            T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
 
-                                AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
-                                DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0, highOutputOffset);
+                            AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0,
+                                                         highOutputOffset);
                         }
 
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
-                                        + hProBatchIdx * wArgmaxAligned
-                                        + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                        + dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount
-                                        + highArgmaxOffset);
+                            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
 
                             AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
-                            DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1, highOutputOffset);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1,
+                                                         highOutputOffset);
                         }
                     }
                 }
@@ -874,31 +880,32 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                     AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexDw;
                     AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOneDw;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial3DRegIndexDw, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
-                    AscendC::MicroAPI::DataCopy(initial3DRegIndexOneDw, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::DataCopy(initial3DRegIndexDw,
+                                                helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::DataCopy(initial3DRegIndexOneDw,
+                                                helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
                     for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                            T2 offset = (wBatchIdx
-                                        + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
-                                        + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                        + dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount
-                                        + highArgmaxOffset);
+                            T2 offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
 
                             AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexDw, offset, allMaskU32);
-                            DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, highOutputOffset);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2,
+                                                         highOutputOffset);
                         }
                         for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
-                                        + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
-                                        + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                        + dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount
-                                        + highArgmaxOffset);
+                            T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                         (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                         dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                         dIdx * dProBatchSize * hArgmaxActual * wArgmaxAligned * hwConcurrentCount +
+                                         highArgmaxOffset);
                             AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOneDw, offset, allMaskU32);
-                            DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3, highOutputOffset);
+                            DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3,
+                                                         highOutputOffset);
                         }
                     }
                 }
@@ -911,31 +918,31 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                 AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
                 AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 AscendC::MicroAPI::DataCopy(initial3DRegIndex, helpAddr);
                 AscendC::MicroAPI::DataCopy(initial3DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset = (wBatchIdx
-                                    + hProBatchIdx * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask4, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask4,
+                                                     highOutputOffset);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
-                                    + hProBatchIdx * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5,
+                                                     highOutputOffset);
                     }
                 }
             }
@@ -944,32 +951,34 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                 AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexDw;
                 AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOneDw;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 AscendC::MicroAPI::DataCopy(initial3DRegIndexDw, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
-                AscendC::MicroAPI::DataCopy(initial3DRegIndexOneDw, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+                AscendC::MicroAPI::DataCopy(initial3DRegIndexOneDw,
+                                            helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset = (wBatchIdx
-                                    + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexDw, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask6, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask6,
+                                                     highOutputOffset);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
-                                    + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                     (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual *
+                                         wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOneDw, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask7, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask7,
+                                                     highOutputOffset);
                     }
                 }
             }
@@ -981,31 +990,32 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                 AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
                 AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 AscendC::MicroAPI::DataCopy(initial2DRegIndex, helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
-                AscendC::MicroAPI::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
+                AscendC::MicroAPI::DataCopy(initial2DRegIndexOne,
+                                            helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset = (wBatchIdx
-                                    + hProBatchIdx * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask8, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask8,
+                                                     highOutputOffset);
                     }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
-                                    + hProBatchIdx * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask9, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask9,
+                                                     highOutputOffset);
                     }
                 }
             }
@@ -1014,42 +1024,45 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                 AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
                 AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
                 AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                AscendC::MicroAPI::MaskReg
+                    allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                 AscendC::MicroAPI::DataCopy(initial2DRegIndex, helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
-                AscendC::MicroAPI::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
+                AscendC::MicroAPI::DataCopy(initial2DRegIndexOne,
+                                            helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
                 for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                        T2 offset = (wBatchIdx
-                                    + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask10, highOutputOffset);
-                        }
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask10,
+                                                     highOutputOffset);
+                    }
                     for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount
-                                    + (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned
-                                    + dProBatchIdx * hArgmaxActual * wArgmaxAligned
-                                    + (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize * hArgmaxActual * wArgmaxAligned
-                                    + highArgmaxOffset);
+                        T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                     (hProBatchIdx + hFullBatchCount * hProBatchSize) * wArgmaxAligned +
+                                     dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                                     (dRemainBatchCount + dBlockConcurrentCount * hwConcurrentCount) * dProBatchSize *
+                                         hArgmaxActual * wArgmaxAligned +
+                                     highArgmaxOffset);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
-                        DoSingleNchwFullLoad<T1, T2>(
-                                    yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask11, highOutputOffset);
+                        DoSingleNchwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask11,
+                                                     highOutputOffset);
                     }
                 }
             }
-         }
+        }
     }
 }
 
-
 template <typename T1, typename T2, const uint32_t IS_CHECK_RANGE>
-__aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineProcessVF2(
-    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr, __local_mem__ uint32_t* helpAddr)
+__aicore__ inline void
+MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHECK_RANGE>::fullLoadMultipleLineProcessVF2(
+    __local_mem__ computeType* yAddr, __local_mem__ T1* gradAddr, __local_mem__ T2* argmaxAddr,
+    __local_mem__ uint32_t* helpAddr)
 {
     int64_t curOutPutGmoffset = outPutGmOffset;
     int64_t curArgmaxGmoffset = argmaxGmOffset;
@@ -1117,25 +1130,29 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
                       hFullBatchCount, dFullBatchCount, depthStride, highStride);
         GenInitial4DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexDW, wProBatchSize, hProBatchSize,
                             wArgmaxAligned, wFullBatchCount, 1, dFullBatchCount, depthStride, highStride);
-        Gen4DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxAligned,
-                      1, dFullBatchCount, depthStride, highStride);
-        GenInitial3DHighIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, highStride, wProBatchSize, hProBatchSize,
-                            wArgmaxAligned, wFullBatchCount, hFullBatchCount);
-        Gen3DHighIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, highStride, hProBatchSize, wArgmaxAligned,
-                      hFullBatchCount);
-        GenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize, dArgmaxActual * hArgmaxActual,
-                            wArgmaxAligned, wFullBatchCount);
-        Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual, wArgmaxAligned);
-        AscendC::MicroAPI::MaskReg allMask =
-        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+        Gen4DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial4DRegIndexOneHD, hProBatchSize, wArgmaxAligned, 1,
+                      dFullBatchCount, depthStride, highStride);
+        GenInitial3DHighIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndex, highStride, wProBatchSize,
+                                hProBatchSize, wArgmaxAligned, wFullBatchCount, hFullBatchCount);
+        Gen3DHighIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial3DRegIndexOne, highStride, hProBatchSize,
+                          wArgmaxAligned, hFullBatchCount);
+        GenInitial2DIndices((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndex, wProBatchSize,
+                            dArgmaxActual * hArgmaxActual, wArgmaxAligned, wFullBatchCount);
+        Gen2DIndexOne((AscendC::MicroAPI::RegTensor<int32_t>&)initial2DRegIndexOne, dArgmaxActual * hArgmaxActual,
+                      wArgmaxAligned);
+        AscendC::MicroAPI::MaskReg
+            allMask = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
         AscendC::MicroAPI::DataCopy(helpAddr, initial4DRegIndex, allMask);
         AscendC::MicroAPI::DataCopy(helpAddr + V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexOne, allMask);
         AscendC::MicroAPI::DataCopy(helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndex, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne, allMask);
+        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t), initial3DRegIndexOne,
+                                    allMask);
         AscendC::MicroAPI::DataCopy(helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndex, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne, allMask);
+        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t), initial2DRegIndexOne,
+                                    allMask);
         AscendC::MicroAPI::DataCopy(helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexDW, allMask);
-        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexOneHD, allMask);
+        AscendC::MicroAPI::DataCopy(helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t), initial4DRegIndexOneHD,
+                                    allMask);
     }
 
     for (uint16_t highBlockIdx = 0; highBlockIdx < highBlockConcurrentCount; ++highBlockIdx) {
@@ -1144,33 +1161,37 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                 dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndex;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                         AscendC::MicroAPI::DataCopy(initial4DRegIndex, helpAddr);
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndex, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0, highOutputOffset,
-                                                                highOutputPlaneActual, dFullBatchCount * hFullBatchCount * wFullBatchCount, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask0,
+                                                     highOutputOffset, highOutputPlaneActual,
+                                                     dFullBatchCount * hFullBatchCount * wFullBatchCount, helpAddr);
                     }
                 }
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                 dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                         AscendC::MicroAPI::DataCopy(initial4DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOne, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1, highOutputOffset,
-                                                                highOutputPlaneActual, dFullBatchCount * hFullBatchCount, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask1,
+                                                     highOutputOffset, highOutputPlaneActual,
+                                                     dFullBatchCount * hFullBatchCount, helpAddr);
                     }
                 }
             }
@@ -1183,33 +1204,40 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
             for (uint16_t hTailIdx = 0; hTailIdx < hRemainTail; hTailIdx++) {
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                    T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
+                                 dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexDW;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial4DRegIndexDW, helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::DataCopy(initial4DRegIndexDW,
+                                                    helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexDW, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2, highOutputOffset,
-                                                                highOutputPlaneActual, dFullBatchCount * wFullBatchCount, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask2,
+                                                     highOutputOffset, highOutputPlaneActual,
+                                                     dFullBatchCount * wFullBatchCount, helpAddr);
                     }
                 }
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = wBatchIdx + wProBatchSize * wFullBatchCount + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset;
+                    T2 offset = wBatchIdx + wProBatchSize * wFullBatchCount +
+                                (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
+                                dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset;
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOneHD;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial4DRegIndexOneHD, helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::DataCopy(initial4DRegIndexOneHD,
+                                                    helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOneHD, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3, highOutputOffset,
-                                                                highOutputPlaneActual, dFullBatchCount, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask3,
+                                                     highOutputOffset, highOutputPlaneActual, dFullBatchCount,
+                                                     helpAddr);
                     }
                 }
             }
@@ -1222,33 +1250,41 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
             for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                    T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                                 (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                                 highArgmaxOffset);
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial3DRegIndex, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::DataCopy(initial3DRegIndex,
+                                                    helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask4, highOutputOffset,
-                                                highOutputPlaneActual, hFullBatchCount * wFullBatchCount, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask4,
+                                                     highOutputOffset, highOutputPlaneActual,
+                                                     hFullBatchCount * wFullBatchCount, helpAddr);
                     }
                 }
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned + (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                                 (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                                 highArgmaxOffset);
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial3DRegIndexOne, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::DataCopy(initial3DRegIndexOne,
+                                                    helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5, highOutputOffset,
-                                                                highOutputPlaneActual, hFullBatchCount, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask5,
+                                                     highOutputOffset, highOutputPlaneActual, hFullBatchCount,
+                                                     helpAddr);
                     }
                 }
             }
@@ -1261,69 +1297,82 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
         for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
             for (uint16_t hTailIdx = 0; hTailIdx < hRemainTail; hTailIdx++) {
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned + (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                    T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
+                                 (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                                 highArgmaxOffset);
                     __VEC_SCOPE__
                     {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial2DRegIndex, helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::DataCopy(initial2DRegIndex,
+                                                    helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask6, highOutputOffset,
-                                                            highOutputPlaneActual, wFullBatchCount, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask6,
+                                                     highOutputOffset, highOutputPlaneActual, wFullBatchCount,
+                                                     helpAddr);
                     }
                 }
                 for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned + (dProBatchSize * dFullBatchCount + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
-                   __VEC_SCOPE__
-                   {
+                    T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                                 (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
+                                 (dProBatchSize * dFullBatchCount + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                                 highArgmaxOffset);
+                    __VEC_SCOPE__
+                    {
                         AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
                         AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                        AscendC::MicroAPI::MaskReg allMaskU32 =
-                        AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                        AscendC::MicroAPI::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
+                        AscendC::MicroAPI::MaskReg
+                            allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                        AscendC::MicroAPI::DataCopy(initial2DRegIndexOne,
+                                                    helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
 
                         AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
-                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask7, highOutputOffset,
-                                                                        highOutputPlaneActual, 1, helpAddr);
+                        DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask7,
+                                                     highOutputOffset, highOutputPlaneActual, 1, helpAddr);
                     }
                 }
             }
         }
     }
 
-    uint32_t highArgmaxOffset = highBlockConcurrentCount * highConcurrentCount * dArgmaxActual * hArgmaxActual * wArgmaxAligned;
-    uint32_t highOutputOffset= highBlockConcurrentCount * highConcurrentCount * dOutputActual * hOutputActual * wOutputActual;
+    uint32_t highArgmaxOffset = highBlockConcurrentCount * highConcurrentCount * dArgmaxActual * hArgmaxActual *
+                                wArgmaxAligned;
+    uint32_t highOutputOffset = highBlockConcurrentCount * highConcurrentCount * dOutputActual * hOutputActual *
+                                wOutputActual;
     for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
         for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned +
+                             highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndex;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     AscendC::MicroAPI::DataCopy(initial4DRegIndex, helpAddr);
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndex, offset, allMaskU32);
                     DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask8, highOutputOffset,
-                                                            highOutputPlaneActual, dFullBatchCount * hFullBatchCount * wFullBatchCount, helpAddr);
+                                                 highOutputPlaneActual,
+                                                 dFullBatchCount * hFullBatchCount * wFullBatchCount, helpAddr);
                 }
             }
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                             dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOne;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
                     AscendC::MicroAPI::DataCopy(initial4DRegIndexOne, helpAddr + V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOne, offset, allMaskU32);
                     DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask9, highOutputOffset,
-                                                    highOutputPlaneActual, dFullBatchCount * hFullBatchCount, helpAddr);
+                                                 highOutputPlaneActual, dFullBatchCount * hFullBatchCount, helpAddr);
                 }
             }
         }
@@ -1332,33 +1381,39 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     for (uint16_t dProBatchIdx = 0; dProBatchIdx < dProBatchSize; dProBatchIdx++) {
         for (uint16_t hProBatchIdx = 0; hProBatchIdx < hRemainTail; hProBatchIdx++) {
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned +
+                             dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexDW;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial4DRegIndexDW, helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::DataCopy(initial4DRegIndexDW,
+                                                helpAddr + INDEX_SIX * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexDW, offset, allMaskU32);
-                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask10, highOutputOffset,
-                                                        highOutputPlaneActual, dFullBatchCount * wFullBatchCount, helpAddr);
+                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask10,
+                                                 highOutputOffset, highOutputPlaneActual,
+                                                 dFullBatchCount * wFullBatchCount, helpAddr);
                 }
             }
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned + dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                             (hProBatchSize * hFullBatchCount + hProBatchIdx) * wArgmaxAligned +
+                             dProBatchIdx * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial4DRegIndexOneHD;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial4DRegIndexOneHD, helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::DataCopy(initial4DRegIndexOneHD,
+                                                helpAddr + INDEX_SEVEN * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial4DRegIndexOneHD, offset, allMaskU32);
-                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask11, highOutputOffset,
-                                                            highOutputPlaneActual, dFullBatchCount, helpAddr);
+                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask11,
+                                                 highOutputOffset, highOutputPlaneActual, dFullBatchCount, helpAddr);
                 }
             }
         }
@@ -1367,33 +1422,40 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
         for (uint16_t hProBatchIdx = 0; hProBatchIdx < hProBatchSize; hProBatchIdx++) {
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned + (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + hProBatchIdx * wArgmaxAligned +
+                             (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                             highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndex;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial3DRegIndex, helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::DataCopy(initial3DRegIndex,
+                                                helpAddr + INDEX_TWO * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndex, offset, allMaskU32);
-                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask12, highOutputOffset,
-                                                        highOutputPlaneActual, hFullBatchCount * wFullBatchCount, helpAddr);
+                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask12,
+                                                 highOutputOffset, highOutputPlaneActual,
+                                                 hFullBatchCount * wFullBatchCount, helpAddr);
                 }
             }
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned + (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + hProBatchIdx * wArgmaxAligned +
+                             (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                             highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial3DRegIndexOne;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial3DRegIndexOne, helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::DataCopy(initial3DRegIndexOne,
+                                                helpAddr + INDEX_THREE * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial3DRegIndexOne, offset, allMaskU32);
-                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask13, highOutputOffset,
-                                                           highOutputPlaneActual, hFullBatchCount, helpAddr);
+                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask13,
+                                                 highOutputOffset, highOutputPlaneActual, hFullBatchCount, helpAddr);
                 }
             }
         }
@@ -1402,38 +1464,45 @@ __aicore__ inline void MaxPool3DGradWithArgmaxNCDHWFullLoadKernel<T1, T2, IS_CHE
     for (uint16_t dTailIdx = 0; dTailIdx < dRemainTail; dTailIdx++) {
         for (uint16_t hTailIdx = 0; hTailIdx < hRemainTail; hTailIdx++) {
             for (uint16_t wBatchIdx = 0; wBatchIdx < wProBatchSize; wBatchIdx++) {
-                T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned + (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
+                             (dFullBatchCount * dProBatchSize + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                             highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndex;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial2DRegIndex, helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::DataCopy(initial2DRegIndex,
+                                                helpAddr + INDEX_FOUR * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndex, offset, allMaskU32);
-                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask14, highOutputOffset,
-                                                        highOutputPlaneActual, wFullBatchCount, helpAddr);
+                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask14,
+                                                 highOutputOffset, highOutputPlaneActual, wFullBatchCount, helpAddr);
                 }
             }
             for (uint16_t wBatchIdx = 0; wBatchIdx < wRemainTail; wBatchIdx++) {
-                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount + (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned + (dProBatchSize * dFullBatchCount + dTailIdx) * hArgmaxActual * wArgmaxAligned + highArgmaxOffset);
+                T2 offset = (wBatchIdx + wProBatchSize * wFullBatchCount +
+                             (hProBatchSize * hFullBatchCount + hTailIdx) * wArgmaxAligned +
+                             (dProBatchSize * dFullBatchCount + dTailIdx) * hArgmaxActual * wArgmaxAligned +
+                             highArgmaxOffset);
                 __VEC_SCOPE__
                 {
                     AscendC::MicroAPI::RegTensor<uint32_t> initial2DRegIndexOne;
                     AscendC::MicroAPI::RegTensor<uint32_t> parallelRegIndex;
-                    AscendC::MicroAPI::MaskReg allMaskU32 =
-                    AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
-                    AscendC::MicroAPI::DataCopy(initial2DRegIndexOne, helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
+                    AscendC::MicroAPI::MaskReg
+                        allMaskU32 = AscendC::MicroAPI::CreateMask<uint32_t, AscendC::MicroAPI::MaskPattern::ALL>();
+                    AscendC::MicroAPI::DataCopy(initial2DRegIndexOne,
+                                                helpAddr + INDEX_FIVE * V_REG_SIZE / sizeof(uint32_t));
 
                     AscendC::MicroAPI::Adds(parallelRegIndex, initial2DRegIndexOne, offset, allMaskU32);
-                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask15, highOutputOffset,
-                                                            highOutputPlaneActual, 1, helpAddr);
+                    DoMulNCNcdhwFullLoad<T1, T2>(yAddr, gradAddr, argmaxAddr, parallelRegIndex, mask15,
+                                                 highOutputOffset, highOutputPlaneActual, 1, helpAddr);
                 }
             }
         }
     }
 }
 
-}  // namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
-#endif  // MAX_POOL_GRAD_WITH_ARGMAX_SIMD_IMPL_H_
+} // namespace MaxPool3DGradWithArgmaxNCDHWNameSpace
+#endif // MAX_POOL_GRAD_WITH_ARGMAX_SIMD_IMPL_H_

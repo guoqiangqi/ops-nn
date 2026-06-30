@@ -27,15 +27,12 @@ using namespace test_conv_fusion_framework;
 #define CONV_DEBUG false
 class Conv2DPostCubeToExtendConv2DFusionPassTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        std::cout << "Conv2DPostCubeToExtendConv2DFusionPassTest SetUp" << std::endl;
-    }
+    static void SetUpTestCase() { std::cout << "Conv2DPostCubeToExtendConv2DFusionPassTest SetUp" << std::endl; }
 
-    static void TearDownTestCase() {
-        std::cout << "Conv2DPostCubeToExtendConv2DFusionPassTest TearDown" << std::endl;
-    }
+    static void TearDownTestCase() { std::cout << "Conv2DPostCubeToExtendConv2DFusionPassTest TearDown" << std::endl; }
 
-    void TestTotalPass(std::string passName, GraphPtr &graph, Status expcetRes = SUCCESS) {
+    void TestTotalPass(std::string passName, GraphPtr& graph, Status expcetRes = SUCCESS)
+    {
         if (CONV_DEBUG) {
             std::string dumpName = passName + "_before";
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
@@ -53,8 +50,9 @@ protected:
         }
     }
 
-    void TestConvPostCubeFusion(TestGraph &testGraphBuilder, std::string passName, GraphPtr &graph,
-        Status expcetRes = SUCCESS) {
+    void TestConvPostCubeFusion(TestGraph& testGraphBuilder, std::string passName, GraphPtr& graph,
+                                Status expcetRes = SUCCESS)
+    {
         if (CONV_DEBUG) {
             std::string dumpName = passName + "_before";
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
@@ -77,7 +75,8 @@ protected:
         }
     }
 
-    void TestPostCubeTrans(TestGraph &testGraphBuilder, std::string passName, GraphPtr &graph) {
+    void TestPostCubeTrans(TestGraph& testGraphBuilder, std::string passName, GraphPtr& graph)
+    {
         if (CONV_DEBUG) {
             std::string dumpName = passName + "_before";
             graph->DumpToFile(Graph::DumpFormat::kOnnx, AscendString(dumpName.c_str()));
@@ -102,11 +101,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_fusion_success
     TestGraph testGraphBuilder("conv2d_dequant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -120,11 +119,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_fusion_success
     TestGraph testGraphBuilder("conv2d_dequant_fusion_success_nhwc");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC).WithBias())
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NHWC))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC).WithBias())
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NHWC))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -138,11 +137,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_relu_to_extendconv2d_f
     TestGraph testGraphBuilder("conv2d_relu_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
-        .Connect("Conv2D", 0, "Relu", 0)
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -156,11 +155,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_leakyrelu_to_conv2d_po
     TestGraph testGraphBuilder("conv2d_leakyrelu_to_conv2d_postcube_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu", DT_FLOAT16))
-        .Connect("Conv2D", 0, "LeakyRelu", 0)
-        .SetOutput("LeakyRelu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "LeakyRelu", 0)
+                     .SetOutput("LeakyRelu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "LeakyRelu"));
@@ -174,13 +173,13 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_leakyrelu_to_e
     TestGraph testGraphBuilder("conv2d_dequant_leakyrelu_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu", DT_FLOAT16))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("AscendDequant", 0, "LeakyRelu", 0)
-        .SetOutput("LeakyRelu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddLeakyRelu(LeakyReluConfig::Basic("LeakyRelu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("AscendDequant", 0, "LeakyRelu", 0)
+                     .SetOutput("LeakyRelu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -196,11 +195,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_requant_fusion_success
     TestGraph testGraphBuilder("conv2d_requant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .SetOutput("AscendRequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .SetOutput("AscendRequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
@@ -214,11 +213,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_bias_requant_fusion_su
     TestGraph testGraphBuilder("conv2d_bias_requant_fusion_success_nhwc");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC).WithBias())
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant", FORMAT_NHWC))
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .SetOutput("AscendRequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC).WithBias())
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant", FORMAT_NHWC))
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .SetOutput("AscendRequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
@@ -232,14 +231,14 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_requant_fusion
     TestGraph testGraphBuilder("conv2d_dequant_requant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .SetOutput("AscendDequant")
-        .SetOutput("AscendRequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendRequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -254,14 +253,14 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_requant_out1_requant_o
     TestGraph testGraphBuilder("conv2d_requant_out1_requant_out2_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant1"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant2"))
-        .Connect("Conv2D", 0, "AscendRequant1", 0)
-        .Connect("Conv2D", 0, "AscendRequant2", 0)
-        .SetOutput("AscendRequant1")
-        .SetOutput("AscendRequant2")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant1"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant2"))
+                     .Connect("Conv2D", 0, "AscendRequant1", 0)
+                     .Connect("Conv2D", 0, "AscendRequant2", 0)
+                     .SetOutput("AscendRequant1")
+                     .SetOutput("AscendRequant2")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::CountNodes(graph, "AscendRequant") == 2);
@@ -275,14 +274,14 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_requant_fusion
     TestGraph testGraphBuilder("conv2d_dequant_requant_fusion_success_nhwc");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NHWC))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant", FORMAT_NHWC))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .SetOutput("AscendDequant")
-        .SetOutput("AscendRequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_INT8, DT_INT32, FORMAT_NHWC))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant", DT_FLOAT16, FORMAT_NHWC))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant", FORMAT_NHWC))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendRequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -297,16 +296,16 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_relu_out1_quant_relu_o
     TestGraph testGraphBuilder("conv2d_relu_out1_quant_relu_out2_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16))
-        .AddRelu(ReluConfig::Basic("Relu2", DT_FLOAT16))
-        .Connect("Conv2D", 0, "Relu1", 0)
-        .Connect("Conv2D", 0, "AscendQuant", 0)
-        .Connect("AscendQuant", 0, "Relu2", 0)
-        .SetOutput("Relu")
-        .SetOutput("Relu2")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu2", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "Relu1", 0)
+                     .Connect("Conv2D", 0, "AscendQuant", 0)
+                     .Connect("AscendQuant", 0, "Relu2", 0)
+                     .SetOutput("Relu")
+                     .SetOutput("Relu2")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -321,17 +320,17 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_multi_3_output_to_post
     TestGraph testGraphBuilder("conv2d_multi_3_output_to_postcube_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .AddRelu(ReluConfig::Basic("Relu"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .Connect("Conv2D", 0, "Relu", 0)
-        .SetOutput("AscendDequant")
-        .SetOutput("AscendRequant")
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("AscendRequant")
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -347,13 +346,13 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_relu_to_extend
     TestGraph testGraphBuilder("conv2d_dequant_relu_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("AscendDequant", 0, "Relu", 0)
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("AscendDequant", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -368,13 +367,13 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_requant_relu_to_extend
     TestGraph testGraphBuilder("conv2d_requant_relu_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .Connect("AscendRequant", 0, "Relu", 0)
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .Connect("AscendRequant", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
@@ -389,13 +388,13 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_quant_relu_to_extendco
     TestGraph testGraphBuilder("conv2d_quant_relu_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
-        .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
-        .Connect("Conv2D", 0, "AscendQuant", 0)
-        .Connect("AscendQuant", 0, "Relu", 0)
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
+                     .Connect("Conv2D", 0, "AscendQuant", 0)
+                     .Connect("AscendQuant", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -410,14 +409,14 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_out1_quant_relu_out2_t
     TestGraph testGraphBuilder("conv2d_out1_quant_relu_out2_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
-        .Connect("Conv2D", 0, "AscendQuant", 0)
-        .Connect("AscendQuant", 0, "Relu", 0)
-        .SetOutput("Conv2D")
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
+                     .Connect("Conv2D", 0, "AscendQuant", 0)
+                     .Connect("AscendQuant", 0, "Relu", 0)
+                     .SetOutput("Conv2D")
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -432,16 +431,16 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_out1_requant_r
     TestGraph testGraphBuilder("conv2d_dequant_out1_requant_relu_out2_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .Connect("AscendRequant", 0, "Relu", 0)
-        .SetOutput("AscendDequant")
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_INT8))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .Connect("AscendRequant", 0, "Relu", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -452,23 +451,24 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_out1_requant_r
 }
 
 // Conv2D + Dequant + Relu(1) -- Requant + Relu(2) -> ExtendConv2D
-TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_relu_out1_requant_relu_out2_to_extendconv2d_fusion_success)
+TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest,
+       conv2d_dequant_relu_out1_requant_relu_out2_to_extendconv2d_fusion_success)
 {
     TestGraph testGraphBuilder("conv2d_dequant_relu_out1_requant_relu_out2_to_extendconv2d_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .AddRelu(ReluConfig::Basic("Relu2", DT_INT8))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .Connect("AscendDequant", 0, "Relu1", 0)
-        .Connect("AscendRequant", 0, "Relu2", 0)
-        .SetOutput("Relu1")
-        .SetOutput("Relu2")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .AddRelu(ReluConfig::Basic("Relu2", DT_INT8))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .Connect("AscendDequant", 0, "Relu1", 0)
+                     .Connect("AscendRequant", 0, "Relu2", 0)
+                     .SetOutput("Relu1")
+                     .SetOutput("Relu2")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -484,11 +484,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_quant_fusion_success)
     TestGraph testGraphBuilder("conv2d_quant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16))
-        .Connect("Conv2D", 0, "AscendQuant", 0)
-        .SetOutput("AscendQuant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "AscendQuant", 0)
+                     .SetOutput("AscendQuant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendQuant"));
@@ -502,12 +502,12 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_out1_relu_out2_fusion_
     TestGraph testGraphBuilder("conv2d_out1_relu_out2_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
-        .Connect("Conv2D", 0, "Relu", 0)
-        .SetOutput("Conv2D")
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .SetOutput("Conv2D")
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -521,12 +521,12 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_out1_quant_out2_fusion
     TestGraph testGraphBuilder("conv2d_out1_quant_out2_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
-        .Connect("Conv2D", 0, "AscendQuant", 0)
-        .SetOutput("Conv2D")
-        .SetOutput("AscendQuant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant"))
+                     .Connect("Conv2D", 0, "AscendQuant", 0)
+                     .SetOutput("Conv2D")
+                     .SetOutput("AscendQuant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendQuant"));
@@ -540,12 +540,12 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_out1_dequant_out2_fusi
     TestGraph testGraphBuilder("conv2d_out1_dequant_out2_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("Conv2D")
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("Conv2D")
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -559,14 +559,14 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_dequant_out1_relu_out2
     TestGraph testGraphBuilder("conv2d_dequant_out1_relu_out2_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .Connect("AscendDequant", 0, "Relu", 0)
-        .SetOutput("AscendDequant")
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .AddRelu(ReluConfig::Basic("Relu", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .Connect("AscendDequant", 0, "Relu", 0)
+                     .SetOutput("AscendDequant")
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendDequant"));
@@ -581,14 +581,14 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_quant_quant_fusion_suc
     TestGraph testGraphBuilder("conv2d_quant_quant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant1"))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant2"))
-        .Connect("Conv2D", 0, "AscendQuant1", 0)
-        .Connect("Conv2D", 0, "AscendQuant2", 0)
-        .SetOutput("AscendQuant1")
-        .SetOutput("AscendQuant2")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant1"))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant2"))
+                     .Connect("Conv2D", 0, "AscendQuant1", 0)
+                     .Connect("Conv2D", 0, "AscendQuant2", 0)
+                     .SetOutput("AscendQuant1")
+                     .SetOutput("AscendQuant2")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendQuant"));
@@ -602,18 +602,18 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_relu_quant_quant_fusio
     TestGraph testGraphBuilder("conv2d_relu_quant_quant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant1"))
-        .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant2"))
-        .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
-        .AddRelu(ReluConfig::Basic("Relu2", DT_FLOAT16))
-        .Connect("Conv2D", 0, "AscendQuant1", 0)
-        .Connect("Conv2D", 0, "AscendQuant2", 0)
-        .Connect("AscendQuant1", 0, "Relu1", 0)
-        .Connect("AscendQuant2", 0, "Relu2", 0)
-        .SetOutput("Relu1")
-        .SetOutput("Relu2")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D", DT_FLOAT16, DT_FLOAT16))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant1"))
+                     .AddAscendQuant(AscendQuantConfig::Basic("AscendQuant2"))
+                     .AddRelu(ReluConfig::Basic("Relu1", DT_FLOAT16))
+                     .AddRelu(ReluConfig::Basic("Relu2", DT_FLOAT16))
+                     .Connect("Conv2D", 0, "AscendQuant1", 0)
+                     .Connect("Conv2D", 0, "AscendQuant2", 0)
+                     .Connect("AscendQuant1", 0, "Relu1", 0)
+                     .Connect("AscendQuant2", 0, "Relu2", 0)
+                     .SetOutput("Relu1")
+                     .SetOutput("Relu2")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -628,14 +628,14 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_requant_requant_fusion
     TestGraph testGraphBuilder("conv2d_requant_requant_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant1"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant2"))
-        .Connect("Conv2D", 0, "AscendRequant1", 0)
-        .Connect("Conv2D", 0, "AscendRequant2", 0)
-        .SetOutput("AscendRequant1")
-        .SetOutput("AscendRequant2")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant1"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant2"))
+                     .Connect("Conv2D", 0, "AscendRequant1", 0)
+                     .Connect("Conv2D", 0, "AscendRequant2", 0)
+                     .SetOutput("AscendRequant1")
+                     .SetOutput("AscendRequant2")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
@@ -649,16 +649,16 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_requant_relu_relu_fusi
     TestGraph testGraphBuilder("conv2d_requant_relu_relu_fusion_success");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
-        .AddRelu(ReluConfig::Basic("Relu1", DT_INT8))
-        .AddRelu(ReluConfig::Basic("Relu2", DT_INT8))
-        .Connect("Conv2D", 0, "AscendRequant", 0)
-        .Connect("AscendRequant", 0, "Relu1", 0)
-        .Connect("AscendRequant", 0, "Relu2", 0)
-        .SetOutput("Relu1")
-        .SetOutput("Relu2")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendRequant(AscendRequantConfig::Basic("AscendRequant"))
+                     .AddRelu(ReluConfig::Basic("Relu1", DT_INT8))
+                     .AddRelu(ReluConfig::Basic("Relu2", DT_INT8))
+                     .Connect("Conv2D", 0, "AscendRequant", 0)
+                     .Connect("AscendRequant", 0, "Relu1", 0)
+                     .Connect("AscendRequant", 0, "Relu2", 0)
+                     .SetOutput("Relu1")
+                     .SetOutput("Relu2")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "AscendRequant"));
@@ -673,17 +673,17 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_multi_other_f
     TestGraph testGraphBuilder("conv2d_postcube_multi_other_fusion_success_first");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddRelu(ReluConfig::Basic("Relu"))
-        .AddPostCube(PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0())
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .Connect("Conv2D", 0, "Relu", 0)
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("FixPipe")
-        .SetOutput("Relu")
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .AddPostCube(PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0())
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("FixPipe")
+                     .SetOutput("Relu")
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
@@ -701,17 +701,17 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_multi_other_f
     TestGraph testGraphBuilder("conv2d_postcube_multi_other_fusion_success_second");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddRelu(ReluConfig::Basic("Relu"))
-        .AddPostCube(PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0())
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "Relu", 0)
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("Relu")
-        .SetOutput("FixPipe")
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .AddPostCube(PostCubeConfig::Basic("FixPipe", DT_INT8).WithScale0())
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("Relu")
+                     .SetOutput("FixPipe")
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
@@ -729,17 +729,17 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_multi_other_f
     TestGraph testGraphBuilder("conv2d_postcube_multi_other_fusion_success_first");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddRelu(ReluConfig::Basic("Relu"))
-        .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .Connect("Conv2D", 0, "Relu", 0)
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("FixPipe")
-        .SetOutput("Relu")
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("FixPipe")
+                     .SetOutput("Relu")
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
@@ -757,17 +757,17 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_postcube_multi_other_f
     TestGraph testGraphBuilder("conv2d_postcube_multi_other_fusion_success_second");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddRelu(ReluConfig::Basic("Relu"))
-        .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "Relu", 0)
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("Relu")
-        .SetOutput("FixPipe")
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("Relu")
+                     .SetOutput("FixPipe")
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
@@ -784,11 +784,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, print_graph_structure_test)
     TestGraph testGraphBuilder("print_graph_structure_test");
 
     auto graph = testGraphBuilder.SetSocMC62CM12A()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddRelu(ReluConfig::Basic("Relu"))
-        .Connect("Conv2D", 0, "Relu", 0)
-        .SetOutput("Relu")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddRelu(ReluConfig::Basic("Relu"))
+                     .Connect("Conv2D", 0, "Relu", 0)
+                     .SetOutput("Relu")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Relu"));
@@ -828,11 +828,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_not_support_fusion_for
     TestGraph testGraphBuilder("conv2d_not_support_fusion_format_test1");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     testGraphBuilder.UpdateNodeInputDesc("Conv2D", 0, DT_INT8, FORMAT_NHWC);
     testGraphBuilder.UpdateNodeOutputDesc("Conv2D", 0, DT_INT32, FORMAT_NCHW);
@@ -849,11 +849,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_not_support_fusion_for
     TestGraph testGraphBuilder("conv2d_not_support_fusion_format_test2");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     testGraphBuilder.UpdateNodeInputDesc("Conv2D", 1, DT_INT8, FORMAT_NHWC);
 
@@ -869,11 +869,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_not_support_fusion_for
     TestGraph testGraphBuilder("conv2d_not_support_fusion_format_test3");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     testGraphBuilder.UpdateNodeOutputDesc("Conv2D", 0, DT_INT32, FORMAT_NHWC);
 
@@ -889,11 +889,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, conv2d_not_support_fusion_for
     TestGraph testGraphBuilder("conv2d_not_support_fusion_format_test5");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     testGraphBuilder.UpdateNodeInputDesc("Conv2D", 1, DT_INT8, FORMAT_HWCN);
 
@@ -912,11 +912,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, fusion_failed_relu_postcube)
     postCubeConfig.SetAttr("fusion_op_list", std::vector<std::string>{"AscendDequant", "Relu"});
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddPostCube(postCubeConfig)
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .SetOutput("FixPipe")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddPostCube(postCubeConfig)
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .SetOutput("FixPipe")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
@@ -930,11 +930,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, fusion_failed_postcube_scale_
     TestGraph testGraphBuilder("fusion_failed_postcube_scale_fp32");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0(DT_FLOAT))
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .SetOutput("FixPipe")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0(DT_FLOAT))
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .SetOutput("FixPipe")
+                     .Build();
 
     EXPECT_TRUE(GraphChecker::HasNode(graph, "Conv2D"));
     EXPECT_TRUE(GraphChecker::HasNode(graph, "FixPipe"));
@@ -948,11 +948,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, fusion_failed_postcube_fp32_i
     TestGraph testGraphBuilder("fusion_failed_postcube_fp32_in");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .SetOutput("FixPipe")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .SetOutput("FixPipe")
+                     .Build();
 
     testGraphBuilder.UpdateNodeInputDesc("FixPipe", 0, DT_FLOAT, FORMAT_NCHW);
 
@@ -968,11 +968,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, fusion_failed_postcube_fp32_o
     TestGraph testGraphBuilder("fusion_failed_postcube_fp32_out");
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(Conv2DConfig::Basic("Conv2D"))
-        .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
-        .Connect("Conv2D", 0, "FixPipe", 0)
-        .SetOutput("FixPipe")
-        .Build();
+                     .AddConv2D(Conv2DConfig::Basic("Conv2D"))
+                     .AddPostCube(PostCubeConfig::Basic("FixPipe").WithScale0())
+                     .Connect("Conv2D", 0, "FixPipe", 0)
+                     .SetOutput("FixPipe")
+                     .Build();
 
     testGraphBuilder.UpdateNodeOutputDesc("FixPipe", 0, DT_FLOAT, FORMAT_NCHW);
 
@@ -991,11 +991,11 @@ TEST_F(Conv2DPostCubeToExtendConv2DFusionPassTest, extendconv2d_fused_op_impl_mo
     convCfg.SetAttr("_op_impl_mode_enum", int64_t(0x40));
 
     auto graph = testGraphBuilder.SetSocAscend950()
-        .AddConv2D(convCfg)
-        .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
-        .Connect("Conv2D", 0, "AscendDequant", 0)
-        .SetOutput("AscendDequant")
-        .Build();
+                     .AddConv2D(convCfg)
+                     .AddAscendDequant(AscendDequantConfig::Basic("AscendDequant"))
+                     .Connect("Conv2D", 0, "AscendDequant", 0)
+                     .SetOutput("AscendDequant")
+                     .Build();
 
     TestTotalPass("extendconv2d_fused_op_impl_mode_enum_is_default_0x1", graph, SUCCESS);
 

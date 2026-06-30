@@ -37,8 +37,8 @@ constexpr static uint32_t MAGIC_OSIZE_W_IDX = 8;
 template <typename VALUE_T, typename OFFSET_T, int64_t CHANNEL_LAST>
 class AdaptiveAvgPool2dGradSimt {
 public:
-    __aicore__ inline AdaptiveAvgPool2dGradSimt(
-        TPipe* pipe, const AdaptiveAvgPool2dGradSimtTiling* __restrict__ tilingData)
+    __aicore__ inline AdaptiveAvgPool2dGradSimt(TPipe* pipe,
+                                                const AdaptiveAvgPool2dGradSimtTiling* __restrict__ tilingData)
         : pipe_(pipe), tilingData_(tilingData)
     {}
     __aicore__ inline void Init(GM_ADDR yGrad, GM_ADDR xGrad);
@@ -53,8 +53,8 @@ private:
 };
 
 template <typename OFFSET_T, typename DIV_T>
-__simt_callee__ __aicore__ inline static OFFSET_T FloorDivMul(
-    OFFSET_T numerator, OFFSET_T mulFactor, DIV_T divisorMagic, DIV_T divisorShift)
+__simt_callee__ __aicore__ inline static OFFSET_T FloorDivMul(OFFSET_T numerator, OFFSET_T mulFactor,
+                                                              DIV_T divisorMagic, DIV_T divisorShift)
 {
     DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor);
     DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, divisorMagic, divisorShift);
@@ -62,39 +62,40 @@ __simt_callee__ __aicore__ inline static OFFSET_T FloorDivMul(
 }
 
 template <typename OFFSET_T, typename DIV_T>
-__simt_callee__ __aicore__ inline static OFFSET_T CeilDivMul(
-    OFFSET_T numerator, OFFSET_T mulFactor, OFFSET_T ceilAddend, DIV_T divisorMagic, DIV_T divisorShift)
+__simt_callee__ __aicore__ inline static OFFSET_T CeilDivMul(OFFSET_T numerator, OFFSET_T mulFactor,
+                                                             OFFSET_T ceilAddend, DIV_T divisorMagic,
+                                                             DIV_T divisorShift)
 {
-    DIV_T wideNumerator =
-        static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) + static_cast<DIV_T>(ceilAddend);
+    DIV_T wideNumerator = static_cast<DIV_T>(numerator) * static_cast<DIV_T>(mulFactor) +
+                          static_cast<DIV_T>(ceilAddend);
     DIV_T quotient = Simt::UintDiv<DIV_T>(wideNumerator, divisorMagic, divisorShift);
     return static_cast<OFFSET_T>(quotient);
 }
 
 template <typename OFFSET_T, typename DIV_T>
-__simt_callee__ __aicore__ inline static OFFSET_T StartIndexIn2Out(
-    OFFSET_T inIdx, OFFSET_T osize, DIV_T magicIsize, DIV_T shiftIsize)
+__simt_callee__ __aicore__ inline static OFFSET_T StartIndexIn2Out(OFFSET_T inIdx, OFFSET_T osize, DIV_T magicIsize,
+                                                                   DIV_T shiftIsize)
 {
     return FloorDivMul<OFFSET_T, DIV_T>(inIdx, osize, magicIsize, shiftIsize);
 }
 
 template <typename OFFSET_T, typename DIV_T>
-__simt_callee__ __aicore__ inline static OFFSET_T EndIndexIn2Out(
-    OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize, DIV_T magicIsize, DIV_T shiftIsize)
+__simt_callee__ __aicore__ inline static OFFSET_T EndIndexIn2Out(OFFSET_T inIdx, OFFSET_T isize, OFFSET_T osize,
+                                                                 DIV_T magicIsize, DIV_T shiftIsize)
 {
     return CeilDivMul<OFFSET_T, DIV_T>(inIdx + 1, osize, isize - 1, magicIsize, shiftIsize);
 }
 
 template <typename OFFSET_T, typename DIV_T>
-__simt_callee__ __aicore__ inline static OFFSET_T StartIndexOut2In(
-    OFFSET_T outIdx, OFFSET_T isize, DIV_T magicOsize, DIV_T shiftOsize)
+__simt_callee__ __aicore__ inline static OFFSET_T StartIndexOut2In(OFFSET_T outIdx, OFFSET_T isize, DIV_T magicOsize,
+                                                                   DIV_T shiftOsize)
 {
     return FloorDivMul<OFFSET_T, DIV_T>(outIdx, isize, magicOsize, shiftOsize);
 }
 
 template <typename OFFSET_T, typename DIV_T>
-__simt_callee__ __aicore__ inline static OFFSET_T EndIndexOut2In(
-    OFFSET_T outIdx, OFFSET_T osize, OFFSET_T isize, DIV_T magicOsize, DIV_T shiftOsize)
+__simt_callee__ __aicore__ inline static OFFSET_T EndIndexOut2In(OFFSET_T outIdx, OFFSET_T osize, OFFSET_T isize,
+                                                                 DIV_T magicOsize, DIV_T shiftOsize)
 {
     return CeilDivMul<OFFSET_T, DIV_T>(outIdx + 1, isize, osize - 1, magicOsize, shiftOsize);
 }
@@ -117,8 +118,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREAD_DIM) inline void AdaptiveAvgPool2dGra
     DIV_T shiftOsizeW = simtParams[MAGIC_OSIZE_W_IDX + 1];
 
     DIV_T count = nDims * cDims * inH * inW;
-    for (DIV_T index = blockIdx.x * blockDim.x + threadIdx.x; index < count;
-         index += gridDim.x * blockDim.x) {
+    for (DIV_T index = blockIdx.x * blockDim.x + threadIdx.x; index < count; index += gridDim.x * blockDim.x) {
         DIV_T temp1 = Simt::UintDiv(index, magicInW, shiftInW);
         DIV_T w = index - temp1 * static_cast<DIV_T>(inW);
         DIV_T temp2 = Simt::UintDiv(temp1, magicInH, shiftInH);

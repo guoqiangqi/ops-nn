@@ -54,8 +54,6 @@ static ge::graphStatus InferDataType4BNInferGrad(gert::InferDataTypeContext* con
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(BNInferGrad)
-    .InferShape(InferShape4BNInferGrad)
-    .InferDataType(InferDataType4BNInferGrad);
+IMPL_OP_INFERSHAPE(BNInferGrad).InferShape(InferShape4BNInferGrad).InferDataType(InferDataType4BNInferGrad);
 
 } // namespace ops

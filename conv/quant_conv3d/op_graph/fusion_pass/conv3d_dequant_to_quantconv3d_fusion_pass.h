@@ -27,9 +27,9 @@ namespace Conv {
 namespace Conv3DDequantToQuantconv3DFusion {
 using ge::AscendString;
 using ge::DataType;
-using ge::GNodePtr;
-using ge::GNode;
 using ge::Format;
+using ge::GNode;
+using ge::GNodePtr;
 
 const AscendString RELU_FLAG = "relu_flag";
 const AscendString SQRT_MODE = "sqrt_mode";
@@ -54,27 +54,26 @@ const std::vector<std::vector<DataType>> CONV_SUPPORT_DTYPES = {
 
 // Fmap Filter Output
 const std::vector<std::vector<Format>> CONV_SUPPORT_FORMATS_DAV_3510 = {
-    {ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW},
-    {ge::FORMAT_NDHWC, ge::FORMAT_DHWCN, ge::FORMAT_NDHWC}
-};
+    {ge::FORMAT_NCDHW, ge::FORMAT_NCDHW, ge::FORMAT_NCDHW}, {ge::FORMAT_NDHWC, ge::FORMAT_DHWCN, ge::FORMAT_NDHWC}};
 
 } // namespace Conv3DDequantToQuantconv3DFusion
 
 class __attribute__((visibility("default"))) Conv3DDequantToQuantConv3DFusionPass : public ConvFusionBasePass {
 protected:
-    std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode &convNode) override;
-    bool PostCubeFusionImpl(
-        ge::GraphPtr &graph, ge::GNode &convNode, const ge::CustomPassContext &pass_context) override;
+    std::unique_ptr<ge::fusion::SubgraphBoundary> ConstructBoundary(const ge::GNode& convNode) override;
+    bool PostCubeFusionImpl(ge::GraphPtr& graph, ge::GNode& convNode,
+                            const ge::CustomPassContext& pass_context) override;
     void InitMember() override;
-    bool MeetRequirements(const ge::GNode &convNode) override;
+    bool MeetRequirements(const ge::GNode& convNode) override;
     ge::AscendString GetNodeType() const override;
     std::map<std::string, NpuArch> GetSocSupportList() const override;
     void PrintGraphStructure() const override {};
-    ge::fusion::GraphUniqPtr Replacement(const ge::GNode &convNode) override;
+    ge::fusion::GraphUniqPtr Replacement(const ge::GNode& convNode) override;
+
 private:
-    bool GetPostCubeNodes(const ge::GNode &convNode);
-    void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo> &matchVec);
-    bool UpdateQuantConv3DDesc(ge::GNode *quantConv3D, ge::TensorDesc &postCubeOutDesc);
+    bool GetPostCubeNodes(const ge::GNode& convNode);
+    void SelectPostCubePassByWhiteList(std::vector<ops::PostCubePassInfo>& matchVec);
+    bool UpdateQuantConv3DDesc(ge::GNode* quantConv3D, ge::TensorDesc& postCubeOutDesc);
 
     ge::GNodePtr postCubeNode = nullptr;
 };

@@ -35,11 +35,13 @@ namespace ge {
 
 * @par Inputs:
 * Three inputs, including:
-* @li grads: A tensor of type float16 or float32 or bfloat16. Indicates the gradient of the BathNorm output parameter "y".
+* @li grads: A tensor of type float16 or float32 or bfloat16. Indicates the gradient of the BathNorm output parameter
+"y".
 * Shape support 4D and 5D. Format support NHWC, NCHW or NC1HWC0.
 * @li scale: A 1D tensor of type float32. Shape must be C channel.
 * Specifies the scaling factor. Has the same format as "grads".
-* @li batch_variance: A 1D tensor of type float32. Calculated variance, that is, the value of BatchNorm output parameter "batch_variance".
+* @li batch_variance: A 1D tensor of type float32. Calculated variance, that is, the value of BatchNorm output parameter
+"batch_variance".
 * Shape must be C channel. Has the same format as "grads". \n
 
 * @par Attributes:

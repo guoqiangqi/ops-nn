@@ -32,9 +32,9 @@ extern "C" {
  * @param [out] executor: 返回op执行器，包含算子计算流程。
  * @return aclnnStatus: 返回状态码。
  */
-__attribute__((visibility("default"))) aclnnStatus aclnnAntiMxQuantGetWorkspaceSize(
-    const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType, const aclTensor* y,
-    uint64_t* workspaceSize, aclOpExecutor** executor);
+__attribute__((visibility("default"))) aclnnStatus
+aclnnAntiMxQuantGetWorkspaceSize(const aclTensor* x, const aclTensor* mxscale, int64_t axis, int64_t dstType,
+                                 const aclTensor* y, uint64_t* workspaceSize, aclOpExecutor** executor);
 
 /**
  * @brief aclnnAntiMxQuant的第二段接口，用于执行计算。
@@ -45,7 +45,7 @@ __attribute__((visibility("default"))) aclnnStatus aclnnAntiMxQuantGetWorkspaceS
  * @return aclnnStatus: 返回状态码。
  */
 __attribute__((visibility("default"))) aclnnStatus aclnnAntiMxQuant(void* workspace, uint64_t workspaceSize,
-                                                                      aclOpExecutor* executor, aclrtStream stream);
+                                                                    aclOpExecutor* executor, aclrtStream stream);
 
 #ifdef __cplusplus
 }

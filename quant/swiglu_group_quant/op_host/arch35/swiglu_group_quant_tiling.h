@@ -16,7 +16,6 @@
 #ifndef SWIGLU_BLOCK_QUANT_TILING_H
 #define SWIGLU_BLOCK_QUANT_TILING_H
 
-
 #include <vector>
 #include <iostream>
 #include "register/op_impl_registry.h"
@@ -32,13 +31,13 @@
 namespace optiling {
 // ----------公共定义----------
 struct TilingRequiredParaInfo {
-    const gert::CompileTimeTensorDesc *desc;
-    const gert::StorageShape *shape;
+    const gert::CompileTimeTensorDesc* desc;
+    const gert::StorageShape* shape;
 };
 
 struct TilingOptionalParaInfo {
-    const gert::CompileTimeTensorDesc *desc;
-    const gert::Tensor *tensor;
+    const gert::CompileTimeTensorDesc* desc;
+    const gert::Tensor* tensor;
 };
 
 // ----------算子TilingData定义----------
@@ -80,11 +79,9 @@ struct SwigluGroupQuantCompileInfo {
 // ----------算子Tiling入参信息解析及check类----------
 class SwigluGroupQuantTiling {
 public:
-    explicit SwigluGroupQuantTiling(gert::TilingContext* tilingContext) : context_(tilingContext)
-    {
-    }
+    explicit SwigluGroupQuantTiling(gert::TilingContext* tilingContext) : context_(tilingContext) {}
     ~SwigluGroupQuantTiling() = default;
-    
+
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus DoOpTiling();
     ge::graphStatus GetWorkspaceSize();
@@ -98,6 +95,7 @@ public:
     ge::graphStatus CalcGroupIndexTiling();
     void SetTilingData();
     void SetTilingKey();
+
 private:
     using TotalSizeFunc = int64_t (SwigluGroupQuantTiling::*)(int64_t, int64_t) const;
 
@@ -116,7 +114,7 @@ private:
     int64_t CalcBlockQuantTotalSize(int64_t rowFactor, int64_t dFactor) const;
     int64_t CalcMxFp4QuantTotalSize(int64_t rowFactor, int64_t dFactor) const;
 
-    gert::TilingContext *context_ = nullptr;
+    gert::TilingContext* context_ = nullptr;
     uint64_t tilingKey_ = 0;
     SwigluGroupQuantTilingData tilingData_;
     uint64_t coreNum_ = 0;
@@ -133,7 +131,7 @@ private:
     int64_t rowLoopOfTailBlock_ = 0;
     int64_t rowFactor_ = 0;
     int64_t tailRowFactorOfFormerBlock_ = 0;
-    int64_t tailRowFactorOfTailBlock_= 0;
+    int64_t tailRowFactorOfTailBlock_ = 0;
     int64_t dLoop_ = 0;
     int64_t dFactor_ = 0;
     int64_t tailDFactor_ = 0;
@@ -154,5 +152,5 @@ private:
     platform_ascendc::SocVersion socVersion_ = platform_ascendc::SocVersion::ASCEND910B;
 };
 
-}  // namespace optiling
-#endif  // SWIGLU_CLIP_QUANT_TILING_H
+} // namespace optiling
+#endif // SWIGLU_CLIP_QUANT_TILING_H

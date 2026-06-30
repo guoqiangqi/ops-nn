@@ -21,19 +21,16 @@
 using namespace std;
 
 extern "C" __global__ __aicore__ void swiglu_mx_quant(GM_ADDR x, GM_ADDR group_index, GM_ADDR y, GM_ADDR mxscale,
-                                                          GM_ADDR workspace, GM_ADDR tiling);
+                                                      GM_ADDR workspace, GM_ADDR tiling);
 
 class SwigluMxQuantKernelTest : public testing::Test {
 protected:
-    static void SetUpTestCase() {
-        cout << "SwigluMxQuantKernelTest SetUp" << endl;
-    }
-    static void TearDownTestCase() {
-        cout << "SwigluMxQuantKernelTest TearDown" << endl;
-    }
+    static void SetUpTestCase() { cout << "SwigluMxQuantKernelTest SetUp" << endl; }
+    static void TearDownTestCase() { cout << "SwigluMxQuantKernelTest TearDown" << endl; }
 };
 
-static void RunKernelTest(size_t batchSize, size_t seqLen, size_t hiddenDim, int64_t roundMode, int64_t scaleAlg, uint64_t tilingKey)
+static void RunKernelTest(size_t batchSize, size_t seqLen, size_t hiddenDim, int64_t roundMode, int64_t scaleAlg,
+                          uint64_t tilingKey)
 {
     size_t inputSize = batchSize * seqLen * hiddenDim * 2 * sizeof(uint16_t);
     size_t outputSize = batchSize * seqLen * hiddenDim * sizeof(uint8_t);

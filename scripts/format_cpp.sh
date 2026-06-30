@@ -38,6 +38,7 @@ EXCLUDE_DIRS=(
     "build/"
     "build_out/"
     "third_party/"
+    "experimental/"
     ".git/"
 )
 

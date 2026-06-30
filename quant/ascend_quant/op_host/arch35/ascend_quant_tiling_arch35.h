@@ -23,8 +23,7 @@
 namespace optiling {
 using namespace Ops::NN::Optiling;
 namespace ascendquantregbase {
-enum class RoundMode
-{
+enum class RoundMode {
     MODE_ROUND = 0,
     MODE_FLOOR = 1,
     MODE_CEIL = 2,

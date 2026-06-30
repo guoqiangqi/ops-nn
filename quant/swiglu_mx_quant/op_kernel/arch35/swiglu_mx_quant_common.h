@@ -23,13 +23,16 @@
 #include "op_kernel/math_util.h"
 
 namespace SwigluMxQuant {
-template <typename Tp, Tp v> struct IntegralConstant {
+template <typename Tp, Tp v>
+struct IntegralConstant {
     static constexpr Tp value = v;
 };
 using trueType = IntegralConstant<bool, true>;
 using falseType = IntegralConstant<bool, false>;
-template <typename, typename> struct IsSame : public falseType {};
-template <typename Tp> struct IsSame<Tp, Tp> : public trueType {};
+template <typename, typename>
+struct IsSame : public falseType {};
+template <typename Tp>
+struct IsSame<Tp, Tp> : public trueType {};
 // Constants
 constexpr uint16_t NAN_CUSTOMIZATION = 0x7f81;
 constexpr uint32_t NAN_CUSTOMIZATION_FP32 = 0x7f810000;
@@ -70,34 +73,44 @@ constexpr uint32_t EXP_254 = 0x000000fe;
 constexpr uint32_t HALF_FOR_MAN = 0x00400000;
 constexpr int64_t OUT_ELE_NUM_ONE_BLK = 64;
 constexpr int64_t QUANT_ONCE_NUM = 256;
-constexpr int64_t X_ONCE_NUM = 512; // -1轴量化基本块是256, x基本块大小就是512
+constexpr int64_t X_ONCE_NUM = 512;         // -1轴量化基本块是256, x基本块大小就是512
 constexpr int64_t QUANT_ONCE_NUM_FP4 = 128; // 256个fp4的大小
-constexpr int64_t SCALE_ONCE_NUM = 8; // 256个数对应的scale是8
+constexpr int64_t SCALE_ONCE_NUM = 8;       // 256个数对应的scale是8
 constexpr int64_t CONST_64 = 64;
 constexpr int64_t CONST_32 = 32; // 每32个数计算一个scale
-constexpr int64_t CONST_2 = 2; // swiglu的activate_dim必须对2整除
-constexpr int64_t CONST_4 = 4; // 输出是fp4时, x的输入最后一维必须对4整除
+constexpr int64_t CONST_2 = 2;   // swiglu的activate_dim必须对2整除
+constexpr int64_t CONST_4 = 4;   // 输出是fp4时, x的输入最后一维必须对4整除
 
-static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32 = { AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
-constexpr static AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = { AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT };
-static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32_ONE = { AscendC::MicroAPI::RegLayout::ONE,
-    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
-static constexpr AscendC::MicroAPI::CastTrait CAST_HALF_TO_BF16 = { AscendC::MicroAPI::RegLayout::UNKNOWN,
-    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC };
-static constexpr AscendC::MicroAPI::CastTrait CAST_ZERO = { AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
-static constexpr AscendC::MicroAPI::CastTrait CAST_ONE = { AscendC::MicroAPI::RegLayout::ONE,
-    AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::UNKNOWN };
+static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+constexpr static AscendC::MicroAPI::CastTrait CAST_FP32_TO_FP16_BF16 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::NO_SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::MicroAPI::CastTrait CAST_BF16_FP16_TO_FP32_ONE = {
+    AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::MicroAPI::CastTrait CAST_HALF_TO_BF16 = {
+    AscendC::MicroAPI::RegLayout::UNKNOWN, AscendC::MicroAPI::SatMode::UNKNOWN,
+    AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_TRUNC};
+static constexpr AscendC::MicroAPI::CastTrait CAST_ZERO = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
+static constexpr AscendC::MicroAPI::CastTrait CAST_ONE = {
+    AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::UNKNOWN, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::UNKNOWN};
 
-static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_80 = { AscendC::MicroAPI::RegLayout::ZERO,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_81 = { AscendC::MicroAPI::RegLayout::ONE,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_82 = { AscendC::MicroAPI::RegLayout::TWO,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
-static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_83 = { AscendC::MicroAPI::RegLayout::THREE,
-    AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING, AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_80 = {
+    AscendC::MicroAPI::RegLayout::ZERO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_81 = {
+    AscendC::MicroAPI::RegLayout::ONE, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_82 = {
+    AscendC::MicroAPI::RegLayout::TWO, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
+static constexpr AscendC::MicroAPI::CastTrait CAST_32_TO_83 = {
+    AscendC::MicroAPI::RegLayout::THREE, AscendC::MicroAPI::SatMode::SAT, AscendC::MicroAPI::MaskMergeMode::ZEROING,
+    AscendC::RoundMode::CAST_RINT};
 } // namespace SwigluMxQuant
 #endif // SWIGLU_MX_QUANT_COMMON_H

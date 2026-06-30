@@ -39,7 +39,7 @@ public:
     __aicore__ inline void ParseTilingData(GM_ADDR tiling)
     {
         GET_TILING_DATA_WITH_STRUCT(SwigluGroupQuantGradTilingData, tilingData, tiling);
-        
+
         blockIdx = GetBlockIdx();
         totalTokens = tilingData.totalTokens;
         dimH = tilingData.dimH;
@@ -56,9 +56,9 @@ public:
         hasGroupIndex = tilingData.hasGroupIndex;
         hasClampLimit = tilingData.hasClampLimit;
         clampLimit = tilingData.clampLimit;
-        
+
         tokenStart = blockIdx * tokensPerCore;
-        
+
         tileLength = tileTokens * tileH;
         tileDataSize = tileLength * sizeof(float);
     }
@@ -71,10 +71,10 @@ public:
         } else {
             pipe.InitBuffer(xQueue, BUFFER_NUM, tileLength * BASE_SCENE_TILE_NUM * sizeof(float));
         }
-        
+
         if (hasWeight) {
-            pipe.InitBuffer(weightQueue, BUFFER_NUM, AlignUp(tileTokens, FP32_32B_ALIGN_NUM) * sizeof(float) +
-                                                     tileLength * sizeof(float));
+            pipe.InitBuffer(weightQueue, BUFFER_NUM,
+                            AlignUp(tileTokens, FP32_32B_ALIGN_NUM) * sizeof(float) + tileLength * sizeof(float));
             pipe.InitBuffer(yOriginQueue, BUFFER_NUM, tileLength * sizeof(float));
         }
 
@@ -104,13 +104,13 @@ public:
 
 protected:
     TPipe pipe;
-    
+
     TQue<TPosition::VECIN, BUFFER_NUM> gradYQueue;
     TQue<TPosition::VECIN, BUFFER_NUM> xQueue;
     TQue<TPosition::VECIN, BUFFER_NUM> weightQueue;
     TQue<TPosition::VECIN, BUFFER_NUM> yOriginQueue;
     TQue<TPosition::VECIN, BUFFER_NUM> zeroQueue;
-    
+
     uint32_t blockIdx = 0;
     uint32_t totalTokens = 0;
     uint32_t dimH = 0;
@@ -128,7 +128,7 @@ protected:
     uint32_t hasGroupIndex = 0;
     uint32_t hasClampLimit = 0;
     float clampLimit = 0.0f;
-    
+
     uint32_t tileLength = 0;
     uint32_t tileDataSize = 0;
 };

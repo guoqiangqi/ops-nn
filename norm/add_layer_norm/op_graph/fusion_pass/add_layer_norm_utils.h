@@ -1,5 +1,5 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -22,19 +22,12 @@
 #endif
 
 namespace ops {
-static bool IsScaler(const Shape& shape)
-{
-    return shape.GetDims().size() == 0;
-}
+static bool IsScaler(const Shape& shape) { return shape.GetDims().size() == 0; }
 
-static bool IsDynamicShape(const Shape& shape)
-{
-    return shape.GetShapeSize() == -1;
-}
+static bool IsDynamicShape(const Shape& shape) { return shape.GetShapeSize() == -1; }
 
-static void GetInputsInfo(
-    const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
-    std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats)
+static void GetInputsInfo(const std::vector<SubgraphInput>& subgraph_inputs, std::vector<Shape>& input_shapes,
+                          std::vector<DataType>& input_dtypes, std::vector<Format>& input_formats)
 {
     for (const auto& subgraph_input : subgraph_inputs) {
         auto match_node = subgraph_input.GetAllInputs().at(0);
@@ -48,8 +41,7 @@ static void GetInputsInfo(
     }
 }
 
-static Status InferShapeByGeUtils(
-    const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
+static Status InferShapeByGeUtils(const GraphUniqPtr& replace_graph, const std::vector<SubgraphInput>& subgraph_inputs)
 {
     std::vector<Shape> input_shapes;
     for (const auto& subgraph_input : subgraph_inputs) {
@@ -76,9 +68,9 @@ static bool IsInferShapeUtilAvailable()
 }
 #endif
 
-static Status InferShapeForReplacement(
-    const GraphUniqPtr& replace_graph, const std::unique_ptr<MatchResult>& match_result,
-    const std::vector<SubgraphInput>& subgraph_inputs)
+static Status InferShapeForReplacement(const GraphUniqPtr& replace_graph,
+                                       const std::unique_ptr<MatchResult>& match_result,
+                                       const std::vector<SubgraphInput>& subgraph_inputs)
 {
 // 90100000U 对应 ge-compiler 版本号 9.1.0，由以下公式计算得出：
 //   version_num = major * 10000000 + minor * 100000 + patch * 1000
@@ -92,9 +84,8 @@ static Status InferShapeForReplacement(
     return InferShapeByGeUtils(replace_graph, subgraph_inputs);
 }
 
-static bool IsAdd2InputValid(
-    const GNode& add1_node, const GNode& add2_node,
-    const AscendString& add1_node_name, const AscendString& add2_node_name, const std::string& pass_name)
+static bool IsAdd2InputValid(const GNode& add1_node, const GNode& add2_node, const AscendString& add1_node_name,
+                             const AscendString& add2_node_name, const std::string& pass_name)
 {
     TensorDesc add1_input0_desc;
     TensorDesc add1_input1_desc;
@@ -103,42 +94,40 @@ static bool IsAdd2InputValid(
     auto add1_input0_size = add1_input0_desc.GetShape().GetShapeSize();
     auto add1_input1_size = add1_input1_desc.GetShape().GetShapeSize();
     auto add1_inputx_desc = (add1_input0_size > add1_input1_size) ? add1_input0_desc : add1_input1_desc;
-    
+
     TensorDesc add2_inputx_desc;
     auto [input_node0, _] = add2_node.GetInDataNodesAndPortIndexs(0);
     AscendString add2_node_type;
     input_node0->GetType(add2_node_type);
     if (add2_node_type == "Add") {
         add2_node.GetInputDesc(1, add2_inputx_desc);
-    }else {
+    } else {
         add2_node.GetInputDesc(0, add2_inputx_desc);
     }
-    //check shape
+    // check shape
     if (!(add1_inputx_desc.GetShape().GetDims() == add2_inputx_desc.GetShape().GetDims())) {
-        OPS_LOG_D(
-            pass_name.c_str(), "only support %s input0 and %s input0 have same shape.",
-            add1_node_name.GetString(), add2_node_name.GetString());
+        OPS_LOG_D(pass_name.c_str(), "only support %s input0 and %s input0 have same shape.",
+                  add1_node_name.GetString(), add2_node_name.GetString());
         return false;
     }
-    //check dtype
+    // check dtype
     if (!(add1_inputx_desc.GetDataType() == add2_inputx_desc.GetDataType())) {
-        OPS_LOG_D(
-            pass_name.c_str(),
-            "Only support %s inputs and %s inputs have same dtype, but now Add1_input0_dtype is %d, Add2_input0_dtype is %d",
-            add1_node_name.GetString(), add2_node_name.GetString(), add1_inputx_desc.GetDataType(),
-            add2_inputx_desc.GetDataType());
+        OPS_LOG_D(pass_name.c_str(),
+                  "Only support %s inputs and %s inputs have same dtype, but now Add1_input0_dtype is %d, "
+                  "Add2_input0_dtype is %d",
+                  add1_node_name.GetString(), add2_node_name.GetString(), add1_inputx_desc.GetDataType(),
+                  add2_inputx_desc.GetDataType());
         return false;
     }
     return true;
 }
 
-static bool IsCast1HasControlEdge(
-    const std::unique_ptr<MatchResult>& match_result, int64_t cast1_capture_idx, const std::string& pass_name)
+static bool IsCast1HasControlEdge(const std::unique_ptr<MatchResult>& match_result, int64_t cast1_capture_idx,
+                                  const std::string& pass_name)
 {
     NodeIo cast1_node;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(cast1_capture_idx, cast1_node) != SUCCESS, false, pass_name.c_str(),
-        "get cast node failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(cast1_capture_idx, cast1_node) != SUCCESS, false, pass_name.c_str(),
+               "get cast node failed.");
     AscendString cast1_node_name;
     cast1_node.node.GetName(cast1_node_name);
     if (cast1_node.node.GetInControlNodes().size() != 0 || cast1_node.node.GetOutControlNodes().size() != 0) {
@@ -158,6 +147,5 @@ static void UpdateAddLayerNormFormat(const Format layernorm_node_format, GNode& 
     }
 }
 } // namespace ops
-
 
 #endif // NN_ADD_LAYER_NORM_FUSION_UTILS_H

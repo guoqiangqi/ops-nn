@@ -1,5 +1,5 @@
 /**
-* Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -132,9 +132,8 @@ Status GetLNV4BeginNormAxis(const GNode& layer_norm_node, int32_t& begin_norm_ax
     TensorDesc normalized_shape_input_desc;
     layer_norm_node.GetInputDesc(1, normalized_shape_input_desc);
     auto normalized_shape_shape = normalized_shape_input_desc.GetShape();
-    const int64_t normalized_shape_rank = (normalized_shape_shape.GetDimNum() == 0) ?
-                                              1 :
-                                              normalized_shape_shape.GetDim(0);
+    const int64_t normalized_shape_rank = (normalized_shape_shape.GetDimNum() == 0) ? 1 :
+                                                                                      normalized_shape_shape.GetDim(0);
     if (normalized_shape_rank <= 0) {
         OP_LOGE(kPassName.c_str(), "normalized_shape can not be -1");
         return FAILED;
@@ -146,14 +145,11 @@ Status GetLNV4BeginNormAxis(const GNode& layer_norm_node, int32_t& begin_norm_ax
 bool IsBeginNormAxisRight(const std::unique_ptr<MatchResult>& match_result)
 {
     NodeIo layer_norm_v4_node;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_v4_node) != SUCCESS, false,
-        kPassName.c_str(),
-        "get layernorm node failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_v4_node) != SUCCESS, false,
+               kPassName.c_str(), "get layernorm node failed.");
     NodeIo add2_node;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd2CaptureIdx, add2_node) != SUCCESS, false, kPassName.c_str(),
-        "get add2 node failed.");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kAdd2CaptureIdx, add2_node) != SUCCESS, false, kPassName.c_str(),
+               "get add2 node failed.");
     int32_t begin_norm_axis = -2;
     if (GetLNV4BeginNormAxis(layer_norm_v4_node.node, begin_norm_axis) != SUCCESS) {
         OPS_LOG_D(kPassName.c_str(), "Faile to get begin_norm_axis");
@@ -177,8 +173,8 @@ bool IsAdd1ShapeDataTypeValid(const GNode& add1_node, const AscendString& add1_n
 
     const auto add1_input0_shape = add1_input_0_tensor_desc.GetShape();
     const auto add1_input1_shape = add1_input_1_tensor_desc.GetShape();
-    auto [add1_inputx_shape, add1_inputbias_shape] = add1_input0_shape.GetShapeSize() > add1_input1_shape.
-                                                      GetShapeSize() ?
+    auto [add1_inputx_shape, add1_inputbias_shape] = add1_input0_shape.GetShapeSize() >
+                                                             add1_input1_shape.GetShapeSize() ?
                                                          std::pair{add1_input0_shape, add1_input1_shape} :
                                                          std::pair{add1_input1_shape, add1_input0_shape};
 
@@ -204,9 +200,8 @@ bool IsAdd1ShapeDataTypeValid(const GNode& add1_node, const AscendString& add1_n
     }
     const std::set<DataType> supported_datatype = {DT_FLOAT16, DT_BF16};
     if (supported_datatype.count(add1_input_0_tensor_desc.GetDataType()) == 0) {
-        OPS_LOG_D(
-            kPassName.c_str(), "Only support %s inputs fp16/bf16, but now is %d", add1_node_name.GetString(),
-            add1_input_0_tensor_desc.GetDataType());
+        OPS_LOG_D(kPassName.c_str(), "Only support %s inputs fp16/bf16, but now is %d", add1_node_name.GetString(),
+                  add1_input_0_tensor_desc.GetDataType());
         return false;
     }
     return true;
@@ -231,12 +226,10 @@ bool IsGammaBetaTensorDescAsExpect(const GNode& layer_norm_v4_node, const Shape&
         }
     }
     if (is_gamma_exist && is_beta_exist) {
-        OP_LOGE_IF(
-            gamma_tensor_desc.GetShape().GetDims() != beta_tensor_desc.GetShape().GetDims(), false,
-            kPassName.c_str(), "Only support gamma/beta have same shape.");
-        OP_LOGE_IF(
-            gamma_tensor_desc.GetDataType() != beta_tensor_desc.GetDataType(), false,
-            kPassName.c_str(), "Only support gamma/beta have same dtype.");
+        OP_LOGE_IF(gamma_tensor_desc.GetShape().GetDims() != beta_tensor_desc.GetShape().GetDims(), false,
+                   kPassName.c_str(), "Only support gamma/beta have same shape.");
+        OP_LOGE_IF(gamma_tensor_desc.GetDataType() != beta_tensor_desc.GetDataType(), false, kPassName.c_str(),
+                   "Only support gamma/beta have same dtype.");
     }
     return true;
 }
@@ -245,12 +238,10 @@ bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
 {
     NodeIo add1OutNode;
     NodeIo add2OutNode;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd1CaptureIdx, add1OutNode)!= SUCCESS, false, kPassName,
-        "Failed to GetCaptrue tensor");
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kAdd2CaptureIdx, add2OutNode) != SUCCESS, false, kPassName,
-        "Failed to GetCaptrue tensor");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kAdd1CaptureIdx, add1OutNode) != SUCCESS, false, kPassName,
+               "Failed to GetCaptrue tensor");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kAdd2CaptureIdx, add2OutNode) != SUCCESS, false, kPassName,
+               "Failed to GetCaptrue tensor");
     auto add1_node = add1OutNode.node;
     auto add2_node = add2OutNode.node;
     AscendString add1_node_name;
@@ -268,9 +259,8 @@ bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
     }
 
     NodeIo layer_norm_v4_output;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_v4_output) != SUCCESS, false, kPassName,
-        "Failed to get layernormv4");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_v4_output) != SUCCESS, false,
+               kPassName, "Failed to get layernormv4");
     auto layer_norm_v4_node = layer_norm_v4_output.node;
     AscendString layer_norm_node_name;
     layer_norm_v4_node.GetName(layer_norm_node_name);
@@ -284,33 +274,32 @@ bool IsAllInputShapeDtypeRight(const std::unique_ptr<MatchResult>& match_result)
     return true;
 }
 
-bool NeedCheckNormalizeShape(const AscendString& pattern_graph_name) {
+bool NeedCheckNormalizeShape(const AscendString& pattern_graph_name)
+{
     OPS_LOG_D(kPassName, "Is check normalize shape needed: %s", pattern_graph_name.GetString());
     std::string pattern_name_str = pattern_graph_name.GetString();
-    if (pattern_name_str.find("Gamma") == std::string::npos ||
-        pattern_name_str.find("Beta") == std::string::npos) {
+    if (pattern_name_str.find("Gamma") == std::string::npos || pattern_name_str.find("Beta") == std::string::npos) {
         return true;
-        }
+    }
     return false;
 }
 
-int64_t GetX1LastDim(const std::unique_ptr<MatchResult>& match_result) {
+int64_t GetX1LastDim(const std::unique_ptr<MatchResult>& match_result)
+{
     NodeIo x1_output;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kX1CaptureIdx, x1_output) != SUCCESS, false, kPassName,
-        "Failed to get x1 in GetX1LastDim");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kX1CaptureIdx, x1_output) != SUCCESS, false, kPassName,
+               "Failed to get x1 in GetX1LastDim");
     TensorDesc output_desc;
-    OP_LOGE_IF(
-        x1_output.node.GetOutputDesc(x1_output.index, output_desc) != GRAPH_SUCCESS, false, kPassName,
-        "Failed to get desc of x1");
+    OP_LOGE_IF(x1_output.node.GetOutputDesc(x1_output.index, output_desc) != GRAPH_SUCCESS, false, kPassName,
+               "Failed to get desc of x1");
     return output_desc.GetShape().GetDims().back();
 }
 
-bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_result) {
+bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_result)
+{
     NodeIo norm_shape_io;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kNormShapeCaptureIdx, norm_shape_io) != SUCCESS, false, kPassName,
-        "Failed to get layernorm in NormalizeShapeEqualXLastDim");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kNormShapeCaptureIdx, norm_shape_io) != SUCCESS, false, kPassName,
+               "Failed to get layernorm in NormalizeShapeEqualXLastDim");
     auto norm_shape = norm_shape_io.node;
     AscendString type;
     norm_shape.GetType(type);
@@ -321,20 +310,19 @@ bool NormalizeShapeEqualXLastDim(const std::unique_ptr<MatchResult>& match_resul
     Tensor const_tensor;
     norm_shape.GetAttr("value", const_tensor);
     TensorDesc normalize_shape_tensor_desc;
-    OP_LOGE_IF(
-        norm_shape.GetOutputDesc(0, normalize_shape_tensor_desc) != GRAPH_SUCCESS, false, kPassName,
-        "Failed to get tensor desc of layer norm");
+    OP_LOGE_IF(norm_shape.GetOutputDesc(0, normalize_shape_tensor_desc) != GRAPH_SUCCESS, false, kPassName,
+               "Failed to get tensor desc of layer norm");
     auto data_type = normalize_shape_tensor_desc.GetDataType();
-    OP_LOGE_IF(
-       data_type != DT_INT32 && data_type != DT_INT64, false, kPassName,
-        "Data type of normalize_shape must be int32 or int64");
+    OP_LOGE_IF(data_type != DT_INT32 && data_type != DT_INT64, false, kPassName,
+               "Data type of normalize_shape must be int32 or int64");
     int64_t normalize_shape = -1;
     if (data_type == DT_INT32) {
-        normalize_shape = *reinterpret_cast<const int32_t *>(const_tensor.GetData());
-    }else {
-        normalize_shape = *reinterpret_cast<const int64_t *>(const_tensor.GetData());
+        normalize_shape = *reinterpret_cast<const int32_t*>(const_tensor.GetData());
+    } else {
+        normalize_shape = *reinterpret_cast<const int64_t*>(const_tensor.GetData());
     }
-    if (normalize_shape == -1) return false;
+    if (normalize_shape == -1)
+        return false;
     return GetX1LastDim(match_result) == normalize_shape;
 }
 
@@ -343,9 +331,9 @@ struct OptionalFillInfo {
     float32_t fill_value;
 };
 
-es::EsTensorHolder GetOrFillOptionalInput(
-    const GNode& layer_norm_node, const es::EsTensorHolder& normalize_shape, const OptionalFillInfo& fill_info,
-    es::EsGraphBuilder& graph_builder, int64_t& current_data_index)
+es::EsTensorHolder GetOrFillOptionalInput(const GNode& layer_norm_node, const es::EsTensorHolder& normalize_shape,
+                                          const OptionalFillInfo& fill_info, es::EsGraphBuilder& graph_builder,
+                                          int64_t& current_data_index)
 {
     TensorDesc optional_input_desc;
     if (GetOptionalInputIfExist(layer_norm_node, fill_info.optional_input_index, optional_input_desc)) {
@@ -415,9 +403,8 @@ bool AddLayerNormV4FusionPass::MeetRequirements(const std::unique_ptr<MatchResul
         return false;
     }
     NodeIo layer_norm_output;
-    OP_LOGE_IF(
-        match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_output) != SUCCESS, false, kPassName,
-        "Failed to get layernorm in meetrequirements");
+    OP_LOGE_IF(match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_output) != SUCCESS, false, kPassName,
+               "Failed to get layernorm in meetrequirements");
     auto y_output_nodes = layer_norm_output.node.GetOutDataNodesAndPortIndexs(0);
     if (y_output_nodes.size() != 1) {
         return false;
@@ -425,9 +412,8 @@ bool AddLayerNormV4FusionPass::MeetRequirements(const std::unique_ptr<MatchResul
     // 判断是否有gamma或beta，如果任一没有，校验normalize shape == x.last_dim
     AscendString match_pattern_name;
     auto pattern_graph = match_result->GetPatternGraph();
-    OP_LOGE_IF(
-        pattern_graph.GetName(match_pattern_name) != GRAPH_SUCCESS, false, kPassName,
-        "Failed to get name of pattern");
+    OP_LOGE_IF(pattern_graph.GetName(match_pattern_name) != GRAPH_SUCCESS, false, kPassName,
+               "Failed to get name of pattern");
     if (NeedCheckNormalizeShape(match_pattern_name) && !NormalizeShapeEqualXLastDim(match_result)) {
         OPS_LOG_D(kPassName.c_str(), "Only support shapes of gamma/beta/x have same last dims.");
         return false;
@@ -451,25 +437,29 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     }
     bool x2first = input_shapes[1].GetDims().size() > input_shapes[2].GetDims().size();
 
-    auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtpyes[0], input_formats[0], input_shapes[0].GetDims());
-    auto r_x2_or_bias = replace_graph_builder.CreateInput(1, x2first ? kAddInputsName[0].c_str():kAddInputsName[1].c_str(),
-        input_dtpyes[1], input_formats[1], input_shapes[1].GetDims());
-    auto r_bias_or_x2 = replace_graph_builder.CreateInput(2, x2first ? kAddInputsName[1].c_str():kAddInputsName[0].c_str()
-        , input_dtpyes[2], input_formats[2], input_shapes[2].GetDims());
-    auto r_normalize_shape = replace_graph_builder.CreateInput(3, "normalize_shape", input_dtpyes[3], input_formats[3], input_shapes[3].GetDims());
+    auto r_x1 = replace_graph_builder.CreateInput(0, "x1", input_dtpyes[0], input_formats[0],
+                                                  input_shapes[0].GetDims());
+    auto r_x2_or_bias = replace_graph_builder.CreateInput(
+        1, x2first ? kAddInputsName[0].c_str() : kAddInputsName[1].c_str(), input_dtpyes[1], input_formats[1],
+        input_shapes[1].GetDims());
+    auto r_bias_or_x2 = replace_graph_builder.CreateInput(
+        2, x2first ? kAddInputsName[1].c_str() : kAddInputsName[0].c_str(), input_dtpyes[2], input_formats[2],
+        input_shapes[2].GetDims());
+    auto r_normalize_shape = replace_graph_builder.CreateInput(3, "normalize_shape", input_dtpyes[3], input_formats[3],
+                                                               input_shapes[3].GetDims());
     int64_t current_data_index = 3;
     NodeIo layer_norm_v4_node;
     if (match_result->GetCapturedTensor(kLayerNormV4CaptureIdx, layer_norm_v4_node) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "get layernorm node failed.");
     }
-    auto r_gamma = GetOrFillOptionalInput(
-        layer_norm_v4_node.node, r_normalize_shape, {kGammaInputIndex, 1.0f}, replace_graph_builder,current_data_index);
-    auto r_beta = GetOrFillOptionalInput(
-        layer_norm_v4_node.node, r_normalize_shape, {kBetaInputIndex, 0.0f}, replace_graph_builder, current_data_index);
+    auto r_gamma = GetOrFillOptionalInput(layer_norm_v4_node.node, r_normalize_shape, {kGammaInputIndex, 1.0f},
+                                          replace_graph_builder, current_data_index);
+    auto r_beta = GetOrFillOptionalInput(layer_norm_v4_node.node, r_normalize_shape, {kBetaInputIndex, 0.0f},
+                                         replace_graph_builder, current_data_index);
     float32_t epsilon;
     layer_norm_v4_node.node.GetAttr("epsilon", epsilon);
-    es::AddLayerNormOutput addlayernorm = es::AddLayerNorm(r_x1, x2first ? r_x2_or_bias:r_bias_or_x2, r_gamma, r_beta,
-        x2first ? r_bias_or_x2:r_x2_or_bias, epsilon, true);
+    es::AddLayerNormOutput addlayernorm = es::AddLayerNorm(r_x1, x2first ? r_x2_or_bias : r_bias_or_x2, r_gamma, r_beta,
+                                                           x2first ? r_bias_or_x2 : r_x2_or_bias, epsilon, true);
     GNode addlayernorm_node = *addlayernorm.y.GetProducer();
     auto layernorm_node_format = input_formats[3];
     UpdateAddLayerNormFormat(layernorm_node_format, addlayernorm_node);
@@ -477,7 +467,7 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     std::vector<es::EsTensorHolder> replace_outputs = {addlayernorm.y, addlayernorm.mean, addlayernorm.rstd};
     AscendString pattern_name;
     match_result->GetPatternGraph().GetName(pattern_name);
-	std::string pattern_name_str = pattern_name.GetString();
+    std::string pattern_name_str = pattern_name.GetString();
     if (pattern_name_str.find(kPatternOutputCast) != std::string::npos) {
         replace_outputs.emplace_back(es::Cast(addlayernorm.x, DT_FLOAT));
     }
@@ -486,9 +476,8 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
     }
     GraphUniqPtr replaceGraph = replace_graph_builder.BuildAndReset(replace_outputs);
 
-    OP_LOGW_IF(
-        replaceGraph->AddControlEdge(*r_normalize_shape.GetProducer(),*addlayernorm.y.GetProducer()) != SUCCESS,
-        kPassName.c_str(), "Add control edge failed.");
+    OP_LOGW_IF(replaceGraph->AddControlEdge(*r_normalize_shape.GetProducer(), *addlayernorm.y.GetProducer()) != SUCCESS,
+               kPassName.c_str(), "Add control edge failed.");
     OPS_LOG_I(kPassName.c_str(), "Add control edge from normalize_shape to addlayernorm.");
     if (InferShapeForReplacement(replaceGraph, match_result, subgraph_inputs) != SUCCESS) {
         OPS_LOG_E(kPassName.c_str(), "Infershape for replacement failed.");
@@ -498,4 +487,4 @@ std::unique_ptr<Graph> AddLayerNormV4FusionPass::Replacement(const std::unique_p
 }
 
 REG_FUSION_PASS(AddLayerNormV4FusionPass).Stage(CustomPassStage::kAfterInferShape);
-}
+} // namespace ops

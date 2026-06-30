@@ -24,12 +24,12 @@
 
 #ifndef DTYPE_BIAS
 #define DTYPE_BIAS int32_t
-#define FORMAT_BIAS FORMAT_MAX  // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
+#define FORMAT_BIAS FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带bias输入场景
 #endif
 
 #ifndef DTYPE_SCALE
 #define DTYPE_SCALE uint64_t
-#define FORMAT_SCALE FORMAT_MAX  // FORMAT_MAX意为数据格式不支持，用以表达不带scale输入场景
+#define FORMAT_SCALE FORMAT_MAX // FORMAT_MAX意为数据格式不支持，用以表达不带scale输入场景
 #endif
 
 namespace AscendC {
@@ -63,22 +63,20 @@ __aicore__ inline constexpr Convolution3DBackprop::CubeFormat GetScaleFormat(int
 }
 
 template <typename filterType, int filterFormat, typename dedyType, int dedyFormat, typename yType, int yFormat,
-        typename biasType, int biasFormat,
-        uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
-        uint8_t b1Condition = TPL_GM_TO_L1,
-        bool enableC04Flag = false, typename scaleType = uint64_t, int scaleFormat = FORMAT_MAX>
+          typename biasType, int biasFormat, uint8_t b2Condition, uint8_t kernelSplitMode, uint8_t groupMode,
+          uint8_t b1Condition = TPL_GM_TO_L1, bool enableC04Flag = false, typename scaleType = uint64_t,
+          int scaleFormat = FORMAT_MAX>
 class Conv3dDx {
 public:
     __aicore__ inline Conv3dDx(){};
     __aicore__ inline void Init(GM_ADDR filter, GM_ADDR dedy, GM_ADDR y, GM_ADDR workSpace,
-                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData, GM_ADDR bias = nullptr,
-                                GM_ADDR scale=nullptr)
+                                const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData,
+                                GM_ADDR bias = nullptr, GM_ADDR scale = nullptr)
     {
         InitTilingData(tilingData);
         enableSplitDk_ = tiling_->singleIterateDk != tiling_->dk;
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-        if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
-            groupMode == TPL_GROUP_MODE_ORIGIN) {
+        if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) && groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
                 if ASCEND_IS_AIV_SHOULD_RETURN {
                     return;
@@ -91,18 +89,18 @@ public:
         }
 #endif
         // init global buffer
-        filterGm_.SetGlobalBuffer((__gm__ filterType *)filter);
-        dedyGm_.SetGlobalBuffer((__gm__ dedyType *)dedy);
-        yGm_.SetGlobalBuffer((__gm__ yType *)y);
+        filterGm_.SetGlobalBuffer((__gm__ filterType*)filter);
+        dedyGm_.SetGlobalBuffer((__gm__ dedyType*)dedy);
+        yGm_.SetGlobalBuffer((__gm__ yType*)y);
 
         if (unlikely(bias != nullptr)) {
             hasBias_ = true;
-            biasGm_.SetGlobalBuffer((__gm__ biasType *)bias);
+            biasGm_.SetGlobalBuffer((__gm__ biasType*)bias);
         }
         dedx_.Init(&(tilingData->conv3DDxTiling), hasBias_);
 
         if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
-            scaleGm_.SetGlobalBuffer((__gm__ scaleType *)scale);
+            scaleGm_.SetGlobalBuffer((__gm__ scaleType*)scale);
         }
 
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
@@ -115,8 +113,7 @@ public:
     __aicore__ inline void Process()
     {
 #if defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3510) || (__NPU_ARCH__ == 5102)
-        if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) &&
-            groupMode == TPL_GROUP_MODE_ORIGIN) {
+        if constexpr ((kernelSplitMode != TPL_SPLIT_KERNEL_HW) && groupMode == TPL_GROUP_MODE_ORIGIN) {
             if (!enableSplitDk_) {
                 if ASCEND_IS_AIV_SHOULD_RETURN {
                     return;
@@ -148,7 +145,7 @@ public:
                 if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag_, freeBiasFlag_);  // 1 means atomic add
+                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag_, freeBiasFlag_); // 1 means atomic add
                 CalcBatchOffset();
             }
         } else {
@@ -180,7 +177,7 @@ public:
                 if constexpr (GetScaleFormat(scaleFormat) != Convolution3DBackprop::CubeFormat::UNSUPPORT) {
                     dedx_.SetScale(scaleGm_[offsetScale_]);
                 }
-                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag_, freeBiasFlag_);  // 1 means atomic add
+                dedx_.IterateAll(yGm_[offsetC_], 0, fullLoadBiasFlag_, freeBiasFlag_); // 1 means atomic add
                 CalcGroupOffset();
             }
             CalcBatchOffset(backupOffsetA, backupOffsetB, backupOffsetC);
@@ -194,15 +191,16 @@ protected:
     static constexpr Convolution3DBackprop::CubeFormat biasCubeFormat = GetFormat(biasFormat);
     static constexpr Convolution3DBackprop::CubeFormat scaleCubeFormat = GetScaleFormat(scaleFormat);
     using filterDxType = Convolution3DBackprop::ConvType<TPosition::GM, filterCubeFormat, filterType>;
-    using inputSizeDxType =
-        Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND, int32_t>;
+    using inputSizeDxType = Convolution3DBackprop::ConvType<TPosition::GM, Convolution3DBackprop::CubeFormat::ND,
+                                                            int32_t>;
     using dedyDxType = Convolution3DBackprop::ConvType<TPosition::GM, dedyCubeFormat, dedyType>;
     using yDxType = Convolution3DBackprop::ConvType<TPosition::GM, yCubeFormat, yType>;
     using biasDxType = Convolution3DBackprop::ConvType<TPosition::GM, biasCubeFormat, biasType>;
     using scaleDxType = Convolution3DBackprop::ConvType<TPosition::GM, scaleCubeFormat, scaleType>;
-    static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode,b1Condition, enableC04Flag};
+    static constexpr Conv3dConfig conv3dConfig = {b2Condition, kernelSplitMode, groupMode, b1Condition, enableC04Flag};
     Convolution3DBackprop::Conv3DBackpropInput<filterDxType, inputSizeDxType, dedyDxType, yDxType, biasDxType,
-        scaleDxType, conv3dConfig> dedx_;
+                                               scaleDxType, conv3dConfig>
+        dedx_;
 
     GlobalTensor<filterType> filterGm_;
     GlobalTensor<dedyType> dedyGm_;
@@ -251,7 +249,7 @@ protected:
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
 
-    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
+    __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData)
     {
         tiling_ = &(tilingData->conv3DDxTiling);
         params_ = &(tilingData->params);
@@ -274,7 +272,7 @@ protected:
                 cinStrideB_ = 1;
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::FRACTALZ) {
                 cinStrideB_ = static_cast<uint64_t>(tiling_->c0);
-            } else {  // DHWCN
+            } else { // DHWCN
                 cinStrideB_ = static_cast<uint64_t>(tiling_->cout);
             }
         }
@@ -290,21 +288,22 @@ protected:
             groupStrideA_ = coutStrideA_ * tiling_->coutG;
             if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NCDHW) {
                 if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
-                    groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->cinG / tiling_->enlarge * cinStrideB_;
+                    groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->cinG / tiling_->enlarge *
+                                    cinStrideB_;
                 } else {
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->cinG * cinStrideB_;
                 }
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::NDHWC) {
                 if constexpr (groupMode == TPL_GROUP_MODE_ENLARGE) {
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->dk * tiling_->hk * tiling_->wk *
-                        tiling_->cinG / tiling_->enlarge;
+                                    tiling_->cinG / tiling_->enlarge;
                 } else {
                     groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->dk * tiling_->hk * tiling_->wk *
-                        tiling_->cinG;
+                                    tiling_->cinG;
                 }
             } else if constexpr (filterCubeFormat == Convolution3DBackprop::CubeFormat::FRACTALZ) {
                 groupStrideB_ = static_cast<uint64_t>(tiling_->coutG) * tiling_->hk * tiling_->wk * tiling_->cinG;
-            } else {  // DHWCN
+            } else { // DHWCN
                 groupStrideB_ = static_cast<uint64_t>(tiling_->coutG);
             }
             groupStrideC_ = cinStrideC_ * tiling_->cinG;
@@ -349,8 +348,8 @@ protected:
         uint64_t mOffsetC = mCoreIdx_ * tiling_->singleCoreM;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_H) {
             // singleCoreM 不一定会对齐wi，当不对齐时，需要计算非整行时输出地址
-            uint64_t curSkipMSize = (mOffsetC / tiling_->wi) *
-                static_cast<uint64_t>(tiling_->wi) * (tiling_->strideH - 1);
+            uint64_t curSkipMSize = (mOffsetC / tiling_->wi) * static_cast<uint64_t>(tiling_->wi) *
+                                    (tiling_->strideH - 1);
             mOffsetC += curSkipMSize;
         } else if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             uint64_t splitWi = DivCeil(tiling_->wi, tiling_->strideW);
@@ -399,7 +398,7 @@ protected:
                 offsetScale_ = static_cast<uint64_t>(nCoreIdx_) * tiling_->singleCoreCin + groupIdx * tiling_->cinG;
             } else if (tiling_->quantMode == static_cast<uint8_t>(Convolution3DBackprop::QuantMode::SCALAR_QUANT)) {
                 offsetScale_ = 0;
-            }            
+            }
         }
     }
     __aicore__ inline void CalcBlockOffset(uint32_t batchIdx, uint32_t groupIdx)
@@ -419,15 +418,14 @@ protected:
         offsetC_ += batchStrideC_;
     }
 
-    __aicore__ inline void CalcBatchOffset(uint64_t &backupOffsetA, uint64_t backupOffsetB,
-        uint64_t backupOffsetC)
+    __aicore__ inline void CalcBatchOffset(uint64_t& backupOffsetA, uint64_t backupOffsetB, uint64_t backupOffsetC)
     {
         offsetA_ = backupOffsetA + batchStrideA_;
         offsetB_ = backupOffsetB;
         offsetC_ = backupOffsetC + batchStrideC_;
     }
 
-    __aicore__ inline void CalcBatchOffsetForKernelSplit(uint64_t &curOffsetA, uint64_t &curOffsetC)
+    __aicore__ inline void CalcBatchOffsetForKernelSplit(uint64_t& curOffsetA, uint64_t& curOffsetC)
     {
         curOffsetA += batchStrideA_;
         curOffsetC += batchStrideC_;
@@ -440,7 +438,7 @@ protected:
         offsetC_ += groupStrideC_;
     }
 
-    __aicore__ inline void ReCalSingleCoreShapeForOutputPad(uint64_t &mTail, uint32_t &dTail)
+    __aicore__ inline void ReCalSingleCoreShapeForOutputPad(uint64_t& mTail, uint32_t& dTail)
     {
         int32_t diRemain = static_cast<int32_t>(tiling_->backpropPadTail - (tiling_->dilationD * (tiling_->dk - 1)));
         if (dTail > 0 && dTail > diRemain) {
@@ -462,12 +460,16 @@ protected:
         mCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim)) % params_->mDim;
         batchCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim)) % params_->batchDim;
         dCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim * params_->batchDim)) % params_->dDim;
-        groupCoreIdx_ = (blockIdx / (params_->kDim * params_->nDim * params_->mDim * params_->batchDim * params_->dDim)) % params_->groupDim;
+        groupCoreIdx_ = (blockIdx /
+                         (params_->kDim * params_->nDim * params_->mDim * params_->batchDim * params_->dDim)) %
+                        params_->groupDim;
         // 放大后的绝对坐标
         uint32_t backpropPadUp = tiling_->backpropPadUp;
         if constexpr (kernelSplitMode == TPL_SPLIT_KERNEL_HW) {
             backpropPadUp >>= 1;
-            curHoStartIdx_ = static_cast<int32_t>(mCoreIdx_ * (tiling_->singleCoreM / (tiling_->wi * tiling_->strideH))) - backpropPadUp;
+            curHoStartIdx_ = static_cast<int32_t>(mCoreIdx_ *
+                                                  (tiling_->singleCoreM / (tiling_->wi * tiling_->strideH))) -
+                             backpropPadUp;
         } else {
             curHoStartIdx_ = static_cast<int32_t>(mCoreIdx_ * tiling_->singleCoreM / tiling_->wi) - backpropPadUp;
         }
@@ -499,7 +501,8 @@ protected:
         }
 
         dedx_.SetSingleShape(singleShapeM_, singleShapeK_, singleShapeN_, singleShapeDin_);
-        dedx_.SetStartIdx(curDinStartIdx, this->mCoreIdx_ * this->tiling_->singleCoreM, curCinStartIdx, curCoutStartIdx);
+        dedx_.SetStartIdx(curDinStartIdx, this->mCoreIdx_ * this->tiling_->singleCoreM, curCinStartIdx,
+                          curCoutStartIdx);
     }
 
     __aicore__ inline void CalSingleCoreShapeInGroup(uint32_t groupIdx)
@@ -527,7 +530,7 @@ protected:
 
     __aicore__ inline void InitMixCoreBuffer(GM_ADDR workSpace)
     {
-        dedx_.ctx.l0cOutGm_.SetGlobalBuffer((__gm__ float *)workSpace);
+        dedx_.ctx.l0cOutGm_.SetGlobalBuffer((__gm__ float*)workSpace);
     }
 
     template <typename T>
@@ -542,6 +545,6 @@ protected:
         return a < b ? a : b;
     }
 };
-}  // namespace AscendC
+} // namespace AscendC
 
-#endif  // CONV3D_BACKPROP_INPUT_V2_ADVANCE_H
+#endif // CONV3D_BACKPROP_INPUT_V2_ADVANCE_H
