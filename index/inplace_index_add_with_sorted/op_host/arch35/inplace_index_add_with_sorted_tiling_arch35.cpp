@@ -30,6 +30,7 @@ const int32_t SIZE_OF_FP16 = 2;
 const int32_t SIZE_OF_BF16 = 2;
 const int32_t SIZE_OF_FP32 = 4;
 const int32_t SIZE_OF_INT32 = 4;
+const int32_t MAX_DIM_NUM = 8;
 
 const int32_t INPUT_0 = 0;
 const int32_t INPUT_1 = 1;
@@ -117,6 +118,11 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
     enableAlpha = (alphaShape == nullptr) ? 0 : 1;
 
     auto inputDimNum = inputShape.GetDimNum();
+    if (inputDimNum > MAX_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "dim",
+            std::to_string(inputDimNum).c_str(), "<= 8");
+        return false;
+    }
     if (inputDimNum != updatesShape.GetDimNum()) {
         OP_LOGE(tilingContext, "the dimNum of input must equal the dimNum of updates.");
         return false;
