@@ -21,6 +21,7 @@
 #include "tiling_case_executor.h"
 #include "../../../../op_kernel/arch35/foreach_sub_scalar_list_tiling_data.h"
 
+#include "test_cube_util.h"
 using namespace std;
 using namespace ge;
 
