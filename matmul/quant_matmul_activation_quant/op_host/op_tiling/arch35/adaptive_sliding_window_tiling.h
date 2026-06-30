@@ -15,9 +15,9 @@
 #pragma once
 #include <vector>
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
-#include "quant_batch_matmul_v3_tiling_util.h"
-#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
+#include "quant_matmul_activation_quant_tiling_util.h"
+#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
 
 namespace optiling {
 

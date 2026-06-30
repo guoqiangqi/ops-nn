@@ -16,7 +16,7 @@
 #include "common/op_host/op_tiling/tiling_type.h"
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
-#include "quant_batch_matmul_v3_checker.h"
+#include "quant_matmul_activation_quant_checker.h"
 #include "error_util.h"
 
 namespace {

@@ -16,7 +16,7 @@
 
 #include <cstdint>
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
 
 namespace optiling {
 

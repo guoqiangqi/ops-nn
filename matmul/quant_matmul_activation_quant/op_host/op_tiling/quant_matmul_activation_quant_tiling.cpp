@@ -30,8 +30,8 @@
 // 替换为
 #include "platform_util.h"
 #include "arch35/adaptive_sliding_window_tiling.h"
-#include "quant_batch_matmul_v3_compile_info.h"
-#include "quant_batch_matmul_v3_tiling_base.h"
+#include "quant_matmul_activation_quant_compile_info.h"
+#include "quant_matmul_activation_quant_tiling_base.h"
 
 using Ops::NN::Optiling::TilingRegistryArch;
 

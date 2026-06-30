@@ -13,7 +13,7 @@
  * \brief
  */
 #pragma once
-#include "quant_batch_matmul_v3_checker_base.h"
+#include "quant_matmul_activation_quant_checker_base.h"
 
 namespace optiling {
 
