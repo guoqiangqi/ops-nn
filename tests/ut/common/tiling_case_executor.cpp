@@ -28,6 +28,8 @@
     std::vector<gert::Tensor *> outputTensors = {};                                                                    \
     std::vector<std::unique_ptr<gert::Tensor>> inputTensorsKeepAlive = {};                                             \
     std::vector<std::unique_ptr<gert::Tensor>> outputTensorsKeepAlive = {};                                            \
+    std::vector<gert::StorageShape *> inputShapesForContext = {};                                                     \
+    std::vector<gert::StorageShape *> outputShapesForContext = {};                                                    \
     for (size_t index = 0; index < inputNum; index++) {                                                                \
         std::unique_ptr<gert::Tensor> curTensor = std::make_unique<gert::Tensor>(                                      \
             tilingContextPara.inputTensorDesc_[index].shape_,                                                          \
@@ -40,6 +42,7 @@
             tilingContextPara.inputTensorDesc_[index].constValue_:                                                     \
             nullptr);                                                                                                  \
         inputTensors.push_back(curTensor.get());                                                                       \
+        inputShapesForContext.push_back(const_cast<gert::StorageShape *>(&tilingContextPara.inputTensorDesc_[index].shape_));                            \
         inputTensorsKeepAlive.push_back(std::move(curTensor));                                                         \
     }                                                                                                                  \
     for (size_t index = 0; index < outputNum; index++) {                                                               \
@@ -54,9 +57,22 @@
             tilingContextPara.outputTensorDesc_[index].constValue_:                                                    \
             nullptr);                                                                                                  \
         outputTensors.push_back(curTensor.get());                                                                      \
+        outputShapesForContext.push_back(const_cast<gert::StorageShape *>(&tilingContextPara.outputTensorDesc_[index].shape_));                          \
         outputTensorsKeepAlive.push_back(std::move(curTensor));                                                        \
     }                                                                                                                  \
-    contextFaker.InputTensors(inputTensors).OutputTensors(outputTensors);                                              \
+    contextFaker.InputShapes(inputShapesForContext).OutputShapes(outputShapesForContext);                              \
+    for (size_t index = 0; index < inputNum; index++) {                                                                \
+        contextFaker.NodeInputTd(static_cast<int32_t>(index),                                                          \
+            tilingContextPara.inputTensorDesc_[index].dtype_,                                                          \
+            tilingContextPara.inputTensorDesc_[index].format_,                                                         \
+            tilingContextPara.inputTensorDesc_[index].format_);                                                        \
+    }                                                                                                                  \
+    for (size_t index = 0; index < outputNum; index++) {                                                               \
+        contextFaker.NodeOutputTd(static_cast<int32_t>(index),                                                         \
+            tilingContextPara.outputTensorDesc_[index].dtype_,                                                         \
+            tilingContextPara.outputTensorDesc_[index].format_,                                                        \
+            tilingContextPara.outputTensorDesc_[index].format_);                                                       \
+    }                                                                                                                  \
     for (auto& attrInfo : tilingContextPara.attrs_) {                                                                  \
         switch (attrInfo.attr_.type_) {                                                                                \
             case Ops::NN::AnyValue::ValueType::VT_BOOL: {                                                              \
@@ -121,7 +137,7 @@
         {"Short_SoC_version", tilingContextPara.socVersion_}                                                           \
     };                                                                                                                 \
     GetPlatFormInfos(compileInfoString.c_str(), socInfos, aicoreSpec, intrinsics);                                     \
-    auto tilingContext = contextHolder.GetContext();                                                                   \
+    auto tilingContext = contextHolder.GetContext<gert::TilingContext>();                                              \
     tilingContext->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);                                             \
     tilingContext->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);                                        \
     tilingContext->GetPlatformInfo()->SetCoreNumByCoreType("AICore");                                                  \
