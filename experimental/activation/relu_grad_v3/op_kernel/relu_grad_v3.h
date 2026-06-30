@@ -8,17 +8,17 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef EXPERIMENTAL_ACTIVATION_RELU_GRAD_V2_H_
-#define EXPERIMENTAL_ACTIVATION_RELU_GRAD_V2_H_
+#ifndef EXPERIMENTAL_ACTIVATION_RELU_GRAD_V3_H_
+#define EXPERIMENTAL_ACTIVATION_RELU_GRAD_V3_H_
 
 #include <type_traits>
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
-#include "relu_grad_v2_tiling_data.h"
-#include "relu_grad_v2_tiling_key.h"
+#include "relu_grad_v3_tiling_data.h"
+#include "relu_grad_v3_tiling_key.h"
 
-namespace NsReluGradV2 {
+namespace NsReluGradV3 {
 
 using namespace AscendC;
 
@@ -46,7 +46,7 @@ public:
     __aicore__ inline KernelReluGradBase() = default;
 
     __aicore__ inline void Init(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                const ReluGradV2TilingData* tilingData, TPipe* pipe)
+                                const ReluGradV3TilingData* tilingData, TPipe* pipe)
     {
         pipe_ = pipe;
         InitGlobalTensors(gradients, features, backprops, tilingData);
@@ -128,7 +128,7 @@ protected:
 
 private:
     __aicore__ inline void InitGlobalTensors(GM_ADDR gradients, GM_ADDR features, GM_ADDR backprops,
-                                             const ReluGradV2TilingData* tilingData)
+                                             const ReluGradV3TilingData* tilingData)
     {
         int64_t blockIdx = GetBlockIdx();
         int64_t offset = 0;
@@ -406,6 +406,6 @@ private:
     TBuf<TPosition::VECCALC> maskBuf_;
 };
 
-} // namespace NsReluGradV2
+} // namespace NsReluGradV3
 
 #endif

@@ -9,8 +9,8 @@
  */
 
 /*!
- * \file relu_grad_v2_tiling.cpp
- * \brief ReluGradV2 tiling: element-wise elementwise backprop for ReLU, multi-dtype vectorized.
+ * \file relu_grad_v3_tiling.cpp
+ * \brief ReluGradV3 tiling: element-wise elementwise backprop for ReLU, multi-dtype vectorized.
  */
 #include <algorithm>
 #include <set>
@@ -19,8 +19,8 @@
 #include "op_host/tiling_templates_registry.h"
 #include "op_host/tiling_util.h"
 #include "tiling/platform/platform_ascendc.h"
-#include "../op_kernel/relu_grad_v2_tiling_data.h"
-#include "../op_kernel/relu_grad_v2_tiling_key.h"
+#include "../op_kernel/relu_grad_v3_tiling_data.h"
+#include "../op_kernel/relu_grad_v3_tiling_key.h"
 
 namespace optiling {
 
@@ -35,7 +35,7 @@ constexpr int64_t kUbCoeffFp32 = 36;
 // UB buffer factor for fp16/bf16 cast-vectorized path.
 constexpr int64_t kUbCoeffHalf = 36;
 
-struct ReluGradV2CompileInfo {};
+struct ReluGradV3CompileInfo {};
 
 // Per-core tiling parameters passed to GetWorkspaceSize / SetTilingData.
 struct CoreTilingPlan {
@@ -102,7 +102,7 @@ static ge::graphStatus AllocSysWorkspace(gert::TilingContext* ctx)
     return ge::GRAPH_SUCCESS;
 }
 
-static void ZeroOutTilingData(ReluGradV2TilingData* td)
+static void ZeroOutTilingData(ReluGradV3TilingData* td)
 {
     td->formerNum = 0;
     td->formerLength = 0;
@@ -192,7 +192,7 @@ static ge::graphStatus ComputeCorePlan(int64_t totalElems, ge::DataType dt, uint
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus FlushTilingData(gert::TilingContext* ctx, const CoreTilingPlan& plan, ReluGradV2TilingData* td)
+static ge::graphStatus FlushTilingData(gert::TilingContext* ctx, const CoreTilingPlan& plan, ReluGradV3TilingData* td)
 {
     td->formerNum = plan.headCoreCount;
     td->formerLength = plan.headBlockLen;
@@ -202,7 +202,7 @@ static ge::graphStatus FlushTilingData(gert::TilingContext* ctx, const CoreTilin
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext* ctx)
+static ge::graphStatus ReluGradV3TilingFunc(gert::TilingContext* ctx)
 {
     uint64_t ubBytes = 0;
     int64_t coreCount = 0;
@@ -217,9 +217,9 @@ static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext* ctx)
     OP_CHECK_IF(AllocSysWorkspace(ctx) != ge::GRAPH_SUCCESS, OP_LOGE(ctx, "AllocSysWorkspace failed"),
                 return ge::GRAPH_FAILED);
 
-    auto* td = ctx->GetTilingData<ReluGradV2TilingData>();
+    auto* td = ctx->GetTilingData<ReluGradV3TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(ctx, td);
-    OP_CHECK_IF(memset_s(td, sizeof(ReluGradV2TilingData), 0, sizeof(ReluGradV2TilingData)) != EOK,
+    OP_CHECK_IF(memset_s(td, sizeof(ReluGradV3TilingData), 0, sizeof(ReluGradV3TilingData)) != EOK,
                 OP_LOGE(ctx, "memset_s tiling data failed"), return ge::GRAPH_FAILED);
 
     uint32_t dtKey = static_cast<uint32_t>(dtype);
@@ -239,10 +239,10 @@ static ge::graphStatus ReluGradV2TilingFunc(gert::TilingContext* ctx)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus TilingParseForReluGradV2([[maybe_unused]] gert::TilingParseContext* ctx)
+static ge::graphStatus TilingParseForReluGradV3([[maybe_unused]] gert::TilingParseContext* ctx)
 {
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_OPTILING(ReluGradV2).Tiling(ReluGradV2TilingFunc).TilingParse<ReluGradV2CompileInfo>(TilingParseForReluGradV2);
+IMPL_OP_OPTILING(ReluGradV3).Tiling(ReluGradV3TilingFunc).TilingParse<ReluGradV3CompileInfo>(TilingParseForReluGradV3);
 } // namespace optiling

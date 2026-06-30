@@ -19,7 +19,7 @@
 #include "opdev/make_op_executor.h"
 #include "opdev/op_dfx.h"
 #include "opdev/op_executor.h"
-#include "relu_grad_v2.h"
+#include "relu_grad_v3.h"
 
 using namespace op;
 
@@ -117,7 +117,7 @@ static aclnnStatus ExecThresholdBackwardGetWorkspaceSize(const aclTensor* gradOu
     auto selfContiguous = l0op::Contiguous(self, uniqueExecutor.get());
     CHECK_RET(selfContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
-    auto thresholdBackwardOut = l0op::ReluGradV2(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
+    auto thresholdBackwardOut = l0op::ReluGradV3(gradOutputContiguous, selfContiguous, uniqueExecutor.get());
     CHECK_RET(thresholdBackwardOut != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     auto viewCopyResult = l0op::ViewCopy(thresholdBackwardOut, out, uniqueExecutor.get());

@@ -9,7 +9,7 @@
  */
 
 /**
- * @file test_aclnn_relu_grad_v2.cpp
+ * @file test_aclnn_relu_grad_v3.cpp
  * @brief ACLNN invocation example for experimental ThresholdBackward(ReLU grad) operator
  */
 
@@ -154,7 +154,7 @@ aclError CreateAclTensor(
     return *tensor == nullptr ? ACL_ERROR_FAILURE : ACL_SUCCESS;
 }
 
-int RunReluGradV2(const std::vector<char> &gradients_host, const std::vector<char> &features_host,
+int RunReluGradV3(const std::vector<char> &gradients_host, const std::vector<char> &features_host,
                   const std::vector<int64_t> &shape, const ReluGradConfig &config, std::vector<char> *output_host,
                   int32_t device_id)
 {
@@ -341,7 +341,7 @@ int RunDefaultExample()
     std::vector<float> gradients = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f};
     std::vector<float> features = {-4.0f, -3.0f, -2.0f, 0.0f, 1.0f, 2.0f, 4.0f, 5.0f};
     std::vector<char> output;
-    auto ret = RunReluGradV2(ToBytes(gradients), ToBytes(features), shape, config, &output, 0);
+    auto ret = RunReluGradV3(ToBytes(gradients), ToBytes(features), shape, config, &output, 0);
     CHECK_RET(ret == ACL_SUCCESS, return ret);
 
     const float *result = reinterpret_cast<const float *>(output.data());
@@ -368,7 +368,7 @@ int RunAllExamples()
         std::vector<float> grad = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
         std::vector<float> feat = {-1, -2, 0, 1, 2, -3, -4, 3, -5, 0, 1, -1, 2, -2, 3, 4};
         std::vector<char> out;
-        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        int ret = RunReluGradV3(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
         std::printf("[%s] fp32  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
         ret == 0 ? ++pass : ++fail;
     }
@@ -388,7 +388,7 @@ int RunAllExamples()
             grad[i] = gh; feat[i] = fh;
         }
         std::vector<char> out;
-        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        int ret = RunReluGradV3(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
         std::printf("[%s] fp16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
         ret == 0 ? ++pass : ++fail;
     }
@@ -405,7 +405,7 @@ int RunAllExamples()
             grad[i] = gh; feat[i] = fh;
         }
         std::vector<char> out;
-        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        int ret = RunReluGradV3(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
         std::printf("[%s] bf16  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
         ret == 0 ? ++pass : ++fail;
     }
@@ -415,7 +415,7 @@ int RunAllExamples()
         std::vector<int8_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
         std::vector<int8_t> feat = {-1,-2,0,1,2,-3,-4,3,-5,0,1,-1,2,-2,3,4};
         std::vector<char> out;
-        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        int ret = RunReluGradV3(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
         std::printf("[%s] int8  shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
         ret == 0 ? ++pass : ++fail;
     }
@@ -426,7 +426,7 @@ int RunAllExamples()
         std::vector<uint8_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
         std::vector<uint8_t> feat = {0,1,0,2,3,0,4,5,0,6,0,7,8,0,9,10};
         std::vector<char> out;
-        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        int ret = RunReluGradV3(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
         std::printf("[%s] uint8 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
         ret == 0 ? ++pass : ++fail;
     }
@@ -436,7 +436,7 @@ int RunAllExamples()
         std::vector<int32_t> grad = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
         std::vector<int32_t> feat = {-1,-2,0,1,2,-3,-4,3,-5,0,1,-1,2,-2,3,4};
         std::vector<char> out;
-        int ret = RunReluGradV2(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
+        int ret = RunReluGradV3(ToBytes(grad), ToBytes(feat), shape, cfg, &out, 0);
         std::printf("[%s] int32 shape=[4,8] ret=%d\n", ret == 0 ? "PASS" : "FAIL", ret);
         ret == 0 ? ++pass : ++fail;
     }
@@ -475,7 +475,7 @@ int main(int argc, char **argv)
     CHECK_RET(ReadFile(argv[4], &features_host), return 3);
 
     std::vector<char> output_host;
-    int ret = RunReluGradV2(gradients_host, features_host, shape, config, &output_host, std::atoi(argv[6]));
+    int ret = RunReluGradV3(gradients_host, features_host, shape, config, &output_host, std::atoi(argv[6]));
     CHECK_RET(ret == ACL_SUCCESS, return ret);
     CHECK_RET(WriteFile(argv[5], output_host), return 4);
     return 0;

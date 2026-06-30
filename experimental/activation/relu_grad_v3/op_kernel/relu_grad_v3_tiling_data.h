@@ -8,14 +8,16 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_OP_API_COMMON_INC_LEVEL0_OP_RELU_GRAD_V2_H_
-#define OP_API_OP_API_COMMON_INC_LEVEL0_OP_RELU_GRAD_V2_H_
+#ifndef RELU_GRAD_V3_TILING_DATA_H_
+#define RELU_GRAD_V3_TILING_DATA_H_
 
-#include "opdev/make_op_executor.h"
-#include "opdev/op_executor.h"
+#include <cstdint>
 
-namespace l0op {
-const aclTensor *ReluGradV2(const aclTensor *gradients, const aclTensor *features, aclOpExecutor *executor);
-}
+struct ReluGradV3TilingData {
+    int64_t formerNum;
+    int64_t formerLength;
+    int64_t tailLength;
+    int64_t tileLength;
+};
 
 #endif

@@ -14,7 +14,7 @@
 ## 功能说明
 
 - `aclnnThresholdBackward`：对输入 `gradOutput`、`self` 和 `threshold` 执行 ReLU 反向梯度计算，并将结果写入独立输出 Tensor。
-- `experimental/activation/relu_grad_v2` 目录对外导出的 ACLNN 接口名与当前实现保持一致。
+- `experimental/activation/relu_grad_v3` 目录对外导出的 ACLNN 接口名与当前实现保持一致。
 - 当前实现仅接受 `threshold == 0`，用于对齐 ReLU backward 语义。
 
 计算公式：
@@ -229,7 +229,7 @@ aclnnStatus aclnnThresholdBackward(
 
 ## 实现说明
 
-- 当前实现调用 `l0op::ReluGradV2` AscendC kernel 完成主体计算。
+- 当前实现调用 `l0op::ReluGradV3` AscendC kernel 完成主体计算。
 - 接口内部会先对输入执行 `Contiguous`，再通过 `ViewCopy` 将结果写回 `out`，因此支持非连续 Tensor。
 - 浮点类型遵循 PyTorch `threshold_backward` 在 `threshold == 0` 时的 `NaN` 处理语义；整型路径遵循 `self > 0 ? gradOutput : 0`。
 

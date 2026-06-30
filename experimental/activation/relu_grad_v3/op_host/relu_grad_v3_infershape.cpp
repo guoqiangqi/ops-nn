@@ -13,7 +13,7 @@
 
 namespace ops {
 
-static ge::graphStatus InferShapeReluGradV2(gert::InferShapeContext *context)
+static ge::graphStatus InferShapeReluGradV3(gert::InferShapeContext *context)
 {
     OP_CHECK_IF(context == nullptr, OP_LOGE(context, "context is nullptr"), return ge::GRAPH_FAILED);
 
@@ -27,5 +27,5 @@ static ge::graphStatus InferShapeReluGradV2(gert::InferShapeContext *context)
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ReluGradV2).InferShape(InferShapeReluGradV2);
+IMPL_OP_INFERSHAPE(ReluGradV3).InferShape(InferShapeReluGradV3);
 }  // namespace ops

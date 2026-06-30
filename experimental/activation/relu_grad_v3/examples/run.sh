@@ -21,7 +21,7 @@ BUILD_DIR="${SCRIPT_DIR}/build"
 mkdir -p "${BUILD_DIR}"
 
 g++ -std=c++17 -O2 \
-    "${SCRIPT_DIR}/test_aclnn_relu_grad_v2.cpp" \
+    "${SCRIPT_DIR}/test_aclnn_relu_grad_v3.cpp" \
     -I"${CANN_ROOT}/aarch64-linux/include" \
     -I"${CANN_ROOT}/aarch64-linux/include/aclnnop" \
     -I"${CANN_ROOT}/opp/vendors/customize_nn/op_api/include" \
@@ -29,6 +29,6 @@ g++ -std=c++17 -O2 \
     -L"${CANN_ROOT}/opp/vendors/customize_nn/op_api/lib" \
     -Wl,-rpath,"${CANN_ROOT}/lib64:${CANN_ROOT}/opp/vendors/customize_nn/op_api/lib" \
     -lcust_opapi -lnnopbase -lascendcl \
-    -o "${BUILD_DIR}/test_aclnn_relu_grad_v2"
+    -o "${BUILD_DIR}/test_aclnn_relu_grad_v3"
 
-"${BUILD_DIR}/test_aclnn_relu_grad_v2"
+"${BUILD_DIR}/test_aclnn_relu_grad_v3"

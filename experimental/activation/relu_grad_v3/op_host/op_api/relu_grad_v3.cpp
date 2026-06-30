@@ -8,7 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include "relu_grad_v2.h"
+#include "relu_grad_v3.h"
 #include "aclnn_kernels/common/op_error_check.h"
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
@@ -20,17 +20,17 @@ using namespace op;
 
 namespace l0op {
 
-OP_TYPE_REGISTER(ReluGradV2);
+OP_TYPE_REGISTER(ReluGradV3);
 
-const aclTensor *ReluGradV2(const aclTensor *gradients, const aclTensor *features, aclOpExecutor *executor)
+const aclTensor *ReluGradV3(const aclTensor *gradients, const aclTensor *features, aclOpExecutor *executor)
 {
-    L0_DFX(ReluGradV2, gradients, features);
+    L0_DFX(ReluGradV3, gradients, features);
     auto out = executor->AllocTensor(
         gradients->GetStorageShape(), gradients->GetDataType(), gradients->GetStorageFormat());
     CHECK_RET(out != nullptr, nullptr);
 
-    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ReluGradV2, OP_INPUT(gradients, features), OP_OUTPUT(out));
-    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ReluGradV2 ADD_TO_LAUNCHER_LIST_AICORE failed."),
+    auto ret = ADD_TO_LAUNCHER_LIST_AICORE(ReluGradV3, OP_INPUT(gradients, features), OP_OUTPUT(out));
+    OP_CHECK(ret == ACLNN_SUCCESS, OP_LOGE(ACLNN_ERR_INNER_NULLPTR, "ReluGradV3 ADD_TO_LAUNCHER_LIST_AICORE failed."),
              return nullptr);
     return out;
 }
