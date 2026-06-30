@@ -187,13 +187,13 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>可选的量化参数，公式中的输入x1Scale。</td>
         <td>
           <ul>     
-              <li>x1Scale是FLOAT8_E8M0时，各个维度表示：transposeX1为false时为(batch, m, ceil(k / 64), 2)，transposeX1为true时为(batch, ceil(k / 64), m, 2)，batch可不存在。</li>
+              <li>x1Scale是FLOAT8_E8M0时，各个维度表示：transposeX1为false时为(batch, m, ceil(k / 64), 2)，transposeX1为true时为(batch, ceil(k / 64), m, 2)，batch与x1的batch维度保持一致。</li>
               <li>x1Scale是FLOAT32时，shape是1维(t, )，t = m，其中m与x1的m一致。</li>
           </ul>
         </td>
         <td>FLOAT32<sup>1</sup>、FLOAT8_E8M0<sup>1、2</sup></td>
         <td>ND</td>
-        <td>1、3~6</td>
+        <td>1、3~7</td>
         <td>-</td>
     </tr>
     <tr>
@@ -202,7 +202,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         <td>表示量化参数，公式中的输入x2Scale。</td>
         <td>
           <ul>     
-              <li>x2Scale是FLOAT8_E8M0时，各个维度表示：transposeX2为false时为(batch, ceil(k / 64), n, 2)，transposeX2为true时为(batch, n, ceil(k / 64), 2)，batch可不存在。</li>
+              <li>x2Scale是FLOAT8_E8M0时，各个维度表示：transposeX2为false时为(batch, ceil(k / 64), n, 2)，transposeX2为true时为(batch, n, ceil(k / 64), 2)，batch与x2的batch维度保持一致。</li>
               <li>x2Scale是其他dtype时，shape是1维(t, )，t = 1或n，其中n与x2的n一致。</li>
               <li>当x1、x2的数据类型为HIFLOAT8且x2为NZ格式时，x2Scale仅支持UINT64、INT64。</li>
               <li>当原始输入类型不满足<a href="#约束说明">约束说明</a>中组合时，需提前调用TransQuantParamV2算子的aclnn接口来将scale转成INT64、UINT64数据类型。</li>
@@ -210,7 +210,7 @@ aclnnStatus aclnnQuantMatmulWeightNz(
         </td>
         <td>UINT64、INT64、FLOAT32<sup>1</sup>、BFLOAT16<sup>1</sup>、FLOAT8_E8M0<sup>1、2</sup>、FLOAT16<sup>1、2</sup></td>
         <td>ND</td>
-        <td>1、3~6</td>
+        <td>1、3~7</td>
         <td>-</td>
     </tr>
     <tr>
