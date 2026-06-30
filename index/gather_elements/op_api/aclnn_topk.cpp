@@ -37,6 +37,7 @@
 #include "opdev/small_vector.h"
 #include "opdev/platform.h"
 #include "level0/fill.h"
+#include "util/math_util.h"
 
 #include <cstdint>
 #include <cmath>
@@ -543,7 +544,7 @@ static bool IsNoTransposeProfitable(const aclTensor *self, int64_t dim)
     // If each GM row copy is smaller than one block, no-transpose pays heavy per-row padding/gather overhead.
     // With many outer slices, that fixed cost can dominate the transpose traffic saved by the no-transpose path.
     int64_t blockBytes = GetCurrentPlatformInfo().GetBlockSize();
-    int64_t blockElems = (blockBytes + dtypeSize -1) / dtypeSize;
+    int64_t blockElems = Ops::Base::CeilDiv(blockBytes, dtypeSize);
     if (innerSize < blockElems && outerSize >= SMALL_ROW_LARGE_OUTER_THRESHOLD) {
         return false;
     }
