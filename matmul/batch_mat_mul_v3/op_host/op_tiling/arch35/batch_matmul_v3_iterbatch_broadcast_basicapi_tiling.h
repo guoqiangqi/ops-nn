@@ -52,8 +52,8 @@ private:
 
     bool hasBroadcastAxis();
     bool CheckNonBroadcastAxisMatch() const;
-    bool CalcIterBatchL1();
-    void CalcL0Budget();
+    bool CheckL1IterBatch();
+    void CheckL0IterBatch();
     uint64_t GetABatchDim(int32_t idx) const;
     uint64_t GetBBatchDim(int32_t idx) const;
 };

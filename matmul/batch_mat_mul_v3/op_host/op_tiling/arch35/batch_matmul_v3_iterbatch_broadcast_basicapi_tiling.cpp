@@ -154,7 +154,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckNonBroadcastAxisMatch()
     return true;
 }
 
-bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
 {
     alignMValue_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16);
     alignKValue_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
@@ -231,16 +231,10 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
             "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
         return false;
     }
-
-    constexpr uint64_t mmadCount = 8UL;
-    constexpr uint64_t fullCopySize = 64 * 1024UL;
-    if (mmadCount * (sizeAOneBatch + sizeBOneBatch) > fullCopySize) {
-        iterBatchL1_ = std::min(iterBatchL1_, mmadCount);
-    }
     return true;
 }
 
-void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcL0Budget()
+void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL0IterBatch()
 {
     const uint64_t c0Size = 32UL / args_.aDtypeSize; // 32 bytes per block
     const uint64_t dtypeSize = args_.aDtypeSize;
@@ -262,10 +256,17 @@ void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcL0Budget()
     iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, sizeBOneBatch);
     iterBatchL0C_ = ops::FloorDiv(compileInfo_.l0CSize / DB_SIZE, sizeCOneBatch);
     l0CanLoadBatch_ = (std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_}) >= 1UL);
-    if (args_.hasBias) {
-        uint64_t iterBatchBiasBt = ops::FloorDiv(
-            compileInfo_.btSize / DB_SIZE, alignNValue_ * DATA_SIZE_FP32);
-        l0CanLoadBatch_ = l0CanLoadBatch_ && (iterBatchBiasBt >= 1UL);
+    constexpr static double defaultBalanceOfBatch = 0.8;
+    if (!l0CanLoadBatch_) {
+        // if l0 can not load multi part of batch, cal to avoid formulate unbalance issue.
+        double avgIterBatch = static_cast<double>(batchInfo_->batchC) / static_cast<double>(compileInfo_.aicNum);
+        double actualMaxIterBatch = static_cast<double>(ops::CeilDiv(ops::CeilDiv(batchInfo_->batchC, iterBatchL1_),
+                                    compileInfo_.aicNum) * iterBatchL1_); // calculate one of the core load max batch
+        double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch; // calculate fb rate of batch
+        if (balanceRateOfBatch < defaultBalanceOfBatch) { // balance of batch lower than 0.8
+            OP_LOGI(args_.opName, "FormulateBalanceRate lower than 0.8, unable to enter in bmm iterbatch module");
+            return false;
+        }
     }
 }
 
@@ -294,11 +295,9 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] batchC <= aicNum, no need for iterbatch.");
         return false;
     }
-    if (!CalcIterBatchL1()) {
+    if (!CheckL1IterBatch() || !CheckL0IterBatch();) {
         return false;
     }
-    CalcL0Budget();
-
     OP_LOGI(args_.opName, "Enter BatchMatmul basicapi iterbatch_broadcast module.");
     return true;
 }
