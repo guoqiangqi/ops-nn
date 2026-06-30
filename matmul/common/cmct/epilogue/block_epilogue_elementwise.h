@@ -149,6 +149,7 @@ public:
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
             int64_t offset = baseOffset + stageOffset / blockShapeN * N;
             LoadCFromWorkspace(wsBase + stageOffset, stageSize);
+            AscendC::PipeBarrier<PIPE_MTE2>();
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize, true);
             AscendC::LocalTensor<DataTypeOut> outputLocal = cLocal_.template ReinterpretCast<DataTypeOut>();
             if constexpr (!AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
@@ -183,6 +184,7 @@ public:
             int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
             
             LoadCFromWorkspacePadded(wsBase + stageOffset, stageSize, blockShapeN);
+            AscendC::PipeBarrier<PIPE_MTE2>();
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
                 cLocal_.template ReinterpretCast<DataTypeOut>();

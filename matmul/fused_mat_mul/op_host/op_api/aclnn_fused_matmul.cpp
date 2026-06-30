@@ -420,7 +420,7 @@ static const aclTensor* BuildFusedMatMulGraph(
         mmOpInfo.ori_info.output_dtype = DataType::DT_FLOAT;
     }
     int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
-    printf("=========== aclnn innerPrecise:%ld\n", innerPrecise);
+    // printf("=========== aclnn innerPrecise:%ld\n", innerPrecise);
     // Split small cases through common MatMul/BMM graph builders.
     if (IsNpuArch3510Series() && IsInSupportedOpTypes(fusedOpType, kSupportedX3OpTypes) &&
         innerPrecise == INNER_PRECISE_HIGH_PERFORMANCE) {
