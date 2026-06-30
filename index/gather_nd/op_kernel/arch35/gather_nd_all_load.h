@@ -448,17 +448,9 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::InitializationX()
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInX(LocalTensor<int8_t>& xLocal)
 {
-    DataCopyPadExtParams<int8_t> dataCopyPadExtParams;
-    dataCopyPadExtParams.isPad = false;
-    dataCopyPadExtParams.leftPadding = 0;
-    dataCopyPadExtParams.rightPadding = 0;
-    dataCopyPadExtParams.paddingValue = 0;
-
-    DataCopyExtParams dataCopyExtParams;
-    dataCopyExtParams.blockCount = tilingData_->gSize;
-    dataCopyExtParams.blockLen = tilingData_->aSize;
-    dataCopyExtParams.srcStride = 0;
-    dataCopyExtParams.dstStride = (tilingData_->aSizeAligned - tilingData_->aSize) / platform::GetUbBlockSize();
+    DataCopyPadExtParams<int8_t> dataCopyPadExtParams{false, 0, 0, 0};
+    DataCopyExtParams dataCopyExtParams{tilingData_->gSize, tilingData_->aSize, 0,
+        (tilingData_->aSizeAligned - tilingData_->aSize) / platform::GetUbBlockSize()};
 
     DataCopyPad(xLocal[tilingData_->aSizeAligned], xGm_, dataCopyExtParams, dataCopyPadExtParams);
 }
@@ -475,17 +467,8 @@ template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInIndices(
     LocalTensor<INDICES_T>& indicesLocal, int32_t burstLen, int32_t coreOffset)
 {
-    DataCopyPadExtParams<INDICES_T> dataCopyPadExtParams;
-    dataCopyPadExtParams.isPad = false;
-    dataCopyPadExtParams.leftPadding = 0;
-    dataCopyPadExtParams.rightPadding = 0;
-    dataCopyPadExtParams.paddingValue = 0;
-
-    DataCopyExtParams dataCopyExtParams;
-    dataCopyExtParams.blockCount = burstLen;
-    dataCopyExtParams.blockLen = tilingData_->rank * sizeof(INDICES_T);
-    dataCopyExtParams.srcStride = 0;
-    dataCopyExtParams.dstStride = 0;
+    DataCopyPadExtParams<INDICES_T> dataCopyPadExtParams{false, 0, 0, 0};
+    DataCopyExtParams dataCopyExtParams{burstLen, static_cast<uint32_t>(tilingData_->rank * sizeof(INDICES_T)), 0, 0};
     DataCopyPad(indicesLocal, indicesGm_[(indicesGmOffset_ + coreOffset) * tilingData_->rank], dataCopyExtParams, dataCopyPadExtParams);
 }
 
@@ -601,11 +584,8 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::GatherProcessVfWithGA(
 template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyOutY(int32_t nBurst, int32_t indicesCoreOffset)
 {
-    DataCopyExtParams dataCopyExtParams;
-    dataCopyExtParams.blockCount = nBurst;
-    dataCopyExtParams.blockLen = tilingData_->aSize;
-    dataCopyExtParams.srcStride = (tilingData_->aSizeAligned - tilingData_->aSize) / platform::GetUbBlockSize();
-    dataCopyExtParams.dstStride = 0;
+    DataCopyExtParams dataCopyExtParams{nBurst, tilingData_->aSize,
+        (tilingData_->aSizeAligned - tilingData_->aSize) / platform::GetUbBlockSize(), 0};
 
     LocalTensor<int8_t> yLocal = yQueue_.DeQue<int8_t>();
     DataCopyPad(yGm_[(indicesGmOffset_ + indicesCoreOffset) * tilingData_->aSize], yLocal, dataCopyExtParams);
