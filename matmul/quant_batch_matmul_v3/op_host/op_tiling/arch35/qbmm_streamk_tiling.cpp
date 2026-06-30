@@ -874,8 +874,9 @@ uint64_t QBMMV3StreamKTiling::GetKernelType() const
 
 uint64_t QBMMV3StreamKTiling::GetTilingKey() const
 {
+    // StreamK 使用 Blaze 模板，tiling key 必须带上 API level 维度。
     return GET_TPL_TILING_KEY(static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB),
-                              GetBiasMode(), GetKernelType());
+                              GetBiasMode(), GetKernelType(), static_cast<uint64_t>(QMMApiLevel::BLAZE_LEVEL));
 }
 
 ge::graphStatus QBMMV3StreamKTiling::GetWorkspaceSize()
