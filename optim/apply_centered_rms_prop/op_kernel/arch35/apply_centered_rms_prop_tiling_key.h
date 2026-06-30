@@ -15,40 +15,41 @@
  * \brief ApplyCenteredRMSProp TilingKey template parameter definitions (arch35)
  *
  * Single TilingKey: all dtypes share the same tiling strategy.
- * Dtype differentiation is via template parameter D_T + if constexpr in kernel.
+ * Dtype differentiation is via DTYPE_MG macro (set by framework per dtype)
+ * + if constexpr in kernel class. The uint64_t dType template parameter
+ * is used only for TilingKey selection, not as the C++ type.
  *
  * Template parameters:
- *   D_T: Data type (C_DT_FLOAT16, C_DT_FLOAT, C_DT_BF16)
+ *   dType: Data type code (0=FP32, 1=FP16, 27=BF16, matching ge::DataType)
  */
 #ifndef __APPLY_CENTERED_RMS_PROP_TILING_KEY_H__
 #define __APPLY_CENTERED_RMS_PROP_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
-// Kernel UT host 编译时 ASCENDC_CPU_DEBUG 被定义，ASCENDC_TPL_DATATYPE_DECL
-// 宏展开为 ParamStruct{...} 构造函数，要求 C_DT_* 为有效的 C++ 标识符。
-// graph/c_types.h 定义了这些枚举值。真机 kernel 编译时此宏未定义，该 include 被跳过。
-#ifdef ASCENDC_CPU_DEBUG
-#include "graph/c_types.h"
-#endif
+// Dtype codes matching ge::DataType enum values (DT_FLOAT=0, DT_FLOAT16=1, DT_BF16=27).
+// The framework defines DTYPE_MG macro to the corresponding C++ type per instantiation.
+#define APPLY_CENTERED_RMS_PROP_TPL_FP32 0
+#define APPLY_CENTERED_RMS_PROP_TPL_FP16 1
+#define APPLY_CENTERED_RMS_PROP_TPL_BF16 27
 
 ASCENDC_TPL_ARGS_DECL(ApplyCenteredRMSProp,
-    ASCENDC_TPL_DATATYPE_DECL(D_T, C_DT_FLOAT16, C_DT_FLOAT, C_DT_BF16, ASCENDC_TPL_INPUT(0))
+    ASCENDC_TPL_DTYPE_DECL(dType, APPLY_CENTERED_RMS_PROP_TPL_FP32, APPLY_CENTERED_RMS_PROP_TPL_FP16, APPLY_CENTERED_RMS_PROP_TPL_BF16)
 );
 
 ASCENDC_TPL_SEL(
-    // float16 path
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T, C_DT_FLOAT16)
-    ),
     // float32 path
     ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T, C_DT_FLOAT)
+        ASCENDC_TPL_DTYPE_SEL(dType, APPLY_CENTERED_RMS_PROP_TPL_FP32)
+    ),
+    // float16 path
+    ASCENDC_TPL_ARGS_SEL(
+        ASCENDC_TPL_DTYPE_SEL(dType, APPLY_CENTERED_RMS_PROP_TPL_FP16)
     ),
     // bfloat16 path: Cast bf16→fp32→compute→fp32→bf16 (CAST_RINT)
     // Scalar bf16→fp32 uses bitwise conversion to avoid unsupported LLVM cast.
     ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(D_T, C_DT_BF16)
+        ASCENDC_TPL_DTYPE_SEL(dType, APPLY_CENTERED_RMS_PROP_TPL_BF16)
     )
 );
 
