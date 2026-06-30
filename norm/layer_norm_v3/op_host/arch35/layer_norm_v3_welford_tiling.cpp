@@ -28,7 +28,15 @@ constexpr static int64_t WELFORD_B16_SIZE = 2;
 
 bool LayerNormV3WelfordTiling::IsCapable()
 {
-    return commonParams.isRegBase;
+    if (!commonParams.isRegBase) {
+        return false;
+    }
+
+    if (static_cast<int64_t>(commonParams.normToParamsSize) != 1 || static_cast<int64_t>(commonParams.paramsToNormSize) != 1) {
+        return false;
+    }
+    
+    return true;
 }
 
 ge::graphStatus LayerNormV3WelfordTiling::DoOpTiling()
