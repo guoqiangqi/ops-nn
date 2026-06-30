@@ -44,9 +44,11 @@ struct TilingCase {
     int64_t blockSize = 0;
     bool roundScale = false;
     float clampLimit = DEFAULT_CLAMP_LIMIT;
+    float dstTypeMax = 448.0f;
     bool outputOrigin = false;
     bool hasWeight = false;
     bool hasGroupIndex = false;
+    bool hasScale = false;
     ge::graphStatus status = ge::GRAPH_SUCCESS;
 };
 
@@ -116,18 +118,14 @@ void ExecuteTilingCase(const TilingCase& tc)
     gert::StorageShape scaleShape = tc.scaleShape;
     gert::StorageShape yOriginShape = tc.yOriginShape;
 
-    std::vector<uint32_t> inputInstanceNum = {1, tc.hasWeight ? 1U : 0U, tc.hasGroupIndex ? 1U : 0U};
-    std::vector<gert::StorageShape*> inputShapes = {&xShape};
-    if (tc.hasWeight || tc.hasGroupIndex) {
-        inputShapes.emplace_back(tc.hasWeight ? &weightShape : nullptr);
-    }
-    if (tc.hasGroupIndex) {
-        inputShapes.emplace_back(&groupIndexShape);
-    }
+    std::vector<uint32_t> inputInstanceNum = {1, 1, 1, 1};
+    std::vector<gert::StorageShape*> inputShapes = {&xShape, tc.hasWeight ? &weightShape : nullptr,
+                                                    tc.hasGroupIndex ? &groupIndexShape : nullptr,
+                                                    tc.hasScale ? &scaleShape : nullptr};
 
     gert::TilingContextFaker contextFaker;
     contextFaker.SetOpType(opType)
-        .NodeIoNum(3, 3)
+        .NodeIoNum(4, 3)
         .IrInstanceNum(inputInstanceNum)
         .InputShapes(inputShapes)
         .OutputShapes({&yShape, &scaleShape, &yOriginShape})
@@ -142,15 +140,18 @@ void ExecuteTilingCase(const TilingCase& tc)
                     {"block_size", Ops::NN::AnyValue::CreateFrom<int64_t>(tc.blockSize)},
                     {"round_scale", Ops::NN::AnyValue::CreateFrom<bool>(tc.roundScale)},
                     {"clamp_limit", Ops::NN::AnyValue::CreateFrom<float>(tc.clampLimit)},
+                    {"dst_type_max", Ops::NN::AnyValue::CreateFrom<float>(tc.dstTypeMax)},
                     {"output_origin", Ops::NN::AnyValue::CreateFrom<bool>(tc.outputOrigin)}})
         .TilingData(tilingData.get())
         .Workspace(workspaceSizes);
-    int32_t inputTdIndex = 1;
     if (tc.hasWeight) {
-        contextFaker.NodeInputTd(inputTdIndex++, tc.weightDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(1, tc.weightDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
     if (tc.hasGroupIndex) {
-        contextFaker.NodeInputTd(inputTdIndex++, tc.groupIndexDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+        contextFaker.NodeInputTd(2, tc.groupIndexDtype, ge::FORMAT_ND, ge::FORMAT_ND);
+    }
+    if (tc.hasScale) {
+        contextFaker.NodeInputTd(3, tc.scaleDtype, ge::FORMAT_ND, ge::FORMAT_ND);
     }
 
     auto holder = contextFaker.Build();

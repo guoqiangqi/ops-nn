@@ -21,7 +21,7 @@
 
 namespace {
 const Runtime2TestParam kRuntimeParam{
-    {"dst_type", "quant_mode", "block_size", "round_scale", "clamp_limit", "output_origin"}};
+    {"dst_type", "quant_mode", "block_size", "round_scale", "clamp_limit", "dst_type_max", "output_origin"}};
 
 void UpdateInputX(ge::op::SwigluGroupQuant& op, const std::vector<int64_t>& dims, ge::DataType dtype)
 {

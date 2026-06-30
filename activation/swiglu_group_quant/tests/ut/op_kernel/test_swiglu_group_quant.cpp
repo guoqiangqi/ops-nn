@@ -14,8 +14,8 @@
 #include "tikicpulib.h"
 
 extern "C" __global__ __aicore__ void swiglu_group_quant(
-    GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace,
-    GM_ADDR tiling);
+    GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y, GM_ADDR yScale, GM_ADDR yOrigin,
+    GM_ADDR workspace, GM_ADDR tiling);
 
 namespace {
 class SwigluGroupQuantKernelTest : public testing::Test {
@@ -80,11 +80,11 @@ void RunKernelWithTilingKey(uint64_t tilingKey, bool outputOrigin)
     tilingData->coreNum = blockDim;
 
     ICPU_SET_TILING_KEY(tilingKey);
-    auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR y, GM_ADDR yScale,
-                                      GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
-        ::swiglu_group_quant(x, weight, groupIndex, y, yScale, yOrigin, workspace, tiling);
+    auto swigluGroupQuantKernel = [](GM_ADDR x, GM_ADDR weight, GM_ADDR groupIndex, GM_ADDR scale, GM_ADDR y,
+                                      GM_ADDR yScale, GM_ADDR yOrigin, GM_ADDR workspace, GM_ADDR tiling) {
+        ::swiglu_group_quant(x, weight, groupIndex, scale, y, yScale, yOrigin, workspace, tiling);
     };
-    ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, nullptr, nullptr, y, yScale, yOrigin, workspace, tiling);
+    ICPU_RUN_KF(swigluGroupQuantKernel, blockDim, x, nullptr, nullptr, nullptr, y, yScale, yOrigin, workspace, tiling);
 
     AscendC::GmFree(x);
     AscendC::GmFree(y);
