@@ -93,33 +93,16 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::hasBroadcastAxis()
     broadcastAxisA_ = MAX_BATCH_DIM;
     broadcastAxisB_ = MAX_BATCH_DIM;
 
-    if (batchInfo_->batchA0 == 1UL && batchInfo_->batchB0 != 1UL) {
-        broadCastA++;
-        broadcastAxisA_ = FIRST_BATCH_IDX;
-    } else if (batchInfo_->batchB0 == 1UL && batchInfo_->batchA0 != 1UL) {
-        broadCastB++;
-        broadcastAxisB_ = FIRST_BATCH_IDX;
-    }
-    if (batchInfo_->batchA1 == 1UL && batchInfo_->batchB1 != 1UL) {
-        broadCastA++;
-        broadcastAxisA_ = SECOND_BATCH_IDX;
-    } else if (batchInfo_->batchB1 == 1UL && batchInfo_->batchA1 != 1UL) {
-        broadCastB++;
-        broadcastAxisB_ = SECOND_BATCH_IDX;
-    }
-    if (batchInfo_->batchA2 == 1UL && batchInfo_->batchB2 != 1UL) {
-        broadCastA++;
-        broadcastAxisA_ = THIRD_BATCH_IDX;
-    } else if (batchInfo_->batchB2 == 1UL && batchInfo_->batchA2 != 1UL) {
-        broadCastB++;
-        broadcastAxisB_ = THIRD_BATCH_IDX;
-    }
-    if (batchInfo_->batchA3 == 1UL && batchInfo_->batchB3 != 1UL) {
-        broadCastA++;
-        broadcastAxisA_ = FOURTH_BATCH_IDX;
-    } else if (batchInfo_->batchB3 == 1UL && batchInfo_->batchA3 != 1UL) {
-        broadCastB++;
-        broadcastAxisB_ = FOURTH_BATCH_IDX;
+    for (uint64_t i = 0; i < MAX_BATCH_DIM; ++i) {
+        uint64_t aDim = GetABatchDim(i);
+        uint64_t bDim = GetBBatchDim(i);
+        if (aDim == 1UL && bDim != 1UL) {
+            broadCastA++;
+            broadcastAxisA_ = i;
+        } else if (bDim == 1UL && aDim != 1UL) {
+            broadCastB++;
+            broadcastAxisB_ = i;
+        }
     }
 
     if (broadCastA > 0 && broadCastB > 0) {
@@ -162,18 +145,19 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
 
     const uint64_t c0Size = 32UL / args_.aDtypeSize; // 32 bytes per block
     const uint64_t dtypeSize = args_.aDtypeSize;
-    uint64_t sizeAOneBatch = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
+    sizeAOneBatch_ = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
         ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
     if (args_.isATrans) {
-        sizeAOneBatch = ops::CeilAlign(args_.mValue, c0Size) *
+        sizeAOneBatch_ = ops::CeilAlign(args_.mValue, c0Size) *
             ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
     }
-    uint64_t sizeBOneBatch = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) *
+    sizeBOneBatch_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) *
         ops::CeilAlign(args_.nValue, c0Size) * dtypeSize;
     if (args_.isBTrans) {
-        sizeBOneBatch = ops::CeilAlign(args_.kValue, c0Size) *
+        sizeBOneBatch_ = ops::CeilAlign(args_.kValue, c0Size) *
             ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
     }
+    sizeCOneBatch_ = alignMValue_ * alignNValue_ * DATA_SIZE_FP32;
     uint64_t alignBiasSize = 0UL;
     if (args_.hasBias) {
         alignBiasSize = alignNValue_ * GetSizeByDataType(args_.biasType);
@@ -181,11 +165,11 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
 
     uint64_t l1Avail = compileInfo_.l1Size / DB_SIZE;
     if (broadcastAxisA_ == FOURTH_BATCH_IDX) {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch - alignBiasSize, sizeBOneBatch);
+        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch_ - alignBiasSize, sizeBOneBatch_);
     } else if (broadcastAxisB_ == FOURTH_BATCH_IDX) {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch - alignBiasSize, sizeAOneBatch);
+        iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch_ - alignBiasSize, sizeAOneBatch_);
     } else {
-        iterBatchL1_ = ops::FloorDiv(l1Avail - alignBiasSize, sizeAOneBatch + sizeBOneBatch);
+        iterBatchL1_ = ops::FloorDiv(l1Avail - alignBiasSize, sizeAOneBatch_ + sizeBOneBatch_);
     }
     // iterBatchL1 expected to be no less than 2
     if (iterBatchL1_ < 2UL) {
@@ -196,25 +180,17 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
     uint64_t preCoreBatch = ops::CeilDiv(batchInfo_->batchC, compileInfo_.aicNum);
     iterBatchL1_ = std::min(iterBatchL1_, preCoreBatch);
 
-    uint64_t innerDimsProduct = 0;
-    if (broadcastAxisA_ < MAX_BATCH_DIM && broadcastAxisA_ != FOURTH_BATCH_IDX) {
-        if (broadcastAxisA_ == FIRST_BATCH_IDX) {
-            innerDimsProduct = batchInfo_->batchA1 * batchInfo_->batchA2 * batchInfo_->batchA3;
-        } else if (broadcastAxisA_ == SECOND_BATCH_IDX) {
-            innerDimsProduct = batchInfo_->batchA2 * batchInfo_->batchA3;
-        } else {
-            innerDimsProduct = batchInfo_->batchA3;
+    uint64_t innerDimsProduct = 1;
+    bool isBroadcastA = broadcastAxisA_ < MAX_BATCH_DIM;
+    uint32_t bcAxis = isBroadcastA ? broadcastAxisA_ : broadcastAxisB_;
+    if (bcAxis < FOURTH_BATCH_IDX) {
+        for (uint64_t i = bcAxis + 1; i < MAX_BATCH_DIM; ++i) {
+            innerDimsProduct *= isBroadcastA ? GetABatchDim(i) : GetBBatchDim(i);
         }
-    } else if (broadcastAxisB_ < MAX_BATCH_DIM && broadcastAxisB_ != FOURTH_BATCH_IDX) {
-        if (broadcastAxisB_ == FIRST_BATCH_IDX) {
-            innerDimsProduct = batchInfo_->batchB1 * batchInfo_->batchB2 * batchInfo_->batchB3;
-        } else if (broadcastAxisB_ == SECOND_BATCH_IDX) {
-            innerDimsProduct = batchInfo_->batchB2 * batchInfo_->batchB3;
-        } else {
-            innerDimsProduct = batchInfo_->batchB3;
-        }
+    } else {
+        innerDimsProduct = std::max(GetABatchDim(FOURTH_BATCH_IDX), GetBBatchDim(FOURTH_BATCH_IDX));
     }
-    if (innerDimsProduct > 0) {
+    if (innerDimsProduct > 1) {
         uint64_t candidate = std::min(iterBatchL1_, innerDimsProduct);
         // iterBatchL1 expected to be no less than 2
         while (candidate >= 2UL) {
@@ -227,8 +203,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
     }
     // iterBatchL1 expected to be no less than 2
     if (iterBatchL1_ < 2UL) {
-        OP_LOGD(args_.opName,
-            "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
+        OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
         return false;
     }
     return true;
@@ -236,25 +211,9 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL1IterBatch()
 
 void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckL0IterBatch()
 {
-    const uint64_t c0Size = 32UL / args_.aDtypeSize; // 32 bytes per block
-    const uint64_t dtypeSize = args_.aDtypeSize;
-    uint64_t sizeAOneBatch = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
-        ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
-    if (args_.isATrans) {
-        sizeAOneBatch = ops::CeilAlign(args_.mValue, c0Size) *
-            ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
-    }
-    uint64_t sizeBOneBatch = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16) *
-        ops::CeilAlign(args_.nValue, c0Size) * dtypeSize;
-    if (args_.isBTrans) {
-        sizeBOneBatch = ops::CeilAlign(args_.kValue, c0Size) *
-            ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16) * dtypeSize;
-    }
-    uint64_t sizeCOneBatch = alignMValue_ * alignNValue_ * DATA_SIZE_FP32;
-
-    iterBatchL0A_ = ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE, sizeAOneBatch);
-    iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, sizeBOneBatch);
-    iterBatchL0C_ = ops::FloorDiv(compileInfo_.l0CSize / DB_SIZE, sizeCOneBatch);
+    iterBatchL0A_ = ops::FloorDiv(compileInfo_.l0ASize / DB_SIZE, sizeAOneBatch_);
+    iterBatchL0B_ = ops::FloorDiv(compileInfo_.l0BSize / DB_SIZE, sizeBOneBatch_);
+    iterBatchL0C_ = ops::FloorDiv(compileInfo_.l0CSize / DB_SIZE, sizeCOneBatch_);
     l0CanLoadBatch_ = (std::min({iterBatchL0A_, iterBatchL0B_, iterBatchL0C_}) >= 1UL);
     constexpr static double defaultBalanceOfBatch = 0.8;
     if (!l0CanLoadBatch_) {

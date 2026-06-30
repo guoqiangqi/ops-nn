@@ -49,6 +49,9 @@ private:
     bool l0CanLoadBatch_{false};
     uint64_t broadcastAxisA_{4}; // max batch dim 4
     uint64_t broadcastAxisB_{4}; // max batch dim 4
+    uint64_t sizeAOneBatch_{0};
+    uint64_t sizeBOneBatch_{0};
+    uint64_t sizeCOneBatch_{0};
 
     bool hasBroadcastAxis();
     bool CheckNonBroadcastAxisMatch() const;
