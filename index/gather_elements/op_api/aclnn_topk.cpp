@@ -68,7 +68,7 @@ constexpr int64_t RADIX_TOP_K_S_K_RATIO_1 = 100;
 constexpr int64_t RADIX_TOP_K_S_THRESHOLD_2 = 100000000;
 constexpr int64_t RADIX_TOP_K_S_K_RATIO_2 = 50;
 constexpr int64_t RADIX_TOP_K_MIN_K = 1000;
-static const int64_t DIM_MAX = 8;
+static const int64_t NON_TRANSPOSE_DIM_MAX = 8;
 const int64_t TOPK_NON_TRANSPOSE_AXIS_THRESHOLD = 2048;
 constexpr int64_t SMALL_ROW_LARGE_OUTER_THRESHOLD = 1024;
 
@@ -556,7 +556,7 @@ static bool IsTopKUseNoTranspose(const aclTensor *self, int64_t dim)
         return false;
     }
     int64_t dimSize = GetTensorDim(self);
-    if (dimSize <= 0 || dimSize > DIM_MAX || dim == dimSize - 1) {
+    if (dimSize <= 0 || dimSize > NON_TRANSPOSE_DIM_MAX || dim == dimSize - 1) {
         return false;
     }
     auto selfShape = self->GetViewShape();
