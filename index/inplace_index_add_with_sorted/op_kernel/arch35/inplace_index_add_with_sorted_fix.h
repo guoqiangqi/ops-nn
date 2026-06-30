@@ -12,7 +12,6 @@
  * \file inplace_index_add_with_sorted_fix.h
  * \brief A5 (ascend950) Fix kernel — bufCnt=3, float32 compute, Cast at CopyIn/CopyOut boundary
  *
- * v3.0 design (ref. inplace_index_add_with_sorted_A5详细设计说明书 §6.5):
  *   CopySelfIn:  Load T→staging, MicroAPI VF Cast T→float32→compute area
  *   CopyValueIn: Same: Load T→staging, MicroAPI VF Cast T→float32→compute area
  *   Compute:     Pure float32 VF (T=float, DIST_NORM, zero Cast inside VF)
@@ -23,6 +22,7 @@
 
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
+#include "../inc/platform.h"
 #include "inplace_index_add_with_sorted_struct.h"
 
 using namespace AscendC;
@@ -31,7 +31,7 @@ constexpr int64_t BUFFER_NUM = 2;
 constexpr int64_t BLOCK_SIZE = 32;
 constexpr int64_t NUM_TWO = 2;
 constexpr int64_t INDEX_UB_NUM = 1536;
-constexpr uint32_t B32_REP_SIZE = 256 / sizeof(float);  // = 64
+constexpr uint32_t B32_REP_SIZE = platform::GetVRegSize() / sizeof(float);  // = 64
 
 constexpr MicroAPI::CastTrait castTraitB162B32 = {
     MicroAPI::RegLayout::ZERO,
@@ -40,9 +40,6 @@ constexpr MicroAPI::CastTrait castTraitB162B32 = {
     RoundMode::UNKNOWN,
 };
 
-// ============================================================================
-// VF Helper
-// ============================================================================
 __aicore__ inline int64_t CeilAlignFix(int64_t val, int64_t align)
 {
     return ((val + align - 1) / align) * align;
@@ -92,9 +89,6 @@ __simd_vf__ inline void IndexAddSimdVfAlpha(
     }
 }
 
-// ============================================================================
-// A5 Fix Kernel Class (v3.0 — bufCnt=3, float32 compute)
-// ============================================================================
 template <typename T>
 class InplaceIndexAddWithSortedFix
 {
@@ -104,6 +98,7 @@ public:
     {
         pipe = pipeIn;
         coreId = GetBlockIdx();
+
         usedCoreNum = tilingData->usedCoreNum;
         enableAlpha = tilingData->enableAlpha;
         eachIndexCountFix = tilingData->eachIndexCount;
@@ -132,6 +127,7 @@ public:
     {
         inputGmFix.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(var), inputCountFix);
         valueGmFix.SetGlobalBuffer(reinterpret_cast<__gm__ T*>(value), updatesCountFix);
+
         if (enableAlpha == 1) {
             alphaGmFix.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(alpha), 1);
             alphaDataFix = alphaGmFix.GetValue(0);
@@ -139,10 +135,11 @@ public:
                 enableAlpha = 0;
             }
         }
+        
         indicesGmFix.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(sorted_indices), indicesCountFix);
         posGmFix.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(pos), indicesCountFix);
         finalIndex = indicesGmFix.GetValue(indicesCountFix - 1);
-        // v3.0: bufCnt=3, buffers in sizeof(float)
+        
         pipe->InitBuffer(inQueueSelfFix, BUFFER_NUM, maxSize * sizeof(float));
         pipe->InitBuffer(inQueueValueFix, BUFFER_NUM, maxSize * sizeof(float));
         pipe->InitBuffer(inQueueIndex, 1, NUM_TWO * INDEX_UB_NUM * sizeof(int32_t));
@@ -155,6 +152,7 @@ public:
             int64_t lastOffset = eachIndexCountFix * coreId - 1;
             lastCoreIndex = indicesGmFix.GetValue(lastOffset);
         }
+
         for (int64_t i = 0; i < eachLoopFix; ++i) {
             currentEachNum = i == eachLoopFix - 1 ? eachTailFix : eachNumFix;
             currentEachNumAlign = CeilAlignFix(currentEachNum, BLOCK_SIZE);
@@ -165,7 +163,6 @@ public:
             } else if (coreId == usedCoreNum - 1) {
                 continue;
             }
-            // PipeBarrier<PIPE_ALL>();
             SameIndexProcess(i);
         }
     }
@@ -179,14 +176,17 @@ private:
             currentEachIndex = idxRound == currentUBIndexRound - 1 ? currentUBIndexTail : currentIndexCount;
             indexLocal = inQueueIndex.AllocTensor<int32_t>();
             int64_t indexOffset = coreId * eachIndexCountFix + idxRound * eachUBIndexCount;
+
             DataCopyPadExtParams<int32_t> tPadParams = {false, 0, 0, static_cast<int32_t>(0)};
             DataCopyExtParams updatesExtParams = {
                 (uint16_t)1, static_cast<uint32_t>(currentEachIndex * sizeof(int32_t)), 0, 0, 0};
             DataCopyPad(indexLocal, indicesGmFix[indexOffset], updatesExtParams, tPadParams);
             DataCopyPad(indexLocal[INDEX_UB_NUM], posGmFix[indexOffset], updatesExtParams, tPadParams);
+
             event_t eventIDMTE2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
             SetFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
             WaitFlag<HardEvent::MTE2_S>(eventIDMTE2ToS);
+
             for (int64_t j = 0; j < currentEachIndex; ++j) {
                 int64_t indicesOffset = INDEX_UB_NUM + j;
                 updateIndex = indexLocal.GetValue(j);
@@ -199,9 +199,11 @@ private:
                     CopyOut(lastUpdateIndex, loopIdx, currentEachNum);
                 }
                 updatePos = indexLocal.GetValue(indicesOffset);
+
                 event_t eventIDSToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
                 SetFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
                 WaitFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
+
                 if (ifSyncIn) {
                     CopySelfIn(updateIndex, loopIdx, currentEachNum);
                 }
@@ -218,9 +220,11 @@ private:
     {
         int32_t lastIndex = indicesGmFix.GetValue(eachIndexCountFix * (coreId + 1) - 1);
         int32_t nextIndex = indicesGmFix.GetValue(eachIndexCountFix * (coreId + 1));
+
         bool ifContinue = lastIndex == nextIndex;
         int32_t updatePos = 0;
         int64_t offset = 0;
+
         if ((coreId != 0 && lastCoreIndex == lastIndex)) {
             return;
         }
@@ -232,9 +236,11 @@ private:
             int64_t indicesOffset = eachIndexCountFix * (coreId + 1) + offset;
             updatePos = posGmFix.GetValue(indicesOffset);
             nextIndex = indicesGmFix.GetValue(indicesOffset);
+
             event_t eventIDSToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
             SetFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
             WaitFlag<HardEvent::S_MTE2>(eventIDSToMTE2);
+
             CopyValueIn(updatePos, loopIdx, currentEachNum);
             Compute(currentEachNumAlign);
             offset += 1;
@@ -259,6 +265,7 @@ private:
         // 2. ReinterpretCast<T>, load T data to staging area (upper half)
         LocalTensor<T> inputLocalT = inputLocal.template ReinterpretCast<T>();
         int64_t inputOffset = CeilAlignFix(dataLen, BLOCK_UB_SIZE);
+
         DataCopyPadExtParams<T> tPadParams = {false, 0, 0, static_cast<T>(0)};
         DataCopyExtParams updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0};
         DataCopyPad(inputLocalT[inputOffset],
@@ -270,21 +277,23 @@ private:
         SetFlag<HardEvent::MTE2_V>(eventId);
         WaitFlag<HardEvent::MTE2_V>(eventId);
 
+        int64_t count = CeilAlignFix(dataLen, BLOCK_UB_SIZE);
+        uint16_t loops = AscendC::CeilDivision(count * sizeof(float), platform::GetVRegSize());
+        uint32_t loopsStride = platform::GetVRegSize() / sizeof(float);  // = 64
+
         // 4. MicroAPI VF: T staging → DIST_UNPACK_B16 → Cast float32 → DataCopy to float compute area
         __VEC_SCOPE__ {
-            int64_t count = CeilAlignFix(dataLen, BLOCK_UB_SIZE);
-            uint16_t loops = AscendC::CeilDivision(count * sizeof(float), 256U);
-            uint32_t loopsStride = 256U / sizeof(float);  // = 64
             __local_mem__ float* dst = reinterpret_cast<__local_mem__ float*>(inputLocal.GetPhyAddr());
             __local_mem__ T* src = reinterpret_cast<__local_mem__ T*>(inputLocalT.GetPhyAddr()) + inputOffset;
             uint32_t sreg = static_cast<uint32_t>(count);
+
             MicroAPI::MaskReg mask;
             MicroAPI::RegTensor<T> aReg;
             MicroAPI::RegTensor<float> bReg;
+
             for (uint16_t i = 0; i < loops; i++) {
                 mask = MicroAPI::UpdateMask<float>(sreg);
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    aReg, src + i * loopsStride);
+                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(aReg, src + i * loopsStride);
                 MicroAPI::Cast<float, T, castTraitB162B32>(bReg, aReg, mask);
                 MicroAPI::DataCopy(dst + i * loopsStride, bReg, mask);
             }
@@ -315,21 +324,22 @@ private:
         SetFlag<HardEvent::MTE2_V>(eventId);
         WaitFlag<HardEvent::MTE2_V>(eventId);
 
+        int64_t count = CeilAlignFix(dataLen, BLOCK_UB_SIZE);
+        uint16_t loops = AscendC::CeilDivision(count * sizeof(float), platform::GetVRegSize());
+        uint32_t loopsStride = platform::GetVRegSize() / sizeof(float);  // = 64
+
         // 4. MicroAPI VF: T → float32 Cast
         __VEC_SCOPE__ {
-            int64_t count = CeilAlignFix(dataLen, BLOCK_UB_SIZE);
-            uint16_t loops = AscendC::CeilDivision(count * sizeof(float), 256U);
-            uint32_t loopsStride = 256U / sizeof(float);  // = 64
             __local_mem__ float* dst = reinterpret_cast<__local_mem__ float*>(valueLocal.GetPhyAddr());
             __local_mem__ T* src = reinterpret_cast<__local_mem__ T*>(valueLocalT.GetPhyAddr()) + valueOffset;
             uint32_t sreg = static_cast<uint32_t>(count);
+
             MicroAPI::MaskReg mask;
             MicroAPI::RegTensor<T> aReg;
             MicroAPI::RegTensor<float> bReg;
             for (uint16_t i = 0; i < loops; i++) {
                 mask = MicroAPI::UpdateMask<float>(sreg);
-                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(
-                    aReg, src + i * loopsStride);
+                MicroAPI::DataCopy<T, MicroAPI::LoadDist::DIST_UNPACK_B16>(aReg, src + i * loopsStride);
                 MicroAPI::Cast<float, T, castTraitB162B32>(bReg, aReg, mask);
                 MicroAPI::DataCopy(dst + i * loopsStride, bReg, mask);
             }
@@ -347,19 +357,14 @@ private:
         __ubuf__ float* selfUb  = reinterpret_cast<__ubuf__ float*>(inputLocal.GetPhyAddr());
         __ubuf__ float* valueUb = reinterpret_cast<__ubuf__ float*>(valueLocal.GetPhyAddr());
 
-        PipeBarrier<PIPE_V>();
-
-        // VF: pure float32, oneRepeat = B32_REP_SIZE = 64
         uint32_t count = static_cast<uint32_t>(dataLenAlign);
         uint16_t repeat = AscendC::CeilDivision(count, B32_REP_SIZE);
 
         // VF writes result back to selfUb (in-place float32 accumulation)
         if (enableAlpha == 1) {
-            AscendC::VF_CALL<IndexAddSimdVfAlpha<float>>(
-                selfUb, valueUb, selfUb, count, B32_REP_SIZE, repeat, alphaDataFix);
+            AscendC::VF_CALL<IndexAddSimdVfAlpha<float>>(selfUb, valueUb, selfUb, count, B32_REP_SIZE, repeat, alphaDataFix);
         } else {
-            AscendC::VF_CALL<IndexAddSimdVf<float>>(
-                selfUb, valueUb, selfUb, count, B32_REP_SIZE, repeat);
+            AscendC::VF_CALL<IndexAddSimdVf<float>>(selfUb, valueUb, selfUb, count, B32_REP_SIZE, repeat);
         }
 
         inQueueValueFix.FreeTensor(valueLocal);
@@ -368,17 +373,14 @@ private:
     // ---- §6.5.4 CopyOut: AscendC Cast float32→T, then VECOUT→GM ----
     __aicore__ inline void CopyOut(int32_t index, int64_t progress, int64_t dataLen)
     {
+        // wait for VF's add end
         PipeBarrier<PIPE_V>();
 
-        // Alloc from VECOUT queue — must EnQue to the same queue
         LocalTensor<T> outT = outQueueOutFix.AllocTensor<T>();
-        // AscendC Cast float32 → T (only ONCE at CopyOut border)
-        Cast(outT, inputLocal, RoundMode::CAST_RINT,
-             CeilAlignFix(dataLen, BLOCK_SIZE));
+        Cast(outT, inputLocal, RoundMode::CAST_RINT, CeilAlignFix(dataLen, BLOCK_SIZE));
         inQueueSelfFix.FreeTensor(inputLocal);
-
-        // VECOUT EnQue/DeQue
         outQueueOutFix.EnQue(outT);
+
         outT = outQueueOutFix.DeQue<T>();
         DataCopyExtParams updatesExtParams = {(uint16_t)1, static_cast<uint32_t>(dataLen * sizeof(T)), 0, 0, 0};
         DataCopyPad(inputGmFix[index * updatesOneTime + progress * maxSize], outT, updatesExtParams);
@@ -395,6 +397,7 @@ private:
     LocalTensor<float> inputLocal;
     LocalTensor<float> valueLocal;
     LocalTensor<int32_t> indexLocal;
+
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueSelfFix;
     TQue<QuePosition::VECIN, BUFFER_NUM> inQueueValueFix;
     TQue<QuePosition::VECIN, 1> inQueueIndex;
