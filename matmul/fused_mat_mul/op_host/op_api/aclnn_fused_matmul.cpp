@@ -430,11 +430,12 @@ static const aclTensor* BuildFusedMatMulGraph(
         const auto& mat2Shape = x2->GetViewShape();
         bool transposeX1 = Ops::NN::IsTransposeLastTwoDims(x);
         bool transposeX2 = Ops::NN::IsTransposeLastTwoDims(x2);
+        int64_t realM = transposeX1 ? selfShape[selfDimNum - 1] : selfShape[selfDimNum - 2];
         int64_t realK = transposeX1 ? selfShape[selfDimNum - 2] : selfShape[selfDimNum - 1];
         int64_t realN = transposeX2 ? mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
         bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
                      mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
-        bool needSplit = (realK == 1) || (realN < SMALL_N_THRESHOLD) || IsX3NoBatch(x3);
+        bool needSplit = (realK == 1) || (realN < SMALL_N_THRESHOLD || realM < SMALL_N_THRESHOLD) || IsX3NoBatch(x3);
         if (needSplit) {
             auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
             CHECK_RET(splitMmOut != nullptr, nullptr);
