@@ -320,9 +320,13 @@ static aclnnStatus CheckParams(const aclTensor* x, const aclTensor* x2, const ac
 
 static constexpr int64_t SMALL_THRESHOLD = 16;
 
-static bool IsX3NoBatch(const aclTensor* x3)
+static bool IsX3NoBatch(const aclTensor* x, const aclTensor* x2, const aclTensor* x3)
 {
     if (x3 == nullptr) {
+        return false;
+    }
+    if (x->GetViewShape().GetDimNum() != static_cast<int64_t>(DIM_LEN_MAX) ||
+        x2->GetViewShape().GetDimNum() != static_cast<int64_t>(DIM_LEN_MAX)) {
         return false;
     }
     int64_t dimNum = x3->GetViewShape().GetDimNum();
@@ -430,7 +434,7 @@ static const aclTensor* BuildFusedMatMulGraph(const aclTensor* x, const aclTenso
         int64_t realN = transposeX2 ? mat2Shape[mat2DimNum - 2] : mat2Shape[mat2DimNum - 1];
         bool is2D = (selfDimNum == static_cast<int64_t>(DIM_LEN_MIN) &&
                      mat2DimNum == static_cast<int64_t>(DIM_LEN_MIN));
-        bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x3);
+        bool needSplit = (realK == 1) || (realN < SMALL_THRESHOLD || realM < SMALL_THRESHOLD) || IsX3NoBatch(x, x2, x3);
         if (needSplit) {
             auto splitMmOut = BuildSplitMatmulOp(x, x2, bias, y, is2D, cubeMathType, executor);
             CHECK_RET(splitMmOut != nullptr, nullptr);
