@@ -84,7 +84,7 @@ def quant_batch_matmul_v3_golden(x1, x2, scale, offset=None, bias=None, pertoken
     elif quant_mode == "B-B":
         y = _compute_perblock(x1, x2, x2_scale, x1_scale,
                               group_size_m, group_size_n, group_size_k,
-                              transpose_x1, transpose_x2, y_dtype)
+                              transpose_x1, transpose_x2, y_dtype, bias)
     else:
         if x1_dtype in ('int8', 'int4') and x2_dtype in ('int8', 'int4'):
             x1 = x1.astype(np.int32)
@@ -124,11 +124,14 @@ def customize_inputs(x1, x2, scale, offset=None, bias=None, pertoken_scale=None,
             offset = _u64_to_offset(scale)
     else:
         deq_scale = scale
-    if kwargs.get("x2_format") == "FRACTAL_NZ":
-        ori_shape = kwargs.get("x2_ori_shape", None)
+    input_formats = kwargs.get('input_formats', ())
+    input_ori_shapes = kwargs.get('input_ori_shapes', ())
+    if len(input_formats) > 1 and input_formats[1] == 'FRACTAL_NZ':
+        ori_shape = input_ori_shapes[1] if len(input_ori_shapes) > 1 else None
         x2 = _nz_to_nd(x2, ori_shape)
-    if kwargs.get("scale_format") == "FRACTAL_NZ" and kwargs.get('scale_dtype') not in ("uint64", "int64"):
-        ori_shape = kwargs.get("scale_ori_shape", None)
+    if len(input_formats) > 2 and input_formats[2] == 'FRACTAL_NZ' and \
+       kwargs.get('scale_dtype') not in ("uint64", "int64"):
+        ori_shape = input_ori_shapes[2] if len(input_ori_shapes) > 2 else None
         deq_scale = _nz_to_nd(deq_scale, ori_shape)
     return x1, x2, deq_scale, offset, bias, pertoken_scale
 
@@ -242,7 +245,7 @@ def _compute_mx(x1, x2, x2_scale, x1_scale, bias, bias_dtype,
 
 def _compute_perblock(x1, x2, x2_scale, x1_scale,
                       group_size_m, group_size_n, group_size_k,
-                      transpose_x1, transpose_x2, y_dtype):
+                      transpose_x1, transpose_x2, y_dtype, bias=None):
     # B-B(PerBlock) 计算流程:
     # 1. x1/x2转换为float32
     # 2. 对x1Scale/x2Scale做transpose对齐x1/x2的行列方向
@@ -329,6 +332,8 @@ def _compute_perblock(x1, x2, x2_scale, x1_scale,
             scale_mul = x1_s_col * x2_s_row
             y += np.matmul(x1[:, k_start:k_end], x2[k_start:k_end, :]) * scale_mul
 
+    if bias is not None:
+        y = y + bias.astype(np.float32)
     return _cast_output_dtype(y, y_dtype)
 
 
@@ -347,7 +352,7 @@ def _compute_pertoken(matmul_out, x2_scale, x1_scale, bias, bias_dtype,
     is_two_scale = x1_dtype in ("float8_e4m3fn", "float8_e5m2", "hifloat8") and \
                    x1_scale.shape[0] == 1 and x2_scale.shape[0] == 1
     if is_two_scale:
-        merged_scale = _scale_generate((x1_scale * x2_scale).astype(np.float32))
+        merged_scale = x2_scale.astype(np.float32) * x1_scale.astype(np.float32)
         merged_scale_slice = np.expand_dims(merged_scale, axis=1)
         out = out * merged_scale_slice
     else:
@@ -537,6 +542,8 @@ def _unpack_groupsize(group_size):
         gs_m = 1
     if gs_n == 0:
         gs_n = 1
+    if gs_k == 0:
+        gs_k = 1
     return gs_m, gs_n, gs_k
 
 
