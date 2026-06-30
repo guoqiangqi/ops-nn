@@ -12,7 +12,7 @@ on:
         required: true
 
 env:
-  org_name: "opencann"
+  org_name: "cann"
   obs_path: "test/ops-nn/package/${{ env.MERGE_ID }}"
   CI_PATH: "https://gitcode.com/tanghaoran7/cann_ci.git"
   repo_name: "ops-nn"
