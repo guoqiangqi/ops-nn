@@ -73,7 +73,7 @@ public:
         PipeBarrier<PIPE_ALL>();
         CrossCoreSetFlag<SYNC_MODE0, PIPE_MTE3>(VEC_SYNC_ID);
         CrossCoreWaitFlag(VEC_SYNC_ID);
-        CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(VEC_CUBE_SYNC_ID);
+        // CrossCoreSetFlag<SYNC_MODE2, PIPE_MTE3>(VEC_CUBE_SYNC_ID);
         ClearQuant();
         CrossCoreSetFlag<SYNC_MODE1, PIPE_MTE3>(TWO_VEC_SYNC_ID);
         CrossCoreWaitFlag(TWO_VEC_SYNC_ID);
@@ -158,7 +158,7 @@ public:
 
         LocalTensor<half> inTensor = GetXTensor(k >> 1).template ReinterpretCast<half>();
         if (k == shape.K1 + subBlockIdx) {
-            CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
+            CrossCoreWaitFlag<SYNC_MODE2,PIPE_MTE2>(CUBE_VEC_SYNC_ID);
             in_empty.wait();
             DataCopy(inTensor, outnzGM[k * shape.Mceil * shape.N], shape.Mceil * shape.N);
             in_ready.set();
@@ -166,7 +166,7 @@ public:
         int64_t nextK = k + DOUBLE;
         if (nextK < shape.K2) {
             if (nextK % shape.perK == subBlockIdx){
-                CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
+                CrossCoreWaitFlag<SYNC_MODE2,PIPE_MTE2>(CUBE_VEC_SYNC_ID);
             }
             in_empty.wait();
             DataCopy(GetXTensor(nextK >> 1).template ReinterpretCast<half>(), outnzGM[nextK * shape.Mceil * shape.N], shape.Mceil * shape.N);
@@ -217,7 +217,7 @@ public:
             int64_t nextK = (nextRowIdx == 0) ? k + 2 : k;
             if (nextK < shape.K2) {
                 if (nextK % shape.perK == subBlockIdx && nextRowIdx == 0) {
-                    CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
+                    CrossCoreWaitFlag<SYNC_MODE2,PIPE_MTE2>(CUBE_VEC_SYNC_ID);
                 }
                 in_empty.wait();
                 DataCopy(GetXTensor(p + 1).template ReinterpretCast<half>(), outnzGM[nextK * shape.Mceil * shape.N + nextRowIdx * shape.N], nextRowNum * shape.N);
@@ -257,7 +257,7 @@ public:
             int64_t nextRowIdx = (rowIdx + splitRow >= shape.M) ? 0 : rowIdx + splitRow;
             int64_t nextRowNum = (shape.Mceil - nextRowIdx < splitRow) ? shape.Mceil - nextRowIdx : splitRow;
             if (k == shape.K1 + subBlockIdx && rowIdx == 0) {
-                CrossCoreWaitFlag(CUBE_VEC_SYNC_ID);
+                CrossCoreWaitFlag<SYNC_MODE2,PIPE_MTE2>(CUBE_VEC_SYNC_ID);
                 in_empty.wait();
                 DataCopy(GetXTensor(p).template ReinterpretCast<half>(), outnzGM[k * shape.Mceil * shape.N], rowNumCeil * shape.N);
                 in_ready.set();
