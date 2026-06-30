@@ -20,18 +20,6 @@ events:
     names:
       - "uname"
     candidate_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -46,18 +34,6 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
     searched_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/uname"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/uname"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/uname"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/uname"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/uname"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/uname"
-      - "/usr/local/Ascend/cann-9.0.0/bin/uname"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/uname"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/uname"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/uname"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/uname"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/uname"
       - "/home/h00801112/.npm-global/bin/uname"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/uname"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/uname"
@@ -67,22 +43,14 @@ events:
       - "/usr/sbin/uname"
     found: "/usr/bin/uname"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -120,18 +88,6 @@ events:
       - "make"
       - "smake"
     candidate_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -146,18 +102,6 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
     searched_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/bin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/gmake"
       - "/home/h00801112/.npm-global/bin/gmake"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/gmake"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/gmake"
@@ -171,18 +115,6 @@ events:
       - "/usr/games/gmake"
       - "/usr/local/games/gmake"
       - "/snap/bin/gmake"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/make"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/make"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/make"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/make"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/make"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/make"
-      - "/usr/local/Ascend/cann-9.0.0/bin/make"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/make"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/make"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/make"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/make"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/make"
       - "/home/h00801112/.npm-global/bin/make"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/make"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/make"
@@ -192,22 +124,14 @@ events:
       - "/usr/sbin/make"
     found: "/usr/bin/make"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -220,7 +144,7 @@ events:
   -
     kind: "find-v1"
     backtrace:
-      - "/usr/local/Ascend/cann-9.0.0/compiler/tikcpp/ascendc_kernel_cmake/asc_modules/CMakeDetermineASCCompiler.cmake:23 (find_program)"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/ascendc_kernel_cmake/asc_modules/CMakeDetermineASCCompiler.cmake:23 (find_program)"
       - "CMakeLists.txt:5 (project)"
     mode: "program"
     variable: "CMAKE_ASC_COMPILER"
@@ -236,18 +160,6 @@ events:
     names:
       - "bisheng"
     candidate_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -262,33 +174,32 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
       - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin:/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin:/usr/local/Ascend/cann-9.0.0/tools/profiler/bin:/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys:/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data:/usr/local/Ascend/cann-9.0.0/tools/msobjdump:/home/h00801112/.npm-global/bin:/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli:/home/h00801112/.npm-global/bin:/home/h00801112/.npm-global/bin:/home/h00801112/miniconda3/envs/hanrui/bin:/home/h00801112/miniconda3/condabin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin/"
+      - "/home/h00801112/.npm-global/bin:/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli:/home/h00801112/.npm-global/bin:/home/h00801112/.npm-global/bin:/home/h00801112/miniconda3/envs/hanrui/bin:/home/h00801112/miniconda3/condabin:/home/h00801112/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games:/usr/local/games:/snap/bin/"
       - "/usr/local/Ascend/cann-9.0.0/"
     searched_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/bisheng"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/bisheng"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bisheng"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/bisheng"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/bisheng"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bisheng"
-    found: "/usr/local/Ascend/cann-9.0.0/bin/bisheng"
+      - "/home/h00801112/.npm-global/bin/bisheng"
+      - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/bisheng"
+      - "/home/h00801112/miniconda3/envs/hanrui/bin/bisheng"
+      - "/home/h00801112/miniconda3/condabin/bisheng"
+      - "/usr/local/sbin/bisheng"
+      - "/usr/local/bin/bisheng"
+      - "/usr/sbin/bisheng"
+      - "/usr/bin/bisheng"
+      - "/sbin/bisheng"
+      - "/bin/bisheng"
+      - "/usr/games/bisheng"
+      - "/usr/local/games/bisheng"
+      - "/snap/bin/bisheng"
+    found: "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/bisheng"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -301,7 +212,7 @@ events:
   -
     kind: "find-v1"
     backtrace:
-      - "/usr/local/Ascend/cann-9.0.0/compiler/tikcpp/ascendc_kernel_cmake/asc_modules/CMakeDetermineASCCompiler.cmake:33 (find_program)"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/ascendc_kernel_cmake/asc_modules/CMakeDetermineASCCompiler.cmake:33 (find_program)"
       - "CMakeLists.txt:5 (project)"
     mode: "program"
     variable: "CMAKE_ASC_LLD_LINKER"
@@ -320,22 +231,14 @@ events:
       - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/"
     found: "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/ld.lld"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -374,36 +277,28 @@ events:
       - "icx"
       - "clang++"
     candidate_directories:
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/"
     searched_directories:
-      - "/usr/local/Ascend/cann-9.0.0/bin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/bin/CC"
-      - "/usr/local/Ascend/cann-9.0.0/bin/g++"
-      - "/usr/local/Ascend/cann-9.0.0/bin/aCC"
-      - "/usr/local/Ascend/cann-9.0.0/bin/cl"
-      - "/usr/local/Ascend/cann-9.0.0/bin/bcc"
-      - "/usr/local/Ascend/cann-9.0.0/bin/xlC"
-      - "/usr/local/Ascend/cann-9.0.0/bin/icpx"
-      - "/usr/local/Ascend/cann-9.0.0/bin/icx"
-      - "/usr/local/Ascend/cann-9.0.0/bin/clang++"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/c++"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/CC"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/g++"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/aCC"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/cl"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/bcc"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/xlC"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/icpx"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/icx"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/clang++"
     found: false
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -442,18 +337,6 @@ events:
       - "icx"
       - "clang++"
     candidate_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -468,18 +351,6 @@ events:
       - "/usr/local/games/"
       - "/snap/bin/"
     searched_directories:
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/bin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/sbin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake/c++"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/bin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/sbin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/lib64/cmake/c++"
-      - "/usr/local/Ascend/cann-9.0.0/bin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/c++"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/c++"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/c++"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/c++"
       - "/home/h00801112/.npm-global/bin/c++"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/c++"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/c++"
@@ -489,22 +360,14 @@ events:
       - "/usr/sbin/c++"
     found: "/usr/bin/c++"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -538,25 +401,17 @@ events:
       - "CMakeCXXCompilerId.cpp.in"
     candidate_directories:
       - "/home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/"
-      - "/usr/local/Ascend/cann-9.0.0/compiler/tikcpp/ascendc_kernel_cmake/asc_modules/"
+      - "/usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/ascendc_kernel_cmake/asc_modules/"
     found: "/home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerId.cpp.in"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -586,7 +441,7 @@ events:
       Compilation of the CXX compiler identification source "CMakeCXXCompilerId.cpp" produced "a.out"
       
       The CXX compiler identification is GNU, found in:
-        /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/4.2.3/CompilerIdCXX/a.out
+        /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/4.2.3/CompilerIdCXX/a.out
       
   -
     kind: "find-v1"
@@ -609,12 +464,6 @@ events:
       - "ar"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -629,22 +478,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/ar"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -675,12 +516,6 @@ events:
       - "ranlib"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -695,22 +530,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/ranlib"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -741,12 +568,6 @@ events:
       - "strip"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -761,22 +582,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/strip"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -807,12 +620,6 @@ events:
       - "ld"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -827,22 +634,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/ld"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -873,12 +672,6 @@ events:
       - "nm"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -893,22 +686,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/nm"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -939,12 +724,6 @@ events:
       - "objdump"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -959,22 +738,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/objdump"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1005,12 +776,6 @@ events:
       - "objcopy"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -1025,22 +790,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/objcopy"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1071,12 +828,6 @@ events:
       - "readelf"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -1091,22 +842,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/readelf"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1137,12 +880,6 @@ events:
       - "dlltool"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -1157,12 +894,6 @@ events:
       - "/snap/bin/"
     searched_directories:
       - "/usr/bin/dlltool"
-      - "/usr/local/Ascend/cann-9.0.0/bin/dlltool"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/dlltool"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/dlltool"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/dlltool"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/dlltool"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/dlltool"
       - "/home/h00801112/.npm-global/bin/dlltool"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/dlltool"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/dlltool"
@@ -1177,22 +908,14 @@ events:
       - "/snap/bin/dlltool"
     found: false
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1223,12 +946,6 @@ events:
       - "addr2line"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -1243,22 +960,14 @@ events:
       - "/snap/bin/"
     found: "/usr/bin/addr2line"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1289,12 +998,6 @@ events:
       - "tapi"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -1309,12 +1012,6 @@ events:
       - "/snap/bin/"
     searched_directories:
       - "/usr/bin/tapi"
-      - "/usr/local/Ascend/cann-9.0.0/bin/tapi"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/tapi"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/tapi"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/tapi"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/tapi"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/tapi"
       - "/home/h00801112/.npm-global/bin/tapi"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/tapi"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/tapi"
@@ -1329,22 +1026,14 @@ events:
       - "/snap/bin/tapi"
     found: false
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1378,12 +1067,6 @@ events:
       - "gcc-ar"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -1398,12 +1081,6 @@ events:
       - "/snap/bin/"
     searched_directories:
       - "/usr/bin/gcc-ar-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/bin/gcc-ar-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/gcc-ar-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/gcc-ar-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/gcc-ar-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/gcc-ar-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/gcc-ar-9.4"
       - "/home/h00801112/.npm-global/bin/gcc-ar-9.4"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/gcc-ar-9.4"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/gcc-ar-9.4"
@@ -1418,22 +1095,14 @@ events:
       - "/snap/bin/gcc-ar-9.4"
     found: "/usr/bin/gcc-ar-9"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1467,12 +1136,6 @@ events:
       - "gcc-ranlib"
     candidate_directories:
       - "/usr/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/"
       - "/home/h00801112/.npm-global/bin/"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/"
@@ -1487,12 +1150,6 @@ events:
       - "/snap/bin/"
     searched_directories:
       - "/usr/bin/gcc-ranlib-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/bin/gcc-ranlib-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin/gcc-ranlib-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin/gcc-ranlib-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys/gcc-ranlib-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data/gcc-ranlib-9.4"
-      - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump/gcc-ranlib-9.4"
       - "/home/h00801112/.npm-global/bin/gcc-ranlib-9.4"
       - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli/gcc-ranlib-9.4"
       - "/home/h00801112/miniconda3/envs/hanrui/bin/gcc-ranlib-9.4"
@@ -1507,22 +1164,14 @@ events:
       - "/snap/bin/gcc-ranlib-9.4"
     found: "/usr/bin/gcc-ranlib-9"
     search_context:
-      ENV{CMAKE_PREFIX_PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/toolkit/tools/tikicpulib/lib/cmake"
-        - "/usr/local/Ascend/cann-9.0.0/lib64/cmake"
       ENV{PATH}:
-        - "/usr/local/Ascend/cann-9.0.0/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ccec_compiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/profiler/bin"
-        - "/usr/local/Ascend/cann-9.0.0/tools/ascend_system_advisor/asys"
-        - "/usr/local/Ascend/cann-9.0.0/tools/show_kernel_debug_data"
-        - "/usr/local/Ascend/cann-9.0.0/tools/msobjdump"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.vscode-server/cli/servers/Stable-6928394f91b684055b873eecb8bc281365131f1c/server/bin/remote-cli"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/.npm-global/bin"
         - "/home/h00801112/miniconda3/envs/hanrui/bin"
         - "/home/h00801112/miniconda3/condabin"
+        - "/home/h00801112/.npm-global/bin"
         - "/usr/local/sbin"
         - "/usr/local/bin"
         - "/usr/sbin"
@@ -1541,25 +1190,25 @@ events:
     checks:
       - "Detecting CXX compiler ABI info"
     directories:
-      source: "/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/CMakeScratch/TryCompile-Nf8JpX"
-      binary: "/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/CMakeScratch/TryCompile-Nf8JpX"
+      source: "/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/CMakeScratch/TryCompile-qdRzop"
+      binary: "/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/CMakeScratch/TryCompile-qdRzop"
     cmakeVariables:
       CMAKE_CXX_FLAGS: ""
-      CMAKE_CXX_FLAGS_DEBUG: ""
+      CMAKE_CXX_FLAGS_DEBUG: "-g"
       CMAKE_CXX_SCAN_FOR_MODULES: "OFF"
       CMAKE_EXE_LINKER_FLAGS: ""
-      CMAKE_MODULE_PATH: "/usr/local/Ascend/cann-9.0.0/compiler/tikcpp/ascendc_kernel_cmake/asc_modules"
+      CMAKE_MODULE_PATH: "/usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/ascendc_kernel_cmake/asc_modules"
     buildResult:
       variable: "CMAKE_CXX_ABI_COMPILED"
       cached: true
       stdout: |
-        Change Dir: '/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/CMakeScratch/TryCompile-Nf8JpX'
+        Change Dir: '/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/CMakeScratch/TryCompile-qdRzop'
         
-        Run Build Command(s): /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_50def/fast
-        /usr/bin/make  -f CMakeFiles/cmTC_50def.dir/build.make CMakeFiles/cmTC_50def.dir/build
-        make[1]: Entering directory '/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/CMakeScratch/TryCompile-Nf8JpX'
-        Building CXX object CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o
-        /usr/bin/c++   -v -o CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -c /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp
+        Run Build Command(s): /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_f78af/fast
+        /usr/bin/make  -f CMakeFiles/cmTC_f78af.dir/build.make CMakeFiles/cmTC_f78af.dir/build
+        make[1]: Entering directory '/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/CMakeScratch/TryCompile-qdRzop'
+        Building CXX object CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o
+        /usr/bin/c++   -v -o CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -c /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp
         Using built-in specs.
         COLLECT_GCC=/usr/bin/c++
         OFFLOAD_TARGET_NAMES=nvptx-none:hsa
@@ -1568,8 +1217,8 @@ events:
         Configured with: ../src/configure -v --with-pkgversion='Ubuntu 9.4.0-1ubuntu1~20.04.2' --with-bugurl=file:///usr/share/doc/gcc-9/README.Bugs --enable-languages=c,ada,c++,go,brig,d,fortran,objc,obj-c++,gm2 --prefix=/usr --with-gcc-major-version-only --program-suffix=-9 --program-prefix=x86_64-linux-gnu- --enable-shared --enable-linker-build-id --libexecdir=/usr/lib --without-included-gettext --enable-threads=posix --libdir=/usr/lib --enable-nls --enable-clocale=gnu --enable-libstdcxx-debug --enable-libstdcxx-time=yes --with-default-libstdcxx-abi=new --enable-gnu-unique-object --disable-vtable-verify --enable-plugin --enable-default-pie --with-system-zlib --with-target-system-zlib=auto --enable-objc-gc=auto --enable-multiarch --disable-werror --with-arch-32=i686 --with-abi=m64 --with-multilib-list=m32,m64,mx32 --enable-multilib --with-tune=generic --enable-offload-targets=nvptx-none=/build/gcc-9-9QDOt0/gcc-9-9.4.0/debian/tmp-nvptx/usr,hsa --without-cuda-driver --enable-checking=release --build=x86_64-linux-gnu --host=x86_64-linux-gnu --target=x86_64-linux-gnu
         Thread model: posix
         gcc version 9.4.0 (Ubuntu 9.4.0-1ubuntu1~20.04.2) 
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
-         /usr/lib/gcc/x86_64-linux-gnu/9/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpbase CMakeCXXCompilerABI.cpp -mtune=generic -march=x86-64 -auxbase-strip CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -o /tmp/ccgwxFyi.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
+         /usr/lib/gcc/x86_64-linux-gnu/9/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpbase CMakeCXXCompilerABI.cpp -mtune=generic -march=x86-64 -auxbase-strip CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -o /tmp/cczqJLPJ.s
         GNU C++14 (Ubuntu 9.4.0-1ubuntu1~20.04.2) version 9.4.0 (x86_64-linux-gnu)
         	compiled by GNU C version 9.4.0, GMP version 6.2.0, MPFR version 4.0.2, MPC version 1.1.0, isl version isl-0.22.1-GMP
         
@@ -1593,14 +1242,14 @@ events:
         
         GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072
         Compiler executable checksum: 3d1eba838554fa2348dba760e4770469
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
-         as -v --64 -o CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccgwxFyi.s
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
+         as -v --64 -o CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o /tmp/cczqJLPJ.s
         GNU assembler version 2.34 (x86_64-linux-gnu) using BFD version (GNU Binutils for Ubuntu) 2.34
         COMPILER_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
-        Linking CXX executable cmTC_50def
-        /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E cmake_link_script CMakeFiles/cmTC_50def.dir/link.txt --verbose=1
+        COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
+        Linking CXX executable cmTC_f78af
+        /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E cmake_link_script CMakeFiles/cmTC_f78af.dir/link.txt --verbose=1
         Using built-in specs.
         COLLECT_GCC=/usr/bin/c++
         COLLECT_LTO_WRAPPER=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper
@@ -1612,14 +1261,14 @@ events:
         gcc version 9.4.0 (Ubuntu 9.4.0-1ubuntu1~20.04.2) 
         COMPILER_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/
         LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../:/lib/:/usr/lib/
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_50def' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
-         /usr/lib/gcc/x86_64-linux-gnu/9/collect2 -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/ccQD65Ny.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_50def /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_f78af' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
+         /usr/lib/gcc/x86_64-linux-gnu/9/collect2 -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/cc8RfOwf.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_f78af /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o
         collect2 version 9.4.0
-        /usr/bin/ld -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/ccQD65Ny.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_50def /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o
+        /usr/bin/ld -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/cc8RfOwf.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_f78af /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o
         GNU ld (GNU Binutils for Ubuntu) 2.34
-        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_50def' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
-        /usr/bin/c++  -v -Wl,-v CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_50def
-        make[1]: Leaving directory '/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/CMakeScratch/TryCompile-Nf8JpX'
+        COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_f78af' '-shared-libgcc' '-mtune=generic' '-march=x86-64'
+        /usr/bin/c++  -v -Wl,-v CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -o cmTC_f78af
+        make[1]: Leaving directory '/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/CMakeScratch/TryCompile-qdRzop'
         
       exitCode: 0
   -
@@ -1660,13 +1309,13 @@ events:
       Parsed CXX implicit link information:
         link line regex: [^( *|.*[/\\])(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)|CMAKE_LINK_STARTFILE-NOTFOUND|([^/\\]+-)?ld|collect2)[^/\\]*( |$)]
         linker tool regex: [^[ 	]*(->|"|[0-9]+>[ 	-]*Build:[ 	0-9]+ ms[ 	]*)?[ 	]*(([^"]*[/\\])?(ld[0-9]*(|\\.[a-rt-z][a-z]*|\\.s[a-np-z][a-z]*|\\.so[a-z]+)))("|,| |$)]
-        ignore line: [Change Dir: '/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/CMakeScratch/TryCompile-Nf8JpX']
+        ignore line: [Change Dir: '/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/CMakeScratch/TryCompile-qdRzop']
         ignore line: []
-        ignore line: [Run Build Command(s): /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_50def/fast]
-        ignore line: [/usr/bin/make  -f CMakeFiles/cmTC_50def.dir/build.make CMakeFiles/cmTC_50def.dir/build]
-        ignore line: [make[1]: Entering directory '/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/CMakeScratch/TryCompile-Nf8JpX']
-        ignore line: [Building CXX object CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o]
-        ignore line: [/usr/bin/c++   -v -o CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -c /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp]
+        ignore line: [Run Build Command(s): /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E env VERBOSE=1 /usr/bin/make -f Makefile cmTC_f78af/fast]
+        ignore line: [/usr/bin/make  -f CMakeFiles/cmTC_f78af.dir/build.make CMakeFiles/cmTC_f78af.dir/build]
+        ignore line: [make[1]: Entering directory '/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/CMakeScratch/TryCompile-qdRzop']
+        ignore line: [Building CXX object CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o]
+        ignore line: [/usr/bin/c++   -v -o CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -c /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/c++]
         ignore line: [OFFLOAD_TARGET_NAMES=nvptx-none:hsa]
@@ -1675,8 +1324,8 @@ events:
         ignore line: [Configured with: ../src/configure -v --with-pkgversion='Ubuntu 9.4.0-1ubuntu1~20.04.2' --with-bugurl=file:///usr/share/doc/gcc-9/README.Bugs --enable-languages=c ada c++ go brig d fortran objc obj-c++ gm2 --prefix=/usr --with-gcc-major-version-only --program-suffix=-9 --program-prefix=x86_64-linux-gnu- --enable-shared --enable-linker-build-id --libexecdir=/usr/lib --without-included-gettext --enable-threads=posix --libdir=/usr/lib --enable-nls --enable-clocale=gnu --enable-libstdcxx-debug --enable-libstdcxx-time=yes --with-default-libstdcxx-abi=new --enable-gnu-unique-object --disable-vtable-verify --enable-plugin --enable-default-pie --with-system-zlib --with-target-system-zlib=auto --enable-objc-gc=auto --enable-multiarch --disable-werror --with-arch-32=i686 --with-abi=m64 --with-multilib-list=m32 m64 mx32 --enable-multilib --with-tune=generic --enable-offload-targets=nvptx-none=/build/gcc-9-9QDOt0/gcc-9-9.4.0/debian/tmp-nvptx/usr hsa --without-cuda-driver --enable-checking=release --build=x86_64-linux-gnu --host=x86_64-linux-gnu --target=x86_64-linux-gnu]
         ignore line: [Thread model: posix]
         ignore line: [gcc version 9.4.0 (Ubuntu 9.4.0-1ubuntu1~20.04.2) ]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
-        ignore line: [ /usr/lib/gcc/x86_64-linux-gnu/9/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpbase CMakeCXXCompilerABI.cpp -mtune=generic -march=x86-64 -auxbase-strip CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -o /tmp/ccgwxFyi.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
+        ignore line: [ /usr/lib/gcc/x86_64-linux-gnu/9/cc1plus -quiet -v -imultiarch x86_64-linux-gnu -D_GNU_SOURCE /home/h00801112/miniconda3/envs/hanrui/share/cmake-4.2/Modules/CMakeCXXCompilerABI.cpp -quiet -dumpbase CMakeCXXCompilerABI.cpp -mtune=generic -march=x86-64 -auxbase-strip CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -version -fasynchronous-unwind-tables -fstack-protector-strong -Wformat -Wformat-security -fstack-clash-protection -fcf-protection -o /tmp/cczqJLPJ.s]
         ignore line: [GNU C++14 (Ubuntu 9.4.0-1ubuntu1~20.04.2) version 9.4.0 (x86_64-linux-gnu)]
         ignore line: [	compiled by GNU C version 9.4.0  GMP version 6.2.0  MPFR version 4.0.2  MPC version 1.1.0  isl version isl-0.22.1-GMP]
         ignore line: []
@@ -1700,14 +1349,14 @@ events:
         ignore line: []
         ignore line: [GGC heuristics: --param ggc-min-expand=100 --param ggc-min-heapsize=131072]
         ignore line: [Compiler executable checksum: 3d1eba838554fa2348dba760e4770469]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
-        ignore line: [ as -v --64 -o CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o /tmp/ccgwxFyi.s]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
+        ignore line: [ as -v --64 -o CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o /tmp/cczqJLPJ.s]
         ignore line: [GNU assembler version 2.34 (x86_64-linux-gnu) using BFD version (GNU Binutils for Ubuntu) 2.34]
         ignore line: [COMPILER_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
-        ignore line: [Linking CXX executable cmTC_50def]
-        ignore line: [/home/h00801112/miniconda3/envs/hanrui/bin/cmake -E cmake_link_script CMakeFiles/cmTC_50def.dir/link.txt --verbose=1]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o' '-c' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
+        ignore line: [Linking CXX executable cmTC_f78af]
+        ignore line: [/home/h00801112/miniconda3/envs/hanrui/bin/cmake -E cmake_link_script CMakeFiles/cmTC_f78af.dir/link.txt --verbose=1]
         ignore line: [Using built-in specs.]
         ignore line: [COLLECT_GCC=/usr/bin/c++]
         ignore line: [COLLECT_LTO_WRAPPER=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper]
@@ -1719,13 +1368,13 @@ events:
         ignore line: [gcc version 9.4.0 (Ubuntu 9.4.0-1ubuntu1~20.04.2) ]
         ignore line: [COMPILER_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/]
         ignore line: [LIBRARY_PATH=/usr/lib/gcc/x86_64-linux-gnu/9/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib/:/lib/x86_64-linux-gnu/:/lib/../lib/:/usr/lib/x86_64-linux-gnu/:/usr/lib/../lib/:/usr/lib/gcc/x86_64-linux-gnu/9/../../../:/lib/:/usr/lib/]
-        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_50def' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
-        link line: [ /usr/lib/gcc/x86_64-linux-gnu/9/collect2 -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/ccQD65Ny.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_50def /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o]
+        ignore line: [COLLECT_GCC_OPTIONS='-v' '-o' 'cmTC_f78af' '-shared-libgcc' '-mtune=generic' '-march=x86-64']
+        link line: [ /usr/lib/gcc/x86_64-linux-gnu/9/collect2 -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/cc8RfOwf.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_f78af /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o]
           arg [/usr/lib/gcc/x86_64-linux-gnu/9/collect2] ==> ignore
           arg [-plugin] ==> ignore
           arg [/usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so] ==> ignore
           arg [-plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper] ==> ignore
-          arg [-plugin-opt=-fresolution=/tmp/ccQD65Ny.res] ==> ignore
+          arg [-plugin-opt=-fresolution=/tmp/cc8RfOwf.res] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc_s] ==> ignore
           arg [-plugin-opt=-pass-through=-lgcc] ==> ignore
           arg [-plugin-opt=-pass-through=-lc] ==> ignore
@@ -1743,7 +1392,7 @@ events:
           arg [-znow] ==> ignore
           arg [-zrelro] ==> ignore
           arg [-o] ==> ignore
-          arg [cmTC_50def] ==> ignore
+          arg [cmTC_f78af] ==> ignore
           arg [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o]
           arg [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o]
           arg [/usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o]
@@ -1756,7 +1405,7 @@ events:
           arg [-L/usr/lib/../lib] ==> dir [/usr/lib/../lib]
           arg [-L/usr/lib/gcc/x86_64-linux-gnu/9/../../..] ==> dir [/usr/lib/gcc/x86_64-linux-gnu/9/../../..]
           arg [-v] ==> ignore
-          arg [CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
+          arg [CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o] ==> ignore
           arg [-lstdc++] ==> lib [stdc++]
           arg [-lm] ==> lib [m]
           arg [-lgcc_s] ==> lib [gcc_s]
@@ -1767,7 +1416,7 @@ events:
           arg [/usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o]
           arg [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o] ==> obj [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o]
         ignore line: [collect2 version 9.4.0]
-        ignore line: [/usr/bin/ld -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/ccQD65Ny.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_50def /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_50def.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o]
+        ignore line: [/usr/bin/ld -plugin /usr/lib/gcc/x86_64-linux-gnu/9/liblto_plugin.so -plugin-opt=/usr/lib/gcc/x86_64-linux-gnu/9/lto-wrapper -plugin-opt=-fresolution=/tmp/cc8RfOwf.res -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc -plugin-opt=-pass-through=-lc -plugin-opt=-pass-through=-lgcc_s -plugin-opt=-pass-through=-lgcc --build-id --eh-frame-hdr -m elf_x86_64 --hash-style=gnu --as-needed -dynamic-linker /lib64/ld-linux-x86-64.so.2 -pie -z now -z relro -o cmTC_f78af /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o /usr/lib/gcc/x86_64-linux-gnu/9/crtbeginS.o -L/usr/lib/gcc/x86_64-linux-gnu/9 -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu -L/usr/lib/gcc/x86_64-linux-gnu/9/../../../../lib -L/lib/x86_64-linux-gnu -L/lib/../lib -L/usr/lib/x86_64-linux-gnu -L/usr/lib/../lib -L/usr/lib/gcc/x86_64-linux-gnu/9/../../.. -v CMakeFiles/cmTC_f78af.dir/CMakeCXXCompilerABI.cpp.o -lstdc++ -lm -lgcc_s -lgcc -lc -lgcc_s -lgcc /usr/lib/gcc/x86_64-linux-gnu/9/crtendS.o /usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crtn.o]
         linker tool for 'CXX': /usr/bin/ld
         collapse obj [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/Scrt1.o] ==> [/usr/lib/x86_64-linux-gnu/Scrt1.o]
         collapse obj [/usr/lib/gcc/x86_64-linux-gnu/9/../../../x86_64-linux-gnu/crti.o] ==> [/usr/lib/x86_64-linux-gnu/crti.o]

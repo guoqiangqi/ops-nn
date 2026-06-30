@@ -1,0 +1,27 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(make:*)",
+      "Bash(source /usr/local/Ascend/cann-9.0.0/*)",
+      "Bash(cmake:*)",
+      "Bash(ls:*)",
+      "Bash(cat:*)",
+      "Bash(grep:*)",
+      "Bash(git:*)",
+      "Bash(python3:*)",
+      "Bash(TORCH_DEVICE_BACKEND_AUTOLOAD=0 python3:*)",
+      "Bash(find:*)",
+      "Bash(cd:*)",
+      "Bash(echo:*)",
+      "Bash(mkdir:*)",
+      "Bash(cp:*)",
+      "Bash(rm:*)",
+      "Bash(./build/*)",
+      "Bash(which:*)",
+      "Bash(file:*)",
+      "Read",
+      "Write",
+      "Edit"
+    ]
+  }
+}

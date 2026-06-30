@@ -1,8 +1,8 @@
 CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o: \
- /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling.cpp \
+ /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling.cpp \
  /usr/include/stdc-predef.h \
- /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling.h \
- /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling_data.h \
+ /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling.h \
+ /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling_data.h \
  /usr/include/c++/9/cstdint \
  /usr/include/x86_64-linux-gnu/c++/9/bits/c++config.h \
  /usr/include/x86_64-linux-gnu/c++/9/bits/os_defines.h \
@@ -21,4 +21,4 @@ CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o: \
  /usr/include/x86_64-linux-gnu/bits/wchar.h \
  /usr/include/x86_64-linux-gnu/bits/stdint-intn.h \
  /usr/include/x86_64-linux-gnu/bits/stdint-uintn.h \
- /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_ops_tiling.h
+ /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_ops_tiling.h

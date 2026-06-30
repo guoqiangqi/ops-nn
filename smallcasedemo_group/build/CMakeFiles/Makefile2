@@ -54,10 +54,10 @@ RM = /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged
+CMAKE_SOURCE_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_group
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build
+CMAKE_BINARY_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build
 
 #=============================================================================
 # Directory level rules for the build root directory
@@ -85,14 +85,14 @@ clean: CMakeFiles/conv2d_small.dir/clean
 CMakeFiles/conv2d_small.dir/all:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/conv2d_small.dir/build.make CMakeFiles/conv2d_small.dir/depend
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/conv2d_small.dir/build.make CMakeFiles/conv2d_small.dir/build
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles --progress-num=1,2,3 "Built target conv2d_small"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles --progress-num=1,2,3 "Built target conv2d_small"
 .PHONY : CMakeFiles/conv2d_small.dir/all
 
 # Build rule for subdir invocation for target.
 CMakeFiles/conv2d_small.dir/rule: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles 3
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles 3
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 CMakeFiles/conv2d_small.dir/all
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles 0
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles 0
 .PHONY : CMakeFiles/conv2d_small.dir/rule
 
 # Convenience name for target.
@@ -102,7 +102,7 @@ conv2d_small: CMakeFiles/conv2d_small.dir/rule
 # codegen rule for target.
 CMakeFiles/conv2d_small.dir/codegen:
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/conv2d_small.dir/build.make CMakeFiles/conv2d_small.dir/codegen
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles --progress-num=1,2,3 "Finished codegen for target conv2d_small"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles --progress-num=1,2,3 "Finished codegen for target conv2d_small"
 .PHONY : CMakeFiles/conv2d_small.dir/codegen
 
 # clean rule for target.

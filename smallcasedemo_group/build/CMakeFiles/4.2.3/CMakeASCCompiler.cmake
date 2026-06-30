@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-set(CMAKE_ASC_COMPILER "/usr/local/Ascend/cann-9.0.0/bin/bisheng")
+set(CMAKE_ASC_COMPILER "/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/bisheng")
 set(CMAKE_ASC_COMPILER_LOADED 1)
 set(CMAKE_ASC_SOURCE_FILE_EXTENSIONS asc)
 set(CMAKE_ASC_OUTPUT_EXTENSION )

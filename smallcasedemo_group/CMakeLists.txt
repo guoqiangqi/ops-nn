@@ -15,8 +15,14 @@ target_include_directories(conv2d_small PRIVATE
     /usr/local/Ascend/cann-9.0.0/x86_64-linux/asc/include
 )
 
+target_link_directories(conv2d_small PRIVATE
+    /usr/local/Ascend/cann-9.0.0/x86_64-linux/lib64
+    /usr/local/Ascend/driver/lib64
+    /usr/local/Ascend/driver/lib64/driver
+    /usr/local/Ascend/driver/lib64/common
+)
+
 target_link_libraries(conv2d_small PRIVATE
-    intf_pub
     ascendc_runtime
     ascendcl
     tiling_api

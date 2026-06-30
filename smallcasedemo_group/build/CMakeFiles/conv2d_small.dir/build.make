@@ -53,10 +53,10 @@ RM = /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged
+CMAKE_SOURCE_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_group
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build
+CMAKE_BINARY_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build
 
 # Include any dependencies generated for this target.
 include CMakeFiles/conv2d_small.dir/depend.make
@@ -73,24 +73,24 @@ CMakeFiles/conv2d_small.dir/codegen:
 .PHONY : CMakeFiles/conv2d_small.dir/codegen
 
 CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: CMakeFiles/conv2d_small.dir/flags.make
-CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/conv2d_small.asc
+CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/conv2d_small.asc
 CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: CMakeFiles/conv2d_small.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building ASC object CMakeFiles/conv2d_small.dir/conv2d_small.asc.o"
-	/usr/local/Ascend/cann-9.0.0/bin/bisheng $(ASC_DEFINES) $(ASC_INCLUDES) -fPIC  $(ASC_FLAGS) -MD -MT CMakeFiles/conv2d_small.dir/conv2d_small.asc.o -MF CMakeFiles/conv2d_small.dir/conv2d_small.asc.o.d -o CMakeFiles/conv2d_small.dir/conv2d_small.asc.o -c --asc-aicore-lang /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/conv2d_small.asc
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_1) "Building ASC object CMakeFiles/conv2d_small.dir/conv2d_small.asc.o"
+	/usr/local/Ascend/cann-9.0.0/x86_64-linux/ccec_compiler/bin/bisheng $(ASC_DEFINES) $(ASC_INCLUDES) -fPIC  $(ASC_FLAGS) -MD -MT CMakeFiles/conv2d_small.dir/conv2d_small.asc.o -MF CMakeFiles/conv2d_small.dir/conv2d_small.asc.o.d -o CMakeFiles/conv2d_small.dir/conv2d_small.asc.o -c --asc-aicore-lang /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/conv2d_small.asc
 
 CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o: CMakeFiles/conv2d_small.dir/flags.make
-CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o: /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling.cpp
+CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o: /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling.cpp
 CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o: CMakeFiles/conv2d_small.dir/compiler_depend.ts
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building CXX object CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o -MF CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o.d -o CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o -c /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling.cpp
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_2) "Building CXX object CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o"
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -MD -MT CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o -MF CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o.d -o CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o -c /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling.cpp
 
 CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.i: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Preprocessing CXX source to CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.i"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling.cpp > CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.i
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -E /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling.cpp > CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.i
 
 CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.s: cmake_force
 	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green "Compiling CXX source to assembly CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.s"
-	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling.cpp -o CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.s
+	/usr/bin/c++ $(CXX_DEFINES) $(CXX_INCLUDES) $(CXX_FLAGS) -S /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling.cpp -o CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.s
 
 # Object files for target conv2d_small
 conv2d_small_OBJECTS = \
@@ -104,7 +104,7 @@ conv2d_small: CMakeFiles/conv2d_small.dir/conv2d_small.asc.o
 conv2d_small: CMakeFiles/conv2d_small.dir/op_host/conv2d_tiling.cpp.o
 conv2d_small: CMakeFiles/conv2d_small.dir/build.make
 conv2d_small: CMakeFiles/conv2d_small.dir/link.txt
-	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX executable conv2d_small"
+	@$(CMAKE_COMMAND) -E cmake_echo_color "--switch=$(COLOR)" --green --bold --progress-dir=/home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles --progress-num=$(CMAKE_PROGRESS_3) "Linking CXX executable conv2d_small"
 	$(CMAKE_COMMAND) -E cmake_link_script CMakeFiles/conv2d_small.dir/link.txt --verbose=$(VERBOSE)
 
 # Rule to build all files generated by this target.
@@ -116,6 +116,6 @@ CMakeFiles/conv2d_small.dir/clean:
 .PHONY : CMakeFiles/conv2d_small.dir/clean
 
 CMakeFiles/conv2d_small.dir/depend:
-	cd /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles/conv2d_small.dir/DependInfo.cmake "--color=$(COLOR)" conv2d_small
+	cd /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build && $(CMAKE_COMMAND) -E cmake_depends "Unix Makefiles" /home/h00801112/workspaces/shawray/conv/smallcasedemo_group /home/h00801112/workspaces/shawray/conv/smallcasedemo_group /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles/conv2d_small.dir/DependInfo.cmake "--color=$(COLOR)" conv2d_small
 .PHONY : CMakeFiles/conv2d_small.dir/depend
 

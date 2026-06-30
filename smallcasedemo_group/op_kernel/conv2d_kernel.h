@@ -1,12 +1,14 @@
 // Generalized Conv2D kernel for Atlas A5 (DAV-3510).
-// Merged feature set:
+// Fullload implementation: entire fmap + weight loaded into L1 before compute.
+// Supports group convolution with batch/group/N/M multi-core splitting.
+// For large-cin scenarios, use Conv2dSmallKernelParallelism (L1 cin-splitting).
+//
+// Features:
 //   - INT8->FP16 (with per-channel scale) and FP16->FP16 (no scale)
 //     selected via Conv2dMode template parameter.
-//   - Batch/N/M multi-core splitting; fullload L1; L0 ping-pong.
+//   - Batch/Group/N/M multi-core splitting; fullload L1; L0 ping-pong.
 //   - L0 M-tiling via hoL0 for large M x N combos (Fixpipe scalar quant limit).
-//   - M-tail (per-core actualM < singleCoreM, or per-chunk curM < hoL0).
-//   - N-tail (last N-partition core: actual cout < singleCoreCo).
-//   - Explicit M_FIX/FIX_M sync between Cube and Fixpipe across M-chunks.
+//   - M-tail / N-tail handling.
 //   - DataCopyPad-based bias/scale loading (real cout in GM, padded in L1).
 //   - Tiling is compile-time constant (constexpr array), case index via workspace.
 
@@ -39,14 +41,27 @@ constexpr uint64_t MASK_8 = 0xff;
 constexpr uint64_t MASK_6 = 0x3f;
 constexpr uint64_t NINTH_BIT_MASK = 0x100;
 
+// UnitFlag values for Mmad/Fixpipe sync
 constexpr uint8_t UNIT_FLAG_DISABLE = 0;
+constexpr uint8_t UNIT_FLAG_ENABLE_ONLY = 1;
+constexpr uint8_t UNIT_FLAG_ENABLE_WITH_FLIP = 3;
 
 constexpr uint32_t L0A_SIZE = 64 * 1024;
 constexpr uint32_t L0B_SIZE = 64 * 1024;
 
+// Shared events
 static constexpr event_t EVT_MTE2_DONE = static_cast<event_t>(2);
-static constexpr event_t EVT_CUBE_FIX = static_cast<event_t>(3);
+static constexpr event_t EVT_CUBE_FIX  = static_cast<event_t>(3);
 static constexpr event_t EVT_FIXM_DONE = static_cast<event_t>(4);
+
+// L1 split events & constants (shared with parallelism header)
+static constexpr event_t EVT_WBS_DONE   = static_cast<event_t>(0);
+static constexpr event_t EVT_FMAP_BUF0  = static_cast<event_t>(1);
+static constexpr event_t EVT_FMAP_BUF1  = static_cast<event_t>(2);
+
+constexpr uint32_t CIN_L1_SPLIT_QUARTER = 4;
+constexpr uint32_t CIN_L1_SPLIT_HALF = 2;
+constexpr uint32_t MIN_GK0_MULTIPLIER_PER_SPLIT_1X1 = 2;
 
 __aicore__ inline uint32_t GCeilDiv(uint32_t a, uint32_t b) { return (a + b - 1) / b; }
 __aicore__ inline uint32_t GAlignUp(uint32_t a, uint32_t b) { return GCeilDiv(a, b) * b; }
@@ -88,7 +103,7 @@ public:
                                 GM_ADDR scale, GM_ADDR y, const Conv2DTilingData* tiling);
     __aicore__ inline void Process();
 
-private:
+protected:
     using Traits = Conv2dTraits<Mode>;
     using InputT   = typename Traits::InputT;
     using WeightT  = typename Traits::WeightT;
@@ -114,7 +129,8 @@ private:
                                       uint32_t kOff, uint32_t curK);
     __aicore__ inline void DoCopyOut0(LocalTensor<AccumT>& cl0,
                                        uint32_t mOff, uint32_t curM, uint32_t curMAlign,
-                                       uint32_t actualCo);
+                                       uint32_t actualCo,
+                                       uint8_t unitFlag = UNIT_FLAG_DISABLE);
 
     const Conv2DTilingData* tiling_;
     bool coreActive_;
@@ -162,6 +178,7 @@ private:
     GlobalTensor<OutputT>  outputGm_;
 };
 
+// ======== Init ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     GM_ADDR x, GM_ADDR filter, GM_ADDR bias,
@@ -174,6 +191,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     if (blockIdx >= totalBlocks) { coreActive_ = false; return; }
     coreActive_ = true;
 
+    // Decompose: batch → group → N → M
     uint32_t gxmBlocks = tiling_->groupDim * tiling_->nDim * tiling_->hoDim;
     batchIdx_ = blockIdx / gxmBlocks;
     uint32_t r1 = blockIdx % gxmBlocks;
@@ -185,7 +203,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     nIdx_ = r2 / tiling_->hoDim;
     mIdx_ = r2 % tiling_->hoDim;
 
-    // Per-group effective channels (from tiling).
+    // Per-group effective channels.
     uint32_t groupCin  = tiling_->cin / tiling_->groups;
     uint32_t groupCout = tiling_->cout / tiling_->groups;
     uint32_t groupsPerCore = tiling_->groups / tiling_->groupDim;
@@ -195,7 +213,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     singleCoreCo_ = tiling_->singleCoreCo;
     orgWin_ = static_cast<uint32_t>(tiling_->win);
 
-    // N-tail within a group-block: adjust actualCo_ for per-group cout range.
+    // N-tail within a group-block.
     {
         uint32_t coutStart = groupIdx_ * groupsPerCore * groupCout + nIdx_ * singleCoreCo_;
         uint32_t coutEndTotal = (groupIdx_ + 1) * groupsPerCore * groupCout;
@@ -218,11 +236,13 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     hoL0_ = tiling_->hoL0;
     if (hoL0_ == 0) hoL0_ = ml0_;
 
+    // K/N dimensions
     kTotal_ = cinAligned_ * tiling_->kh * tiling_->kw;
     n1PerCore_ = singleCoreCo_ / GN0;
     n1Total_ = coutAligned_ / GN0;
     k1Total_ = GCeilDiv(kTotal_, GK0);
 
+    // Fmap H range for this core's M range
     uint32_t orgWo = static_cast<uint32_t>(tiling_->wout);
     uint32_t hoStart = mIdxStart_ / orgWo;
     uint32_t hoEnd = (mIdxStart_ + actualM_ - 1) / orgWo;
@@ -249,7 +269,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
         curHiLoadL1_ -= padBottomL1_;
     }
 
-    // L1 layout (512KB unified): [fmap | weight | bias | (scale)]
+    // L1 layout: [fmap | weight | bias | (scale)]
     al1ElemCount_ = curHiLoadL1_ * orgWin_ * cinAligned_;
     bl1OffBytes_ = al1ElemCount_ * sizeof(InputT);
     bl1ElemCount_ = k1Total_ * n1PerCore_ * GN0 * GK0;
@@ -262,8 +282,6 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
     }
 
     // GM pointers with group-axis offsets.
-    // Each core handles groupsPerCore groups; fmap/weight/bias/scale/output are
-    // sliced accordingly.
     uint64_t groupFmapCinOff = static_cast<uint64_t>(groupIdx_) * groupsPerCore * groupCin;
     uint64_t hwIn = static_cast<uint64_t>(tiling_->hin) * tiling_->win;
     uint64_t batchFmapOff = static_cast<uint64_t>(batchIdx_) * tiling_->cin * hwIn;
@@ -271,7 +289,6 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
         reinterpret_cast<__gm__ InputT*>(x) + batchFmapOff + groupFmapCinOff * hwIn,
         groupsPerCore * groupCin * hwIn);
 
-    // Weight: each group-block occupies k1Total_ * n1Total_ * GN0 * GK0 elements.
     uint64_t groupWtOff = static_cast<uint64_t>(groupIdx_) * k1Total_ * n1Total_ * GN0 * GK0;
     filterGm_.SetGlobalBuffer(
         reinterpret_cast<__gm__ WeightT*>(filter) + groupWtOff,
@@ -294,6 +311,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Init(
         actualCo_ * hwOut);
 }
 
+// ======== Fullload: load entire fmap to L1 ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::LoadFmapL1()
 {
@@ -312,6 +330,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadFmapL1()
     DataCopy(al1, fmapGm_[gmOff], p);
 }
 
+// ======== Fullload: load entire weight to L1 ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::LoadWeightL1()
 {
@@ -329,6 +348,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadWeightL1()
     }
 }
 
+// ======== Load bias + scale to L1 (DataCopyPad) ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasScaleL1()
 {
@@ -347,7 +367,6 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasScaleL1()
 
     if constexpr (Traits::hasScale) {
         if (actualCo_ > 0) {
-            // ScaleT is uint64; load with DataCopyPad. Per-channel single element.
             constexpr uint32_t SC_EL_BYTES = sizeof(ScaleT);
             LocalTensor<ScaleT> scaleL1(TPosition::A1, scaleL1OffBytes_, singleCoreCo_);
             uint16_t burstLen = static_cast<uint16_t>(actualCo_ * SC_EL_BYTES);
@@ -360,6 +379,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasScaleL1()
     }
 }
 
+// ======== Copy bias A1→C2 (BT) for first Mmad ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasToBT()
 {
@@ -372,6 +392,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::LoadBiasToBT()
     DataCopy(biasBT, biasL1src[0], cp);
 }
 
+// ======== Setup Load3D for fullload ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::SetupLoad3DBase()
 {
@@ -395,6 +416,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::SetupLoad3DBase()
                     ((static_cast<uint64_t>(cinAligned_) & MASK_16) << CIN_OFFSET);
 }
 
+// ======== Load A-matrix to L0 via Load3D ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::DoLoadAL0(
     LocalTensor<InputT>& al1, LocalTensor<InputT>& al0, uint32_t kOff, uint32_t curK)
@@ -407,6 +429,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::DoLoadAL0(
     LoadData<TPosition::A2, TPosition::A1, InputT>(al0, al1, param);
 }
 
+// ======== Load B-matrix to L0 via Load2D ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::DoLoadBL0(
     LocalTensor<WeightT>& bl0, LocalTensor<WeightT>& bl1, uint32_t kOff, uint32_t curK)
@@ -424,10 +447,11 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::DoLoadBL0(
     LoadData<TPosition::B2, TPosition::B1, WeightT>(bl0, bl1, param);
 }
 
+// ======== Fixpipe output (INT8: VDEQF16 with scale, FP16: F322F16) ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::DoCopyOut0(
     LocalTensor<AccumT>& cl0, uint32_t mOff, uint32_t curM, uint32_t curMAlign,
-    uint32_t actualCo)
+    uint32_t actualCo, uint8_t unitFlag)
 {
     uint64_t hwOut = static_cast<uint64_t>(tiling_->hout) * tiling_->wout;
 
@@ -437,7 +461,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::DoCopyOut0(
     fp.srcStride = curMAlign;
     fp.dstStride = static_cast<uint32_t>(hwOut);
     fp.reluEn = false;
-    fp.unitFlag = UNIT_FLAG_DISABLE;
+    fp.unitFlag = unitFlag;
     fp.params.dnNum = 1;
     fp.params.srcNzMatrixStride = 0;
     fp.params.dstDnMatrixStride = 0;
@@ -454,12 +478,13 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::DoCopyOut0(
     }
 }
 
+// ======== Fullload Process ========
 template <Conv2dMode Mode>
 __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
 {
     if (!coreActive_ || actualCo_ == 0) return;
 
-    // Stage 1: Load everything to L1 (fullload).
+    // Stage 1: Load everything to L1.
     LoadFmapL1();
     LoadWeightL1();
     LoadBiasScaleL1();
@@ -467,7 +492,7 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
     SetFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
     WaitFlag<HardEvent::MTE2_MTE1>(EVT_MTE2_DONE);
 
-    // Stage 2: Setup Load3D invariant + bias->BT once per core.
+    // Stage 2: Setup Load3D.
     SetupLoad3DBase();
 
     uint32_t kL0 = tiling_->kL0;
@@ -475,12 +500,8 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
     LocalTensor<InputT> al1(TPosition::A1, 0, al1ElemCount_);
     LocalTensor<WeightT> bl1(TPosition::B1, bl1OffBytes_, bl1ElemCount_);
 
-    // Stage 3: M-loop -> K-loop -> Fixpipe.
-    // Sync strategy (no unitFlag):
-    //   - Last Mmad of each chunk done → SetFlag<M_FIX> → WaitFlag<M_FIX> → Fixpipe
-    //   - Fixpipe done → SetFlag<FIX_M> → (next chunk) WaitFlag<FIX_M> before reusing cl0
+    // Stage 3: M-loop → K-loop → Fixpipe.
     for (uint32_t mOff = 0; mOff < actualM_; mOff += hoL0_) {
-        // Wait for previous chunk's Fixpipe to finish writing cl0 before reuse.
         if (mOff > 0) {
             WaitFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
         }
@@ -545,17 +566,14 @@ __aicore__ inline void Conv2dSmallKernel<Mode>::Process()
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(0));
         WaitFlag<HardEvent::M_MTE1>(static_cast<event_t>(1));
 
-        // Cube → Fixpipe sync: wait for last Mmad to complete before Fixpipe reads cl0.
         SetFlag<HardEvent::M_FIX>(EVT_CUBE_FIX);
         WaitFlag<HardEvent::M_FIX>(EVT_CUBE_FIX);
 
         DoCopyOut0(cl0, mOff, curM, curMAlign, actualCo_);
 
-        // Fixpipe → next chunk sync: signal that Fixpipe is done with cl0.
         SetFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
     }
 
-    // Drain the last FIX_M flag (Fixpipe of final chunk).
     if (actualM_ > 0) {
         WaitFlag<HardEvent::FIX_M>(EVT_FIXM_DONE);
     }

@@ -1,5 +1,5 @@
 CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
-  /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/conv2d_small.asc \
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/conv2d_small.asc \
   /usr/local/Ascend/cann-9.0.0/tools/bisheng_compiler/lib/clang/15.0.5/include/__clang_cce_runtime_wrapper.h \
   /usr/local/Ascend/cann-9.0.0/tools/bisheng_compiler/lib/clang/15.0.5/include/stddef.h \
   /usr/local/Ascend/cann-9.0.0/tools/bisheng_compiler/lib/clang/15.0.5/include/__stddef_max_align_t.h \
@@ -45,7 +45,6 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/include/x86_64-linux-gnu/bits/stdio_lim.h \
   /usr/include/x86_64-linux-gnu/bits/sys_errlist.h \
   /usr/include/x86_64-linux-gnu/bits/stdio.h \
-  /usr/include/x86_64-linux-gnu/bits/stdio2.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/cstdlib \
   /usr/include/stdlib.h /usr/include/x86_64-linux-gnu/bits/waitflags.h \
   /usr/include/x86_64-linux-gnu/bits/waitstatus.h \
@@ -68,7 +67,6 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/include/x86_64-linux-gnu/bits/types/__sigset_t.h \
   /usr/include/x86_64-linux-gnu/bits/types/struct_timeval.h \
   /usr/include/x86_64-linux-gnu/bits/types/struct_timespec.h \
-  /usr/include/x86_64-linux-gnu/bits/select2.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes.h \
   /usr/include/x86_64-linux-gnu/bits/thread-shared-types.h \
   /usr/include/x86_64-linux-gnu/bits/pthreadtypes-arch.h \
@@ -77,12 +75,9 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/include/alloca.h \
   /usr/include/x86_64-linux-gnu/bits/stdlib-bsearch.h \
   /usr/include/x86_64-linux-gnu/bits/stdlib-float.h \
-  /usr/include/x86_64-linux-gnu/bits/stdlib.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/bits/std_abs.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/cstring \
   /usr/include/string.h /usr/include/strings.h \
-  /usr/include/x86_64-linux-gnu/bits/strings_fortified.h \
-  /usr/include/x86_64-linux-gnu/bits/string_fortified.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/string \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/bits/stringfwd.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/bits/memoryfwd.h \
@@ -108,7 +103,6 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/cwchar \
   /usr/include/wchar.h /usr/include/x86_64-linux-gnu/bits/types/wint_t.h \
   /usr/include/x86_64-linux-gnu/bits/types/mbstate_t.h \
-  /usr/include/x86_64-linux-gnu/bits/wchar2.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/cstdint \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/bits/allocator.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/x86_64-linux-gnu/c++/9/bits/c++allocator.h \
@@ -173,7 +167,7 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/include/acl/acl_op.h \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/include/acl/acl_dump.h \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/include/acl/acl_mdl.h \
-  /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/data_utils.h \
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/data_utils.h \
   /usr/include/fcntl.h /usr/include/x86_64-linux-gnu/bits/fcntl.h \
   /usr/include/x86_64-linux-gnu/bits/fcntl-linux.h \
   /usr/include/x86_64-linux-gnu/bits/types/struct_iovec.h \
@@ -196,7 +190,6 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/include/x86_64-linux-gnu/bits/confname.h \
   /usr/include/x86_64-linux-gnu/bits/getopt_posix.h \
   /usr/include/x86_64-linux-gnu/bits/getopt_core.h \
-  /usr/include/x86_64-linux-gnu/bits/unistd.h \
   /usr/include/x86_64-linux-gnu/bits/unistd_ext.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/fstream \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/istream \
@@ -226,10 +219,10 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/x86_64-linux-gnu/c++/9/bits/basic_file.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/x86_64-linux-gnu/c++/9/bits/c++io.h \
   /usr/lib/gcc/x86_64-linux-gnu/9/../../../../include/c++/9/bits/fstream.tcc \
-  /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling.h \
-  /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_tiling_data.h \
-  /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_host/conv2d_ops_tiling.h \
-  /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_kernel/conv2d_kernel.h \
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling.h \
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_tiling_data.h \
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_host/conv2d_ops_tiling.h \
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_kernel/conv2d_kernel.h \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/tikcfw/kernel_operator.h \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/tikcfw/interface/kernel_tpipe.h \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/tikcfw/impl/kernel_macros.h \
@@ -587,4 +580,5 @@ CMakeFiles/conv2d_small.dir/conv2d_small.asc.o: \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/tikcfw/include/adv_api/math/../../../impl/adv_api/detail/math/cumsum/../../common/check.h \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/tikcfw/include/adv_api/math/../../../impl/adv_api/detail/math/cumsum/../../api_check/kernel_api_check.h \
   /usr/local/Ascend/cann-9.0.0/x86_64-linux/tikcpp/tikcfw/include/adv_api/math/cumsum_utils.h \
-  /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/op_kernel/../op_host/conv2d_tiling_data.h
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_kernel/../op_host/conv2d_tiling_data.h \
+  /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/op_kernel/conv2d_small_kernel_parallelism.h

@@ -57,10 +57,10 @@ RM = /home/h00801112/miniconda3/envs/hanrui/bin/cmake -E rm -f
 EQUALS = =
 
 # The top-level source directory on which CMake was run.
-CMAKE_SOURCE_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged
+CMAKE_SOURCE_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_group
 
 # The top-level build directory on which CMake was run.
-CMAKE_BINARY_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build
+CMAKE_BINARY_DIR = /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build
 
 #=============================================================================
 # Targets provided globally by CMake.
@@ -87,9 +87,9 @@ rebuild_cache/fast: rebuild_cache
 
 # The main all target
 all: cmake_check_build_system
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build//CMakeFiles/progress.marks
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build//CMakeFiles/progress.marks
 	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 all
-	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_merged/build/CMakeFiles 0
+	$(CMAKE_COMMAND) -E cmake_progress_start /home/h00801112/workspaces/shawray/conv/smallcasedemo_group/build/CMakeFiles 0
 .PHONY : all
 
 # The main clean target
