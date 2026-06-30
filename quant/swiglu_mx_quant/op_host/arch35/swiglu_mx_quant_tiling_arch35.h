@@ -65,7 +65,7 @@ struct SwigluMxQuantAttrParam {
     float gluBias{1.0f};
     int64_t axis{-1};
     int64_t dstType{40};
-    int64_t roundMode{4};       // MODE_RINT
+    int64_t roundMode{4};
     int64_t blockSize{32};
     int64_t scaleAlg{0};
     float maxDtypeValue{0.0f};
