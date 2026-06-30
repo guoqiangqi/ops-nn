@@ -279,7 +279,16 @@ static ge::graphStatus Tiling4AddRmsNormQuantNotRegbase(gert::TilingContext* con
 
 ge::graphStatus Tiling4AddRmsNormQuant(gert::TilingContext* context)
 {
-    if (IsRegbaseSocVersion(context)) {
+    // 950 (regbase) platform: always use regbase tiling path
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    auto npuArch = ascendcPlatform.GetCurNpuArch();
+    OP_LOGI(context, "Tiling4AddRmsNormQuant: socVersion=%u, npuArch=%u, isRegbase=%d",
+            static_cast<uint32_t>(socVersion), static_cast<uint32_t>(npuArch),
+            IsRegbaseSocVersion(context));
+    bool is950 = (socVersion == platform_ascendc::SocVersion::ASCEND950) ||
+                 (socVersion == platform_ascendc::SocVersion::ASCEND910_95);
+    if (IsRegbaseSocVersion(context) || is950) {
         AddRmsNormQuantRegbaseTiling regbaseTiling(context);
         return regbaseTiling.DoTiling();
     }
@@ -288,7 +297,11 @@ ge::graphStatus Tiling4AddRmsNormQuant(gert::TilingContext* context)
 
 ge::graphStatus Tiling4AddRmsNormQuantV2(gert::TilingContext* context)
 {
-    if (IsRegbaseSocVersion(context)) {
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
+    auto socVersion = ascendcPlatform.GetSocVersion();
+    bool is950 = (socVersion == platform_ascendc::SocVersion::ASCEND950) ||
+                 (socVersion == platform_ascendc::SocVersion::ASCEND910_95);
+    if (IsRegbaseSocVersion(context) || is950) {
         AddRmsNormQuantRegbaseTiling regbaseTiling(context);
         return regbaseTiling.DoTiling();
     }
@@ -341,20 +354,9 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* con
 
     int32_t y1Dtype = static_cast<int32_t>(context->GetOutputDesc(Y1_INDEX)->GetDataType());
 
-    OP_CHECK_IF(
-        context->GetOptionalInputShape(SCALES2_INDEX) != nullptr, OP_LOGW(context, "Optional input scale2 exist"),
-        scales2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALES2_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputShape(ZERO_POINTS1_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input zeroPoints1 exist"),
-        zeroPoints1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS1_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputShape(ZERO_POINTS2_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input zeroPoints2 exist"),
-        zeroPoints2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS2_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputShape(BETA_INDEX) != nullptr, OP_LOGW(context, "Optional input beta exist"),
-        betaDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BETA_INDEX)->GetDataType()));
+    // gen_placeholder: do NOT encode optional input presence/dtype in simplified_key.
+    // All optional input combinations share the same binary; kernel reads has* flags
+    // from tiling data at runtime. This reduces binary entries from 416 to ~28.
 
     std::string simpleKeyTemp = "";
     strcat_s(simplifiedKey, DEST_MAX, "diy,");
@@ -390,11 +392,9 @@ inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* con
 
 IMPL_OP_OPTILING(AddRmsNormQuant)
     .Tiling(Tiling4AddRmsNormQuant)
-    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant)
-    .GenSimplifiedKey(GenSimplifiedKey4AddRmsNormQuant);
+    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant);
 
 IMPL_OP_OPTILING(AddRmsNormQuantV2)
     .Tiling(Tiling4AddRmsNormQuantV2)
-    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant)
-    .GenSimplifiedKey(GenSimplifiedKey4AddRmsNormQuant);
+    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant);
 } // namespace optiling

@@ -17,17 +17,86 @@
 
 #include "add_rms_norm_quant_regbase_common.h"
 
+// Dispatch macros for ComputeY with runtime bool parameters.
+// Each macro expands 3 runtime bools (8 combinations) into compile-time template instantiations.
+#define DISPATCH_COMPUTE_Y_Y1_REGBASE(DIV_MODE)                                                   \
+    do {                                                                                          \
+        if (hasZeroPoints1_ && hasBeta_ && hasResOut_) {                                          \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, true, true, DIV_MODE, true, false>(  \
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        } else if (hasZeroPoints1_ && hasBeta_ && !hasResOut_) {                                  \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, true, true, DIV_MODE, false, true>(  \
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        } else if (hasZeroPoints1_ && !hasBeta_ && hasResOut_) {                                  \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, true, false, DIV_MODE, true, false>( \
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        } else if (hasZeroPoints1_ && !hasBeta_ && !hasResOut_) {                                 \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, true, false, DIV_MODE, false, true>( \
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        } else if (!hasZeroPoints1_ && hasBeta_ && hasResOut_) {                                  \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, false, true, DIV_MODE, true, false>( \
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        } else if (!hasZeroPoints1_ && hasBeta_ && !hasResOut_) {                                 \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, false, true, DIV_MODE, false, true>( \
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        } else if (!hasZeroPoints1_ && !hasBeta_ && hasResOut_) {                                 \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, false, false, DIV_MODE, true, false>(\
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        } else {                                                                                  \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, false, false, DIV_MODE, false, true>(\
+                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, \
+                mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);                   \
+        }                                                                                         \
+    } while (0)
+
+#define DISPATCH_COMPUTE_Y_Y2_REGBASE(DIV_MODE)                                                   \
+    do {                                                                                          \
+        if (hasScales2_ && hasZeroPoints2_ && hasBeta_) {                                         \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, true, true, DIV_MODE, false, true>(  \
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        } else if (hasScales2_ && hasZeroPoints2_ && !hasBeta_) {                                 \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, true, false, DIV_MODE, false, true>( \
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        } else if (hasScales2_ && !hasZeroPoints2_ && hasBeta_) {                                 \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, false, true, DIV_MODE, false, true>( \
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        } else if (hasScales2_ && !hasZeroPoints2_ && !hasBeta_) {                                \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, false, false, DIV_MODE, false, true>(\
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        } else if (!hasScales2_ && hasZeroPoints2_ && hasBeta_) {                                 \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, false, true, true, DIV_MODE, false, true>( \
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        } else if (!hasScales2_ && hasZeroPoints2_ && !hasBeta_) {                                \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, false, true, false, DIV_MODE, false, true>(\
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        } else if (!hasScales2_ && !hasZeroPoints2_ && hasBeta_) {                                \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, false, false, true, DIV_MODE, false, true>(\
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        } else {                                                                                  \
+            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, false, false, false, DIV_MODE, false, true>(\
+                y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, \
+                mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);                      \
+        }                                                                                         \
+    } while (0)
+
 namespace AddRmsNormQuant {
 
-template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, typename TilingData>
 class KernelAddRmsNormQuantRegbase {
-#define HAS_BETA (((TILING_KEY % 1000)/100) == 1)
-#define HAS_RESOUT ((TILING_KEY / 1000) == 2)
-#define INPUT_KEY ((TILING_KEY % 100) / 10)
-#define HAS_ZEROPOINTS1 ((INPUT_KEY >> 2) % 2 == 1)
-#define HAS_SCALE2 ((INPUT_KEY >> 1) % 2 == 1)
-#define HAS_ZEROPOINTS2 (INPUT_KEY % 2 == 1)
-#define HAS_Y2 (HAS_SCALE2 || HAS_ZEROPOINTS2)
 public:
     __aicore__ inline KernelAddRmsNormQuantRegbase(TPipe* pipe)
     {
@@ -37,7 +106,7 @@ public:
     __aicore__ inline void Init(
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
-        const AddRmsNormQuantRegbaseTilingData* tilingData)
+        const TilingData* tilingData)
     {
         numM_ = tilingData->numM;
         numN_ = tilingData->numN;
@@ -51,6 +120,14 @@ public:
         epsilon_ = tilingData->epsilon;
         avgFactor_ = tilingData->avgFactor;
         divMode_ = tilingData->divMode;
+
+        // Read optional input flags from tiling data
+        hasBeta_ = tilingData->hasBeta;
+        hasScales2_ = tilingData->hasScales2;
+        hasZeroPoints1_ = tilingData->hasZeroPoints1;
+        hasZeroPoints2_ = tilingData->hasZeroPoints2;
+        hasResOut_ = tilingData->hasResOut;
+        hasY2_ = hasScales2_ || hasZeroPoints2_;
 
         blockNum_ = GetBlockNum();
         blockIdx_ = GetBlockIdx();
@@ -75,23 +152,25 @@ public:
         GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
         GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out)
     {
-        SetQuantGlobalBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY>(
+        SetQuantGlobalBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS>(
             x1Gm_, x2Gm_, gammaGm_, betaGm_, scales1Gm_, scales2Gm_, zeroPoints1Gm_, zeroPoints2Gm_,
             y1Gm_, y2Gm_, xGm_, resOutGm_, x1, x2, gamma, scales1, scales2, zeroPoints1, zeroPoints2, beta, y1, y2, x, res_out,
-            blockIdx_, mPerCore_, mCore_, numN_);
+            blockIdx_, mPerCore_, mCore_, numN_,
+            hasBeta_, hasScales2_, hasZeroPoints1_, hasZeroPoints2_, hasResOut_);
         
         uint64_t ubFactorRstd = CeilAlign(baseM_, B32_BLOCK_NUM);
-        InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS, TILING_KEY, HAS_RESOUT>(
+        InitQuantPipeBuffers<T_X, T_Y, T_SCALES, T_ZEROPOINTS>(
             pipe_, inQueueX1_, inQueueX2_, outQueueX_, inQueueGamma_, inQueueBeta_, inQueueScales1_,
             inQueueScales2_, inQueueZeroPoints1_, inQueueZeroPoints2_, outQueueY1_, outQueueY2_, outQueueResOut_,
-            rstdBuf_, xOutFp32Buf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, numN_, reduceBufAlign_);
+            rstdBuf_, xOutFp32Buf_, reduceBuf_, baseNReduceAlign_, baseNDtypeAlign_, baseNB8Align_, numN_, reduceBufAlign_,
+            hasBeta_, hasScales2_, hasZeroPoints1_, hasZeroPoints2_, hasResOut_, hasY2_, true);
     }
 
     __aicore__ inline void Process()
     {
         CopyInGamma();
         LocalTensor<T_X> betaLocal;
-        if constexpr (HAS_BETA) {
+        if (hasBeta_) {
             CopyInBeta();
             betaLocal = inQueueBeta_.DeQue<T_X>();
         }
@@ -100,13 +179,13 @@ public:
         LocalTensor<T_SCALES> scales1Local = inQueueScales1_.DeQue<T_SCALES>();
         LocalTensor<T_SCALES> scales2Local;
         LocalTensor<T_ZEROPOINTS> zeroPoints1Local, zeroPoints2Local;
-        if constexpr (HAS_SCALE2) {
+        if (hasScales2_) {
             scales2Local = inQueueScales2_.DeQue<T_SCALES>();
         }
-        if constexpr (HAS_ZEROPOINTS1) {
+        if (hasZeroPoints1_) {
             zeroPoints1Local = inQueueZeroPoints1_.DeQue<T_ZEROPOINTS>();
         }
-        if constexpr (HAS_ZEROPOINTS2) {
+        if (hasZeroPoints2_) {
             zeroPoints2Local = inQueueZeroPoints2_.DeQue<T_ZEROPOINTS>();
         }
         for (uint64_t mOuterIdx = 0; mOuterIdx < mCnt_; mOuterIdx++) {
@@ -120,26 +199,26 @@ public:
                 Compute(
                     mInnerIdx, gmOffset, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, scales2Local, zeroPoints2Local);
                 CopyOutY(y1Gm_, outQueueY1_, gmOffset, numN_);
-                if constexpr (HAS_Y2) {
+                if (hasY2_) {
                     CopyOutY(y2Gm_, outQueueY2_, gmOffset, numN_);
                 }
-                if constexpr (HAS_RESOUT) {
+                if (hasResOut_) {
                     CopyOutX(resOutGm_, outQueueResOut_, gmOffset, numN_);
                 }
             }
         }
         inQueueGamma_.FreeTensor(gammaLocal);
-        if constexpr (HAS_BETA) {
+        if (hasBeta_) {
             inQueueBeta_.FreeTensor(betaLocal);
         }
         inQueueScales1_.FreeTensor(scales1Local);
-        if constexpr (HAS_SCALE2) {
+        if (hasScales2_) {
             inQueueScales2_.FreeTensor(scales2Local);
         }
-        if constexpr (HAS_ZEROPOINTS1) {
+        if (hasZeroPoints1_) {
             inQueueZeroPoints1_.FreeTensor(zeroPoints1Local);
         }
-        if constexpr (HAS_ZEROPOINTS2) {
+        if (hasZeroPoints2_) {
             inQueueZeroPoints2_.FreeTensor(zeroPoints2Local);
         }
     }
@@ -164,17 +243,17 @@ private:
         LocalTensor<T_SCALES> scales1Local = inQueueScales1_.AllocTensor<T_SCALES>();
         RmsNorm::DataCopyImpl<T_SCALES>(scales1Local, scales1Gm_, 1, numN_);
         inQueueScales1_.EnQue(scales1Local);
-        if constexpr (HAS_SCALE2) {
+        if (hasScales2_) {
             LocalTensor<T_SCALES> scales2Local = inQueueScales2_.AllocTensor<T_SCALES>();
             RmsNorm::DataCopyImpl<T_SCALES>(scales2Local, scales2Gm_, 1, numN_);
             inQueueScales2_.EnQue(scales2Local);
         }
-        if constexpr (HAS_ZEROPOINTS1) {
+        if (hasZeroPoints1_) {
             LocalTensor<T_ZEROPOINTS> zeroPoints1Local = inQueueZeroPoints1_.AllocTensor<T_ZEROPOINTS>();
             RmsNorm::DataCopyImpl<T_ZEROPOINTS>(zeroPoints1Local, zeroPoints1Gm_, 1, numN_);
             inQueueZeroPoints1_.EnQue(zeroPoints1Local);
         }
-        if constexpr (HAS_ZEROPOINTS2) {
+        if (hasZeroPoints2_) {
             LocalTensor<T_ZEROPOINTS> zeroPoints2Local = inQueueZeroPoints2_.AllocTensor<T_ZEROPOINTS>();
             RmsNorm::DataCopyImpl<T_ZEROPOINTS>(zeroPoints2Local, zeroPoints2Gm_, 1, numN_);
             inQueueZeroPoints2_.EnQue(zeroPoints2Local);
@@ -200,50 +279,46 @@ private:
 
         LocalTensor<T_X> xOutLocal = outQueueX_.AllocTensor<T_X>();
         LocalTensor<float> xOutFp32Local;
-        if constexpr (HAS_RESOUT) {
+        if (hasResOut_) {
             xOutFp32Local = xOutFp32Buf_.Get<float>();
         }
-        NormCommon::ReduceSumRstd<T_X, true, HAS_RESOUT, true>(
+        NormCommon::ReduceSumRstd<T_X, true, true, true>(
             rstdLocal, xOutLocal, xOutFp32Local, x1Local, x2Local, reduceLocal, mInnerIdx, baseNReduceAlign_, powerSplit_,
             avgFactor_, epsilon_);
         outQueueX_.EnQue<T_X>(xOutLocal);
 
         LocalTensor<T_X> resOutLocal;
         __local_mem__ T_X* resOutAddr = nullptr;
-        if constexpr (HAS_RESOUT) {
+        if (hasResOut_) {
             resOutLocal = outQueueResOut_.AllocTensor<T_X>();
             resOutAddr = (__ubuf__ T_X*)resOutLocal.GetPhyAddr();
         }
 
         LocalTensor<T_Y> y1Local = outQueueY1_.AllocTensor<T_Y>();
         LocalTensor<T_Y> y2Local;
-        if constexpr (HAS_Y2) {
+        if (hasY2_) {
             y2Local = outQueueY2_.AllocTensor<T_Y>();
         }
 
         __local_mem__ float* xOutFp32Addr = nullptr;
-        if constexpr (HAS_RESOUT) {
+        if (hasResOut_) {
             xOutFp32Addr = (__local_mem__ float*)xOutFp32Local.GetPhyAddr();
         }
         __local_mem__ T_X* x2Addr = nullptr;
-        if constexpr (!HAS_RESOUT) {
+        if (!hasResOut_) {
             x2Addr = (__local_mem__ T_X*)x2Local.GetPhyAddr();
         }
-        // BUG#1 fix: pass x1Local not xOutLocal — on-the-fly path (!HAS_RESOUT) reads xAddr as x1 for sum(x1+x2)
+        // BUG#1 fix: pass x1Local not xOutLocal — on-the-fly path (!hasResOut_) reads xAddr as x1 for sum(x1+x2)
         SetOverflowMode<T_Y>(0);
         if (divMode_) {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, true, HAS_RESOUT, !HAS_RESOUT>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);
-            if constexpr (HAS_Y2) {
-                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, true, false, !HAS_RESOUT>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);
+            DISPATCH_COMPUTE_Y_Y1_REGBASE(true);
+            if (hasY2_) {
+                DISPATCH_COMPUTE_Y_Y2_REGBASE(true);
             }
         } else {
-            ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, true, HAS_ZEROPOINTS1, HAS_BETA, false, HAS_RESOUT, !HAS_RESOUT>(
-                y1Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales1Local, zeroPoints1Local, mInnerIdx, baseNDtypeAlign_, resOutAddr, xOutFp32Addr, x2Addr);
-            if constexpr (HAS_Y2) {
-                ComputeY<T_X, T_Y, T_SCALES, T_ZEROPOINTS, HAS_SCALE2, HAS_ZEROPOINTS2, HAS_BETA, false, false, !HAS_RESOUT>(
-                    y2Local, x1Local, rstdLocal, gammaLocal, betaLocal, scales2Local, zeroPoints2Local, mInnerIdx, baseNDtypeAlign_, nullptr, xOutFp32Addr, x2Addr);
+            DISPATCH_COMPUTE_Y_Y1_REGBASE(false);
+            if (hasY2_) {
+                DISPATCH_COMPUTE_Y_Y2_REGBASE(false);
             }
         }
         SetOverflowMode<T_Y>(oriOverflowMode_);
@@ -251,11 +326,11 @@ private:
         inQueueX2_.FreeTensor(x2Local);
         CopyOutX(xGm_, outQueueX_, gmOffset, numN_);
 
-        if constexpr (HAS_RESOUT) {
+        if (hasResOut_) {
             outQueueResOut_.EnQue<T_X>(resOutLocal);
         }
         outQueueY1_.EnQue<T_Y>(y1Local);
-        if constexpr (HAS_Y2) {
+        if (hasY2_) {
             outQueueY2_.EnQue<T_Y>(y2Local);
         }
     }
@@ -305,6 +380,13 @@ private:
     uint64_t tailM_;
     uint64_t baseNB8Align_;
     int64_t oriOverflowMode_{0};
+    // Optional input flags (read from tiling data at runtime)
+    bool hasBeta_{false};
+    bool hasScales2_{false};
+    bool hasZeroPoints1_{false};
+    bool hasZeroPoints2_{false};
+    bool hasResOut_{false};
+    bool hasY2_{false};
 };
 } // namespace AddRmsNormQuant
 #endif // ADD_RMS_NORM_QUANT_REGBASE_H_
