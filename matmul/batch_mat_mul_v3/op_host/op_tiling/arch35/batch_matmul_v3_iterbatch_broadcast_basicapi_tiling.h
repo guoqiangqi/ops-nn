@@ -47,13 +47,12 @@ private:
     uint64_t iterBatchL0C_{0};
     uint64_t iterBatchL1_{0};
     bool l0CanLoadBatch_{false};
-    uint32_t broadcastAxisA_{4};
-    uint32_t broadcastAxisB_{4};
+    uint64_t broadcastAxisA_{4}; // max batch dim 4
+    uint64_t broadcastAxisB_{4}; // max batch dim 4
 
-    bool DetectBroadcastAxis();
+    bool hasBroadcastAxis();
     bool CheckNonBroadcastAxisMatch() const;
     bool CalcIterBatchL1();
-    bool CheckLoadBalance() const;
     void CalcL0Budget();
     uint64_t GetABatchDim(int32_t idx) const;
     uint64_t GetBBatchDim(int32_t idx) const;

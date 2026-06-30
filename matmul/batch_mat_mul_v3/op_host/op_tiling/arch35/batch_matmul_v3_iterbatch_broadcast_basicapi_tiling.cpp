@@ -15,6 +15,11 @@
 
 namespace optiling {
 namespace batch_matmul_v3_advanced {
+constexpr uint64_t MAX_BATCH_DIM = 4UL;
+constexpr uint64_t FIRST_BATCH_IDX = 0UL;
+constexpr uint64_t SECOND_BATCH_IDX = 1UL;
+constexpr uint64_t THIRD_BATCH_IDX = 2UL;
+constexpr uint64_t FOURTH_BATCH_IDX = 3UL;
 using namespace strategy;
 using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBroadcastBasicApiTiling, DAV_3510,
@@ -34,7 +39,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsContiguousStride(StrideInd
 
 uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetTilingKey() const
 {
-    MatMulV3BatchModel batchModel = (broadcastAxisA_ < 4)
+    MatMulV3BatchModel batchModel = (broadcastAxisA_ < MAX_BATCH_DIM)
         ? MatMulV3BatchModel::ITER_BATCH_BROADCAST_A_MODEL
         : MatMulV3BatchModel::ITER_BATCH_BROADCAST_B_MODEL;
     return BatchMatMulV3TilingKey()
@@ -81,30 +86,51 @@ uint64_t BatchMatMulV3IterBatchBroadcastBasicApiTiling::GetBBatchDim(int32_t idx
            (idx == 2) ? batchInfo_->batchB2 : batchInfo_->batchB3;
 }
 
-bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::DetectBroadcastAxis()
+bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::hasBroadcastAxis()
 {
-    int32_t bcA = 0, bcB = 0;
-    broadcastAxisA_ = 4;
-    broadcastAxisB_ = 4;
+    uint64_t broadCastA = 0;
+    uint64_t broadCastB = 0;
+    broadcastAxisA_ = MAX_BATCH_DIM;
+    broadcastAxisB_ = MAX_BATCH_DIM;
 
-    if (batchInfo_->batchA0 == 1UL && batchInfo_->batchB0 != 1UL) { bcA++; broadcastAxisA_ = 0; }
-    else if (batchInfo_->batchB0 == 1UL && batchInfo_->batchA0 != 1UL) { bcB++; broadcastAxisB_ = 0; }
-    if (batchInfo_->batchA1 == 1UL && batchInfo_->batchB1 != 1UL) { bcA++; broadcastAxisA_ = 1; }
-    else if (batchInfo_->batchB1 == 1UL && batchInfo_->batchA1 != 1UL) { bcB++; broadcastAxisB_ = 1; }
-    if (batchInfo_->batchA2 == 1UL && batchInfo_->batchB2 != 1UL) { bcA++; broadcastAxisA_ = 2; }
-    else if (batchInfo_->batchB2 == 1UL && batchInfo_->batchA2 != 1UL) { bcB++; broadcastAxisB_ = 2; }
-    if (batchInfo_->batchA3 == 1UL && batchInfo_->batchB3 != 1UL) { bcA++; broadcastAxisA_ = 3; }
-    else if (batchInfo_->batchB3 == 1UL && batchInfo_->batchA3 != 1UL) { bcB++; broadcastAxisB_ = 3; }
+    if (batchInfo_->batchA0 == 1UL && batchInfo_->batchB0 != 1UL) {
+        broadCastA++;
+        broadcastAxisA_ = FIRST_BATCH_IDX;
+    } else if (batchInfo_->batchB0 == 1UL && batchInfo_->batchA0 != 1UL) {
+        broadCastB++;
+        broadcastAxisB_ = FIRST_BATCH_IDX;
+    }
+    if (batchInfo_->batchA1 == 1UL && batchInfo_->batchB1 != 1UL) {
+        broadCastA++;
+        broadcastAxisA_ = SECOND_BATCH_IDX;
+    } else if (batchInfo_->batchB1 == 1UL && batchInfo_->batchA1 != 1UL) {
+        broadCastB++;
+        broadcastAxisB_ = SECOND_BATCH_IDX;
+    }
+    if (batchInfo_->batchA2 == 1UL && batchInfo_->batchB2 != 1UL) {
+        broadCastA++;
+        broadcastAxisA_ = THIRD_BATCH_IDX;
+    } else if (batchInfo_->batchB2 == 1UL && batchInfo_->batchA2 != 1UL) {
+        broadCastB++;
+        broadcastAxisB_ = THIRD_BATCH_IDX;
+    }
+    if (batchInfo_->batchA3 == 1UL && batchInfo_->batchB3 != 1UL) {
+        broadCastA++;
+        broadcastAxisA_ = FOURTH_BATCH_IDX;
+    } else if (batchInfo_->batchB3 == 1UL && batchInfo_->batchA3 != 1UL) {
+        broadCastB++;
+        broadcastAxisB_ = FOURTH_BATCH_IDX;
+    }
 
-    if (bcA > 0 && bcB > 0) {
+    if (broadCastA > 0 && broadCastB > 0) {
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Dual-side broadcast is not supported.");
         return false;
     }
-    if (bcA > 1 || bcB > 1) {
+    if (broadCastA > 1 || broadCastB > 1) {
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Multi-axis broadcast is not supported.");
         return false;
     }
-    if (bcA == 0 && bcB == 0) {
+    if (broadCastA == 0 && broadCastB == 0) {
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] No broadcast axis detected, should use ITER_BATCH.");
         return false;
     }
@@ -113,16 +139,15 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::DetectBroadcastAxis()
 
 bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckNonBroadcastAxisMatch() const
 {
-    uint32_t bcAxis = (broadcastAxisA_ < 4) ? broadcastAxisA_ : broadcastAxisB_;
-    for (int32_t i = 0; i < 4; ++i) {
+    uint64_t bcAxis = (broadcastAxisA_ < MAX_BATCH_DIM) ? broadcastAxisA_ : broadcastAxisB_;
+    for (uint64_t i = 0; i < MAX_BATCH_DIM; ++i) {
         if (static_cast<uint32_t>(i) == bcAxis) {
             continue;
         }
         uint64_t aDim = GetABatchDim(i);
         uint64_t bDim = GetBBatchDim(i);
         if (aDim != bDim) {
-            OP_LOGD(args_.opName,
-                "[iterbatch_broadcast_basicapi] Non-broadcast axis mismatch on axis %d.", i);
+            OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Non-broadcast axis mismatch on axis %d.", i);
             return false;
         }
     }
@@ -135,7 +160,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
     alignKValue_ = ops::CeilAlign(args_.kValue, BASIC_BLOCK_SIZE_16);
     alignNValue_ = ops::CeilAlign(args_.nValue, BASIC_BLOCK_SIZE_16);
 
-    const uint64_t c0Size = 32UL / args_.aDtypeSize;
+    const uint64_t c0Size = 32UL / args_.aDtypeSize; // 32 bytes per block
     const uint64_t dtypeSize = args_.aDtypeSize;
     uint64_t sizeAOneBatch = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
         ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
@@ -155,14 +180,14 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
     }
 
     uint64_t l1Avail = compileInfo_.l1Size / DB_SIZE;
-    if (broadcastAxisA_ == 3) {
+    if (broadcastAxisA_ == FOURTH_BATCH_IDX) {
         iterBatchL1_ = ops::FloorDiv(l1Avail - sizeAOneBatch - alignBiasSize, sizeBOneBatch);
-    } else if (broadcastAxisB_ == 3) {
+    } else if (broadcastAxisB_ == FOURTH_BATCH_IDX) {
         iterBatchL1_ = ops::FloorDiv(l1Avail - sizeBOneBatch - alignBiasSize, sizeAOneBatch);
     } else {
         iterBatchL1_ = ops::FloorDiv(l1Avail - alignBiasSize, sizeAOneBatch + sizeBOneBatch);
     }
-
+    // iterBatchL1 expected to be no less than 2
     if (iterBatchL1_ < 2UL) {
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] iterBatchL1 < 2, insufficient L1 capacity.");
         return false;
@@ -172,18 +197,18 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
     iterBatchL1_ = std::min(iterBatchL1_, preCoreBatch);
 
     uint64_t innerDimsProduct = 0;
-    if (broadcastAxisA_ < 4 && broadcastAxisA_ != 3) {
-        if (broadcastAxisA_ == 0) {
+    if (broadcastAxisA_ < MAX_BATCH_DIM && broadcastAxisA_ != FOURTH_BATCH_IDX) {
+        if (broadcastAxisA_ == FIRST_BATCH_IDX) {
             innerDimsProduct = batchInfo_->batchA1 * batchInfo_->batchA2 * batchInfo_->batchA3;
-        } else if (broadcastAxisA_ == 1) {
+        } else if (broadcastAxisA_ == SECOND_BATCH_IDX) {
             innerDimsProduct = batchInfo_->batchA2 * batchInfo_->batchA3;
         } else {
             innerDimsProduct = batchInfo_->batchA3;
         }
-    } else if (broadcastAxisB_ < 4 && broadcastAxisB_ != 3) {
-        if (broadcastAxisB_ == 0) {
+    } else if (broadcastAxisB_ < MAX_BATCH_DIM && broadcastAxisB_ != FOURTH_BATCH_IDX) {
+        if (broadcastAxisB_ == FIRST_BATCH_IDX) {
             innerDimsProduct = batchInfo_->batchB1 * batchInfo_->batchB2 * batchInfo_->batchB3;
-        } else if (broadcastAxisB_ == 1) {
+        } else if (broadcastAxisB_ == SECOND_BATCH_IDX) {
             innerDimsProduct = batchInfo_->batchB2 * batchInfo_->batchB3;
         } else {
             innerDimsProduct = batchInfo_->batchB3;
@@ -191,6 +216,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
     }
     if (innerDimsProduct > 0) {
         uint64_t candidate = std::min(iterBatchL1_, innerDimsProduct);
+        // iterBatchL1 expected to be no less than 2
         while (candidate >= 2UL) {
             if (innerDimsProduct % candidate == 0) {
                 break;
@@ -199,7 +225,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
         }
         iterBatchL1_ = candidate;
     }
-
+    // iterBatchL1 expected to be no less than 2
     if (iterBatchL1_ < 2UL) {
         OP_LOGD(args_.opName,
             "[iterbatch_broadcast_basicapi] iterBatchL1 < 2 after contiguity constraint.");
@@ -214,24 +240,9 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcIterBatchL1()
     return true;
 }
 
-bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::CheckLoadBalance() const
-{
-    double avgIterBatch = static_cast<double>(batchInfo_->batchC) / static_cast<double>(compileInfo_.aicNum);
-    double actualMaxIterBatch = static_cast<double>(
-        ops::CeilDiv(ops::CeilDiv(batchInfo_->batchC, iterBatchL1_), compileInfo_.aicNum) * iterBatchL1_);
-    constexpr double defaultBalanceOfBatch = 0.8;
-    double balanceRateOfBatch = avgIterBatch / actualMaxIterBatch;
-    if (balanceRateOfBatch < defaultBalanceOfBatch) {
-        OP_LOGI(args_.opName,
-            "[iterbatch_broadcast_basicapi] Balance rate %.3f < 0.8, reject.", balanceRateOfBatch);
-        return false;
-    }
-    return true;
-}
-
 void BatchMatMulV3IterBatchBroadcastBasicApiTiling::CalcL0Budget()
 {
-    const uint64_t c0Size = 32UL / args_.aDtypeSize;
+    const uint64_t c0Size = 32UL / args_.aDtypeSize; // 32 bytes per block
     const uint64_t dtypeSize = args_.aDtypeSize;
     uint64_t sizeAOneBatch = ops::CeilAlign(args_.mValue, BASIC_BLOCK_SIZE_16) *
         ops::CeilAlign(args_.kValue, c0Size) * dtypeSize;
@@ -273,7 +284,7 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
         OP_LOGD(args_.opName, "[iterbatch_broadcast_basicapi] Multi-batch bias is not supported.");
         return false;
     }
-    if (!DetectBroadcastAxis()) {
+    if (!hasBroadcastAxis()) {
         return false;
     }
     if (!CheckNonBroadcastAxisMatch()) {
@@ -284,9 +295,6 @@ bool BatchMatMulV3IterBatchBroadcastBasicApiTiling::IsCapable()
         return false;
     }
     if (!CalcIterBatchL1()) {
-        return false;
-    }
-    if (!CheckLoadBalance()) {
         return false;
     }
     CalcL0Budget();
