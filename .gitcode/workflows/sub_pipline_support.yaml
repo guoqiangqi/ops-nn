@@ -1,4 +1,4 @@
 on:
-  pr_comment:
-      types: [ created ]
-      keyword: '^(?:\/)?compile*'
+    pr_comment:
+        types: [ created ]
+        keyword: '^(?:\/)?compile*'
