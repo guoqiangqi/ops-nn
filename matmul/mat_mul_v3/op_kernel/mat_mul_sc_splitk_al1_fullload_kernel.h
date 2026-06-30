@@ -351,6 +351,7 @@ private:
         GM_ADDR offsetWGM, GM_ADDR workspaceGM);
     __aicore__ inline void InitInner(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR biasGM,
         const MatmulTilingData *matmulTilingData, TPipe *pipe);
+    __aicore__ inline bool ShouldSkipAivCore() const;
 };
 
 template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
@@ -386,13 +387,7 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
         sizeof(C_T) != sizeof(float);
 
     if ASCEND_IS_AIV {
-        if constexpr (sizeof(C_T) == sizeof(float)) {
-            return;
-        }
-        if (innerParams_.directOutput) {
-            return;
-        }
-        if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO) {
+        if (ShouldSkipAivCore()) {
             return;
         }
         pipe_->InitBuffer(ubBuf_, TOTAL_UB_SIZE);
@@ -442,13 +437,7 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
 {
     using C_T = typename C_TYPE::T;
     if ASCEND_IS_AIV {
-        if constexpr (sizeof(C_T) == sizeof(float)) {
-            return;
-        }
-        if (innerParams_.directOutput) {
-            return;
-        }
-        if (GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO) {
+        if (ShouldSkipAivCore()) {
             return;
         }
         PipeBarrier<PIPE_ALL>();
@@ -471,6 +460,21 @@ __aicore__ inline void MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C
     }
 
     splitKernel_.Process(innerParams_.cGM, innerParams_.alignedworkspaceGM, ubBuf_);
+}
+
+template <class A_TYPE, class B_TYPE, class C_TYPE, class BIAS_TYPE,
+    class BLOCK_TYPE, const MatmulConfig &MM_CFG>
+__aicore__ inline bool MatMulSingleCoreSplitKAL1FullLoadKernel<A_TYPE, B_TYPE, C_TYPE, BIAS_TYPE,
+    BLOCK_TYPE, MM_CFG>::ShouldSkipAivCore() const
+{
+    using C_T = typename C_TYPE::T;
+    if constexpr (sizeof(C_T) == sizeof(float)) {
+        return true;
+    }
+    if (innerParams_.directOutput) {
+        return true;
+    }
+    return GetBlockIdx() >= matmulTilingData_->matmulTiling.usedCoreNum * NUM_AIV_TO_AIC_RATIO;
 }
 
 #endif // __OP_KERNEL_MATMUL_V3_SC_SPLITK_AL1_FULLLOAD_KERNEL_H__
