@@ -89,6 +89,7 @@ struct TConv3DInputV2Tiling {
     bool enableSplitK = false;
     bool useUbAccumForSplitK = false;
     int8_t offsetX = 0;
+    uint8_t fixedShiftVal = 0;
 };
 
 struct Conv3DBackpropInputV2Params {

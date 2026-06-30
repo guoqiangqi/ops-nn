@@ -55,6 +55,7 @@ const size_t ENABLE_HF32_INDEX = 5;
 const size_t OUTPUT_PADDING_INDEX = 5;
 const size_t OFFSET_X_INDEX = 6;
 const size_t TRANSPOSE_ENABLE_HF32_INDEX = 7;
+const size_t FIXED_SHIFT_VAL_INDEX = 9;
 
 struct DtypeFlags {
     bool hif8flag = false;

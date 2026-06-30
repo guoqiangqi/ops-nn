@@ -77,6 +77,7 @@ constexpr size_t K_ORI_SHAPE_DIM_3D = 5;
 constexpr size_t K_OFFSET_X_CONV3D_TRANSPOSE_IDX = 6;
 constexpr size_t K_FUSION_MODE_CONV3D_TRANSPOSE_IDX = 7;
 constexpr size_t K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX = 8;
+constexpr size_t K_FIXED_SHIFT_VAL_CONV3D_TRANSPOSE_IDX = 9;
 
 // NDC1HWC0
 constexpr size_t kNDimNDC1HWC0Idx = 0;
@@ -115,6 +116,8 @@ constexpr size_t OFFSET_W_INDEX = 4;
 constexpr size_t OFFSET_X_INDEX = 6;
 constexpr size_t OUTPUT_PADDING_INDEX = 5;
 constexpr size_t OUTPUT_PADDING_DIM = 5;
+constexpr size_t FIXED_SHIFT_VAL_UP = 43;
+constexpr size_t FIXED_SHIFT_VAL_LOW = 34;
 
 constexpr uint64_t CHAR_0 = 48UL;
 
@@ -457,6 +460,11 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
         OP_CHECK_IF(*y_quant_mode != 0, 
           OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "y_quant_mode", std::to_string(*y_quant_mode).c_str(), "0"), 
           return false);
+      }
+      if (attrs->GetAttrNum() > K_FIXED_SHIFT_VAL_CONV3D_TRANSPOSE_IDX) {
+        const auto fixed_shift_val = attrs->GetAttrPointer<uint8_t>(K_FIXED_SHIFT_VAL_CONV3D_TRANSPOSE_IDX);
+        OP_LOGE_IF(fixed_shift_val == nullptr, false, context, "failed to get fixed_shift_val attrs");
+        OP_LOGE_IF(*fixed_shift_val < FIXED_SHIFT_VAL_LOW || *fixed_shift_val > FIXED_SHIFT_VAL_UP, false, context, "fixed_shift_val %d is out of range[%d, %d]",*fixed_shift_val, FIXED_SHIFT_VAL_LOW, FIXED_SHIFT_VAL_UP);
       }
     }
     return true;

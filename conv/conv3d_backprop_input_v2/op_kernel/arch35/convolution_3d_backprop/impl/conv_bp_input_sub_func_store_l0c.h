@@ -83,6 +83,9 @@ static __aicore__ inline void LoadL0c2GmForNz2Dn(
     fixPipeParams.reluEn = self->ctx.tiling_->enRelu;
 #if (__NPU_ARCH__ == 5102)
     fixPipeParams.preReluMode = static_cast<ReluMode>(self->ctx.tiling_->enRelu);
+    if constexpr (std::is_same<typename Intf::SrcAT, half>::value) {
+        fixPipeParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(self->ctx.tiling_->fixedShiftVal);
+    }
 #endif
     uint64_t dstOffset = ComputeDstOffset(self, fixPipeParams);
     if constexpr (std::is_same<typename Intf::DstT, bfloat16_t>::value) {

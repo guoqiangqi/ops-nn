@@ -56,6 +56,7 @@ constexpr FixpipeConfig CFG_COLUMN_MAJOR_FIXED_POINT = CFG_COLUMN_MAJOR;
 
 constexpr uint32_t UB_SIZE = AscendC::TOTAL_UB_SIZE;
 constexpr uint32_t SHIFT_BIT_4 = 4;
+constexpr uint8_t SHIFT_VALUE_LEN = 58;
 
 static __aicore__ inline uint32_t Div16(uint32_t a)
 {
@@ -472,6 +473,11 @@ static __aicore__ inline void SetQuantInt8(Intf *self, FixpipeParamsC310<layout>
 template <class Intf, CO2Layout layout = CO2Layout::COLUMN_MAJOR>
 static __aicore__ inline void SetFixPipeQuantVal(Intf *self, FixpipeParamsC310<layout> &fixPipeParams)
 {
+#if (__NPU_ARCH__ == 5102)
+    if constexpr (std::is_same<typename Intf::SrcAT, half>::value) {
+        fixPipeParams.fixShiftVal = SHIFT_VALUE_LEN - static_cast<uint8_t>(self->ctx.tiling_->fixedShiftVal);
+    }
+#endif
     if constexpr(std::is_same<typename Intf::DstT, bfloat16_t>::value) {
         fixPipeParams.quantPre = QuantMode_t::F322BF16;
     } else if constexpr((std::is_same<typename Intf::L0cT, int32_t>::value) &&

@@ -53,7 +53,8 @@ const int32_t groupIndex = 3;
 // 0: best base block; 1: threshold base block
 constexpr uint32_t BASE_BLOCK_TYPE_BEST = 0;
 constexpr uint32_t BASE_BLOCK_TYPE_THRESHOLD = 1;
-
+constexpr uint8_t DEFAULT_FIXED_SHIFT_VAL = 42;
+ 
 const std::vector<Ops::NN::Conv::TilingBestBaseBlock> TILING_BEST_BASE_BLOCK_DEF{
     {128, 128, 256},
     {128, 128, 256},
@@ -216,7 +217,10 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::DoOpTiling()
 
     const auto offset = context_->GetAttrs()->GetAttrPointer<int64_t>(OFFSET_X_INDEX);
  	runInfo_.offsetX = (offset != nullptr) ? static_cast<int8_t>(*offset) : 0;
-
+    if (IsSocVersionFuse(context_)) {
+        auto fixedShiftVal = context_->GetAttrs()->GetAttrPointer<int64_t>(FIXED_SHIFT_VAL_INDEX);
+        runInfo_.fixedShiftVal = (fixedShiftVal != nullptr) ? static_cast<uint8_t>(*fixedShiftVal) : DEFAULT_FIXED_SHIFT_VAL;
+    }
     blockSize_ = BYTE_BLOCK / runInfo_.b_dtype_bytes;
     dtypeByteL0a_ = runInfo_.a_dtype_bytes;
     dtypeByteL0b_ = runInfo_.b_dtype_bytes;
@@ -1009,6 +1013,7 @@ void Conv3DBackpropInputV2TilingArch35::SetRunBaseShapeInfoTiling(conv_bp_v2_ker
     dxt.hk = runInfo_.kernel_h;
     dxt.wk = runInfo_.kernel_w;
     dxt.dk = runInfo_.kernel_d;
+    dxt.fixedShiftVal = runInfo_.fixedShiftVal;
 }
 
 void Conv3DBackpropInputV2TilingArch35::SetRunInfoTiling(conv_bp_v2_kernel::TConv3DInputV2Tiling& dxt)
