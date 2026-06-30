@@ -34,10 +34,7 @@ constexpr float DST_TYPE_MAX_FINITE_DEFAULT = 15.0f;
 
 constexpr int64_t QUANT_MODE_DYNAMIC = 3;
 
-constexpr size_t ATTR_INDEX_DST_TYPE = 0;
 constexpr size_t ATTR_INDEX_QUANT_MODE = 1;
-constexpr size_t ATTR_INDEX_BLOCK_SIZE = 2;
-constexpr size_t ATTR_INDEX_ROUND_SCALE = 3;
 constexpr size_t ATTR_INDEX_CLAMP_LIMIT = 4;
 constexpr size_t ATTR_INDEX_DST_TYPE_MAX_FINITE = 5;
 constexpr size_t ATTR_INDEX_OUTPUT_ORIGIN = 6;
@@ -45,7 +42,6 @@ constexpr size_t ATTR_INDEX_OUTPUT_ORIGIN = 6;
 constexpr size_t INPUT_INDEX_X = 0;
 constexpr size_t INPUT_INDEX_WEIGHT = 1;
 constexpr size_t INPUT_INDEX_GROUP_INDEX = 2;
-constexpr size_t INPUT_INDEX_SCALE = 3;
 constexpr size_t OUTPUT_INDEX_Y = 0;
 constexpr size_t OUTPUT_INDEX_Y_SCALE = 1;
 constexpr size_t OUTPUT_INDEX_Y_ORIGIN = 2;
@@ -58,15 +54,6 @@ int64_t CeilDiv(int64_t x, int64_t y)
         return (x + y - 1) / y;
     }
     return x;
-}
-
-int64_t ShapeElementNum(const gert::Shape& shape)
-{
-    int64_t elementNum = 1;
-    for (size_t i = 0; i < shape.GetDimNum(); i++) {
-        elementNum *= shape.GetDim(i);
-    }
-    return elementNum;
 }
 }
 
