@@ -15,14 +15,16 @@
  * \brief Kernel UT for ApplyCenteredRMSProp (arch35 / ascend950).
  *
  * Kernel signature (op_kernel/apply_centered_rms_prop.cpp):
- *   template <typename D_T>
+ *   template <uint64_t dType>
  *   __global__ __aicore__ void apply_centered_rms_prop(
  *       GM_ADDR var, GM_ADDR mg, GM_ADDR ms, GM_ADDR mom,
  *       GM_ADDR lr, GM_ADDR rho, GM_ADDR momentum, GM_ADDR epsilon,
  *       GM_ADDR grad, GM_ADDR varOut, GM_ADDR workspace, GM_ADDR tiling);
  *
  * 9 inputs, 1 output (var); varOut aliases var (in-place); mg/ms/mom updated
- * in-place on their own input GM. Single dtype template parameter D_T.
+ * in-place on their own input GM. The dType template parameter is a TilingKey
+ * selector (0=FP32, 1=FP16, 27=BF16); the actual C++ type comes from DTYPE_MG
+ * which is defined below per test instantiation.
  *
  * Test coverage:
  *   T01 FP32 small-shape end-to-end run (no crash, correct output size)
@@ -46,15 +48,18 @@
 #include "tikicpulib.h"
 #include "data_utils.h"
 
-// tiling_key.h uses C_DT_* tokens that resolve via GE c_types.h in host mode.
-#include "graph/c_types.h"
-
 // Include kernel cpp directly so the class template + entry kernel are
 // available for explicit instantiation in the test process. The TilingData
 // struct used by the kernel is pulled in transitively.
 #include "../../../op_kernel/apply_centered_rms_prop.cpp"
 
 using namespace std;
+
+// Map C++ type to the dType TilingKey code used by the kernel template.
+template <typename T> struct DtypeKey;
+template <> struct DtypeKey<float>       { static constexpr uint64_t value = 0;  }; // APPLY_CENTERED_RMS_PROP_TPL_FP32
+template <> struct DtypeKey<half>        { static constexpr uint64_t value = 1;  }; // APPLY_CENTERED_RMS_PROP_TPL_FP16
+template <> struct DtypeKey<bfloat16_t>  { static constexpr uint64_t value = 27; }; // APPLY_CENTERED_RMS_PROP_TPL_BF16
 
 static inline uint16_t Float2Half(float f)
 {
@@ -181,14 +186,14 @@ static void LaunchOnce(
     td->scalarsValid = 0;  // force GM scalar fallback path
 
     AscendC::SetKernelMode(KernelMode::AIV_MODE);
-    ICPU_SET_TILING_KEY(0);
+    ICPU_SET_TILING_KEY(DtypeKey<T>::value);
 
     uint32_t blockDim = 1;
     auto Kernel = [](GM_ADDR a, GM_ADDR b, GM_ADDR c, GM_ADDR d,
                      GM_ADDR e, GM_ADDR f, GM_ADDR g, GM_ADDR h,
                      GM_ADDR i, GM_ADDR j,
                      GM_ADDR ws, GM_ADDR t) {
-        ::apply_centered_rms_prop<T>(a, b, c, d, e, f, g, h, i, j, ws, t);
+        ::apply_centered_rms_prop<DtypeKey<T>::value>(a, b, c, d, e, f, g, h, i, j, ws, t);
     };
     ICPU_RUN_KF(Kernel, blockDim,
                 var, mg, ms, mom, lr, rho, momentum, epsilon, grad,
