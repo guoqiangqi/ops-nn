@@ -13,7 +13,6 @@
  * \brief Unified kernel entry for MultiScaleDeformableAttentionGrad (A2 vector + 950 SIMT)
  */
 #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 5102)
-#include "multi_scale_deformable_attention_grad_tiling.h"
 #include "arch35/multi_scale_deformable_attention_grad_simt.h"
 #include "arch35/multi_scale_deformable_attention_grad_simt_det.h"
 #else
@@ -50,16 +49,8 @@ extern "C" __global__ __aicore__ void multi_scale_deformable_attention_grad(
     MultiScaleDeformableAttentionGradSimt::MultiScaleDeformableAttentionGradSimtKernel<float> op;
     op.Init(tiling, inputTensors);
     op.Process();
-#elif TILING_KEY_VAR == 1
-    MultiScaleDeformableAttentionGradSimt::MultiScaleDeformableAttentionGradSimtKernel<half> op;
-    op.Init(tiling, inputTensors);
-    op.Process();
 #elif TILING_KEY_VAR == 2
     MultiScaleDeformableAttentionGradSimtDet::MultiScaleDeformableAttentionGradSimtDetKernel<float> op;
-    op.Init(tiling, inputTensors);
-    op.Process();
-#elif TILING_KEY_VAR == 3
-    MultiScaleDeformableAttentionGradSimtDet::MultiScaleDeformableAttentionGradSimtDetKernel<half> op;
     op.Init(tiling, inputTensors);
     op.Process();
 #endif

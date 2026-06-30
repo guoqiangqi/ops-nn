@@ -78,7 +78,7 @@ namespace ops
             OpAICoreConfig configRegbase;
             configRegbase.Input("value")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .DataType({ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.Input("value_spatial_shapes")
@@ -93,32 +93,32 @@ namespace ops
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.Input("sampling_locations")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .DataType({ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.Input("attention_weights")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .DataType({ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.Input("grad_output")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .DataType({ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.Output("grad_value")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .DataType({ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.Output("grad_sampling_locations")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .DataType({ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.Output("grad_attention_weights")
                 .ParamType(REQUIRED)
-                .DataType({ge::DT_FLOAT, ge::DT_FLOAT16})
+                .DataType({ge::DT_FLOAT})
                 .Format({ge::FORMAT_ND})
                 .UnknownShapeFormat({ge::FORMAT_ND});
             configRegbase.DynamicCompileStaticFlag(true)

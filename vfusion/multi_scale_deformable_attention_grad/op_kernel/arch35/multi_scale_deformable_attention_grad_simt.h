@@ -20,7 +20,8 @@
 #include "simt_api/asc_bf16.h"
 #include "simt_api/device_atomic_functions.h"
 #include "kernel_operator.h"
-#include "multi_scale_deformable_attention_grad_tiling.h"
+
+using namespace AscendC;
 
 namespace MultiScaleDeformableAttentionGradSimt {
 
