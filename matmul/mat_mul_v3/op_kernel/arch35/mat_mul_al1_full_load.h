@@ -51,7 +51,7 @@ __aicore__ inline void MatMulAl1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
 
     // 定义MMAD类型
     using DispatchPolicy = Blaze::Gemm::MatmulMultiBlockAFullLoad<FULL_LOAD_MODE, FUSED_OP_TYPE,
-                                                                 Blaze::Gemm::KernelMmadMultiBlockAFullLoad>;
+                                                                  Blaze::Gemm::KernelMmadMultiBlockAFullLoad>;
     using BlockMmad = Blaze::Gemm::Block::BlockMmad<DispatchPolicy, AType, LayoutA, BType, LayoutB, OutType, LayoutC,
                                                     BiasType, LayoutBias>;
 
@@ -61,15 +61,15 @@ __aicore__ inline void MatMulAl1FullLoadKernel(GM_ADDR aGM, GM_ADDR bGM, GM_ADDR
     // 定义Kernel类型
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
-    Params params = {
-        {tilingData.m, tilingData.n, tilingData.k, batch}, // shape
-        {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM,
-         tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB},
-        {}, // epilogue args
-        {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN, tilingData.baseK,
-         tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt, tilingData.nBaseTailSplitCnt,
-         tilingData.mTailMain, tilingData.nTailMain, tilingData.isHf32, static_cast<uint8_t>(tilingData.l2CacheDisable),
-         tilingData.sliceM, tilingData.srcNdStride, tilingData.innerBatch}}; // scheduler params
+    Params params = {{tilingData.m, tilingData.n, tilingData.k, batch}, // shape
+                     {aGM, bGM, cGM, biasGM, nullptr, nullptr, tilingData.mL1, tilingData.nL1, tilingData.kL1,
+                      tilingData.baseM, tilingData.baseN, tilingData.baseK, tilingData.l1BufferNum, tilingData.l0cDB},
+                     {}, // epilogue args
+                     {tilingData.mL1, tilingData.nL1, tilingData.kL1, tilingData.baseM, tilingData.baseN,
+                      tilingData.baseK, tilingData.mTailCnt, tilingData.nTailCnt, tilingData.mBaseTailSplitCnt,
+                      tilingData.nBaseTailSplitCnt, tilingData.mTailMain, tilingData.nTailMain, tilingData.isHf32,
+                      static_cast<uint32_t>(tilingData.l2CacheDisable), tilingData.sliceM, tilingData.srcNdStride,
+                      tilingData.innerBatch}}; // scheduler params
     MatmulKernel mm;
     mm(params);
 }
