@@ -9,6 +9,7 @@
  */
 
 #include "batch_matmul_v3_iterbatch_broadcast_basicapi_tiling.h"
+#include "batch_matmul_v3_iterbatch_basicapi_tiling.h"
 #include "batch_matmul_v3_tiling_strategy.h"
 #include "matmul/mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_registry.h"
 #include "batch_matmul_v3_tiling_key.h"
@@ -21,7 +22,6 @@ constexpr uint64_t SECOND_BATCH_IDX = 1UL;
 constexpr uint64_t THIRD_BATCH_IDX = 2UL;
 constexpr uint64_t FOURTH_BATCH_IDX = 3UL;
 using namespace strategy;
-using StrideIndexPairs = std::vector<std::pair<int64_t, std::pair<int64_t, int64_t>>>;
 MM_REGISTER_TILING_TEMPLATE(BatchMatMulV3, BatchMatMulV3IterBatchBroadcastBasicApiTiling, DAV_3510,
     ITER_BATCH_BROADCAST_BASICAPI);
 

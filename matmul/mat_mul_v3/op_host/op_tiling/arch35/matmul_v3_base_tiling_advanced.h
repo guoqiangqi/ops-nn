@@ -472,8 +472,6 @@ protected:
         iterbatchBcTilingData.baseM = runInfo_.baseM;
         iterbatchBcTilingData.baseN = runInfo_.baseN;
         iterbatchBcTilingData.baseK = runInfo_.baseK;
-        iterbatchBcTilingData.batchX3 = args_.batchX3;
-        iterbatchBcTilingData.needNdDma = runInfo_.needNdDma;
         iterbatchBcTilingData.l2CacheDisable =
             SetDisableL2cache(args_.mValue, args_.kValue, args_.kValue, args_.nValue);
         iterbatchBcTilingData.broadcastAxisA = runInfo_.bmmRunInfo.broadcastAxisA;
