@@ -132,6 +132,9 @@ void CalcNTileSplit(uint64_t nValue, uint64_t baseN, uint64_t aicNum, uint64_t &
     }
     nTileCnt = CeilDiv(nValue, baseN);
     usedCoreNum = std::min(nTileCnt, aicNum);
+    if (usedCoreNum == 0) {
+        return;
+    }
     uint64_t remainder = nTileCnt % usedCoreNum;
     headCoreNum = (remainder == 0) ? usedCoreNum : remainder;
     tailCoreNum = usedCoreNum - headCoreNum;
@@ -203,6 +206,62 @@ bool IsBetterL1Step(uint64_t kValue, uint64_t baseK, uint64_t bDtypeSize, bool i
     return curStepKa > bestStepKa;
 }
 
+struct L1StepSelection {
+    uint64_t stepKa = 0;
+    uint64_t stepKb = 0;
+    uint64_t stepN = 0;
+    uint64_t depthA1 = 0;
+    uint64_t depthB1 = 0;
+};
+
+bool SearchBestKbForStepN(uint64_t tryStepN, uint64_t singleCoreN, uint64_t baseN, uint64_t kValue, uint64_t baseK,
+    uint64_t bDtypeSize, bool isBTrans, uint64_t availL1Size, uint64_t biasL1Size, uint64_t stepM,
+    uint64_t blockASize, uint64_t blockBSize, L1StepSelection &selection)
+{
+    if (tryStepN * baseN > singleCoreN) {
+        return false;
+    }
+    uint64_t bBlockUnit = tryStepN * DB_SIZE * blockBSize;
+    if (bBlockUnit == 0) {
+        return false;
+    }
+    uint64_t maxStepKb = std::min(availL1Size > biasL1Size ? (availL1Size - biasL1Size) / bBlockUnit : 0UL,
+        kValue / baseK);
+    if (maxStepKb < 1) {
+        return false;
+    }
+    L1StepSelection best;
+    uint64_t bestBL1Size = 0;
+    for (uint64_t tryStepKb = 1; tryStepKb <= maxStepKb; ++tryStepKb) {
+        uint64_t bL1Size = tryStepN * tryStepKb * DB_SIZE * blockBSize;
+        if (bL1Size + biasL1Size > availL1Size) {
+            continue;
+        }
+        uint64_t maxStepKa = std::min((availL1Size - bL1Size - biasL1Size) / (stepM * blockASize), kValue / baseK);
+        if (maxStepKa < tryStepKb) {
+            continue;
+        }
+        uint64_t tryStepKa = (maxStepKa / tryStepKb) * tryStepKb;
+        if (tryStepKa < tryStepKb) {
+            continue;
+        }
+        if (IsBetterL1Step(kValue, baseK, bDtypeSize, isBTrans, tryStepKa, tryStepKb, bL1Size, best.stepKa,
+            best.stepKb, bestBL1Size)) {
+            best.stepKa = tryStepKa;
+            best.stepKb = tryStepKb;
+            best.stepN = tryStepN;
+            best.depthA1 = stepM * tryStepKa;
+            best.depthB1 = tryStepN * tryStepKb * DB_SIZE;
+            bestBL1Size = bL1Size;
+        }
+    }
+    if (best.stepKa < 1) {
+        return false;
+    }
+    selection = best;
+    return true;
+}
+
 bool SelectL1Steps(uint64_t baseM, uint64_t stepM, uint64_t kValue, uint64_t aDtypeSize, uint64_t bDtypeSize,
     bool isBTrans, uint64_t availL1Size, uint64_t biasL1Size, uint64_t singleCoreN, uint64_t baseN, uint64_t baseK,
     uint64_t &stepKa, uint64_t &stepKb, uint64_t &stepN, uint64_t &depthA1, uint64_t &depthB1)
@@ -216,58 +275,19 @@ bool SelectL1Steps(uint64_t baseM, uint64_t stepM, uint64_t kValue, uint64_t aDt
     if (blockASize == 0 || blockBSize == 0) {
         return false;
     }
+    L1StepSelection selection;
     for (uint64_t tryStepN = 1, maxStepN = std::max(1UL, CeilDiv(singleCoreN, baseN)); tryStepN <= maxStepN;
         ++tryStepN) {
-        if (tryStepN * baseN > singleCoreN) {
+        if (!SearchBestKbForStepN(tryStepN, singleCoreN, baseN, kValue, baseK, bDtypeSize, isBTrans, availL1Size,
+            biasL1Size, stepM, blockASize, blockBSize, selection)) {
             continue;
         }
-        uint64_t bBlockUnit = tryStepN * DB_SIZE * blockBSize;
-        if (bBlockUnit == 0) {
-            continue;
-        }
-        uint64_t maxStepKb = std::min(availL1Size > biasL1Size ? (availL1Size - biasL1Size) / bBlockUnit : 0UL,
-            kValue / baseK);
-        if (maxStepKb < 1) {
-            continue;
-        }
-        uint64_t bestStepKa = 0;
-        uint64_t bestStepKb = 0;
-        uint64_t bestStepN = 0;
-        uint64_t bestDepthA1 = 0;
-        uint64_t bestDepthB1 = 0;
-        uint64_t bestBL1Size = 0;
-        for (uint64_t tryStepKb = 1; tryStepKb <= maxStepKb; ++tryStepKb) {
-            uint64_t bL1Size = tryStepN * tryStepKb * DB_SIZE * blockBSize;
-            if (bL1Size + biasL1Size > availL1Size) {
-                continue;
-            }
-            uint64_t maxStepKa = std::min((availL1Size - bL1Size - biasL1Size) / (stepM * blockASize),
-                kValue / baseK);
-            if (maxStepKa < tryStepKb) {
-                continue;
-            }
-            uint64_t tryStepKa = (maxStepKa / tryStepKb) * tryStepKb;
-            if (tryStepKa < tryStepKb) {
-                continue;
-            }
-            if (IsBetterL1Step(kValue, baseK, bDtypeSize, isBTrans, tryStepKa, tryStepKb, bL1Size, bestStepKa,
-                bestStepKb, bestBL1Size)) {
-                bestStepKa = tryStepKa;
-                bestStepKb = tryStepKb;
-                bestStepN = tryStepN;
-                bestDepthA1 = stepM * tryStepKa;
-                bestDepthB1 = tryStepN * tryStepKb * DB_SIZE;
-                bestBL1Size = bL1Size;
-            }
-        }
-        if (bestStepKa >= 1) {
-            stepKa = bestStepKa;
-            stepKb = bestStepKb;
-            stepN = bestStepN;
-            depthA1 = bestDepthA1;
-            depthB1 = bestDepthB1;
-            return true;
-        }
+        stepKa = selection.stepKa;
+        stepKb = selection.stepKb;
+        stepN = selection.stepN;
+        depthA1 = selection.depthA1;
+        depthB1 = selection.depthB1;
+        return true;
     }
     return false;
 }
@@ -325,24 +345,91 @@ bool IsBetterBaseN(uint64_t baseM, uint64_t stepM, uint64_t kValue, uint64_t tot
     return baseM * curBaseN * bestBaseK * (baseM + bestBaseN) > baseM * bestBaseN * curBaseK * (baseM + curBaseN);
 }
 
-bool SelectBaseBlock(const char *opName, const MatmulV3CompileInfo &compileInfo, uint64_t baseM, uint64_t stepM,
-    uint64_t kValue, uint64_t nValue, uint64_t totalL1Size, uint64_t aDtypeSize, uint64_t bDtypeSize, bool hasBias,
-    bool isBTrans, uint64_t dbL0c, uint64_t &baseN, uint64_t &baseK)
-{
-    baseN = baseK = 0;
-    uint64_t maxBaseN = CalcMaxBaseNByL0C(compileInfo, baseM, dbL0c);
-    if (isBTrans && kValue > nValue) {
-        maxBaseN = std::min(maxBaseN, kBTransKgtNMaxBaseN);
-    }
-    uint64_t bestBaseN = 0;
-    uint64_t bestBaseK = 0;
-    uint64_t bestBkAlignScore = 0;
-    uint64_t bestSingleCoreN = 0;
-    uint64_t bestNTileCnt = 0;
-    uint64_t bestUsedCoreNum = 0;
-    uint64_t bestHeadCoreNum = 0;
-    uint64_t bestTailCoreNum = 0;
+struct BaseBlockBest {
+    uint64_t baseN = 0;
+    uint64_t baseK = 0;
+    uint64_t bkAlignScore = 0;
+    uint64_t singleCoreN = 0;
+    uint64_t nTileCnt = 0;
+    uint64_t usedCoreNum = 0;
+    uint64_t headCoreNum = 0;
+    uint64_t tailCoreNum = 0;
+};
 
+bool CalcBkAlignScoreForBaseK(uint64_t baseM, uint64_t stepM, uint64_t kValue, uint64_t totalL1Size,
+    uint64_t aDtypeSize, uint64_t bDtypeSize, bool hasBias, bool isBTrans, uint64_t singleCoreN, uint64_t tryBaseN,
+    uint64_t tryBaseK, uint64_t &bkAlignScore)
+{
+    if (!isBTrans) {
+        bkAlignScore = 0;
+        return true;
+    }
+    uint64_t biasL1Size = CalcBiasL1Size(tryBaseN, hasBias);
+    if (totalL1Size <= biasL1Size) {
+        return false;
+    }
+    uint64_t estStepKa = 0;
+    uint64_t estStepKb = 0;
+    uint64_t estStepN = 0;
+    uint64_t estDepthA1 = 0;
+    uint64_t estDepthB1 = 0;
+    if (!SelectL1Steps(baseM, stepM, kValue, aDtypeSize, bDtypeSize, isBTrans, totalL1Size - biasL1Size, biasL1Size,
+        singleCoreN, tryBaseN, tryBaseK, estStepKa, estStepKb, estStepN, estDepthA1, estDepthB1)) {
+        return false;
+    }
+    bkAlignScore = CalcBkTileAlignScore(estStepKb * tryBaseK * bDtypeSize);
+    return true;
+}
+
+void TryUpdateBaseBlockBest(uint64_t baseM, uint64_t stepM, uint64_t kValue, uint64_t totalL1Size,
+    uint64_t aDtypeSize, uint64_t bDtypeSize, bool hasBias, bool isBTrans, uint64_t tryBaseN, uint64_t tryBaseK,
+    uint64_t bkAlignScore, uint64_t singleCoreN, uint64_t nTileCnt, uint64_t usedCoreNum, uint64_t headCoreNum,
+    uint64_t tailCoreNum, BaseBlockBest &best)
+{
+    if (!IsBetterBaseN(baseM, stepM, kValue, totalL1Size, aDtypeSize, bDtypeSize, hasBias, isBTrans, tryBaseN,
+        tryBaseK, bkAlignScore, singleCoreN, nTileCnt, usedCoreNum, headCoreNum, tailCoreNum, best.baseN, best.baseK,
+        best.bkAlignScore, best.singleCoreN, best.nTileCnt, best.usedCoreNum, best.headCoreNum, best.tailCoreNum)) {
+        return;
+    }
+    best.baseN = tryBaseN;
+    best.baseK = tryBaseK;
+    best.bkAlignScore = bkAlignScore;
+    best.singleCoreN = singleCoreN;
+    best.nTileCnt = nTileCnt;
+    best.usedCoreNum = usedCoreNum;
+    best.headCoreNum = headCoreNum;
+    best.tailCoreNum = tailCoreNum;
+}
+
+void SearchBaseKForBaseN(const MatmulV3CompileInfo &compileInfo, uint64_t baseM, uint64_t stepM, uint64_t kValue,
+    uint64_t totalL1Size, uint64_t aDtypeSize, uint64_t bDtypeSize, bool hasBias, bool isBTrans, uint64_t tryBaseN,
+    uint64_t policyBaseK, uint64_t singleCoreN, uint64_t nTileCnt, uint64_t usedCoreNum, uint64_t headCoreNum,
+    uint64_t tailCoreNum, BaseBlockBest &best)
+{
+    for (uint64_t tryBaseK = policyBaseK; tryBaseK >= kMinBaseK; tryBaseK -= kBaseKAlign) {
+        if (!IsL0CubeFit(compileInfo, baseM, tryBaseN, tryBaseK, aDtypeSize, bDtypeSize)) {
+            if (tryBaseK == kMinBaseK) {
+                break;
+            }
+            continue;
+        }
+        uint64_t bkAlignScore = 0;
+        if (!CalcBkAlignScoreForBaseK(baseM, stepM, kValue, totalL1Size, aDtypeSize, bDtypeSize, hasBias, isBTrans,
+            singleCoreN, tryBaseN, tryBaseK, bkAlignScore)) {
+            continue;
+        }
+        TryUpdateBaseBlockBest(baseM, stepM, kValue, totalL1Size, aDtypeSize, bDtypeSize, hasBias, isBTrans, tryBaseN,
+            tryBaseK, bkAlignScore, singleCoreN, nTileCnt, usedCoreNum, headCoreNum, tailCoreNum, best);
+        if (tryBaseK == kMinBaseK) {
+            break;
+        }
+    }
+}
+
+void SearchBaseBlockCandidates(const MatmulV3CompileInfo &compileInfo, uint64_t baseM, uint64_t stepM, uint64_t kValue,
+    uint64_t nValue, uint64_t totalL1Size, uint64_t aDtypeSize, uint64_t bDtypeSize, bool hasBias, bool isBTrans,
+    uint64_t dbL0c, uint64_t maxBaseN, BaseBlockBest &best)
+{
     for (uint64_t tryBaseN : kBaseNCandidates) {
         if (tryBaseN > maxBaseN) {
             continue;
@@ -360,56 +447,14 @@ bool SelectBaseBlock(const char *opName, const MatmulV3CompileInfo &compileInfo,
             continue;
         }
         uint64_t singleCoreN = tryBaseN * CeilDiv(nTileCnt, usedCoreNum);
-        for (uint64_t tryBaseK = policyBaseK; tryBaseK >= kMinBaseK; tryBaseK -= kBaseKAlign) {
-            if (!IsL0CubeFit(compileInfo, baseM, tryBaseN, tryBaseK, aDtypeSize, bDtypeSize)) {
-                if (tryBaseK == kMinBaseK) {
-                    break;
-                }
-                continue;
-            }
-            uint64_t bkAlignScore = 0;
-            if (isBTrans) {
-                uint64_t biasL1Size = CalcBiasL1Size(tryBaseN, hasBias);
-                if (totalL1Size <= biasL1Size) {
-                    continue;
-                }
-                uint64_t estStepKa = 0;
-                uint64_t estStepKb = 0;
-                uint64_t estStepN = 0;
-                uint64_t estDepthA1 = 0;
-                uint64_t estDepthB1 = 0;
-                if (!SelectL1Steps(baseM, stepM, kValue, aDtypeSize, bDtypeSize, isBTrans, totalL1Size - biasL1Size,
-                    biasL1Size, singleCoreN, tryBaseN, tryBaseK, estStepKa, estStepKb, estStepN, estDepthA1,
-                    estDepthB1)) {
-                    continue;
-                }
-                bkAlignScore = CalcBkTileAlignScore(estStepKb * tryBaseK * bDtypeSize);
-            }
-            if (IsBetterBaseN(baseM, stepM, kValue, totalL1Size, aDtypeSize, bDtypeSize, hasBias, isBTrans, tryBaseN,
-                tryBaseK, bkAlignScore, singleCoreN, nTileCnt, usedCoreNum, headCoreNum, tailCoreNum, bestBaseN,
-                bestBaseK, bestBkAlignScore, bestSingleCoreN, bestNTileCnt, bestUsedCoreNum, bestHeadCoreNum,
-                bestTailCoreNum)) {
-                bestBaseN = tryBaseN;
-                bestBaseK = tryBaseK;
-                bestBkAlignScore = bkAlignScore;
-                bestSingleCoreN = singleCoreN;
-                bestNTileCnt = nTileCnt;
-                bestUsedCoreNum = usedCoreNum;
-                bestHeadCoreNum = headCoreNum;
-                bestTailCoreNum = tailCoreNum;
-            }
-            if (tryBaseK == kMinBaseK) {
-                break;
-            }
-        }
+        SearchBaseKForBaseN(compileInfo, baseM, stepM, kValue, totalL1Size, aDtypeSize, bDtypeSize, hasBias,
+            isBTrans, tryBaseN, policyBaseK, singleCoreN, nTileCnt, usedCoreNum, headCoreNum, tailCoreNum, best);
     }
-    if (bestBaseN != 0) {
-        baseN = bestBaseN;
-        baseK = bestBaseK;
-        OP_LOGI(opName, "ScSplitKAl1FullLoad baseN=%lu baseK=%lu usedCore=%lu perfect=%d", baseN, baseK,
-            bestUsedCoreNum, static_cast<int>(IsPerfectNTileSplit(bestNTileCnt, bestUsedCoreNum)));
-        return true;
-    }
+}
+
+bool TryBaseBlockFallback(const char *opName, const MatmulV3CompileInfo &compileInfo, uint64_t baseM,
+    uint64_t aDtypeSize, uint64_t bDtypeSize, uint64_t dbL0c, uint64_t maxBaseN, uint64_t &baseN, uint64_t &baseK)
+{
     for (uint64_t tryBaseN : kBaseNCandidates) {
         if (tryBaseN > maxBaseN) {
             continue;
@@ -421,6 +466,31 @@ bool SelectBaseBlock(const char *opName, const MatmulV3CompileInfo &compileInfo,
             OP_LOGI(opName, "ScSplitKAl1FullLoad fallback baseN=%lu baseK=%lu", baseN, baseK);
             return true;
         }
+    }
+    return false;
+}
+
+bool SelectBaseBlock(const char *opName, const MatmulV3CompileInfo &compileInfo, uint64_t baseM, uint64_t stepM,
+    uint64_t kValue, uint64_t nValue, uint64_t totalL1Size, uint64_t aDtypeSize, uint64_t bDtypeSize, bool hasBias,
+    bool isBTrans, uint64_t dbL0c, uint64_t &baseN, uint64_t &baseK)
+{
+    baseN = baseK = 0;
+    uint64_t maxBaseN = CalcMaxBaseNByL0C(compileInfo, baseM, dbL0c);
+    if (isBTrans && kValue > nValue) {
+        maxBaseN = std::min(maxBaseN, kBTransKgtNMaxBaseN);
+    }
+    BaseBlockBest best;
+    SearchBaseBlockCandidates(compileInfo, baseM, stepM, kValue, nValue, totalL1Size, aDtypeSize, bDtypeSize, hasBias,
+        isBTrans, dbL0c, maxBaseN, best);
+    if (best.baseN != 0) {
+        baseN = best.baseN;
+        baseK = best.baseK;
+        OP_LOGI(opName, "ScSplitKAl1FullLoad baseN=%lu baseK=%lu usedCore=%lu perfect=%d", baseN, baseK,
+            best.usedCoreNum, static_cast<int>(IsPerfectNTileSplit(best.nTileCnt, best.usedCoreNum)));
+        return true;
+    }
+    if (TryBaseBlockFallback(opName, compileInfo, baseM, aDtypeSize, bDtypeSize, dbL0c, maxBaseN, baseN, baseK)) {
+        return true;
     }
     OP_LOGI(opName, "ScSplitKAl1FullLoad SelectBaseBlock failed baseM=%lu isBTrans=%d", baseM,
         static_cast<int>(isBTrans));
