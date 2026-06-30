@@ -27,7 +27,6 @@ public:
         : MatMulV3BasicAswtTiling(context, cfg) {};
 
     ~BatchMatMulV3AswAL1FullLoadBasicTiling() override = default;
-    void CheckTensorApiSupport();
 
 protected:
     bool IsCapable() override;
