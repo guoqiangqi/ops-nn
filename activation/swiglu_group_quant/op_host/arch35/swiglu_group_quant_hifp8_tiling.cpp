@@ -190,12 +190,8 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckGroupIndexInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckOutputInfo()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckYShape(size_t xDimNum, const gert::Shape& xStorageShape)
 {
-    auto xShape = context_->GetInputShape(INPUT_INDEX_X);
-    auto xStorageShape = xShape->GetStorageShape();
-    size_t xDimNum = xStorageShape.GetDimNum();
-
     auto yShape = context_->GetOutputShape(OUTPUT_INDEX_Y);
     OP_CHECK_IF((yShape == nullptr),
         OP_LOGE(context_->GetNodeName(), "y shape is null."),
@@ -215,7 +211,11 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckOutputInfo()
         OP_LOGE(context_->GetNodeName(), "y last dim [%ld] must equal dimH [%ld].",
                   yShapeStorage.GetDim(xDimNum - 1), dimH_),
         return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckYScaleShape()
+{
     auto yScaleShape = context_->GetOutputShape(OUTPUT_INDEX_Y_SCALE);
     OP_CHECK_IF((yScaleShape == nullptr),
         OP_LOGE(context_->GetNodeName(), "y_scale shape is null."),
@@ -235,36 +235,58 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckOutputInfo()
                       yScaleShapeStorage.GetDim(0)),
             return ge::GRAPH_FAILED);
     }
+    return ge::GRAPH_SUCCESS;
+}
 
-    if (outputOrigin_) {
-        auto yOriginShape = context_->GetOutputShape(OUTPUT_INDEX_Y_ORIGIN);
-        OP_CHECK_IF((yOriginShape == nullptr),
-            OP_LOGE(context_->GetNodeName(), "y_origin shape is null when output_origin=true."),
-            return ge::GRAPH_FAILED);
-        const gert::Shape &yOriginShapeStorage = yOriginShape->GetStorageShape();
-        OP_CHECK_IF((yOriginShapeStorage.GetDimNum() != xDimNum),
-            OP_LOGE(context_->GetNodeName(), "y_origin dim num [%zu] must equal x dim num [%zu].",
-                      yOriginShapeStorage.GetDimNum(), xDimNum),
-            return ge::GRAPH_FAILED);
-        for (size_t i = 0; i < xDimNum - 1; i++) {
-            OP_CHECK_IF((yOriginShapeStorage.GetDim(i) != xStorageShape.GetDim(i)),
-                OP_LOGE(context_->GetNodeName(), "y_origin dim[%zu] [%ld] must equal x dim[%zu] [%ld].",
-                          i, yOriginShapeStorage.GetDim(i), i, xStorageShape.GetDim(i)),
-                return ge::GRAPH_FAILED);
-        }
-        OP_CHECK_IF((yOriginShapeStorage.GetDim(xDimNum - 1) != dimH_),
-            OP_LOGE(context_->GetNodeName(), "y_origin last dim [%ld] must equal dimH [%ld].",
-                      yOriginShapeStorage.GetDim(xDimNum - 1), dimH_),
-            return ge::GRAPH_FAILED);
-        auto yOriginDesc = context_->GetOutputDesc(OUTPUT_INDEX_Y_ORIGIN);
-        auto xDtype = context_->GetInputDesc(INPUT_INDEX_X)->GetDataType();
-        if (yOriginDesc != nullptr) {
-            OP_CHECK_IF((yOriginDesc->GetDataType() != xDtype),
-                OP_LOGE(context_->GetNodeName(), "y_origin dtype must equal x dtype."),
-                return ge::GRAPH_FAILED);
-        }
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckYOriginShape(size_t xDimNum, const gert::Shape& xStorageShape)
+{
+    if (!outputOrigin_) {
+        return ge::GRAPH_SUCCESS;
     }
+    auto yOriginShape = context_->GetOutputShape(OUTPUT_INDEX_Y_ORIGIN);
+    OP_CHECK_IF((yOriginShape == nullptr),
+        OP_LOGE(context_->GetNodeName(), "y_origin shape is null when output_origin=true."),
+        return ge::GRAPH_FAILED);
+    const gert::Shape &yOriginShapeStorage = yOriginShape->GetStorageShape();
+    OP_CHECK_IF((yOriginShapeStorage.GetDimNum() != xDimNum),
+        OP_LOGE(context_->GetNodeName(), "y_origin dim num [%zu] must equal x dim num [%zu].",
+                  yOriginShapeStorage.GetDimNum(), xDimNum),
+        return ge::GRAPH_FAILED);
+    for (size_t i = 0; i < xDimNum - 1; i++) {
+        OP_CHECK_IF((yOriginShapeStorage.GetDim(i) != xStorageShape.GetDim(i)),
+            OP_LOGE(context_->GetNodeName(), "y_origin dim[%zu] [%ld] must equal x dim[%zu] [%ld].",
+                      i, yOriginShapeStorage.GetDim(i), i, xStorageShape.GetDim(i)),
+            return ge::GRAPH_FAILED);
+    }
+    OP_CHECK_IF((yOriginShapeStorage.GetDim(xDimNum - 1) != dimH_),
+        OP_LOGE(context_->GetNodeName(), "y_origin last dim [%ld] must equal dimH [%ld].",
+                  yOriginShapeStorage.GetDim(xDimNum - 1), dimH_),
+        return ge::GRAPH_FAILED);
+    auto yOriginDesc = context_->GetOutputDesc(OUTPUT_INDEX_Y_ORIGIN);
+    auto xDtype = context_->GetInputDesc(INPUT_INDEX_X)->GetDataType();
+    if (yOriginDesc != nullptr) {
+        OP_CHECK_IF((yOriginDesc->GetDataType() != xDtype),
+            OP_LOGE(context_->GetNodeName(), "y_origin dtype must equal x dtype."),
+            return ge::GRAPH_FAILED);
+    }
+    return ge::GRAPH_SUCCESS;
+}
 
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckOutputInfo()
+{
+    auto xShape = context_->GetInputShape(INPUT_INDEX_X);
+    auto xStorageShape = xShape->GetStorageShape();
+    size_t xDimNum = xStorageShape.GetDimNum();
+
+    if (CheckYShape(xDimNum, xStorageShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckYScaleShape() != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckYOriginShape(xDimNum, xStorageShape) != ge::GRAPH_SUCCESS) {
+        return ge::GRAPH_FAILED;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -368,57 +390,57 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckAllInputs()
+{
+    if (CheckInputDtype() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOutputDtype() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (GetAttr() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (GetShapeAttrsInfoInner() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckWeightInfo() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckGroupIndexInfo() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (CheckOutputInfo() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluGroupQuantHifp8Tiling::ProcessTiling()
+{
+    if (CalcOpTiling() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    if (GetWorkspaceSize() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    SetTilingData();
+    if (PostTiling() == ge::GRAPH_FAILED) {
+        return ge::GRAPH_FAILED;
+    }
+    SetTilingKey();
+    return ge::GRAPH_SUCCESS;
+}
+
 ge::graphStatus SwigluGroupQuantHifp8Tiling::DoOpTiling()
 {
     if (GetPlatformInfo() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
-
-    if (CheckInputDtype() == ge::GRAPH_FAILED) {
+    if (CheckAllInputs() == ge::GRAPH_FAILED) {
         return ge::GRAPH_FAILED;
     }
-
-    if (CheckOutputDtype() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (GetAttr() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (GetShapeAttrsInfoInner() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (CheckWeightInfo() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (CheckGroupIndexInfo() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (CheckOutputInfo() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (CalcOpTiling() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    if (GetWorkspaceSize() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    SetTilingData();
-
-    if (PostTiling() == ge::GRAPH_FAILED) {
-        return ge::GRAPH_FAILED;
-    }
-
-    SetTilingKey();
-
-    return ge::GRAPH_SUCCESS;
+    return ProcessTiling();
 }
 
 }  // namespace optiling

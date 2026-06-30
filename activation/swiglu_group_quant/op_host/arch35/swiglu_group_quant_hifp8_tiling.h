@@ -41,6 +41,8 @@ public:
 
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus DoOpTiling();
+    ge::graphStatus CheckAllInputs();
+    ge::graphStatus ProcessTiling();
     ge::graphStatus GetWorkspaceSize();
     ge::graphStatus PostTiling();
     ge::graphStatus GetAttr();
@@ -54,6 +56,9 @@ private:
     ge::graphStatus CheckWeightInfo();
     ge::graphStatus CheckGroupIndexInfo();
     ge::graphStatus CheckOutputInfo();
+    ge::graphStatus CheckYShape(size_t xDimNum, const gert::Shape& xStorageShape);
+    ge::graphStatus CheckYScaleShape();
+    ge::graphStatus CheckYOriginShape(size_t xDimNum, const gert::Shape& xStorageShape);
     void CalcTileTokens();
     void CalcCoreDistribution();
 
