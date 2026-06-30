@@ -31,8 +31,7 @@ constexpr int32_t HELP_BUFFER_SIZE = 256;
 
 __simd_vf__ inline void GenIndexBufVf(int32_t colFactor, __ubuf__ int32_t* helpAddr)
 {
-    AscendC::MicroAPI::RegTensor<int32_t> v0;
-    AscendC::MicroAPI::RegTensor<int32_t> vd1;
+    AscendC::MicroAPI::RegTensor<int32_t> v0, vd1;
 
     AscendC::MicroAPI::MaskReg preg = AscendC::MicroAPI::CreateMask<int32_t, AscendC::MicroAPI::MaskPattern::ALL>();
     AscendC::MicroAPI::Arange(v0, 0);
@@ -61,17 +60,14 @@ __simd_vf__ inline void FixIndicesVfRank1CoreVf(
     int64_t xShape0, int32_t aSizeAligned,
     uint16_t computeSizeT, uint16_t repeatimes, int32_t indicesStride)
 {
-    MicroAPI::RegTensor<uint32_t> upIndex;
-    MicroAPI::RegTensor<uint32_t> curUpIndex;
+    MicroAPI::RegTensor<uint32_t> upIndex, curUpIndex;
 
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
 
-    AscendC::MicroAPI::RegTensor<int32_t> indicesReg;
-    AscendC::MicroAPI::RegTensor<int32_t> tmpReg;
+    AscendC::MicroAPI::RegTensor<int32_t> indicesReg, tmpReg;
 
-    AscendC::MicroAPI::RegTensor<uint32_t> indicesIndicesReg;
-    AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
+    AscendC::MicroAPI::RegTensor<uint32_t> indicesIndicesReg; AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
 
     uint32_t indicesMask = indicesNumPro;
     
@@ -125,17 +121,14 @@ __simd_vf__ inline void FixIndicesVfRank2CoreVf(
     int64_t xShape0, int64_t xShape1, int32_t aSizeAligned,
     uint16_t computeSizeT, uint16_t repeatimes, int32_t indicesStride)
 {
-    MicroAPI::RegTensor<uint32_t> upIndex;
-    MicroAPI::RegTensor<uint32_t> curUpIndex;
+    MicroAPI::RegTensor<uint32_t> upIndex, curUpIndex;
 
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
 
-    AscendC::MicroAPI::RegTensor<int32_t> indicesReg;
-    AscendC::MicroAPI::RegTensor<int32_t> tmpReg;
+    AscendC::MicroAPI::RegTensor<int32_t> indicesReg, tmpReg;
 
-    AscendC::MicroAPI::RegTensor<uint32_t> indicesIndicesReg;
-    AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
+    AscendC::MicroAPI::RegTensor<uint32_t> indicesIndicesReg; AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
 
     uint32_t indicesMask = indicesNumPro;
     
@@ -212,17 +205,14 @@ __simd_vf__ inline void FixIndicesVfRank3CoreVf(
     int64_t xShape0, int64_t xShape1, int64_t xShape2, int32_t aSizeAligned,
     uint16_t computeSizeT, uint16_t repeatimes, int32_t indicesStride)
 {
-    MicroAPI::RegTensor<uint32_t> upIndex;
-    MicroAPI::RegTensor<uint32_t> curUpIndex;
+    MicroAPI::RegTensor<uint32_t> upIndex, curUpIndex;
 
     AscendC::MicroAPI::RegTensor<int32_t> zeroConstReg;
     AscendC::MicroAPI::Duplicate(zeroConstReg, int32_t(0));
 
-    AscendC::MicroAPI::RegTensor<int32_t> indicesReg;
-    AscendC::MicroAPI::RegTensor<int32_t> tmpReg;
+    AscendC::MicroAPI::RegTensor<int32_t> indicesReg, tmpReg;
 
-    AscendC::MicroAPI::RegTensor<uint32_t> indicesIndicesReg;
-    AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
+    AscendC::MicroAPI::RegTensor<uint32_t> indicesIndicesReg; AscendC::MicroAPI::RegTensor<int32_t> tmpVd0;
 
     uint32_t indicesMask = indicesNumPro;
     
@@ -319,8 +309,7 @@ __simd_vf__ inline void GatherProcessVfSingleVf(
     int32_t indicesNumCurPro, uint32_t aSize, uint32_t aSizeAligned,
     __ubuf__ int32_t* curIndicesAddr, __ubuf__ int8_t* xAddr, __ubuf__ int8_t* yAddr)
 {
-    MicroAPI::RegTensor<int8_t> vregTemp;
-    MicroAPI::MaskReg preg;
+    MicroAPI::RegTensor<int8_t> vregTemp; MicroAPI::MaskReg preg;
 
     for (uint16_t indices = 0; indices < static_cast<uint16_t>(indicesNumCurPro); indices++) {
         uint32_t indicesValue = (curIndicesAddr[indices]);
@@ -338,8 +327,7 @@ __simd_vf__ inline void GatherProcessVfMultiVf(
     uint16_t computeSize, uint16_t repeatimes,
     __ubuf__ int32_t* curIndicesAddr, __ubuf__ int8_t* xAddr, __ubuf__ int8_t* yAddr)
 {
-    MicroAPI::RegTensor<int8_t> vregTemp;
-    MicroAPI::MaskReg preg;
+    MicroAPI::RegTensor<int8_t> vregTemp; MicroAPI::MaskReg preg;
 
     for (uint16_t indices = 0; indices < static_cast<uint16_t>(indicesNumCurPro); indices++) {
         uint32_t indicesValue = (curIndicesAddr[indices]);
@@ -449,14 +437,11 @@ template <typename INDICES_T, const bool NIS>
 __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInX(LocalTensor<int8_t>& xLocal)
 {
     DataCopyPadExtParams<int8_t> dataCopyPadExtParams;
-    dataCopyPadExtParams.isPad = false;
-    dataCopyPadExtParams.leftPadding = 0;
-    dataCopyPadExtParams.rightPadding = 0;
-    dataCopyPadExtParams.paddingValue = 0;
+    dataCopyPadExtParams.isPad = false; dataCopyPadExtParams.leftPadding = 0;
+    dataCopyPadExtParams.rightPadding = 0; dataCopyPadExtParams.paddingValue = 0;
 
     DataCopyExtParams dataCopyExtParams;
-    dataCopyExtParams.blockCount = tilingData_->gSize;
-    dataCopyExtParams.blockLen = tilingData_->aSize;
+    dataCopyExtParams.blockCount = tilingData_->gSize; dataCopyExtParams.blockLen = tilingData_->aSize;
     dataCopyExtParams.srcStride = 0;
     dataCopyExtParams.dstStride = (tilingData_->aSizeAligned - tilingData_->aSize) / platform::GetUbBlockSize();
 
@@ -476,16 +461,13 @@ __aicore__ inline void GatherNdAllLoad<INDICES_T, NIS>::CopyInIndices(
     LocalTensor<INDICES_T>& indicesLocal, int32_t burstLen, int32_t coreOffset)
 {
     DataCopyPadExtParams<INDICES_T> dataCopyPadExtParams;
-    dataCopyPadExtParams.isPad = false;
-    dataCopyPadExtParams.leftPadding = 0;
-    dataCopyPadExtParams.rightPadding = 0;
-    dataCopyPadExtParams.paddingValue = 0;
+    dataCopyPadExtParams.isPad = false; dataCopyPadExtParams.leftPadding = 0;
+    dataCopyPadExtParams.rightPadding = 0; dataCopyPadExtParams.paddingValue = 0;
 
     DataCopyExtParams dataCopyExtParams;
     dataCopyExtParams.blockCount = burstLen;
     dataCopyExtParams.blockLen = tilingData_->rank * sizeof(INDICES_T);
-    dataCopyExtParams.srcStride = 0;
-    dataCopyExtParams.dstStride = 0;
+    dataCopyExtParams.srcStride = 0; dataCopyExtParams.dstStride = 0;
     DataCopyPad(indicesLocal, indicesGm_[(indicesGmOffset_ + coreOffset) * tilingData_->rank], dataCopyExtParams, dataCopyPadExtParams);
 }
 

@@ -408,22 +408,8 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(LAUNCH_THREAD_NUM) inline void ReverseV2Simt
 
     T1 curCoreEndIdx = (blockIdx + 1) * blockFactor;
     curCoreEndIdx =  curCoreEndIdx > inputSize ? inputSize : curCoreEndIdx;
-    T1 idx0 = 0;
-    T1 idx1 = 0;
-    T1 idx2 = 0;
-    T1 idx3 = 0;
-    T1 idx4 = 0;
-    T1 idx5 = 0;
-    T1 idx6 = 0;
-    T1 idx7 = 0;
-    T1 y0 = 0;
-    T1 y1 = 0;
-    T1 y2 = 0;
-    T1 y3 = 0;
-    T1 y4 = 0;
-    T1 y5 = 0;
-    T1 y6 = 0;
-    T1 inputIdx = 0;
+    T1 idx0 = 0, idx1 = 0, idx2 = 0, idx3 = 0, idx4 = 0, idx5 = 0, idx6 = 0, idx7 = 0;
+    T1 y0 = 0, y1 = 0, y2 = 0, y3 = 0, y4 = 0, y5 = 0, y6 = 0, inputIdx = 0;
     for (T1 idx = blockIdx * blockFactor + threadIdx.x; idx < curCoreEndIdx; idx += blockDim.x) {
         if constexpr (dimNum == DIM8) {
             ProcDim8(input, output, param0, param1, param2, param3, param4, param5, param6, dim0, dim1,
