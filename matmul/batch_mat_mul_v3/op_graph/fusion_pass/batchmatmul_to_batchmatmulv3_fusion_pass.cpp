@@ -15,7 +15,6 @@
 #include <iterator>
 #include <sstream>
 #include <string>
-#include <type_traits>
 #include <vector>
 
 #include "common/op_host/math_util.h"
@@ -24,6 +23,7 @@
 #include "runtime/base.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
+#include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 
 using namespace ge;
 using namespace ge::fusion;
@@ -31,15 +31,6 @@ using namespace fe;
 
 namespace ops {
 namespace {
-
-#define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                            \
-    static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool");       \
-    do {                                                                                                               \
-        if (condition) {                                                                                               \
-            log_func;                                                                                                  \
-            return_expr;                                                                                               \
-        }                                                                                                              \
-    } while (0)
 
 constexpr char kPassName[] = "BatchMatMulToBatchMatmulV3FusionPass";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
@@ -81,55 +72,6 @@ bool IsTargetPlatform()
 
 int64_t GetDataTypeSize(DataType dtype)
 { return static_cast<int64_t>(ge::GetSizeByDataType(dtype)); }
-
-bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node)
-{
-    int64_t opImplModeEnum = 0;
-    if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_op_impl_mode_enum", opImplModeEnum) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _op_impl_mode_enum failed."), return false);
-    } else {
-        OPS_LOG_W(kPassName, "Get _op_impl_mode_enum failed.");
-    }
-
-    AscendString userLabel;
-    if (matchedNode.GetAttr("_user_stream_label", userLabel) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_user_stream_label", userLabel) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _user_stream_label failed."), return false);
-    }
-
-    AscendString streamPriority;
-    if (matchedNode.GetAttr("_user_stream_priority", streamPriority) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_user_stream_priority", streamPriority) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _user_stream_priority failed."), return false);
-    }
-
-    AscendString scopeId;
-    if (matchedNode.GetAttr("_super_kernel_scope", scopeId) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_super_kernel_scope", scopeId) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _super_kernel_scope failed."), return false);
-    }
-
-    AscendString optionsValue;
-    if (matchedNode.GetAttr("_super_kernel_options", optionsValue) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_super_kernel_options", optionsValue) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _super_kernel_options failed."), return false);
-    }
-
-    AscendString aicoreNum;
-    if (matchedNode.GetAttr("_op_aicore_num", aicoreNum) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_op_aicore_num", aicoreNum) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _op_aicore_num failed."), return false);
-    }
-
-    AscendString vectorCoreNum;
-    if (matchedNode.GetAttr("_op_vectorcore_num", vectorCoreNum) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_op_vectorcore_num", vectorCoreNum) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _op_vectorcore_num failed."), return false);
-    }
-
-    return true;
-}
 
 int64_t GetBatchAllDim(const Shape& shape)
 {
@@ -195,15 +137,6 @@ bool IsBatchEqual(const Shape& aShape, const Shape& bShape)
         }
     }
     return true;
-}
-
-bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
-{
-    auto iter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_l12bt");
-    if (iter == platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        return false;
-    }
-    return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
 }
 
 bool CheckNotMeetV3ConditionBf16MEqual1(bool transX1, bool transX2, int64_t mDim, int64_t kDim, int64_t nDim)
@@ -484,19 +417,6 @@ void GetShapeInfo(const GNode& nodeMatmul, const PlatformInfo& platformInfo, int
     OPS_LOG_I(kPassName, "Shape string is %s.", shapeStr.c_str());
 }
 
-bool CheckInputDtype(const GNode& nodeMatmul)
-{
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    nodeMatmul.GetInputDesc(kX1InputIdx, x1Desc);
-    nodeMatmul.GetInputDesc(kX2InputIdx, x2Desc);
-    DataType x1Dtype = x1Desc.GetDataType();
-    DataType x2Dtype = x2Desc.GetDataType();
-    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
-    return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
-           std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
-}
-
 bool CheckShape(const GNode& nodeMatmul, int32_t coreNum, const PlatformInfo& platformInfo)
 {
     BatchMatmulShapeInfo shapeInfo;
@@ -677,7 +597,7 @@ BatchMatMulToBatchMatmulV3FusionPass::Replacement(const std::unique_ptr<MatchRes
     FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Update output tensor desc failed."), return nullptr);
 
-    FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node), OPS_LOG_E(kPassName, "Copy other attrs failed."),
+    FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node, kPassName), OPS_LOG_E(kPassName, "Copy other attrs failed."),
                       return nullptr);
 
     return replaceGraphBuilder.BuildAndReset({rY});
