@@ -30,6 +30,7 @@ const int32_t SIZE_OF_FP16 = 2;
 const int32_t SIZE_OF_BF16 = 2;
 const int32_t SIZE_OF_FP32 = 4;
 const int32_t SIZE_OF_INT32 = 4;
+const int32_t MAX_DIM_NUM = 8;
 
 const int32_t INPUT_0 = 0;
 const int32_t INPUT_1 = 1;
@@ -56,7 +57,7 @@ private:
     void TilingDataPrint() const;
     void processFirstDimTilingData();
     bool CheckParam();
-    InplaceIndexAddWithSortedTilingData tilingData;
+    InplaceIndexAddWithSortedTilingData* tilingData_{nullptr};
     gert::TilingContext* tilingContext = nullptr;
     uint32_t tilingKey = 0;
     int64_t dimAttr = -1;
@@ -117,6 +118,11 @@ bool InplaceIndexAddWithSortedTiling::CheckParam()
     enableAlpha = (alphaShape == nullptr) ? 0 : 1;
 
     auto inputDimNum = inputShape.GetDimNum();
+    if (inputDimNum > MAX_DIM_NUM) {
+        OP_LOGE_FOR_INVALID_VALUE(tilingContext->GetNodeName(), "dim",
+            std::to_string(inputDimNum).c_str(), "<= 8");
+        return false;
+    }
     if (inputDimNum != updatesShape.GetDimNum()) {
         OP_LOGE(tilingContext, "the dimNum of input must equal the dimNum of updates.");
         return false;
@@ -241,67 +247,63 @@ void InplaceIndexAddWithSortedTiling::processFirstDimTilingData()
 
 void InplaceIndexAddWithSortedTiling::TilingDataSet()
 {
-    tilingData.usedCoreNum = usedCoreNum;
-    tilingData.enableAlpha = enableAlpha;
-    tilingData.eachIndexCount = eachIndexCount;
-    tilingData.lastIndexCount = lastIndexCount;
-    tilingData.batchCount = batchNum;
-    tilingData.eachBatchNum = eachBatchNum;
-    tilingData.lastBatchNum = lastBatchNum;
-    tilingData.inputCount = inputCount;
-    tilingData.indicesCount = indicesCount;
-    tilingData.updatesCount = updatesCount;
-    tilingData.updatesOneTime = updatesOneTime;
-    tilingData.maxSize = maxSize;
-    tilingData.eachNum = eachNum;
-    tilingData.eachLoop = eachLoop;
-    tilingData.eachTail = eachTail;
-    tilingData.varDimNum = varDimNum;
-    tilingData.eachUBIndexRound = eachUBIndexRound;
-    tilingData.eachUBIndexCount = eachUBIndexCount;
-    tilingData.eachUBIndexTail = eachUBIndexTail;
-    tilingData.lastUBIndexRound = lastUBIndexRound;
-    tilingData.lastUBIndexCount = lastUBIndexCount;
-    tilingData.lastUBIndexTail = lastUBIndexTail;
+    tilingData_ = tilingContext->GetTilingData<InplaceIndexAddWithSortedTilingData>();
+    tilingData_->usedCoreNum = usedCoreNum;
+    tilingData_->enableAlpha = enableAlpha;
+    tilingData_->eachIndexCount = eachIndexCount;
+    tilingData_->lastIndexCount = lastIndexCount;
+    tilingData_->batchCount = batchNum;
+    tilingData_->eachBatchNum = eachBatchNum;
+    tilingData_->lastBatchNum = lastBatchNum;
+    tilingData_->inputCount = inputCount;
+    tilingData_->indicesCount = indicesCount;
+    tilingData_->updatesCount = updatesCount;
+    tilingData_->updatesOneTime = updatesOneTime;
+    tilingData_->maxSize = maxSize;
+    tilingData_->eachNum = eachNum;
+    tilingData_->eachLoop = eachLoop;
+    tilingData_->eachTail = eachTail;
+    tilingData_->varDimNum = varDimNum;
+    tilingData_->eachUBIndexRound = eachUBIndexRound;
+    tilingData_->eachUBIndexCount = eachUBIndexCount;
+    tilingData_->eachUBIndexTail = eachUBIndexTail;
+    tilingData_->lastUBIndexRound = lastUBIndexRound;
+    tilingData_->lastUBIndexCount = lastUBIndexCount;
+    tilingData_->lastUBIndexTail = lastUBIndexTail;
 
     TilingDataPrint();
 
     tilingContext->SetBlockDim(usedCoreNum);
     tilingContext->SetTilingKey(static_cast<uint64_t>(tilingKey));
-    tilingContext->GetRawTilingData()->SetDataSize(sizeof(InplaceIndexAddWithSortedTilingData));
-    // Copy class member to raw tiling buffer so kernel can read it
-    auto* rawBuf = tilingContext->GetRawTilingData()->GetData();
-    if (rawBuf != nullptr) {
-        memcpy(rawBuf, &tilingData, sizeof(tilingData));
-    }
+    
     size_t* currentWorkspace = tilingContext->GetWorkspaceSizes(1);
     currentWorkspace[0] = workspaceSize;
 }
 
 void InplaceIndexAddWithSortedTiling::TilingDataPrint() const
 {
-    OP_LOGI(tilingContext, "usedCoreNum: %u.", usedCoreNum);
-    OP_LOGI(tilingContext, "enableAlpha: %u.", enableAlpha);
-    OP_LOGI(tilingContext, "eachIndexCount: %ld.", eachIndexCount);
-    OP_LOGI(tilingContext, "lastIndexCount: %ld.", lastIndexCount);
-    OP_LOGI(tilingContext, "batchNum: %ld.", batchNum);
-    OP_LOGI(tilingContext, "eachBatchNum: %ld.", eachBatchNum);
-    OP_LOGI(tilingContext, "lastBatchNum: %ld.", lastBatchNum);
-    OP_LOGI(tilingContext, "inputCount: %ld.", inputCount);
-    OP_LOGI(tilingContext, "indicesCount: %ld.", indicesCount);
-    OP_LOGI(tilingContext, "updatesCount: %ld.", updatesCount);
-    OP_LOGI(tilingContext, "updatesOneTime: %ld.", updatesOneTime);
-    OP_LOGI(tilingContext, "maxSize: %ld.", maxSize);
-    OP_LOGI(tilingContext, "eachNum: %ld.", eachNum);
-    OP_LOGI(tilingContext, "eachLoop: %ld.", eachLoop);
-    OP_LOGI(tilingContext, "eachTail: %ld.", eachTail);
-    OP_LOGI(tilingContext, "varDimNum: %ld.", varDimNum);
-    OP_LOGI(tilingContext, "eachUBIndexRound: %ld.", eachUBIndexRound);
-    OP_LOGI(tilingContext, "eachUBIndexCount: %ld.", eachUBIndexCount);
-    OP_LOGI(tilingContext, "eachUBIndexTail: %ld.", eachUBIndexTail);
-    OP_LOGI(tilingContext, "lastUBIndexRound: %ld.", lastUBIndexRound);
-    OP_LOGI(tilingContext, "lastUBIndexCount: %ld.", lastUBIndexCount);
-    OP_LOGI(tilingContext, "lastUBIndexTail: %ld.", lastUBIndexTail);
+    OP_LOGI(tilingContext, "usedCoreNum: %u.", tilingData_->usedCoreNum);
+    OP_LOGI(tilingContext, "enableAlpha: %u.", tilingData_->enableAlpha);
+    OP_LOGI(tilingContext, "eachIndexCount: %ld.", tilingData_->eachIndexCount);
+    OP_LOGI(tilingContext, "lastIndexCount: %ld.", tilingData_->lastIndexCount);
+    OP_LOGI(tilingContext, "batchNum: %ld.", tilingData_->batchCount);
+    OP_LOGI(tilingContext, "eachBatchNum: %ld.", tilingData_->eachBatchNum);
+    OP_LOGI(tilingContext, "lastBatchNum: %ld.", tilingData_->lastBatchNum);
+    OP_LOGI(tilingContext, "inputCount: %ld.", tilingData_->inputCount);
+    OP_LOGI(tilingContext, "indicesCount: %ld.", tilingData_->indicesCount);
+    OP_LOGI(tilingContext, "updatesCount: %ld.", tilingData_->updatesCount);
+    OP_LOGI(tilingContext, "updatesOneTime: %ld.", tilingData_->updatesOneTime);
+    OP_LOGI(tilingContext, "maxSize: %ld.", tilingData_->maxSize);
+    OP_LOGI(tilingContext, "eachNum: %ld.", tilingData_->eachNum);
+    OP_LOGI(tilingContext, "eachLoop: %ld.", tilingData_->eachLoop);
+    OP_LOGI(tilingContext, "eachTail: %ld.", tilingData_->eachTail);
+    OP_LOGI(tilingContext, "varDimNum: %ld.", tilingData_->varDimNum);
+    OP_LOGI(tilingContext, "eachUBIndexRound: %ld.", tilingData_->eachUBIndexRound);
+    OP_LOGI(tilingContext, "eachUBIndexCount: %ld.", tilingData_->eachUBIndexCount);
+    OP_LOGI(tilingContext, "eachUBIndexTail: %ld.", tilingData_->eachUBIndexTail);
+    OP_LOGI(tilingContext, "lastUBIndexRound: %ld.", tilingData_->lastUBIndexRound);
+    OP_LOGI(tilingContext, "lastUBIndexCount: %ld.", tilingData_->lastUBIndexCount);
+    OP_LOGI(tilingContext, "lastUBIndexTail: %ld.", tilingData_->lastUBIndexTail);
     OP_LOGI(tilingContext, "tilingKey: %u.", tilingKey);
 }
 
