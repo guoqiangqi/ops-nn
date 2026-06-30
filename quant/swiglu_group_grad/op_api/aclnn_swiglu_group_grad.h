@@ -38,7 +38,7 @@ extern "C" {
  * @param [in] weightOptional: 可选输入，MoE top-k路由权重，shape (T, 1)，dtype FP32。支持空指针。
  * @param [in] yOriginOptional: 可选输入，前向输出y，shape (T, H)，dtype 同gradY。支持空指针。
  * @param [in] groupIndexOptional: 可选输入，各分组token数量，shape (G,)，dtype INT64。支持空指针。
- * @param [in] clampLimitOptional: 可选属性，截断门限值，dtype FP32。0.0 表示不截断。
+ * @param [in] clampLimit: 可选属性，截断门限值，dtype FP32。0.0 表示不截断。
  * @param [out] gradXOut: 梯度输出，shape (T, 2H)，dtype 同gradY/x。不支持空指针。
  * @param [in] gradWeightOutOptional: 可选输出，weight的梯度，shape (T, 1)，dtype FP32。
  *           weightOptional非空时此参数必传非空指针；weightOptional为空时可传空指针。
