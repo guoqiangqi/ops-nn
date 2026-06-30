@@ -67,19 +67,6 @@ bool BatchMatMulV3AswAL1FullLoadBasicTiling::IsCapable()
     return true;
 }
 
-void BatchMatMulV3AswAL1FullLoadBasicTiling::CheckTensorApiSupport()
-{
-    bool isNonContiguous = context_->InputIsView(0) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 0) &&
-                           context_->InputIsView(1) && MatMulV3TilingHelper::IsTransposeNonContiguous(context_, 1);
-
-    // 连续场景下才允许切换tensor api实现
-    apiLevel_ = isNonContiguous ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL;
-    // DAV_RESV当前只支持基础API
-    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
-        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
-    }
-}
-
 ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
 {
     MatMulV3TilingHelper::ResetBase(compileInfo_, args_, runInfo_);
@@ -103,7 +90,10 @@ ge::graphStatus BatchMatMulV3AswAL1FullLoadBasicTiling::DoOpTiling()
     } else {
         runInfo_.l1BufferNum = NUM_TWO;
     }
-    CheckTensorApiSupport();
+    // DAV_RESV当前只支持基础API
+    if (compileInfo_.npuArch == NpuArch::DAV_RESV) {
+        apiLevel_ = MatMulV3ApiLevel::BASIC_LEVEL;
+    }
     return ge::GRAPH_SUCCESS;
 }
 
