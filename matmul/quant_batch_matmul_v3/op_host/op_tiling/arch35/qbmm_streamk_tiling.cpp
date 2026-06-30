@@ -438,6 +438,11 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.skUtilPermille = std::min(actualSk.mnCnt * actualSk.splitK, coreNum) * 1000UL / coreNum;
     }
 
+    if (hasActualSk && eval.skUtilPermille < eval.aswtUtilPermille) {
+        eval.reason = "sk_util_lower_than_aswt";
+        return eval;
+    }
+
     if (bestAswtUtilSlots < coreNum) {
         if (!hasActualSk) {
             eval.reason = "small_mn_no_sk_fill";
