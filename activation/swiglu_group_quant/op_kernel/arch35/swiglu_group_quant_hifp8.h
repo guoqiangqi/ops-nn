@@ -86,7 +86,7 @@ private:
     uint32_t hasWeight_ = 0;
     uint32_t hasClamp_ = 0;
     float clampLimit_ = 0.0f;
-    float dstTypeMaxFinite_ = 0.0f;
+    float dstTypeMax_ = 15.0f;
     uint32_t tileTokens_ = 0;
     uint32_t usedCoreNum_ = 0;
     uint32_t blockIdx_ = 0;
@@ -111,7 +111,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Init(
     hasWeight_ = tilingData->hasWeight;
     hasClamp_ = tilingData->hasClamp;
     clampLimit_ = tilingData->clampLimit;
-    dstTypeMaxFinite_ = tilingData->dstTypeMaxFinite;
+    dstTypeMax_ = tilingData->dstTypeMax;
     tileTokens_ = tilingData->tileTokens;
     usedCoreNum_ = tilingData->usedCoreNum;
     blockIdx_ = GetBlockIdx();
@@ -236,7 +236,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessCoreMax(uint32_t t
     }
     if (isGroup_) {
         globalScale_ = AscendC::Std::max(reduceMaxLocalTensor.GetValue(0), EPS_NON_GROUP);
-        reduceMaxLocalTensor.SetValue(0, globalScale_ / dstTypeMaxFinite_);
+        reduceMaxLocalTensor.SetValue(0, globalScale_ / dstTypeMax_);
         PipeBarrier<PIPE_V>();
     }
     CopyOutCoreMax(reduceMaxLocalTensor, coreMaxGm);
@@ -258,7 +258,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessSwigluQuant(uint32
         ComputeSwiGLU(xFloatLocalTensor, curTileTokens);
         float divScale;
         if (isGroup_) {
-            divScale = dstTypeMaxFinite_ / globalScale_;
+            divScale = dstTypeMax_ / globalScale_;
         } else {
             divScale = 1.0f / yScaleGm_.GetValue(0);
         }
@@ -483,7 +483,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeGlobalMax()
         reduceMaxLocalTensor = reduceMaxQueue_.DeQue<float>();
         ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor, usedCoreNum_, false);
         PipeBarrier<PIPE_V>();
-        Divs(reduceMaxLocalTensor, reduceMaxLocalTensor, dstTypeMaxFinite_, 1);
+        Divs(reduceMaxLocalTensor, reduceMaxLocalTensor, dstTypeMax_, 1);
         event_t vToMte3 = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
         SetFlag<HardEvent::V_MTE3>(vToMte3);
         WaitFlag<HardEvent::V_MTE3>(vToMte3);

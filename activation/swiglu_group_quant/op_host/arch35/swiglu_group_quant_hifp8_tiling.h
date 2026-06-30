@@ -71,8 +71,8 @@ private:
     int64_t groupNum_ = 0;
     bool hasClamp_ = false;
     bool outputOrigin_ = false;
-    double clampLimit_ = -1.0;
-    double dstTypeMaxFinite_ = 448.0;
+    float clampLimit_ = -1.0f;
+    float dstTypeMax_ = 15.0f;
     int64_t usedCoreNum_ = 1;
     int64_t tokensPerCore_ = 0;
     int64_t tileTokens_ = 0;

@@ -80,7 +80,7 @@ TILING_DATA_FIELD_DEF(int64_t, hasWeight);
 TILING_DATA_FIELD_DEF(int64_t, hasClamp);
 TILING_DATA_FIELD_DEF(int64_t, outputOrigin);
 TILING_DATA_FIELD_DEF(float, clampLimit);
-TILING_DATA_FIELD_DEF(float, dstTypeMaxFinite);
+TILING_DATA_FIELD_DEF(float, dstTypeMax);
 TILING_DATA_FIELD_DEF(int64_t, tileTokens);
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, tokensPerCore);

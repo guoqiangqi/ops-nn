@@ -29,8 +29,8 @@ constexpr int64_t SWI_FACTOR = 2;
 constexpr int64_t SIZE_OF_FLOAT = 4;
 constexpr int64_t UB_FACTOR = 7;
 
-constexpr double CLAMP_LIMIT_DEFAULT = -1.0;
-constexpr double DST_TYPE_MAX_FINITE_DEFAULT = 448.0;
+constexpr float CLAMP_LIMIT_DEFAULT = -1.0f;
+constexpr float DST_TYPE_MAX_FINITE_DEFAULT = 15.0f;
 
 constexpr int64_t QUANT_MODE_DYNAMIC = 3;
 
@@ -154,17 +154,16 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::GetAttr()
     }
 
     auto clampLimitPtr = attrs->GetAttrPointer<float>(ATTR_INDEX_CLAMP_LIMIT);
-    clampLimit_ = (clampLimitPtr != nullptr) ? static_cast<double>(*clampLimitPtr) : CLAMP_LIMIT_DEFAULT;
-    OP_CHECK_IF((clampLimit_ < 0.0 && clampLimit_ != -1.0),
+    clampLimit_ = (clampLimitPtr != nullptr) ? *clampLimitPtr : CLAMP_LIMIT_DEFAULT;
+    OP_CHECK_IF((clampLimit_ < 0.0f && clampLimit_ != -1.0f),
         OP_LOGE(context_->GetNodeName(), "clamp_limit must be -1 or > 0.0, got %f.", clampLimit_),
         return ge::GRAPH_FAILED);
-    hasClamp_ = (clampLimit_ > 0.0);
+    hasClamp_ = (clampLimit_ > 0.0f);
 
-    auto dstTypeMaxFinitePtr = attrs->GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX_FINITE);
-    dstTypeMaxFinite_ = (dstTypeMaxFinitePtr != nullptr) ? static_cast<double>(*dstTypeMaxFinitePtr)
-                                                         : DST_TYPE_MAX_FINITE_DEFAULT;
-    OP_CHECK_IF((dstTypeMaxFinite_ <= 0.0),
-        OP_LOGE(context_->GetNodeName(), "dst_type_max_finite must be > 0, got %f.", dstTypeMaxFinite_),
+    auto dstTypeMaxPtr = attrs->GetAttrPointer<float>(ATTR_INDEX_DST_TYPE_MAX_FINITE);
+    dstTypeMax_ = (dstTypeMaxPtr != nullptr) ? *dstTypeMaxPtr : DST_TYPE_MAX_FINITE_DEFAULT;
+    OP_CHECK_IF((dstTypeMax_ <= 0.0f),
+        OP_LOGE(context_->GetNodeName(), "dst_type_max must be > 0, got %f.", dstTypeMax_),
         return ge::GRAPH_FAILED);
 
     auto outputOriginPtr = attrs->GetAttrPointer<bool>(ATTR_INDEX_OUTPUT_ORIGIN);
@@ -324,8 +323,13 @@ void SwigluGroupQuantHifp8Tiling::CalcTileTokens()
 
 void SwigluGroupQuantHifp8Tiling::CalcCoreDistribution()
 {
-    usedCoreNum_ = std::min(static_cast<int64_t>(coreNum_), totalTokens_);
-    tokensPerCore_ = CeilDiv(totalTokens_, usedCoreNum_);
+    if (!isGroup_) {
+        usedCoreNum_ = std::min(static_cast<int64_t>(coreNum_), totalTokens_);
+        tokensPerCore_ = CeilDiv(totalTokens_, usedCoreNum_);
+    } else {
+        usedCoreNum_ = std::min({static_cast<int64_t>(coreNum_), groupNum_, MAX_CORE_COUNT});
+        tokensPerCore_ = 0;
+    }
 }
 
 ge::graphStatus SwigluGroupQuantHifp8Tiling::CalcOpTiling()
@@ -344,8 +348,8 @@ void SwigluGroupQuantHifp8Tiling::SetTilingData()
     tilingData_.set_hasWeight(hasWeight_ ? 1 : 0);
     tilingData_.set_hasClamp(hasClamp_ ? 1 : 0);
     tilingData_.set_outputOrigin(outputOrigin_ ? 1 : 0);
-    tilingData_.set_clampLimit(static_cast<float>(clampLimit_));
-    tilingData_.set_dstTypeMaxFinite(static_cast<float>(dstTypeMaxFinite_));
+    tilingData_.set_clampLimit(clampLimit_);
+    tilingData_.set_dstTypeMax(dstTypeMax_);
     tilingData_.set_tileTokens(tileTokens_);
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_tokensPerCore(tokensPerCore_);
