@@ -14,17 +14,17 @@
  */
 #pragma once
 
-#include "adaptive_sliding_window_tiling.h"
-#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "quant_adaptive_sliding_window_tiling.h"
+#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
 
 namespace optiling {
 
-class AdaptiveSlidingWindowMXBasicAPITiling : public AdaptiveSlidingWindowTiling {
+class QuantAdaptiveSlidingWindowMXBasicAPITiling : public QuantAdaptiveSlidingWindowTiling {
 public:
-    explicit AdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context);
-    AdaptiveSlidingWindowMXBasicAPITiling(
+    explicit QuantAdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context);
+    QuantAdaptiveSlidingWindowMXBasicAPITiling(
         gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3BasicAPITilingData* out);
-    ~AdaptiveSlidingWindowMXBasicAPITiling() override = default;
+    ~QuantAdaptiveSlidingWindowMXBasicAPITiling() override = default;
 
     ge::graphStatus DoLibApiTiling() override;
 

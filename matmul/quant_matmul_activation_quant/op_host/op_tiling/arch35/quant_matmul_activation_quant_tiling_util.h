@@ -18,8 +18,8 @@
 
 #include "tiling/platform/platform_ascendc.h"
 
-#include "../quant_batch_matmul_v3_tiling_base.h"
-#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_batch_matmul_v3_tiling_data.h"
+#include "../quant_matmul_activation_quant_tiling_base.h"
+#include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
 
 namespace optiling {
 
@@ -64,10 +64,10 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8
 };
 
-class QuantBatchMatMulV3TilingUtil {
+class QuantMatmulActivationQuantTilingUtil {
 public:
     template <typename TilingData>
-    static void SetCommonTilingData(const QuantBatchMatmulInfo& inputParams, TilingData& tilingData)
+    static void SetCommonTilingData(const QuantMatmulActivationQuantInfo& inputParams, TilingData& tilingData)
     {
         tilingData.params.batchA = inputParams.batchA;
         tilingData.params.batchB = inputParams.batchB;
@@ -90,20 +90,20 @@ public:
         tilingData.params.groupSizeN = static_cast<uint32_t>(inputParams.groupSizeN);
         tilingData.params.groupSizeK = static_cast<uint32_t>(inputParams.groupSizeK);
     }
-    static void SetBasicTilingData(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    static void SetBasicTilingData(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
-    static void SetBasicLibApiTiling(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    static void SetBasicLibApiTiling(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                      DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
     static bool CheckDtype(
-        gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+        gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
         const QuantBatchMatmulV3CompileInfo& compileInfo);
     static bool CheckShape(
-        gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+        gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
         const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
         const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
         const std::vector<int64_t>& dimValueOfMKN);
-    static uint64_t GetKernelType(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    static uint64_t GetKernelType(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
-    static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
+    static uint64_t GetBiasMode(const QuantMatmulActivationQuantInfo& inputParams);
 };
 } // namespace optiling

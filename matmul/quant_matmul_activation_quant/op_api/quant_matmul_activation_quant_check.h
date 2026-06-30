@@ -8,8 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#ifndef OP_API_INC_QUANT_MATMUL_COMMON_CHECK_H
-#define OP_API_INC_QUANT_MATMUL_COMMON_CHECK_H
+#ifndef OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECK_H
+#define OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECK_H
 #include <map>
 #include "aclnn/aclnn_base.h"
 #include "aclnn_kernels/common/op_error_check.h"
@@ -25,6 +25,8 @@
 #include "aclnn_kernels/contiguous.h"
 #include "aclnn_kernels/reshape.h"
 #include "opdev/op_executor.h"
+
+namespace QuantMatmulActivationQuantAclnnCheck {
 
 using TupleInput = std::tuple<const aclTensor *, const aclTensor *>;
 using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *,
@@ -90,5 +92,5 @@ aclnnStatus SpecialOutputProcess(const aclTensor *x1, const aclTensor *x2, const
 aclnnStatus PostMatmulCalcProcess(const aclTensor *matmulRet, const aclTensor *x1, const aclTensor *x2,
                                          const aclTensor *out, aclOpExecutor *executor);
 
-
-#endif  // OP_API_INC_QUANT_MATMUL_COMMON_CHECK_H
+}
+#endif  // OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECK_H

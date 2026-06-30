@@ -12,7 +12,7 @@
  * \file base_block_calculator.cpp
  * \brief
  */
-#include "base_block_calculator.h"
+#include "quant_base_block_calculator.h"
 
 #include <algorithm>
 #include "error_util.h"
@@ -49,12 +49,12 @@ namespace optiling {
 
 using Ops::NN::MathUtil;
 
-BaseBlockCalculator::BaseBlockCalculator(
-    const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
+QuantBaseBlockCalculator::QuantBaseBlockCalculator(
+    const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
     : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
 {}
 
-bool BaseBlockCalculator::Compute(BaseBlockMode mode)
+bool QuantBaseBlockCalculator::Compute(BaseBlockMode mode)
 {
     baseBlockRes_ = BaseBlockRes();
     if (!ValidateInput()) {
@@ -79,18 +79,18 @@ bool BaseBlockCalculator::Compute(BaseBlockMode mode)
     return ValidateBaseBlock();
 }
 
-const BaseBlockRes& BaseBlockCalculator::GetOutput() const
+const BaseBlockRes& QuantBaseBlockCalculator::GetOutput() const
 {
     return baseBlockRes_;
 }
 
-bool BaseBlockCalculator::ValidateInput() const
+bool QuantBaseBlockCalculator::ValidateInput() const
 {
     OP_TILING_CHECK(
         compileInfo_.aicNum == 0UL || batchCoreCnt_ == 0UL,
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
-            "Invalid BaseBlockCalculator input: aicNum(%lu) and batchCoreCnt(%lu) should be greater than 0.",
+            "Invalid QuantBaseBlockCalculator input: aicNum(%lu) and batchCoreCnt(%lu) should be greater than 0.",
             static_cast<uint64_t>(compileInfo_.aicNum), batchCoreCnt_),
         return false);
     uint64_t baseMAlignSize = GetBaseMAlignSize();
@@ -100,14 +100,14 @@ bool BaseBlockCalculator::ValidateInput() const
         baseMAlignSize == 0UL || baseNAlignSize == 0UL || baseKAlignSize == 0UL,
         CUBE_INNER_ERR_REPORT(
             inputParams_.opName,
-            "Invalid BaseBlockCalculator divisor: baseMAlignSize(%lu), baseNAlignSize(%lu) and baseKAlignSize(%lu) "
+            "Invalid QuantBaseBlockCalculator divisor: baseMAlignSize(%lu), baseNAlignSize(%lu) and baseKAlignSize(%lu) "
             "should be greater than 0.",
             baseMAlignSize, baseNAlignSize, baseKAlignSize),
         return false);
     return true;
 }
 
-bool BaseBlockCalculator::ValidateBaseBlock() const
+bool QuantBaseBlockCalculator::ValidateBaseBlock() const
 {
     OP_TILING_CHECK(
         baseBlockRes_.baseM == 0UL || baseBlockRes_.baseN == 0UL || baseBlockRes_.baseK == 0UL,
@@ -119,7 +119,7 @@ bool BaseBlockCalculator::ValidateBaseBlock() const
     return true;
 }
 
-void BaseBlockCalculator::ComputeBaseBlockDefault()
+void QuantBaseBlockCalculator::ComputeBaseBlockDefault()
 {
     baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, BASIC_BLOCK_SIZE_256), GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, BASIC_BLOCK_SIZE_256), GetBaseNAlignSize());
@@ -128,7 +128,7 @@ void BaseBlockCalculator::ComputeBaseBlockDefault()
     baseBlockRes_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
 }
 
-void BaseBlockCalculator::ComputeBaseBlockPerblock()
+void QuantBaseBlockCalculator::ComputeBaseBlockPerblock()
 {
     if (inputParams_.mSize <= PER_BLOCK_SIZE || inputParams_.mSize % PER_BLOCK_SIZE != 0UL) {
         baseBlockRes_.baseM = inputParams_.groupSizeM == 1UL && inputParams_.mSize < PER_BLOCK_SIZE ?
@@ -142,7 +142,7 @@ void BaseBlockCalculator::ComputeBaseBlockPerblock()
     baseBlockRes_.baseK = PER_BLOCK_SIZE;
 }
 
-void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()
+void QuantBaseBlockCalculator::ComputeBaseBlockMmadS8S4()
 {
     baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, BASIC_BLOCK_SIZE_256), GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, BASIC_BLOCK_SIZE_256), GetBaseNAlignSize());
@@ -164,22 +164,22 @@ void BaseBlockCalculator::ComputeBaseBlockMmadS8S4()
     baseBlockRes_.baseK = ops::CeilAlign(minBaseK, maxAlignSize);
 }
 
-uint64_t BaseBlockCalculator::GetBaseMAlignSize() const
+uint64_t QuantBaseBlockCalculator::GetBaseMAlignSize() const
 {
     return inputParams_.transA ? GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
 }
 
-uint64_t BaseBlockCalculator::GetBaseNAlignSize() const
+uint64_t QuantBaseBlockCalculator::GetBaseNAlignSize() const
 {
     return inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
 }
 
-uint64_t BaseBlockCalculator::GetBaseKAlignSize() const
+uint64_t QuantBaseBlockCalculator::GetBaseKAlignSize() const
 {
     return inputParams_.isMxPerGroup ? MXFP_DIVISOR_SIZE : GetShapeWithDataType(CUBE_REDUCE_BLOCK, inputParams_.aDtype);
 }
 
-bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
+bool QuantBaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
 {
     uint64_t oriBlock = batchCoreCnt_ * ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM) *
                         ops::CeilDiv(inputParams_.nSize, baseBlockRes_.baseN);
@@ -197,7 +197,7 @@ bool BaseBlockCalculator::AdjustBaseBlock(BaseBlockMode mode)
     }
 }
 
-bool BaseBlockCalculator::AdjustBaseBlockDefault()
+bool QuantBaseBlockCalculator::AdjustBaseBlockDefault()
 {
     uint64_t baseMAlignNum =
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
@@ -272,7 +272,7 @@ bool BaseBlockCalculator::AdjustBaseBlockDefault()
     return true;
 }
 
-bool BaseBlockCalculator::AdjustBaseBlockPerblock()
+bool QuantBaseBlockCalculator::AdjustBaseBlockPerblock()
 {
     uint64_t coreNumMN = compileInfo_.aicNum / batchCoreCnt_;
     if (inputParams_.groupSizeM == 1UL) {
@@ -291,7 +291,7 @@ bool BaseBlockCalculator::AdjustBaseBlockPerblock()
     return true;
 }
 
-bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
+bool QuantBaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
 {
     uint64_t baseMAlignNum =
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
@@ -334,7 +334,7 @@ bool BaseBlockCalculator::AdjustBaseBlockPertile(uint64_t coreNumMN)
     return true;
 }
 
-bool BaseBlockCalculator::AdjustBaseBlockMmadS8S4(BaseBlockMode, uint64_t oriBlock)
+bool QuantBaseBlockCalculator::AdjustBaseBlockMmadS8S4(BaseBlockMode, uint64_t oriBlock)
 {
     uint64_t baseMAlignNum =
         inputParams_.transA ? GetShapeWithDataType(L2_ALIGN_SIZE, inputParams_.aDtype) : CUBE_BLOCK;
@@ -399,7 +399,7 @@ bool BaseBlockCalculator::AdjustBaseBlockMmadS8S4(BaseBlockMode, uint64_t oriBlo
     return true;
 }
 
-bool BaseBlockCalculator::CalculateOptimalSplit(
+bool QuantBaseBlockCalculator::CalculateOptimalSplit(
     uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum) const
 {
     uint64_t mMaxtile = MathUtil::CeilDivision(inputParams_.mSize, baseMAlignNum);
@@ -435,7 +435,7 @@ bool BaseBlockCalculator::CalculateOptimalSplit(
     return optimalFound;
 }
 
-bool BaseBlockCalculator::IsMxBackwardTrans() const
+bool QuantBaseBlockCalculator::IsMxBackwardTrans() const
 {
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && (inputParams_.transA || !inputParams_.transB);
 }

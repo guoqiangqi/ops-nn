@@ -17,10 +17,10 @@
 #include <cmath>
 #include "platform/platform_info.h"
 #include "log/log.h"
-#include "platform_util.h"
+#include "quant_matmul_activation_quant_platform_util.h"
 
 namespace optiling {
-void PlatformUtil::GetLocalMemSize(fe::PlatFormInfos &platform_info, const string &lable, const string &mem_type,
+void QuantMatmulActivationQuantPlatformUtil::GetLocalMemSize(fe::PlatFormInfos &platform_info, const string &lable, const string &mem_type,
                                       uint64_t &size) {
   std::string temp_str;
   size = 0;
@@ -36,12 +36,12 @@ void PlatformUtil::GetLocalMemSize(fe::PlatFormInfos &platform_info, const strin
   }
 }
 
-bool PlatformUtil::IsAdvancedArch(NpuArch arch)
+bool QuantMatmulActivationQuantPlatformUtil::IsAdvancedArch(NpuArch arch)
 {
   return std::find(AdvancedArch.begin(), AdvancedArch.end(), arch) != AdvancedArch.end();
 }
 
-void PlatformUtil::ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
+void QuantMatmulActivationQuantPlatformUtil::ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info) {
   (void) op_name;
   platform_info.GetLocalMemSize(fe::LocalMemType::UB, compileInfo.ubSize);
   platform_info.GetLocalMemSize(fe::LocalMemType::L1, compileInfo.l1Size);
