@@ -1,5 +1,5 @@
 /**
- * Copyright (c) 2025 Huawei Technologies Co., Ltd.
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
  * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
@@ -282,9 +282,9 @@ private:
         WaitFlag<HardEvent::V_MTE3>(eventIDVToMTE3);
         if (isRemainder) {
             DataCopyExtParams copyParams{1, static_cast<uint32_t>(dataCount * sizeof(T)), 0, 0, 0};
-            DataCopyPad(Base::outTensorsGM[index * Base::maxDataCount], retLocal, copyParams);
+            DataCopyPad(Base::outTensorsGM[1ULL * index * Base::maxDataCount], retLocal, copyParams);
         } else {
-            DataCopy(Base::outTensorsGM[index * Base::maxDataCount], retLocal, dataCount);
+            DataCopy(Base::outTensorsGM[1ULL * index * Base::maxDataCount], retLocal, dataCount);
         }
         event_t eventIDMTE3ToMTE2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_MTE2));
         SetFlag<HardEvent::MTE3_MTE2>(eventIDMTE3ToMTE2);
