@@ -509,7 +509,7 @@ bool ConvolutionBackwardChecker::CheckCubeMathTypeConvBackward() {
 
 bool ConvolutionBackwardChecker::CheckCubeMathTypeConvBackward(const op::DataType cubeTensorDtype, int8_t cubeMathType)
 {
-  if (cubeMathType < 3 && cubeMathType >=0) {
+  if (cubeMathType < USE_HF32 && cubeMathType >=0) {
       return CheckCubeMathType(cubeTensorDtype, params_.cubeMathType);
   } else {
       OP_LOGE(
