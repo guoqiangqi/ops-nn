@@ -480,12 +480,10 @@ static const aclTensor* GetMatMulOp(
                             mmOpInfo.support_info.mat2_dtype == DataType::DT_FLOAT16) ||
                            (mmOpInfo.support_info.self_dtype == DataType::DT_BF16 &&
                             mmOpInfo.support_info.mat2_dtype == DataType::DT_BF16);
-    bool supportNdNz = mmOpInfo.support_info.self_format == ge::FORMAT_ND &&
-                       mmOpInfo.support_info.mat2_format == ge::FORMAT_FRACTAL_NZ;
     bool isA2A3 = npuArch == NpuArch::DAV_2201;
-    bool addmmWeightNz16In32OutForA2 = enable16In32Out && supportNdNz && isA2A3;
+    bool matmul16In32OutForA2 = enable16In32Out && isA2A3;
     if (CheckMatmulV3Support(x1, x2, bias, mmOpInfo, transposeX1, transposeX2, opImplModeEnum) ||
-        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || addmmWeightNz16In32OutForA2) {
+        (CheckMMV3NzNzNdSupport(mmOpInfo) && CheckSupportInfoFormatNzNzNd(mmOpInfo)) || matmul16In32OutForA2) {
         OP_LOGI("Hit matmul_v3 scenario.");
         
         if ((enable16In32Out && IsNpuArch3510Series())) {
@@ -2066,7 +2064,10 @@ aclnnStatus SetMmSupportDType(MmOpInfo& mmOpInfo, int8_t cubeMathType)
 
 aclnnStatus SetMmSupportFormat(const aclTensor* self, const aclTensor* mat2, MmOpInfo& mmOpInfo)
 {
-    if (IsFormatSupportNd(self, mat2)) {
+    bool isDav2201 = (op::GetCurrentPlatformInfo().GetCurNpuArch() == NpuArch::DAV_2201);
+    bool enable16In32Out = NeedEnableFp32Output(mmOpInfo.support_info.self_dtype, mmOpInfo.support_info.mat2_dtype,
+                                                mmOpInfo.support_info.output_dtype, KEEP_DTYPE, nullptr);
+    if (IsFormatSupportNd(self, mat2) || (enable16In32Out && isDav2201)) {
         OP_LOGD("Matmul support NDNDND");
         mmOpInfo.support_info.output_format = Format::FORMAT_ND;
         mmOpInfo.support_info.self_format = Format::FORMAT_ND;
