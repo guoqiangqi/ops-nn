@@ -20,84 +20,10 @@
 #include "kernel_operator.h"
 #include "../inc/platform.h"
 #include "../inc/kernel_utils.h"
+#include "scatter_nd_add_determinstic_vf.h"
 
 namespace ScatterNdAdd {
 using namespace AscendC;
-
-static constexpr MicroAPI::CastTrait castTraitFp32ToInt32 = {
-    MicroAPI::RegLayout::UNKNOWN, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-static constexpr MicroAPI::CastTrait castTraitInt32ToFp32 = {
-    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-static constexpr MicroAPI::CastTrait castTraitFp32ToVarT = {
-    MicroAPI::RegLayout::ZERO, MicroAPI::SatMode::SAT, MicroAPI::MaskMergeMode::ZEROING, RoundMode::CAST_RINT};
-
-template <typename T>
-__simd_vf__ inline void QuantizeForSumVf(
-    __ubuf__ float* sumAddr, __ubuf__ float* rValueAddr, __ubuf__ int32_t* quantaSumAddr, uint16_t rowLen,
-    uint16_t loopCnt, uint32_t maskLen, uint32_t afterAxisAlignFp32, uint32_t vfLen, float scaling)
-{
-    AscendC::MicroAPI::RegTensor<float> dataReg;
-    AscendC::MicroAPI::RegTensor<float> rValueReg;
-    AscendC::MicroAPI::RegTensor<float> resReg;
-    AscendC::MicroAPI::RegTensor<float> oneReg;
-    AscendC::MicroAPI::RegTensor<int32_t> scaleReg;
-    AscendC::MicroAPI::MaskReg maskReg;
-    AscendC::MicroAPI::MaskReg cmpReg;
-    for (uint16_t rowIdx = 0; rowIdx < static_cast<uint16_t>(rowLen); rowIdx++) {
-        AscendC::MicroAPI::Duplicate(oneReg, (float)1);
-        for (uint16_t i = 0; i < loopCnt; i++) {
-            maskReg = AscendC::MicroAPI::UpdateMask<float>(maskLen);
-            auto rowAlignOfst = rowIdx * afterAxisAlignFp32 + i * vfLen;
-            auto sumAddrOfst = sumAddr + rowAlignOfst;
-            auto rValueAddrOfst = rValueAddr + rowAlignOfst;
-            auto quantaSumAddrOfst = quantaSumAddr + rowAlignOfst;
-            DataCopy(dataReg, sumAddrOfst);
-            DataCopy(rValueReg, rValueAddrOfst);
-            AscendC::MicroAPI::CompareScalar<float, CMPMODE::EQ>(cmpReg, rValueReg, (float)0, maskReg);
-            AscendC::MicroAPI::Select(rValueReg, oneReg, rValueReg, cmpReg);
-            AscendC::MicroAPI::Div(resReg, dataReg, rValueReg, maskReg);
-            AscendC::MicroAPI::Muls(resReg, resReg, scaling, maskReg);
-            AscendC::MicroAPI::Cast<int32_t, float, castTraitFp32ToInt32>(scaleReg, resReg, maskReg);
-            DataCopy(quantaSumAddrOfst, scaleReg, maskReg);
-        }
-    }
-}
-
-template <typename T>
-__simd_vf__ inline void InverseQuantizeVf(
-    __ubuf__ int32_t* sumQuanToIntAddr, __ubuf__ float* rValueAddr, __ubuf__ T* invQuantDataAddr, uint16_t rowLen,
-    uint16_t loopCnt, uint32_t maskLen, uint32_t afterAxisAlignFp32, uint32_t afterAxisAlignSize, uint32_t vfLen,
-    float scaleValue)
-{
-    AscendC::MicroAPI::RegTensor<int32_t> dataReg;
-    AscendC::MicroAPI::RegTensor<float> rReg;
-    AscendC::MicroAPI::RegTensor<float> resReg;
-    AscendC::MicroAPI::RegTensor<float> scaleReg;
-    AscendC::MicroAPI::RegTensor<T> varTReg;
-    AscendC::MicroAPI::MaskReg pregLoop;
-    AscendC::MicroAPI::MaskReg maskReg;
-    maskReg = AscendC::MicroAPI::CreateMask<float, AscendC::MicroAPI::MaskPattern::ALL>();
-    AscendC::MicroAPI::Duplicate(scaleReg, scaleValue, maskReg);
-    for (uint16_t rowIdx = 0; rowIdx < static_cast<uint16_t>(rowLen); rowIdx++) {
-        for (uint16_t i = 0; i < loopCnt; ++i) {
-            pregLoop = AscendC::MicroAPI::UpdateMask<uint32_t>(maskLen);
-            auto rowAlignOfst = rowIdx * afterAxisAlignFp32 + i * vfLen;
-            DataCopy(dataReg, sumQuanToIntAddr + rowAlignOfst);
-            DataCopy(rReg, rValueAddr + rowAlignOfst);
-            Cast<float, int32_t, castTraitInt32ToFp32>(resReg, dataReg, pregLoop);
-            Mul(resReg, resReg, rReg, pregLoop);
-            Div(resReg, resReg, scaleReg, pregLoop);
-
-            auto outOfset = invQuantDataAddr + rowIdx * afterAxisAlignSize + i * vfLen;
-            if constexpr (!std::is_same<float, T>::value) {
-                Cast<T, float, castTraitFp32ToVarT>(varTReg, resReg, pregLoop);
-                DataCopy<T, MicroAPI::StoreDist::DIST_PACK_B32>(outOfset, varTReg, pregLoop);
-            } else {
-                DataCopy(outOfset, resReg, pregLoop);
-            }
-        }
-    }
-}
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 class ScatterNdAddDeterministic : public ScatterNdAddBase<T, U, CAST_T, castType> {
@@ -119,64 +45,44 @@ public:
     __aicore__ inline void InverseQuantize(int64_t rowLen, int64_t colLen);
     __aicore__ inline void CopyInverseQuantizedValueOutOpti(int64_t colLen);
     __aicore__ inline void CopyInverseQuantizedValueOut(int64_t rowIdx, int64_t colIdx, int64_t rowLen, int64_t colLen);
-    __aicore__ inline void ProcessFirstStep();
-    __aicore__ inline void ProcessSecondStep();
-    __aicore__ inline void ProcessThirdStep();
-    __aicore__ inline void Process();
+    __aicore__ inline void ProcessFirstStep(); __aicore__ inline void ProcessSecondStep();
+    __aicore__ inline void ProcessThirdStep(); __aicore__ inline void Process();
 
 private:
     AscendC::GlobalTensor<T> varGm_;
     AscendC::GlobalTensor<U> indicesGm_;
-    AscendC::GlobalTensor<T> updatesGm_;
-    AscendC::GlobalTensor<T> yGm_;
+    AscendC::GlobalTensor<T> updatesGm_, yGm_;
 
-    AscendC::GlobalTensor<float> workspaceInitGm_;
-    AscendC::GlobalTensor<float> updateSumWsGm_;
+    AscendC::GlobalTensor<float> workspaceInitGm_, updateSumWsGm_;
     AscendC::GlobalTensor<U> updateSumIdxWsGm_;
     AscendC::GlobalTensor<float> updateRValueWsGm_;
     AscendC::GlobalTensor<uint32_t> sameIdxCountWsGm_;
     AscendC::GlobalTensor<int32_t> sumQuanToIntWsGm_;
 
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> updatesQue_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> sumQue_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> sumIdxQue_;
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> rValueQue_;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> updatesQue_, sumQue_, sumIdxQue_, rValueQue_;
     TQue<QuePosition::VECOUT, DOUBLE_BUFFER> quantaSumQue_;
 
-    TQue<QuePosition::VECIN, DOUBLE_BUFFER> sumQuanToIntQue_;
-    TQue<QuePosition::VECOUT, DOUBLE_BUFFER> invQuanDataQue_;
+    TQue<QuePosition::VECIN, DOUBLE_BUFFER> sumQuanToIntQue_; TQue<QuePosition::VECOUT, DOUBLE_BUFFER> invQuanDataQue_;
 
-    TPipe& pipe_;
-    const ScatterNdAddRegBaseTilingData& tilingData_;
+    TPipe& pipe_; const ScatterNdAddRegBaseTilingData& tilingData_;
 
-    uint64_t indicesUbLoop_{0};
-    int64_t curCoreIndexCount_{0};
-    int64_t curCoreVarCount_{0};
+    uint64_t indicesUbLoop_{0}; int64_t curCoreIndexCount_{0}; int64_t curCoreVarCount_{0};
 
-    uint64_t strideList[MAX_RANK_COUNT];
-    int64_t varNumel_{0};
-    int64_t sumWsSize_{0};
-    int64_t rValueWsSize_{0};
+    uint64_t strideList[MAX_RANK_COUNT]; int64_t varNumel_{0}; int64_t sumWsSize_{0}; int64_t rValueWsSize_{0};
 
-    uint64_t afterAxisAlignSize_{0};
-    uint64_t afterAxisAlignFp32_{0};
-    uint64_t uniqueSumIdNum_{0};
+    uint64_t afterAxisAlignSize_{0}; uint64_t afterAxisAlignFp32_{0}; uint64_t uniqueSumIdNum_{0};
 };
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Init(GM_ADDR var, GM_ADDR indices, GM_ADDR updates,
     GM_ADDR y, GM_ADDR workspace)
 {
-    varGm_.SetGlobalBuffer((__gm__ T *)(var));
-    indicesGm_.SetGlobalBuffer((__gm__ U *)(indices));
-    updatesGm_.SetGlobalBuffer((__gm__ T *)(updates));
-    yGm_.SetGlobalBuffer((__gm__ T *)(y));
+    varGm_.SetGlobalBuffer((__gm__ T *)(var)); indicesGm_.SetGlobalBuffer((__gm__ U *)(indices));
+    updatesGm_.SetGlobalBuffer((__gm__ T *)(updates)); yGm_.SetGlobalBuffer((__gm__ T *)(y));
     
     /* 非量化分支 */
-    this->indicesFactor_ = tilingData_.indicesFactor;
-    this->afterAxisFactor_ = tilingData_.afterAxisFactor;
-    this->afterAxis_ = tilingData_.afterAxis;
-    this->indexRankSize_ = tilingData_.indexRankSize;
+    this->indicesFactor_ = tilingData_.indicesFactor; this->afterAxisFactor_ = tilingData_.afterAxisFactor;
+    this->afterAxis_ = tilingData_.afterAxis; this->indexRankSize_ = tilingData_.indexRankSize;
     this->eachCoreAfterAxisCount_ = tilingData_.eachCoreAfterAxisCount;
     this->InitBaseBuffer(pipe_, tilingData_.indicesFactor, indices, updates, y);
     if (tilingData_.isSplitAfterAxis == 1) {
@@ -197,12 +103,10 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Init(G
     sumWsSize_ = tilingData_.eachCoreIndexCount * tilingData_.afterAxis;
 
     /* one more col to store counter */
-    int64_t varRowCount = tilingData_.varInAxis;
-    rValueWsSize_ = varNumel_ + varRowCount;
+    int64_t varRowCount = tilingData_.varInAxis; rValueWsSize_ = varNumel_ + varRowCount;
 
     /* init workspace for multi cores */
-    int64_t wsInitLen = rValueWsSize_ + varNumel_;
-    int64_t mainCoreLen = wsInitLen / GetBlockNum();
+    int64_t wsInitLen = rValueWsSize_ + varNumel_, mainCoreLen = wsInitLen / GetBlockNum();
     int64_t tailCoreLen = wsInitLen - (GetBlockNum() - 1) * mainCoreLen;
     int64_t curCoreLen = (GetBlockIdx() == (GetBlockNum() - 1)) ? tailCoreLen : mainCoreLen;
     int64_t wsInitOfset = GetBlockIdx() * mainCoreLen;
@@ -210,8 +114,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Init(G
     InitGlobalMemory(workspaceInitGm_, curCoreLen, (float)0);
 
     event_t eventIdMte3ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_S));
-    SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
-    WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
+    SetFlag<HardEvent::MTE3_S>(eventIdMte3ToS); WaitFlag<HardEvent::MTE3_S>(eventIdMte3ToS);
     sameIdxCountWsGm_.SetGlobalBuffer((__gm__ uint32_t *)workspace, varRowCount);
     updateRValueWsGm_.SetGlobalBuffer((__gm__ float *)workspace + varRowCount, varNumel_);
     sumQuanToIntWsGm_.SetGlobalBuffer((__gm__ int32_t *)workspace + rValueWsSize_, varNumel_);
@@ -223,8 +126,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Init(G
 
     InitGlobalMemory(updateSumWsGm_, sumWsSize_, (float)(0));
     auto vWaitMte3EventID = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-    SetFlag<HardEvent::MTE3_V>(vWaitMte3EventID);
-    WaitFlag<HardEvent::MTE3_V>(vWaitMte3EventID);
+    SetFlag<HardEvent::MTE3_V>(vWaitMte3EventID); WaitFlag<HardEvent::MTE3_V>(vWaitMte3EventID);
     InitGlobalMemory(updateSumIdxWsGm_, tilingData_.eachCoreIndexCount, (U)(-1));
     AscendC::SyncAll();
 }
@@ -236,8 +138,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Proces
         return;
     }
 
-    int64_t rowLoopNum = tilingData_.indicesLoopSize;
-    int64_t rowMainDataLen = tilingData_.indicesFactor;
+    int64_t rowLoopNum = tilingData_.indicesLoopSize, rowMainDataLen = tilingData_.indicesFactor;
     int64_t rowTailDataLen = tilingData_.indiceTailNum;
 
     int64_t colLoopNum = (GetBlockIdx() == tilingData_.usedCoreNumBefore - 1) ? tilingData_.tailUpdateLoopSize :
@@ -266,13 +167,11 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyIn
     int64_t offset = indicesOfst * tilingData_.afterAxis;
 
     DataCopyExtParams copyParams = {static_cast<uint16_t>(rowLen), static_cast<uint32_t>(colLen * sizeof(T)),
-                                    static_cast<uint32_t>(0),
-                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPadExtParams<T> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<T>(0)};
 
     LocalTensor<T> updatesLocal = updatesQue_.AllocTensor<T>();
-    DataCopyPad(updatesLocal, updatesGm_[offset], copyParams, padParams);
-    updatesQue_.EnQue(updatesLocal);
+    DataCopyPad(updatesLocal, updatesGm_[offset], copyParams, padParams); updatesQue_.EnQue(updatesLocal);
 
     LocalTensor<U> indicesLocal = this->indicesBuf_.template Get<U>();
     offset = GetBlockIdx() * tilingData_.eachCoreIndexCount * tilingData_.indexRankSize +
@@ -288,8 +187,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Comput
     LocalTensor<T> updatesLocal = updatesQue_.DeQue<T>();
 
     event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-    WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV); WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
     this->ComputeOutOfset(indicesLocal, outOfstLocal, rowLen, tilingData_.indexRankSize);
     this->ComputeSumForUniqueIdx(outOfstLocal, updatesLocal, rowLen, colLen);
 
@@ -307,27 +205,21 @@ __aicore__ void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopySumOutToW
     int64_t outOfset = rowOfset * tilingData_.afterAxis;
     LocalTensor<float> updateSumLocal = this->updateSumQue_.template DeQue<float>();
     DataCopyExtParams copyParams = {static_cast<uint16_t>(this->uniqueIdNum_),
-                                    static_cast<uint32_t>(colLen * sizeof(float)),
-                                    static_cast<uint32_t>(0),
-                                    static_cast<uint32_t>(0),
-                                    static_cast<uint32_t>(0)};
+                                    static_cast<uint32_t>(colLen * sizeof(float)), static_cast<uint32_t>(0),
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPad(updateSumWsGm_[outOfset], updateSumLocal, copyParams);
     event_t eventIdMte3ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE3_V));
-    SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
-    WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
+    SetFlag<HardEvent::MTE3_V>(eventIdMte3ToV); WaitFlag<HardEvent::MTE3_V>(eventIdMte3ToV);
 
     Abs(updateSumLocal, updateSumLocal, this->uniqueIdNum_ * afterAxisAlignFp32_);
     for (int32_t i = 0; i < this->uniqueIdNum_; i++) {
         int64_t sumIdx = updateSumIdxLocal(i);
         event_t eventIdSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
-        WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3); WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
 
         outOfset = static_cast<int64_t>(sumIdx * tilingData_.afterAxis);
         event_t eventIdVToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_MTE3));
-        SetFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-        WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3);
-        SetAtomicMax<float>();
+        SetFlag<HardEvent::V_MTE3>(eventIdVToMte3); WaitFlag<HardEvent::V_MTE3>(eventIdVToMte3); SetAtomicMax<float>();
         this->template CopyOut<float>(updateRValueWsGm_[outOfset], updateSumLocal[i * afterAxisAlignFp32_], colLen);
         SetAtomicNone();
         AscendC::AtomicAdd(const_cast<__gm__ uint32_t *>(sameIdxCountWsGm_[sumIdx].GetPhyAddr()), uint32_t(1));
@@ -350,59 +242,47 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopySu
     int32_t inOfset = rowOfset * tilingData_.afterAxis;
 
     DataCopyExtParams copyParams = {static_cast<uint16_t>(rowLen), static_cast<uint32_t>(colLen * sizeof(float)),
-                                    static_cast<uint32_t>(0),
-                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPadExtParams<float> padParams = {false, static_cast<uint8_t>(0), static_cast<uint8_t>(0), static_cast<float>(0)};
     DataCopyPad(sumLocal, updateSumWsGm_[inOfset], copyParams, padParams);
     event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
-    WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+    SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS); WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
     for (int64_t i = 0; i < rowLen; i++) {
         int64_t sumIdx = sumIdxLocal(i);
         if (sumIdx < 0 || sumIdx >= tilingData_.varInAxis) {
             sumIdx = 0;
         }
         uint32_t count = sameIdxCountWsGm_(sumIdx);
-        int64_t rowOfset = sumIdx * tilingData_.afterAxis;
-        int64_t localOfset = i * afterAxisAlignFp32_;
+        int64_t rowOfset = sumIdx * tilingData_.afterAxis, localOfset = i * afterAxisAlignFp32_;
 
         event_t eventIdSToMte2 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE2));
-        SetFlag<HardEvent::S_MTE2>(eventIdSToMte2);
-        WaitFlag<HardEvent::S_MTE2>(eventIdSToMte2);
+        SetFlag<HardEvent::S_MTE2>(eventIdSToMte2); WaitFlag<HardEvent::S_MTE2>(eventIdSToMte2);
         this->template CopyIn<float>(rValueLocal[localOfset], updateRValueWsGm_[rowOfset], colLen);
 
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV); WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         AscendC::Muls(rValueLocal[localOfset], rValueLocal[localOfset], static_cast<float>(count), colLen);
     }
 
-    sumQue_.EnQue(sumLocal);
-    sumIdxQue_.EnQue(sumIdxLocal);
-    rValueQue_.EnQue(rValueLocal);
+    sumQue_.EnQue(sumLocal); sumIdxQue_.EnQue(sumIdxLocal); rValueQue_.EnQue(rValueLocal);
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::QuantizeForSum(int64_t rowLen, int64_t colLen)
 {
-    LocalTensor<float> sumLocal = sumQue_.DeQue<float>();
-    LocalTensor<float> rValueLocal = rValueQue_.DeQue<float>();
+    LocalTensor<float> sumLocal = sumQue_.DeQue<float>(), rValueLocal = rValueQue_.DeQue<float>();
     LocalTensor<int32_t> quantaSumLocal = quantaSumQue_.AllocTensor<int32_t>();
 
     __local_mem__ float* sumAddr = (__local_mem__ float*)sumLocal.GetPhyAddr();
     __local_mem__ float* rValueAddr = (__local_mem__ float*)rValueLocal.GetPhyAddr();
     __local_mem__ int32_t* quantaSumAddr = (__local_mem__ int32_t*)quantaSumLocal.GetPhyAddr();
 
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(float);
-    uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
+    uint32_t vfLen = platform::GetVRegSize() / sizeof(float); uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
     float scaling = static_cast<float>(1 << 30);
-    QuantizeForSumVf<T>(
-        (__ubuf__ float*)sumAddr, (__ubuf__ float*)rValueAddr, (__ubuf__ int32_t*)quantaSumAddr,
+    QuantizeForSumVf<T>((__ubuf__ float*)sumAddr, (__ubuf__ float*)rValueAddr, (__ubuf__ int32_t*)quantaSumAddr,
         static_cast<uint16_t>(rowLen), loopCnt, static_cast<uint32_t>(tilingData_.afterAxis), afterAxisAlignFp32_,
         vfLen, scaling);
-    sumQue_.FreeTensor(sumLocal);
-    rValueQue_.FreeTensor(rValueLocal);
-    quantaSumQue_.EnQue(quantaSumLocal);
+    sumQue_.FreeTensor(sumLocal); rValueQue_.FreeTensor(rValueLocal); quantaSumQue_.EnQue(quantaSumLocal);
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
@@ -418,17 +298,14 @@ __aicore__ void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyQuantized
         if (sumIdx < 0 || sumIdx >= tilingData_.varInAxis) {
             continue;
         }
-        int64_t rowOfset = sumIdxLocal(i) * tilingData_.afterAxis;
-        int64_t outOfset = rowOfset;
+        int64_t rowOfset = sumIdxLocal(i) * tilingData_.afterAxis, outOfset = rowOfset;
         event_t eventIdSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
-        WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3); WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
         this->template CopyOut<int32_t>(sumQuanToIntWsGm_[outOfset], quantaSumLocal[i * afterAxisAlignFp32_], colLen);
     }
     SetAtomicNone();
 
-    quantaSumQue_.FreeTensor(quantaSumLocal);
-    sumIdxQue_.FreeTensor(sumIdxLocal);
+    quantaSumQue_.FreeTensor(quantaSumLocal); sumIdxQue_.FreeTensor(sumIdxLocal);
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
@@ -442,8 +319,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRV
     int64_t inOfset = rowOfset * tilingData_.afterAxis;
 
     DataCopyExtParams copyParams = {static_cast<uint16_t>(rowLen), static_cast<uint32_t>(colLen * sizeof(int32_t)), 
-                                    static_cast<uint32_t>(0),
-                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
+                                    static_cast<uint32_t>(0), static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
     DataCopyPadExtParams<int32_t> padParams = {false, static_cast<uint8_t>(0), 
                                                static_cast<uint8_t>(0), static_cast<int32_t>(0)};
     DataCopyPad(sumQuanToIntLocal, sumQuanToIntWsGm_[inOfset], copyParams, padParams);
@@ -454,12 +330,10 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRV
     DataCopyPad(rValueLocal, updateRValueWsGm_[inOfset], copyParams, rValuepadParams);
 
     event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-    WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+    SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV); WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
 
     for (int64_t i = 0; i < rowLen; i++) {
-        int64_t localOfset = i * afterAxisAlignFp32_;
-        uint64_t gmOfset = rowOfset + i;
+        int64_t localOfset = i * afterAxisAlignFp32_; uint64_t gmOfset = rowOfset + i;
         AscendC::DataCacheCleanAndInvalid<
             uint32_t, AscendC::CacheLine::SINGLE_CACHE_LINE, AscendC::DcciDst::CACHELINE_OUT>(
             sameIdxCountWsGm_[gmOfset]);
@@ -467,8 +341,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRV
         AscendC::Muls(rValueLocal[localOfset], rValueLocal[localOfset], (float)count, colLen);
     }
 
-    sumQuanToIntQue_.EnQue(sumQuanToIntLocal);
-    rValueQue_.EnQue(rValueLocal);
+    sumQuanToIntQue_.EnQue(sumQuanToIntLocal); rValueQue_.EnQue(rValueLocal);
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
@@ -482,11 +355,9 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRV
     int64_t outOfset = rowIdx * tilingData_.ubRowOptiFactor;
     this->template CopyIn<U>(sumIdxLocal, updateSumIdxWsGm_[outOfset], rowLen);
     event_t eventIdMte2ToS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
-    SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
-    WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
+    SetFlag<HardEvent::MTE2_S>(eventIdMte2ToS); WaitFlag<HardEvent::MTE2_S>(eventIdMte2ToS);
 
-    bool zeroFlag = false;
-    uint64_t leftFlag = 0;
+    bool zeroFlag = false; uint64_t leftFlag = 0;
     for (int64_t i = 0; i < rowLen; i++) {
         int64_t sumIdx = sumIdxLocal(i);
         if (sumIdx < 0 || sumIdx >= tilingData_.varInAxis) {
@@ -497,18 +368,14 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyRV
             continue;
         }
         sumIdxLocal(leftFlag) = sumIdxLocal(i);
-        int64_t rowOfset = sumIdx * tilingData_.afterAxis;
-        int64_t localOfset = (leftFlag++) * afterAxisAlignFp32_;
+        int64_t rowOfset = sumIdx * tilingData_.afterAxis, localOfset = (leftFlag++) * afterAxisAlignFp32_;
         this->template CopyIn<float>(rValueLocal[localOfset], updateRValueWsGm_[rowOfset], colLen);
         this->template CopyIn<int32_t>(sumQuanToIntLocal[localOfset], sumQuanToIntWsGm_[rowOfset], colLen);
         event_t eventIdMte2ToV = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
-        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
-        WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
+        SetFlag<HardEvent::MTE2_V>(eventIdMte2ToV); WaitFlag<HardEvent::MTE2_V>(eventIdMte2ToV);
         AscendC::Muls(rValueLocal[localOfset], rValueLocal[localOfset], (float)count, colLen);
     }
-    uniqueSumIdNum_ = leftFlag;
-    sumIdxQue_.EnQue(sumIdxLocal);
-    rValueQue_.EnQue(rValueLocal);
+    uniqueSumIdNum_ = leftFlag; sumIdxQue_.EnQue(sumIdxLocal); rValueQue_.EnQue(rValueLocal);
     sumQuanToIntQue_.EnQue(sumQuanToIntLocal);
 }
 
@@ -523,36 +390,29 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Invers
     __local_mem__ float* rValueAddr = (__ubuf__ float*)rValueLocal.GetPhyAddr();
     __local_mem__ T* invQuantDataAddr = (__ubuf__ T*)inverseQuantData.GetPhyAddr();
 
-    uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t);
-    uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
+    uint32_t vfLen = platform::GetVRegSize() / sizeof(int32_t); uint16_t loopCnt = (colLen + vfLen - 1) / vfLen;
     float scaleValue = static_cast<float>(1 << 30);
     InverseQuantizeVf<T>(
         (__ubuf__ int32_t*)sumQuanToIntAddr, (__ubuf__ float*)rValueAddr, (__ubuf__ T*)invQuantDataAddr,
         static_cast<uint16_t>(rowLen), loopCnt, static_cast<uint32_t>(colLen), afterAxisAlignFp32_, afterAxisAlignSize_,
         vfLen, scaleValue);
-    invQuanDataQue_.EnQue(inverseQuantData);
-    sumQuanToIntQue_.FreeTensor(sumQuanToIntLocal);
+    invQuanDataQue_.EnQue(inverseQuantData); sumQuanToIntQue_.FreeTensor(sumQuanToIntLocal);
     rValueQue_.FreeTensor(rValueLocal);
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
 __aicore__ void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyInverseQuantizedValueOutOpti(int64_t colLen)
 {
-    LocalTensor<T> inverseQuantData = invQuanDataQue_.DeQue<T>();
-    LocalTensor<U> sumIdxLocal = sumIdxQue_.DeQue<U>();
+    LocalTensor<T> inverseQuantData = invQuanDataQue_.DeQue<T>(); LocalTensor<U> sumIdxLocal = sumIdxQue_.DeQue<U>();
 
     SetAtomicAdd<T>();
     for (uint64_t i = 0; i < this->uniqueSumIdNum_; i++) {
-        int64_t sumIdx = sumIdxLocal(i);
-        int64_t rowOfset = sumIdx * tilingData_.afterAxis;
+        int64_t sumIdx = sumIdxLocal(i), rowOfset = sumIdx * tilingData_.afterAxis;
         event_t eventIdSToMte3 = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::S_MTE3));
-        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3);
-        WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
+        SetFlag<HardEvent::S_MTE3>(eventIdSToMte3); WaitFlag<HardEvent::S_MTE3>(eventIdSToMte3);
         this->template CopyOut<T>(yGm_[rowOfset], inverseQuantData[i * afterAxisAlignSize_], colLen);
     }
-    SetAtomicNone();
-    invQuanDataQue_.FreeTensor(inverseQuantData);
-    sumIdxQue_.FreeTensor(sumIdxLocal);
+    SetAtomicNone(); invQuanDataQue_.FreeTensor(inverseQuantData); sumIdxQue_.FreeTensor(sumIdxLocal);
 }
 
 template <typename T, typename U, typename CAST_T, uint32_t castType>
@@ -566,9 +426,7 @@ __aicore__ void ScatterNdAddDeterministic<T, U, CAST_T, castType>::CopyInverseQu
     DataCopyExtParams copyParams = {
         static_cast<uint16_t>(rowLen), static_cast<uint32_t>(colLen * sizeof(T)), static_cast<uint32_t>(0),
         static_cast<uint32_t>(0), static_cast<uint32_t>(0)};
-    SetAtomicAdd<T>();
-    DataCopyPad(yGm_[outOfset], inverseQuantData, copyParams);
-    SetAtomicNone();
+    SetAtomicAdd<T>(); DataCopyPad(yGm_[outOfset], inverseQuantData, copyParams); SetAtomicNone();
     invQuanDataQue_.FreeTensor(inverseQuantData);
 }
 
@@ -602,8 +460,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Proces
         return;
     }
     /* step 2: quantize value in sumworkspace */
-    pipe_.Reset();
-    pipe_.InitBuffer(sumIdxQue_, DOUBLE_BUFFER, tilingData_.ubQuantaIndxFactor * sizeof(U));
+    pipe_.Reset(); pipe_.InitBuffer(sumIdxQue_, DOUBLE_BUFFER, tilingData_.ubQuantaIndxFactor * sizeof(U));
     pipe_.InitBuffer(sumQue_, DOUBLE_BUFFER, tilingData_.ubQuantaIndxFactor * afterAxisAlignFp32_ * sizeof(float));
     pipe_.InitBuffer(
         quantaSumQue_, DOUBLE_BUFFER, tilingData_.ubQuantaIndxFactor * afterAxisAlignFp32_ * sizeof(int32_t));
@@ -640,8 +497,7 @@ __aicore__ inline void ScatterNdAddDeterministic<T, U, CAST_T, castType>::Proces
     int64_t rowMainDataLen = tilingData_.isOpti == 1 ? tilingData_.ubRowOptiFactor : tilingData_.ubRowFactor;
     int64_t curCoreProcessCount = tilingData_.isOpti == 1 ? curCoreIndexCount_ : curCoreVarCount_;
     int64_t rowLoopNum = ops::CeilDiv(curCoreProcessCount, rowMainDataLen);
-    int64_t rowTailDataLen = curCoreProcessCount - rowMainDataLen * (rowLoopNum - 1);
-    pipe_.Reset();
+    int64_t rowTailDataLen = curCoreProcessCount - rowMainDataLen * (rowLoopNum - 1); pipe_.Reset();
     pipe_.InitBuffer(sumQuanToIntQue_, DOUBLE_BUFFER, rowMainDataLen * afterAxisAlignFp32_ * sizeof(int32_t));
     pipe_.InitBuffer(rValueQue_, DOUBLE_BUFFER, rowMainDataLen * afterAxisAlignFp32_ * sizeof(float));
     pipe_.InitBuffer(invQuanDataQue_, DOUBLE_BUFFER, rowMainDataLen * afterAxisAlignSize_ * sizeof(T));
