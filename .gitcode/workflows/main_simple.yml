@@ -46,8 +46,7 @@ stages:
             run: |
               echo "image: ${{ steps.revise_image.outputs.Compile_Ascend_ARM }}"
         if: "${{ default() }}"
-        runs-on: 
-        - default
+        runs-on: ["codearts-hosted", "ubuntu-latest", "x64", "small"]
       JOB_pr:  
         name: get_pr_files
         select: selected_by_default
