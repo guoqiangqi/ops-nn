@@ -504,7 +504,31 @@ inline DataType ConvolutionBackwardChecker::CalcPromoteType() {
 
 bool ConvolutionBackwardChecker::CheckCubeMathTypeConvBackward() {
   auto promoteType = CalcPromoteType();
-  return CheckCubeMathType(promoteType, params_.cubeMathType);
+  return CheckCubeMathTypeConvBackward(promoteType, params_.cubeMathType);
+}
+
+bool ConvolutionBackwardChecker::CheckCubeMathTypeConvBackward(const op::DataType cubeTensorDtype, int8_t cubeMathType)
+{
+    switch (cubeMathType) {
+        case KEEP_DTYPE:
+            return CheckSocSupportDtype(cubeTensorDtype, false);
+        case ALLOW_FP32_DOWN_PRECISION:
+            OP_LOGD("The cubeMathType is ALLOW_FP32_DOWN_PRECISION.");
+            return CheckSocSupportDtype(cubeTensorDtype, true);
+        case USE_FP16:
+            OP_LOGD("The cubeMathType is USE_FP16.");
+            return CheckSocSupportDtype(cubeTensorDtype, true);
+        case USE_HF32:
+            OP_LOGD("The cubeMathType is USE_HF32.");
+            return CheckSocSupportDtype(cubeTensorDtype, false);
+        default:
+            OP_LOGE(
+                ACLNN_ERR_PARAM_INVALID,
+                "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
+                "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32}, but got %d",
+                cubeMathType);
+            return false;
+    }
 }
 
 bool ConvolutionBackwardChecker::CheckConvShape() {

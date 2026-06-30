@@ -137,6 +137,10 @@ bool CheckTbcShape();
  */
 bool CheckTbcCubeMathType();
 /**
+ * CubeMathType 参数校验
+ */
+bool CheckTbcCubeMathType(const op::DataType cubeTensorDtype, int8_t cubeMathType)
+/**
  * @brief tbc参数校验
  */
 aclnnStatus CheckTbcParams();

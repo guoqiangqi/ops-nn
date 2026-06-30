@@ -200,6 +200,8 @@ inline op::DataType CalcPromoteType();
 
 bool CheckCubeMathTypeConvBackward();
 
+bool CheckCubeMathTypeConvBackward(const op::DataType cubeTensorDtype, int8_t cubeMathType);
+
 bool CheckConvShape();
 
 bool CheckConvChannelAndGroup();
