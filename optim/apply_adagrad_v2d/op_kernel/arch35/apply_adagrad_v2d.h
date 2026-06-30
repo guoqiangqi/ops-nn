@@ -143,7 +143,7 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
     // 不受 TilingData 缓存碰撞影响。
     pipe.InitBuffer(queSc, 1, 64);
 
-    DataCopyParams cpSc;
+    DataCopyExtParams cpSc;
     cpSc.blockCount = 1;
     cpSc.blockLen = 32;  // MTE2 minimum block size on dav-3510
     cpSc.srcStride = 0;

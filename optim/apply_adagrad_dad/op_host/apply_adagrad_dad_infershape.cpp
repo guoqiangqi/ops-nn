@@ -17,6 +17,7 @@
 
 #include "register/op_impl_registry.h"
 #include "exe_graph/runtime/infer_shape_context.h"
+#include "exe_graph/runtime/infer_datatype_context.h"
 #include "op_common/log/log.h"
 
 using namespace ge;
@@ -38,6 +39,17 @@ static ge::graphStatus InferShape4ApplyAdagradDAD(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-IMPL_OP_INFERSHAPE(ApplyAdagradDAD).InferShape(InferShape4ApplyAdagradDAD);
+// 3 个输出 dtype 均跟随输入 var (input 0)
+static ge::graphStatus InferDataType4ApplyAdagradDAD(gert::InferDataTypeContext* context)
+{
+    for (uint32_t i = 0; i < 3; ++i) {
+        context->SetOutputDataType(i, context->GetInputDataType(0));
+    }
+    return ge::GRAPH_SUCCESS;
+}
+
+IMPL_OP_INFERSHAPE(ApplyAdagradDAD)
+    .InferShape(InferShape4ApplyAdagradDAD)
+    .InferDataType(InferDataType4ApplyAdagradDAD);
 
 } // namespace ops

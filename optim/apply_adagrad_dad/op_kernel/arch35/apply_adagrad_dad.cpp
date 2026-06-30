@@ -49,15 +49,15 @@ public:
 
         int64_t coreCount = static_cast<int64_t>(GetBlockNum());
         int64_t coreIdx = static_cast<int64_t>(GetBlockIdx());
-        int64_t elementsPerCore = (static_cast<int64_t>(totalElements_) + coreCount - 1) / coreCount;
+        int64_t elementsPerCore = (totalElements_ + coreCount - 1) / coreCount;
         startIdx_ = coreIdx * elementsPerCore;
-        int64_t remainderLength = static_cast<int64_t>(totalElements_) - startIdx_;
+        int64_t remainderLength = totalElements_ - startIdx_;
         blockLength_ = (remainderLength > elementsPerCore) ? elementsPerCore : remainderLength;
-        if (startIdx_ >= static_cast<int64_t>(totalElements_)) return;
+        if (startIdx_ >= totalElements_) return;
 
         SetupGlobalTensors(var, gAcc, ggAcc, grad, varOut, gAccOut, ggAccOut);
         InitUBBuffers();
-        loopCount_ = (blockLength_ + static_cast<int64_t>(chunkSize_) - 1) / static_cast<int64_t>(chunkSize_);
+        loopCount_ = (blockLength_ + chunkSize_ - 1) / chunkSize_;
     }
 
     __aicore__ inline void Process()
@@ -87,7 +87,7 @@ private:
     // CACHE-SAFE: Scalars are NOT in TilingData; read from GM at runtime.
     __aicore__ inline void ReadScalars()
     {
-        DataCopyParams cpSc;
+        DataCopyExtParams cpSc;
         cpSc.blockCount = 1;
         cpSc.blockLen = 32;  // MTE2 minimum block size on dav-3510
         cpSc.srcStride = 0;
@@ -107,7 +107,7 @@ private:
         l2Tlr_ = l2Val_ * globalStepVal_ * lrVal_;
     }
 
-    __aicore__ inline void ReadScalarsFloat(DataCopyParams cpSc)
+    __aicore__ inline void ReadScalarsFloat(DataCopyExtParams cpSc)
     {
         LocalTensor<float> scBuf = queSc_.template AllocTensor<float>();
         GlobalTensor<float> lrGM, l1GM, l2GM;
@@ -128,7 +128,7 @@ private:
     }
 
     // fp16/bf16: read as T, cast to float
-    __aicore__ inline void ReadScalarsHalf(DataCopyParams cpSc)
+    __aicore__ inline void ReadScalarsHalf(DataCopyExtParams cpSc)
     {
         TQue<QuePosition::VECOUT, 1> queScFloat;
         pipe_.InitBuffer(queScFloat, 1, 32);
@@ -164,7 +164,7 @@ private:
     }
 
     // Read global_step (int32 or int64 based on globalStepDtype)
-    __aicore__ inline void ReadGlobalStep(DataCopyParams cpSc)
+    __aicore__ inline void ReadGlobalStep(DataCopyExtParams cpSc)
     {
         if (gsDtype_ == 0) {
             LocalTensor<int32_t> scBufI = queSc_.template AllocTensor<int32_t>();
@@ -218,7 +218,7 @@ private:
         LocalTensor<float>& buf0, LocalTensor<float>& buf1, LocalTensor<float>& buf2)
     {
         if constexpr (std::is_same_v<T, float>) {
-            DataCopyParams cpIn;
+            DataCopyExtParams cpIn;
             cpIn.blockCount = 1;
             cpIn.blockLen = currentChunk * sizeof(float);
             cpIn.srcStride = 0;
@@ -227,7 +227,7 @@ private:
             DataCopyPad(buf1, ggAccGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
             DataCopyPad(buf2, gradGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
         } else {
-            DataCopyParams cpHalf;
+            DataCopyExtParams cpHalf;
             cpHalf.blockCount = 1;
             cpHalf.blockLen = currentChunk * sizeof(T);
             cpHalf.srcStride = 0;
@@ -310,7 +310,7 @@ private:
         LocalTensor<float>& buf0, LocalTensor<float>& buf1, LocalTensor<float>& buf2)
     {
         if constexpr (std::is_same_v<T, float>) {
-            DataCopyParams cpOut;
+            DataCopyExtParams cpOut;
             cpOut.blockCount = 1;
             cpOut.blockLen = currentChunk * sizeof(float);
             cpOut.srcStride = 0;
@@ -333,7 +333,7 @@ private:
     __aicore__ inline void CopyOutHalf(int64_t ci, uint32_t currentChunk,
         LocalTensor<float>& buf0, LocalTensor<float>& buf1, LocalTensor<float>& buf2)
     {
-        DataCopyParams cpHalf;
+        DataCopyExtParams cpHalf;
         cpHalf.blockCount = 1;
         cpHalf.blockLen = currentChunk * sizeof(T);
         cpHalf.srcStride = 0;
@@ -371,8 +371,8 @@ private:
     TPipe pipe_;
 
     // Tiling params
-    uint32_t totalElements_ = 0;
-    uint32_t chunkSize_ = 0;
+    int64_t totalElements_ = 0;
+    int64_t chunkSize_ = 0;
     uint8_t gsDtype_ = 0;
 
     // Scalar values (read from GM at runtime)
@@ -422,21 +422,6 @@ private:
     GM_ADDR var_out, GM_ADDR gradient_accumulator_out,                     \
     GM_ADDR gradient_squared_accumulator_out, GM_ADDR workspace, GM_ADDR tiling
 
-#ifdef __CCE_KT_TEST__
-// CPU UT 入口：保留单一非模板 extern "C" 符号，dtype 通过编译期宏
-// `DTYPE_VAR` 注入（见 tests/ut/op_kernel/CMakeLists.txt 的 `AddOpTestCase`）。
-extern "C" __global__ __aicore__ void apply_adagrad_dad(APPLY_ADAGRAD_DAD_PARAMS)
-{
-    GET_TILING_DATA_WITH_STRUCT(ApplyAdagradDADTilingData, tilingData, tiling);
-
-    ApplyAdagradDADKernel<DTYPE_VAR> kernel;
-    kernel.Init(var, gradient_accumulator, gradient_squared_accumulator, grad,
-                lr, l1, l2, global_step,
-                var_out, gradient_accumulator_out, gradient_squared_accumulator_out,
-                &tilingData);
-    kernel.Process();
-}
-#else
 // NPU 入口：template + D_T_VAR 模板参数，由 ASCENDC_TPL 机制实例化多 binary。
 template <typename D_T_VAR>
 __global__ __aicore__ void apply_adagrad_dad(APPLY_ADAGRAD_DAD_PARAMS)
@@ -451,6 +436,5 @@ __global__ __aicore__ void apply_adagrad_dad(APPLY_ADAGRAD_DAD_PARAMS)
                 &tilingData);
     kernel.Process();
 }
-#endif
 
 #undef APPLY_ADAGRAD_DAD_PARAMS

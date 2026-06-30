@@ -106,6 +106,18 @@ static ge::graphStatus GetShapeAttrsInfo(
                 OP_LOGE(context, "ApplyAdagradV2d: unsupported dtype"),
                 return ge::GRAPH_FAILED);
 
+    // 校验标量输入为 1-element (lr=2, epsilon=3)
+    for (uint32_t i = 2; i <= 3; i++) {
+        auto scalarInput = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
+        auto scalarShape = scalarInput->GetStorageShape();
+        OP_CHECK_IF(
+            scalarShape.GetShapeSize() != 1,
+            OP_LOGE(context, "ApplyAdagradV2d: input[%u] must be 1-element scalar, got shape_size=%ld",
+                    i, scalarShape.GetShapeSize()),
+            return ge::GRAPH_FAILED);
+    }
+
     // 获取 update_slots 属性（lr/epsilon 为 Tensor 输入，不在属性中）
     const auto* attrs = context->GetAttrs();
     if (attrs != nullptr) {

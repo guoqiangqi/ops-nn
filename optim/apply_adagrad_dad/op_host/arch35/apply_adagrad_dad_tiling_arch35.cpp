@@ -114,6 +114,30 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
     auto varShape = EnsureNotScalar(varInput->GetStorageShape());
     int64_t totalElements = varShape.GetShapeSize();
 
+    // 校验 tensor 输入与 var 同 shape (gAcc=1, ggAcc=2, grad=3)
+    for (uint32_t i = 1; i <= 3; i++) {
+        auto tensorInput = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, tensorInput);
+        auto tensorShape = EnsureNotScalar(tensorInput->GetStorageShape());
+        OP_CHECK_IF(
+            tensorShape.GetShapeSize() != varShape.GetShapeSize(),
+            OP_LOGE(context, "ApplyAdagradDAD: input[%u] shape size %ld != var shape size %ld",
+                    i, tensorShape.GetShapeSize(), varShape.GetShapeSize()),
+            return ge::GRAPH_FAILED);
+    }
+
+    // 校验标量输入为 1-element (lr=4, l1=5, l2=6, global_step=7)
+    for (uint32_t i = 4; i <= 7; i++) {
+        auto scalarInput = context->GetInputShape(i);
+        OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
+        auto scalarShape = scalarInput->GetStorageShape();
+        OP_CHECK_IF(
+            scalarShape.GetShapeSize() != 1,
+            OP_LOGE(context, "ApplyAdagradDAD: input[%u] must be 1-element scalar, got shape_size=%ld",
+                    i, scalarShape.GetShapeSize()),
+            return ge::GRAPH_FAILED);
+    }
+
     // Get dtype from var input
     auto varDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
@@ -157,7 +181,7 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
     ComputeTilingParams(totalElements, dataType, coreNum, &chunkSize, &usedCoreNum);
 
     // 9. Fill tiling data (CACHE-SAFE: only shape-related fields)
-    tiling->totalElements = static_cast<uint32_t>(totalElements);
+    tiling->totalElements = totalElements;
     tiling->chunkSize = chunkSize;
     tiling->globalStepDtype = (gsDtype == ge::DT_INT64) ? 1 : 0;
 

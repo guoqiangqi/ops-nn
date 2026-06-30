@@ -30,17 +30,6 @@
     GM_ADDR var, GM_ADDR accum, GM_ADDR lr, GM_ADDR epsilon,                     \
     GM_ADDR grad, GM_ADDR var_out, GM_ADDR workspace, GM_ADDR tiling
 
-#ifdef __CCE_KT_TEST__
-// CPU UT 入口：保留单一非模板 extern "C" 符号，dtype 通过编译期宏
-// `DTYPE_X` 注入。UPDATE_SLOTS 固化为 true，使 UT 走主路径。
-extern "C" __global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS)
-{
-    GET_TILING_DATA_WITH_STRUCT(ApplyAdagradV2dTilingData, tilingData, tiling);
-    NsApplyAdagradV2d::ApplyAdagradV2dKernel<DTYPE_X, true> op;
-    op.Init(var, accum, lr, epsilon, grad, var_out, &tilingData);
-    op.Process();
-}
-#else
 // NPU 入口：template + D_T_X 模板参数，由 ASCENDC_TPL 机制实例化多 binary。
 template <typename D_T_X, bool UPDATE_SLOTS>
 __global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS)
@@ -51,6 +40,5 @@ __global__ __aicore__ void apply_adagrad_v2d(APPLY_ADAGRAD_V2D_PARAMS)
     op.Init(var, accum, lr, epsilon, grad, var_out, &tilingData);
     op.Process();
 }
-#endif
 
 #undef APPLY_ADAGRAD_V2D_PARAMS

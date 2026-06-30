@@ -30,6 +30,17 @@
 #define FAILED -1
 #define SUCCESS 0
 
+// 数据类型字节大小
+constexpr uint32_t FLOAT_BYTES = sizeof(float);
+constexpr uint32_t FLOAT16_BYTES = sizeof(uint16_t);
+constexpr uint32_t INT32_BYTES = sizeof(int32_t);
+constexpr uint32_t INT64_BYTES = sizeof(int64_t);
+// var + accum 两个 tensor 输入
+constexpr int32_t TENSOR_INPUT_COUNT = 2;
+// lr, epsilon (2 个标量 Tensor 输入，索引 2~3)
+constexpr int32_t SCALAR_INPUT_START = 2;
+constexpr int32_t SCALAR_INPUT_END = 4;
+
 using namespace ge;
 using std::map;
 using std::string;
@@ -47,17 +58,17 @@ string GetTime()
 uint32_t GetDataTypeSize(DataType dt)
 {
     if (dt == ge::DT_FLOAT) {
-        return 4;
+        return FLOAT_BYTES;
     } else if (dt == ge::DT_FLOAT16) {
-        return 2;
+        return FLOAT16_BYTES;
     } else if (dt == ge::DT_BF16) {
-        return 2;
+        return FLOAT16_BYTES;
     } else if (dt == ge::DT_INT32) {
-        return 4;
+        return INT32_BYTES;
     } else if (dt == ge::DT_INT64) {
-        return 8;
+        return INT64_BYTES;
     }
-    return 4;
+    return FLOAT_BYTES;
 }
 
 int32_t GenData(vector<int64_t> shapes, Tensor &inputTensor, TensorDesc &desc, float value)
@@ -67,7 +78,7 @@ int32_t GenData(vector<int64_t> shapes, Tensor &inputTensor, TensorDesc &desc, f
     for (size_t i = 0; i < shapes.size(); i++) {
         size *= shapes[i];
     }
-    uint32_t dataLen = size * 4;
+    uint32_t dataLen = size * FLOAT_BYTES;
     float *pData = new (std::nothrow) float[size];
     if (pData == nullptr) {
         return FAILED;
@@ -83,7 +94,7 @@ int32_t GenData(vector<int64_t> shapes, Tensor &inputTensor, TensorDesc &desc, f
 int32_t GenScalarData(Tensor &inputTensor, TensorDesc &desc, float value)
 {
     desc.SetRealDimCnt(1);
-    uint32_t dataLen = 4;
+    uint32_t dataLen = FLOAT_BYTES;
     float *pData = new (std::nothrow) float[1];
     if (pData == nullptr) {
         return FAILED;
@@ -115,7 +126,7 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
     // var, accum (2 tensors, same shape, same dtype)
     std::vector<int64_t> tensorShape = {8};
     float tensorValues[] = {1.0f, 0.5f}; // var, accum
-    for (int32_t i = 0; i < 2; i++) {
+    for (int32_t i = 0; i < TENSOR_INPUT_COUNT; i++) {
         auto dataOp = op::Data("placeholder" + std::to_string(i));
         TensorDesc desc = TensorDesc(ge::Shape(tensorShape), FORMAT_ND, varDtype);
         desc.SetPlacement(ge::kPlacementHost);
@@ -133,7 +144,7 @@ int CreateOppInGraph(DataType varDtype, std::vector<ge::Tensor> &input,
 
     // lr, epsilon (2 scalar tensors, dtype must be FLOAT per proto)
     float scalarValues[] = {0.01f, 1e-10f}; // lr, epsilon
-    for (int32_t i = 2; i < 4; i++) {
+    for (int32_t i = SCALAR_INPUT_START; i < SCALAR_INPUT_END; i++) {
         auto dataOp = op::Data("placeholder" + std::to_string(i));
         TensorDesc desc = TensorDesc(ge::Shape({1}), FORMAT_ND, DT_FLOAT);
         desc.SetPlacement(ge::kPlacementHost);

@@ -28,18 +28,10 @@
 
 #include <cstdint>
 
-// NOTE (totalElements uint32_t limit):
-// totalElements is stored as uint32_t (max ~4.29 billion elements).
-// For optimizer operators, this is sufficient: a single tensor with
-// >4G elements would require >16 GB of memory for fp32 alone, which
-// exceeds typical training model parameter sizes.
-// If truncation is a concern, the host-side tiling function should
-// add an overflow check (totalElements > UINT32_MAX → error).
-struct __attribute__((aligned(4))) ApplyAdagradDADTilingData {
-    uint32_t totalElements;
-    uint32_t chunkSize;
+struct __attribute__((aligned(8))) ApplyAdagradDADTilingData {
+    int64_t totalElements;
+    int64_t chunkSize;
     uint8_t globalStepDtype;  // 0=int32, 1=int64
-    uint8_t reserved[3];      // padding to 12-byte struct
 };
 
 #endif // APPLY_ADAGRAD_DAD_TILING_DATA_H
