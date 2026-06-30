@@ -126,15 +126,17 @@ public:
 
     // 带 padding 的 workspace 加载：N>blockShapeN 时，每行在 UB 中对齐到 32B 边界，
     // 使后续 x3 的非连续路径（!needNdDma_ / NDdma）能正确按 stride 搬运。
-    __aicore__ inline void LoadCFromWorkspacePadded(int64_t wsBase, int64_t copyElems, int64_t rowLen)
+    __aicore__ inline void LoadCFromWorkspacePadded(
+        int64_t wsBase, int64_t rowCount, int64_t rowLen, int64_t workspaceRowStride)
     {
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
-        // dstStride=1 dataBlock(32B)：UB 中每行起始间隔 32B，GM 源数据连续
+        // AIC writes the workspace densely with useContiguousStride=true. Keep the UB row stride padded
+        // with dstStride=1 so it matches blockShapeNAlign used by the vector epilogue.
         AscendC::DataCopyExtParams loadParams{
-            static_cast<uint16_t>(copyElems / rowLen),
+            static_cast<uint16_t>(rowCount),
             static_cast<uint32_t>(rowLen * sizeof(DataTypeIn)),
-            0, 1, 0};
+            static_cast<uint32_t>((workspaceRowStride - rowLen) * sizeof(DataTypeIn)), 1, 0};
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
         AscendC::DataCopyPad(cLocal_, workspaceGlobal_[wsBase], loadParams, padParams);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
@@ -175,7 +177,8 @@ public:
 
     // N > blockShapeN: padded 布局，行间 stride
     __aicore__ inline void RunFromWorkspacePadded(
-        int64_t wsBase, int64_t baseOffset, int64_t blockShapeM, int64_t blockShapeN, int64_t N)
+        int64_t wsBase, int64_t baseOffset, int64_t blockShapeM, int64_t blockShapeN, int64_t N,
+        int64_t workspaceRowStride)
     {
         int64_t blockShapeNAlign = AlignBlock<DataTypeOut>(blockShapeN); // 对齐16
         int64_t inputSize = blockShapeM * blockShapeNAlign;
@@ -188,11 +191,13 @@ public:
         while (stageOffset < inputSize) {
             stageSize = AscendC::Std::min(stageSize, inputSize - stageOffset);
             int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
+            int64_t rowOffset = stageOffset / blockShapeNAlign;
+            int64_t rowCount = stageSize / blockShapeNAlign;
             
             // printf("===== wsBase=%ld stageOffset=%ld stageSize=%ld\n", wsBase, stageOffset, stageSize);
             // DumpTensor(workspaceGlobal_[wsBase + stageOffset], 0, stageSize);
             
-            LoadCFromWorkspacePadded(wsBase + stageOffset, stageSize, blockShapeN);
+            LoadCFromWorkspacePadded(wsBase + rowOffset * workspaceRowStride, rowCount, blockShapeN, workspaceRowStride);
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
                 cLocal_.template ReinterpretCast<DataTypeOut>();
@@ -207,7 +212,7 @@ public:
             AscendC::DataCopyExtParams copyParams{
                 static_cast<uint16_t>(stageSize / blockShapeNAlign),
                 static_cast<uint32_t>(blockShapeN * sizeof(DataTypeOut)),
-                static_cast<uint32_t>(1),  // srcStride=1 dataBlock(32B)
+                static_cast<uint32_t>(0),
                 static_cast<uint32_t>((N - blockShapeN) * sizeof(DataTypeOut)), 0};
             AscendC::DataCopyPad<DataTypeOut>(outputGlobal_[offset], outputLocal, copyParams);
             stageOffset += stageSize;
@@ -225,11 +230,12 @@ public:
         // AIV 的 GetBlockIdx() 是 vector 原始编号（= 逻辑block * TaskRation + sub），与 AIC 不在同一编号空间，
         // 必须除以 GetTaskRation() 归一化到逻辑 block，才能与 cube 写入的 workspace 槽位对齐。
         int64_t fullM = Get<0>(blockShape);
-        // cube 经 DoubleCopyOutDualSplitM 写 workspace：行 stride = nSize = Align(curN0, C0)（float 时 C0=8）。
+        // cube writes workspace with useContiguousStride=true, so source rows are dense blockShapeN.
         // 同一逻辑 block 的两个 AIV 子核共享该槽位，再按 GetSubBlockIdx() 各取 halfBlockShapeM 行。
+        int64_t workspaceRowStride = blockShapeN;
 
         int64_t wsSlotBase = (AscendC::GetBlockIdx() / AscendC::GetTaskRation()) * workspaceSlotM_ * workspaceSlotN_;
-        int64_t wsBase = wsSlotBase + AscendC::GetSubBlockIdx() * halfBlockShapeM * blockShapeN;
+        int64_t wsBase = wsSlotBase + AscendC::GetSubBlockIdx() * halfBlockShapeM * workspaceRowStride;
         int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
         // printf("[DEBUG wsBase] blockIdx=%lld, taskRation=%lld, subBlockIdx=%lld, "
         //         "fullM=%lld, blockShapeN=%lld, halfBlockShapeM=%lld, "
@@ -237,10 +243,10 @@ public:
         //         AscendC::GetBlockIdx(), AscendC::GetTaskRation(), AscendC::GetSubBlockIdx(),
         //         fullM, blockShapeN, halfBlockShapeM, wsBase, N);
 
-        if (N <= blockShapeN) {
+        if (N <= blockShapeN && workspaceRowStride == blockShapeN) {
             RunFromWorkspaceContiguous(wsBase, baseOffset, blockShapeM, blockShapeN, N);
         } else {
-            RunFromWorkspacePadded(wsBase, baseOffset, blockShapeM, blockShapeN, N);
+            RunFromWorkspacePadded(wsBase, baseOffset, blockShapeM, blockShapeN, N, workspaceRowStride);
         }
         // Notify aic
         AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(flagId);
