@@ -2905,28 +2905,40 @@ bool MatmulV3BaseTiling::IsSupportSingleCoreSplitKAL1FullLoad() const
         return false;
     }
 
-    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_M_MAX = 256;
-    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_K_MIN = 4096;
-    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_N_MIN = 4096;
+    if (args_.aFormat == ge::FORMAT_FRACTAL_NZ || args_.bFormat == ge::FORMAT_FRACTAL_NZ) {
+        OP_LOGI(args_.opName, "NZ input not supported yet, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
+    
+    if (args_.aType != ge::DT_FLOAT16 && args_.aType != ge::DT_BF16) {
+        OP_LOGI(args_.opName, "Input only supports fp16/bf16, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
 
+    bool isNKAligned256B = (args_.kValue % BLOCK == 0 && args_.kValue % BLOCK == 0);
+    if (!isNKAligned256B) {
+        OP_LOGI(args_.opName, "Input only supports n/k 256Byte aligned, skip ScSplitK+AL1FullLoad template");
+        return false;
+    }
+
+    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_M_MAX = 256;
+    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_NK_MIN = 6144;
+    constexpr uint64_t SC_SPLITK_AL1_FULLLOAD_AXIS_MAX = 65536;
+    bool isKMiddleShape = 
+        args_.kValue >= 9216 && args_.kValue <= 20480 &&    // [9216, 20480] for k is a validated gain region.
+        args_.nValue >= SC_SPLITK_AL1_FULLLOAD_NK_MIN && args_.nValue < SC_SPLITK_AL1_FULLLOAD_AXIS_MAX;
+    bool isNMiddleShape = 
+        args_.kValue >= SC_SPLITK_AL1_FULLLOAD_NK_MIN && args_.kValue < SC_SPLITK_AL1_FULLLOAD_AXIS_MAX &&
+        args_.nValue >= SC_SPLITK_AL1_FULLLOAD_NK_MIN && args_.nValue < 16384;  // [6144, 16384) for n is a validated gain region.
     if (args_.mValue > SC_SPLITK_AL1_FULLLOAD_M_MAX) {
         OP_LOGI(args_.opName, "M=%lu > %lu, skip ScSplitK+AL1FullLoad template",
             args_.mValue, SC_SPLITK_AL1_FULLLOAD_M_MAX);
         return false;
     }
-
-    if (args_.kValue < SC_SPLITK_AL1_FULLLOAD_K_MIN) {
-        OP_LOGI(args_.opName, "K=%lu < %lu, skip ScSplitK+AL1FullLoad template",
-            args_.kValue, SC_SPLITK_AL1_FULLLOAD_K_MIN);
+    if (!isKMiddleShape && !isNMiddleShape) {
         return false;
     }
-
-    if (args_.nValue < SC_SPLITK_AL1_FULLLOAD_N_MIN) {
-        OP_LOGI(args_.opName, "N=%lu < %lu, skip ScSplitK+AL1FullLoad template",
-            args_.nValue, SC_SPLITK_AL1_FULLLOAD_N_MIN);
-        return false;
-    }
-
+    OP_LOGI(args_.opName, "Hit ScSplitK+AL1FullLoad template",)
     return true;
 }
 
