@@ -375,24 +375,33 @@ static Status FuseWeightTranspose(GNode& n,
     return SUCCESS;
 }
 
+struct TransNodeMapping {
+    GNodePtr transNode;
+    std::vector<int64_t> targetPorts;
+};
+
 static Status CommitFusion(const GraphPtr& graph, GNode& n,
     const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNodePtr>& nodesToRemove,
     CustomPassContext& passContext)
 {
     constexpr std::array<int64_t, 4> inputPorts = {kX, kWeight, kAntiQuantScale, kAntiQuantOffset};
 
+    std::vector<TransNodeMapping> mappings;
     for (const auto& transNode : nodesToRemove) {
-        std::vector<int64_t> targetPorts;
+        TransNodeMapping m;
+        m.transNode = transNode;
         for (int64_t port : inputPorts) {
             if (In(n, port) == transNode) {
-                targetPorts.push_back(port);
+                m.targetPorts.push_back(port);
             }
         }
-        if (targetPorts.empty()) {
-            continue;
+        if (!m.targetPorts.empty()) {
+            mappings.push_back(std::move(m));
         }
+    }
 
-        for (int64_t port : targetPorts) {
+    for (const auto& m : mappings) {
+        for (int64_t port : m.targetPorts) {
             if (port == kX && !FlipTransposeAttr(n, "transpose_x")) {
                 return FAILED;
             }
@@ -400,8 +409,10 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
                 return FAILED;
             }
         }
+    }
 
-        auto [srcNode, srcPort] = transNode->GetInDataNodesAndPortIndexs(0);
+    for (const auto& m : mappings) {
+        auto [srcNode, srcPort] = m.transNode->GetInDataNodesAndPortIndexs(0);
         if (!srcNode) {
             OP_LOGW(kFusedOpType, "Failed to get source node");
             return FAILED;
@@ -412,12 +423,12 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
             return FAILED;
         }
 
-        if (graph->RemoveEdge(*transNode, 0, n, targetPorts[0]) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", targetPorts[0]);
+        if (graph->RemoveEdge(*m.transNode, 0, n, m.targetPorts[0]) != GRAPH_SUCCESS) {
+            OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", m.targetPorts[0]);
             return FAILED;
         }
 
-        for (int64_t port : targetPorts) {
+        for (int64_t port : m.targetPorts) {
             if (graph->AddDataEdge(*srcNode, srcPort, n, port) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to add edge to port %ld", port);
                 return FAILED;
@@ -428,9 +439,9 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
             }
         }
 
-        for (size_t i = 1; i < targetPorts.size(); ++i) {
-            if (graph->RemoveEdge(*transNode, 0, n, targetPorts[i]) != GRAPH_SUCCESS) {
-                OP_LOGW(kFusedOpType, "Failed to remove extra edge to port %ld", targetPorts[i]);
+        for (size_t i = 1; i < m.targetPorts.size(); ++i) {
+            if (graph->RemoveEdge(*m.transNode, 0, n, m.targetPorts[i]) != GRAPH_SUCCESS) {
+                OP_LOGW(kFusedOpType, "Failed to remove extra edge to port %ld", m.targetPorts[i]);
                 return FAILED;
             }
         }
