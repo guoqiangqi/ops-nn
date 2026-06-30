@@ -63,7 +63,8 @@ enum class MatMulV3ApiLevel : std::uint8_t
     TENSOR_LEVEL = MAT_MUL_TENSOR_LEVEL
 };
 
-enum class MatMulV3BatchModel : std::uint8_t {
+enum class MatMulV3BatchModel : std::uint8_t
+{
     BATCH_MODEL = MAT_MUL_FOR_BATCH,
     SINGLE_BIAS_MODEL = MAT_MUL_ITER_BATCH_SINGLE_BIAS,
     BATCH_MATMUL_TO_MUL = MAT_MUL_BATCH_MATMUL_TO_MUL,
