@@ -18,6 +18,7 @@
 #include "es_math_ops.h"
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
+#include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -26,15 +27,6 @@ using namespace fe;
 
 namespace ops {
 namespace {
-
-#define FUSION_PASS_CHECK(condition, log_func, return_expr)                                                            \
-    static_assert(std::is_same<bool, std::decay<decltype(condition)>::type>::value, "condition should be bool");       \
-    do {                                                                                                               \
-        if (condition) {                                                                                               \
-            log_func;                                                                                                  \
-            return_expr;                                                                                               \
-        }                                                                                                              \
-    } while (0)
 
 constexpr char kPassName[] = "MatMulToMatmulV3FusionPass";
 constexpr int64_t kCaptureTensorIdx = 0;
@@ -49,75 +41,12 @@ constexpr char kOpTypeMatMulV2[] = "MatMulV2";
 constexpr char kOpTypeBatchMatMul[] = "BatchMatMul";
 constexpr char kOpTypeBatchMatMulV2[] = "BatchMatMulV2";
 
-bool IsSupportL12BtBf16(const PlatformInfo& platformInfo)
-{
-    auto iter = platformInfo.ai_core_intrinsic_dtype_map.find("Intrinsic_data_move_l12bt");
-    if (iter == platformInfo.ai_core_intrinsic_dtype_map.end()) {
-        return false;
-    }
-    return std::find(iter->second.begin(), iter->second.end(), "bf16") != iter->second.end();
-}
-
 bool IsBatchMatMulType(const GNode& node)
 {
     AscendString opType;
     node.GetType(opType);
     std::string typeStr = opType.GetString();
     return typeStr == kOpTypeBatchMatMul || typeStr == kOpTypeBatchMatMulV2;
-}
-
-bool CheckInputDtype(const GNode& nodeMatmul)
-{
-    TensorDesc x1Desc;
-    TensorDesc x2Desc;
-    nodeMatmul.GetInputDesc(kX1InputIdx, x1Desc);
-    nodeMatmul.GetInputDesc(kX2InputIdx, x2Desc);
-    DataType x1Dtype = x1Desc.GetDataType();
-    DataType x2Dtype = x2Desc.GetDataType();
-    const std::vector<DataType> allowedDtypes = {DT_FLOAT16, DT_FLOAT, DT_BF16, DT_INT8};
-    return std::find(allowedDtypes.begin(), allowedDtypes.end(), x1Dtype) != allowedDtypes.end() &&
-           std::find(allowedDtypes.begin(), allowedDtypes.end(), x2Dtype) != allowedDtypes.end();
-}
-
-bool CopyOtherAttrs(const GNode& matchedNode, GNode& v3Node)
-{
-    AscendString userLabel;
-    if (matchedNode.GetAttr("_user_stream_label", userLabel) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_user_stream_label", userLabel) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _user_stream_label failed."), return false);
-    }
-
-    AscendString streamPriority;
-    if (matchedNode.GetAttr("_user_stream_priority", streamPriority) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_user_stream_priority", streamPriority) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _user_stream_priority failed."), return false);
-    }
-
-    AscendString scopeId;
-    if (matchedNode.GetAttr("_super_kernel_scope", scopeId) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_super_kernel_scope", scopeId) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _super_kernel_scope failed."), return false);
-    }
-
-    AscendString optionsValue;
-    if (matchedNode.GetAttr("_super_kernel_options", optionsValue) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_super_kernel_options", optionsValue) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _super_kernel_options failed."), return false);
-    }
-
-    AscendString aicoreNum;
-    if (matchedNode.GetAttr("_op_aicore_num", aicoreNum) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_op_aicore_num", aicoreNum) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _op_aicore_num failed."), return false);
-    }
-
-    AscendString vectorCoreNum;
-    if (matchedNode.GetAttr("_op_vectorcore_num", vectorCoreNum) == GRAPH_SUCCESS) {
-        FUSION_PASS_CHECK(v3Node.SetAttr("_op_vectorcore_num", vectorCoreNum) != GRAPH_SUCCESS,
-                          OPS_LOG_E(kPassName, "Set _op_vectorcore_num failed."), return false);
-    }
-
-    return true;
 }
 
 void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<DataType>& inputDtypes)
@@ -333,7 +262,7 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Update output tensor desc failed."), return nullptr);
 
-    FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node), OPS_LOG_E(kPassName, "Copy other attrs failed."),
+    FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node, kPassName), OPS_LOG_E(kPassName, "Copy other attrs failed."),
                       return nullptr);
 
     return replaceGraphBuilder.BuildAndReset({rY});
