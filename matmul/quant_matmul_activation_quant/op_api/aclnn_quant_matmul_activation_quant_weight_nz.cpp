@@ -26,7 +26,7 @@
 #include "log/log.h"
 #include "matmul/common/op_host/log_format_util.h"
 #include "quant_matmul_activation_quant.h"
-#include "quant_matmul_common_check.h"
+#include "quant_matmul_activation_quant_check.h"
 #include "util/math_util.h"
 
 using namespace op;

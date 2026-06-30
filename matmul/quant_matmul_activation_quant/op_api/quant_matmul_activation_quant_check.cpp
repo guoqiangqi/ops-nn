@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file quant_matmul_common_check.cpp
+ * \file quant_matmul_activation_quant_check.cpp
  * \brief
  */
-#include "quant_matmul_common_check.h"
+#include "quant_matmul_activation_quant_check.h"
 
 using namespace op;
 using namespace ge;
