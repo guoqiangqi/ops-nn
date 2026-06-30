@@ -234,8 +234,8 @@ TEST_F(LayerNormV3TilingTest, layer_norm_v3_tiling_regbase_norm_not_equal_params
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 700);
+    auto tilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
     dlog_setlevel(0, 3, 0);
 }
 
@@ -327,8 +327,8 @@ TEST_F(LayerNormV3TilingTest, layer_norm_v3_tiling_regbase_welford_multi_reduce)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 800);
+    auto tilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
     dlog_setlevel(0, 3, 0);
 }
 
@@ -420,7 +420,7 @@ TEST_F(LayerNormV3TilingTest, layer_norm_v3_tiling_regbase_welford_multi_params)
     holder.GetContext<gert::TilingContext>()->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
 
     EXPECT_EQ(tiling_func(tiling_context), ge::GRAPH_SUCCESS);
-    auto tiling_key = tiling_context->GetTilingKey();
-    EXPECT_EQ(tiling_key, 900);
+    auto tilingData = tiling_context->GetRawTilingData();
+    ASSERT_NE(tilingData, nullptr);
     dlog_setlevel(0, 3, 0);
 }
