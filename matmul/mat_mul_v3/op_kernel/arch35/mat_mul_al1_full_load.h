@@ -17,7 +17,7 @@
 
 #include "blaze/gemm/kernel/kernel_matmul_AFullLoad.h"
 #include "blaze/gemm/block/block_mmad.h"
-#include "blaze/gemm/block/block_mmad_matmul_full_load.h"
+#include "blaze/gemm/block/block_mmad_matmul_al1_full_load.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
 #include "blaze/gemm/policy/dispatch_policy.h"
 
