@@ -268,13 +268,10 @@ void BaseBlockCalculator::OptimizeBaseBlockForLoadBalance()
             }
             double curBalanceRate = GetBalanceRate(curBaseM, curBaseN);
             double curMemoryComputeScore = GetMemoryComputeScore(curBaseM, curBaseN);
-            bool bestBaseNIs128Aligned = hasCandidate && bestBaseN % BASIC_BLOCK_SIZE_128 == 0UL;
-            bool baseN128AlignedBetter = curBaseNIs128Aligned && !bestBaseNIs128Aligned;
-            bool sameBaseN128AlignedState = curBaseNIs128Aligned == bestBaseNIs128Aligned;
-            bool balanceBetter = sameBaseN128AlignedState && curBalanceRate > balanceRate + SCORE_COMPARE_EPS;
-            bool memoryComputeBetter = sameBaseN128AlignedState && IsScoreEqual(curBalanceRate, balanceRate) &&
-                                       curMemoryComputeScore + SCORE_COMPARE_EPS < memoryComputeScore;
-            if (!hasCandidate || baseN128AlignedBetter || balanceBetter || memoryComputeBetter) {
+            bool memoryComputeBetter = curMemoryComputeScore + SCORE_COMPARE_EPS < memoryComputeScore;
+            bool balanceBetter = IsScoreEqual(curMemoryComputeScore, memoryComputeScore) &&
+                                 curBalanceRate > balanceRate + SCORE_COMPARE_EPS;
+            if (!hasCandidate || memoryComputeBetter || balanceBetter) {
                 bestBaseM = curBaseM;
                 bestBaseN = curBaseN;
                 balanceRate = curBalanceRate;
