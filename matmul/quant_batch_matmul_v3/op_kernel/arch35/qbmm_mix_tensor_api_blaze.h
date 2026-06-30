@@ -42,7 +42,7 @@ __aicore__ inline void QbmmMixTensorApiKernel(
         AType, aLayout, AscendC::Std::tuple<BType, X2ScaleType>, bLayout,
         OutType, cLayout, BiasType, cLayout>;
 
-    using BlockEpilogue = Blaze::Gemm::Block::BlockEpiloqueDequant<OutType, BiasType, X2ScaleType, float, L0CType>;
+    using BlockEpilogue = Blaze::Gemm::Block::BlockEpilogueDequant<OutType, BiasType, X2ScaleType, float, L0CType>;
     using MatmulKernel = Blaze::Gemm::Kernel::GemmUniversal<ProblemShape, BlockMmad, BlockEpilogue, BlockScheduler>;
     using Params = typename MatmulKernel::Params;
     using EpilogueParams = typename BlockEpilogue::Params;
