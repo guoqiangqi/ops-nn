@@ -8,4 +8,10 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------
 
-add_all_modules_sources(OPTYPE softmax_cross_entropy_with_logits ACLNNTYPE aclnn_exclude)
+set(OP_DIR ${CMAKE_CURRENT_SOURCE_DIR})
+
+add_modules_sources(OPTYPE softmax_cross_entropy_with_logits ACLNNTYPE aclnn)
+
+if((ENABLE_TEST OR BENCHMARK) AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/CMakeLists.txt")
+    add_subdirectory(tests)
+endif()

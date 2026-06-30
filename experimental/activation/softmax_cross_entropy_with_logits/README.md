@@ -6,11 +6,11 @@ SoftmaxCrossEntropyWithLogits 算子用于根据模型输出 logits 和 labels �
 
 计算逻辑采用 LogSumExp 稳定路径：
 
-```text
-softmax(x_i) = exp(x_i - max(x)) / sum_j exp(x_j - max(x))
-loss = -sum_i labels_i * log(softmax(x_i))
+$$
+softmax(x_i) = exp(x_i - max(x)) / sum_j exp(x_j - max(x)) \\
+loss = -sum_i labels_i * log(softmax(x_i))   \\
 backprop = softmax(x_i) - labels_i
-```
+$$
 
 ## 支持范围
 
@@ -95,7 +95,6 @@ bash build.sh \
 | `[40,1000]` | bfloat16 | 通过 | 12.46 | 12.10 | 97.11% | 达标 |
 | `[1,2]` | bfloat16 | 通过 | 3.04 | 3.12 | 102.63% | 达标 |
 | `[8,4096]` | bfloat16 | 通过 | 3.98 | 4.00 | 100.50% | 达标 |
-| `[2,4,8,128]` | float32 | 通过 | - | - | - | 泛化精度通过 |
 
 ## 交付件
 
