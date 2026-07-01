@@ -92,10 +92,17 @@ __aicore__ inline void QbmmMixTensorApiKernel(
         static_cast<bool>(matmulTiling.isBias),
         quantBmmTilingData_->params.biasDtype};
 
+    const ProblemShape problemShape{
+        static_cast<int64_t>(matmulTiling.m), static_cast<int64_t>(matmulTiling.n),
+        static_cast<int64_t>(matmulTiling.k), static_cast<int64_t>(quantBmmTilingData_->params.batchC)};
+    const typename BlockMmad::BlockShape l0TileShape{
+        static_cast<int64_t>(matmulTiling.baseM), static_cast<int64_t>(matmulTiling.baseN),
+        static_cast<int64_t>(matmulTiling.baseK), 0};
     Params params = {
-        {static_cast<int64_t>(matmulTiling.m), static_cast<int64_t>(matmulTiling.n),
-         static_cast<int64_t>(matmulTiling.k), static_cast<int64_t>(quantBmmTilingData_->params.batchC)},
-        {aGM, bGM, cGM},
+        problemShape,
+        {aGM, bGM, problemShape, l0TileShape,
+         static_cast<uint64_t>(qbmmParams.kAL1), static_cast<uint64_t>(qbmmParams.kBL1),
+         static_cast<uint64_t>(qbmmParams.nBufferNum), qbmmParams.dbL0C > 1},
         {matmulTiling.baseM, matmulTiling.baseN, slidingWindowParams.mTailTile, slidingWindowParams.nTailTile,
          slidingWindowParams.mBaseTailSplitCnt, slidingWindowParams.nBaseTailSplitCnt, slidingWindowParams.mTailMain,
          slidingWindowParams.nTailMain},

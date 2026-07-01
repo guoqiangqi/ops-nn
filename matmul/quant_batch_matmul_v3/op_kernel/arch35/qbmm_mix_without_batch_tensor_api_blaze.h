@@ -63,10 +63,18 @@ __aicore__ inline void QbmmMixWithoutBatchTensorApiKernel(
         static_cast<bool>(quantBmmTilingData->isBias),
         quantBmmTilingData->biasDtype};
 
+    const ProblemShape problemShape{
+        static_cast<int64_t>(quantBmmTilingData->m), static_cast<int64_t>(quantBmmTilingData->n),
+        static_cast<int64_t>(quantBmmTilingData->k), 1};
+    const typename BlockMmad::BlockShape l0TileShape{
+        static_cast<int64_t>(quantBmmTilingData->baseM), static_cast<int64_t>(quantBmmTilingData->baseN),
+        static_cast<int64_t>(quantBmmTilingData->baseK), 0};
     Params params{
-        {static_cast<int64_t>(quantBmmTilingData->m), static_cast<int64_t>(quantBmmTilingData->n),
-         static_cast<int64_t>(quantBmmTilingData->k), 1},
-        {aGM, bGM, cGM},
+        problemShape,
+        {aGM, bGM, problemShape, l0TileShape,
+         static_cast<uint64_t>(quantBmmTilingData->stepKa * quantBmmTilingData->baseK),
+         static_cast<uint64_t>(quantBmmTilingData->stepKb * quantBmmTilingData->baseK),
+         static_cast<uint64_t>(quantBmmTilingData->nBufferNum), quantBmmTilingData->dbL0C > 1},
         {quantBmmTilingData->baseM, quantBmmTilingData->baseN, quantBmmTilingData->mTailTile,
          quantBmmTilingData->nTailTile, quantBmmTilingData->mBaseTailSplitCnt,
          quantBmmTilingData->nBaseTailSplitCnt, quantBmmTilingData->mTailMain,
