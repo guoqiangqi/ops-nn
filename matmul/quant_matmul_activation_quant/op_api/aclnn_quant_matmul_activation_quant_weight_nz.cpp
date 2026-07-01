@@ -175,10 +175,10 @@ static MatmulShapeInfo GetMatmulShapeInfo(const QBMMActivationQuant::QuantMatmul
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     return {
         params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - 1) :
-                             params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM),
-        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - PENULTIMATE_DIM) :
+                             params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM),
+        params.transposeX1 ? params.x1->GetViewShape().GetDim(x1DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
                              params.x1->GetViewShape().GetDim(x1DimNum - 1),
-        params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM) :
+        params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM) :
                              params.x2->GetViewShape().GetDim(x2DimNum - 1),
     };
 }
@@ -487,12 +487,12 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     params.x2Scale = SetTensorToNDFormat(params.x2Scale);
     params.x1Scale = SetTensorToNDFormat(params.x1Scale);
 
-    TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    MxScaleContiguousProcess(params.x1Scale, executor);
-    MxScaleContiguousProcess(params.x2Scale, executor);
+    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
+    QuantMatmulActivationQuantAclnnCheck::MxScaleContiguousProcess(params.x1Scale, executor);
+    QuantMatmulActivationQuantAclnnCheck::MxScaleContiguousProcess(params.x2Scale, executor);
 
     // 设置x2的OriginalShape为它的ViewShape
-    auto retNZProcess = WeightNZCaseProcess(params.x2, params.transposeX2, executor);
+    auto retNZProcess = QuantMatmulActivationQuantAclnnCheck::WeightNZCaseProcess(params.x2, params.transposeX2, executor);
     CHECK_RET(retNZProcess == ACLNN_SUCCESS, retNZProcess);
 
     PrintTensorShapes(params.x2, "params.x2");
@@ -560,7 +560,7 @@ aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize(
 
     // 固定写法，创建OpExecutor
     auto uniqueExecutor = CREATE_EXECUTOR();
-    x2 = SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
+    x2 = QuantMatmulActivationQuantAclnnCheck::SetTensorToNZFormat(x2, weightNzShape, uniqueExecutor.get());
     params.x2 = x2;
     PrintTensorShapes(params.x2, "params.x2");
     PrintTensorShapes(x2, "x2");
