@@ -37,7 +37,7 @@ enum class BaseBlockMode
 class QuantBaseBlockCalculator {
 public:
     QuantBaseBlockCalculator(
-        const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
+        const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
         uint64_t batchCoreCnt = 1UL);
     virtual ~QuantBaseBlockCalculator() = default;
 
@@ -62,7 +62,7 @@ private:
         uint64_t& baseM, uint64_t& baseN, uint64_t baseMAlignNum, uint64_t baseNAlignNum, uint64_t baseKAlignNum) const;
     bool IsMxBackwardTrans() const;
 
-    const QuantBatchMatmulInfo& inputParams_;
+    const QuantMatmulActivationQuantInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t batchCoreCnt_ = 1UL;
     BaseBlockRes baseBlockRes_;

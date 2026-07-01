@@ -24,7 +24,7 @@ namespace optiling {
 
 class QuantMatmulActivationQuantCheckerBase {
 public:
-    explicit QuantMatmulActivationQuantCheckerBase(gert::TilingContext* context, const QuantBatchMatmulInfo& inputParams)
+    explicit QuantMatmulActivationQuantCheckerBase(gert::TilingContext* context, const QuantMatmulActivationQuantInfo& inputParams)
         : context_(context), inputParams_(inputParams)
     {
     }
@@ -43,7 +43,7 @@ public:
 
 protected:
     gert::TilingContext* context_ = nullptr;
-    QuantBatchMatmulInfo inputParams_;
+    QuantMatmulActivationQuantInfo inputParams_;
 
     // Default input indices for the V3 signature.
     constexpr static uint32_t X1_INDEX = 0;

@@ -38,7 +38,7 @@ enum class L1TilingMode
 class QuantL1TilingDataCalculator {
 public:
     QuantL1TilingDataCalculator(
-        const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+        const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
         uint64_t baseN, uint64_t baseK);
     virtual ~QuantL1TilingDataCalculator() = default;
 
@@ -56,7 +56,7 @@ private:
     uint64_t GetDepthB1AfullLoad(uint64_t leftSize) const;
     uint64_t GetScaleFactorBAfullLoad(uint64_t leftSize) const;
 
-    const QuantBatchMatmulInfo& inputParams_;
+    const QuantMatmulActivationQuantInfo& inputParams_;
     const QuantBatchMatmulV3CompileInfo& compileInfo_;
     uint64_t baseM_ = 0UL;
     uint64_t baseN_ = 0UL;

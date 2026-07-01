@@ -50,7 +50,7 @@ namespace optiling {
 using Ops::NN::MathUtil;
 
 QuantBaseBlockCalculator::QuantBaseBlockCalculator(
-    const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
+    const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t batchCoreCnt)
     : inputParams_(inputParams), compileInfo_(compileInfo), batchCoreCnt_(batchCoreCnt)
 {}
 

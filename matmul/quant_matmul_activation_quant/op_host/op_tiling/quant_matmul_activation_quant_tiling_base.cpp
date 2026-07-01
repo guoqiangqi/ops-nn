@@ -889,12 +889,12 @@ ge::graphStatus QuantMatmulActivationQuantTilingBase::CalcUbTiling()
     return ge::GRAPH_FAILED;
 }
 
-uint64_t QuantBatchMatmulInfo::GetMatmulApiMSize() const
+uint64_t QuantMatmulActivationQuantInfo::GetMatmulApiMSize() const
 {
     return mSizePerNpu > 0U ? mSizePerNpu : mSize;
 }
 
-uint64_t QuantBatchMatmulInfo::GetTotalMatmulApiMSize(uint64_t baseM) const
+uint64_t QuantMatmulActivationQuantInfo::GetTotalMatmulApiMSize(uint64_t baseM) const
 {
     if (mSizePerNpu > 0U) {
         return ops::CeilAlign(mSizePerNpu, baseM) * ops::CeilDiv(mSize, mSizePerNpu);
@@ -903,12 +903,12 @@ uint64_t QuantBatchMatmulInfo::GetTotalMatmulApiMSize(uint64_t baseM) const
     }
 }
 
-uint64_t QuantBatchMatmulInfo::GetTotalBaseMCnt(uint64_t baseM) const
+uint64_t QuantMatmulActivationQuantInfo::GetTotalBaseMCnt(uint64_t baseM) const
 {
     return ops::CeilDiv(GetTotalMatmulApiMSize(baseM), baseM); // m方向需要的轮数
 }
 
-void QuantBatchMatmulInfo::Reset()
+void QuantMatmulActivationQuantInfo::Reset()
 {
     initFlag = false;
     transA = false;

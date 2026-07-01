@@ -42,7 +42,7 @@ uint64_t GetSizeWithDataType(uint64_t shape, ge::DataType dtype)
 namespace optiling {
 
 QuantL1TilingDataCalculator::QuantL1TilingDataCalculator(
-    const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
+    const QuantMatmulActivationQuantInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
     uint64_t baseN, uint64_t baseK)
     : inputParams_(inputParams), compileInfo_(compileInfo), baseM_(baseM), baseN_(baseN), baseK_(baseK)
 {}

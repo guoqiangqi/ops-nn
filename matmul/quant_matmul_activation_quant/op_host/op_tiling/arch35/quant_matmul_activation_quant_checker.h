@@ -19,7 +19,7 @@ namespace optiling {
 
 class QuantMatmulActivationQuantChecker : public QuantMatmulActivationQuantCheckerBase {
 public:
-    QuantMatmulActivationQuantChecker(gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams)
+    QuantMatmulActivationQuantChecker(gert::TilingContext *context, const QuantMatmulActivationQuantInfo &inputParams)
         : QuantMatmulActivationQuantCheckerBase(context, inputParams)
     {
     }
