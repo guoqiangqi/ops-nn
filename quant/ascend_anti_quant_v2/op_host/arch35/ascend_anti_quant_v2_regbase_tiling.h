@@ -75,7 +75,6 @@ protected:
 
 private:
     gert::TilingContext* context_ = nullptr;
-    AscendAntiQuantV2TilingData tilingData_;
 
     int64_t coreNum_{0};
     uint64_t ubSize_{0};
