@@ -323,6 +323,24 @@ ge::graphStatus Conv3DBackpropInputV2TilingArch35::PostTiling()
     }
     context_->GetRawTilingData()->SetDataSize(sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
 
+    if (tilingData_.conv3DDxTiling.useWeightedDSplit && dBoundaries_.size() > 0) {
+        size_t dBoundariesBytes = dBoundaries_.size() * sizeof(int32_t);
+        size_t offset = sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData);
+        OP_TILING_CHECK(
+            offset + dBoundariesBytes > context_->GetRawTilingData()->GetCapacity(),
+            CUBE_INNER_ERR_REPORT(opName_, "dBoundaries exceed raw tiling data capacity"),
+            return ge::GRAPH_FAILED);
+        errno_t dbRet = memcpy_s(
+            static_cast<uint8_t*>(context_->GetRawTilingData()->GetData()) + offset,
+            context_->GetRawTilingData()->GetCapacity() - offset,
+            dBoundaries_.data(), dBoundariesBytes);
+        if (dbRet != EOK) {
+            OP_LOGE(context_->GetNodeName(), "memcpy_s dBoundaries failed, ret=%d", dbRet);
+            return ge::GRAPH_FAILED;
+        }
+        context_->GetRawTilingData()->SetDataSize(offset + dBoundariesBytes);
+    }
+
     return ge::GRAPH_SUCCESS;
 }
 

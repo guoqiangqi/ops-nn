@@ -24,6 +24,7 @@
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
 #include "conv3d_backprop_input_v2_fullLoad_tiling.h"
+#include "../common/conv_backprop_input_context_utils.h"
 
 namespace Ops {
 namespace NN {
@@ -57,7 +58,8 @@ bool Conv3DDXV2FullLoadTiling::IsCapable()
         return false;
     }
     // 当前只支持右矩阵全载, 且左矩阵能载入L1的场景
-    if (runInfo_.kernel_d > 1 || tilingRunInfo_.mValue <= tilingRunInfo_.nValue ||
+    // 放宽: kernel_d > 1 时允许进入，使用加权D切分补偿Skip不均衡
+    if (tilingRunInfo_.mValue <= tilingRunInfo_.nValue ||
         runInfo_.dedx_w > static_cast<int32_t>(BASIC_BLOCK_SIZE_512)) {
         return false;
     }
@@ -225,6 +227,22 @@ void Conv3DDXV2FullLoadTiling::SetSingleCoreInfo(CoreTilingParams& coreParams, L
         // 无法均匀分核时仍然采取batch为1的策略
         AdjustSingleCoreInfo(coreParams, batchDepthCnt, nCnt);
     }
+
+    // 加权D切分: kernel_d > 1 && stride_d > 1 时启用
+    bool useWeightedD = (runInfo_.kernel_d > 1 && runInfo_.stride_d > 1 && coreParams.singleCoreDin > 1);
+    if (useWeightedD) {
+        uint32_t dDim = Ops::Base::CeilDiv(static_cast<uint32_t>(runInfo_.dedx_d), coreParams.singleCoreDin);
+        SetWeightedDSplit(runInfo_.dedx_d, static_cast<int32_t>(dDim),
+                          runInfo_.kernel_d, runInfo_.dilation_d,
+                          runInfo_.stride_d, runInfo_.pad_h, runInfo_.dedy_d,
+                          dBoundaries_);
+        tilingData_.conv3DDxTiling.useWeightedDSplit = 1;
+        tilingData_.conv3DDxTiling.dBoundariesLen = dBoundaries_.size();
+    } else {
+        tilingData_.conv3DDxTiling.useWeightedDSplit = 0;
+        tilingData_.conv3DDxTiling.dBoundariesLen = 0;
+    }
+
     if (coreParams.singleCoreM < l0Params.baseM) {
         l0Params.baseM = Ops::Base::CeilAlign(coreParams.singleCoreM, static_cast<uint64_t>(tilingRunInfo_.m0));
     }
