@@ -71,19 +71,10 @@ static const std::initializer_list<op::DataType> ASCEND910B_SELFREF_DTYPE_SUPPOR
 static const std::initializer_list<op::DataType> MASK_DTYPE_SUPPORT_LIST = {
     op::DataType::DT_UINT8, op::DataType::DT_BOOL};
 
-static bool CheckNotNull(const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source)
-{
-    OP_CHECK_NULL(selfRef, return false);
-    OP_CHECK_NULL(mask, return false);
-    OP_CHECK_NULL(source, return false);
-
-    return true;
-}
-
 static inline const std::initializer_list<op::DataType>& GetDtypeSupportList()
 {
     auto curArch = GetCurrentPlatformInfo().GetCurNpuArch();
-    if (curArch == NpuArch::DAV_2201 || Ops::NN::AclnnUtil::IsRegbase(curArch)) {
+    if (curArch == NpuArch::DAV_2201) {
         return ASCEND910B_SELFREF_DTYPE_SUPPORT_LIST;
     } else {
         return ASCEND910_SELFREF_DTYPE_SUPPORT_LIST;
@@ -145,12 +136,21 @@ static bool CheckShape(const aclTensor* selfRef, const aclTensor* mask, const ac
 static aclnnStatus CheckParams(const aclTensor* selfRef, const aclTensor* mask, const aclTensor* source)
 {
     // 1. 检查参数是否为空指针
-    CHECK_RET(CheckNotNull(selfRef, mask, source), ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(selfRef, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(mask, return ACLNN_ERR_PARAM_NULLPTR);
+    OP_CHECK_NULL(source, return ACLNN_ERR_PARAM_NULLPTR);
 
     // 2. 检查输入的数据类型是否在API支持的数据类型范围之内，需要根据api定义校验
     CHECK_RET(CheckDtypeValid(selfRef, mask, source), ACLNN_ERR_PARAM_INVALID);
 
-    // 3. 检查输入形状是否满足
+    // 3. 检查格式是否支持
+    if (selfRef->GetStorageFormat() != ge::Format::FORMAT_ND || mask->GetStorageFormat() != ge::Format::FORMAT_ND ||
+        source->GetStorageFormat() != ge::Format::FORMAT_ND) {
+        OP_LOGE(ACLNN_ERR_PARAM_INVALID, "selfRef, mask and source only support format ND.");
+        return ACLNN_ERR_PARAM_INVALID;
+    }
+
+    // 4. 检查输入形状是否满足
     CHECK_RET(CheckShape(selfRef, mask, source), ACLNN_ERR_PARAM_INVALID);
 
     return ACLNN_SUCCESS;
@@ -438,23 +438,6 @@ static aclnnStatus ProcessBroadcast(
     return ACLNN_SUCCESS;
 }
 
-static void CheckFormat(const aclTensor* self, const aclTensor* mask, const aclTensor* source)
-{
-    ge::Format selfStorageFormat = self->GetStorageFormat();
-    ge::Format maskStorageFormat = mask->GetStorageFormat();
-    ge::Format sourceStorageFormat = source->GetStorageFormat();
-    if (selfStorageFormat != ge::Format::FORMAT_ND || maskStorageFormat != ge::Format::FORMAT_ND ||
-        sourceStorageFormat != ge::Format::FORMAT_ND) {
-        OP_LOGW("aclnnInplaceMaskedScatter only support format ND.");
-    }
-}
-
-// 得到tensor的维度数
-static inline int64_t GetTensorDimNum(const aclTensor* self)
-{
-    return static_cast<int64_t>(self->GetViewShape().GetDimNum());
-}
-
 aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     aclTensor* selfRef, const aclTensor* mask, const aclTensor* source, uint64_t* workspaceSize,
     aclOpExecutor** executor)
@@ -468,8 +451,6 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     // 固定写法，参数检查
     auto ret = CheckParams(selfRef, mask, source);
     CHECK_RET(ret == ACLNN_SUCCESS, ret);
-
-    CheckFormat(selfRef, mask, source);
 
     if (selfRef->IsEmpty() || mask->IsEmpty()) {
         // 根据实际支持情况补充
@@ -487,14 +468,14 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     CHECK_RET(maskContiguous != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     // mask 0维转换维1维
-    if (GetTensorDimNum(maskContiguous) == 0 && maskContiguous->Size() > 0) {
+    if (maskContiguous->GetViewShape().GetDimNum() == 0 && maskContiguous->Size() > 0) {
         maskContiguous = uniqueExecutor.get()->CreateView(maskContiguous, {1}, maskContiguous->GetViewOffset());
     }
 
     // input 0维转换维1维
-    if (GetTensorDimNum(selfRefContiguous) == 0 && selfRefContiguous->Size() > 0) {
+    if (selfRefContiguous->GetViewShape().GetDimNum() == 0 && selfRefContiguous->Size() > 0) {
         selfRefContiguous = uniqueExecutor.get()->CreateView(selfRefContiguous, {1}, selfRefContiguous->GetViewOffset());
-    } 
+    }
 
     // 当输入source不是空tensor时，将其换成连续的tensor
     const aclTensor* sourceContiguous = nullptr;
@@ -506,7 +487,7 @@ aclnnStatus aclnnInplaceMaskedScatterGetWorkspaceSize(
     }
 
     // source 0维转换维1维
-    if (GetTensorDimNum(sourceContiguous) == 0 && sourceContiguous->Size() > 0) {
+    if (sourceContiguous->GetViewShape().GetDimNum() == 0 && sourceContiguous->Size() > 0) {
         sourceContiguous = uniqueExecutor.get()->CreateView(sourceContiguous, {1}, sourceContiguous->GetViewOffset());
     }
 

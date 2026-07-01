@@ -18,16 +18,29 @@
 using namespace ge;
 namespace ops {
 static constexpr int64_t IDX_0 = 0;
+static constexpr const char* OP_NAME = "MaskedScatter";
 
 static ge::graphStatus InferShapeMaskedScatter(gert::InferShapeContext* context)
 {
-    OP_LOGD(context->GetNodeName(), "Begin to do InferShapeMaskedScatter");
+    OP_CHECK_NULL_WITH_CONTEXT(context, context);
+    const auto* xDesc = context->GetInputDesc(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, xDesc);
+    const auto* yDesc = context->GetOutputDesc(IDX_0);
+    OP_CHECK_NULL_WITH_CONTEXT(context, yDesc);
+
+    // 这里不改 dtype，只做输入输出一致性校验
+    if (xDesc->GetDataType() != yDesc->GetDataType()) {
+        OP_LOGE(OP_NAME, "x and y must have the same dtype");
+        return GRAPH_FAILED;
+    }
+
+    OP_LOGD(OP_NAME, "Begin to do InferShapeMaskedScatter");
     const gert::Shape* xShape = context->GetInputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, xShape);
     gert::Shape* yShape = context->GetOutputShape(IDX_0);
     OP_CHECK_NULL_WITH_CONTEXT(context, yShape);
     *yShape = *xShape;
-    OP_LOGD(context->GetNodeName(), "End to do InferShapeMaskedScatter");
+    OP_LOGD(OP_NAME, "End to do InferShapeMaskedScatter");
     return GRAPH_SUCCESS;
 }
 
