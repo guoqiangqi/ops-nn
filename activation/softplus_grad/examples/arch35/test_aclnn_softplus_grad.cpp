@@ -71,68 +71,85 @@ int CreateAclTensor(
 int main()
 {
     int32_t deviceId = 0;
-    aclrtStream stream;
-    auto ret = Init(deviceId, &stream);
+    aclrtStream stream = nullptr;
+    void* gradDeviceAddr = nullptr;
+    void* selfDeviceAddr = nullptr;
+    void* outDeviceAddr = nullptr;
+    void* workspaceAddr = nullptr;
+    aclTensor* grad = nullptr;
+    aclTensor* self = nullptr;
+    aclTensor* out = nullptr;
+    aclOpExecutor* executor = nullptr;
+    int ret = 0;
+
+    ret = Init(deviceId, &stream);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("Init acl failed. ERROR: %d\n", ret); return ret);
 
     std::vector<int64_t> gradShape = {4};
     std::vector<int64_t> selfShape = {4};
     std::vector<int64_t> outShape = {4};
-    void* gradDeviceAddr = nullptr;
-    void* selfDeviceAddr = nullptr;
-    void* outDeviceAddr = nullptr;
-    aclTensor* grad = nullptr;
-    aclTensor* self = nullptr;
-    aclTensor* out = nullptr;
     std::vector<float> gradHostData = {2.0, 3.0, 4.0, 5.0};
     std::vector<float> selfHostData = {1.0, 2.0, 3.0, 4.0};
     std::vector<float> outHostData = {0, 0, 0, 0};
 
     ret = CreateAclTensor(gradHostData, gradShape, &gradDeviceAddr, aclDataType::ACL_FLOAT, &grad);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     ret = CreateAclTensor(selfHostData, selfShape, &selfDeviceAddr, aclDataType::ACL_FLOAT, &self);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
     ret = CreateAclTensor(outHostData, outShape, &outDeviceAddr, aclDataType::ACL_FLOAT, &out);
-    CHECK_RET(ret == ACL_SUCCESS, return ret);
+    CHECK_RET(ret == ACL_SUCCESS, goto cleanup);
 
     uint64_t workspaceSize = 0;
-    aclOpExecutor* executor;
     ret = aclnnSoftplusGradGetWorkspaceSize(grad, self, out, &workspaceSize, &executor);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftplusGradGetWorkspaceSize failed. ERROR: %d\n", ret);
-              return ret);
-    void* workspaceAddr = nullptr;
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclnnSoftplusGradGetWorkspaceSize failed. ERROR: %d\n", ret); goto cleanup);
     if (workspaceSize > 0) {
         ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); goto cleanup);
     }
     ret = aclnnSoftplusGrad(workspaceAddr, workspaceSize, executor, stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftplusGrad failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclnnSoftplusGrad failed. ERROR: %d\n", ret); goto cleanup);
 
     ret = aclrtSynchronizeStream(stream);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", ret); goto cleanup);
 
     auto size = GetShapeSize(outShape);
     std::vector<float> resultData(size, 0);
     ret = aclrtMemcpy(
         resultData.data(), resultData.size() * sizeof(resultData[0]), outDeviceAddr, size * sizeof(resultData[0]),
         ACL_MEMCPY_DEVICE_TO_HOST);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("copy result from device to host failed. ERROR: %d\n", ret); goto cleanup);
     for (int64_t i = 0; i < size; i++) {
         LOG_PRINT("result[%ld] is: %f\n", i, resultData[i]);
     }
 
-    aclDestroyTensor(grad);
-    aclDestroyTensor(self);
-    aclDestroyTensor(out);
-    aclrtFree(gradDeviceAddr);
-    aclrtFree(selfDeviceAddr);
-    aclrtFree(outDeviceAddr);
-    if (workspaceSize > 0) {
+cleanup:
+    if (grad != nullptr) {
+        aclDestroyTensor(grad);
+    }
+    if (self != nullptr) {
+        aclDestroyTensor(self);
+    }
+    if (out != nullptr) {
+        aclDestroyTensor(out);
+    }
+    if (gradDeviceAddr != nullptr) {
+        aclrtFree(gradDeviceAddr);
+    }
+    if (selfDeviceAddr != nullptr) {
+        aclrtFree(selfDeviceAddr);
+    }
+    if (outDeviceAddr != nullptr) {
+        aclrtFree(outDeviceAddr);
+    }
+    if (workspaceAddr != nullptr) {
         aclrtFree(workspaceAddr);
     }
-    aclrtDestroyStream(stream);
-    aclrtResetDevice(deviceId);
+    if (stream != nullptr) {
+        aclrtDestroyStream(stream);
+        aclrtResetDevice(deviceId);
+    }
     aclFinalize();
-
-    return 0;
+    return ret;
 }

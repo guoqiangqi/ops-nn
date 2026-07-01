@@ -156,14 +156,18 @@ int main(int argc, char *argv[])
     const char *graph_name = "softplus_grad_ge_ir_test";
     Graph graph(graph_name);
     std::vector<ge::Tensor> input;
+    ge::Session *session = nullptr;
+    bool geInitialized = false;
+    int32_t ret = SUCCESS;
 
     printf("%s - INFO - [XIR]: Start to initialize ge\n", GetTime().c_str());
     std::map<AscendString, AscendString> global_options = {{"ge.exec.deviceId", "0"}, {"ge.graphRunMode", "1"}};
-    Status ret = ge::GEInitialize(global_options);
+    ret = ge::GEInitialize(global_options);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Initialize ge failed\n", GetTime().c_str());
         return FAILED;
     }
+    geInitialized = true;
     printf("%s - INFO - [XIR]: Initialize ge success\n", GetTime().c_str());
 
     std::vector<Operator> inputs{};
@@ -173,51 +177,68 @@ int main(int argc, char *argv[])
     ret = CreateOppInGraph(inDtype, input, inputs, outputs, graph);
     if (ret != SUCCESS) {
         printf("%s - ERROR - [XIR]: Create graph failed\n", GetTime().c_str());
-        return FAILED;
+        goto cleanup;
     }
 
     if (!inputs.empty() && !outputs.empty()) {
         graph.SetInputs(inputs).SetOutputs(outputs);
     }
 
-    std::map<AscendString, AscendString> build_options = {};
-    ge::Session *session = new Session(build_options);
-    if (session == nullptr) {
-        printf("%s - ERROR - [XIR]: Create session failed\n", GetTime().c_str());
-        return FAILED;
+    {
+        std::map<AscendString, AscendString> build_options = {};
+        session = new Session(build_options);
+        if (session == nullptr) {
+            printf("%s - ERROR - [XIR]: Create session failed\n", GetTime().c_str());
+            ret = FAILED;
+            goto cleanup;
+        }
     }
 
-    uint32_t graph_id = 0;
-    std::map<AscendString, AscendString> graph_options = {};
-    ret = session->AddGraph(graph_id, graph, graph_options);
+    {
+        uint32_t graph_id = 0;
+        std::map<AscendString, AscendString> graph_options = {};
+        ret = session->AddGraph(graph_id, graph, graph_options);
+        if (ret != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Add graph failed\n", GetTime().c_str());
+            goto cleanup;
+        }
 
-    printf("%s - INFO - [XIR]: Start to run graph\n", GetTime().c_str());
-    std::vector<ge::Tensor> output;
-    ret = session->RunGraph(graph_id, input, output);
-    if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Run graph failed\n", GetTime().c_str());
+        printf("%s - INFO - [XIR]: Start to run graph\n", GetTime().c_str());
+        std::vector<ge::Tensor> output;
+        ret = session->RunGraph(graph_id, input, output);
+        if (ret != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Run graph failed\n", GetTime().c_str());
+            goto cleanup;
+        }
+        printf("%s - INFO - [XIR]: Run graph success\n", GetTime().c_str());
+
+        for (size_t i = 0; i < output.size(); i++) {
+            string output_file = "./softplus_grad_ge_output_" + std::to_string(i) + ".bin";
+            uint8_t *output_data = output[i].GetData();
+            int64_t output_shape_size = output[i].GetTensorDesc().GetShape().GetShapeSize();
+            uint32_t data_size = output_shape_size * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
+            WriteDataToFile(output_file.c_str(), data_size, output_data);
+            printf("Output %zu: shape_size=%ld, data_size=%u, file=%s\n", i, output_shape_size, data_size,
+                   output_file.c_str());
+        }
+        printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
+    }
+
+cleanup:
+    if (session != nullptr) {
         delete session;
-        GEFinalize();
-        return FAILED;
+        session = nullptr;
     }
-    printf("%s - INFO - [XIR]: Run graph success\n", GetTime().c_str());
-
-    for (size_t i = 0; i < output.size(); i++) {
-        string output_file = "./softplus_grad_ge_output_" + std::to_string(i) + ".bin";
-        uint8_t *output_data = output[i].GetData();
-        int64_t output_shape_size = output[i].GetTensorDesc().GetShape().GetShapeSize();
-        uint32_t data_size = output_shape_size * GetDataTypeSize(output[i].GetTensorDesc().GetDataType());
-        WriteDataToFile(output_file.c_str(), data_size, output_data);
-        printf("Output %zu: shape_size=%ld, data_size=%u, file=%s\n", i, output_shape_size, data_size, output_file.c_str());
+    if (geInitialized) {
+        int32_t finRet = ge::GEFinalize();
+        if (finRet != SUCCESS) {
+            printf("%s - ERROR - [XIR]: Finalize ge failed\n", GetTime().c_str());
+            if (ret == SUCCESS) {
+                ret = FAILED;
+            }
+        } else {
+            printf("%s - INFO - [XIR]: Finalize ge success\n", GetTime().c_str());
+        }
     }
-
-    printf("%s - INFO - [XIR]: Precision is ok\n", GetTime().c_str());
-    delete session;
-    ret = ge::GEFinalize();
-    if (ret != SUCCESS) {
-        printf("%s - ERROR - [XIR]: Finalize ge failed\n", GetTime().c_str());
-        return FAILED;
-    }
-    printf("%s - INFO - [XIR]: Finalize ge success\n", GetTime().c_str());
-    return SUCCESS;
+    return ret;
 }
