@@ -560,10 +560,13 @@ UniqueGraphPtr DynamicQuantUpdateScatterV2FusionPass::Replacement(const std::uni
     auto r_In1 = replace_graph_builder.CreateInput(3);
     auto r_In2 = replace_graph_builder.CreateInput(4);
 
+    // Bitcast var from DT_INT32 → DT_INT4 inside replacement graph
+    auto r_In0_i4 = BuildBitcastNode(replace_graph_builder, r_In0, DT_INT4);
+
     std::vector<SubgraphInput> subgraph_inputs;
     match_result->ToSubgraphBoundary()->GetAllInputs(subgraph_inputs);
 
-    es::DynamicQuantUpdateScatterV2Output dynamic_quant_update_scatter_v2 = es::DynamicQuantUpdateScatterV2(r_x, r_indices, r_In0, r_In1, r_In2);
+    es::DynamicQuantUpdateScatterV2Output dynamic_quant_update_scatter_v2 = es::DynamicQuantUpdateScatterV2(r_x, r_indices, r_In0_i4, r_In1, r_In2);
 
     std::vector<es::EsTensorHolder> replace_outputs;
     replace_outputs.emplace_back(dynamic_quant_update_scatter_v2.ref_var);
