@@ -113,8 +113,6 @@ bool FusedMatMulAswBasicApiTiling::NeedLimitWorkspaceFusedTile(const std::string
 
 void FusedMatMulAswBasicApiTiling::LimitWorkspaceFusedTile()
 {
-    uint64_t oldBaseM = runInfo_.baseM;
-    uint64_t oldBaseN = runInfo_.baseN;
     runInfo_.baseM = BASIC_BLOCK_SIZE_128;
     runInfo_.baseN = std::min(runInfo_.baseN, BASIC_BLOCK_SIZE_256);
 
@@ -129,13 +127,6 @@ void FusedMatMulAswBasicApiTiling::LimitWorkspaceFusedTile()
         runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 * DB_SIZE <= compileInfo_.l0CSize ? DB_SIZE : 1UL;
     runInfo_.mixInfo.ubDB =
         runInfo_.baseM * runInfo_.baseN * DATA_SIZE_FP32 <= compileInfo_.ubSize ? DB_SIZE : 1UL;
-
-    printf("[FMM_INNER_TRACE][basic_aswt_tile_limit] baseM %lu->%lu baseN %lu->%lu "
-           "mL1=%lu nL1=%lu kL1=%lu usedCore=%lu l0cDB=%lu ubDB=%lu\n",
-           oldBaseM, runInfo_.baseM, oldBaseN, runInfo_.baseN,
-           runInfo_.baseM * runInfo_.stepM, runInfo_.baseN * runInfo_.stepN,
-           runInfo_.baseK * std::min(std::min(runInfo_.stepKa, runInfo_.stepKb), 4UL), runInfo_.usedCoreNum,
-           runInfo_.dbL0C, runInfo_.mixInfo.ubDB);
 }
 
 ge::graphStatus FusedMatMulAswBasicApiTiling::DoOpTiling() {

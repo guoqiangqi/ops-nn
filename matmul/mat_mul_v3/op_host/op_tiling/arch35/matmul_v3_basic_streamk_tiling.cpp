@@ -230,18 +230,6 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(basicApi ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL)
         .GetTilingKey();
-    if (std::string_view(context_->GetNodeType()) == "FusedMatMul") {
-        auto attrs = context_->GetAttrs();
-        const char* opType = (attrs == nullptr || attrs->GetAttrPointer<char>(3) == nullptr) ?
-            "<null>" : attrs->GetAttrPointer<char>(3);
-        auto innerPrecise = attrs == nullptr ? nullptr : attrs->GetAttrPointer<int64_t>(4);
-        OP_LOGI(args_.opName,
-                "[FMM_INNER_TRACE][streamk_tiling_key] nodeType=%s opType=%s innerPrecise=%ld basicApi=%d "
-                "m=%lu n=%lu k=%lu l0c2out=%d tilingKey=%llu",
-                context_->GetNodeType(), opType, innerPrecise == nullptr ? -1L : *innerPrecise, basicApi ? 1 : 0,
-                args_.mValue, args_.nValue, args_.kValue, static_cast<int>(l0C2Out_),
-                static_cast<unsigned long long>(tilingKeyValue));
-    }
     return tilingKeyValue;
 }
 

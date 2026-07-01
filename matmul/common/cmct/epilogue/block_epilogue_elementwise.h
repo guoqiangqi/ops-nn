@@ -33,9 +33,9 @@ namespace Gemm {
 namespace Block {
 
 /*
-模板参数名       含义                   低精度/高精度
+模板参数名       含义                    低精度/高精度
 DataTypeOut_    算子最终输出类型、x3类型  16/16
-DataTypeIn_     mm输出类型              16/32
+DataTypeIn_     mm输出类型               16/32
 */
 template <typename L0TileShape_, typename DataTypeOut_, typename DataTypeIn_, typename FusionOp_>
 class BlockEpilogueElementwise {
@@ -60,10 +60,6 @@ public:
     using DataTypeOut = DataTypeOut_;
     using DataTypeIn = DataTypeIn_;
     using FusionOp = FusionOp_;
-    // workspace 连续路径条件：升精度（DataTypeIn != DataTypeOut，对应 INNER_PRECISE=0）
-    // 且融合算子声明支持（add/mul=true，gelu/default=false）。
-    // 注意：kSupportsWorkspaceCopy=false 时，下文 RunFromWorkspace 整体被 if constexpr 跳过，
-    // 不会调用 fusionOp_(..., contiguous=true)，因此 gelu 等不需要新增 contiguous 重载。
     static constexpr bool useWorkspaceForC =
         !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value && FusionOp::kSupportsWorkspaceCopy;
     static constexpr uint16_t ZERO_FLAG = 0;
@@ -116,10 +112,7 @@ public:
         AscendC::DataCopyExtParams loadParams{
             1, static_cast<uint32_t>(copyElems * sizeof(DataTypeIn)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<DataTypeIn> padParams{false, 0, 0, 0};
-        // printf("============   matmul cpoyin ============\n");
-        // DumpTensor(workspaceGlobal_[wsBase], 0 ,copyElems);
         AscendC::DataCopyPad(cLocal_, workspaceGlobal_[wsBase], loadParams, padParams);
-        // DumpTensor(cLocal_, 0 ,copyElems);
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(ZERO_FLAG);
     }
@@ -194,8 +187,6 @@ public:
             int64_t rowOffset = stageOffset / blockShapeNAlign;
             int64_t rowCount = stageSize / blockShapeNAlign;
             
-            // printf("===== wsBase=%ld stageOffset=%ld stageSize=%ld\n", wsBase, stageOffset, stageSize);
-            // DumpTensor(workspaceGlobal_[wsBase + stageOffset], 0, stageSize);
             
             LoadCFromWorkspacePadded(wsBase + rowOffset * workspaceRowStride, rowCount, blockShapeN, workspaceRowStride);
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
@@ -225,23 +216,12 @@ public:
         BlockShape const& blockShape, int64_t blockShapeM, int64_t halfBlockShapeM, int64_t blockShapeN,
         int64_t dstOffset, int64_t N, int64_t flagId)
     {
-        // printf("===============  tail small 8 element ============\n");
-        // cube 侧 wsOffset = GetBlockIdx()(AIC 即逻辑 block idx) * curM0 * curN0。
-        // AIV 的 GetBlockIdx() 是 vector 原始编号（= 逻辑block * TaskRation + sub），与 AIC 不在同一编号空间，
-        // 必须除以 GetTaskRation() 归一化到逻辑 block，才能与 cube 写入的 workspace 槽位对齐。
         int64_t fullM = Get<0>(blockShape);
-        // cube writes workspace with useContiguousStride=true, so source rows are dense blockShapeN.
-        // 同一逻辑 block 的两个 AIV 子核共享该槽位，再按 GetSubBlockIdx() 各取 halfBlockShapeM 行。
         int64_t workspaceRowStride = blockShapeN;
 
         int64_t wsSlotBase = (AscendC::GetBlockIdx() / AscendC::GetTaskRation()) * workspaceSlotM_ * workspaceSlotN_;
         int64_t wsBase = wsSlotBase + AscendC::GetSubBlockIdx() * halfBlockShapeM * workspaceRowStride;
         int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
-        // printf("[DEBUG wsBase] blockIdx=%lld, taskRation=%lld, subBlockIdx=%lld, "
-        //         "fullM=%lld, blockShapeN=%lld, halfBlockShapeM=%lld, "
-        //         "wsBase=%lld, N:%d\n",
-        //         AscendC::GetBlockIdx(), AscendC::GetTaskRation(), AscendC::GetSubBlockIdx(),
-        //         fullM, blockShapeN, halfBlockShapeM, wsBase, N);
 
         if (N <= blockShapeN && workspaceRowStride == blockShapeN) {
             RunFromWorkspaceContiguous(wsBase, baseOffset, blockShapeM, blockShapeN, N);
@@ -261,12 +241,8 @@ public:
             cLocal_[stageOffset].template ReinterpretCast<DataTypeOut>();
         if constexpr (AscendC::IsSameType<DataTypeOut, DataTypeIn>::value) {
             outputLocal = cLocalTmp_;
-            // printf("================= matmul add result =============\n");
-            // DumpTensor(outputLocal, 0, stageSize);
         } else {
             Cast(outputLocal, cLocalTmp_, AscendC::RoundMode::CAST_RINT, stageSize);
-            // printf("================= matmul add  cast result =============\n");
-            // DumpTensor(outputLocal, 0, stageSize);
             AscendC::PipeBarrier<PIPE_V>();
         }
         return outputLocal;
@@ -323,7 +299,6 @@ public:
                           (halfBlockShapeM - AscendC::GetSubBlockIdx()) :
                           halfBlockShapeM;
         int64_t blockShapeN = Get<1>(blockShape);
-        // printf("=============== blockShapeN: %ld\n", blockShapeN);
         int64_t N = Get<MNK_N>(problemShape_);
         if constexpr (useWorkspaceForC) {
             if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) <= 8)) {

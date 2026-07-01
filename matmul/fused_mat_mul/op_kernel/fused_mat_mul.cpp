@@ -185,11 +185,6 @@ __global__ __aicore__ void fused_mat_mul(
 {
     AscendC::InitSocState();
     __gm__ uint8_t* user = AscendC::GetUserWorkspace(workspaceGM);
-    if (AscendC::GetBlockIdx() == 0) {
-        printf("[FMM_INNER_TRACE][kernel_entry] API_LEVEL=%d TRANS_MODEL=%d BATCH_ITER_MODEL=%d MODEL=%d "
-               "FULL_LOAD=%d L0C2OUT_MODEL=%d OPTYPE=%d INNER_PRECISE=%d\n",
-               API_LEVEL, TRANS_MODEL, BATCH_ITER_MODEL, MODEL, FULL_LOAD, L0C2OUT_MODEL, OPTYPE, INNER_PRECISE);
-    }
 
     constexpr bool aTran = (TRANS_MODEL == 1 || TRANS_MODEL == 3);
     constexpr bool bTran = (TRANS_MODEL == 2 || TRANS_MODEL == 3);
