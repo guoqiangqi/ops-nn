@@ -1211,18 +1211,6 @@ bool QuantMatmulChecker::CheckWeightNzDtype4Hifloat8() const
     return true;
 }
 
-bool QuantMatmulChecker::CheckWeightNzDtype4Int8() const
-{
-    if (!(x2Scale_->GetDataType() == op::DataType::DT_FLOAT || x2Scale_->GetDataType() == op::DataType::DT_BF16)) {
-        OP_LOGE_FOR_INVALID_DTYPE_WITH_REASON(
-            "aclnnQuantMatmulWeightNzGetWorkspaceSize", GetX2ScaleName().c_str(), op::ToString(x2Scale_->GetDataType()).GetString(),
-            "when the format of x2 is FRACTAL_NZ and input dtype is INT8, "
-            "the dtype of x2Scale must be FLOAT/BF16");
-        return false;
-    }
-    return true;
-}
-
 bool QuantMatmulChecker::CheckDtype4WeightNz() const
 {
     if (!CheckWeightNzAbDtypes()) {
@@ -1231,10 +1219,6 @@ bool QuantMatmulChecker::CheckDtype4WeightNz() const
 
     if (IsHif8Input(x1_, x2_)) {
         return CheckWeightNzDtype4Hifloat8();
-    }
-
-    if (IsInt8Input(x1_, x2_)) {
-        return CheckWeightNzDtype4Int8();
     }
 
     if (x1_->GetDataType() == op::DataType::DT_FLOAT4_E2M1 && x2_->GetDataType() == op::DataType::DT_FLOAT4_E2M1) {
