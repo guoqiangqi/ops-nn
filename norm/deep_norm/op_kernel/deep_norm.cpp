@@ -27,24 +27,11 @@ static constexpr uint32_t REPEAT_MAX = 64;
 template <typename T>
 class KernelDeepNorm {
 public:
-    __aicore__ inline KernelDeepNorm()
-    {}
-    __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y)
-    {
-        return y == 0 ? x : (x + y - 1) / y;
-    }
-    __aicore__ inline uint32_t ROUND_UP(uint32_t x)
-    {
-        return (x + blockNumEl - 1) / blockNumEl * blockNumEl;
-    }
-    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y)
-    {
-        return x < y ? x : y;
-    }
-    __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y)
-    {
-        return x > y ? x : y;
-    }
+    __aicore__ inline KernelDeepNorm() {}
+    __aicore__ inline uint32_t CEIL_DIV(uint32_t x, uint32_t y) { return y == 0 ? x : (x + y - 1) / y; }
+    __aicore__ inline uint32_t ROUND_UP(uint32_t x) { return (x + blockNumEl - 1) / blockNumEl * blockNumEl; }
+    __aicore__ inline uint32_t MIN(uint32_t x, uint32_t y) { return x < y ? x : y; }
+    __aicore__ inline uint32_t MAX(uint32_t x, uint32_t y) { return x > y ? x : y; }
 
     __aicore__ inline void ReduceSumShort(
         const LocalTensor<float>& dst_local1, const LocalTensor<float>& src_local, const LocalTensor<float>& tmp_local,
@@ -410,7 +397,8 @@ private:
         LocalTensor<T> gx_local = gx_que.AllocTensor<T>();
 
         uint32_t offset = proc_id * row_step * num_last_dim;
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         DataCopyPadParams temp;
         DataCopyParams copyInput;
         DataCopyParams copyParams;
@@ -440,7 +428,8 @@ private:
     {
         LocalTensor<T> beta_local = beta_que.AllocTensor<T>();
         LocalTensor<T> gamma_local = gamma_que.AllocTensor<T>();
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 ||  (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         DataCopyPadParams temp;
         DataCopyParams copyInput;
         DataCopyParams copyParams;
@@ -882,7 +871,8 @@ private:
         LocalTensor<float> rstd = rstd_que_fp32.DeQue<float>();
 
         uint32_t offset = proc_id * row_step * num_last_dim;
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         uint32_t offset2 = proc_id * row_step;
 
         DataCopyParams copyOutput;
@@ -932,7 +922,8 @@ private:
     {
         LocalTensor<T> x_local = x_que.AllocTensor<T>();
         LocalTensor<T> gx_local = gx_que.AllocTensor<T>();
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         DataCopyPadParams temp;
         DataCopyParams copyInput;
 
@@ -953,7 +944,8 @@ private:
     {
         LocalTensor<T> beta_local = beta_que.AllocTensor<T>();
         LocalTensor<T> gamma_local = gamma_que.AllocTensor<T>();
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         DataCopyPadParams temp;
         DataCopyParams copyParams;
 
@@ -1587,7 +1579,8 @@ private:
     __aicore__ inline void CommonCopyOutRes(int32_t offset, int32_t length)
     {
         LocalTensor<T> result = z_que.DeQue<T>();
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         DataCopyParams copyParams;
         copyParams.blockLen = length * sizeof(T);
         copyParams.blockCount = 1;
@@ -1619,7 +1612,8 @@ private:
         LocalTensor<float> mean = mean_que_fp32.DeQue<float>();
         LocalTensor<float> rstd = rstd_que_fp32.DeQue<float>();
 
-#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if __CCE_AICORE__ == 220 || __CCE_AICORE__ == 310 || \
+    (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
         DataCopyParams copyParams;
 
         copyParams.blockLen = sizeof(float);

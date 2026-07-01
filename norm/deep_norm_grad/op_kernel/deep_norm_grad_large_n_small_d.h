@@ -20,22 +20,31 @@
 template <typename T>
 class KernelDeepNormGradLargeNSmallD : public KernelDeepNormGradBase<T> {
 public:
-    __aicore__ inline KernelDeepNormGradLargeNSmallD()
-    {}
+    __aicore__ inline KernelDeepNormGradLargeNSmallD() {}
 
     __aicore__ inline void InitGM(
         GM_ADDR dataDy, GM_ADDR dataX, GM_ADDR dataGx, GM_ADDR dataRstd, GM_ADDR dataMean, GM_ADDR dataGamma,
         GM_ADDR outputDx, GM_ADDR outputDgx, GM_ADDR outputDgamma, GM_ADDR outputDbeta)
     {
-        dyGm.SetGlobalBuffer((__gm__ T*)dataDy + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        xGm.SetGlobalBuffer((__gm__ T*)dataX + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        gxGm.SetGlobalBuffer((__gm__ T*)dataGx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
+        dyGm.SetGlobalBuffer(
+            (__gm__ T*)dataDy + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
+        xGm.SetGlobalBuffer(
+            (__gm__ T*)dataX + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
+        gxGm.SetGlobalBuffer(
+            (__gm__ T*)dataGx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
         meanGm.SetGlobalBuffer((__gm__ float*)dataMean + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore, nDeal);
         rstdGm.SetGlobalBuffer((__gm__ float*)dataRstd + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore, nDeal);
         gammaGm.SetGlobalBuffer((__gm__ T*)dataGamma, dDimNum);
 
-        outputDxGm.SetGlobalBuffer((__gm__ T*)outputDx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
-        outputDgxGm.SetGlobalBuffer((__gm__ T*)outputDgx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum, static_cast<uint64_t>(nDeal) * dDimNum);
+        outputDxGm.SetGlobalBuffer(
+            (__gm__ T*)outputDx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
+        outputDgxGm.SetGlobalBuffer(
+            (__gm__ T*)outputDgx + static_cast<uint64_t>(GetBlockIdx()) * nDealPerCore * dDimNum,
+            static_cast<uint64_t>(nDeal) * dDimNum);
         outputDbetaGm.SetGlobalBuffer((__gm__ float*)outputDbeta, dDimNum);
         outputDgammaGm.SetGlobalBuffer((__gm__ float*)outputDgamma, dDimNum);
     }
@@ -49,7 +58,7 @@ public:
         uint64_t brcbNFp32 = static_cast<uint64_t>(brcbLineAlignedPer) * elemWithoutDInUBFp32 * sizeof(float);
         uint64_t brcbNDFp32 = static_cast<uint64_t>(brcbLineAlignedPer) * elemWithDInUB * sizeof(float);
 
-        pipe.InitBuffer(dyQue, BUFFER_NUM, sizeND); 
+        pipe.InitBuffer(dyQue, BUFFER_NUM, sizeND);
         pipe.InitBuffer(xQue, BUFFER_NUM, sizeND);
         pipe.InitBuffer(gxQue, BUFFER_NUM, sizeND);
         pipe.InitBuffer(meanQue, BUFFER_NUM, brcbNFp32);
@@ -59,7 +68,7 @@ public:
         pipe.InitBuffer(outputPdGxQue, BUFFER_NUM, sizeND);
         pipe.InitBuffer(outputPdBetaQue, BUFFER_NUM, sizeDFp32);
         pipe.InitBuffer(outputPdGammaQue, BUFFER_NUM, sizeDFp32);
-        
+
         // tmp buffer
         pipe.InitBuffer(tmpNDBuf, sizeNDFp32);
         pipe.InitBuffer(brcbNDBuf1, brcbNDFp32);
@@ -140,7 +149,7 @@ public:
     }
 
     __aicore__ inline void Process()
-    {   
+    {
         CopyInPre(dDimNum);
         LocalTensor<T> gamma = gammaQue.DeQue<T>();
         LocalTensor<float> dbeta = outputPdBetaQue.AllocTensor<float>();
@@ -409,7 +418,7 @@ private:
         uint64_t processElemND = static_cast<uint64_t>(processNCount) * elemWithDInUB;
         uint32_t brcbRepTimes = brcbLineAligned / BRCB_ONCE_ELEM;
         uint8_t brcbBlockStride = elemWithDInUB / FLOAT_BLOCK_ELEM;
-        uint16_t brcbRepStride = brcbBlockStride * BRCB_ONCE_ELEM; 
+        uint16_t brcbRepStride = brcbBlockStride * BRCB_ONCE_ELEM;
 
         // 1.1. x_sum = alpha * x + gx
         Axpy(inputGx, inputX, alphaVal, processElemND);
@@ -418,16 +427,20 @@ private:
         this->Level0MulFp32Short(outputDgx, inputDy, inputGamma, elemWithDInUB, processNCount, processElem);
         PipeBarrier<PIPE_V>();
         // 1.3. brcb mean
-        for (uint32_t colIdx1 = 0; colIdx1 < processNCount; colIdx1 ++) {
+        for (uint32_t colIdx1 = 0; colIdx1 < processNCount; colIdx1++) {
             for (uint32_t elemIndex1 = 0; elemIndex1 < elemWithDInUB; elemIndex1 += FLOAT_BLOCK_ELEM) {
-                Brcb(brcbNDBufLocal1[colIdx1 * elemWithDInUB + elemIndex1], inputMean[colIdx1 * FLOAT_BLOCK_ELEM], brcbRepTimes, {brcbBlockStride, brcbRepStride});
+                Brcb(
+                    brcbNDBufLocal1[colIdx1 * elemWithDInUB + elemIndex1], inputMean[colIdx1 * FLOAT_BLOCK_ELEM],
+                    brcbRepTimes, {brcbBlockStride, brcbRepStride});
             }
         }
         PipeBarrier<PIPE_V>();
         // 1.4. brcb rstd
-        for (uint32_t colIdx2 = 0; colIdx2 < processNCount; colIdx2 ++) {
+        for (uint32_t colIdx2 = 0; colIdx2 < processNCount; colIdx2++) {
             for (uint32_t elemIndex2 = 0; elemIndex2 < elemWithDInUB; elemIndex2 += FLOAT_BLOCK_ELEM) {
-                Brcb(brcbNDBufLocal2[colIdx2 * elemWithDInUB + elemIndex2], inputRstd[colIdx2 * FLOAT_BLOCK_ELEM], brcbRepTimes, {brcbBlockStride, brcbRepStride});
+                Brcb(
+                    brcbNDBufLocal2[colIdx2 * elemWithDInUB + elemIndex2], inputRstd[colIdx2 * FLOAT_BLOCK_ELEM],
+                    brcbRepTimes, {brcbBlockStride, brcbRepStride});
             }
         }
         PipeBarrier<PIPE_V>();
@@ -441,7 +454,7 @@ private:
         // 2.3. d_mean/d_gx process: tmpTensor1 * rstd
         Mul(tmpNDBufLocal, outputDgx, brcbNDBufLocal2, processElemND);
         PipeBarrier<PIPE_V>();
-        
+
         // 3.1. d_gamma process: tmpTensor2 * rstd
         Mul(outputDx, inputGx, brcbNDBufLocal2, processElemND);
         PipeBarrier<PIPE_V>();
@@ -450,9 +463,11 @@ private:
         PipeBarrier<PIPE_V>();
 
         // 4.1. brcb rstd^3
-        for (uint32_t colIdx3 = 0; colIdx3 < processNCount; colIdx3 ++) {
+        for (uint32_t colIdx3 = 0; colIdx3 < processNCount; colIdx3++) {
             for (uint32_t elemIndex3 = 0; elemIndex3 < elemWithDInUB; elemIndex3 += FLOAT_BLOCK_ELEM) {
-                Brcb(brcbNDBufLocal1[colIdx3 * elemWithDInUB + elemIndex3], inputRstd[colIdx3 * FLOAT_BLOCK_ELEM], brcbRepTimes, {brcbBlockStride, brcbRepStride});
+                Brcb(
+                    brcbNDBufLocal1[colIdx3 * elemWithDInUB + elemIndex3], inputRstd[colIdx3 * FLOAT_BLOCK_ELEM],
+                    brcbRepTimes, {brcbBlockStride, brcbRepStride});
             }
         }
         PipeBarrier<PIPE_V>();
