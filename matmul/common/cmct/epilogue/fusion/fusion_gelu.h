@@ -55,6 +55,8 @@ public:
     int64_t ubCalcN_{0};
     int64_t strideN_{0};
     AscendC::LocalTensor<DataTypeIn> inputLocal_;
+    // gelu 不参与 baseM*baseN 连续 workspace 路径，维持原有行为
+    static constexpr bool kSupportsWorkspaceCopy = false;
 
     template <class LocalTensor>
     __aicore__ inline void Init(Params const& params, LocalTensor ubTensor, int64_t ubCalcM, int64_t ubCalcN,

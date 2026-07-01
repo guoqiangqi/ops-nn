@@ -384,6 +384,14 @@ ge::graphStatus FusedMatMulBuiltInTiling::DoTiling()
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
     fusedMatmulTilingKey.SetFusedOpType(FUSED_OP_TYPE_MAP.at(opType));
+    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    OPS_CHECK_NULL_WITH_CONTEXT(context_, innerPrecise);
+    printf("[FMM_INNER_TRACE][builtin_tiling_attr] opType=%s innerPrecise=%ld m=%lu n=%lu k=%lu "
+           "batchC=%lu hasBias=%d hasX3=%d isHf32=%d\n",
+           opType.c_str(), *innerPrecise, args_.mValue, args_.nValue, args_.kValue,
+           args_.batchInfo == nullptr ? 0UL : args_.batchInfo->batchC, args_.hasBias ? 1 : 0,
+           args_.hasX3Input ? 1 : 0, args_.isHf32 ? 1 : 0);
+    fusedMatmulTilingKey.SetInnerPrecise(static_cast<FusedInnerPrecise>(*innerPrecise));
     MatMulTilingCfg tilingCfg(
         false, context_->GetCompileInfo(), reinterpret_cast<void*>(&args_), &fusedMatmulTilingKey);
     OPS_CHECK_NULL_WITH_CONTEXT(context_, tilingCfg.compileInfo);

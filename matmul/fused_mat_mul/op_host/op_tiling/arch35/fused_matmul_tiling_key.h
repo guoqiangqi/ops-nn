@@ -22,6 +22,13 @@
 namespace optiling {
 namespace fused_matmul {
 using namespace matmul_v3_advanced;
+
+enum class FusedInnerPrecise : std::uint8_t
+{
+    HIGH_PRECISION = 0,
+    HIGH_PERFORMANCE = 1,
+};
+
 class FusedMatmulTilingKey : public matmul_v3_advanced::MatMulV3TilingKey {
 public:
     uint64_t GetTilingKey() const override;
@@ -32,8 +39,15 @@ public:
         return *this;
     }
 
+    FusedMatmulTilingKey& SetInnerPrecise(FusedInnerPrecise innerPrecise)
+    {
+        innerPrecise_ = innerPrecise;
+        return *this;
+    }
+
 protected:
     FusedOpType fusedOpType_ = FusedOpType::NONE;
+    FusedInnerPrecise innerPrecise_ = FusedInnerPrecise::HIGH_PRECISION;
 };
 } // namespace fused_matmul
 } // namespace optiling
