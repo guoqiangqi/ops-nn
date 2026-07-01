@@ -30,7 +30,8 @@
  * Tiling internals (covers ApplyAdamWithAmsgradV2TilingFunc helpers):
  *   - GetShapeAttrsInfo: var/m/v/vhat/grad shape-size equality + dtype whitelist
  *   - Empty tensor fast path (totalNum==0): BlockDim=1, blockFactor=ubFactor=0
- *   - bytesPerElem: fp32=60, fp16/bf16=72; UB split + 32B alignment
+ *   - GetShapeAttrsInfo: m/v/vhat/grad dtype must equal var dtype (heterogeneous -> FAILED)
+ *   - bytesPerElem: fp32=72, fp16/bf16=72; UB split + 32B alignment
  *
  * Test coverage (16 cases):
  *   T01  FP32 small shape (single-core retreat boundary)
@@ -49,6 +50,7 @@
  *   T14  v.shape mismatch -> FAILED
  *   T15  Rank-8 boundary shape (high-dim path) -> SUCCESS
  *   T16  Unsupported dtype (INT32) -> FAILED
+ *   T17  Heterogeneous dtype (var=FP32, m=FP16) -> FAILED (m/v/vhat/grad vs var consistency)
  */
 
 #include <gtest/gtest.h>
@@ -230,6 +232,84 @@ static ApplyAdamWithAmsgradV2TilingResult DoApplyAdamWithAmsgradV2ValidCase(
     return DoApplyAdamWithAmsgradV2TilingCase(
         tensorShape, tensorShape, tensorShape, tensorShape, tensorShape,
         tensorDtype, ge::FORMAT_ND);
+}
+
+// Heterogeneous-dtype builder: var/m/v/vhat/grad share tensorShape but each may
+// carry an independent dtype. Used to exercise the m/v/vhat/grad-vs-var dtype
+// consistency check in GetShapeAttrsInfo (heterogeneous dtype must FAIL).
+static ge::graphStatus DoApplyAdamWithAmsgradV2HeteroDtypeCase(
+    const std::initializer_list<int64_t>& tensorShape,
+    ge::DataType varDtype, ge::DataType mDtype, ge::DataType vDtype,
+    ge::DataType vhatDtype, ge::DataType gradDtype)
+{
+    fe::PlatFormInfos platFormInfo;
+    map<string, string> socInfos;
+    map<string, string> aicoreSpec;
+    map<string, string> intrinsics;
+    map<string, string> socVersion = {{"Short_SoC_version", "ASCEND950"}};
+    InitPlatForm(platFormInfo, socInfos, aicoreSpec, intrinsics, socVersion);
+
+    std::string opType("ApplyAdamWithAmsgradV2");
+    auto opImpl = gert::OpImplRegistry::GetInstance().GetOpImpl(opType.c_str());
+    EXPECT_NE(opImpl, nullptr);
+    if (opImpl == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+    auto tiling_func = opImpl->tiling;
+
+    auto param = gert::TilingData::CreateCap(4096);
+    auto workspace_size_holer = gert::ContinuousVector::Create<size_t>(4096);
+    auto ws_size = reinterpret_cast<gert::ContinuousVector*>(workspace_size_holer.get());
+    EXPECT_NE(param, nullptr);
+    if (param == nullptr) {
+        return ge::GRAPH_FAILED;
+    }
+
+    std::initializer_list<int64_t> scalarShape = {1};
+    gert::StorageShape tensorStorage = {tensorShape, tensorShape};
+    gert::StorageShape scalarStorage = {scalarShape, scalarShape};
+
+    ApplyAdamWithAmsgradV2UtCompileInfo compileInfo;
+
+    auto holder = gert::TilingContextFaker()
+                      .SetOpType(opType)
+                      .NodeIoNum(11, 4)
+                      .IrInstanceNum({1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1})
+                      .InputShapes(
+                          {&tensorStorage, &tensorStorage, &tensorStorage, &tensorStorage,
+                           &scalarStorage, &scalarStorage, &scalarStorage,
+                           &scalarStorage, &scalarStorage, &scalarStorage, &tensorStorage})
+                      .OutputShapes({&tensorStorage, &tensorStorage, &tensorStorage, &tensorStorage})
+                      .CompileInfo(&compileInfo)
+                      .PlatformInfo(reinterpret_cast<char*>(&platFormInfo))
+                      .NodeInputTd(0, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)     // var
+                      .NodeInputTd(1, mDtype, ge::FORMAT_ND, ge::FORMAT_ND)       // m
+                      .NodeInputTd(2, vDtype, ge::FORMAT_ND, ge::FORMAT_ND)       // v
+                      .NodeInputTd(3, vhatDtype, ge::FORMAT_ND, ge::FORMAT_ND)    // vhat
+                      .NodeInputTd(4, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // beta1_power
+                      .NodeInputTd(5, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // beta2_power
+                      .NodeInputTd(6, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // lr
+                      .NodeInputTd(7, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // beta1
+                      .NodeInputTd(8, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // beta2
+                      .NodeInputTd(9, ge::DT_FLOAT, ge::FORMAT_ND, ge::FORMAT_ND) // epsilon
+                      .NodeInputTd(10, gradDtype, ge::FORMAT_ND, ge::FORMAT_ND)   // grad
+                      .NodeOutputTd(0, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)    // var_out
+                      .NodeOutputTd(1, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)    // m_out
+                      .NodeOutputTd(2, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)    // v_out
+                      .NodeOutputTd(3, varDtype, ge::FORMAT_ND, ge::FORMAT_ND)    // vhat_out
+                      .TilingData(param.get())
+                      .Workspace(ws_size)
+                      .Build();
+
+    gert::TilingContext* tiling_context = holder.GetContext<gert::TilingContext>();
+    EXPECT_NE(tiling_context->GetPlatformInfo(), nullptr);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("SoCInfo", socInfos);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreSpec", aicoreSpec);
+    tiling_context->GetPlatformInfo()->SetCoreNumByCoreType("AICore");
+    tiling_context->GetPlatformInfo()->SetPlatformRes("AICoreintrinsicDtypeMap", intrinsics);
+    tiling_context->GetPlatformInfo()->SetPlatformRes("version", socVersion);
+
+    return tiling_func(tiling_context);
 }
 
 // =====================================================================
@@ -426,4 +506,18 @@ TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_unsupported_dtype
 {
     auto result = DoApplyAdamWithAmsgradV2ValidCase({2048}, ge::DT_INT32);
     EXPECT_EQ(result.status, ge::GRAPH_FAILED);
+}
+
+// =====================================================================
+// T17 Heterogeneous dtype: var=FP32 but m=FP16 -> FAILED.
+// Covers the m/v/vhat/grad-vs-var dtype consistency check in
+// GetShapeAttrsInfo (kernel is single DTYPE_X template; heterogeneous
+// dtype would mis-read bytes at wrong word width).
+// =====================================================================
+TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_hetero_dtype_m_mismatch)
+{
+    auto status = DoApplyAdamWithAmsgradV2HeteroDtypeCase(
+        {2048}, /*var=*/ge::DT_FLOAT, /*m=*/ge::DT_FLOAT16,
+        /*v=*/ge::DT_FLOAT, /*vhat=*/ge::DT_FLOAT, /*grad=*/ge::DT_FLOAT);
+    EXPECT_EQ(status, ge::GRAPH_FAILED);
 }

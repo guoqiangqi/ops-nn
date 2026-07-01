@@ -14,7 +14,7 @@
  *
  * fp32 逐元素 5 步路径。
  *   核数 GetCoreNumAiv 动态获取，UB GetCoreMemSize 动态获取，均禁止硬编码。
- *   UB 占用：5 IO queue + 4 out queue × 4B + 4 fp32 tmp × 4B ≈ 13×4=52 B/elem，保守取 60。
+ *   UB 占用：5 in(VECIN) + 4 out(VECOUT) × 4B + 7 fp32 buf × 4B = 16×4=64 B/elem，含安全余量取 72。
  */
 #include "register/op_def_registry.h"
 #include "op_common/log/log.h"
@@ -35,10 +35,9 @@ using Ops::Base::FloorAlign;
 using Ops::Base::GetUbBlockSize;
 
 constexpr uint32_t WS_SYS_SIZE = 0U;
-constexpr int64_t TYPE_SIZE_FP32 = 4;
 constexpr size_t WORKSPACE_NUM = 1;
-// fp32 直算：5 in + 4 out IO × 4B + 4 fp32 tmp × 4B = 52；保守取 60
-constexpr int64_t FP32_BYTES_PER_ELEM = 60;
+// fp32 直算：5 in(VECIN) + 4 out(VECOUT) × 4B + 7 fp32 buf × 4B = 16×4=64；含安全余量取 72
+constexpr int64_t FP32_BYTES_PER_ELEM = 72;
 // fp16/bf16 升精度：9 IO × 2B + 9 fp32 升精度 × 4B + 2 fp32 tmp × 4B = 62；保守取 72
 constexpr int64_t HALF_BYTES_PER_ELEM = 72;
 
@@ -122,6 +121,18 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
                         "ApplyAdamWithAmsgradV2: only float32/float16/bfloat16 supported, var dtype=%d.",
                         static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
+
+    // m/v/vhat/grad 必须与 var 同 dtype：kernel 统一 DTYPE_X 单模板，异构 dtype 会按错误字宽错读字节
+    const int consistencyIdx[] = {IDX_M, IDX_V, IDX_VHAT, IDX_GRAD};
+    for (int idx : consistencyIdx) {
+        auto desc = context->GetInputDesc(idx);
+        OP_CHECK_NULL_WITH_CONTEXT(context, desc);
+        OP_CHECK_IF(desc->GetDataType() != *dataType,
+                    OP_LOGE(context,
+                            "ApplyAdamWithAmsgradV2: input[%d] dtype=%d must equal var dtype=%d.",
+                            idx, static_cast<int>(desc->GetDataType()), static_cast<int>(*dataType)),
+                    return ge::GRAPH_FAILED);
+    }
     return ge::GRAPH_SUCCESS;
 }
 
@@ -168,8 +179,9 @@ static float Bf16ToFloat(uint16_t b)
     return f;
 }
 
-// 标量按其真实 dtype 解码为 float：scalar dtype 跟随 var dtype（fp32/fp16/bf16），
-// 不可一律按 fp32 读取，否则 fp16/bf16 标量字节被错读为 float（v_out/lr_t 全错）。
+// 标量按 tensor 真实 dtype 解码为 float。契约层面：proto/def 已将 6 个标量锁定为 DT_FLOAT，
+// 正常路径恒走 float 分支。此处仍按 tensor 真实 dtype 分支解码，属防御性处理：
+// 上游若异常传入 fp16/bf16 标量，可避免直接按 float 错读字节（v_out/lr_t 全错），非契约放开。
 static float ReadScalarTensor(gert::TilingContext* context, int inputIdx)
 {
     const gert::Tensor* tensor = context->GetInputTensor(inputIdx);
@@ -227,7 +239,6 @@ static int64_t CalcBlockTiling(gert::TilingContext* context, ApplyAdamWithAmsgra
     if (ubFactor <= 0) {
         ubFactor = alignElems;
     }
-    (void)TYPE_SIZE_FP32;
     if (ubFactor > tiling->blockFactor) {
         ubFactor = tiling->blockFactor;
     }
