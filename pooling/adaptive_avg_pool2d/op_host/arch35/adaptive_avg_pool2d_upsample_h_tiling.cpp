@@ -56,9 +56,16 @@ bool AdaptiveAvgPool2dUpsampleHTiling::IsCapable()
     bool isWSmall = (input_.wIn <= UPSAMPLE_H_WIN_THRESHOLD);
     bool isWOutBounded = (input_.wOut <= UPSAMPLE_H_MAX_WOUT);
     bool isNcEnough = (input_.nIn * input_.cIn >= computeInfo_.vfLen / UPSAMPLE_H_DOUBLE);
-    // When the kernel is small enough for SmallKernel (kH*kW < 128), SmallKernel
-    // is typically more efficient. Yield to SmallKernel (priority 4) in those cases.
+    // UB feasibility check must mirror DoOpTiling's ncFactor fallback: for fp16/bf16,
+    // DoOpTiling may halve ncFactor (vfLen -> vfLen/2) to fit UB. IsCapable must try the
+    // same fallback, otherwise a case that DoOpTiling could handle with ncFactor=vfLen/2
+    // is wrongly rejected here (ncFactor=vfLen only) and sinks to SmallKernel.
     bool ubFit = IsMeetUbSize();
+    if (!ubFit && computeInfo_.xDtypeSize == UPSAMPLE_H_DOUBLE) {
+        computeInfo_.ncFactor = computeInfo_.vfLen / UPSAMPLE_H_DOUBLE;
+        ubFit = IsMeetUbSize();
+        computeInfo_.ncFactor = computeInfo_.vfLen;  // restore; DoOpTiling recomputes
+    }
     bool isCapable = isHUpsampling && isWDownsampling && isWSmall && isWOutBounded &&
                      isNcEnough && ubFit;
 
