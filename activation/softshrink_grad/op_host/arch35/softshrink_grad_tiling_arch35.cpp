@@ -130,92 +130,45 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
+static int64_t GetInputElemBytes(ge::DataType dataType)
 {
-    OP_LOGI(context->GetNodeName(), "Enter SoftShrinkGradTilingFunc");
-    // 1. Get platform info
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
-
-    // 2. Get shape, attrs info
-    int64_t totalIdx;
-    ge::DataType dataType;
-    float lambd;
-    OP_CHECK_IF(
-        GetShapeAttrsInfo(context, &totalIdx, &dataType, &lambd) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
-
-    // 3. Get workspace size
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
-
-    // 4. Fill TilingData
-    SoftShrinkGradTilingData* tiling = context->GetTilingData<SoftShrinkGradTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(SoftShrinkGradTilingData), 0, sizeof(SoftShrinkGradTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
-
-    // Empty tensor check
-    if (totalIdx == 0) {
-        tiling->dim0 = 0;
-        context->SetBlockDim(1);
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), 0);
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // Determine element byte sizes
-    int64_t inputElemBytes = 0;
     switch (dataType) {
-        case ge::DT_FLOAT:   inputElemBytes = 4; break;
-        case ge::DT_FLOAT16: inputElemBytes = 2; break;
-        case ge::DT_BF16:    inputElemBytes = 2; break;
-        default: return ge::GRAPH_FAILED;
+        case ge::DT_FLOAT:   return 4;
+        case ge::DT_FLOAT16: return 2;
+        case ge::DT_BF16:    return 2;
+        default: return 0;
     }
+}
 
-    // Calculate bufferDivisor based on dtype
-    // Compute in bits to handle the fractional 1/8 byte for cmpMask
-    // bufferDivisorBits = total bits per element across all buffers
-    // Note: We need 2 mask buffers (cmpMask + nanMask) = 2 bits/elem
-    int64_t bufferDivisorBits;
+// 2 mask buffers (cmpMask + nanMask) = 2 bits/elem
+static int64_t CalcBufferDivisorBits(ge::DataType dataType, bool doubleBuffer)
+{
     if (dataType == ge::DT_FLOAT) {
-        // FP32: 3 queued buffers (grad, x, out) * 4B + 1 calc buffer (absX) * 4B + 2 masks * 1 bit
-        // = 4 * 32 bits + 2 = 130 bits/elem
-        bufferDivisorBits = 4 * 32 + 2; // 130 bits/elem (single buffer)
-    } else {
-        // FP16/BF16: 3 queued buffers * 2B + 4 calc buffers (gradFP32,xFP32,absX,outFP32) * 4B + 2 masks * 1 bit
-        // = 3*16 + 4*32 + 2 = 48 + 128 + 2 = 178 bits/elem (single buffer)
-        bufferDivisorBits = 3 * 16 + 4 * 32 + 2; // 178 bits/elem (single buffer)
+        // single: 3 queued*4B + 1 calc*4B + 2 masks = 130; double: 6 queued*4B + 1 calc*4B + 2 = 226
+        return doubleBuffer ? (6 * 32 + 1 * 32 + 2) : (4 * 32 + 2);
     }
+    // FP16/BF16: single: 3 queued*2B + 4 calc*4B + 2 = 178; double: 6 queued*2B + 4 calc*4B + 2 = 226
+    return doubleBuffer ? (6 * 16 + 4 * 32 + 2) : (3 * 16 + 4 * 32 + 2);
+}
 
-    // Determine double buffer mode
-    uint64_t useDoubleBuffer = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
-    if (useDoubleBuffer) {
-        // Double buffer: queued buffers get doubled (3 queued * 2)
-        if (dataType == ge::DT_FLOAT) {
-            // 6 queued * 4B + 1 calc * 4B + 2 masks * 1 bit
-            bufferDivisorBits = 6 * 32 + 1 * 32 + 2; // 226 bits/elem
-        } else {
-            // 6 queued * 2B + 4 calc * 4B + 2 masks * 1 bit
-            bufferDivisorBits = 6 * 16 + 4 * 32 + 2; // 226 bits/elem
-        }
-    }
+static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataType dataType,
+                                         int64_t totalIdx, uint64_t ubSize, int64_t coreNum,
+                                         SoftShrinkGradTilingData* tiling, uint32_t* bufferMode)
+{
+    int64_t inputElemBytes = GetInputElemBytes(dataType);
+    OP_CHECK_IF(inputElemBytes == 0, OP_LOGE(context, "unsupported dtype"), return ge::GRAPH_FAILED);
 
-    // Available UB = total UB - Select mode 1 reserve (8KB)
+    *bufferMode = (totalIdx > MIN_SPLIT_THRESHOLD) ? 1 : 0;
+    int64_t bufferDivisorBits = CalcBufferDivisorBits(dataType, *bufferMode != 0);
+
     int64_t availableUbBits = (static_cast<int64_t>(ubSize) - SELECT_MODE1_RESERVE) * 8;
     OP_CHECK_IF(availableUbBits <= 0, OP_LOGE(context, "UB too small"), return ge::GRAPH_FAILED);
 
-    // Calculate ubFormer
     int64_t maxElemNum = availableUbBits / bufferDivisorBits;
     int64_t alignFactor = ALIGN_256 / inputElemBytes;
     int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
     OP_CHECK_IF(ubFormer <= 0, OP_LOGE(context, "ubFormer is 0"), return ge::GRAPH_FAILED);
 
-    // Multi-core split
     int64_t minDtypeBits = inputElemBytes * 8;
     int64_t computedCoreNum = CeilDiv(totalIdx * minDtypeBits, MIN_TILING_BITS);
     int64_t usedCoreNum = std::min(computedCoreNum, coreNum);
@@ -224,19 +177,52 @@ static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
     int64_t blockFormer = CeilAlign(CeilDiv(totalIdx, usedCoreNum), ELEM_ALIGN_FACTOR);
     int64_t blockNum = CeilDiv(totalIdx, blockFormer);
 
-    // Fill tiling data
     tiling->dim0 = totalIdx;
     tiling->coreNum = static_cast<int32_t>(blockNum);
     tiling->blockFormer = blockFormer;
     tiling->blockNum = blockNum;
     tiling->ubFormer = ubFormer;
+
+    return ge::GRAPH_SUCCESS;
+}
+
+static ge::graphStatus SoftShrinkGradTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGI(context->GetNodeName(), "Enter SoftShrinkGradTilingFunc");
+
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"), return ge::GRAPH_FAILED);
+
+    int64_t totalIdx;
+    ge::DataType dataType;
+    float lambd;
+    OP_CHECK_IF(GetShapeAttrsInfo(context, &totalIdx, &dataType, &lambd) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeAttrsInfo error"), return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"), return ge::GRAPH_FAILED);
+
+    SoftShrinkGradTilingData* tiling = context->GetTilingData<SoftShrinkGradTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(memset_s(tiling, sizeof(SoftShrinkGradTilingData), 0, sizeof(SoftShrinkGradTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
+
+    if (totalIdx == 0) {
+        tiling->dim0 = 0;
+        context->SetBlockDim(1);
+        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), 0);
+        return ge::GRAPH_SUCCESS;
+    }
+
+    uint32_t bufferMode;
+    OP_CHECK_IF(CalcTilingParams(context, dataType, totalIdx, ubSize, coreNum, tiling, &bufferMode) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "CalcTilingParams error"), return ge::GRAPH_FAILED);
+
     tiling->lambd = lambd;
-
-    context->SetBlockDim(blockNum);
-
-    // Set TilingKey: (dataType, bufferMode)
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, useDoubleBuffer);
+    context->SetBlockDim(tiling->blockNum);
+    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType), bufferMode);
 
     return ge::GRAPH_SUCCESS;
 }
