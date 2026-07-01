@@ -14,7 +14,7 @@
  * \file apply_adam_with_amsgrad_v2_kernel.h
  * \brief ApplyAdamWithAmsgradV2 算子 Kernel 类（arch35 / DAV_3510）
  *
- * 全 dtype：fp32 直算，fp16/bf16 走 CopyIn → Cast(T→FP32) → 5 步计算 → Cast(FP32→T) → CopyOut。
+ * fp32-only：CopyIn → fp32 计算缓存 → 5 步计算 → CopyOut（无 dtype 升/降精度）。
  *   lr_t   = lr * sqrt(1 - beta2_power) / (1 - beta1_power)
  *   m_t    = beta1 * m + (1 - beta1) * grad
  *   v_t    = beta2 * v + (1 - beta2) * grad^2
@@ -22,7 +22,7 @@
  *   var_t  = var - lr_t * m_t / (sqrt(vhat_t) + epsilon)   ← epsilon 顺序锁定 sqrt(vhat)+eps
  *
  * lr_t 为标量，host 已读 beta1_power/beta2_power/lr，kernel 内计算；m/v/vhat 四状态 in-place 写回。
- * 中间累加全部 FP32（fp16/bf16 升精度），末端 cast 回 T，承接精度容差。
+ * 全程 FP32 计算，输入/计算/输出三组 buffer 全程不重叠（末核尾块<8 无别名丢块）。
  */
 #ifndef APPLY_ADAM_WITH_AMSGRAD_V2_KERNEL_H
 #define APPLY_ADAM_WITH_AMSGRAD_V2_KERNEL_H
@@ -39,7 +39,6 @@ using namespace AscendC;
 template <typename T>
 class ApplyAdamWithAmsgradV2 {
     static constexpr int32_t BUFFER_NUM = 1;  // single_buffer
-    static constexpr bool NEED_CAST = !IsSameType<T, float>::value;  // fp16/bf16 升精度
 
 public:
     __aicore__ inline ApplyAdamWithAmsgradV2() {}
@@ -204,21 +203,13 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::LoadAndUpcast(int64_t currentN
     tmpA_ = tmpBufA_.Get<float>();
     tmpB_ = tmpBufB_.Get<float>();
 
-    if constexpr (NEED_CAST) {
-        Cast(varF_, varIn, RoundMode::CAST_NONE, currentNum);
-        Cast(mF_, mIn, RoundMode::CAST_NONE, currentNum);
-        Cast(vF_, vIn, RoundMode::CAST_NONE, currentNum);
-        Cast(vhatF_, vhatIn, RoundMode::CAST_NONE, currentNum);
-        Cast(gradF_, gradIn, RoundMode::CAST_NONE, currentNum);
-    } else {
-        // fp32：输入(VECIN)→fp32Buf 计算→VECOUT 写回，三组 buffer 全程不重叠，
-        // 末核尾块<8(<32B) 不再出现 in-place reinterpret 别名导致的写回丢块。
-        Adds(varF_, varIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(mF_, mIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(vF_, vIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(vhatF_, vhatIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-        Adds(gradF_, gradIn.template ReinterpretCast<float>(), 0.0f, currentNum);
-    }
+    // fp32：输入(VECIN)→fp32Buf 计算→VECOUT 写回，三组 buffer 全程不重叠，
+    // 末核尾块<8(<32B) 不再出现 in-place reinterpret 别名导致的写回丢块。
+    Adds(varF_, varIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+    Adds(mF_, mIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+    Adds(vF_, vIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+    Adds(vhatF_, vhatIn.template ReinterpretCast<float>(), 0.0f, currentNum);
+    Adds(gradF_, gradIn.template ReinterpretCast<float>(), 0.0f, currentNum);
 
     inQueVar_.FreeTensor(varIn);
     inQueM_.FreeTensor(mIn);
@@ -258,18 +249,11 @@ __aicore__ inline void ApplyAdamWithAmsgradV2<T>::ComputeAmsgrad(int64_t current
 template <typename T>
 __aicore__ inline void ApplyAdamWithAmsgradV2<T>::DowncastAndStore(int64_t currentNum)
 {
-    if constexpr (NEED_CAST) {
-        Cast(varOut_, varF_, RoundMode::CAST_ROUND, currentNum);
-        Cast(mOut_, mF_, RoundMode::CAST_ROUND, currentNum);
-        Cast(vOut_, vF_, RoundMode::CAST_ROUND, currentNum);
-        Cast(vhatOut_, vhatF_, RoundMode::CAST_ROUND, currentNum);
-    } else {
-        // fp32：结果在专用 fp32 计算 buffer，Adds(+0) 逐元素拷贝到 VECOUT，CopyOut 走 DataCopyPad。
-        Adds(varOut_.template ReinterpretCast<float>(), varF_, 0.0f, currentNum);
-        Adds(mOut_.template ReinterpretCast<float>(), mF_, 0.0f, currentNum);
-        Adds(vOut_.template ReinterpretCast<float>(), vF_, 0.0f, currentNum);
-        Adds(vhatOut_.template ReinterpretCast<float>(), vhatF_, 0.0f, currentNum);
-    }
+    // fp32：结果在专用 fp32 计算 buffer，Adds(+0) 逐元素拷贝到 VECOUT，CopyOut 走 DataCopyPad。
+    Adds(varOut_.template ReinterpretCast<float>(), varF_, 0.0f, currentNum);
+    Adds(mOut_.template ReinterpretCast<float>(), mF_, 0.0f, currentNum);
+    Adds(vOut_.template ReinterpretCast<float>(), vF_, 0.0f, currentNum);
+    Adds(vhatOut_.template ReinterpretCast<float>(), vhatF_, 0.0f, currentNum);
 
     outQueVar_.template EnQue<T>(varOut_);
     outQueM_.template EnQue<T>(mOut_);

@@ -14,11 +14,11 @@
  * \file apply_adam_with_amsgrad_v2_tiling_key.h
  * \brief ApplyAdamWithAmsgradV2 TilingKey 模板参数声明（arch35 / DAV_3510）
  *
- * def 驱动 dtype 模式：dtype 维度由 op_def 的 DataType 列表（fp32/fp16/bf16）经构建系统
- *   注入 -DDTYPE_VAR=float/half/bf16 展开（宏名取首输入名 var），tiling_key 不再编码 dtype。
+ * def 驱动 dtype 模式：dtype 维度由 op_def 的 DataType 列表（仅 fp32）经构建系统
+ *   注入 -DDTYPE_VAR=float 展开（宏名取首输入名 var），tiling_key 不再编码 dtype。
  * 本算子除 dtype 外无其它分发轴（无 buffer mode / 无算法分支），故 tiling_key 仅保留
  *   单值 UINT 占位轴 schMode∈{0}（框架要求 ARGS_DECL 至少一个模板轴）。
- * 编译变体数 = def dtype(3) × tiling_key(schMode 1 值) = 3 个 kernel 变体。
+ * 编译变体数 = def dtype(1) × tiling_key(schMode 1 值) = 1 个 kernel 变体（fp32）。
  *
  * 参考社区 def 驱动 elementwise 算子 celu_v2（tiling_key 仅 UINT schMode，入口用 DTYPE_ 宏）。
  */

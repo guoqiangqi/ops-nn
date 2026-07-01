@@ -26,44 +26,75 @@
 namespace ge {
 
 /**
- *@brief Adam AMSGrad variant single-step in-place update of var/m/v/vhat.
- *
- *@par Inputs:
- * Eleven inputs, including:
- * @li var:  state tensor; updated in-place via var_out. dtype: float / float16 / bfloat16.
- * @li m:    first moment estimate; updated in-place via m_out. dtype: same as var.
- * @li v:    second moment estimate; updated in-place via v_out. dtype: same as var.
- * @li vhat: second moment historical max; updated in-place via vhat_out. dtype: same as var.
- * @li beta1_power: scalar tensor with shape (1,). dtype: float only.
- * @li beta2_power: scalar tensor with shape (1,). dtype: float only.
- * @li lr:          scalar tensor with shape (1,). dtype: float only.
- * @li beta1:       scalar tensor with shape (1,). dtype: float only.
- * @li beta2:       scalar tensor with shape (1,). dtype: float only.
- * @li epsilon:     scalar tensor with shape (1,). dtype: float only.
- * @li grad:        gradient; same shape as var.
- *
- *@par Outputs:
- * @li var_out:  updated parameter; inplace with var.
- * @li m_out:    updated first moment; inplace with m.
- * @li v_out:    updated second moment; inplace with v.
- * @li vhat_out: updated historical max; inplace with vhat.
- */
+*@brief Updates '*var' according to the Adam algorithm..
+*   lr_t := {learning_rate} * sqrt{1 - beta_2^t} / (1 - beta_1^t)
+*   m_t := beta_1 * m_{t-1} + (1 - beta_1) * g
+*   v_t := beta_2 * v_{t-1} + (1 - beta_2) * g * g
+*   vhat_t := max{vhat_{t-1}, v_t}
+*   variable := variable - lr_t * m_t / (sqrt{vhat_t} + epsilon)
+*
+*@par Inputs:
+*Eleven inputs, including:
+*@li var: A mutable tensor of type float32 (DT_FLOAT only). Should be from a
+*    Variable().
+*@li m: A mutable tensor. Has the same type as "var". Should be from a
+*    Variable().
+*@li v: A mutable tensor. Has the same type as "var". Should be from a
+*    Variable().
+*@li vhat: A mutable tensor. Has the same type as "var". Should be from a
+*    Variable().
+*@li beta1_power: A mutable tensor. Has the same type as "var". Should be from a
+*    Variable().
+*@li beta2_power: A mutable tensor. Has the same type as "var". Should be from a
+*    Variable().
+*@li lr: A tensor for the learning rate. Has the same type as "var". Should be
+*    from a Variable().
+*@li beta1: A mutable tensor. Has the same type as "var". Should be
+*    from a Variable().
+*@li beta2: A mutable tensor. Has the same type as "var". Should be
+*    from a Variable().
+*@li epsilon: A mutable tensor. Has the same type as "var". Should be
+*    from a Variable().
+*@li grad: A tensor for the gradient. Has the same type as "var". Should be
+*    from a Variable().
+*
+*@par Attribute:
+*one attribute, including:
+*@li use_locking: An optional bool. Defaults to "False".
+*    If "True", updating of the "var" tensor is protected by a lock;
+*    otherwise the behavior is undefined, but may exhibit less contention.
+*
+*@par Outputs:
+*four outputs, including:
+*@li var: A mutable tensor. Has the same type as input "var".
+*@li m: A mutable tensor. Has the same type as input "var"
+*@li v: A mutable tensor. Has the same type as input "var"
+*@li vhat: A mutable tensor. Has the same type as input "var"
+*
+*@attention Constraints:
+* The input tensors must have the same shape.
+*
+*@par Third-party framework compatibility
+* Compatible with the TensorFlow operator ResourceApplyKerasMomentum.
+*
+*/
 REG_OP(ApplyAdamWithAmsgradV2)
-    .INPUT(var, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(m, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(v, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .INPUT(vhat, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(var, TensorType({DT_FLOAT}))
+    .INPUT(m, TensorType({DT_FLOAT}))
+    .INPUT(v, TensorType({DT_FLOAT}))
+    .INPUT(vhat, TensorType({DT_FLOAT}))
     .INPUT(beta1_power, TensorType({DT_FLOAT}))
     .INPUT(beta2_power, TensorType({DT_FLOAT}))
     .INPUT(lr, TensorType({DT_FLOAT}))
     .INPUT(beta1, TensorType({DT_FLOAT}))
     .INPUT(beta2, TensorType({DT_FLOAT}))
     .INPUT(epsilon, TensorType({DT_FLOAT}))
-    .INPUT(grad, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(var_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(m_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(v_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
-    .OUTPUT(vhat_out, TensorType({DT_FLOAT, DT_FLOAT16, DT_BF16}))
+    .INPUT(grad, TensorType({DT_FLOAT}))
+    .OUTPUT(var, TensorType({DT_FLOAT}))
+    .OUTPUT(m, TensorType({DT_FLOAT}))
+    .OUTPUT(v, TensorType({DT_FLOAT}))
+    .OUTPUT(vhat, TensorType({DT_FLOAT}))
+    .ATTR(use_locking, Bool, false)
     .OP_END_FACTORY_REG(ApplyAdamWithAmsgradV2)
 
 } // namespace ge

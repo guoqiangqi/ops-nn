@@ -15,7 +15,7 @@
  * \brief ApplyAdamWithAmsgradV2 kernel 入口（arch35 / DAV_3510）
  *
  * def 驱动 dtype 模式：dtype 由构建系统按 op_def DataType 列表注入 DTYPE_{首输入名} 宏。
- *   本算子首输入名为 var → 注入宏为 DTYPE_VAR（-DDTYPE_VAR=float/half/bf16），
+ *   本算子首输入名为 var → 注入宏为 DTYPE_VAR（现仅 -DDTYPE_VAR=float 单变体），
  *   入口模板参数仅保留占位轴 schMode。
  * 函数签名与 op_def / proto 输入输出顺序严格对齐：11 输入 + 4 输出 + workspace + tiling。
  */

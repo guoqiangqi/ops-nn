@@ -38,8 +38,6 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
 // fp32 直算：5 in(VECIN) + 4 out(VECOUT) × 4B + 7 fp32 buf × 4B = 16×4=64；含安全余量取 72
 constexpr int64_t FP32_BYTES_PER_ELEM = 72;
-// fp16/bf16 升精度：9 IO × 2B + 9 fp32 升精度 × 4B + 2 fp32 tmp × 4B = 62；保守取 72
-constexpr int64_t HALF_BYTES_PER_ELEM = 72;
 
 // 输入索引（与 op_def Input 注册顺序严格对齐）
 constexpr int IDX_VAR = 0;
@@ -115,10 +113,10 @@ static ge::graphStatus GetShapeAttrsInfo(gert::TilingContext* context, int64_t* 
     auto inputDesc = context->GetInputDesc(IDX_VAR);
     OP_CHECK_NULL_WITH_CONTEXT(context, inputDesc);
     *dataType = inputDesc->GetDataType();
-    // 支持 fp32 / fp16 / bf16
-    OP_CHECK_IF(*dataType != ge::DT_FLOAT && *dataType != ge::DT_FLOAT16 && *dataType != ge::DT_BF16,
+    // 仅支持 fp32
+    OP_CHECK_IF(*dataType != ge::DT_FLOAT,
                 OP_LOGE(context,
-                        "ApplyAdamWithAmsgradV2: only float32/float16/bfloat16 supported, var dtype=%d.",
+                        "ApplyAdamWithAmsgradV2: only float32 supported, var dtype=%d.",
                         static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
 
@@ -144,58 +142,13 @@ static ge::graphStatus GetWorkspaceSize(gert::TilingContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-// FP16 (IEEE half) bit pattern → float
-static float Fp16ToFloat(uint16_t h)
-{
-    uint32_t sign = static_cast<uint32_t>(h & 0x8000U) << 16;
-    uint32_t exp = (h >> 10) & 0x1FU;
-    uint32_t mant = h & 0x3FFU;
-    uint32_t u;
-    if (exp == 0U) {  // subnormal / zero
-        if (mant == 0U) {
-            u = sign;  // ±0
-        } else {
-            // fp16 subnormal = mant * 2^-24，不可归零：eps/lr 常落此区，归零会令 lr_t=0 全元素不更新
-            float sub = static_cast<float>(mant) * 5.9604644775390625e-08f;  // 2^-24
-            float f = (sign != 0U) ? -sub : sub;
-            return f;
-        }
-    } else if (exp == 0x1FU) {  // inf / nan
-        u = sign | 0x7F800000U | (mant << 13);
-    } else {
-        u = sign | ((exp + 112U) << 23) | (mant << 13);
-    }
-    float f;
-    (void)memcpy_s(&f, sizeof(f), &u, sizeof(u));
-    return f;
-}
-
-// BF16 bit pattern → float（高 16 位即 float 高半部分）
-static float Bf16ToFloat(uint16_t b)
-{
-    uint32_t u = static_cast<uint32_t>(b) << 16;
-    float f;
-    (void)memcpy_s(&f, sizeof(f), &u, sizeof(u));
-    return f;
-}
-
-// 标量按 tensor 真实 dtype 解码为 float。契约层面：proto/def 已将 6 个标量锁定为 DT_FLOAT，
-// 正常路径恒走 float 分支。此处仍按 tensor 真实 dtype 分支解码，属防御性处理：
-// 上游若异常传入 fp16/bf16 标量，可避免直接按 float 错读字节（v_out/lr_t 全错），非契约放开。
+// 标量直读为 float。契约层面：proto/def 已将 6 个标量锁定为 DT_FLOAT，
+// 算子整体收窄为 fp32-only，标量恒为 float，直接按 float 读取。
 static float ReadScalarTensor(gert::TilingContext* context, int inputIdx)
 {
     const gert::Tensor* tensor = context->GetInputTensor(inputIdx);
     if (tensor == nullptr) {
         return 0.0f;
-    }
-    ge::DataType dt = tensor->GetDataType();
-    if (dt == ge::DT_FLOAT16) {
-        const uint16_t* data = tensor->GetData<uint16_t>();
-        return (data == nullptr) ? 0.0f : Fp16ToFloat(data[0]);
-    }
-    if (dt == ge::DT_BF16) {
-        const uint16_t* data = tensor->GetData<uint16_t>();
-        return (data == nullptr) ? 0.0f : Bf16ToFloat(data[0]);
     }
     const float* data = tensor->GetData<float>();
     if (data == nullptr) {
@@ -217,7 +170,7 @@ static void ReadScalars(gert::TilingContext* context, ApplyAdamWithAmsgradV2Tili
 
 // 切分计算：blockFactor（每核元素数）+ ubFactor（每轮 UB 元素数），写回 tiling，返回 usedCoreNum
 static int64_t CalcBlockTiling(gert::TilingContext* context, ApplyAdamWithAmsgradV2TilingData* tiling,
-                               int64_t totalNum, int64_t coreNum, ge::DataType dataType, uint64_t ubSize)
+                               int64_t totalNum, int64_t coreNum, uint64_t ubSize)
 {
     tiling->totalNum = totalNum;
     if (totalNum == 0) {  // 空 tensor
@@ -226,8 +179,9 @@ static int64_t CalcBlockTiling(gert::TilingContext* context, ApplyAdamWithAmsgra
         return 1;
     }
 
-    int64_t typeSize = (dataType == ge::DT_FLOAT) ? 4 : 2;  // fp32=4, fp16/bf16=2
-    int64_t bytesPerElem = (dataType == ge::DT_FLOAT) ? FP32_BYTES_PER_ELEM : HALF_BYTES_PER_ELEM;
+    // 算子已收窄为 fp32-only：typeSize 恒为 4，bytesPerElem 恒为 FP32_BYTES_PER_ELEM
+    int64_t typeSize = 4;
+    int64_t bytesPerElem = FP32_BYTES_PER_ELEM;
     int64_t ubBlockSize = Ops::Base::GetUbBlockSize(context);  // 32 字节
     int64_t alignElems = ubBlockSize / typeSize;  // 对齐元素数（fp32=8, 半=16），与 ubFactor 一致
 
@@ -269,12 +223,12 @@ static ge::graphStatus ApplyAdamWithAmsgradV2TilingFunc(gert::TilingContext* con
                 OP_LOGE(context, "memset tiling data error"), return ge::GRAPH_FAILED);
 
     ReadScalars(context, tiling);  // 标量读取（ValueDepend(REQUIRED, TILING) 保证 host 可读）
-    int64_t usedCoreNum = CalcBlockTiling(context, tiling, totalNum, coreNum, dataType, ubSize);
+    int64_t usedCoreNum = CalcBlockTiling(context, tiling, totalNum, coreNum, ubSize);
 
     context->SetBlockDim(usedCoreNum);
-    // def 驱动 dtype：dtype 由构建系统按 op_def DataType 列表展开为 DTYPE_X，
+    // def 驱动 dtype：dtype 由构建系统按 op_def DataType 列表展开为 DTYPE_VAR（现仅 float 单变体），
     // tiling key 无需再编码 dtype，仅设置单值占位轴 schMode=0。
-    // dataType 仍在 GetShapeAttrsInfo/CalcBlockTiling 中用于 UB 字节与 typeSize 计算及校验。
+    // dataType 仍在 GetShapeAttrsInfo 中用于 fp32 校验。
     ASCENDC_TPL_SEL_PARAM(context, APPLY_ADAM_WITH_AMSGRAD_V2_TPL_SCH_MODE_0);
     return ge::GRAPH_SUCCESS;
 }

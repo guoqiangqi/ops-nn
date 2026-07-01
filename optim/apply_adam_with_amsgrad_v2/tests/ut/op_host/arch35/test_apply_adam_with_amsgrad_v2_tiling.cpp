@@ -15,33 +15,33 @@
  *
  * Schema:
  *   Inputs  (11): var, m, v, vhat, beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad
- *     - var / m / v / vhat / grad: share var.shape, dtype in {FP16, FP32, BF16}
+ *     - var / m / v / vhat / grad: share var.shape, dtype fixed FP32 (op narrowed to FP32-only)
  *     - beta1_power / beta2_power / lr / beta1 / beta2 / epsilon: scalar tensors (shape == {1})
  *   Outputs (4): var_out, m_out, v_out, vhat_out
  *   Attrs   (0)
  *
  * TilingKey encoding (def 驱动 dtype: dtype 走构建系统注入的 DTYPE_VAR 宏，非 tiling key):
  *   host: ASCENDC_TPL_SEL_PARAM(context, APPLY_ADAM_WITH_AMSGRAD_V2_TPL_SCH_MODE_0)
- *   tiling_key 仅剩单值占位轴 schMode∈{0}，dtype 不再编码进 tiling key，故所有 dtype
- *   的 host tiling key 恒为 0（schMode=0）。dtype 分发在编译期由 def DataType 列表展开
- *   的 3 个 kernel 变体（float/half/bfloat16_t）承担，op_host 层不可见。
+ *   tiling_key 仅剩单值占位轴 schMode∈{0}，dtype 不再编码进 tiling key，故 host tiling key
+ *   恒为 0（schMode=0）。op 已收窄为 fp32-only，def DataType 列表仅展开 1 个 kernel 变体
+ *   （float），op_host 层不可见。
  *
  * Tiling internals (covers ApplyAdamWithAmsgradV2TilingFunc helpers):
  *   - GetShapeAttrsInfo: var/m/v/vhat/grad shape-size equality + dtype whitelist
  *   - Empty tensor fast path (totalNum==0): BlockDim=1, blockFactor=ubFactor=0
  *   - GetShapeAttrsInfo: m/v/vhat/grad dtype must equal var dtype (heterogeneous -> FAILED)
- *   - bytesPerElem: fp32=72, fp16/bf16=72; UB split + 32B alignment
+ *   - bytesPerElem: fp32=72; UB split + 32B alignment
  *
- * Test coverage (16 cases):
+ * Test coverage (op narrowed to FP32-only; fp16/bf16 var dtype now rejected):
  *   T01  FP32 small shape (single-core retreat boundary)
  *   T02  FP32 medium shape (multi-core full split)
  *   T03  FP32 large shape (multi-core stress)
- *   T04  FP16 medium shape (verify ubFactor 72B/elem path)
- *   T05  FP16 small shape (lower bound for fp16)
- *   T06  BF16 medium shape (same path as fp16, verify BF16 dtype enum=27)
- *   T07  BF16 large shape (BF16 multi-core stress)
+ *   T04  FP16 var medium shape -> FAILED (dtype whitelist rejects fp16)
+ *   T05  FP16 var small shape  -> FAILED (dtype whitelist rejects fp16)
+ *   T06  BF16 var medium shape -> FAILED (dtype whitelist rejects bf16)
+ *   T07  BF16 var large shape  -> FAILED (dtype whitelist rejects bf16)
  *   T08  Empty tensor totalNum=0 -- FP32 (blockFactor=ubFactor=0)
- *   T09  Empty tensor totalNum=0 -- BF16 (cover empty path x BF16)
+ *   T09  BF16 var empty tensor -> FAILED (dtype check precedes empty fast path)
  *   T10  Scalar shape {1} (lowest non-empty bound)
  *   T11  m.shape mismatch -> FAILED
  *   T12  grad.shape mismatch -> FAILED
@@ -82,11 +82,9 @@ protected:
     }
 };
 
-// TilingKey constants: def 驱动 dtype 后 tiling key 仅编码占位轴 schMode=0，
-// 所有 dtype 的 host tiling key 恒为 0（dtype 分发移至编译期 DTYPE_VAR 宏）。
+// TilingKey constant: def 驱动 dtype 后 tiling key 仅编码占位轴 schMode=0。
+// op 已收窄为 fp32-only 单变体，host tiling key 恒为 0。
 static constexpr uint64_t TILING_KEY_FP32 = 0;   // schMode=0
-static constexpr uint64_t TILING_KEY_FP16 = 0;   // schMode=0（原 tiling_key 驱动为 1）
-static constexpr uint64_t TILING_KEY_BF16 = 0;   // schMode=0（原 tiling_key 驱动为 27）
 
 static void InitPlatForm(
     fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
@@ -353,49 +351,40 @@ TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_fp32_large)
 }
 
 // =====================================================================
-// T04 FP16 medium shape (verify ubFactor 72B/elem path)
+// T04 FP16 var medium shape -> FAILED (op narrowed to FP32-only; dtype
+// whitelist in GetShapeAttrsInfo now rejects fp16).
 // =====================================================================
-TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_fp16_medium)
+TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_fp16_rejected)
 {
     auto result = DoApplyAdamWithAmsgradV2ValidCase({64, 1024}, ge::DT_FLOAT16);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP16);
-    EXPECT_EQ(result.totalNum, 64L * 1024);
-    EXPECT_GE(result.ubFactor, 16);  // 32B / fp16 typeSize(2) = 16
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
 // =====================================================================
-// T05 FP16 small shape (lower bound for fp16)
+// T05 FP16 var small shape -> FAILED (dtype whitelist rejects fp16).
 // =====================================================================
-TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_fp16_small)
+TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_fp16_small_rejected)
 {
     auto result = DoApplyAdamWithAmsgradV2ValidCase({128}, ge::DT_FLOAT16);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_FP16);
-    EXPECT_EQ(result.totalNum, 128);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
 // =====================================================================
-// T06 BF16 medium shape (verify BF16 dtype enum=27 transparent passthrough)
+// T06 BF16 var medium shape -> FAILED (dtype whitelist rejects bf16).
 // =====================================================================
-TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_bf16_medium)
+TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_bf16_rejected)
 {
     auto result = DoApplyAdamWithAmsgradV2ValidCase({64, 1024}, ge::DT_BF16);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_BF16);
-    EXPECT_EQ(result.totalNum, 64L * 1024);
-    EXPECT_GE(result.ubFactor, 16);  // BF16 shares fp16/bf16 typeSize=2 path
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
 // =====================================================================
-// T07 BF16 large shape (BF16 multi-core stress, same code path as FP16)
+// T07 BF16 var large shape -> FAILED (dtype whitelist rejects bf16).
 // =====================================================================
-TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_bf16_large)
+TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_bf16_large_rejected)
 {
     auto result = DoApplyAdamWithAmsgradV2ValidCase({1024, 1024}, ge::DT_BF16);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_BF16);
-    EXPECT_EQ(result.totalNum, 1024L * 1024);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
 // =====================================================================
@@ -414,17 +403,14 @@ TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_empty_tensor_fp32
 }
 
 // =====================================================================
-// T09 Empty Tensor (totalNum == 0) BF16 path.
-// Covers empty path x BF16 (def 驱动后 tiling key 恒为 schMode=0，dtype 走 DTYPE_VAR 宏).
+// T09 BF16 var empty tensor -> FAILED. The dtype whitelist check in
+// GetShapeAttrsInfo runs before the empty (totalNum==0) fast path, so an
+// unsupported var dtype is rejected even for an empty tensor.
 // =====================================================================
-TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_empty_tensor_bf16)
+TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_bf16_empty_rejected)
 {
     auto result = DoApplyAdamWithAmsgradV2ValidCase({0}, ge::DT_BF16);
-    ASSERT_EQ(result.status, ge::GRAPH_SUCCESS);
-    EXPECT_EQ(result.tilingKey, TILING_KEY_BF16);
-    EXPECT_EQ(result.totalNum, 0);
-    EXPECT_EQ(result.blockFactor, 0);
-    EXPECT_EQ(result.ubFactor, 0);
+    EXPECT_EQ(result.status, ge::GRAPH_FAILED);
 }
 
 // =====================================================================
@@ -500,7 +486,7 @@ TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_rank_8_boundary)
 // =====================================================================
 // T16 Unsupported dtype (DT_INT32) -> FAILED.
 // Covers the dtype whitelist check in GetShapeAttrsInfo
-// (only float32/float16/bfloat16 supported).
+// (only float32 supported after FP32-only narrowing).
 // =====================================================================
 TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_unsupported_dtype_int32)
 {
