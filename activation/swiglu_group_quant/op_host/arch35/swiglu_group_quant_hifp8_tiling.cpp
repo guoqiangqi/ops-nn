@@ -312,23 +312,26 @@ void SwigluGroupQuantHifp8Tiling::CalcTileTokens()
     }
 }
 
-void SwigluGroupQuantHifp8Tiling::CalcCoreDistribution()
+ge::graphStatus SwigluGroupQuantHifp8Tiling::CalcCoreDistribution()
 {
     if (!isGroup_) {
         usedCoreNum_ = std::min(static_cast<int64_t>(coreNum_), totalTokens_);
+        if (usedCoreNum_ <= 0) {
+            return ge::GRAPH_FAILED;
+        }
         tokensPerCore_ = totalTokens_ / usedCoreNum_;
     } else {
         usedCoreNum_ = std::min({static_cast<int64_t>(coreNum_), groupNum_, MAX_CORE_COUNT});
         tokensPerCore_ = 0;
     }
+    return ge::GRAPH_SUCCESS;
 }
 
 ge::graphStatus SwigluGroupQuantHifp8Tiling::CalcOpTiling()
 {
     CalcTileTokens();
     tileLength_ = tileTokens_ * dimH_;
-    CalcCoreDistribution();
-    return ge::GRAPH_SUCCESS;
+    return CalcCoreDistribution();
 }
 
 void SwigluGroupQuantHifp8Tiling::SetTilingData()

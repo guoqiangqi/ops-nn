@@ -48,7 +48,7 @@ private:
     ge::graphStatus CheckYScaleShape();
     ge::graphStatus CheckYOriginShape(size_t xDimNum, const gert::Shape& xStorageShape);
     void CalcTileTokens();
-    void CalcCoreDistribution();
+    ge::graphStatus CalcCoreDistribution();
 
     gert::TilingContext *context_ = nullptr;
     uint64_t tilingKey_ = 0;
