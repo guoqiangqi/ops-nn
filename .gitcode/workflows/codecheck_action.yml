@@ -2,13 +2,18 @@ name: codecheck_action
 
 on:
   workflow_call:
+    inputs:
+      precommit_image_version:
+        required: true
+        type: string
+      codecheck_image_version:
+        required: true
+        type: string
 
 
 jobs:
   JOB_precommit:
     name: precommit
-    select: selected_by_default
-    needs: []
     steps:
       - 
         name: Checkout
@@ -28,12 +33,12 @@ jobs:
       -
         name: precommit
         identifier: precommit
-        uses: ./.gitcode/actions/precommit
+        uses: cann/.gitcode/actions/precommit@master
         with:
           merge_id: ${{ env.MERGE_ID }}
           repo_name: ${{ env.repo_name }}
           workspace: ${{ steps.process_checkout.outputs.path }}
-      - 
+      -
         name: upload
         uses: obs-upload
         with:
@@ -46,13 +51,11 @@ jobs:
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, x64, large]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu20.04.05_x86:alpha113
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ inputs.precommit_image_version }}
   JOB_check_pr:
     name: check_pr
-    select: selected_by_default
-    needs: []
     steps:
-      - 
+      -
         name: Checkout
         identifier: process_checkout
         uses: checkout
@@ -72,19 +75,17 @@ jobs:
       -
         name: check-pr
         identifier: check-pr
-        uses: ./.gitcode/actions/check-pr
+        uses: cann/.gitcode/actions/check-pr@master
         with:
           repo_name: ${{ env.repo_name }}
           workspace: ${{ steps.process_checkout.outputs.path }}
     runs-on: [dedicate-hosted, x64, large]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv1_v1.1032
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ inputs.codecheck_image_version }}
   JOB_sca:
     name: sca
-    select: selected_by_default
-    needs: []
     steps:
-      - 
+      -
         name: Checkout
         identifier: process_checkout
         uses: checkout
@@ -92,12 +93,12 @@ jobs:
           ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           token: ${{secrets.GIT_TOKEN}}
           path: "./runner"
-      - 
+      -
         name: Checkout
         uses: checkout
         with:
-          repository: ${{env.CI_PATH}}
-          ref: refs/heads/main
+          repository: ${{ vars.CI_PATH }}
+          ref: refs/heads/master
           path: "./runner/CI"
       -
         name: sca
@@ -108,13 +109,11 @@ jobs:
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, x64, large]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv1_v1.1032
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ inputs.codecheck_image_version }}
   JOB_antiposion:
     name: antiposion
-    select: selected_by_default
-    needs: []
     steps:
-      - 
+      -
         name: Checkout
         identifier: process_checkout
         uses: checkout
@@ -122,12 +121,12 @@ jobs:
           ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           token: ${{secrets.GIT_TOKEN}}
           path: "./runner"
-      - 
+      -
         name: Checkout
         uses: checkout
         with:
-          repository: ${{env.CI_PATH}}
-          ref: refs/heads/main
+          repository: ${{ vars.CI_PATH }}
+          ref: refs/heads/master
           path: "./runner/CI"
       -
         name: antiposion
@@ -138,13 +137,11 @@ jobs:
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, x64, large]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv1_v1.1032
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ inputs.codecheck_image_version }}
   JOB_codecheck:
     name: codecheck
-    select: selected_by_default
-    needs: []
     steps:
-      - 
+      -
         name: Checkout
         identifier: process_checkout
         uses: checkout
@@ -152,12 +149,12 @@ jobs:
           ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
           token: ${{secrets.GIT_TOKEN}}
           path: "./runner"
-      - 
+      -
         name: Checkout
         uses: checkout
         with:
-          repository: ${{env.CI_PATH}}
-          ref: refs/heads/main
+          repository: ${{ vars.CI_PATH }}
+          ref: refs/heads/master
           path: "./runner/CI"
       -
         name: codecheck
@@ -168,4 +165,4 @@ jobs:
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, x64, large]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv1_v1.1032
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ inputs.codecheck_image_version }}
