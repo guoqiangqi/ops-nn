@@ -41,8 +41,8 @@ __global__ __aicore__ void hard_swish_grad_v2(
     GM_ADDR gradOutput, GM_ADDR self, GM_ADDR out,
     GM_ADDR workspace, GM_ADDR tiling)
 {
-    REGISTER_TILING_DEFAULT(HardSwishGradV2TilingData);
-    GET_TILING_DATA_WITH_STRUCT(HardSwishGradV2TilingData, tilingData, tiling);
+    REGISTER_TILING_DEFAULT(HardSwishGradV2Arch35TilingData);
+    GET_TILING_DATA_WITH_STRUCT(HardSwishGradV2Arch35TilingData, tilingData, tiling);
     NsHardSwishGradV2::HardSwishGradV2<D_T_X, BUFFER_MODE> op;
     op.Init(gradOutput, self, out, &tilingData);
     op.Process();

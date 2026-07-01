@@ -21,7 +21,7 @@
 
 #include <cstdint>
 
-struct HardSwishGradV2TilingData {
+struct HardSwishGradV2Arch35TilingData {
     int64_t totalNum = 0;      // total number of elements
     int64_t blockFactor = 0;   // number of elements per AI Core
     int64_t ubFactor = 0;      // number of elements per UB iteration

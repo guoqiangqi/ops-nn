@@ -120,11 +120,11 @@ static ge::graphStatus HardSwishGradV2TilingFunc(gert::TilingContext* context)
     currentWorkspace[0] = WS_SYS_SIZE;
 
     // 4. Compute tiling parameters
-    HardSwishGradV2TilingData* tiling =
-        context->GetTilingData<HardSwishGradV2TilingData>();
+    HardSwishGradV2Arch35TilingData* tiling =
+        context->GetTilingData<HardSwishGradV2Arch35TilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(memset_s(tiling, sizeof(HardSwishGradV2TilingData), 0,
-        sizeof(HardSwishGradV2TilingData)) != EOK,OP_LOGE(context, "set tiling data error"),
+    OP_CHECK_IF(memset_s(tiling, sizeof(HardSwishGradV2Arch35TilingData), 0,
+        sizeof(HardSwishGradV2Arch35TilingData)) != EOK,OP_LOGE(context, "set tiling data error"),
         return ge::GRAPH_FAILED);
 
     if (totalIdx == 0) {

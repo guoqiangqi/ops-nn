@@ -50,7 +50,7 @@ class HardSwishGradV2 {
 public:
     __aicore__ inline HardSwishGradV2() {};
     __aicore__ inline void Init(GM_ADDR gradOutput, GM_ADDR self,
-        GM_ADDR gradInput, const HardSwishGradV2TilingData* tilingData);
+        GM_ADDR gradInput, const HardSwishGradV2Arch35TilingData* tilingData);
     __aicore__ inline void Process();
 
 private:
@@ -78,7 +78,7 @@ private:
 template <typename T, int BUFFER_MODE>
 __aicore__ inline void HardSwishGradV2<T, BUFFER_MODE>::Init(
     GM_ADDR gradOutput, GM_ADDR self, GM_ADDR gradInput,
-    const HardSwishGradV2TilingData* tilingData)
+    const HardSwishGradV2Arch35TilingData* tilingData)
 {
     int64_t remainderLength =
         tilingData->totalNum - tilingData->blockFactor * GetBlockIdx();
