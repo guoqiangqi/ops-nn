@@ -63,6 +63,7 @@ struct SwigluGroupQuantHifp8TilingData {
     int64_t usedCoreNum;
     int64_t tokensPerCore;
     int64_t groupNum;
+    int64_t tileLength;
 };
 
 template <typename T>
