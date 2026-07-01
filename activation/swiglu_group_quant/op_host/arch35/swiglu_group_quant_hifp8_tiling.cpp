@@ -357,7 +357,15 @@ void SwigluGroupQuantHifp8Tiling::SetTilingKey()
 
 ge::graphStatus SwigluGroupQuantHifp8Tiling::GetWorkspaceSize()
 {
-    auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
+    auto platformInfo = context_->GetPlatformInfo();
+    if (platformInfo == nullptr) {
+        workspaceSize_ = 0;
+        if (!isGroup_) {
+            workspaceSize_ += (usedCoreNum_ + 1) * SIZE_OF_FLOAT + BLOCK_SIZE;
+        }
+        return ge::GRAPH_SUCCESS;
+    }
+    auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
     workspaceSize_ = sysWorkspaceSize;
     if (!isGroup_) {
