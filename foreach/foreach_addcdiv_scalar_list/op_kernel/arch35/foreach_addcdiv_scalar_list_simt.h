@@ -132,7 +132,7 @@ inline void OpForeachAddcdivScalarListBf16SimtKernel(
 
         float result = x1_val + scalar_val * (x2_val / x3_val);
 
-        y_i_gm[index] = static_cast<bfloat16_t>(result);
+        y_i_gm[index] = AscendC::ToBfloat16(result);
     }
 }
 
