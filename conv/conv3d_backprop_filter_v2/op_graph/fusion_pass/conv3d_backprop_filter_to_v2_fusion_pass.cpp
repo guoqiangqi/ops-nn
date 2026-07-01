@@ -93,7 +93,7 @@ bool Conv3DBackpropFilterToV2FusionPass::IsShapeNeedTranspose() const
 
     int64_t totalCount = di * cin * cout;
 
-    //总计算量估算不超过4个轮次，否则transpose代价大
+    // 按每个核1个轮次完成32*32计算量计算，总计算量估算不超过4个轮次，否则transpose代价大
     int64_t shapeLimit = coreCount * 32 * 32 * 4;
     if (di == 1) {
         shapeLimit = coreCount * 32 * 32 / 2;
