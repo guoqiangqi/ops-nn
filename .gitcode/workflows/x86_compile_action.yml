@@ -46,18 +46,6 @@ jobs:
             export GIT_TARGET_BRANCH=${{ env.target_branch }}
             BuildAccelerate bash .gitcode/workflows/x86_compile.sh
           AC_SERVER_IP: ${{ vars.AC_SERVER_IP }} 
-
-      # -
-      #   name: api_check
-      #   uses: tanghaoran7/.gitcode/actions/api-check@master
-      #   with:
-      #     org_name: ${{ env.org_name }}
-      #     task_name: ${{ inputs.task_name }}
-      #     repo_name: ${{ env.repo_name }}
-      #     merge_id: ${{ env.MERGE_ID }}
-      #     workspace: ${{ steps.process_checkout.outputs.path }}
-      #     source_branch: ${{ env.SOURCE_BRANCH }}
-      #     target_branch: ${{ env.TARGET_BRANCH }}
       -
         name: verify_package
         uses: cann/.gitcode/actions/verify-package@master
