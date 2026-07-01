@@ -22,6 +22,7 @@ namespace SwigluGroupQuantHifp8Ops {
 using namespace AscendC;
 
 constexpr int64_t MAX_CORE_COUNT = 64;
+constexpr int64_t INT64_MAX_VAL = 0x7FFFFFFFFFFFFFFF;
 constexpr float EPS_NON_GROUP = 1e-8f;
 constexpr uint32_t TMP_BUFFER_INDEX = 2;
 constexpr uint32_t QUANT_TILE_BUFFER_NUM = 3;
@@ -152,12 +153,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Init(
 template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::Process()
 {
-    if (isGroup_) {
-        ProcessGroupQuant();
-        return;
-    }
-
-    ProcessNonGroupOut();
+    isGroup_ ? ProcessGroupQuant() : ProcessNonGroupOut();
 }
 
 template <typename T>
@@ -342,17 +338,15 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, 
     DataCopyParams copyParams(static_cast<uint32_t>(curTileTokens), static_cast<uint32_t>(dimH_) * sizeof(T),
         static_cast<uint32_t>(dim2H_ - dimH_) * sizeof(T), 0);
     DataCopyPadParams padParams{false, 0, 0, 0};
+    int64_t x0GmOffset = tokenIdx * dim2H_;
+    int64_t x1GmOffset = tokenIdx * dim2H_ + dimH_;
     if constexpr (std::is_same_v<T, float>) {
-        int64_t x0GmOffset = tokenIdx * dim2H_;
         DataCopyPad(xTLocalTensor, xGm_[x0GmOffset], copyParams, padParams);
-        int64_t x1GmOffset = tokenIdx * dim2H_ + dimH_;
         DataCopyPad(xTLocalTensor[tileLength_], xGm_[x1GmOffset], copyParams, padParams);
         xQueue_.EnQue<float>(xTLocalTensor);
     } else {
         int64_t fp16Base = TMP_BUFFER_INDEX * static_cast<int64_t>(tileLength_) * sizeof(float) / sizeof(T);
-        int64_t x0GmOffset = tokenIdx * dim2H_;
         DataCopyPad(xTLocalTensor[fp16Base], xGm_[x0GmOffset], copyParams, padParams);
-        int64_t x1GmOffset = tokenIdx * dim2H_ + dimH_;
         DataCopyPad(xTLocalTensor[fp16Base + copySize], xGm_[x1GmOffset], copyParams, padParams);
         xQueue_.EnQue<T>(xTLocalTensor);
         xTLocalTensor = xQueue_.DeQue<T>();
@@ -498,12 +492,11 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutOrigin(LocalTensor
     int64_t copySize = curTileTokens * dimH_;
     DataCopyParams outCopyParams(1, static_cast<uint32_t>(copySize) * sizeof(T), 0, 0);
     event_t vToMte3 = AllocAndWaitVToMte3Event();
+    LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
 
     if constexpr (std::is_same_v<T, float>) {
-        LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
         DataCopyPad(yOriginGm_[gmOffset], x0FloatLocalTensor, outCopyParams);
     } else {
-        LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
         LocalTensor<T> x0TLocalTensor =
             xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<T>();
         Cast(x0TLocalTensor, x0FloatLocalTensor, RoundMode::CAST_RINT, static_cast<uint32_t>(copySize));
@@ -532,7 +525,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ReleaseVToMte3Event(event
 template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CalcMinLoadCoreIdx()
 {
-    int64_t minLoad = std::numeric_limits<int64_t>::max();
+    int64_t minLoad = INT64_MAX_VAL;
     int64_t minCoreIdx = 0;
     for (int64_t core = 0; core < usedCoreNum_; core++) {
         int64_t coreLoad = 0;
