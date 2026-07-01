@@ -70,7 +70,7 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>self（aclTensor*）</td>
       <td>输入</td>
       <td>输入张量。</td>
-      <td>-</td>
+      <td>支持空Tensor场景</td>
       <td>FLOAT、FLOAT16、DOUBLE、INT8、INT16、INT32、INT64、UINT8、UINT16、UINT32、UINT64、COMPLEX64、COMPLEX128、BOOL、BFLOAT16</td>
       <td>ND</td>
       <td>≤8</td>
@@ -162,7 +162,9 @@ aclnnStatus aclnnUniqueConsecutive(
 
   输入`self`不支持DOUBLE、COMPLEX64、COMPLEX128、BOOL类型
   
-  输入`returnInverse`仅支持false，输入`dim`仅支持1000。
+  输入`returnInverse`仅支持false
+  
+  输入`dim`仅支持1000。
 
 * **返回值**
 
