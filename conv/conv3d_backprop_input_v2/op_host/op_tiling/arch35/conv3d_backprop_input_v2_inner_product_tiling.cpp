@@ -181,12 +181,15 @@ uint64_t Conv3DDXV2InnerProductTiling::CalSmallKernelLocalHo(uint64_t maxM, uint
 
 bool Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()
 {
+    if (!IsSocVersionFuse(context_)) {
+        return false;
+    }
     // D=1
     if (runInfo_.kernel_d != 1 || runInfo_.dedx_d != 1 || runInfo_.dedy_d != 1) {
         return false;
     }
     // group=1
-    if (runInfo_.groups > 1) {
+    if (runInfo_.groups != 1) {
         return false;
     }
     // format支持
@@ -220,9 +223,9 @@ bool Conv3DDXV2InnerProductTiling::CheckSmallKernelEnable()
         scaleSize = maxSingleCoreCin * ge::GetSizeByDataType(ge::DT_INT64);
     }
     uint64_t l1UsedSize = a1Size + b1Size + biasSize + scaleSize;
-    OP_LOGD(context_->GetNodeName(), "Small kernel L1 estimate: a1=%lu, b1=%lu, bias=%lu, scale=%lu, l1=%lu",
-        a1Size, b1Size, biasSize, scaleSize, platformInfo_.l1_size);
-    return l1UsedSize <= platformInfo_.l1_size;
+    OP_LOGD(context_->GetNodeName(), "Enable small kernel:%d, small kernel L1 estimate: a1=%lu, b1=%lu, bias=%lu, scale=%lu, l1=%lu",
+        l1UsedSize < platformInfo_.l1_size, a1Size, b1Size, biasSize, scaleSize, platformInfo_.l1_size);
+    return l1UsedSize < platformInfo_.l1_size;
 }
 
 bool Conv3DDXV2InnerProductTiling::CheckBasicSplitKCondition()
