@@ -9,15 +9,13 @@ on:
       ut_package:
         type: string
         default: 'ut_cov_*.tar.gz'
-      repo_name:
-        type: string
-        default: 'ops-nn'        
+      image_version:
+        required: true
+        type: string       
 
 jobs:
   JOB_ut:
     name: ut
-    select: selected_by_default
-    needs: []
     steps:
       - 
         name: Checkout
@@ -47,14 +45,6 @@ jobs:
           gcc --version
           source /home/jenkins/Ascend/cann/bin/setenv.bash
           set +e
-          echo "++++++++++++++++++++++++++++++++++++"
-          echo "-----------------------------------"
-          ls 
-          cd .gitcode 
-          ls
-          cd -
-          source .gitcode/assert.sh
-          cat "pr_filelist.txt"
           if [ "$TARGET_BRANCH" = "master" ];then
               case "${{ inputs.ut_type }}" in
                   ophost)
@@ -63,7 +53,7 @@ jobs:
                       coverage_save="true"
                       ;;
                   opapi)
-                      bash build.sh -u --cov --opapi --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j1
+                      bash build.sh -u --cov --opapi --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16
                       ret=$?
                       coverage_save="true"
                       ;;
@@ -102,7 +92,6 @@ jobs:
               echo "run ut fail"
               exit 1
           fi
-          echo "1111111111111111111111111111"
           if [ $ret -eq 0 ]; then
               if [ "$coverage_save" = "true" ];then
                 echo "ut_process=coverage" >> $ATOMGIT_OUTPUT
@@ -112,12 +101,9 @@ jobs:
           fi
           exit 0 
       -
-        name: cat_content
-        run: cat ./.gitcode/actions/ut-cov-report/dist/ut_cov.sh
-      -
         name: ut_cov
         identifier: ut_cov
-        uses: tanghaoran7/.gitcode/actions/ut-cov-report@master
+        uses: cann/.gitcode/actions/ut-cov-report@master
         with:
           ut_process: ${{ steps.ut.outputs.ut_process }}
           workspace: ${{ steps.process_checkout.outputs.path }}
@@ -138,4 +124,4 @@ jobs:
     if: "${{ default() }}"
     runs-on: [dedicate-hosted, x64, xlarge]
     container:
-      image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/ubuntu24.04_x86:lv6_v1.1073
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ inputs.image_version }}
