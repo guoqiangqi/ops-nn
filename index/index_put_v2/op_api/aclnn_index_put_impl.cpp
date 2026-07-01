@@ -374,9 +374,16 @@ static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* in
   if (indicesSize == 0) {
     return true;
   }
-  const aclTensor* firstIndex = (*indices)[0];
-  if (firstIndex == nullptr || firstIndex->GetViewShape().GetShapeSize() == 0 ||
-      firstIndex->GetDataType() != op::DataType::DT_BOOL) {
+  bool hasBoolMask = false;
+  for (int64_t i = 0; i < indicesSize; i++) {
+    const aclTensor* curIndex = (*indices)[i];
+    if (curIndex != nullptr && curIndex->GetViewShape().GetShapeSize() != 0 &&
+        curIndex->GetDataType() == op::DataType::DT_BOOL) {
+      hasBoolMask = true;
+      break;
+    }
+  }
+  if (!hasBoolMask) {
     return true;
   }
   int64_t selfDimNum = static_cast<int64_t>(selfRef->GetViewShape().GetDimNum());
