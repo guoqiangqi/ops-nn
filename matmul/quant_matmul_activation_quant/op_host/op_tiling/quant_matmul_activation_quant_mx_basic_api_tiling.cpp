@@ -28,7 +28,7 @@ namespace optiling {
 
 QuantMatmulActivationQuantMXBasicAPITiling::QuantMatmulActivationQuantMXBasicAPITiling(
     gert::TilingContext* context)
-    : QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling>(context), tilingData_(tilingDataSelf_)
+    : QuantMatmulActivationQuantHelper<QuantAdaptiveSlidingWindowMXBasicAPITiling>(context), tilingData_(tilingDataSelf_)
 {
     Reset();
 }
@@ -70,7 +70,7 @@ ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::DoLibApiTiling()
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetKernelType() const
 {
-    return AdaptiveSlidingWindowTiling::GetKernelType();
+    return QuantAdaptiveSlidingWindowTiling::GetKernelType();
 }
 
 uint64_t QuantMatmulActivationQuantMXBasicAPITiling::GetTilingKey() const
