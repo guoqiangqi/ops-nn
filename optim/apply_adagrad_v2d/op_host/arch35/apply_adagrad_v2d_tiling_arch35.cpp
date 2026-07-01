@@ -107,7 +107,9 @@ static ge::graphStatus GetShapeAttrsInfo(
                 return ge::GRAPH_FAILED);
 
     // 校验标量输入为 1-element (lr=2, epsilon=3)
-    for (uint32_t i = 2; i <= 3; i++) {
+    constexpr uint32_t SCALAR_INPUT_START = 2;
+    constexpr uint32_t SCALAR_INPUT_END = 4;   // exclusive: lr(2), epsilon(3)
+    for (uint32_t i = SCALAR_INPUT_START; i < SCALAR_INPUT_END; i++) {
         auto scalarInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         auto scalarShape = scalarInput->GetStorageShape();

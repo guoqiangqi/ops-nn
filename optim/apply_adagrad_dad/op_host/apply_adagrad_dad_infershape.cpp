@@ -24,13 +24,16 @@ using namespace ge;
 
 namespace ops {
 
+// 输出数量: var, gradient_accumulator, gradient_squared_accumulator
+constexpr uint32_t OUTPUT_COUNT = 3;
+
 static ge::graphStatus InferShape4ApplyAdagradDAD(gert::InferShapeContext* context)
 {
     const gert::Shape* varShape = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varShape);
 
-    // All 3 outputs have the same shape as var
-    for (uint32_t i = 0; i < 3; ++i) {
+    // All outputs have the same shape as var
+    for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {
         gert::Shape* outShape = context->GetOutputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, outShape);
         *outShape = *varShape;
@@ -39,10 +42,10 @@ static ge::graphStatus InferShape4ApplyAdagradDAD(gert::InferShapeContext* conte
     return ge::GRAPH_SUCCESS;
 }
 
-// 3 个输出 dtype 均跟随输入 var (input 0)
+// 输出 dtype 均跟随输入 var (input 0)
 static ge::graphStatus InferDataType4ApplyAdagradDAD(gert::InferDataTypeContext* context)
 {
-    for (uint32_t i = 0; i < 3; ++i) {
+    for (uint32_t i = 0; i < OUTPUT_COUNT; ++i) {
         context->SetOutputDataType(i, context->GetInputDataType(0));
     }
     return ge::GRAPH_SUCCESS;

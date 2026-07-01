@@ -118,7 +118,9 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
     int64_t totalElements = varShape.GetShapeSize();
 
     // 校验 tensor 输入与 var 同 shape (gAcc=1, ggAcc=2, grad=3)
-    for (uint32_t i = 1; i <= 3; i++) {
+    constexpr uint32_t TENSOR_INPUT_START = 1;
+    constexpr uint32_t TENSOR_INPUT_END = 4;   // exclusive: gAcc(1), ggAcc(2), grad(3)
+    for (uint32_t i = TENSOR_INPUT_START; i < TENSOR_INPUT_END; i++) {
         auto tensorInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, tensorInput);
         auto tensorShape = EnsureNotScalar(tensorInput->GetStorageShape());
@@ -130,7 +132,9 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
     }
 
     // 校验标量输入为 1-element (lr=4, l1=5, l2=6, global_step=7)
-    for (uint32_t i = 4; i <= 7; i++) {
+    constexpr uint32_t SCALAR_INPUT_START = 4;
+    constexpr uint32_t SCALAR_INPUT_END = 8;   // exclusive: lr(4), l1(5), l2(6), gs(7)
+    for (uint32_t i = SCALAR_INPUT_START; i < SCALAR_INPUT_END; i++) {
         auto scalarInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
         auto scalarShape = scalarInput->GetStorageShape();

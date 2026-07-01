@@ -26,10 +26,13 @@ using namespace ge;
 
 namespace ops {
 
+// 输入数量: var, accum, lr, epsilon, grad
+constexpr uint32_t INPUT_COUNT = 5;
+
 static ge::graphStatus InferShape4ApplyAdagradV2d(gert::InferShapeContext* context)
 {
-    // Format 校验 — 仅支持 ND format（检查 5 个输入: var, accum, lr, epsilon, grad）
-    for (uint32_t i = 0; i < 5; ++i) {
+    // Format 校验 — 仅支持 ND format（检查全部输入: var, accum, lr, epsilon, grad）
+    for (uint32_t i = 0; i < INPUT_COUNT; ++i) {
         const auto* inputTensor = context->GetInputTensor(i);
         if (inputTensor != nullptr) {
             auto format = inputTensor->GetStorageFormat();
