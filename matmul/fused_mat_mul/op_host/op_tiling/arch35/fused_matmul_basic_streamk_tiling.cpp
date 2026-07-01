@@ -33,8 +33,14 @@ bool FusedMatMulStreamKTiling::IsCapable()
     auto attrs = context_->GetAttrs();
     OPS_CHECK_NULL_WITH_CONTEXT(context_, attrs);
     std::string opType = attrs->GetAttrPointer<char>(ATTR_OP_TYPE_IDX);
+    auto innerPrecise = attrs->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX);
+    OP_LOGI(args_.opName,
+            "[FMM_INNER_TRACE][streamk_capability] opType=%s innerPrecise=%ld m=%lu n=%lu k=%lu batchC=%lu",
+            opType.c_str(), innerPrecise == nullptr ? -1L : *innerPrecise, args_.mValue, args_.nValue, args_.kValue,
+            args_.batchInfo == nullptr ? 0UL : args_.batchInfo->batchC);
     // Only relu and "" and 16cast32 support streamK unconditionally
     if (FusedOpTypeSupportStreamK.find(opType) == FusedOpTypeSupportStreamK.end()) {
+        OP_LOGI(args_.opName, "[FMM_INNER_TRACE][streamk_capability] rejected_by_opType opType=%s", opType.c_str());
         return false;
     }
 
@@ -52,7 +58,9 @@ bool FusedMatMulStreamKTiling::IsCapable()
         }
     }
 
-    return MatMulV3BasicStreamKTiling::IsCapable();
+    bool capable = MatMulV3BasicStreamKTiling::IsCapable();
+    OP_LOGI(args_.opName, "[FMM_INNER_TRACE][streamk_capability] mmv3_capable=%d", capable ? 1 : 0);
+    return capable;
 }
 
 bool FusedMatMulBatchStreamKTiling::IsCapable()

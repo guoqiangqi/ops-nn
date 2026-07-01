@@ -32,6 +32,9 @@ public:
     using DataTypeIn = DataTypeIn_;
     __aicore__ inline DefaultFusion(){};
 
+    // 默认融合不参与 workspace 连续拷贝路径
+    static constexpr bool kSupportsWorkspaceCopy = false;
+
     struct Arguments {};
 
     struct Params {};
