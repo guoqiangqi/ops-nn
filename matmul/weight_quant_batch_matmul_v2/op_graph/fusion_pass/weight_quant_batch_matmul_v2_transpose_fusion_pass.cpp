@@ -402,13 +402,10 @@ struct TransNodeMapping {
     std::vector<int64_t> targetPorts;
 };
 
-static Status CommitFusion(const GraphPtr& graph, GNode& n,
-    const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNodePtr>& nodesToRemove,
-    CustomPassContext& passContext)
+static Status BuildTransNodeMappings(const GNode& n,
+    const std::vector<GNodePtr>& nodesToRemove, std::vector<TransNodeMapping>& mappings)
 {
     constexpr std::array<int64_t, 4> inputPorts = {kX, kWeight, kAntiQuantScale, kAntiQuantOffset};
-
-    std::vector<TransNodeMapping> mappings;
     for (const auto& transNode : nodesToRemove) {
         TransNodeMapping m;
         m.transNode = transNode;
@@ -433,38 +430,37 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
         }
         mappings.push_back(std::move(m));
     }
+    return SUCCESS;
+}
 
+static Status UpdateAndRewireEdges(const GraphPtr& graph, GNode& n,
+    const std::vector<TransNodeMapping>& mappings)
+{
     for (const auto& m : mappings) {
         for (int64_t port : m.targetPorts) {
             if (n.UpdateInputDesc(port, m.srcDesc) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to update input desc for port %ld", port);
                 return FAILED;
             }
-        }
-    }
-
-    for (const auto& m : mappings) {
-        for (int64_t port : m.targetPorts) {
             if (graph->RemoveEdge(*m.transNode, 0, n, port) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", port);
                 return FAILED;
             }
-        }
-        for (int64_t port : m.targetPorts) {
             if (graph->AddDataEdge(*m.srcNode, m.srcPort, n, port) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to add edge to port %ld", port);
                 return FAILED;
             }
         }
     }
+    return SUCCESS;
+}
 
-    ReportTransposeFusion(nodesBeforeFuse, n, passContext);
-
+static Status RemoveFusedNodes(const GraphPtr& graph, const std::vector<GNodePtr>& nodesToRemove)
+{
     std::vector<GNodePtr> orphanConstNodes;
     for (const auto& node : nodesToRemove) {
         auto orphans = CollectOrphanConstNodes(node);
         orphanConstNodes.insert(orphanConstNodes.end(), orphans.begin(), orphans.end());
-
         if (!DisconnectNodeInputs(graph, node)) {
             return FAILED;
         }
@@ -474,7 +470,11 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
         }
     }
     CleanupOrphanConstNodes(graph, orphanConstNodes);
+    return SUCCESS;
+}
 
+static Status FlipTransposeAttrsForMappings(GNode& n, const std::vector<TransNodeMapping>& mappings)
+{
     for (const auto& m : mappings) {
         for (int64_t port : m.targetPorts) {
             if (port == kX && !FlipTransposeAttr(n, "transpose_x")) {
@@ -485,8 +485,28 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
             }
         }
     }
-
     return SUCCESS;
+}
+
+static Status CommitFusion(const GraphPtr& graph, GNode& n,
+    const std::vector<GNode>& nodesBeforeFuse, const std::vector<GNodePtr>& nodesToRemove,
+    CustomPassContext& passContext)
+{
+    std::vector<TransNodeMapping> mappings;
+    auto status = BuildTransNodeMappings(n, nodesToRemove, mappings);
+    if (status != SUCCESS) {
+        return status;
+    }
+    status = UpdateAndRewireEdges(graph, n, mappings);
+    if (status != SUCCESS) {
+        return status;
+    }
+    ReportTransposeFusion(nodesBeforeFuse, n, passContext);
+    status = RemoveFusedNodes(graph, nodesToRemove);
+    if (status != SUCCESS) {
+        return status;
+    }
+    return FlipTransposeAttrsForMappings(n, mappings);
 }
 
 static Status ProcessSingleNodeFusion(const GraphPtr& graph, GNode& n, CustomPassContext& passContext)
