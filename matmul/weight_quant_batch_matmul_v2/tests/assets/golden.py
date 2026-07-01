@@ -647,8 +647,14 @@ def torch_weight_quant_batch_matmul_v2_golden(x, weight, antiquant_scale, antiqu
     if antiquant_offset_dtype == "int32":
         is_fixpipe = True
 
-    k_dim = 0
+    k_dim = 1 if weight.shape[-1] == x.shape[-1] else 0
     antiquant_mode = judge_antiquant_mode(antiquant_scale, k_dim)  # antiquant模式获取
+    if k_dim == 1:
+        weight = weight.T
+        if antiquant_scale.ndim == 2:
+            antiquant_scale = antiquant_scale.T
+        if antiquant_offset is not None and antiquant_offset.ndim == 2:
+            antiquant_offset = antiquant_offset.T
     # torch非连续tensor处理, 并转成numpy数据
     x = tensor_process(x)
     weight = tensor_process(weight)
