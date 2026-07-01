@@ -1,6 +1,9 @@
 name: ops-nn_action
  
 on:  
+  pr_comment:
+      types: [ created ]
+      keyword: '^(?:\/)?compile*'
   pull_request_comment:
     types: [created]
     branches: [ '*' ]
