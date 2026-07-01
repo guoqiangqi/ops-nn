@@ -40,7 +40,7 @@ public:
     __aicore__ inline void Process();
 
 private:
-    __aicore__ inline void ComputeTask(uint64_t taskIdx);
+    __aicore__ inline void ComputeTask(uint32_t taskIdx);
     __aicore__ inline void ComputeQuery(uint32_t queryIdx, uint32_t thisCycleNum);
 
     const MultiScaleDeformableAttentionGradRegbaseTilingData* tiling_;
@@ -56,19 +56,19 @@ private:
     GlobalTensor<T> gradLocationGm;
     GlobalTensor<T> gradWeightGm;
 
-    uint64_t batchSize_, numKeys_, numHeads_, embedDims_, numLevels_, numQueries_, numPoints_;
-    uint64_t maxUbNum_, coreNum_;
-    uint64_t numQueriesper_, numQueriestail_, numQueriesAlign_, numLevelsAlign_;
-    uint64_t taskNum_, taskNumPerCore_, startOffset_, endOffset_;
+    uint32_t batchSize_, numKeys_, numHeads_, embedDims_, numLevels_, numQueries_, numPoints_;
+    uint32_t maxUbNum_, coreNum_;
+    uint32_t numQueriesper_, numQueriestail_, numQueriesAlign_, numLevelsAlign_;
+    uint32_t taskNum_, taskNumPerCore_, startOffset_, endOffset_;
 
-    uint64_t gradOutStride0_, gradOutStride1_, gradOutStride2_;
-    uint64_t weightStride0_, weightStride1_, weightStride2_, weightStride3_;
-    uint64_t valueStride0_, valueStride1_, valueStride2_;
-    uint64_t wStride_;
+    uint32_t gradOutStride0_, gradOutStride1_, gradOutStride2_;
+    uint32_t weightStride0_, weightStride1_, weightStride2_, weightStride3_;
+    uint32_t valueStride0_, valueStride1_, valueStride2_;
+    uint32_t wStride_;
 
-    uint64_t batch_, head_, level_, point_, nqloop_;
-    uint64_t offsetValue_, offsetWeight_, offsetLocation_, offsetGrad_;
-    int64_t h_, w_;
+    uint32_t batch_, head_, level_, point_, nqloop_;
+    uint32_t offsetValue_, offsetWeight_, offsetLocation_, offsetGrad_;
+    int32_t h_, w_;
 };
 
 template <typename T>
@@ -149,34 +149,34 @@ void ComputeMsdaGrad(
     __gm__ T* valuePtr, __gm__ int32_t* shapesPtr, __gm__ int32_t* offsetPtr,
     __gm__ T* locationPtr, __gm__ T* attnWeightPtr, __gm__ T* gradOutputPtr,
     __gm__ T* gradValuePtr, __gm__ T* gradLocationPtr, __gm__ T* gradWeightPtr,
-    uint64_t batchSize, uint64_t numKeys, uint64_t numHeads, uint64_t embedDims,
-    uint64_t numLevels, uint64_t numQueries, uint64_t numPoints,
-    uint64_t maxUbNum, uint64_t numQueriesper, uint64_t numQueriestail,
-    uint64_t gradOutStride0, uint64_t gradOutStride1, uint64_t gradOutStride2,
-    uint64_t weightStride0, uint64_t weightStride1, uint64_t weightStride2, uint64_t weightStride3,
-    uint64_t valueStride0, uint64_t valueStride1, uint64_t valueStride2,
-    uint64_t wStride, uint64_t startOffset, uint64_t endOffset, uint32_t blockNum, uint32_t blockId)
+    uint32_t batchSize, uint32_t numKeys, uint32_t numHeads, uint32_t embedDims,
+    uint32_t numLevels, uint32_t numQueries, uint32_t numPoints,
+    uint32_t maxUbNum, uint32_t numQueriesper, uint32_t numQueriestail,
+    uint32_t gradOutStride0, uint32_t gradOutStride1, uint32_t gradOutStride2,
+    uint32_t weightStride0, uint32_t weightStride1, uint32_t weightStride2, uint32_t weightStride3,
+    uint32_t valueStride0, uint32_t valueStride1, uint32_t valueStride2,
+    uint32_t wStride, uint32_t startOffset, uint32_t endOffset, uint32_t blockNum, uint32_t blockId)
 {
-    for (uint64_t taskIdx = startOffset; taskIdx < endOffset; taskIdx++) {
-        uint64_t tmpIdx = taskIdx;
-        uint64_t nqloop = tmpIdx % numQueriesper;
+    for (uint32_t taskIdx = startOffset; taskIdx < endOffset; taskIdx++) {
+        uint32_t tmpIdx = taskIdx;
+        uint32_t nqloop = tmpIdx % numQueriesper;
         tmpIdx /= numQueriesper;
-        uint64_t point = tmpIdx % numPoints;
+        uint32_t point = tmpIdx % numPoints;
         tmpIdx /= numPoints;
-        uint64_t level = tmpIdx % numLevels;
+        uint32_t level = tmpIdx % numLevels;
         tmpIdx /= numLevels;
-        uint64_t head = tmpIdx % numHeads;
-        uint64_t batch = tmpIdx / numHeads;
+        uint32_t head = tmpIdx % numHeads;
+        uint32_t batch = tmpIdx / numHeads;
 
         int32_t levelStartId = offsetPtr[level];
         int32_t h = shapesPtr[level * TWO];
         int32_t w = shapesPtr[level * TWO + 1];
 
-        uint64_t offsetGrad = batch * gradOutStride2 + nqloop * maxUbNum * gradOutStride1 + head * gradOutStride0;
-        uint64_t offsetWeight = batch * weightStride3 + head * weightStride2 + level * weightStride1 + point * weightStride0;
-        uint64_t offsetLocation = TWO * offsetWeight;
-        uint64_t offsetValue = batch * valueStride2 + levelStartId * valueStride1 + head * valueStride0;
-        uint64_t hStride = w * wStride;
+        uint32_t offsetGrad = batch * gradOutStride2 + nqloop * maxUbNum * gradOutStride1 + head * gradOutStride0;
+        uint32_t offsetWeight = batch * weightStride3 + head * weightStride2 + level * weightStride1 + point * weightStride0;
+        uint32_t offsetLocation = TWO * offsetWeight;
+        uint32_t offsetValue = batch * valueStride2 + levelStartId * valueStride1 + head * valueStride0;
+        uint32_t hStride = w * wStride;
 
         uint32_t thisCycleNum = (nqloop == numQueriesper - 1) ?
             static_cast<uint32_t>(numQueries - (numQueriesper - 1) * maxUbNum) :
@@ -229,9 +229,9 @@ void ComputeMsdaGrad(
             __gm__ T* baseGV4Ptr = (hLow < h - 1 && wLow < w - 1)
                 ? gradValuePtr + offsetValue + (hLow + 1) * hStride + (wLow + 1) * wStride : nullptr;
 
-            uint64_t embedDimsVec = embedDims & ~3ULL;
+            uint32_t embedDimsVec = embedDims & ~3ULL;
 
-            for (uint64_t m = 0; m < embedDimsVec; m += 4) {
+            for (uint32_t m = 0; m < embedDimsVec; m += 4) {
                 float4 topGrad4 = *reinterpret_cast<__gm__ float4*>(baseGradPtr + m);
                 float4 topGradAttn4 = make_float4(
                     topGrad4.x * attnWeight, topGrad4.y * attnWeight,
@@ -279,7 +279,7 @@ void ComputeMsdaGrad(
                 gradWWeightSum += gradW4.x + gradW4.y + gradW4.z + gradW4.w;
             }
 
-            for (uint64_t m = embedDimsVec; m < embedDims; m++) {
+            for (uint32_t m = embedDimsVec; m < embedDims; m++) {
                 float topGrad = static_cast<float>(baseGradPtr[m]);
                 float topGradAttn = topGrad * attnWeight;
 
