@@ -99,7 +99,7 @@ aclnnStatus aclnnUniqueConsecutive(
     <tr>
       <td>dim（int64_t）</td>
       <td>输入</td>
-      <td>表示进行去重的维度。</td>
+      <td>表示进行去重的维度。取值范围为[-self.dim(), self.dim())，传入1000表示不指定维度（展平模式，将输入展平后去重）</td>
       <td>-</td>
       <td>int64</td>
       <td>-</td>
@@ -123,7 +123,7 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut和countsOut的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>与self保持一致</td>
+      <td>与valueOut保持一致</td>
       <td>-</td>
     </tr>
     <tr>
@@ -133,7 +133,7 @@ aclnnStatus aclnnUniqueConsecutive(
       <td>inverseOut和countsOut的数据类型须一致。</td>
       <td>INT32、INT64</td>
       <td>ND</td>
-      <td>与self保持一致</td>
+      <td>与valueOut保持一致</td>
       <td>-</td>
     </tr>
     <tr>
