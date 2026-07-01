@@ -44,7 +44,6 @@ private:
     bool CheckDtype4WeightNz() const;
     bool CheckWeightNzAbDtypes() const;
     bool CheckWeightNzDtype4Hifloat8() const;
-    bool CheckWeightNzDtype4Int8() const;
     bool CheckWeightNzDtype4Fp4() const;
     bool CheckWeightNzDtype4Fp8E4M3() const;
     aclnnStatus CheckDtype() const;
