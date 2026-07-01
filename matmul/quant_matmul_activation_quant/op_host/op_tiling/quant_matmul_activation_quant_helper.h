@@ -72,7 +72,7 @@ template <typename BaseT>
 ge::graphStatus QuantMatmulActivationQuantHelper<BaseT>::GetShapeAttrsInfo()
 {
     this->tilingDataSize_ = sizeof(QMMAQ::QuantMatmulActivationQuantTilingData);
-    return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
+    return QuantMatmulActivationQuantTilingBase::GetShapeAttrsInfo();
 }
 
 template <typename BaseT>
