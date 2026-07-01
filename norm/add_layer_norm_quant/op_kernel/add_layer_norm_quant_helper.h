@@ -87,12 +87,8 @@ __aicore__ inline void DataCopyEx(
     const R<T>& dst, const S<T>& src, const uint32_t len, const uint32_t count = 1,
     const DataCopyPadParams& padParams = {})
 {
-<<<<<<< HEAD
     int32_t numPerBlock = ONE_BLK_SIZE / sizeof(T);
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
-=======
 #if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
->>>>>>> 149672249... all-add_layer_norm_quant-dequant_swiglu_quant
     DataCopyParams copyParams;
     copyParams.blockLen = len * sizeof(T);
     copyParams.blockCount = count;
@@ -134,7 +130,7 @@ __aicore__ inline void DataCopyExV2(
     const DataCopyPadParams& padParam = {})
 {
     constexpr int32_t NUM_PER_BLOCK = ONE_BLK_SIZE / sizeof(T);
-#if __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
+#if (__CCE_AICORE__ == 220 || __CCE_AICORE__ == 310) || (defined(__NPU_ARCH__) && (__NPU_ARCH__ == 3003 || __NPU_ARCH__ == 3113))
     DataCopyParams copyParams;
     copyParams.blockLen = len * sizeof(T);
     copyParams.blockCount = count;
@@ -247,8 +243,9 @@ __aicore__ inline float ReduceSumFP32(const LocalTensor<float>& src_local, int32
         event_t event_v_s = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
         SetFlag<HardEvent::V_S>(event_v_s);
         WaitFlag<HardEvent::V_S>(event_v_s);
-        uint64_t acc_val = GetAccVal();
-        value = *reinterpret_cast<float*>(&acc_val);
+        // uint64_t acc_val = GetAccVal();
+        // value = *reinterpret_cast<float*>(&acc_val);
+        value = GetAccVal<float>();
     }
 #else
     ReduceSum(src_local, src_local, src_local, count);
