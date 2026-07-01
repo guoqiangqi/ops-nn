@@ -230,7 +230,6 @@ uint64_t MatMulV3BasicStreamKTiling::GetTilingKey() const
         .SetL0C2Out(l0C2Out_)
         .SetApiLevel(basicApi ? MatMulV3ApiLevel::BASIC_LEVEL : MatMulV3ApiLevel::TENSOR_LEVEL)
         .GetTilingKey();
-    return tilingKeyValue;
 }
 
 ge::graphStatus MatMulV3BasicStreamKTiling::GetTilingData(TilingResult& tiling) const
