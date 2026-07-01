@@ -68,16 +68,16 @@ void ResetAdaptiveSlidingWindowPlatformInfoCache()
     g_aswPlatformInfoCache.valid = false;
 }
 
-AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(gert::TilingContext* context)
+QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context)
     : QuantBatchMatmulV3TilingBase(context, false), tilingData_(tilingDataSelf_)
 {}
 
-AdaptiveSlidingWindowTiling::AdaptiveSlidingWindowTiling(
+QuantAdaptiveSlidingWindowTiling::QuantAdaptiveSlidingWindowTiling(
     gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out)
     : QuantBatchMatmulV3TilingBase(context, true), tilingData_(out == nullptr ? tilingDataSelf_ : *out)
 {}
 
-void AdaptiveSlidingWindowTiling::Reset()
+void QuantAdaptiveSlidingWindowTiling::Reset()
 {
     isBf16Opt_ = false;
 
@@ -86,7 +86,7 @@ void AdaptiveSlidingWindowTiling::Reset()
     }
 }
 
-bool AdaptiveSlidingWindowTiling::SetPlatformInfoForTiling()
+bool QuantAdaptiveSlidingWindowTiling::SetPlatformInfoForTiling()
 {
     if (inputParams_.initFlag && g_aswPlatformInfoCache.valid) {
         compileInfo_ = g_aswPlatformInfoCache.compileInfo;
@@ -105,7 +105,7 @@ bool AdaptiveSlidingWindowTiling::SetPlatformInfoForTiling()
     return true;
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
 {
     if (!inputParams_.initFlag && !isTilingOut_) {
         auto tilingDataCapacity = context_->GetRawTilingData()->GetCapacity();
@@ -117,7 +117,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetShapeAttrsInfo()
     return QuantBatchMatmulV3TilingBase::GetShapeAttrsInfo();
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::CheckContext()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::CheckContext()
 {
     auto x1Shape = context_->GetInputShape(GetX1Idx());
     auto x1Desc = context_->GetInputDesc(GetX1Idx());
@@ -147,7 +147,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CheckContext()
     return ge::GRAPH_SUCCESS;
 }
 
-void AdaptiveSlidingWindowTiling::LoadBalanceDataReset()
+void QuantAdaptiveSlidingWindowTiling::LoadBalanceDataReset()
 {
     adaptiveWin_.mBaseTailSplitCnt = 1UL;
     adaptiveWin_.nBaseTailSplitCnt = 1UL;
@@ -155,12 +155,12 @@ void AdaptiveSlidingWindowTiling::LoadBalanceDataReset()
     adaptiveWin_.nTailMain = 0UL;
 }
 
-bool AdaptiveSlidingWindowTiling::CheckDtype() const
+bool QuantAdaptiveSlidingWindowTiling::CheckDtype() const
 {
     return QuantBatchMatMulV3TilingUtil::CheckDtype(context_, inputParams_, compileInfo_);
 }
 
-bool AdaptiveSlidingWindowTiling::CheckShape(
+bool QuantAdaptiveSlidingWindowTiling::CheckShape(
     const std::vector<gert::Shape*>& mandtoryShape, const gert::StorageShape* biasShape,
     const gert::StorageShape* pertokenShape, const std::vector<int64_t>& dimValueOfMKN) const
 {
@@ -168,12 +168,12 @@ bool AdaptiveSlidingWindowTiling::CheckShape(
         context_, inputParams_, compileInfo_, mandtoryShape, biasShape, pertokenShape, dimValueOfMKN);
 }
 
-bool AdaptiveSlidingWindowTiling::AnalyzeInputs()
+bool QuantAdaptiveSlidingWindowTiling::AnalyzeInputs()
 {
     return QuantBatchMatmulV3TilingBase::AnalyzeInputs();
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::GetPlatformInfo()
 {
     if (aicoreParams_.aicNum == 0UL || aicoreParams_.l1Size == 0UL || aicoreParams_.l0cSize == 0UL) {
         OP_LOGE(
@@ -184,12 +184,12 @@ ge::graphStatus AdaptiveSlidingWindowTiling::GetPlatformInfo()
     return ge::GRAPH_SUCCESS;
 }
 
-bool AdaptiveSlidingWindowTiling::CheckCoreNum() const
+bool QuantAdaptiveSlidingWindowTiling::CheckCoreNum() const
 {
     return true;
 }
 
-bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
+bool QuantAdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
 {
     if (!CalcBasicBlock()) {
         OP_LOGE(inputParams_.opName, "Invalid basic block.");
@@ -207,7 +207,7 @@ bool AdaptiveSlidingWindowTiling::AnalyseSlidingWinInfo()
     return true;
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::DoOpTiling()
 {
     SetBf16Compat();
     if (!CheckCoreNum()) {
@@ -229,7 +229,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoOpTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::DoLibApiTiling()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::DoLibApiTiling()
 {
     QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(inputParams_, basicTiling_, tilingData_);
     if (inputParams_.isMxPerGroup) {
@@ -247,31 +247,31 @@ ge::graphStatus AdaptiveSlidingWindowTiling::DoLibApiTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetBiasMode() const
+uint64_t QuantAdaptiveSlidingWindowTiling::GetBiasMode() const
 {
     return QuantBatchMatMulV3TilingUtil::GetBiasMode(inputParams_);
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetKernelType() const
+uint64_t QuantAdaptiveSlidingWindowTiling::GetKernelType() const
 {
     return QuantBatchMatMulV3TilingUtil::GetKernelType(
         inputParams_, basicTiling_, isBf16Mix_, isAFullLoad_, isBFullLoad_, isABFullLoad_);
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetTilingKey() const
+uint64_t QuantAdaptiveSlidingWindowTiling::GetTilingKey() const
 {
     return GET_TPL_TILING_KEY(
         static_cast<uint64_t>(inputParams_.transA), static_cast<uint64_t>(inputParams_.transB), GetBiasMode(),
         GetKernelType());
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::GetWorkspaceSize()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::GetWorkspaceSize()
 {
     workspaceSize_ = inputParams_.libApiWorkSpaceSize;
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::PostTiling()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::PostTiling()
 {
     OP_TILING_CHECK(
         tilingDataSize_ % sizeof(uint64_t) != 0UL,
@@ -297,7 +297,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::PostTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-ge::graphStatus AdaptiveSlidingWindowTiling::CalcUbTiling()
+ge::graphStatus QuantAdaptiveSlidingWindowTiling::CalcUbTiling()
 {
     uint64_t ubSize = static_cast<uint64_t>(aicoreParams_.ubSize);
     basicTiling_.ubCalcN = basicTiling_.baseN;
@@ -321,7 +321,7 @@ ge::graphStatus AdaptiveSlidingWindowTiling::CalcUbTiling()
     return ge::GRAPH_SUCCESS;
 }
 
-void AdaptiveSlidingWindowTiling::CalcBlockWindowInfo()
+void QuantAdaptiveSlidingWindowTiling::CalcBlockWindowInfo()
 {
     adaptiveWin_.mBlockCnt = ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM);
     adaptiveWin_.nBlockCnt = ops::CeilDiv(inputParams_.nSize, adaptiveWin_.baseN);
@@ -332,17 +332,17 @@ void AdaptiveSlidingWindowTiling::CalcBlockWindowInfo()
     adaptiveWin_.tailWinBlockCnt = adaptiveWin_.totalBlockCnt % aicoreParams_.aicNum;
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetBatchCoreCnt() const
+uint64_t QuantAdaptiveSlidingWindowTiling::GetBatchCoreCnt() const
 {
     return 1UL;
 }
 
-const void* AdaptiveSlidingWindowTiling::GetTilingData() const
+const void* QuantAdaptiveSlidingWindowTiling::GetTilingData() const
 {
     return &tilingData_;
 }
 
-void AdaptiveSlidingWindowTiling::SetBf16Compat()
+void QuantAdaptiveSlidingWindowTiling::SetBf16Compat()
 {
     bool isMix = (inputParams_.scaleDtype != ge::DT_UINT64 && inputParams_.scaleDtype != ge::DT_INT64 &&
                   inputParams_.scaleDtype != ge::DT_FLOAT8_E8M0) &&
@@ -354,18 +354,18 @@ void AdaptiveSlidingWindowTiling::SetBf16Compat()
     isBf16Mix_ = (isMix || isCompat) && (inputParams_.cDtype != ge::DT_INT32);
 }
 
-bool AdaptiveSlidingWindowTiling::IsMxKOdd() const
+bool QuantAdaptiveSlidingWindowTiling::IsMxKOdd() const
 {
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 &&
            ops::CeilDiv(inputParams_.kSize, MX_GROUP_SIZE) % MXFP_MULTI_BASE_SIZE != 0;
 }
 
-bool AdaptiveSlidingWindowTiling::IsMxBackwardTrans() const
+bool QuantAdaptiveSlidingWindowTiling::IsMxBackwardTrans() const
 {
     return inputParams_.scaleDtype == ge::DT_FLOAT8_E8M0 && (inputParams_.transA || !inputParams_.transB);
 }
 
-bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const
+bool QuantAdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL0c) const
 {
     // INT32 bias consumes a 4 KB BT tile, so baseN must stay within 1024 without DB or 512 with DB.
     // UINT64/INT64 scale currently does not further limit baseN because libapi will tile a 512-wide scale.
@@ -378,7 +378,7 @@ bool AdaptiveSlidingWindowTiling::CheckBiasAndScale(uint64_t baseN, uint64_t dbL
     return !(isBiasInvalid || isScaleInvalid);
 }
 
-void AdaptiveSlidingWindowTiling::SetTilingData()
+void QuantAdaptiveSlidingWindowTiling::SetTilingData()
 {
     QuantBatchMatMulV3TilingUtil::SetBasicTilingData(inputParams_, basicTiling_, tilingData_);
     tilingData_.adaptiveSlidingWin.mTailTile = adaptiveWin_.mTailTile;
@@ -389,7 +389,7 @@ void AdaptiveSlidingWindowTiling::SetTilingData()
     tilingData_.adaptiveSlidingWin.nTailMain = static_cast<uint32_t>(adaptiveWin_.nTailMain);
 }
 
-uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum()
+uint32_t QuantAdaptiveSlidingWindowTiling::CalUsedCoreNum()
 {
     if (adaptiveWin_.totalWinCnt > 1UL || adaptiveWin_.tailWinBlockCnt == 0UL) {
         return aicoreParams_.aicNum;
@@ -398,12 +398,12 @@ uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum()
     return static_cast<uint32_t>(adaptiveWin_.tailWinBlockCnt * adaptiveWin_.mTailTile * adaptiveWin_.nTailTile);
 }
 
-uint32_t AdaptiveSlidingWindowTiling::CalUsedCoreNum(uint32_t mTile, uint32_t nTile)
+uint32_t QuantAdaptiveSlidingWindowTiling::CalUsedCoreNum(uint32_t mTile, uint32_t nTile)
 {
     return mTile * nTile * static_cast<uint32_t>(adaptiveWin_.tailWinBlockCnt);
 }
 
-bool AdaptiveSlidingWindowTiling::IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
+bool QuantAdaptiveSlidingWindowTiling::IsInValidWeighNzTailSplit(uint64_t splitCnt, bool isPreSplit) const
 {
     if (inputParams_.bFormat != ge::FORMAT_FRACTAL_NZ ||
         (!isAFullLoad_ && ((isPreSplit && adaptiveWin_.mTail >= adaptiveWin_.nTail) ||
@@ -415,7 +415,7 @@ bool AdaptiveSlidingWindowTiling::IsInValidWeighNzTailSplit(uint64_t splitCnt, b
     return tailN % GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype) != 0UL;
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetTailBasicBlockSplitMax(
+uint64_t QuantAdaptiveSlidingWindowTiling::GetTailBasicBlockSplitMax(
     bool isMSplit, uint64_t tileMax, uint64_t splitSize) const
 {
     const uint64_t baseMAlignSize =
@@ -431,7 +431,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetTailBasicBlockSplitMax(
     return std::min(tileMax, MathUtil::CeilDivision(splitSize, splitAlignNum));
 }
 
-bool AdaptiveSlidingWindowTiling::CanIncreaseTailSplit(
+bool QuantAdaptiveSlidingWindowTiling::CanIncreaseTailSplit(
     bool isPreSplitM, bool isPreSplit, uint64_t preSplit, uint64_t secSplit, uint64_t splitMax)
 {
     const uint64_t nextPreSplit = isPreSplit ? preSplit + 1UL : preSplit;
@@ -442,7 +442,7 @@ bool AdaptiveSlidingWindowTiling::CanIncreaseTailSplit(
            CalUsedCoreNum(static_cast<uint32_t>(mTile), static_cast<uint32_t>(nTile)) <= aicoreParams_.aicNum;
 }
 
-uint64_t AdaptiveSlidingWindowTiling::GetTailSplitState(
+uint64_t QuantAdaptiveSlidingWindowTiling::GetTailSplitState(
     bool isPreSplitM, bool isPreSplit, uint64_t split, uint64_t splitSize) const
 {
     const bool isMSplit = isPreSplit == isPreSplitM;
@@ -463,7 +463,7 @@ uint64_t AdaptiveSlidingWindowTiling::GetTailSplitState(
     return MathUtil::CeilDivision(splitSize, split) % splitAlignNum == 0UL ? 2UL : 1UL;
 }
 
-void AdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(
+void QuantAdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(
     bool isPreSplitM, uint64_t preSplitMax, uint64_t secSplitMax, uint64_t preSplitSize, uint64_t secSplitSize)
 {
     uint64_t preSplitValid = 1UL;
@@ -507,7 +507,7 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockSplit(
     }
 }
 
-void AdaptiveSlidingWindowTiling::CalcTailBasicBlock()
+void QuantAdaptiveSlidingWindowTiling::CalcTailBasicBlock()
 {
     if (adaptiveWin_.tailWinBlockCnt == 0UL) {
         return;
@@ -524,7 +524,7 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlock()
                             isPreSplitM ? nTailSplitSize : mTailSplitSize);
 }
 
-void AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
+void QuantAdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
 {
     adaptiveWin_.mTailTile = 1UL;
     uint64_t nTile = 1UL;
@@ -542,7 +542,7 @@ void AdaptiveSlidingWindowTiling::CalcTailBasicBlockAfullLoad()
     adaptiveWin_.nTailTile = nTileValid;
 }
 
-void AdaptiveSlidingWindowTiling::GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
+void QuantAdaptiveSlidingWindowTiling::GetOuterMAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
 {
     uint64_t mTailSize = inputParams_.mSize % adaptiveWin_.baseM;
     uint64_t baseTailCntMax = std::min((adaptiveWin_.baseM - mTailSize) / BASIC_BLOCK_SIZE_16,
@@ -566,7 +566,7 @@ void AdaptiveSlidingWindowTiling::GetOuterMAxisTailCnt(uint64_t& baseTailSplitCn
     }
 }
 
-void AdaptiveSlidingWindowTiling::CalculateCurrentPerf(
+void QuantAdaptiveSlidingWindowTiling::CalculateCurrentPerf(
     uint64_t mergeLen, uint64_t nTail, uint64_t& newTailMain, uint64_t& curPerf)
 {
     const uint64_t totalWindows = MathUtil::CeilDivision(
@@ -595,7 +595,7 @@ void AdaptiveSlidingWindowTiling::CalculateCurrentPerf(
               (totalWindows - newMainRound - newTailRound) * newTailLast;
 }
 
-void AdaptiveSlidingWindowTiling::GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
+void QuantAdaptiveSlidingWindowTiling::GetOuterNAxisTailCnt(uint64_t& baseTailSplitCnt, uint64_t& tailMain)
 {
     uint64_t baseN = adaptiveWin_.baseN;
     uint64_t nTail = inputParams_.nSize % baseN;
@@ -628,7 +628,7 @@ void AdaptiveSlidingWindowTiling::GetOuterNAxisTailCnt(uint64_t& baseTailSplitCn
     }
 }
 
-bool AdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
+bool QuantAdaptiveSlidingWindowTiling::OptimizeEdgeBasicBlock()
 {
     if (compileInfo_.supportMmadS8S4 || (inputParams_.transA && !inputParams_.transB) ||
         (inputParams_.isPerBlock && inputParams_.groupSizeM != 1UL)) {

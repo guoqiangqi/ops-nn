@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file l1_tiling_data_calculator.h
+ * \file quant_l1_tiling_data_calculator.h
  * \brief
  */
 #pragma once

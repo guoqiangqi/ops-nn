@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file base_block_calculator.h
+ * \file quant_base_block_calculator.h
  * \brief
  */
 #pragma once

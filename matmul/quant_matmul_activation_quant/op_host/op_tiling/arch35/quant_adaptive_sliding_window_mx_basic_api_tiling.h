@@ -14,12 +14,12 @@
  */
 #pragma once
 
-#include "adaptive_sliding_window_tiling.h"
+#include "quant_adaptive_sliding_window_tiling.h"
 #include "matmul/quant_matmul_activation_quant/op_kernel/arch35/quant_matmul_activation_quant_builtin_tiling_data.h"
 
 namespace optiling {
 
-class AdaptiveSlidingWindowMXBasicAPITiling : public AdaptiveSlidingWindowTiling {
+class AdaptiveSlidingWindowMXBasicAPITiling : public QuantAdaptiveSlidingWindowTiling {
 public:
     explicit AdaptiveSlidingWindowMXBasicAPITiling(gert::TilingContext* context);
     AdaptiveSlidingWindowMXBasicAPITiling(

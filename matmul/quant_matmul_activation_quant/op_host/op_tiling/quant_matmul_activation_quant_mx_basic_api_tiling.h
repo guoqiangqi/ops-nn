@@ -16,12 +16,12 @@
 #define QUANT_MATMUL_ACTIVATION_QUANT_MX_BASIC_API_TILING_H
 
 #include "quant_matmul_activation_quant_helper.h"
-#include "arch35/adaptive_sliding_window_mx_basic_api_tiling.h"
+#include "arch35/quant_adaptive_sliding_window_mx_basic_api_tiling.h"
 
 namespace optiling {
 
 class QuantMatmulActivationQuantMXBasicAPITiling
-    : public QuantMatmulActivationQuantHelper<AdaptiveSlidingWindowMXBasicAPITiling> {
+    : public QuantMatmulActivationQuantHelper<QuantAdaptiveSlidingWindowMXBasicAPITiling> {
 public:
     explicit QuantMatmulActivationQuantMXBasicAPITiling(gert::TilingContext* context);
     ~QuantMatmulActivationQuantMXBasicAPITiling() override = default;

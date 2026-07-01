@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_checker.h
+ * \file quant_matmul_activation_quant_checker.h
  * \brief
  */
 #pragma once
@@ -17,14 +17,14 @@
 
 namespace optiling {
 
-class QuantBatchMatmulV3Checker : public QuantBatchMatmulV3CheckerBase {
+class QuantMatmulActivationQuantChecker : public QuantMatmulActivationQuantCheckerBase {
 public:
-    QuantBatchMatmulV3Checker(gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams)
-        : QuantBatchMatmulV3CheckerBase(context, inputParams)
+    QuantMatmulActivationQuantChecker(gert::TilingContext *context, const QuantBatchMatmulInfo &inputParams)
+        : QuantMatmulActivationQuantCheckerBase(context, inputParams)
     {
     }
 
-    ~QuantBatchMatmulV3Checker() override = default;
+    ~QuantMatmulActivationQuantChecker() override = default;
     bool CheckDtype() const override;
     bool CheckShape(const std::vector<gert::Shape *> &mandtoryShape, const gert::StorageShape *biasShape,
                     const gert::StorageShape *pertokenShape, const std::vector<int64_t> &dimValueOfMKN) const override;

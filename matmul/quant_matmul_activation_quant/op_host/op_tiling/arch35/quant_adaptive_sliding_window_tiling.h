@@ -46,9 +46,9 @@ struct AdaptiveSlidingWindow {
     bool useTailWinLogic = true;    // Whether tail-window specific logic is enabled.
 };
 
-class AdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
+class QuantAdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
 public:
-    explicit AdaptiveSlidingWindowTiling(gert::TilingContext* context);
+    explicit QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context);
     AdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
     ~AdaptiveSlidingWindowTiling() override = default;
 

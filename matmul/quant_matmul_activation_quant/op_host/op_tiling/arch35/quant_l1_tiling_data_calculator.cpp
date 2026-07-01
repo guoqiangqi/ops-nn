@@ -9,10 +9,10 @@
  */
 
 /*!
- * \file l1_tiling_data_calculator.cpp
+ * \file quant_l1_tiling_data_calculator.cpp
  * \brief
  */
-#include "l1_tiling_data_calculator.h"
+#include "quant_l1_tiling_data_calculator.h"
 
 #include <algorithm>
 #include "error_util.h"

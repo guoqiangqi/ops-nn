@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file quant_batch_matmul_v3_checker.cpp
+ * \file quant_matmul_activation_quant_checker.cpp
  * \brief
  */
 
@@ -67,13 +67,13 @@ namespace optiling {
 
 using Ops::NN::FormatString;
 
-bool QuantBatchMatmulV3Checker::LogicXOR(bool cond1, bool cond2) const
+bool QuantMatmulActivationQuantChecker::LogicXOR(bool cond1, bool cond2) const
 {
     uint64_t result = static_cast<uint64_t>(cond1) ^ static_cast<uint64_t>(cond2);
     return static_cast<bool>(result);
 }
 
-bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
+bool QuantMatmulActivationQuantChecker::CheckABDtypesSame() const
 {
     OP_TILING_CHECK(
         LogicXOR(inputParams_.aDtype == ge::DT_INT4, inputParams_.bDtype == ge::DT_INT4),
@@ -124,7 +124,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypesSame() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckABDtypes() const
+bool QuantMatmulActivationQuantChecker::CheckABDtypes() const
 {
     if (!CheckABDtypesSame()) {
         return false;
@@ -146,7 +146,7 @@ bool QuantBatchMatmulV3Checker::CheckABDtypes() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckScaleDtypeWithPertoken() const
+bool QuantMatmulActivationQuantChecker::CheckScaleDtypeWithPertoken() const
 {
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     bool isFp8 = inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN;
@@ -197,7 +197,7 @@ bool QuantBatchMatmulV3Checker::CheckScaleDtypeWithPertoken() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
+bool QuantMatmulActivationQuantChecker::CheckScalesDtype() const
 {
     bool isFp4 = inputParams_.aDtype == ge::DT_FLOAT4_E2M1;
     if (context_->GetOptionalInputDesc(GetPertokenIdx()) != nullptr &&
@@ -240,7 +240,7 @@ bool QuantBatchMatmulV3Checker::CheckScalesDtype() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
+bool QuantMatmulActivationQuantChecker::CheckBiasDtype() const
 {
     auto biasDesc = context_->GetOptionalInputDesc(GetBiasIdx());
     OP_TILING_CHECK(
@@ -287,7 +287,7 @@ bool QuantBatchMatmulV3Checker::CheckBiasDtype() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
+bool QuantMatmulActivationQuantChecker::CheckOutputDtype() const
 {
     OP_TILING_CHECK(
         (inputParams_.aDtype == ge::DT_FLOAT8_E5M2 || inputParams_.aDtype == ge::DT_FLOAT8_E4M3FN ||
@@ -338,7 +338,7 @@ bool QuantBatchMatmulV3Checker::CheckOutputDtype() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
+bool QuantMatmulActivationQuantChecker::CheckDtypesInRange() const
 {
     static const std::vector<ge::DataType> legalInputDtypes = {
         ge::DT_INT4, ge::DT_INT8, ge::DT_FLOAT8_E4M3FN, ge::DT_FLOAT8_E5M2, ge::DT_HIFLOAT8, ge::DT_FLOAT4_E2M1};
@@ -381,7 +381,7 @@ bool QuantBatchMatmulV3Checker::CheckDtypesInRange() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
+bool QuantMatmulActivationQuantChecker::CheckDtype4WeightNz() const
 {
     bool isInt8Pair = inputParams_.aDtype == ge::DT_INT8 && inputParams_.bDtype == ge::DT_INT8;
     bool isHifloat8Pair = IsHifloat8Pair(inputParams_.aDtype, inputParams_.bDtype);
@@ -418,7 +418,7 @@ bool QuantBatchMatmulV3Checker::CheckDtype4WeightNz() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckDtype() const
+bool QuantMatmulActivationQuantChecker::CheckDtype() const
 {
     if (!CheckDtypesInRange()) {
         return false;
@@ -441,7 +441,7 @@ bool QuantBatchMatmulV3Checker::CheckDtype() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckInputValidInPerblockMode(const gert::Shape& scaleShape,
+bool QuantMatmulActivationQuantChecker::CheckInputValidInPerblockMode(const gert::Shape& scaleShape,
                                                               const gert::StorageShape *pertokenShape,
                                                               const gert::Shape& x1Shape,
                                                               const gert::Shape& x2Shape) const
@@ -477,7 +477,7 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInPerblockMode(const gert::Shape&
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckGroupValidInPerblockMode() const
+bool QuantMatmulActivationQuantChecker::CheckGroupValidInPerblockMode() const
 {
     OP_TILING_CHECK(inputParams_.groupSizeM != PER_BLOCK_SIZE && inputParams_.groupSizeM != 1UL,
                     OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -497,7 +497,7 @@ bool QuantBatchMatmulV3Checker::CheckGroupValidInPerblockMode() const
   return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape& scaleShape,
+bool QuantMatmulActivationQuantChecker::CheckShapeValidInPerblockMode(const gert::Shape& scaleShape,
                                                               const gert::Shape& pertoken, const gert::Shape& x1Shape,
                                                               const gert::Shape& x2Shape) const
 {
@@ -538,7 +538,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeValidInPerblockMode(const gert::Shape&
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckDimValidInPerblockMode(size_t x1ShapeLen, size_t x2ShapeLen,
+bool QuantMatmulActivationQuantChecker::CheckDimValidInPerblockMode(size_t x1ShapeLen, size_t x2ShapeLen,
                                                             size_t pertokenShapeLen, size_t scaleShapeLen) const
 {
     OP_TILING_CHECK(scaleShapeLen != x2ShapeLen,
@@ -557,7 +557,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValidInPerblockMode(size_t x1ShapeLen, s
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckBatchValidInPerblockMode(const gert::Shape& scaleShape,
+bool QuantMatmulActivationQuantChecker::CheckBatchValidInPerblockMode(const gert::Shape& scaleShape,
                                                               const gert::Shape& pertoken, const gert::Shape& x1Shape,
                                                               const gert::Shape& x2Shape) const
 {
@@ -586,7 +586,7 @@ bool QuantBatchMatmulV3Checker::CheckBatchValidInPerblockMode(const gert::Shape&
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const
+bool QuantMatmulActivationQuantChecker::MxPertokenScaleShapeCheck(const gert::StorageShape *pertokenShape) const
 {
     auto &pertoken = pertokenShape->GetStorageShape();
     auto pertokenShapeLen = pertoken.GetDimNum();
@@ -619,7 +619,7 @@ bool QuantBatchMatmulV3Checker::MxPertokenScaleShapeCheck(const gert::StorageSha
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape) const
+bool QuantMatmulActivationQuantChecker::MxScaleShapeCheck(const gert::Shape &scaleShape) const
 {
     auto scaleShapeLen = scaleShape.GetDimNum();
     OP_TILING_CHECK(
@@ -652,7 +652,7 @@ bool QuantBatchMatmulV3Checker::MxScaleShapeCheck(const gert::Shape &scaleShape)
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
+bool QuantMatmulActivationQuantChecker::CheckKAxisGreaterThanTwo() const
 {
     if (inputParams_.kSize <= 2UL) { // FLOAT4 input requires K to be greater than 2.
         OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(
@@ -663,7 +663,7 @@ bool QuantBatchMatmulV3Checker::CheckKAxisGreaterThanTwo() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const
+bool QuantMatmulActivationQuantChecker::CheckInnerAxisIsEven(const std::vector<int64_t> &dimValueOfMKN) const
 {
     // Both inner axes must be even for FLOAT4 packing.
     OP_TILING_CHECK(dimValueOfMKN[X2_INNER_IDX] % 2 != 0 || dimValueOfMKN[X1_INNER_IDX] % 2 != 0,
@@ -675,7 +675,7 @@ bool QuantBatchMatmulV3Checker::CheckInnerAxisIsEven(const std::vector<int64_t> 
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN) const
+bool QuantMatmulActivationQuantChecker::CheckMXFP4Constraints(const std::vector<int64_t> &dimValueOfMKN) const
 {
     if (!CheckKAxisGreaterThanTwo()) {
         return false;
@@ -687,7 +687,7 @@ bool QuantBatchMatmulV3Checker::CheckMXFP4Constraints(const std::vector<int64_t>
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
+bool QuantMatmulActivationQuantChecker::CheckInputValidInMxPerGroupMode(const gert::Shape& weightShape,
                                                                 const gert::Shape& scaleShape,
                                                                 const gert::StorageShape *pertokenShape,
                                                                 const std::vector<int64_t> &dimValueOfMKN) const
@@ -720,7 +720,7 @@ bool QuantBatchMatmulV3Checker::CheckInputValidInMxPerGroupMode(const gert::Shap
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::Shape & scaleShape,
+bool QuantMatmulActivationQuantChecker::CheckShapeInRangeForOptionalInputs(const gert::Shape & scaleShape,
                                                                    const gert::StorageShape *biasShape,
                                                                    const gert::StorageShape *pertokenShape,
                                                                    const gert::StorageShape *offsetShape,
@@ -772,7 +772,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInRangeForOptionalInputs(const gert::S
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const
+bool QuantMatmulActivationQuantChecker::CheckShapeInBoundary(const gert::Shape &shape, uint32_t shapeIdx) const
 {
     int64_t mul = 1;
     int64_t mulBound = 1;
@@ -799,7 +799,7 @@ bool QuantBatchMatmulV3Checker::CheckShapeInBoundary(const gert::Shape &shape, u
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, const gert::Shape &scaleShape,
+bool QuantMatmulActivationQuantChecker::BiasShapeCheck(const gert::Shape &biasShape, const gert::Shape &scaleShape,
                                                const gert::StorageShape *pertokenShape) const
 {
     auto biasDimNum = biasShape.GetDimNum();
@@ -848,7 +848,7 @@ bool QuantBatchMatmulV3Checker::BiasShapeCheck(const gert::Shape &biasShape, con
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
+bool QuantMatmulActivationQuantChecker::ExtraInputCheck() const
 {
     OP_TILING_CHECK(IsLowFloatInputType(inputParams_.aDtype) &&
                     context_->GetOptionalInputShape(GetOffsetIdx()) != nullptr,
@@ -859,7 +859,7 @@ bool QuantBatchMatmulV3Checker::ExtraInputCheck() const
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleShape,
+bool QuantMatmulActivationQuantChecker::PerTokenDimValueCheck(const gert::Shape &scaleShape,
                                                       const gert::StorageShape *pertokenShape) const
 {
     auto &pertoken = pertokenShape->GetStorageShape();
@@ -901,7 +901,7 @@ bool QuantBatchMatmulV3Checker::PerTokenDimValueCheck(const gert::Shape &scaleSh
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, const gert::StorageShape *biasShape,
+bool QuantMatmulActivationQuantChecker::CheckDimValue(const gert::Shape & scaleShape, const gert::StorageShape *biasShape,
                                               const gert::StorageShape *pertokenShape,
                                               const gert::StorageShape *offsetShape,
                                               const std::vector<int64_t> &dimValueOfMKN) const
@@ -958,7 +958,7 @@ bool QuantBatchMatmulV3Checker::CheckDimValue(const gert::Shape & scaleShape, co
     return true;
 }
 
-bool QuantBatchMatmulV3Checker::CheckShape(const std::vector<gert::Shape *> &mandatoryShape,
+bool QuantMatmulActivationQuantChecker::CheckShape(const std::vector<gert::Shape *> &mandatoryShape,
                                            const gert::StorageShape *biasShape,
                                            const gert::StorageShape *pertokenShape,
                                            const std::vector<int64_t> &dimValueOfMKN) const
