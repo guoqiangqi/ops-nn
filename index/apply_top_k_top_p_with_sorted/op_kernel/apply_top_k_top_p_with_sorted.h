@@ -110,6 +110,23 @@ private:
         SetFlag<HardEvent::S_V>(eventIdSToV);
         WaitFlag<HardEvent::S_V>(eventIdSToV);
     }
+    __aicore__ inline void CopyOutToGM(GlobalTensor<outputT>& gmDst, LocalTensor<outputT>& ubSrc,
+                                       uint32_t count) {
+        constexpr uint32_t blockElems = BLOCK_BYTES / sizeof(outputT);
+        uint32_t alignedCount = count / blockElems * blockElems;
+        uint32_t tailCount = count - alignedCount;
+        if (alignedCount > 0) {
+            DataCopy(gmDst, ubSrc, alignedCount);
+        }
+        if (tailCount > 0) {
+            if (alignedCount > 0) {
+                MTE3ToSSync();
+            }
+            for (uint32_t i = 0; i < tailCount; i++) {
+                gmDst.SetValue(alignedCount + i, ubSrc.GetValue(alignedCount + i));
+            }
+        }
+    }
     template <typename T>
     __aicore__ inline T Min(T a, T b)
     {
@@ -402,7 +419,8 @@ template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitCopyIn(uint32_t loopBatch,
     int64_t currentGmIdx) {
     mGmCumsumGTIndex.SetValue(batchOffset_ + loopBatch, static_cast<int32_t>(vocabSize_));
-    DataCopy(mGmOut_[currentGmIdx], outTensor, AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(outputT)));
+    SToMTE3Sync();
+    CopyOutToGM(mGmOut_[currentGmIdx], outTensor, dataNumInit_);
     DataCopy(sortedValueLocal[ubFactorElementAligned_], mGmSortedValue_[currentGmIdx],
              AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(inputT)));
     DataCopy(pLocal, mGmP_[batchOffset_ + loopBatch], BLOCK_BYTES / sizeof(inputT));
@@ -456,7 +474,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProce
     } else if constexpr (IsSameType<inputT, half>::value) {
         kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
     } else {
-        kthValue = ToFloat(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
+        kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
     }
     Duplicate(kthValueLocal, kthValue, 8);
     PipeBarrier<PIPE_V>();
@@ -476,10 +494,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
     for (int32_t loopInner = 0; loopInner < loopInner_; loopInner++) {
         int64_t currentGmIdxInner = baseGmIdx_ + loopInner * ubFactorElementAligned_;
         if (loopInner == loopInner_ - 1) {
-            DataCopy(mGmOut_[currentGmIdxInner], outTensor,
-                     AscendC::AlignUp(tailUbFactorElement_, BLOCK_BYTES / sizeof(outputT)));
+            CopyOutToGM(mGmOut_[currentGmIdxInner], outTensor, tailUbFactorElement_);
         } else {
-            DataCopy(mGmOut_[currentGmIdxInner], outTensor, ubFactorElementAligned_);
+            CopyOutToGM(mGmOut_[currentGmIdxInner], outTensor, ubFactorElementAligned_);
         }
     }
     Muls(softMaxRes, softMaxRes, reduceSumValueInvert, dataNumInit_);
@@ -530,7 +547,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::GetFirstK
             repeatTimes = ((tailUbFactorElement_) + DATA_PER_REPEAT_B32 - 1) / DATA_PER_REPEAT_B32;
             loopDataNum = tailUbFactorElement_;
         }
-        DataCopy(mGmOut_[currentGmIdx], outTensor, AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(outputT)));
+        CopyOutToGM(mGmOut_[currentGmIdx], outTensor, loopDataNum);
         DataCopy(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
                  AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(inputT)));
         if constexpr (!IsSameType<inputT, float>::value) {
@@ -713,7 +730,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::GetFirstK
             repeatTimes = ((tailUbFactorElement_) + DATA_PER_REPEAT_B32 - 1) / DATA_PER_REPEAT_B32;
             loopDataNum = tailUbFactorElement_;
         }
-        DataCopy(mGmOut_[currentGmIdx], outTensor, AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(outputT)));
+        CopyOutToGM(mGmOut_[currentGmIdx], outTensor, loopDataNum);
         if (hadGreaterKFirstLoop){
             continue;
         }
@@ -723,7 +740,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::GetFirstK
         float rightVlaue = 0;
         // Make a judgment on the rightmost value of each loop to filter the data.
         if constexpr (IsSameType<inputT, bfloat16_t>::value) {
-            rightVlaue = ToFloat(sortedValueLocal.GetValue(loopDataNum - 1));
+            rightVlaue = static_cast<float>(sortedValueLocal.GetValue(loopDataNum - 1));
         } else {
             rightVlaue = static_cast<float>(sortedValueLocal.GetValue(loopDataNum - 1));
         }
@@ -786,8 +803,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProcessTopK(uint32_t loopBatch) {
     mGmCumsumGTIndex.SetValue(batchOffset_ + loopBatch, static_cast<int32_t>(vocabSize_));
+    SToMTE3Sync();
     int64_t initGmIdx = baseGmIdx_ + vocabSize_ - dataNumInit_;
-    DataCopy(mGmOut_[initGmIdx], outTensor, AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(outputT)));
+    CopyOutToGM(mGmOut_[initGmIdx], outTensor, dataNumInit_);
     DataCopy(sortedValueLocal[ubFactorElementAligned_], mGmSortedValue_[initGmIdx],
              AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(inputT)));
     if constexpr (!IsSameType<inputT, float>::value) {
@@ -806,7 +824,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProce
     } else if constexpr (IsSameType<inputT, half>::value) {
         kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
     } else {
-        kthValue = ToFloat(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
+        kthValue = static_cast<float>(mGmSortedValue_[baseGmIdx_ + vocabSize_ - kValue].GetValue(0));
     }
 }
 
@@ -816,10 +834,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
     for (int32_t loopInner = 0; loopInner < loopInner_; loopInner++) {
         int64_t currentGmIdxInner = baseGmIdx_ + loopInner * ubFactorElementAligned_;
         if (loopInner == loopInner_ - 1) {
-            DataCopy(mGmOut_[currentGmIdxInner], outTensor,
-                     AscendC::AlignUp(tailUbFactorElement_, BLOCK_BYTES / sizeof(outputT)));
+            CopyOutToGM(mGmOut_[currentGmIdxInner], outTensor, tailUbFactorElement_);
         } else {
-            DataCopy(mGmOut_[currentGmIdxInner], outTensor, ubFactorElementAligned_);
+            CopyOutToGM(mGmOut_[currentGmIdxInner], outTensor, ubFactorElementAligned_);
         }
     }
     // Scatter calculation
