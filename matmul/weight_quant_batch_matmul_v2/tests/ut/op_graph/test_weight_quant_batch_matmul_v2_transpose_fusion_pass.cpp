@@ -197,7 +197,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, BasicXTransposeFusion)
     auto wq = es::WeightQuantBatchMatmulV2(tx, w, s, o);
     std::shared_ptr<Graph> graph = gb.BuildAndReset({wq});
     ASSERT_NE(graph, nullptr);
-    SetWqbmmv2Attrs(wq, false, false);
+    SetWqbmmv2Attrs(graph, false, false);
 
     // Set descriptions manually
     SetDataDesc(x, {DIM_128, DIM_256}, DT_BF16);
@@ -915,7 +915,7 @@ TEST_F(WeightQuantBatchMatmulV2TransposeFusionPassTest, Float16DtypeFusion)
     auto result = CheckFusionResult(graph);
     EXPECT_FALSE(result.hasTranspose);
     EXPECT_TRUE(result.hasWeightQuant);
-    EXPECT_TRUE(result.transposeWeightAttr);
+    EXPECT_TRUE(result.transposeXAttr);
 }
 
 static int CountNodesByType(const std::shared_ptr<Graph>& graph, const std::string& type)

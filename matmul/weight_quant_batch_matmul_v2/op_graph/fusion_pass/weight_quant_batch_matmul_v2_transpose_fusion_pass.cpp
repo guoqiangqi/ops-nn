@@ -272,16 +272,39 @@ static bool FlipTransposeAttr(GNode& n, const char* attrName)
 static void ReportTransposeFusion(const std::vector<GNode>& nodesBeforeFuse, const GNode& nodeWqbmmv2,
     CustomPassContext& passContext)
 {
+    if (GraphFuseInspectorUtils::ReportFuse == nullptr) {
+        return;
+    }
     if (GraphFuseInspectorUtils::ReportFuse(nodesBeforeFuse, {nodeWqbmmv2}, passContext) != SUCCESS) {
         OP_LOGW(kFusedOpType, "Failed to report fusion result.");
     }
 }
 
+static bool IsSameNode(const GNodePtr& a, const GNodePtr& b)
+{
+    if (a == b) {
+        return true;
+    }
+    if (!a || !b) {
+        return false;
+    }
+    AscendString nameA, nameB;
+    if (a->GetName(nameA) != GRAPH_SUCCESS || b->GetName(nameB) != GRAPH_SUCCESS) {
+        return false;
+    }
+    return nameA == nameB;
+}
+
 static void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove,
     const GNodePtr& node)
 {
-    if (node == nullptr || std::find(nodesToRemove.begin(), nodesToRemove.end(), node) != nodesToRemove.end()) {
+    if (node == nullptr) {
         return;
+    }
+    for (const auto& existing : nodesToRemove) {
+        if (IsSameNode(existing, node)) {
+            return;
+        }
     }
     nodesToRemove.emplace_back(node);
     nodesBeforeFuse.emplace_back(*node);
@@ -379,7 +402,7 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
         TransNodeMapping m;
         m.transNode = transNode;
         for (int64_t port : inputPorts) {
-            if (In(n, port) == transNode) {
+            if (IsSameNode(In(n, port), transNode)) {
                 m.targetPorts.push_back(port);
             }
         }
@@ -402,17 +425,6 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
 
     for (const auto& m : mappings) {
         for (int64_t port : m.targetPorts) {
-            if (port == kX && !FlipTransposeAttr(n, "transpose_x")) {
-                return GRAPH_NOT_CHANGED;
-            }
-            if (port == kWeight && !FlipTransposeAttr(n, "transpose_weight")) {
-                return GRAPH_NOT_CHANGED;
-            }
-        }
-    }
-
-    for (const auto& m : mappings) {
-        for (int64_t port : m.targetPorts) {
             if (n.UpdateInputDesc(port, m.srcDesc) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to update input desc for port %ld", port);
                 return FAILED;
@@ -421,19 +433,15 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
     }
 
     for (const auto& m : mappings) {
-        if (graph->RemoveEdge(*m.transNode, 0, n, m.targetPorts[0]) != GRAPH_SUCCESS) {
-            OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", m.targetPorts[0]);
-            return FAILED;
+        for (int64_t port : m.targetPorts) {
+            if (graph->RemoveEdge(*m.transNode, 0, n, port) != GRAPH_SUCCESS) {
+                OP_LOGW(kFusedOpType, "Failed to remove edge from transpose to port %ld", port);
+                return FAILED;
+            }
         }
         for (int64_t port : m.targetPorts) {
             if (graph->AddDataEdge(*m.srcNode, m.srcPort, n, port) != GRAPH_SUCCESS) {
                 OP_LOGW(kFusedOpType, "Failed to add edge to port %ld", port);
-                return FAILED;
-            }
-        }
-        for (size_t i = 1; i < m.targetPorts.size(); ++i) {
-            if (graph->RemoveEdge(*m.transNode, 0, n, m.targetPorts[i]) != GRAPH_SUCCESS) {
-                OP_LOGW(kFusedOpType, "Failed to remove extra edge to port %ld", m.targetPorts[i]);
                 return FAILED;
             }
         }
@@ -455,6 +463,17 @@ static Status CommitFusion(const GraphPtr& graph, GNode& n,
         }
     }
     CleanupOrphanConstNodes(graph, orphanConstNodes);
+
+    for (const auto& m : mappings) {
+        for (int64_t port : m.targetPorts) {
+            if (port == kX && !FlipTransposeAttr(n, "transpose_x")) {
+                return GRAPH_NOT_CHANGED;
+            }
+            if (port == kWeight && !FlipTransposeAttr(n, "transpose_weight")) {
+                return GRAPH_NOT_CHANGED;
+            }
+        }
+    }
 
     return SUCCESS;
 }
