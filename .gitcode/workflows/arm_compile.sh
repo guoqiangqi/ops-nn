@@ -51,10 +51,6 @@ case "${task_name}" in
     Compile_Ascend_ARM_950)
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
         bash scripts/ci/compile_ascend950_pkg.sh "pr_filelist.txt" "-j16" "-force_jit" "--no_force"
-        bash scripts/ci/compile_ascend950_pkg.sh pr_filelist.txt -force_jit || {
-            echo "exec cmd: [bash scripts/ci/compile_ascend950_pkg.sh pr_filelist.txt -force_jit] 执行失败"
-            exit 1
-        }
         compile_package_name=$(ls "${WORKSPACE}/build_out/" |grep -E "*.run$"|head -n1)
         if [[ -z "${compile_package_name}" ]]; then
             echo "not need build 950"
