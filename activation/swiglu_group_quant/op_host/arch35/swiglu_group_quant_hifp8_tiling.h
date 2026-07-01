@@ -81,6 +81,7 @@ private:
     int64_t usedCoreNum_ = 1;
     int64_t tokensPerCore_ = 0;
     int64_t tileTokens_ = 0;
+    int64_t tileLength_ = 0;
 };
 
 }  // namespace optiling

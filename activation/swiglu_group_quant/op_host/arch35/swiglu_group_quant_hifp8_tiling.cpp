@@ -334,7 +334,7 @@ void SwigluGroupQuantHifp8Tiling::CalcCoreDistribution()
 {
     if (!isGroup_) {
         usedCoreNum_ = std::min(static_cast<int64_t>(coreNum_), totalTokens_);
-        tokensPerCore_ = CeilDiv(totalTokens_, usedCoreNum_);
+        tokensPerCore_ = totalTokens_ / usedCoreNum_;
     } else {
         usedCoreNum_ = std::min({static_cast<int64_t>(coreNum_), groupNum_, MAX_CORE_COUNT});
         tokensPerCore_ = 0;
@@ -344,6 +344,7 @@ void SwigluGroupQuantHifp8Tiling::CalcCoreDistribution()
 ge::graphStatus SwigluGroupQuantHifp8Tiling::CalcOpTiling()
 {
     CalcTileTokens();
+    tileLength_ = tileTokens_ * dimH_;
     CalcCoreDistribution();
     return ge::GRAPH_SUCCESS;
 }
@@ -363,6 +364,7 @@ void SwigluGroupQuantHifp8Tiling::SetTilingData()
     tilingData_.set_usedCoreNum(usedCoreNum_);
     tilingData_.set_tokensPerCore(tokensPerCore_);
     tilingData_.set_groupNum(groupNum_);
+    tilingData_.set_tileLength(tileLength_);
 }
 
 void SwigluGroupQuantHifp8Tiling::SetTilingKey()
@@ -375,7 +377,10 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::GetWorkspaceSize()
 {
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
     uint32_t sysWorkspaceSize = ascendcPlatform.GetLibApiWorkSpaceSize();
-    workspaceSize_ = sysWorkspaceSize + (usedCoreNum_ + 1) * SIZE_OF_FLOAT + BLOCK_SIZE;
+    workspaceSize_ = sysWorkspaceSize;
+    if (!isGroup_) {
+        workspaceSize_ += (usedCoreNum_ + 1) * SIZE_OF_FLOAT + BLOCK_SIZE;
+    }
     return ge::GRAPH_SUCCESS;
 }
 

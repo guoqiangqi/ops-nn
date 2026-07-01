@@ -85,6 +85,7 @@ TILING_DATA_FIELD_DEF(int64_t, tileTokens);
 TILING_DATA_FIELD_DEF(int64_t, usedCoreNum);
 TILING_DATA_FIELD_DEF(int64_t, tokensPerCore);
 TILING_DATA_FIELD_DEF(int64_t, groupNum);
+TILING_DATA_FIELD_DEF(int64_t, tileLength);
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(SwigluGroupQuant_4000, SwigluGroupQuantHifp8TilingData)
