@@ -216,34 +216,6 @@ stages:
   stage3: 
     name: ut
     jobs:
-      # JOB_api_check:
-      #   name: api_check
-      #   select: selected_by_default
-      #   needs: []
-      #   steps:
-      #     - 
-      #       name: Checkout
-      #       identifier: process_checkout
-      #       uses: checkout
-      #       with:
-      #         ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
-      #         token: ${{secrets.GIT_TOKEN}}
-      #     -
-      #       name: api_check
-      #       identifier: api_check
-      #       uses: tanghaoran7/.gitcode/actions/api-check@master
-      #       with:
-      #         org_name: ${{ env.org_name }}
-      #         task_name: "api-check"
-      #         repo_name: ${{ env.repo_name }}
-      #         source_branch: ${{ env.source_branch }}
-      #         target_branch: ${{ env.target_branch }}
-      #         merge_id: ${{ env.MERGE_ID }}
-      #         WORKSPACE: ${{ steps.process_checkout.outputs.path }}
-      #   if: "${{ default() }}"
-      #   runs-on: [dedicated-hosted, x64, large]
-      #   container:
-      #     image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu24.04_x86:lv1_v1.1032
       JOB_UT_Test_ophost:
         name: UT_Test_ophost
         uses: .gitcode/workflows/llt_action.yml
@@ -275,54 +247,3 @@ stages:
     pre:
     - type: auto
     fail-fast: false
-  stage4:
-    name: ut_report
-    jobs:
-      JOB_ut_report_lcov:
-        name: ut_report_lcov
-        steps:
-          - 
-            name: Checkout
-            identifier: process_checkout
-            uses: checkout
-            with:
-              ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
-              token: ${{secrets.GIT_TOKEN}}
-          -
-            name: download
-            uses: obs-download
-            with:
-              endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
-              bucket: "ascend-ci"
-              key: |
-                ${{ env.obs_path }}/pr_filelist.txt
-                ${{ env.obs_path }}/pr_filelist_mod.txt
-              path: ${{ steps.process_checkout.outputs.path }}
-          -
-            name: ut_report
-            identifier: ut-report
-            uses: cann/.gitcode/actions/ut-cov-report@master
-            with:
-              workspace: ${{ steps.process_checkout.outputs.path }}
-              cov_mode: "report"
-              ut_field: "ops-nn"
-              modules: "ophost opapi kernel opgraph"
-              source_branch: ${{ env.SOURCE_BRANCH }}
-              target_branch: ${{ env.TARGET_BRANCH }}
-              obs_path: ${{ env.obs_path }}
-              git_token: ${{secrets.GIT_TOKEN}}
-          -
-            name: upload
-            uses: obs-upload
-            with:
-              endpoint: "https://obs.cn-north-4.myhuaweicloud.com"
-              bucket: "ascend-ci"
-              access-key: ${{secrets.AK}}
-              secret-key: ${{secrets.SK}}
-              artifact-path: |
-                ${{ steps.process_checkout.outputs.path }}/ut_cov_*.tar.gz
-              object-prefix: ${{ env.obs_path }}/             
-        if: "${{ default() }}"
-        runs-on: [dedicate-hosted, x64, xlarge]
-        container:
-          image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ jobs.JOB_image.outputs.UT_Test_opgraph }}
