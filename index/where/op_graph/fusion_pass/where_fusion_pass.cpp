@@ -60,7 +60,7 @@ bool WhereFusionPass::MeetRequirements(const std::unique_ptr<MatchResult>& match
 {
     OPS_LOG_D(FUSION_PASS_NAME.c_str(), "Enter MeetRequirements for WhereFusionPass");
 
-     PlatformInfo platform_info;
+    PlatformInfo platform_info;
     OptionalInfo optional_info;
     OP_LOGE_IF(
         PlatformInfoManager::Instance().GetPlatformInfoWithOutSocVersion(platform_info, optional_info) != SUCCESS,
