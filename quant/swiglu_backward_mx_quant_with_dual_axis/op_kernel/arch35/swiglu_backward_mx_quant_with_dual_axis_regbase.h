@@ -1169,7 +1169,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
                     (MicroAPI::RegTensor<uint16_t> &)x0ZeroBF16, (MicroAPI::RegTensor<uint32_t> &)x0ZeroBF16);
                 MicroAPI::Pack<uint16_t, uint32_t, MicroAPI::HighLowPart::LOWEST>(
                     (MicroAPI::RegTensor<uint16_t> &)x0OneBF16, (MicroAPI::RegTensor<uint32_t> &)x0OneBF16);
-                MicroAPI::Interleave(x0ZeroBF16, x0OneBF16, bf16Interleave0, bf16Interleave1);
+                MicroAPI::Interleave(x0ZeroBF16, x0OneBF16, x0ZeroBF16, x0OneBF16);
 
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ZERO>(x1ZeroFP32, x1, dataMaskB16);
                 MicroAPI::Cast<float, xDtype, CAST_X_TO_FP32_ONE>(x1OneFP32, x1, dataMaskB16);
@@ -1279,7 +1279,7 @@ SwigluBackwardMxQuantWithDualAxisBase<xDtype, y1Dtype, mode, roundMode, scaleAlg
         MicroAPI::RegTensor<xDtype> x;
         MicroAPI::RegTensor<bfloat16_t> x0BF16;
         MicroAPI::RegTensor<bfloat16_t> x1BF16;
-        MicroAPI::RegTensor<bfloat16_t> xBF16;`r`n        MicroAPI::RegTensor<bfloat16_t> xBF16Interleave;
+        MicroAPI::RegTensor<bfloat16_t> xBF16;
         MicroAPI::RegTensor<float> x0FP32;
         MicroAPI::RegTensor<float> x1FP32;
         MicroAPI::RegTensor<uint16_t> reversedShareExp;
