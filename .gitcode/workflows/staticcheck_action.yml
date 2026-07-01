@@ -6,12 +6,13 @@ on:
       check_type:
         required: true
         type: string
+      image_version:
+        required: true
+        type: string
 
 jobs:
   JOB_staticcheck:
     name: staticcheck
-    select: selected_by_default
-    needs: []
     steps:
       - 
         name: Checkout
@@ -36,7 +37,7 @@ jobs:
       -
         name: staticcheck
         identifier: staticcheck
-        uses: cann-actions/staticcheck@master
+        uses: cann/.gitcode/actions/staticcheck@master
         with:
           check_type: ${{ inputs.check_type }}
           target_branch: ${{ env.TARGET_BRANCH }}
@@ -44,7 +45,7 @@ jobs:
           merge_id: ${{ env.MERGE_ID }}
           commit_id: '0'
           workspace: ${{ steps.process_checkout.outputs.path }}
-      - 
+      -
         name: upload
         uses: obs-upload
         with:
@@ -57,6 +58,6 @@ jobs:
             ${{ steps.process_checkout.outputs.path }}/StaticCheck_*.json
           object-prefix: ${{ env.obs_path }}/
     if: "${{ default() }}"
-    runs-on: [dedicated-hosted, x64, large]
+    runs-on: [dedicate-hosted, x64, large]
     container:
-      image: swr.cn-north-4.myhuaweicloud.com/static_check/ubuntu24.04.03:v1.0
+      image: swr.cn-north-4.myhuaweicloud.com/static_check/${{ inputs.image_version }}
