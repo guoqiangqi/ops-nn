@@ -43,13 +43,10 @@ public:
     };
 
     static constexpr uint16_t ZERO_FLAG = 0;
-    // 是否支持 epilogue 的 baseM*baseN 连续 workspace 路径
     static constexpr bool kSupportsWorkspaceCopy = true;
-    // 升精度判定：MmDataTypeIn 与 X3Type 不同时，需要把 X3 cast 到 MmDataTypeIn 再相乘
     static constexpr bool highPrecision = !AscendC::IsSameType<MmDataTypeIn, X3Type>::value;
     AscendC::LocalTensor<X3Type> inputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     AscendC::GlobalTensor<X3Type> inputGlobal_;
-    // highPrecision=true 时使用：cast 后的 x3
     AscendC::LocalTensor<MmDataTypeIn> castedInputLocal_{AscendC::TPosition::VECIN, 0, AscendC::TOTAL_UB_SIZE};
     int64_t stageSize_{0};
     int64_t ubCalcM_{0};
@@ -63,22 +60,14 @@ public:
         static constexpr int64_t stageNum = highPrecision ? 3 : 2;
         inputGlobal_.SetGlobalBuffer(reinterpret_cast<__gm__ X3Type*>(params.inputGmAddr));
         int64_t lastUBSize = AscendC::TOTAL_UB_SIZE - ubOffset * sizeof(MmDataTypeIn);
-        ASCENDC_ASSERT((lastUBSize > ubCalcN * sizeof(X3Type)), {
-            KERNEL_LOG(KERNEL_ERROR, , "ub size limit %ld, %ld!", lastUBSize, ubCalcN * sizeof(X3Type));
-        });
-        // 单 stage 字节预算：低精度路径只算一份 inputLocal_(X3Type)；
-        // 升精度路径还要再扣掉 castedInputLocal_(MmDataTypeIn)
-        // constexpr int64_t bytesPerElem =
-        //     static_cast<int64_t>(sizeof(X3Type)) + (highPrecision ? static_cast<int64_t>(sizeof(MmDataTypeIn)) : 0);
         stageSize_ = AscendC::Std::min(
             static_cast<int64_t>(lastUBSize / stageNum / sizeof(MmDataTypeIn)  / ubCalcN * ubCalcN),
             ubCalcM * ubCalcN);
         inputLocal_ = ubTensor[ubOffset].template ReinterpretCast<X3Type>();
-        // ubOffset 单位是 MmDataTypeIn 元素数，把 X3Type 占用换算回去
         ubOffset += stageSize_;
         if constexpr (highPrecision) {
             castedInputLocal_ = ubTensor[ubOffset].template ReinterpretCast<MmDataTypeIn>();
-            ubOffset += stageSize_;  // MmDataTypeIn 元素数 = stageSize_
+            ubOffset += stageSize_;
         }
         stageSize = stageSize_;
     }
@@ -92,8 +81,7 @@ public:
         AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(ZERO_FLAG);
         if (contiguous) {
-            // printf("===============  tail x3 copy in ============\n");
-            // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入（无步长、无对齐 padding）
+            // 连续路径：把 baseM*baseN 看成一整块，从 x3Gm 单次拷入
             AscendC::DataCopyExtParams copyParams{
                 1, static_cast<uint32_t>(stageSize * sizeof(X3Type)), 0, 0, 0};
             AscendC::DataCopyPadExtParams<X3Type> padParams{false, 0, 0, 0};

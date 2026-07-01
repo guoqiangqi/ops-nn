@@ -9,7 +9,6 @@
  */
 
 #include "fusedmatmul.h"
-#include <cstdio>
 #include "opdev/make_op_executor.h"
 #include "opdev/op_def.h"
 #include "opdev/op_dfx.h"
@@ -30,11 +29,6 @@ static const aclTensor* FusedMatMulCommon(
     aclOpExecutor* executor)
 {
     L0_DFX(FusedMatMulCommon, x1, x2, bias, x3, transposeX1, transposeX2, enableHf32, fusedOpType, innerPrecise);
-    printf("[FMM_INNER_TRACE][l0op] fusedOpType=%s innerPrecise=%ld transposeX1=%d transposeX2=%d "
-           "enableHf32=%d output_dtype=%d bias=%d x3=%d\n",
-           fusedOpType == nullptr ? "<null>" : fusedOpType, innerPrecise, transposeX1 ? 1 : 0,
-           transposeX2 ? 1 : 0, enableHf32 ? 1 : 0, static_cast<int>(output_dtype),
-           bias == nullptr ? 0 : 1, x3 == nullptr ? 0 : 1);
     auto mm_out = executor->AllocTensor(output_dtype, output_format, output_ori_format);
     OP_CHECK_NULL(mm_out, return nullptr);
     auto ret = INFER_SHAPE(
