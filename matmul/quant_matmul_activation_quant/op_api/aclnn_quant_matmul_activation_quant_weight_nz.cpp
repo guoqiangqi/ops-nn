@@ -208,7 +208,7 @@ static aclnnStatus CheckShapeInfoMatch(
 {
     int64_t x2DimNum = params.x2->GetViewShape().GetDimNum();
     int64_t x2KDim = params.transposeX2 ? params.x2->GetViewShape().GetDim(x2DimNum - 1) :
-                                          params.x2->GetViewShape().GetDim(x2DimNum - PENULTIMATE_DIM);
+                                          params.x2->GetViewShape().GetDim(x2DimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
     if (shapeInfo.kDim != x2KDim) {
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(
             "aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSize", "x1 K, x2 K",
@@ -395,7 +395,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     auto transposeFlag = false;
     int64_t dimNum = mxScaleTensor->GetViewShape().GetDimNum();
     int64_t lastDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 1);
-    int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - PENULTIMATE_DIM);
+    int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
     int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
     if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3: 倒数第3维
         mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
@@ -484,12 +484,12 @@ static void PrintTensorShapes(const aclTensor* tensor, const char* tensorName)
 static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon(
     QBMMActivationQuant::QuantMatmulActivationQuantWeightNzParams& params, aclOpExecutor* executor)
 {
-    params.x2Scale = SetTensorToNDFormat(params.x2Scale);
-    params.x1Scale = SetTensorToNDFormat(params.x1Scale);
+    params.x2Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
+    params.x1Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
 
-    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
-    QuantMatmulActivationQuantAclnnCheck::MxScaleContiguousProcess(params.x1Scale, executor);
-    QuantMatmulActivationQuantAclnnCheck::MxScaleContiguousProcess(params.x2Scale, executor);
+    TensorContiguousProcess(params.x1, params.transposeX1, executor);
+    MxScaleContiguousProcess(params.x1Scale, executor);
+    MxScaleContiguousProcess(params.x2Scale, executor);
 
     // 设置x2的OriginalShape为它的ViewShape
     auto retNZProcess = QuantMatmulActivationQuantAclnnCheck::WeightNZCaseProcess(params.x2, params.transposeX2, executor);
