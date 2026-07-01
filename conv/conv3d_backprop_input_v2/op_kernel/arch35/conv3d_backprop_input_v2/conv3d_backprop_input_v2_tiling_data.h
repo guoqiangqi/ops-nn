@@ -74,6 +74,8 @@ struct TConv3DInputV2Tiling {
     uint32_t singleCoreCout = 1;
     uint32_t singleCoreCin = 1;
     uint32_t singleCoreDin = 1;
+    uint8_t useWeightedDSplit = 0;
+    uint32_t dBoundariesLen = 0;
     uint32_t baseM = 1;
     uint32_t baseK = 1;
     uint32_t baseN = 1;

@@ -242,6 +242,8 @@ protected:
     uint32_t singleShapeGroup_ = 0;
     uint32_t singleShapeNInGroup_ = 0;
     uint64_t singleShapeKInGroup_ = 0;
+    uint32_t dStart_ = 0;
+    uint32_t dEnd_ = 0;
     bool enableSplitDk_ = false;
     bool enableVecTrans_ = false;
     bool hasBias_ = false;
@@ -250,11 +252,13 @@ protected:
 
     const conv_bp_v2_kernel::TConv3DInputV2Tiling* tiling_;
     const conv_bp_v2_kernel::Conv3DBackpropInputV2Params* params_;
+    const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData* tilingData_;
 
     __aicore__ inline void InitTilingData(const conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData *tilingData)
     {
         tiling_ = &(tilingData->conv3DDxTiling);
         params_ = &(tilingData->params);
+        tilingData_ = tilingData;
     }
 
     __aicore__ inline void InitBlockStride()
@@ -473,7 +477,20 @@ protected:
         }
         uint64_t batchTail = tiling_->batch - batchCoreIdx_ * tiling_->singleCoreBatch;
         uint64_t mTail = tiling_->hi * tiling_->wi - mCoreIdx_ * tiling_->singleCoreM;
-        uint32_t dTail = tiling_->di - dCoreIdx_ * tiling_->singleCoreDin;
+        uint32_t dTail;
+        if (tiling_->useWeightedDSplit) {
+            const int32_t* dBoundaries = reinterpret_cast<const int32_t*>(
+                reinterpret_cast<const uint8_t*>(tilingData) + sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+            dStart_ = dBoundaries[dCoreIdx_];
+            dEnd_ = (dCoreIdx_ + 1 < tiling_->dBoundariesLen) ? dBoundaries[dCoreIdx_ + 1] : tiling_->di;
+            singleShapeDin_ = dEnd_ - dStart_;
+            dTail = singleShapeDin_;
+        } else {
+            dTail = tiling_->di - dCoreIdx_ * tiling_->singleCoreDin;
+            singleShapeDin_ = Min(dTail, tiling_->singleCoreDin);
+            dStart_ = dCoreIdx_ * tiling_->singleCoreDin;
+            dEnd_ = Min(dStart_ + singleShapeDin_, tiling_->di);
+        }
         uint32_t groupTail = tiling_->group - groupCoreIdx_ * tiling_->singleCoreGroup;
         if constexpr (kernelSplitMode != TPL_SPLIT_KERNEL_H) {
             ReCalSingleCoreShapeForOutputPad(mTail, dTail);
@@ -481,9 +498,11 @@ protected:
 
         singleShapeBatch_ = Min(batchTail, tiling_->singleCoreBatch);
         singleShapeM_ = Min(mTail, tiling_->singleCoreM);
-        singleShapeDin_ = Min(dTail, tiling_->singleCoreDin);
+        if (!tiling_->useWeightedDSplit) {
+            singleShapeDin_ = Min(dTail, tiling_->singleCoreDin);
+        }
         singleShapeGroup_ = Min(groupTail, tiling_->singleCoreGroup);
-        uint32_t curDinStartIdx = dCoreIdx_ * tiling_->singleCoreDin;
+        uint32_t curDinStartIdx = tiling_->useWeightedDSplit ? dStart_ : (dCoreIdx_ * tiling_->singleCoreDin);
         uint32_t curCinStartIdx = nCoreIdx_ * tiling_->singleCoreCin;
         uint32_t curCoutStartIdx = 0;
 
