@@ -28,7 +28,7 @@ __aicore__ void AddcDivScalarAdapterForFloat(
     const LocalTensor<T>& float32Tensor, const T scalarVal, const uint32_t maxCastDataCount, const int64_t dataCount)
 {
     static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
-    Div(tensor2Local, tensor2Local, tensor3Local, dataCount);
+    AscendC::Div<T, config>(tensor2Local, tensor2Local, tensor3Local, dataCount);
     PipeBarrier<PIPE_V>();
     Axpy<T, T>(tensor1Local, tensor2Local, scalarVal, dataCount);
 }
@@ -48,7 +48,7 @@ __aicore__ void ComputerPerCastForAddcDivScalar(
     // input + scalar_tensor * (tensor1 / tensor2)
     PipeBarrier<PIPE_V>();
     static constexpr AscendC::DivConfig config = {AscendC::DivAlgo::DIFF_COMPENSATION};
-    Div(float32Tensor, float32Tensor, float32Tensor[maxCastDataCount], dataCount);
+    AscendC::Div<float, config>(float32Tensor, float32Tensor, float32Tensor[maxCastDataCount], dataCount);
     PipeBarrier<PIPE_V>();
     Axpy<float, float>(float32Tensor[maxCastDataCount * 2], float32Tensor, scalarVal, dataCount);
     PipeBarrier<PIPE_V>();
