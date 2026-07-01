@@ -35,4 +35,4 @@ def l2_loss_golden(x, *, output_dtypes=None, **kwargs):
     in_data = in_data*(1/(2**0.5))
     in_data = in_data*in_data
     res = np.sum(in_data, reduce_axis)
-    return res
+    return np.atleast_1d(res)

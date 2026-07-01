@@ -65,7 +65,13 @@ def lp_norm_v2_golden(x, *, axes=[], keepdim=False, p=2.0, epsilon=1e-12, **kwar
     x_type = x.dtype
     axis = axes
 
-    x_tensor = torch.from_numpy(x) if not isinstance(x, torch.Tensor) else x
+    if not isinstance(x, torch.Tensor):
+        if x.dtype.name == 'bfloat16':
+            x_tensor = torch.from_numpy(x.view(np.int16)).view(torch.bfloat16)
+        else:
+            x_tensor = torch.from_numpy(x)
+    else:
+        x_tensor = x
     unique_axis = get_unique_axis(x_tensor, axis)
     empty_tensor_for_inf = is_empty_tensor_for_inf(x_tensor, p, unique_axis)
 
@@ -80,7 +86,13 @@ def lp_norm_v2_golden(x, *, axes=[], keepdim=False, p=2.0, epsilon=1e-12, **kwar
     else:
         res = torch.linalg.vector_norm(x_tensor, ord=p, dim=unique_axis, keepdim=keepdim)
 
-    res_np = res.numpy() if isinstance(res, torch.Tensor) else res
+    if isinstance(res, torch.Tensor):
+        if res.dtype == torch.bfloat16:
+            res_np = res.view(torch.int16).numpy().view(np.dtype('bfloat16'))
+        else:
+            res_np = res.numpy()
+    else:
+        res_np = res
     if x_type == "float16" and epsilon < Constant.CONST_EPSILON_FP16:
         if math.isclose(epsilon, 0.0):
             std_no = 0
@@ -90,4 +102,4 @@ def lp_norm_v2_golden(x, *, axes=[], keepdim=False, p=2.0, epsilon=1e-12, **kwar
         std_no = float(epsilon)
     res = np.maximum(res_np, std_no)
 
-    return res.astype(x.dtype, copy=False)
+    return np.atleast_1d(res.astype(x.dtype, copy=False))

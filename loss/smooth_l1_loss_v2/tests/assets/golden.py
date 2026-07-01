@@ -31,13 +31,18 @@ def smooth_l1_loss_v2_golden(predict, label, *, sigma=1.0, reduction='mean', **k
     import torch
 
     ori_dtype = predict.dtype
-    input_dtype = "float32"
-    if "float16" in ori_dtype.name:
-        predict = predict.astype(input_dtype)
-        label = label.astype(input_dtype)
-    predict_t = torch.from_numpy(predict)
-    label_t = torch.from_numpy(label)
-    res = torch.nn.functional.smooth_l1_loss(predict_t, label_t, reduction=reduction, beta=sigma).numpy()
-    if "float16" in ori_dtype.name:
-        res = res.astype(ori_dtype, copy=False)
-    return res
+    if 'bfloat16' in str(ori_dtype):
+        predict_t = torch.from_numpy(predict.view(np.int16)).view(torch.bfloat16).float()
+        label_t = torch.from_numpy(label.view(np.int16)).view(torch.bfloat16).float()
+    elif 'float16' in str(ori_dtype):
+        predict_t = torch.from_numpy(predict.astype(np.float32))
+        label_t = torch.from_numpy(label.astype(np.float32))
+    else:
+        predict_t = torch.from_numpy(predict)
+        label_t = torch.from_numpy(label)
+    res = torch.nn.functional.smooth_l1_loss(predict_t, label_t, reduction=reduction, beta=sigma)
+    if 'bfloat16' in str(ori_dtype):
+        return res.view(torch.int16).numpy().view(ori_dtype)
+    elif 'float16' in str(ori_dtype):
+        return res.numpy().astype(ori_dtype, copy=False)
+    return res.numpy()

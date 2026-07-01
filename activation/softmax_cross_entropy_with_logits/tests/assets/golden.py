@@ -28,24 +28,29 @@ def softmax_cross_entropy_with_logits_golden(features, labels, **kwargs):
     Returns:
         Output tensor
     '''
-    from tensorflow.python.ops import gen_nn_ops
-    import tensorflow as tf
-    tf.compat.v1.disable_eager_execution()
+    import torch
 
     input_dtype = features.dtype
-    data1 = features
-    data2 = labels
-    if input_dtype.name == "bfloat16" or input_dtype.name == "float16":
-        data1 = data1.astype("float32")
-        data2 = data2.astype("float32")
+    if 'bfloat16' in str(input_dtype):
+        f_t = torch.from_numpy(features.view(np.int16)).view(torch.bfloat16).float()
+        l_t = torch.from_numpy(labels.view(np.int16)).view(torch.bfloat16).float()
+    elif 'float16' in str(input_dtype):
+        f_t = torch.from_numpy(features.astype(np.float32))
+        l_t = torch.from_numpy(labels.astype(np.float32))
+    else:
+        f_t = torch.from_numpy(features)
+        l_t = torch.from_numpy(labels)
 
-    input1 = tf.compat.v1.placeholder(shape=data1.shape, dtype=data1.dtype)
-    input2 = tf.compat.v1.placeholder(shape=data2.shape, dtype=data2.dtype)
-    output_data = gen_nn_ops.softmax_cross_entropy_with_logits(input1, input2)
-    feed_dict = {input1: data1, input2: data2}
+    log_softmax = torch.nn.functional.log_softmax(f_t, dim=-1)
+    loss = -(l_t * log_softmax).sum(dim=-1)
 
-    with tf.compat.v1.Session() as sess:
-        sess.run(tf.compat.v1.global_variables_initializer())
-        result1, result2 = sess.run(output_data, feed_dict=feed_dict)
+    softmax_out = torch.nn.functional.softmax(f_t, dim=-1)
+    grad = softmax_out - l_t
 
-    return [result1.astype(input_dtype, copy=False), result2.astype(input_dtype, copy=False)]
+    if 'bfloat16' in str(input_dtype):
+        return [loss.view(torch.int16).numpy().view(input_dtype),
+                grad.view(torch.int16).numpy().view(input_dtype)]
+    elif 'float16' in str(input_dtype):
+        return [loss.numpy().astype(input_dtype, copy=False),
+                grad.numpy().astype(input_dtype, copy=False)]
+    return [loss.numpy(), grad.numpy()]

@@ -28,36 +28,25 @@ def softmax_grad_golden(softmax_data, grad_softmax_data, *, axes=-1, **kwargs):
     Returns:
         Output tensor
     '''
-    import tensorflow as tf
-    from tensorflow.python.ops import gen_math_ops
-    
     axis = axes
-    
-    if softmax_data.dtype.name in ('float16', 'bfloat16'):
-        softmax_data_fp32 = softmax_data.astype('float32')
-        grad_softmax_data_fp32 = grad_softmax_data.astype('float32')
+    if isinstance(axis, list) and len(axis) == 1:
+        axis = axis[0]
+
+    if 'bfloat16' in str(softmax_data.dtype):
+        s = softmax_data.astype(np.float32)
+        g = grad_softmax_data.astype(np.float32)
+    elif 'float16' in str(softmax_data.dtype):
+        s = softmax_data.astype(np.float32)
+        g = grad_softmax_data.astype(np.float32)
     else:
-        softmax_data_fp32 = softmax_data
-        grad_softmax_data_fp32 = grad_softmax_data
-    
-    tf.compat.v1.disable_eager_execution()
-    softmax_shape = tf.compat.v1.placeholder(shape=softmax_data_fp32.shape, dtype=softmax_data_fp32.dtype)
-    grad_softmax_shape = tf.compat.v1.placeholder(shape=grad_softmax_data_fp32.shape, dtype=grad_softmax_data_fp32.dtype)
-    
-    mul0 = gen_math_ops.mul(grad_softmax_shape, softmax_shape)
-    sum0 = tf.reduce_sum(mul0, axis=axis, keepdims=True)
-    mul1 = gen_math_ops.mul(sum0, softmax_shape)
-    mul2 = gen_math_ops.mul(grad_softmax_shape, softmax_shape)
-    sub0 = gen_math_ops.sub(mul2, mul1)
-    
-    feed_dict = {grad_softmax_shape: grad_softmax_data_fp32, softmax_shape: softmax_data_fp32}
-    init_op = tf.compat.v1.global_variables_initializer()
-    
-    with tf.compat.v1.Session() as sess:
-        sess.run(init_op)
-        res = sess.run(sub0, feed_dict=feed_dict)
-    
-    if softmax_data.dtype.name in ('float16', 'bfloat16'):
-        res = res.astype(softmax_data.dtype.name)
-    
+        s = softmax_data
+        g = grad_softmax_data
+
+    mul0 = g * s
+    sum0 = np.sum(mul0, axis=axis, keepdims=True)
+    res = s * (g - sum0)
+
+    if 'bfloat16' in str(softmax_data.dtype) or 'float16' in str(softmax_data.dtype):
+        res = res.astype(softmax_data.dtype, copy=False)
+
     return res

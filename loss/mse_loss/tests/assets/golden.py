@@ -60,7 +60,7 @@ def mse_loss_golden(input0, input1, *, reduction="mean", **kwargs):
     if "float16" in ori_dtype.name:
         y = y.astype(ori_dtype, copy=False)
     
-    return y
+    return np.atleast_1d(y)
 
 
 def mse_loss_grad_golden(predict, label, dout, *, reduction="mean", **kwargs):
