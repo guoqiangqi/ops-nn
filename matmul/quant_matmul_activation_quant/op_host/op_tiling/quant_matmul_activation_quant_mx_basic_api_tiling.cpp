@@ -41,7 +41,7 @@ void QuantMatmulActivationQuantMXBasicAPITiling::Reset()
 // 判断当前输入是否符合MX量化模式
 bool QuantMatmulActivationQuantMXBasicAPITiling::IsCapable()
 {
-    return IsMxQuant() && AdaptiveSlidingWindowMXBasicAPITiling::IsCapable();
+    return IsMxQuant() && QuantAdaptiveSlidingWindowMXBasicAPITiling::IsCapable();
 }
 
 const void* QuantMatmulActivationQuantMXBasicAPITiling::GetTilingData() const
@@ -51,20 +51,20 @@ const void* QuantMatmulActivationQuantMXBasicAPITiling::GetTilingData() const
 
 void QuantMatmulActivationQuantMXBasicAPITiling::SetTilingData()
 {
-    AdaptiveSlidingWindowMXBasicAPITiling::SetTilingData();
-    CopyV3BasicApiTilingData(AdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
+    QuantAdaptiveSlidingWindowMXBasicAPITiling::SetTilingData();
+    CopyV3BasicApiTilingData(QuantAdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
 }
 
 ge::graphStatus QuantMatmulActivationQuantMXBasicAPITiling::DoLibApiTiling()
 {
     // 调用QBMM的Tiling
-    auto ret = AdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling();
+    auto ret = QuantAdaptiveSlidingWindowMXBasicAPITiling::DoLibApiTiling();
     if (ret != ge::GRAPH_SUCCESS) {
         return ret;
     }
 
     // 复制Tiling结果到本算子的tilingData
-    CopyV3BasicApiTilingData(AdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
+    CopyV3BasicApiTilingData(QuantAdaptiveSlidingWindowMXBasicAPITiling::tilingData_, tilingData_);
     return ge::GRAPH_SUCCESS;
 }
 
