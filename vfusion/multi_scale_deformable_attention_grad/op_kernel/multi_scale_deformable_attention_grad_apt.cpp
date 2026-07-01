@@ -41,9 +41,7 @@ extern "C" __global__ __aicore__ void multi_scale_deformable_attention_grad(
                                  workspace};
 
     TILING_KEY_IS(0);
-    TILING_KEY_IS(1);
     TILING_KEY_IS(2);
-    TILING_KEY_IS(3);
 
 #if TILING_KEY_VAR == 0
     MultiScaleDeformableAttentionGradSimt::MultiScaleDeformableAttentionGradSimtKernel<float> op;
