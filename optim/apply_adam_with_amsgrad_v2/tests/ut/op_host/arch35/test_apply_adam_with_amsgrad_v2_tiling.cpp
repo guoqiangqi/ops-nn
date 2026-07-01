@@ -20,12 +20,11 @@
  *   Outputs (4): var_out, m_out, v_out, vhat_out
  *   Attrs   (0)
  *
- * TilingKey encoding (single param DTYPE_X via ASCENDC_TPL_SEL_PARAM):
- *   host: ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType))
- *   key = GE DataType enum value passed down:
- *     DT_FLOAT   (=0)  -> key 0    (apply_adam_with_amsgrad_v2<float>)
- *     DT_FLOAT16 (=1)  -> key 1    (apply_adam_with_amsgrad_v2<half>)
- *     DT_BF16    (=27) -> key 27   (apply_adam_with_amsgrad_v2<bfloat16_t>)
+ * TilingKey encoding (def 驱动 dtype: dtype 走构建系统注入的 DTYPE_VAR 宏，非 tiling key):
+ *   host: ASCENDC_TPL_SEL_PARAM(context, APPLY_ADAM_WITH_AMSGRAD_V2_TPL_SCH_MODE_0)
+ *   tiling_key 仅剩单值占位轴 schMode∈{0}，dtype 不再编码进 tiling key，故所有 dtype
+ *   的 host tiling key 恒为 0（schMode=0）。dtype 分发在编译期由 def DataType 列表展开
+ *   的 3 个 kernel 变体（float/half/bfloat16_t）承担，op_host 层不可见。
  *
  * Tiling internals (covers ApplyAdamWithAmsgradV2TilingFunc helpers):
  *   - GetShapeAttrsInfo: var/m/v/vhat/grad shape-size equality + dtype whitelist
@@ -83,10 +82,11 @@ protected:
     }
 };
 
-// TilingKey constants (raw GE DataType enum integer passed via ASCENDC_TPL_SEL_PARAM)
-static constexpr uint64_t TILING_KEY_FP32 = 0;   // ge::DT_FLOAT
-static constexpr uint64_t TILING_KEY_FP16 = 1;   // ge::DT_FLOAT16
-static constexpr uint64_t TILING_KEY_BF16 = 27;  // ge::DT_BF16
+// TilingKey constants: def 驱动 dtype 后 tiling key 仅编码占位轴 schMode=0，
+// 所有 dtype 的 host tiling key 恒为 0（dtype 分发移至编译期 DTYPE_VAR 宏）。
+static constexpr uint64_t TILING_KEY_FP32 = 0;   // schMode=0
+static constexpr uint64_t TILING_KEY_FP16 = 0;   // schMode=0（原 tiling_key 驱动为 1）
+static constexpr uint64_t TILING_KEY_BF16 = 0;   // schMode=0（原 tiling_key 驱动为 27）
 
 static void InitPlatForm(
     fe::PlatFormInfos& platFormInfo, map<string, string>& socInfos, map<string, string>& aicoreSpec,
@@ -415,7 +415,7 @@ TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_empty_tensor_fp32
 
 // =====================================================================
 // T09 Empty Tensor (totalNum == 0) BF16 path.
-// Covers empty path x BF16 (TilingKey still propagates DT_BF16=27).
+// Covers empty path x BF16 (def 驱动后 tiling key 恒为 schMode=0，dtype 走 DTYPE_VAR 宏).
 // =====================================================================
 TEST_F(TestApplyAdamWithAmsgradV2Tiling, apply_adam_amsgrad_v2_empty_tensor_bf16)
 {

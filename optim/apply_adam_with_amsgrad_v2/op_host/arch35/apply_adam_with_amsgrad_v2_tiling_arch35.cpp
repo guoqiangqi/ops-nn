@@ -272,7 +272,10 @@ static ge::graphStatus ApplyAdamWithAmsgradV2TilingFunc(gert::TilingContext* con
     int64_t usedCoreNum = CalcBlockTiling(context, tiling, totalNum, coreNum, dataType, ubSize);
 
     context->SetBlockDim(usedCoreNum);
-    ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType));
+    // def 驱动 dtype：dtype 由构建系统按 op_def DataType 列表展开为 DTYPE_X，
+    // tiling key 无需再编码 dtype，仅设置单值占位轴 schMode=0。
+    // dataType 仍在 GetShapeAttrsInfo/CalcBlockTiling 中用于 UB 字节与 typeSize 计算及校验。
+    ASCENDC_TPL_SEL_PARAM(context, APPLY_ADAM_WITH_AMSGRAD_V2_TPL_SCH_MODE_0);
     return ge::GRAPH_SUCCESS;
 }
 

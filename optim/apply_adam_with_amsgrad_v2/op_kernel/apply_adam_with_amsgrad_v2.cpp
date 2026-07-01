@@ -14,13 +14,15 @@
  * \file apply_adam_with_amsgrad_v2.cpp
  * \brief ApplyAdamWithAmsgradV2 kernel 入口（arch35 / DAV_3510）
  *
- * 模板参数 DTYPE_X 与 tiling_key.h ASCENDC_TPL_ARGS_DECL 一致（fp32/fp16/bf16）。
+ * def 驱动 dtype 模式：dtype 由构建系统按 op_def DataType 列表注入 DTYPE_{首输入名} 宏。
+ *   本算子首输入名为 var → 注入宏为 DTYPE_VAR（-DDTYPE_VAR=float/half/bf16），
+ *   入口模板参数仅保留占位轴 schMode。
  * 函数签名与 op_def / proto 输入输出顺序严格对齐：11 输入 + 4 输出 + workspace + tiling。
  */
 
 #include "arch35/apply_adam_with_amsgrad_v2_kernel.h"
 
-template <typename DTYPE_X>
+template <uint32_t schMode>
 __global__ __aicore__ void apply_adam_with_amsgrad_v2(
     GM_ADDR var, GM_ADDR m, GM_ADDR v, GM_ADDR vhat,
     GM_ADDR beta1_power, GM_ADDR beta2_power, GM_ADDR lr,
@@ -39,8 +41,9 @@ __global__ __aicore__ void apply_adam_with_amsgrad_v2(
     (void)beta2;
     (void)epsilon;
     (void)workspace;
+    (void)schMode;  // 占位轴（无其它分发维度），dtype 走构建系统注入的 DTYPE_VAR 宏
 
-    NsApplyAdamWithAmsgradV2::ApplyAdamWithAmsgradV2<DTYPE_X> op;
+    NsApplyAdamWithAmsgradV2::ApplyAdamWithAmsgradV2<DTYPE_VAR> op;
     op.Init(var, m, v, vhat, grad, var_out, m_out, v_out, vhat_out, &tilingData);
     op.Process();
 }

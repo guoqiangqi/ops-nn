@@ -14,33 +14,30 @@
  * \file apply_adam_with_amsgrad_v2_tiling_key.h
  * \brief ApplyAdamWithAmsgradV2 TilingKey 模板参数声明（arch35 / DAV_3510）
  *
- * 3 dtype（K_FP32 / K_FP16 / K_BF16）。
- * 选择走 ASCENDC_TPL_SEL_PARAM 按 DTYPE_X 索引分发，禁用 TILING_KEY_IS 宏。
+ * def 驱动 dtype 模式：dtype 维度由 op_def 的 DataType 列表（fp32/fp16/bf16）经构建系统
+ *   注入 -DDTYPE_VAR=float/half/bf16 展开（宏名取首输入名 var），tiling_key 不再编码 dtype。
+ * 本算子除 dtype 外无其它分发轴（无 buffer mode / 无算法分支），故 tiling_key 仅保留
+ *   单值 UINT 占位轴 schMode∈{0}（框架要求 ARGS_DECL 至少一个模板轴）。
+ * 编译变体数 = def dtype(3) × tiling_key(schMode 1 值) = 3 个 kernel 变体。
  *
- * 编码：位 [0:7] DTYPE_X — DataType 在 DECL 列表索引（C_DT_FLOAT/C_DT_FLOAT16/C_DT_BF16）。
+ * 参考社区 def 驱动 elementwise 算子 celu_v2（tiling_key 仅 UINT schMode，入口用 DTYPE_ 宏）。
  */
 #ifndef __APPLY_ADAM_WITH_AMSGRAD_V2_TILING_KEY_H__
 #define __APPLY_ADAM_WITH_AMSGRAD_V2_TILING_KEY_H__
 
 #include "ascendc/host_api/tiling/template_argument.h"
 
+#define APPLY_ADAM_WITH_AMSGRAD_V2_TPL_SCH_MODE_0 0
+
 ASCENDC_TPL_ARGS_DECL(ApplyAdamWithAmsgradV2,
-    ASCENDC_TPL_DATATYPE_DECL(DTYPE_X, C_DT_FLOAT, C_DT_FLOAT16, C_DT_BF16, ASCENDC_TPL_INPUT(0))
+    ASCENDC_TPL_UINT_DECL(schMode, 1, ASCENDC_TPL_UI_LIST,
+                          APPLY_ADAM_WITH_AMSGRAD_V2_TPL_SCH_MODE_0),
 );
 
 ASCENDC_TPL_SEL(
-    // K_FP32
     ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(DTYPE_X, C_DT_FLOAT)
-    ),
-    // K_FP16
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(DTYPE_X, C_DT_FLOAT16)
-    ),
-    // K_BF16
-    ASCENDC_TPL_ARGS_SEL(
-        ASCENDC_TPL_DATATYPE_SEL(DTYPE_X, C_DT_BF16)
-    ),
+        ASCENDC_TPL_UINT_SEL(schMode, ASCENDC_TPL_UI_LIST,
+                             APPLY_ADAM_WITH_AMSGRAD_V2_TPL_SCH_MODE_0)),
 );
 
 #endif // __APPLY_ADAM_WITH_AMSGRAD_V2_TILING_KEY_H__
