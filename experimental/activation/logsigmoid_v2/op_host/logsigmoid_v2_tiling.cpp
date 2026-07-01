@@ -147,6 +147,9 @@
  
      // ub-based tileBlockNum guard (避免为0)
      uint32_t ubDataNumber = (inputBytes == 1ULL) ? 4U : 2U;
+     if (context->GetInputDesc(0)->GetDataType() == ge::DT_BF16) {
+        ubDataNumber = 4U; // bf16 占用 2 个字节，减少 tileBlockNum
+     }
      uint64_t tmp = (ubSize / BLOCK_SIZE / BUFFER_NUM);
      uint32_t tileBlockNum = 1U;
      if (tmp > 0) {
