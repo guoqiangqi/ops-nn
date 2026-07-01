@@ -63,13 +63,10 @@ private:
     __aicore__ inline void ReleaseVToMte3Event(event_t event);
     __aicore__ inline static int64_t CeilDiv(int64_t x, int64_t y) { return y == 0 ? 0 : (x + y - 1) / y; }
 
-    GlobalTensor<T> xGm_;
-    GlobalTensor<float> weightGm_;
+    GlobalTensor<T> xGm_, yOriginGm_;
+    GlobalTensor<float> weightGm_, yScaleGm_, coreMaxGm_;
     GlobalTensor<hifloat8_t> yGm_;
-    GlobalTensor<float> yScaleGm_;
-    GlobalTensor<T> yOriginGm_;
     GlobalTensor<int64_t> groupIndexGm_;
-    GlobalTensor<float> coreMaxGm_;
 
     TPipe* pipe_ = nullptr;
     TQue<TPosition::VECIN, DB_BUFFER> xQueue_;
@@ -77,26 +74,11 @@ private:
     TQue<TPosition::VECIN, 1> reduceMaxQueue_;
 
     GM_ADDR workspace_ = nullptr;
-    uint32_t outputOrigin_ = 0;
-    int64_t tileLength_ = 0;
-    int64_t numTiles_ = 0;
-    float globalScale_ = 0.;
-
-    int64_t totalTokens_ = 0;
-    int64_t dim2H_ = 0;
-    int64_t dimH_ = 0;
-    uint32_t isGroup_ = 0;
-    uint32_t hasWeight_ = 0;
-    uint32_t hasClamp_ = 0;
-    float clampLimit_ = 0.0f;
-    float dstTypeMax_ = 15.0f;
-    int64_t tileTokens_ = 0;
-    int64_t usedCoreNum_ = 0;
-    uint32_t blockIdx_ = 0;
-    int64_t minLoadCoreIdx_ = 0;
-    int64_t groupTokensSum_ = 0;
-    int64_t coreGroupStartArr_[MAX_CORE_COUNT] = {0};
-    int64_t coreGroupCountArr_[MAX_CORE_COUNT] = {0};
+    int64_t tileLength_ = 0, numTiles_ = 0, totalTokens_ = 0, dim2H_ = 0, dimH_ = 0;
+    int64_t tileTokens_ = 0, usedCoreNum_ = 0, minLoadCoreIdx_ = 0, groupTokensSum_ = 0;
+    uint32_t outputOrigin_ = 0, isGroup_ = 0, hasWeight_ = 0, hasClamp_ = 0, blockIdx_ = 0;
+    float globalScale_ = 0., clampLimit_ = 0.0f, dstTypeMax_ = 15.0f;
+    int64_t coreGroupStartArr_[MAX_CORE_COUNT] = {0}, coreGroupCountArr_[MAX_CORE_COUNT] = {0};
     const SwigluGroupQuantHifp8TilingData* tilingData_ = nullptr;
 };
 
@@ -161,8 +143,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessNonGroupOut()
 {
     int64_t tokensPerCore = tilingData_->tokensPerCore;
     int64_t remainder = totalTokens_ - tokensPerCore * usedCoreNum_;
-    int64_t tokenStart;
-    int64_t tokenEnd;
+    int64_t tokenStart, tokenEnd;
     if (blockIdx_ < remainder) {
         tokenStart = static_cast<int64_t>(blockIdx_) * (tokensPerCore + 1);
         tokenEnd = tokenStart + tokensPerCore + 1;
@@ -179,8 +160,7 @@ template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessOutputOrigin(int64_t tokenStart,
     int64_t tokenEnd)
 {
-    int64_t tokenIdx = tokenStart;
-    int64_t tileIdx = 0;
+    int64_t tokenIdx = tokenStart, tileIdx = 0;
     while (tokenIdx < tokenEnd) {
         int64_t tileEnd = AscendC::Std::min(tokenIdx + tileTokens_, tokenEnd);
         int64_t curTileTokens = tileEnd - tokenIdx;
@@ -214,8 +194,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessCoreMax(int64_t to
     int64_t tokenEnd, GlobalTensor<float> coreMaxGm)
 {
     LocalTensor<float> reduceMaxLocalTensor = reduceMaxQueue_.AllocTensor<float>();
-    int64_t tokenIdx = tokenStart;
-    int64_t tileIdx = 0;
+    int64_t tokenIdx = tokenStart, tileIdx = 0;
     while (tokenIdx < tokenEnd) {
         int64_t tileEnd = AscendC::Std::min(tokenIdx + tileTokens_, tokenEnd);
         int64_t curTileTokens = tileEnd - tokenIdx;
@@ -245,8 +224,7 @@ template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ProcessSwigluQuant(int64_t tokenStart,
     int64_t tokenEnd)
 {
-    int64_t tokenIdx = tokenStart;
-    int64_t tileIdx = 0;
+    int64_t tokenIdx = tokenStart, tileIdx = 0;
     while (tokenIdx < tokenEnd) {
         int64_t tileEnd = AscendC::Std::min(tokenIdx + tileTokens_, tokenEnd);
         int64_t curTileTokens = tileEnd - tokenIdx;
