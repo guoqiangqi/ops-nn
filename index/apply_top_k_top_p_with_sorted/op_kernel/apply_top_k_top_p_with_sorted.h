@@ -110,7 +110,7 @@ private:
         SetFlag<HardEvent::S_V>(eventIdSToV);
         WaitFlag<HardEvent::S_V>(eventIdSToV);
     }
-    __aicore__ inline void CopyOutToGM(GlobalTensor<outputT>& gmDst, LocalTensor<outputT>& ubSrc,
+    __aicore__ inline void CopyOutToGM(GlobalTensor<outputT> gmDst, LocalTensor<outputT> ubSrc,
                                        uint32_t count) {
         constexpr uint32_t blockElems = BLOCK_BYTES / sizeof(outputT);
         uint32_t alignedCount = count / blockElems * blockElems;
