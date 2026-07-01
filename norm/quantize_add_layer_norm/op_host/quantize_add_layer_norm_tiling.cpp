@@ -144,8 +144,7 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     for (size_t i = 0; i < context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1; i++) {
         numRow *= context->GetInputShape(0)->GetStorageShape().GetDim(i);
     }
-    int32_t numCol = context->GetInputShape(0)->GetStorageShape().GetDim(
-        context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
+    int32_t numCol = context->GetInputShape(0)->GetStorageShape().GetDim(context->GetInputShape(0)->GetStorageShape().GetDimNum() - 1);
 
     uint64_t ubSize = -1;
     ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSize);
@@ -170,8 +169,7 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     float tempAve = (numCol == 0) ? 0 : float(1.0 / numCol);
     tiling.set_eps(eps);
     tiling.set_aveFactor(tempAve);
-    OP_LOGD("QuantizeAddLayerNorm", "numRow: %d, numCol: %d, numCore: %u, maxCoreNum: %u, firstDimPerCore: %u, firstDimPerCoreTail: %u, "
-        "firstDimPerTime: %d, eps: %f, aveFactor: %f", numRow, numCol, numCore, maxCoreNum, rowFactor, rowTail, 1, eps, tempAve);
+    OP_LOGD("QuantizeAddLayerNorm", "numRow: %d, numCol: %d, numCore: %u, maxCoreNum: %u, firstDimPerCore: %u, firstDimPerCoreTail: %u, firstDimPerTime: %d, eps: %f, aveFactor: %f", numRow, numCol, numCore, maxCoreNum, rowFactor, rowTail, 1, eps, tempAve);
 
     uint64_t tilingKey = ComputeTilingKey(dataType, enableAdditionalOutput, axis);
     context->SetTilingKey(tilingKey);
