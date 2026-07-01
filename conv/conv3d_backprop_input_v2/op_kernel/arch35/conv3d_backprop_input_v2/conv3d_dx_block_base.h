@@ -385,7 +385,7 @@ protected:
         uint32_t dTail;
         if (tiling_->useWeightedDSplit) {
             const int32_t* dBoundaries = reinterpret_cast<const int32_t*>(
-                reinterpret_cast<const uint8_t*>(tilingData) + sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
+                reinterpret_cast<const uint8_t*>(tilingData_) + sizeof(conv_bp_v2_kernel::Conv3DBackpropInputV2TilingData));
             dStart_ = dBoundaries[dCoreIdx_];
             dEnd_ = (dCoreIdx_ + 1 < tiling_->dBoundariesLen) ? dBoundaries[dCoreIdx_ + 1] : tiling_->di;
             singleShapeDin_ = dEnd_ - dStart_;
