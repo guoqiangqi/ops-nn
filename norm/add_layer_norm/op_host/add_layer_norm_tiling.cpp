@@ -557,7 +557,10 @@ static ge::graphStatus Tiling4AddLayerNorm(gert::TilingContext* context)
     const float* epsPtr = attrs->GetFloat(0);
     OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return ge::GRAPH_FAILED);
     float eps = *epsPtr;
-    auto enableAdditionalOutput = *context->GetAttrs()->GetBool(1);
+
+    const bool* enableAdditionalOutputPtr = attrs->GetBool(1);
+    OP_CHECK_IF(nullptr == enableAdditionalOutputPtr, OP_LOGE(context, "Get required attr enableAdditionalOutputPtr failed. "), return false);
+    auto enableAdditionalOutput = *enableAdditionalOutputPtr;
     tiling.set_eps(eps);
     auto ascendcPlatform = platform_ascendc::PlatformAscendC(context->GetPlatformInfo());
     auto npuArch = ascendcPlatform.GetCurNpuArch();
