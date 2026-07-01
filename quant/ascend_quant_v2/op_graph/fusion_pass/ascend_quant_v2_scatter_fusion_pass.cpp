@@ -283,7 +283,7 @@ static bool CheckQuantAttr(NodeIo& quantV2NodeIo)
     // 7. Check AscendQuantV2 input count
     auto quantV2InputSize = quantV2NodeIo.node.GetInputsSize();
     if (quantV2InputSize < QUANT_INPUT_COUNT_WITHOUT_OFFSET || quantV2InputSize > QUANT_INPUT_COUNT_WITH_OFFSET) {
-        OPS_LOG_D(PASS_NAME.c_str(), "AscendQuantV2 input size %d not in range [2, 3].", quantV2InputSize);
+        OPS_LOG_D(PASS_NAME.c_str(), "AscendQuantV2 input size %zu not in range [2, 3].", quantV2InputSize);
         return false;
     }
 
@@ -425,15 +425,15 @@ es::EsTensorHolder BuildQuantUpdateScatter(es::EsGraphBuilder& graphBuilder, std
                                    {"quant_scales", es::CompliantNodeBuilder::kEsIrInputRequired, ""},
                                    {"quant_zero_points", es::CompliantNodeBuilder::kEsIrInputOptional, ""}})
                      .IrDefOutputs({{"var", es::CompliantNodeBuilder::kEsIrOutputRequired, ""}})
-                     .IrDefAttrs({{"reduce", es::CompliantNodeBuilder::kEsAttrRequired, "String",
-                                   es::CreateFrom(ge::AscendString(attrs.reduce.c_str()))},
-                                  {"axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int", es::CreateFrom(attrs.axis)},
-                                  {"quant_axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
-                                   es::CreateFrom(QUANT_AXIS_NEGATIVE_ONE)},
-                                  {"reciprocal_scale", es::CompliantNodeBuilder::kEsAttrRequired, "Bool",
-                                   es::CreateFrom(true)},
-                                  {"round_mode", es::CompliantNodeBuilder::kEsAttrOptional, "String",
-                                   es::CreateFrom(ge::AscendString(attrs.roundMode.c_str()))}})
+                     .IrDefAttrs(
+                         {{"reduce", es::CompliantNodeBuilder::kEsAttrRequired, "String",
+                           es::CreateFrom(ge::AscendString(attrs.reduce.c_str()))},
+                          {"axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int", es::CreateFrom(attrs.axis)},
+                          {"quant_axis", es::CompliantNodeBuilder::kEsAttrRequired, "Int",
+                           es::CreateFrom(QUANT_AXIS_NEGATIVE_ONE)},
+                          {"reciprocal_scale", es::CompliantNodeBuilder::kEsAttrRequired, "Bool", es::CreateFrom(true)},
+                          {"round_mode", es::CompliantNodeBuilder::kEsAttrOptional, "String",
+                           es::CreateFrom(ge::AscendString(attrs.roundMode.c_str()))}})
                      .Build();
 
     // Connect inputs
@@ -489,18 +489,17 @@ static std::vector<es::EsTensorHolder> CreateInputs(es::EsGraphBuilder& replaceG
     auto rScale = replaceGraphBuilder.CreateInput(QUS_PORT_QUANT_SCALES, "scale", inputDtypes[QUS_PORT_QUANT_SCALES],
                                                   inputFormats[QUS_PORT_QUANT_SCALES], scaleDims);
 
-    es::EsTensorHolder rOffset;
+    std::vector<es::EsTensorHolder> res = {rVar, rIndices, rX, rScale};
     if (hasOffset) {
         std::vector<int64_t> offsetDims;
         for (size_t i = 0; i < inputShapes[QUS_PORT_QUANT_ZERO_POINTS].GetDimNum(); i++) {
             offsetDims.push_back(inputShapes[QUS_PORT_QUANT_ZERO_POINTS].GetDim(i));
         }
-        rOffset = replaceGraphBuilder.CreateInput(QUS_PORT_QUANT_ZERO_POINTS, "offset",
-                                                  inputDtypes[QUS_PORT_QUANT_ZERO_POINTS],
-                                                  inputFormats[QUS_PORT_QUANT_ZERO_POINTS], offsetDims);
+        auto rOffset = replaceGraphBuilder.CreateInput(QUS_PORT_QUANT_ZERO_POINTS, "offset",
+                                                       inputDtypes[QUS_PORT_QUANT_ZERO_POINTS],
+                                                       inputFormats[QUS_PORT_QUANT_ZERO_POINTS], offsetDims);
+        res.push_back(rOffset);
     }
-
-    std::vector<es::EsTensorHolder> res = {rVar, rIndices, rX, rScale, rOffset};
     return res;
 }
 
@@ -547,10 +546,7 @@ std::unique_ptr<Graph> AscendQuantV2ScatterFusionPass::Replacement(const std::un
 
     // 6. Build replacement graph
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
-    auto replaceGraphPtr = replaceGraphBuilder.GetCGraphBuilder()->GetGraph();
-
     auto inputs = CreateInputs(replaceGraphBuilder, inputShapes, inputDtypes, inputFormats, hasOffset);
-
     auto quant_update_scatter = BuildQuantUpdateScatter(replaceGraphBuilder, inputs, hasOffset,
                                                         QuantUpdateScatterAttrs{reduce, axisAttrVal, roundModeForQUS});
     auto replaceGraph = replaceGraphBuilder.BuildAndReset({quant_update_scatter});
