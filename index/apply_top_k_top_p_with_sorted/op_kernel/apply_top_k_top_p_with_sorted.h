@@ -121,9 +121,8 @@ private:
         if (tailCount > 0) {
             if (alignedCount > 0) {
                 MTE3ToSSync();
-            } else {
-                VToSSync();
             }
+            VToSSync();
             for (uint32_t i = 0; i < tailCount; i++) {
                 gmDst.SetValue(alignedCount + i, ubSrc.GetValue(alignedCount + i));
             }
