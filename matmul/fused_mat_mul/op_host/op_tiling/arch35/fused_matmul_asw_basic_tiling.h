@@ -15,6 +15,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include "exe_graph/runtime/tiling_context.h"
 #include "mat_mul_v3/op_host/op_tiling/arch35/matmul_tiling_cfg.h"
 #include "mat_mul_v3/op_host/op_tiling/arch35/matmul_v3_basic_aswt_tiling.h"
@@ -34,14 +35,12 @@ protected:
     bool IsCapable() override;
     ge::graphStatus DoOpTiling() override;
     uint64_t GetTilingKey() const override;
-    ge::graphStatus PostTiling() override;
     bool CheckBatch() const;
 
 private:
-    void AdjustSmallNTiling(std::string opType);
-    void UpdateSmallNTailInfo(uint64_t tailCnt);
     void UpdateAswDepth();
-    void UpdateBFullLoadDepth();
+    bool NeedLimitWorkspaceFusedTile(const std::string& opType, int64_t innerPrecise) const;
+    void LimitWorkspaceFusedTile();
 };
 } // namespace fused_matmul
 } // namespace optiling

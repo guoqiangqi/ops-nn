@@ -419,11 +419,14 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
 
     bool isATrans = *(context_->GetAttrs()->GetAttrPointer<bool>(0));
     bool isBTrans = *(context_->GetAttrs()->GetAttrPointer<bool>(1));
+    int64_t innerPrecise = *(context_->GetAttrs()->GetAttrPointer<int64_t>(ATTR_INNER_PRECISE_IDX));
+    printf("[FMM_INNER_TRACE][simple_tiling_attr] opType=%s innerPrecise=%ld transA=%d transB=%d hasBias=%d hasX3=%d\n",
+           opType_.c_str(), innerPrecise, isATrans ? 1 : 0, isBTrans ? 1 : 0, hasBias_ ? 1 : 0, hasX3Input_ ? 1 : 0);
 
-    // high level, trans, mm basic, no fullload, on the fly, fuse_op_type
+    // high level, trans, mm basic, no fullload, on the fly, fuse_op_type, inner_precise
     uint64_t tilingKey = GET_TPL_TILING_KEY(
         0, static_cast<uint64_t>(GetTrans(isATrans, isBTrans)), 0, 0, 0, 0,
-        static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)));
+        static_cast<uint64_t>(FUSED_OP_TYPE_MAP.at(opType_)), static_cast<uint64_t>(innerPrecise));
 
     int64_t m = 0L;
     int64_t n = 0L;
@@ -431,6 +434,8 @@ ge::graphStatus FusedMatMulTiling::DoTiling()
     if (!GetShape(*context_, m, n, k)) {
         return false;
     }
+    printf("[FMM_INNER_TRACE][simple_tiling_key] opType=%s innerPrecise=%ld tilingKey=%llu m=%ld n=%ld k=%ld\n",
+           opType_.c_str(), innerPrecise, static_cast<unsigned long long>(tilingKey), m, n, k);
 
     FusedMatMulTilingData tilingData{
         static_cast<uint32_t>(m), static_cast<uint32_t>(n), static_cast<uint32_t>(k), static_cast<uint32_t>(hasBias_)};
