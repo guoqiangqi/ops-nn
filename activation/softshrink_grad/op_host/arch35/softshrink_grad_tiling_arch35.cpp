@@ -168,9 +168,11 @@ static ge::graphStatus CalcTilingParams(gert::TilingContext* context, ge::DataTy
 
     int64_t availableUbBits = (static_cast<int64_t>(ubSize) - SELECT_MODE1_RESERVE) * 8;
     OP_CHECK_IF(availableUbBits <= 0, OP_LOGE(context, "UB too small"), return ge::GRAPH_FAILED);
+    OP_CHECK_IF(bufferDivisorBits <= 0, OP_LOGE(context, "bufferDivisorBits is 0"), return ge::GRAPH_FAILED);
 
     int64_t maxElemNum = availableUbBits / bufferDivisorBits;
     int64_t alignFactor = ALIGN_256 / inputElemBytes;
+    OP_CHECK_IF(alignFactor <= 0, OP_LOGE(context, "alignFactor is 0"), return ge::GRAPH_FAILED);
     int64_t ubFormer = (maxElemNum / alignFactor) * alignFactor;
     OP_CHECK_IF(ubFormer <= 0, OP_LOGE(context, "ubFormer is 0"), return ge::GRAPH_FAILED);
 
