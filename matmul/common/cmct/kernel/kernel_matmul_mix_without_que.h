@@ -144,6 +144,8 @@ public:
                 blockMmadOp.template operator()<AscendC::GlobalTensor<MmOutType>, BlockMmadBuilder::formatB>(
                     workspaceGlobal_[wsOffset], aGlobal_[offsetA], bGlobal_[offsetB], biasGlobal_[offsetBias],
                     blockShape, mOffset, nOffset, false, true, 0, false, false, true /* useContiguousStride */);
+                AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(0);
+                AscendC::CrossCoreSetFlag<AIC_SYNC_AIV_MODE_4, PIPE_FIX>(FLAG_ID_MAX);
             } else {
                 auto cLocal = epilogueOp.GetTensor();
                 blockMmadOp.template operator()<AscendC::LocalTensor<CType>, BlockMmadBuilder::formatB>(
@@ -284,11 +286,9 @@ public:
                         count++;
                         countId = count / COUNT_ID_MAX % COUNT_FLAG;
                         // Synchronize with the matching AIC flag for this AIV sub-block.
-                        int64_t subBlockFlagOffset = AscendC::GetSubBlockIdx() * FLAG_ID_MAX;
-                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE3>(
-                            AIC_SYNC_AIV_FLAG + countId + subBlockFlagOffset);
+                        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_V>(AIC_SYNC_AIV_FLAG + countId);
                         // Calulate epilogue
-                        RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId + subBlockFlagOffset);
+                        RunEpilogue(epilogueOp, blockShape, offsetC, AIV_SYNC_AIC_FLAG + countId);
                     }
                 }
             }

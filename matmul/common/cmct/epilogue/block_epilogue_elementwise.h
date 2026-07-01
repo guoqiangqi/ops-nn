@@ -222,7 +222,7 @@ public:
         int64_t wsSlotBase = (AscendC::GetBlockIdx() / AscendC::GetTaskRation()) * workspaceSlotM_ * workspaceSlotN_;
         int64_t wsBase = wsSlotBase + AscendC::GetSubBlockIdx() * halfBlockShapeM * workspaceRowStride;
         int64_t baseOffset = dstOffset + AscendC::GetSubBlockIdx() * halfBlockShapeM * N;
-
+        AscendC::CrossCoreWaitFlag<AIC_SYNC_AIV_MODE_4, PIPE_MTE2>(0);
         if (N <= blockShapeN && workspaceRowStride == blockShapeN) {
             RunFromWorkspaceContiguous(wsBase, baseOffset, blockShapeM, blockShapeN, N);
         } else {
