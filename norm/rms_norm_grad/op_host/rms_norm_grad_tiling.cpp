@@ -489,7 +489,7 @@ static ge::graphStatus Tiling4RmsNormGrad(gert::TilingContext* context)
             std::to_string(col_val).c_str(),
             "The shape size of input gamma must be divisible by 64 when the soc version of chip is 910"),
         return ge::GRAPH_FAILED);
-    bool isRegbase_ = IsRegbaseSocVersion(context) ? true : false;
+    bool isRegbase_ = false;
     if (isRegbase_) {
         if (isEmptyTensor) {
             OP_LOGD(context, "RmsNormGrad Empty tiling start");

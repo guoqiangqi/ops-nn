@@ -74,6 +74,7 @@ public:
 
         this->AICore().AddConfig("ascend910b", aicoreConfig);
         this->AICore().AddConfig("ascend910_93", aicoreConfig);
+        this->AICore().AddConfig("ascend950", aicoreConfig);
         OpAICoreConfig regbaseConfig;
         regbaseConfig.Input("input")
             .ParamType(REQUIRED)
@@ -109,7 +110,7 @@ public:
         regbaseConfig.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true);
-        this->AICore().AddConfig("ascend950", regbaseConfig);
+        // this->AICore().AddConfig("ascend950", regbaseConfig);
     }
 };
 OP_ADD(CrossEntropyLoss);

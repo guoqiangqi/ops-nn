@@ -139,7 +139,7 @@ public:
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
-            .ExtendCfgInfo("opFile.value", "ascend_quant_v2_apt");
+            .ExtendCfgInfo("opFile.value", "ascend_quant_v2");
         this->AICore().AddConfig("ascend950", config_950);
     }
 };

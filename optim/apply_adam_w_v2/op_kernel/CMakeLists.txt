@@ -10,11 +10,6 @@
 
 
 add_kernel_sources(
-    COMPUTE_UNITS ascend910b ascend910_93
-    AUTO_SYNC false
-)
-add_kernel_sources(
-    KERNEL_SRC arch35/apply_adam_w_v2.cpp
-    COMPUTE_UNITS ascend950
+    COMPUTE_UNITS ascend910b ascend910_93 ascend950
     AUTO_SYNC false
 )
