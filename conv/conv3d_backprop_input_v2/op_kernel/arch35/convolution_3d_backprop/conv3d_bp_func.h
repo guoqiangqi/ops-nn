@@ -757,6 +757,9 @@ static __aicore__ inline void SetDequantScale(Intf *self)
     }
 }
 
+template <class Intf>
+static __aicore__ inline void InitFirstIterState(Intf *self);
+
 template <class Intf, bool sync>
 static __aicore__ inline void CalcSplitK_(Intf *self, uint8_t &enAtomic, const GlobalTensor<typename Intf::DstT> &output, bool hasBias)
 {
