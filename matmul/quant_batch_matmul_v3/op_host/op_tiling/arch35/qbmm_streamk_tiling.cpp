@@ -47,6 +47,8 @@ constexpr uint64_t L1_ALIGN_SIZE = 32UL;
 constexpr uint64_t L2_ALIGN_SIZE = 128UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 constexpr uint64_t MXFP_DIVISOR_SIZE = 64UL;
+constexpr uint64_t ASWT_A_FULL_LOAD_SINGLE_CORE_A_SCALER = 2UL;
+constexpr uint64_t ASWT_A_FULL_LOAD_WINDOW_LEN = 4UL;
 constexpr uint64_t BENEFIT_MIN_K_THRESHOLD = 4096UL;
 constexpr uint64_t BENEFIT_MTE2_MIN_SAVED_BYTES = 2UL * 1024UL * 1024UL;
 constexpr uint64_t BENEFIT_SYNC_COST_BYTES = 2UL * 1024UL * 1024UL;
@@ -86,6 +88,15 @@ uint64_t GetShapeWithDataTypeLocal(uint64_t size, ge::DataType dtype)
     }
     uint64_t dtypeSize = GetDtypeBytes(dtype);
     return dtypeSize == 0UL ? 0UL : size / dtypeSize;
+}
+
+uint64_t GetSizeWithDataTypeLocal(uint64_t shape, ge::DataType dtype)
+{
+    if (dtype == ge::DT_INT4 || dtype == ge::DT_FLOAT4_E2M1 || dtype == ge::DT_FLOAT4_E1M2) {
+        return (shape + 1UL) >> 1UL;
+    }
+    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+    return dtypeSize == 0UL ? 0UL : shape * dtypeSize;
 }
 
 uint64_t GetBenefitBaseMAlign(const optiling::QuantBatchMatmulInfo& inputParams)
@@ -194,6 +205,20 @@ bool CalcAswtShadowInfo(const optiling::QuantBatchMatmulInfo& inputParams,
     info.mnCnt = info.mCnt * info.nCnt;
     info.mte2Bytes = EstimateMte2Bytes(inputParams, info.mCnt, info.nCnt);
     return info.mnCnt != 0UL;
+}
+
+bool IsAswtAFullLoad(const optiling::QuantBatchMatmulInfo& inputParams,
+                     const optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const AswtShadowInfo& aswtInfo)
+{
+    if (inputParams.batchC != 1UL || compileInfo.aicNum == 0UL || aswtInfo.mCnt == 0UL ||
+        aswtInfo.mnCnt == 0UL) {
+        return false;
+    }
+
+    uint64_t singleCoreASize = GetSizeWithDataTypeLocal(aswtInfo.baseM * inputParams.kSize, inputParams.aDtype);
+    return singleCoreASize <= compileInfo.l1Size / ASWT_A_FULL_LOAD_SINGLE_CORE_A_SCALER &&
+           aswtInfo.mCnt < ASWT_A_FULL_LOAD_WINDOW_LEN && compileInfo.aicNum % aswtInfo.mCnt == 0UL &&
+           aswtInfo.mnCnt > compileInfo.aicNum;
 }
 
 bool BuildBenefitCandidate(const optiling::QuantBatchMatmulInfo& inputParams,
@@ -352,6 +377,7 @@ struct BenefitGateEval {
     uint64_t skUtilPermille = 0UL;
     uint64_t aswtMCnt = 0UL;
     uint64_t aswtNCnt = 0UL;
+    bool aswtAFullLoad = false;
 };
 
 BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo& inputParams,
@@ -420,6 +446,7 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.aswtUtilPermille = std::min(aswtShadow.mnCnt, coreNum) * 1000UL / coreNum;
         eval.aswtMCnt = aswtShadow.mCnt;
         eval.aswtNCnt = aswtShadow.nCnt;
+        eval.aswtAFullLoad = IsAswtAFullLoad(inputParams, compileInfo, aswtShadow);
     }
     if (hasActualSk) {
         BenefitExtraCost extraCost = EstimateStreamKExtraBytes(actualSk, inputParams);
@@ -463,7 +490,10 @@ BenefitGateEval EvaluateStreamKBenefitGate(const optiling::QuantBatchMatmulInfo&
         eval.reason = "mte2_no_full_core_pair";
         return eval;
     }
-
+    if (eval.aswtAFullLoad) {
+        eval.reason = "mte2_aswt_a_full_load";
+        return eval;
+    }
 
     eval.aswtBaseM = bestAswtFullMte2.baseM;
     eval.aswtBaseN = bestAswtFullMte2.baseN;
@@ -601,7 +631,7 @@ bool QBMMV3StreamKTiling::IsCapable()
     OP_LOGW(inputParams_.opName,
             "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
             "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
-            "aswtMCnt=%lu aswtNCnt=%lu "
+            "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
             "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
             "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
             "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
@@ -609,7 +639,8 @@ bool QBMMV3StreamKTiling::IsCapable()
             gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
             inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
             benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
-            benefitGate.aswtNCnt, benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
+            benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad), benefitGate.skBaseM,
+            benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
             benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
             benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
             benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
@@ -618,7 +649,7 @@ bool QBMMV3StreamKTiling::IsCapable()
     std::fprintf(stderr,
                  "QBMM_STREAMK_BENEFIT_GATE_%s reason=%s m=%lu n=%lu k=%lu transA=%d transB=%d "
                  "aswtUtilPermille=%lu skUtilPermille=%lu aswtBaseM=%lu aswtBaseN=%lu aswtMnCnt=%lu "
-                 "aswtMCnt=%lu aswtNCnt=%lu "
+                 "aswtMCnt=%lu aswtNCnt=%lu aswtAFullLoad=%d "
                  "skBaseM=%lu skBaseN=%lu skBaseK=%lu skMnCnt=%lu skSingleCoreK=%lu skSplitK=%lu "
                  "aswtMte2Bytes=%lu skMte2Bytes=%lu savedMte2Bytes=%lu extraBytes=%lu "
                  "workspaceExtraBytes=%lu reduceExtraBytes=%lu syncExtraBytes=%lu transposeExtraBytes=%lu "
@@ -626,7 +657,8 @@ bool QBMMV3StreamKTiling::IsCapable()
                  gateStatus, benefitGate.reason, inputParams_.mSize, inputParams_.nSize, inputParams_.kSize,
                  inputParams_.transA, inputParams_.transB, benefitGate.aswtUtilPermille, benefitGate.skUtilPermille,
                  benefitGate.aswtBaseM, benefitGate.aswtBaseN, benefitGate.aswtMnCnt, benefitGate.aswtMCnt,
-                 benefitGate.aswtNCnt, benefitGate.skBaseM, benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
+                 benefitGate.aswtNCnt, static_cast<int32_t>(benefitGate.aswtAFullLoad), benefitGate.skBaseM,
+                 benefitGate.skBaseN, benefitGate.skBaseK, benefitGate.skMnCnt,
                  benefitGate.skSingleCoreK, benefitGate.skSplitK, benefitGate.aswtMte2Bytes, benefitGate.skMte2Bytes,
                  benefitGate.savedMte2Bytes, benefitGate.extraBytes, benefitGate.workspaceExtraBytes,
                  benefitGate.reduceExtraBytes, benefitGate.syncExtraBytes, benefitGate.transposeExtraBytes,
