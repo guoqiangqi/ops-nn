@@ -32,7 +32,6 @@
  *
  */
 
-#include <algorithm>
 #include <array>
 #include "ge/fusion/pass/fusion_base_pass.h"
 #include "ge/fusion/pass/pattern_fusion_pass.h"
@@ -46,16 +45,20 @@ using namespace fusion;
 
 namespace ops {
 
-bool IsTargetVersion(){
+static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
+
+bool IsTargetVersion()
+{
     int32_t version = 0;
-    aclsysGetVersionNum("ge-compiler", &version);
-    if(version >= 90100000){
+    if (aclsysGetVersionNum("ge-compiler", &version) != ACL_SUCCESS) {
+        OP_LOGW(kFusedOpType, "Failed to get ge-compiler version");
+        return false;
+    }
+    if (version >= 90100000) {
         return true;
     }
     return false;
 }
-
-static const char* kFusedOpType = "WeightQuantBatchMatmulV2TransposeFusionPass";
 
 constexpr int64_t kX = 0, kWeight = 1, kAntiQuantScale = 2, kAntiQuantOffset = 3;
 
@@ -310,7 +313,7 @@ static void AddNodeToRemove(std::vector<GNode>& nodesBeforeFuse, std::vector<GNo
     nodesBeforeFuse.emplace_back(*node);
 }
 
-static Status FuseXTranspose(GNode& n,
+static Status FuseXTranspose(const GNode& n,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
     auto xTrans = In(n, kX);
@@ -325,7 +328,7 @@ static Status FuseXTranspose(GNode& n,
     return SUCCESS;
 }
 
-static Status FuseScaleOffsetTranspose(GNode& n, int64_t idx,
+static Status FuseScaleOffsetTranspose(const GNode& n, int64_t idx,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
     auto node = In(n, idx);
@@ -358,7 +361,7 @@ static Status FuseScaleOffsetTranspose(GNode& n, int64_t idx,
     return SUCCESS;
 }
 
-static Status FuseWeightTranspose(GNode& n,
+static Status FuseWeightTranspose(const GNode& n,
     std::vector<GNode>& nodesBeforeFuse, std::vector<GNodePtr>& nodesToRemove)
 {
     auto wTrans = In(n, kWeight);
