@@ -398,7 +398,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
     int64_t lastSecondDim = mxScaleTensor->GetViewShape().GetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM);
     int64_t lastThirdDim = mxScaleTensor->GetViewShape().GetDim(dimNum - 3);    // 3: 倒数第3维
     if (mxScaleTensor->GetViewStrides()[dimNum - 3] == lastDim &&   // 3: 倒数第3维
-        mxScaleTensor->GetViewStrides()[dimNum - PENULTIMATE_DIM] == lastDim * lastThirdDim) {
+        mxScaleTensor->GetViewStrides()[dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM] == lastDim * lastThirdDim) {
         int64_t tmpNxD = lastDim * lastSecondDim * lastThirdDim;
         transposeFlag = true;
         // 4: batch维度从倒数第4维起
@@ -423,7 +423,7 @@ static inline bool MxScaleContiguousProcess(const aclTensor*& mxScaleTensor, acl
 
     if (transposeFlag) {
         op::Shape swapedShape = mxScaleTensor->GetViewShape();
-        swapedShape.SetDim(dimNum - PENULTIMATE_DIM, lastThirdDim);
+        swapedShape.SetDim(dimNum - QuantMatmulActivationQuantAclnnCheck::PENULTIMATE_DIM, lastThirdDim);
         swapedShape.SetDim(dimNum - 3, lastSecondDim);  // 3: 倒数第3维
         mxScaleTensor = executor->CreateView(mxScaleTensor, swapedShape, mxScaleTensor->GetViewOffset());
     } else {
@@ -487,7 +487,7 @@ static aclnnStatus aclnnQuantMatmulActivationQuantWeightNzGetWorkspaceSizeCommon
     params.x2Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x2Scale);
     params.x1Scale = QuantMatmulActivationQuantAclnnCheck::SetTensorToNDFormat(params.x1Scale);
 
-    TensorContiguousProcess(params.x1, params.transposeX1, executor);
+    QuantMatmulActivationQuantAclnnCheck::TensorContiguousProcess(params.x1, params.transposeX1, executor);
     MxScaleContiguousProcess(params.x1Scale, executor);
     MxScaleContiguousProcess(params.x2Scale, executor);
 
