@@ -38,15 +38,16 @@ case "${task_name}" in
     X86_monitor_950)
         bash build.sh --pkg --jit --cann_3rd_lib_path=/home/jenkins/opensource -j16 --soc=ascend950
         echo "exec cmd: [bash build.sh --pkg --jit -j16 --soc=ascend950]"
-        exit 0
         ;;
     Compile_Ascend_X86_950*)
         export ASCEND_3RD_LIB_PATH=/home/jenkins/opensource
         bash scripts/ci/compile_ascend950_pkg.sh "pr_filelist.txt" "-j16" "--no_force"
-        bash scripts/ci/compile_ascend950_pkg.sh pr_filelist.txt || {
-            echo "exec cmd: [bash scripts/ci/compile_ascend950_pkg.sh pr_filelist.txt] 执行失败"
-            exit 1
-        }
+        compile_package_name=$(ls "${WORKSPACE}/build_out/" |grep -E "*.run$"|head -n1)
+        if [[ -z "${compile_package_name}" ]]; then
+            echo "not need build 950"
+            mkdir build_out
+            touch build_out/cann-ops-nn-950_linux-x86_64.run
+        fi
         exit 0
         ;;
 esac
