@@ -44,9 +44,9 @@ protected:
 };
 
 // Drives one arch35 tiling invocation. dtype is applied to both inputs and the output.
-// On success, the raw tiling data is reinterpreted as HardSwishGradV2TilingData and returned via outTiling.
+// On success, the raw tiling data is reinterpreted as HardSwishGradV2Arch35TilingData and returned via outTiling.
 static ge::graphStatus RunArch35Tiling(gert::StorageShape& gradShape, gert::StorageShape& selfShape,
-    gert::StorageShape& outShape, ge::DataType dtype, HardSwishGradV2TilingData& outTiling)
+    gert::StorageShape& outShape, ge::DataType dtype, HardSwishGradV2Arch35TilingData& outTiling)
 {
     std::string op_type("HardSwishGradV2");
     EXPECT_NE(gert::OpImplRegistry::GetInstance().GetOpImpl(op_type.c_str()), nullptr);
@@ -125,8 +125,8 @@ static ge::graphStatus RunArch35Tiling(gert::StorageShape& gradShape, gert::Stor
     auto status = tiling_func(tiling_context);
     if (status == ge::GRAPH_SUCCESS) {
         auto raw = tiling_context->GetRawTilingData();
-        if (raw != nullptr && raw->GetDataSize() >= sizeof(HardSwishGradV2TilingData)) {
-            outTiling = *reinterpret_cast<const HardSwishGradV2TilingData*>(raw->GetData());
+        if (raw != nullptr && raw->GetDataSize() >= sizeof(HardSwishGradV2Arch35TilingData)) {
+            outTiling = *reinterpret_cast<const HardSwishGradV2Arch35TilingData*>(raw->GetData());
         }
     }
     return status;
@@ -136,7 +136,7 @@ static ge::graphStatus RunArch35Tiling(gert::StorageShape& gradShape, gert::Stor
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_single_buffer)
 {
     gert::StorageShape shape = {{8, 8}, {8, 8}}; // 64 elements
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     ASSERT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_FLOAT, tiling), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalNum, 64);
     EXPECT_LE(tiling.totalNum, MIN_SPLIT_THRESHOLD);
@@ -148,7 +148,7 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_single_buffer)
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp16_single_buffer)
 {
     gert::StorageShape shape = {{256}, {256}};
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     ASSERT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_FLOAT16, tiling), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalNum, 256);
     EXPECT_GT(tiling.ubFactor, 0);
@@ -158,7 +158,7 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp16_single_buffer)
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_double_buffer)
 {
     gert::StorageShape shape = {{64, 32}, {64, 32}}; // 2048 elements
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     ASSERT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_FLOAT, tiling), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalNum, 2048);
     EXPECT_GT(tiling.totalNum, MIN_SPLIT_THRESHOLD);
@@ -169,7 +169,7 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_double_buffer)
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp16_double_buffer)
 {
     gert::StorageShape shape = {{64, 32}, {64, 32}}; // 2048 elements
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     ASSERT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_FLOAT16, tiling), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalNum, 2048);
     EXPECT_GT(tiling.ubFactor, 0);
@@ -179,7 +179,7 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp16_double_buffer)
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_bf16_double_buffer)
 {
     gert::StorageShape shape = {{64, 32}, {64, 32}}; // 2048 elements
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     ASSERT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_BF16, tiling), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalNum, 2048);
     EXPECT_GT(tiling.ubFactor, 0);
@@ -191,8 +191,8 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_single_gt_double_ubfactor)
 {
     gert::StorageShape smallShape = {{64}, {64}};   // single buffer
     gert::StorageShape largeShape = {{64, 32}, {64, 32}}; // double buffer
-    HardSwishGradV2TilingData single{};
-    HardSwishGradV2TilingData dbl{};
+    HardSwishGradV2Arch35TilingData single{};
+    HardSwishGradV2Arch35TilingData dbl{};
     ASSERT_EQ(RunArch35Tiling(smallShape, smallShape, smallShape, ge::DT_FLOAT, single), ge::GRAPH_SUCCESS);
     ASSERT_EQ(RunArch35Tiling(largeShape, largeShape, largeShape, ge::DT_FLOAT, dbl), ge::GRAPH_SUCCESS);
     EXPECT_GT(single.ubFactor, dbl.ubFactor);
@@ -202,7 +202,7 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_single_gt_double_ubfactor)
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_multi_core)
 {
     gert::StorageShape shape = {{1024, 128}, {1024, 128}}; // 131072 elements
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     ASSERT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_FLOAT, tiling), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalNum, 131072);
     EXPECT_GT(tiling.blockFactor, 0);
@@ -214,7 +214,7 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_fp32_multi_core)
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_empty_tensor)
 {
     gert::StorageShape shape = {{2, 0, 4}, {2, 0, 4}}; // 0 elements
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     ASSERT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_FLOAT, tiling), ge::GRAPH_SUCCESS);
     EXPECT_EQ(tiling.totalNum, 0);
     EXPECT_EQ(tiling.blockFactor, 0);
@@ -225,7 +225,7 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_empty_tensor)
 TEST_F(HardSwishGradV2TilingArch35, test_tiling_unsupported_dtype)
 {
     gert::StorageShape shape = {{8, 8}, {8, 8}};
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     EXPECT_EQ(RunArch35Tiling(shape, shape, shape, ge::DT_INT32, tiling), ge::GRAPH_FAILED);
 }
 
@@ -234,6 +234,6 @@ TEST_F(HardSwishGradV2TilingArch35, test_tiling_shape_mismatch)
 {
     gert::StorageShape gradShape = {{8, 8}, {8, 8}}; // 64
     gert::StorageShape selfShape = {{8, 4}, {8, 4}}; // 32
-    HardSwishGradV2TilingData tiling{};
+    HardSwishGradV2Arch35TilingData tiling{};
     EXPECT_EQ(RunArch35Tiling(gradShape, selfShape, gradShape, ge::DT_FLOAT, tiling), ge::GRAPH_FAILED);
 }
