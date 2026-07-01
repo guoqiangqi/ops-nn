@@ -36,14 +36,14 @@ $$
       <td>x</td>
       <td>输入</td>
       <td>待进行 LogsigmoidV2 计算的输入张量。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BF16</td>
       <td>ND</td>
     </tr>  
     <tr>
       <td>z</td>
       <td>输出</td>
       <td>LogsigmoidV2 计算后的输出张量。</td>
-      <td>FLOAT、FLOAT16</td>
+      <td>FLOAT、FLOAT16、BF16</td>
       <td>ND</td>
     </tr>
   </tbody></table>

@@ -53,6 +53,7 @@ private:
     TPipe pipe;
     TQue<QuePosition::VECIN, BUFFER_NUM> inputQueueX;
     TQue<QuePosition::VECOUT, BUFFER_NUM> outputQueueZ;
+    AscendC::TBuf<AscendC::TPosition::VECCALC> tmpQueue0;
     GlobalTensor<T> inputGMX;
     GlobalTensor<T> outputGMZ;
 
@@ -85,6 +86,9 @@ __aicore__ inline void LogsigmoidV2<T>::Init(GM_ADDR x, GM_ADDR z, const Logsigm
         outputGMZ.SetGlobalBuffer((__gm__ T*)z + globalBufferIndex, this->coreDataNum);
         pipe.InitBuffer(inputQueueX, BUFFER_NUM, this->tileDataNum * sizeof(T));
         pipe.InitBuffer(outputQueueZ, BUFFER_NUM, this->tileDataNum * sizeof(T));
+        if constexpr (std::is_same_v<T, bfloat16_t>) {
+            pipe.InitBuffer(tmpQueue0, this->tileDataNum * sizeof(float));
+        }
     }
 
 template <typename T>
@@ -109,14 +113,28 @@ __aicore__ inline void LogsigmoidV2<T>::Compute(int32_t progress)
     AscendC::LocalTensor<T> xLocal = inputQueueX.DeQue<T>();
     AscendC::LocalTensor<T> zLocal = outputQueueZ.AllocTensor<T>();
     
-    float scalar1 = -1.0;
-    AscendC::Muls(xLocal,  xLocal,static_cast<T>(scalar1),this->processDataNum);
-    AscendC::Exp(xLocal, xLocal, this->processDataNum);
-    float scalar2 = 1.0;
-    AscendC::Adds(xLocal, xLocal,static_cast<T>(scalar2),  this->processDataNum);
-    AscendC::Ln(xLocal, xLocal, this->processDataNum);
-    float scalar3 = -1.0;
-    AscendC::Muls(zLocal,  xLocal,static_cast<T>(scalar3), this->processDataNum);
+    if constexpr (std::is_same_v<T, bfloat16_t>) {
+        AscendC::LocalTensor<float> tmpLocal = tmpQueue0.AllocTensor<float>();
+        AscendC::Cast(tmpLocal, xLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+        float scalar1 = -1.0;
+        AscendC::Muls(tmpLocal,  tmpLocal, static_cast<float>(scalar1),this->processDataNum);
+        AscendC::Exp(tmpLocal, tmpLocal, this->processDataNum);
+        float scalar2 = 1.0;
+        AscendC::Adds(tmpLocal, tmpLocal, static_cast<float>(scalar2),  this->processDataNum);
+        AscendC::Ln(tmpLocal, tmpLocal, this->processDataNum);
+        float scalar3 = -1.0;
+        AscendC::Muls(tmpLocal,  tmpLocal, static_cast<float>(scalar3), this->processDataNum);
+        AscendC::Cast(zLocal, tmpLocal, AscendC::RoundMode::CAST_NONE, this->processDataNum);
+    } else {
+        float scalar1 = -1.0;
+        AscendC::Muls(xLocal,  xLocal,static_cast<T>(scalar1),this->processDataNum);
+        AscendC::Exp(xLocal, xLocal, this->processDataNum);
+        float scalar2 = 1.0;
+        AscendC::Adds(xLocal, xLocal,static_cast<T>(scalar2),  this->processDataNum);
+        AscendC::Ln(xLocal, xLocal, this->processDataNum);
+        float scalar3 = -1.0;
+        AscendC::Muls(zLocal,  xLocal,static_cast<T>(scalar3), this->processDataNum);
+    }
 
     outputQueueZ.EnQue<T>(zLocal);
     inputQueueX.FreeTensor(xLocal);
