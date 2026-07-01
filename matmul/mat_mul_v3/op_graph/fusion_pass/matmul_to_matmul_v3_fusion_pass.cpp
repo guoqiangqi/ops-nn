@@ -50,8 +50,7 @@ bool IsBatchMatMulType(const GNode& node)
     return typeStr == kOpTypeBatchMatMul || typeStr == kOpTypeBatchMatMulV2;
 }
 
-void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
-                   std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
+void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<DataType>& inputDtypes)
 {
     for (const auto& subgraphInput : subgraphInputs) {
         const auto& allInputs = subgraphInput.GetAllInputs();
@@ -61,9 +60,7 @@ void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
         auto matchNode = allInputs[0];
         TensorDesc tensorDesc;
         matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
-        inputShapes.emplace_back(tensorDesc.GetShape());
         inputDtypes.emplace_back(tensorDesc.GetDataType());
-        inputFormats.emplace_back(tensorDesc.GetFormat());
     }
 }
 
@@ -82,6 +79,78 @@ es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& 
     castOutDesc.SetDataType(dstDtype);
     castNode.UpdateOutputDesc(0, castOutDesc);
     return castOutput;
+}
+
+bool GetMatchedNodeAttrs(const GNode& matchedNode, bool& isBatch, bool& transX1, bool& transX2,
+                         int64_t& opImplModeEnum, bool& enableHf32)
+{
+    isBatch = IsBatchMatMulType(matchedNode);
+    const char* transStrX1 = isBatch ? "adj_x1" : "transpose_x1";
+    const char* transStrX2 = isBatch ? "adj_x2" : "transpose_x2";
+    if (matchedNode.GetAttr(transStrX1, transX1) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX1);
+        return false;
+    }
+    if (matchedNode.GetAttr(transStrX2, transX2) != GRAPH_SUCCESS) {
+        OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX2);
+        return false;
+    }
+    opImplModeEnum = 0;
+    if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
+        OPS_LOG_D(kPassName, "Can't get opImplModeEnum.");
+    }
+    enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & 0x40UL) != 0UL;
+    return true;
+}
+
+void CreateV3InputsAndCast(const GNode& matchedNode, es::EsGraphBuilder& builder, DataType x1Dtype, DataType x2Dtype,
+                           es::EsTensorHolder& rX1, es::EsTensorHolder& rX2, es::EsTensorHolder v3Input[],
+                           TensorDesc v3InputDesc[], TensorDesc& outputDesc)
+{
+    TensorDesc matchedInputDesc;
+    int createIndex = 0;
+    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+        if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
+            v3InputDesc[v3Idx] = matchedInputDesc;
+            v3Input[v3Idx] = builder.CreateInput(createIndex++);
+        }
+    }
+    rX1 = v3Input[kX1InputIdx];
+    rX2 = v3Input[kX2InputIdx];
+    if (x1Dtype == DT_INT8 && x2Dtype != DT_INT8) {
+        rX1 = CreateCastNode(v3Input[kX1InputIdx], matchedNode, kX1InputIdx, x2Dtype);
+        v3InputDesc[kX1InputIdx].SetDataType(x2Dtype);
+        outputDesc.SetDataType(x2Dtype);
+    } else if (x1Dtype != DT_INT8 && x2Dtype == DT_INT8) {
+        rX2 = CreateCastNode(v3Input[kX2InputIdx], matchedNode, kX2InputIdx, x1Dtype);
+        v3InputDesc[kX2InputIdx].SetDataType(x1Dtype);
+        outputDesc.SetDataType(x1Dtype);
+    }
+}
+
+es::EsTensorHolder BuildV3Op(bool isBatch, const es::EsTensorHolder& rX1, const es::EsTensorHolder& rX2,
+                             const es::EsTensorHolder v3Input[], bool transX1, bool transX2,
+                             int64_t opImplModeEnum, bool enableHf32)
+{
+    int64_t offsetX = 0;
+    if (isBatch) {
+        return es::BatchMatMulV3(rX1, rX2, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2,
+                                 offsetX, enableHf32);
+    }
+    return es::MatMulV3(rX1, rX2, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2, offsetX,
+                        opImplModeEnum);
+}
+
+void UpdateV3NodeDescs(const GNode& matchedNode, GNode& v3Node, const TensorDesc v3InputDesc[],
+                       const TensorDesc& outputDesc)
+{
+    TensorDesc matchedInputDesc;
+    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
+        if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
+            v3Node.UpdateInputDesc(v3Idx, v3InputDesc[v3Idx]);
+        }
+    }
+    v3Node.UpdateOutputDesc(0, outputDesc);
 }
 
 PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, bool hasBias, bool hasOffsetW)
@@ -224,84 +293,37 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
                       OPS_LOG_E(kPassName, "Failed to get captured tensor in Replacement."), return nullptr);
     GNode matchedNode = nodeIo.node;
 
-    std::vector<ge::fusion::SubgraphInput> subgraphInputs;
-    matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
-
-    std::vector<Shape> inputShapes;
-    std::vector<DataType> inputDtypes;
-    std::vector<Format> inputFormats;
-    GetInputsInfo(subgraphInputs, inputShapes, inputDtypes, inputFormats);
-
-    bool isBatch = IsBatchMatMulType(matchedNode);
-    const char* transStrX1 = isBatch ? "adj_x1" : "transpose_x1";
-    const char* transStrX2 = isBatch ? "adj_x2" : "transpose_x2";
-
+    bool isBatch = false;
     bool transX1 = false;
     bool transX2 = false;
-    FUSION_PASS_CHECK(matchedNode.GetAttr(transStrX1, transX1) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX1), return nullptr);
-    FUSION_PASS_CHECK(matchedNode.GetAttr(transStrX2, transX2) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get %s from node failed.", transStrX2), return nullptr);
-
+    bool enableHf32 = false;
     int64_t opImplModeEnum = 0;
-    if (matchedNode.GetAttr("_op_impl_mode_enum", opImplModeEnum) != SUCCESS) {
-        OPS_LOG_D(kPassName, "Can't get opImplModeEnum.");
-    }
-    bool enableHf32 = (static_cast<uint64_t>(opImplModeEnum) & 0x40UL) != 0UL;
-    int64_t offsetX = 0;
+    FUSION_PASS_CHECK(!GetMatchedNodeAttrs(matchedNode, isBatch, transX1, transX2, opImplModeEnum, enableHf32),
+                      OPS_LOG_E(kPassName, "Get matched node attrs failed."), return nullptr);
 
+    std::vector<ge::fusion::SubgraphInput> subgraphInputs;
+    matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
+    std::vector<DataType> inputDtypes;
+    GetInputsInfo(subgraphInputs, inputDtypes);
     FUSION_PASS_CHECK(inputDtypes.size() < kBaseNodeNum,
                       OPS_LOG_E(kPassName, "inputDtypes size[%zu] less than 2.", inputDtypes.size()), return nullptr);
-    DataType x1Dtype = inputDtypes[0];
-    DataType x2Dtype = inputDtypes[1];
+
     TensorDesc matchedOutputDesc;
     FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, matchedOutputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Get output tensor desc failed."), return nullptr);
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
-
-    TensorDesc matchedInputDesc;
-    TensorDesc v3InputDesc[kV3InputNum];
+    es::EsTensorHolder rX1;
+    es::EsTensorHolder rX2;
     es::EsTensorHolder v3Input[kV3InputNum];
-    int createIndex = 0;
-    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
-        if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
-            v3InputDesc[v3Idx] = matchedInputDesc;
-            v3Input[v3Idx] = replaceGraphBuilder.CreateInput(createIndex++);
-        }
-    }
+    TensorDesc v3InputDesc[kV3InputNum];
+    CreateV3InputsAndCast(matchedNode, replaceGraphBuilder, inputDtypes[0], inputDtypes[1], rX1, rX2, v3Input,
+                          v3InputDesc, matchedOutputDesc);
 
-    es::EsTensorHolder rX1ForV3 = v3Input[kX1InputIdx];
-    es::EsTensorHolder rX2ForV3 = v3Input[kX2InputIdx];
-    if (x1Dtype == DT_INT8 && x2Dtype != DT_INT8) {
-        rX1ForV3 = CreateCastNode(v3Input[kX1InputIdx], matchedNode, kX1InputIdx, x2Dtype);
-        v3InputDesc[kX1InputIdx].SetDataType(x2Dtype);
-        matchedOutputDesc.SetDataType(x2Dtype);
-    } else if (x1Dtype != DT_INT8 && x2Dtype == DT_INT8) {
-        rX2ForV3 = CreateCastNode(v3Input[kX2InputIdx], matchedNode, kX2InputIdx, x1Dtype);
-        v3InputDesc[kX2InputIdx].SetDataType(x1Dtype);
-        matchedOutputDesc.SetDataType(x1Dtype);
-    }
-
-    es::EsTensorHolder rY;
-    if (isBatch) {
-        rY = es::BatchMatMulV3(rX1ForV3, rX2ForV3, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2,
-                               offsetX, enableHf32);
-    } else {
-        rY = es::MatMulV3(rX1ForV3, rX2ForV3, v3Input[kBiasInputIdx], v3Input[kV3OffsetWIdx], transX1, transX2, offsetX,
-                          opImplModeEnum);
-    }
+    auto rY = BuildV3Op(isBatch, rX1, rX2, v3Input, transX1, transX2, opImplModeEnum, enableHf32);
 
     GNode v3Node = *rY.GetProducer();
-    for (int32_t v3Idx = 0; v3Idx < kV3InputNum; v3Idx++) {
-        if (matchedNode.GetInputDesc(v3Idx, matchedInputDesc) == GRAPH_SUCCESS) {
-            v3Node.UpdateInputDesc(v3Idx, v3InputDesc[v3Idx]);
-        }
-    }
-
-    FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, matchedOutputDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Update output tensor desc failed."), return nullptr);
-
+    UpdateV3NodeDescs(matchedNode, v3Node, v3InputDesc, matchedOutputDesc);
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node, kPassName), OPS_LOG_E(kPassName, "Copy other attrs failed."),
                       return nullptr);
 
