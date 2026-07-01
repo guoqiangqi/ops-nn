@@ -107,6 +107,13 @@ enum class QuantMode : std::uint8_t {
 
 bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 opType);
 bool IsSocVersionFuse(const gert::TilingContext *context);
+
+uint32_t CalcEffectiveDk(int32_t di, int32_t kernelD, int32_t dilationD,
+                         int32_t strideD, int32_t padHead, int32_t dout);
+void SetWeightedDSplit(int32_t dedxD, int32_t dDim,
+                       int32_t kernelD, int32_t dilationD,
+                       int32_t strideD, int32_t padHead, int32_t dout,
+                       std::vector<int32_t>& dBoundaries);
 } // namespace Conv
 } // namespace NN
 } // namespace Ops

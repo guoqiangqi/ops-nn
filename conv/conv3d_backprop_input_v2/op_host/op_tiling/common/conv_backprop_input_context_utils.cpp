@@ -18,6 +18,8 @@
 #include <util/math_util.h>
 #include <unordered_set>
 #include <cstdarg>
+#include <vector>
+#include <algorithm>
 #include "error_util.h"
 #include "conv/common/op_host/op_tiling/conv_math_util.h"
 #include "conv/common/op_host/op_tiling/conv_platform_util.h"
@@ -2276,6 +2278,101 @@ bool SetRunInfoToV2(gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInf
     runInfoV2.dedy_cout_g = otherParams.b_shape.batch / runInfoV2.groups * otherParams.multiple_extend; // arch35
     runInfoV2.dedx_cin_g = otherParams.b_shape.c * otherParams.multiple_extend; // arch35
     return true;
+}
+
+uint32_t CalcEffectiveDk(int32_t di, int32_t kernelD, int32_t dilationD,
+                         int32_t strideD, int32_t padHead, int32_t dout)
+{
+    int32_t strideDMulDout = strideD * dout;
+
+    int32_t dkLow = (padHead > di * strideD)
+        ? Ops::Base::CeilDiv(padHead - di * strideD, dilationD) : 0;
+    int32_t dkHigh = std::min(kernelD - 1,
+        (strideDMulDout - 1 + padHead - di * strideD) / dilationD);
+
+    if (dkHigh < dkLow) { return 0; }
+
+    if (strideD <= 1) {
+        return static_cast<uint32_t>(dkHigh - dkLow + 1);
+    }
+
+    int32_t g = static_cast<int32_t>(MathUtil::GetGcd(dilationD, strideD));
+    if (padHead % g != 0) { return 0; }
+
+    int32_t period = strideD / g;
+    int32_t dk0 = -1;
+    for (int32_t dk = 0; dk < period; dk++) {
+        if ((dk * dilationD - padHead) % strideD == 0) { dk0 = dk; break; }
+    }
+    if (dk0 < 0) { return 0; }
+
+    int32_t modOffset = ((dkLow - dk0) % period + period) % period;
+    int32_t dkFirst = dkLow + (modOffset == 0 ? 0 : period - modOffset);
+
+    if (dkFirst > dkHigh) { return 0; }
+    return static_cast<uint32_t>((dkHigh - dkFirst) / period + 1);
+}
+
+void SetWeightedDSplit(int32_t dedxD, int32_t dDim,
+                       int32_t kernelD, int32_t dilationD,
+                       int32_t strideD, int32_t padHead, int32_t dout,
+                       std::vector<int32_t>& dBoundaries)
+{
+    dBoundaries.resize(dDim + 1);
+    dBoundaries[0] = 0;
+    dBoundaries[dDim] = dedxD;
+
+    if (strideD <= 1 || kernelD <= 1 || dDim <= 1 || dedxD <= dDim) {
+        for (int32_t i = 1; i < dDim; i++) {
+            dBoundaries[i] = std::min(i * Ops::Base::CeilDiv(dedxD, dDim), dedxD);
+        }
+        return;
+    }
+
+    std::vector<uint32_t> effectiveDk(dedxD);
+    uint64_t totalEffective = 0;
+    for (int32_t di = 0; di < dedxD; di++) {
+        effectiveDk[di] = CalcEffectiveDk(di, kernelD, dilationD, strideD, padHead, dout);
+        totalEffective += effectiveDk[di];
+    }
+
+    if (totalEffective == 0) {
+        for (int32_t i = 1; i < dDim; i++) {
+            dBoundaries[i] = std::min(i * Ops::Base::CeilDiv(dedxD, dDim), dedxD);
+        }
+        return;
+    }
+
+    uint64_t targetPerCore = Ops::Base::CeilDiv(totalEffective, static_cast<uint64_t>(dDim));
+    uint64_t accumulated = 0;
+    int32_t coreIdx = 0;
+
+    for (int32_t di = 0; di < dedxD; di++) {
+        accumulated += effectiveDk[di];
+        if (accumulated >= targetPerCore && coreIdx < dDim - 1) {
+            coreIdx++;
+            dBoundaries[coreIdx] = di + 1;
+            accumulated = 0;
+            uint64_t remainingEffective = 0;
+            for (int32_t j = di + 1; j < dedxD; j++) {
+                remainingEffective += effectiveDk[j];
+            }
+            targetPerCore = Ops::Base::CeilDiv(remainingEffective,
+                static_cast<uint64_t>(dDim - coreIdx));
+        }
+    }
+    dBoundaries[dDim] = dedxD;
+
+    bool hasEmptyCore = false;
+    for (int32_t i = 0; i < dDim; i++) {
+        if (dBoundaries[i + 1] == dBoundaries[i]) { hasEmptyCore = true; break; }
+    }
+    if (hasEmptyCore) {
+        for (int32_t i = 1; i < dDim; i++) {
+            dBoundaries[i] = std::min(i * Ops::Base::CeilDiv(dedxD, dDim), dedxD);
+        }
+        dBoundaries[dDim] = dedxD;
+    }
 }
 
 } // namespace Conv
