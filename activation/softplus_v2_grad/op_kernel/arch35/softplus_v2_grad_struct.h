@@ -1,0 +1,21 @@
+// SoftplusV2Grad TilingKey 模板参数
+// 位置: operators/softplus_v2_grad/op_kernel/arch35/softplus_v2_grad_struct.h
+#ifndef SOFTPLUS_V2_GRAD_STRUCT_H_
+#define SOFTPLUS_V2_GRAD_STRUCT_H_
+
+#include "ascendc/host_api/tiling/template_argument.h"
+
+#define SOFTPLUS_V2_GRAD_RANK_4 4
+#define SOFTPLUS_V2_GRAD_RANK_8 8
+
+ASCENDC_TPL_ARGS_DECL(SoftplusV2Grad,
+    ASCENDC_TPL_UINT_DECL(RANK, 8, ASCENDC_TPL_UI_LIST,
+        SOFTPLUS_V2_GRAD_RANK_4, SOFTPLUS_V2_GRAD_RANK_8)
+);
+
+ASCENDC_TPL_SEL(
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, SOFTPLUS_V2_GRAD_RANK_4)),
+    ASCENDC_TPL_ARGS_SEL(ASCENDC_TPL_UINT_SEL(RANK, ASCENDC_TPL_UI_LIST, SOFTPLUS_V2_GRAD_RANK_8))
+);
+
+#endif // SOFTPLUS_V2_GRAD_STRUCT_H_
