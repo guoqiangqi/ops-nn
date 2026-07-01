@@ -413,14 +413,14 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
     auto outputPadding = attrs->GetAttrPointer<gert::ContinuousVector>(K_OUTPUT_PADDING_CONV3D_TRANSPOSE_IDX);
     OP_CHECK_IF(outputPadding == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get output_padding attrs."), return false);
     OP_CHECK_IF(outputPadding->GetSize() != K_ORI_SHAPE_DIM_3D,
-      OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "output_padding", 
+      OP_LOGE_WITH_INVALID_ATTR_SIZE(context->GetNodeName(), "output_padding",
         std::to_string(outputPadding->GetSize()).c_str(), "5"), return false);
     const auto outputPaddingData = static_cast<const int64_t *>(outputPadding->GetData());
     if (yDesc->GetOriginFormat() == ge::FORMAT_NCDHW) {
       OP_CHECK_IF(outputPaddingData[K_N_DIM_NCDHW] != 0 || outputPaddingData[K_C_DIM_NCDHW] != 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding N and C",
-          (std::to_string(outputPaddingData[K_N_DIM_NCDHW]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NCDHW])).c_str(), 
-          "The value of output_padding N and C must be 0"), 
+          (std::to_string(outputPaddingData[K_N_DIM_NCDHW]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NCDHW])).c_str(),
+          "The value of output_padding N and C must be 0"),
         return false);
       otherParams.output_padding.output_padding_d = outputPaddingData[K_D_DIM_NCDHW];
       otherParams.output_padding.output_padding_h = outputPaddingData[K_H_DIM_NCDHW];
@@ -428,8 +428,8 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
     } else {  // yDesc->GetOriginFormat() == ge::FORMAT_NDHWC
       OP_CHECK_IF(outputPaddingData[K_N_DIM_NDHWC] != 0 || outputPaddingData[K_C_DIM_NDHWC] != 0,
         OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(context->GetNodeName(), "output_padding N and C",
-          (std::to_string(outputPaddingData[K_N_DIM_NDHWC]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NDHWC])).c_str(), 
-          "The value of output_padding N and C must be zero"), 
+          (std::to_string(outputPaddingData[K_N_DIM_NDHWC]) + " and " + std::to_string(outputPaddingData[K_C_DIM_NDHWC])).c_str(),
+          "The value of output_padding N and C must be zero"),
         return false);
       otherParams.output_padding.output_padding_d = outputPaddingData[K_D_DIM_NDHWC];
       otherParams.output_padding.output_padding_h = outputPaddingData[K_H_DIM_NDHWC];
@@ -446,16 +446,16 @@ bool CheckTransposeAttr(gert::TilingContext *context, OtherParams& otherParams) 
       if (attrs->GetAttrNum() > K_FUSION_MODE_CONV3D_TRANSPOSE_IDX) {
         const auto fusion_mode = attrs->GetAttrPointer<int32_t>(K_FUSION_MODE_CONV3D_TRANSPOSE_IDX);
         OP_CHECK_IF(fusion_mode == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get fusion_mode attrs"), return false);
-        OP_CHECK_IF(*fusion_mode != 0 && *fusion_mode != 1, 
-          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "fusion_mode", std::to_string(*fusion_mode).c_str(), 
-            "The value of fusion_mode must be in {0, 1}"), 
+        OP_CHECK_IF(*fusion_mode != 0 && *fusion_mode != 1,
+          OP_LOGE_FOR_INVALID_VALUE_WITH_REASON(context->GetNodeName(), "fusion_mode", std::to_string(*fusion_mode).c_str(),
+            "The value of fusion_mode must be in {0, 1}"),
           return false);
       }
       if (attrs->GetAttrNum() > K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX) {
         const auto y_quant_mode = attrs->GetAttrPointer<int32_t>(K_Y_QUANT_MODE_CONV3D_TRANSPOSE_IDX);
         OP_CHECK_IF(y_quant_mode == nullptr, CUBE_INNER_ERR_REPORT(context->GetNodeName(), "failed to get quant_mode attrs"), return false);
-        OP_CHECK_IF(*y_quant_mode != 0, 
-          OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "y_quant_mode", std::to_string(*y_quant_mode).c_str(), "0"), 
+        OP_CHECK_IF(*y_quant_mode != 0,
+          OP_LOGE_FOR_INVALID_VALUE(context->GetNodeName(), "y_quant_mode", std::to_string(*y_quant_mode).c_str(), "0"),
           return false);
       }
     }
@@ -1490,6 +1490,84 @@ static void SetConvAttrs(Conv3dBpInputV2RunInfo& runInfoV2, const int64_t *pads_
   otherParams.dilation_d_gt_one_flag = dilations_ncdhw.d > 1 ? 1: 0;
 }
 
+// Check A16W8 scenario constraints for groups > 1
+static bool CheckA16W8Constraints(gert::TilingContext *context, const Conv3dBpInputV2RunInfo& runInfoV2,
+                                  const OtherParams& otherParams, optiling::OpTypeV2 op_type) {
+    // Only apply to ExtendConvTranspose type ops
+    if (op_type != optiling::OpTypeV2::kExtendConvTranspose) {
+        return true;
+    }
+
+    // Check if groups > 1
+    if (runInfoV2.groups == 1) {
+        return true;
+    }
+
+    // Check A16W8 scenario: fmap=FLOAT16, weight=INT8, output=INT8/FLOAT16
+    // For ConvTranspose: fmap is at FILTER_INDEX (after swap in GetAttrAndDtypeParams)
+    size_t fmap_index = FILTER_INDEX;
+    size_t filter_index = OUT_BACKPROP_INDEX;
+
+    auto fmap_desc = context->GetInputDesc(fmap_index);
+    auto filter_desc = context->GetInputDesc(filter_index);
+
+    bool isA16W8 = (fmap_desc->GetDataType() == ge::DT_FLOAT16) &&
+                   (filter_desc->GetDataType() == ge::DT_INT8);
+
+    if (!isA16W8) {
+        return true;
+    }
+
+    const auto op_name = context->GetNodeName();
+
+    // Check kernel size must be 2
+    OP_CHECK_IF(otherParams.b_shape.h != 2 || otherParams.b_shape.w != 2,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(op_name, "kernel_h and kernel_w",
+            (std::to_string(otherParams.b_shape.h) + " and " + std::to_string(otherParams.b_shape.w)).c_str(),
+            "For A16W8 scenario with groups > 1, the value of kernel_h and kernel_w must be 2"),
+        return false);
+
+    // Check stride must be 2
+    OP_CHECK_IF(runInfoV2.stride_h != 2 || runInfoV2.stride_w != 2 || runInfoV2.stride_d != 2,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(op_name, "stride_d, stride_h and stride_w",
+            (std::to_string(runInfoV2.stride_d) + ", " + std::to_string(runInfoV2.stride_h) + " and " +
+             std::to_string(runInfoV2.stride_w)).c_str(),
+            "For A16W8 scenario with groups > 1, the value of stride_d, stride_h and stride_w must be 2"),
+        return false);
+
+    // Check pad must be 0
+    OP_CHECK_IF(runInfoV2.pad_h != 0 || runInfoV2.pad_t != 0 ||
+                runInfoV2.pad_u != 0 || runInfoV2.pad_d != 0 ||
+                runInfoV2.pad_l != 0 || runInfoV2.pad_r != 0,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(op_name, "pads",
+            (std::to_string(runInfoV2.pad_h) + ", " + std::to_string(runInfoV2.pad_t) + ", " +
+             std::to_string(runInfoV2.pad_u) + ", " + std::to_string(runInfoV2.pad_d) + ", " +
+             std::to_string(runInfoV2.pad_l) + " and " + std::to_string(runInfoV2.pad_r)).c_str(),
+            "For A16W8 scenario with groups > 1, the value of all pads must be 0"),
+        return false);
+
+    // Check dilation must be 1
+    OP_CHECK_IF(runInfoV2.dilation_h != 1 || runInfoV2.dilation_w != 1 || runInfoV2.dilation_d != 1,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(op_name, "dilation_d, dilation_h and dilation_w",
+            (std::to_string(runInfoV2.dilation_d) + ", " + std::to_string(runInfoV2.dilation_h) + " and " +
+             std::to_string(runInfoV2.dilation_w)).c_str(),
+            "For A16W8 scenario with groups > 1, the value of dilation_d, dilation_h and dilation_w must be 1"),
+        return false);
+
+    // Check output_padding must be 0
+    OP_CHECK_IF(otherParams.output_padding.output_padding_d != 0 ||
+                otherParams.output_padding.output_padding_h != 0 ||
+                otherParams.output_padding.output_padding_w != 0,
+        OP_LOGE_FOR_INVALID_VALUES_WITH_REASON(op_name, "output_padding_d, output_padding_h and output_padding_w",
+            (std::to_string(otherParams.output_padding.output_padding_d) + ", " +
+             std::to_string(otherParams.output_padding.output_padding_h) + " and " +
+             std::to_string(otherParams.output_padding.output_padding_w)).c_str(),
+            "For A16W8 scenario with groups > 1, the value of output_padding_d, output_padding_h and output_padding_w must be 0"),
+        return false);
+
+    return true;
+}
+
 bool GetAttrAndDtypeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo& runInfoV2, optiling::OpTypeV2 op_type, OtherParams& otherParams) {
     auto attrs = context->GetAttrs();
     size_t idx = 0;
@@ -1537,7 +1615,13 @@ bool GetAttrAndDtypeParams(gert::TilingContext *context, Conv3dBpInputV2RunInfo&
     if (op_type == optiling::OpTypeV2::kConv3DTransposeV2 || op_type == optiling::OpTypeV2::kExtendConvTranspose) {
       OP_CHECK_IF(!CheckTransposeOutputdingRange(context, runInfoV2, otherParams), OP_LOGW(context, "check transpose attr failed"), return false);
     }
-    return UpdateDtypeParams(context, runInfoV2, op_type, otherParams);
+    OP_CHECK_IF(!UpdateDtypeParams(context, runInfoV2, op_type, otherParams), OP_LOGW(context, "update dtype params failed"), return false);
+
+    // Check A16W8 scenario constraints after dtype and shape params are set
+    OP_CHECK_IF(!CheckA16W8Constraints(context, runInfoV2, otherParams, op_type),
+      OP_LOGW(context, "check A16W8 constraints failed"), return false);
+
+    return true;
 }
 
 bool GetInputOutputFormat(const gert::TilingContext* context, Conv3dBpInputV2RunInfo& runInfoV2, const optiling::OpTypeV2 opType)
