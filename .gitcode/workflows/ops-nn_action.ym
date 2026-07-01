@@ -7,7 +7,7 @@ on:
     comments: [ '^(?:\/)?compile*' ]
 
 env:
-  org_name: "opencann"
+  org_name: "cann"
   obs_path: "test/ops-nn/package/${{ env.MERGE_ID }}"
   repo_name: "ops-nn_6370"
   
