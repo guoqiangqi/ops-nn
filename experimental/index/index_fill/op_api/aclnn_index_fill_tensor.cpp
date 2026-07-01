@@ -48,12 +48,6 @@ static const std::initializer_list<op::DataType> DTYPE_910B_SUPPORT_LIST = {
     op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_INT16,
     op::DataType::DT_DOUBLE};
 
-static const std::initializer_list<op::DataType> DTYPE_950_SUPPORT_LIST = {
-    op::DataType::DT_INT32, op::DataType::DT_FLOAT16, op::DataType::DT_FLOAT,
-    op::DataType::DT_INT64, op::DataType::DT_BOOL,    op::DataType::DT_BF16,
-    op::DataType::DT_INT8,  op::DataType::DT_UINT8,   op::DataType::DT_INT16,
-    op::DataType::DT_DOUBLE};
-
 static bool CheckNotNull(const aclTensor *self, const aclIntArray *index,
                          const aclScalar *value, const aclTensor *out) {
   OP_CHECK_NULL(self, return false);
@@ -101,10 +95,7 @@ static bool CheckShape(const aclTensor *self, const aclIntArray *index,
 static bool CheckDtypeValid(const aclTensor *self, const aclTensor *out) {
   // 检查self的数据类型是否在算子的支持列表内
   auto socVersion = GetCurrentPlatformInfo().GetSocVersion();
-  if (Ops::NN::AclnnUtil::IsRegbase()) {
-    OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_950_SUPPORT_LIST, return false);
-  } else if (socVersion == SocVersion::ASCEND910B ||
-      socVersion == SocVersion::ASCEND910_93 || Ops::NN::AclnnUtil::IsRegbase()) {
+  if (socVersion == SocVersion::ASCEND910B || socVersion == SocVersion::ASCEND910_93) {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_910B_SUPPORT_LIST, return false);
   } else {
     OP_CHECK_DTYPE_NOT_SUPPORT(self, DTYPE_SUPPORT_LIST, return false);

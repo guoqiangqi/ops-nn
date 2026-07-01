@@ -4,12 +4,8 @@
 
 | 产品                                                         | 是否支持 |
 | :----------------------------------------------------------- | :------: |
-| <term>Ascend 950PR/Ascend 950DT</term>                          |    √     |
 | <term>Atlas A3 训练系列产品/Atlas A3 推理系列产品</term>     |    √     |
 | <term>Atlas A2 训练系列产品/Atlas A2 推理系列产品</term>     |    √     |
-| <term>Atlas 200I/500 A2 推理产品</term>                      |    ×     |
-| <term>Atlas 推理系列产品</term>                             |    ×     |
-| <term>Atlas 训练系列产品</term>                              |    ×     |
 
 ## 功能说明
 
@@ -103,3 +99,9 @@
 | 调用方式 | 调用样例                                                                   | 说明                                                           |
 |--------------|------------------------------------------------------------------------|--------------------------------------------------------------|
 | aclnn调用 | [test_aclnn_index_fill](../index_fill/examples/test_aclnn_index_fill.cpp) | 通过[aclnnIndexFill](../index_fill/docs/aclnnIndexFill&aclnnInplaceIndexFill.md)接口方式调用IndexFill算子。 |
+
+## 贡献说明
+
+| 贡献者      | 贡献方     | 贡献算子  | 贡献时间   | 贡献内容                |
+| ----------- | ---------- | --------- | ---------- | ----------------------- |
+| yogstar | 个人开发者 | IndexFill | 2026/7/1 | IndexFill算子A2/A3新增数据类型支持 |
