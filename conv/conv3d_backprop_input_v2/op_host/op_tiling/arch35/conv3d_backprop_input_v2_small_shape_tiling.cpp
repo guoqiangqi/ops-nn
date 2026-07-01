@@ -162,7 +162,7 @@ void Conv3DDXV2SmallShapeTiling::SetSmallKernelScalarTiling()
     dxt.al0BufBytes = L0A_SIZE / dxt.al0Pbuffer;
     dxt.bl0BufBytes = L0B_SIZE / dxt.bl0Pbuffer;
     dxt.l0Pbuffer = std::min(dxt.al0Pbuffer, dxt.bl0Pbuffer);
-    tilingData_.params.coreNum = dxt.usedCoreNum;
+    tilingData_.coreNum = dxt.usedCoreNum;
 }
 
 void Conv3DDXV2SmallShapeTiling::AdjustSingleCoreAndL0Info(CoreTilingParams& coreParams, L0TilingParams& l0Params)
