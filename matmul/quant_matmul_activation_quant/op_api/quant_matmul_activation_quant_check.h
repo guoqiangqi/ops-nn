@@ -26,6 +26,8 @@
 #include "aclnn_kernels/reshape.h"
 #include "opdev/op_executor.h"
 
+namespace QuantMatmulActivationQuantAclnnCheck {
+
 using TupleInput = std::tuple<const aclTensor *, const aclTensor *>;
 using TupleQuant = std::tuple<const aclTensor *, const aclTensor *, const aclTensor *, const aclTensor *,
                               const aclTensor *, const aclTensor *, const aclTensor *, const int64_t &,
@@ -90,5 +92,5 @@ aclnnStatus SpecialOutputProcess(const aclTensor *x1, const aclTensor *x2, const
 aclnnStatus PostMatmulCalcProcess(const aclTensor *matmulRet, const aclTensor *x1, const aclTensor *x2,
                                          const aclTensor *out, aclOpExecutor *executor);
 
-
+}
 #endif  // OP_API_INC_QUANT_MATMUL_ACTIVATION_QUANT_CHECK_H

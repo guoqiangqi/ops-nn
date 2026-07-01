@@ -14,6 +14,8 @@
  */
 #include "quant_matmul_activation_quant_check.h"
 
+namespace QuantMatmulActivationQuantAclnnCheck {
+
 using namespace op;
 using namespace ge;
 using Ops::NN::SwapLastTwoDimValue;
@@ -237,4 +239,6 @@ aclnnStatus PostMatmulCalcProcess(const aclTensor *matmulRet, const aclTensor *x
     CHECK_RET(viewCopyResult != nullptr, ACLNN_ERR_INNER_NULLPTR);
 
     return ACLNN_SUCCESS;
+}
+
 }
