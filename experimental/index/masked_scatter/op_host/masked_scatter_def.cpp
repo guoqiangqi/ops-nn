@@ -50,8 +50,15 @@ class MaskedScatter : public OpDef {
                  ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND, ge::FORMAT_ND})
         .UnknownShapeFormat({ge::FORMAT_ND})
         .AutoContiguous();
-
-    this->AICore().AddConfig("ascend910b");
+    OpAICoreConfig aicoreConfig;
+    aicoreConfig.DynamicCompileStaticFlag(true)
+        .DynamicFormatFlag(false)
+        .DynamicRankSupportFlag(true)
+        .DynamicShapeSupportFlag(true)
+        .NeedCheckSupportFlag(false)
+        .PrecisionReduceFlag(true)
+        .ExtendCfgInfo("opFile.value", "masked_scatter");
+    this->AICore().AddConfig("ascend910b", aicoreConfig);
   }
 };
 
