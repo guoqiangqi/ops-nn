@@ -35,12 +35,12 @@ enum class L1TilingMode
     A_L1_FULL_LOAD
 };
 
-class L1TilingDataCalculator {
+class QuantL1TilingDataCalculator {
 public:
-    L1TilingDataCalculator(
+    QuantL1TilingDataCalculator(
         const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo, uint64_t baseM,
         uint64_t baseN, uint64_t baseK);
-    virtual ~L1TilingDataCalculator() = default;
+    virtual ~QuantL1TilingDataCalculator() = default;
 
     bool Compute(L1TilingMode mode);
     const L1TilingData& GetOutput() const;
