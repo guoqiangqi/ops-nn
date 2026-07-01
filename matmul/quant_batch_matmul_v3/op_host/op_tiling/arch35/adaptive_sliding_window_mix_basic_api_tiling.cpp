@@ -31,6 +31,9 @@ constexpr uint8_t L1_FOUR_BUFFER = 4;
 constexpr uint32_t CORE_RATIO = 2U;
 constexpr uint64_t AFULLLOAD_SINGLE_CORE_A_SCALER = 2UL;
 constexpr uint64_t MIXFP_DIVISOR_SIZE = 64UL;
+constexpr uint64_t CUBE_BLOCK = 16UL;
+constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
+constexpr uint32_t NUM_HALF = 2;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_BASIC_API_ASW;
@@ -125,6 +128,19 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
         return false;
     }
     const BaseBlockRes& baseBlockRes = calculator.GetOutput();
+    if (inputParams_.batchC > 1UL) {
+        uint64_t mTail = inputParams_.mSize % baseBlockRes.baseM;
+        if (inputParams_.mSize > baseBlockRes.baseM && mTail > 0UL && mTail * NUM_HALF < baseBlockRes.baseM) {
+            baseBlockRes.baseM = ops::CeilAlign(
+                MathUtil::CeilDivision(inputParams_.mSize, ops::CeilDiv(inputParams_.mSize, baseBlockRes.baseM)),
+                GetBaseMAlignSize());
+        }
+        uint64_t nTail = inputParams_.nSize % baseBlockRes.baseN;
+        if (inputParams_.nSize > baseBlockRes.baseN && nTail > 0UL && nTail * NUM_HALF < baseBlockRes.baseN) {
+            baseBlockRes.baseN = std::max(GetBaseNAlignSize(), ops::FloorAlign(baseBlockRes.baseN / NUM_HALF,
+                                                                                GetBaseNAlignSize()));
+        }
+    }
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
@@ -185,17 +201,39 @@ ge::graphStatus AdaptiveSlidingWindowMixBasicAPITiling::DoLibApiTiling()
 
 void AdaptiveSlidingWindowMixBasicAPITiling::CalculateNBufferNum4Mix()
 {
-    tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
-    tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
-    uint64_t kL1 = tilingData_.matmulTiling.stepKa * tilingData_.matmulTiling.baseK;
-    uint64_t usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+    tilingData_.matmulTiling.stepKa = basicTiling_.stepKa;
+    tilingData_.matmulTiling.stepKb = basicTiling_.stepKb;
+    uint64_t kL1 = 0;
     if (isAFullLoad_) {
-        uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, MIXFP_DIVISOR_SIZE);
+        kL1 = basicTiling_.stepKb * tilingData_.matmulTiling.baseK;
+    } else {
+        uint64_t stepK = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+        kL1 = stepK * tilingData_.matmulTiling.baseK;
+    }
+    uint64_t usedL1Size = 0UL;
+    if (isBFullLoad_) {
+        uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, inputParams_.transB ? CUBE_REDUCE_BLOCK : CUBE_BLOCK);
+        usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kAligned, inputParams_.bDtype);
+    } else {
+        usedL1Size = GetSizeWithDataType(basicTiling_.baseN * kL1, inputParams_.bDtype) * L1_FOUR_BUFFER;
+    }
+    if (inputParams_.isPerChannel) {
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.scaleDtype) * L1_TWO_BUFFER;
+    }
+    if (inputParams_.hasBias) {
+        usedL1Size += GetSizeWithDataType(basicTiling_.baseN, inputParams_.biasDtype) * L1_TWO_BUFFER;
+    }
+    if (isAFullLoad_) {
+        uint64_t kAligned = ops::CeilAlign(inputParams_.kSize, !inputParams_.transA ? CUBE_REDUCE_BLOCK : CUBE_BLOCK);
         usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kAligned, inputParams_.aDtype);
     } else {
         usedL1Size += GetSizeWithDataType(basicTiling_.baseM * kL1, inputParams_.aDtype) * L1_FOUR_BUFFER;
     }
     tilingData_.matmulTiling.nBufferNum = usedL1Size < aicoreParams_.l1Size ? L1_FOUR_BUFFER : L1_TWO_BUFFER;
+    if (tilingData_.matmulTiling.nBufferNum == L1_FOUR_BUFFER) {
+        tilingData_.matmulTiling.stepKa = std::min(basicTiling_.stepKa, basicTiling_.stepKb);
+        tilingData_.matmulTiling.stepKb = tilingData_.matmulTiling.stepKa;
+    }
 }
 
 void AdaptiveSlidingWindowMixBasicAPITiling::UpdateAFullLoadStatus()

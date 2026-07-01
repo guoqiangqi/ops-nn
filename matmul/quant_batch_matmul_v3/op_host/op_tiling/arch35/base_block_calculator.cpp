@@ -151,19 +151,7 @@ void BaseBlockCalculator::ComputeBaseBlockDefault()
 =======
     baseBlockRes_.baseM = ops::CeilAlign(std::min(inputParams_.mSize, BASIC_BLOCK_SIZE_256), GetBaseMAlignSize());
     baseBlockRes_.baseN = ops::CeilAlign(std::min(inputParams_.nSize, BASIC_BLOCK_SIZE_256), GetBaseNAlignSize());
-    if (batchCoreCnt_ > 1UL) {
-        uint64_t mTail = inputParams_.mSize % baseBlockRes_.baseM;
-        if (inputParams_.mSize > baseBlockRes_.baseM && mTail > 0UL && mTail * NUM_HALF < baseBlockRes_.baseM) {
-            baseBlockRes_.baseM = ops::CeilAlign(
-                MathUtil::CeilDivision(inputParams_.mSize, ops::CeilDiv(inputParams_.mSize, baseBlockRes_.baseM)),
-                GetBaseMAlignSize());
-        }
-        uint64_t nTail = inputParams_.nSize % baseBlockRes_.baseN;
-        if (inputParams_.nSize > baseBlockRes_.baseN && nTail > 0UL && nTail * NUM_HALF < baseBlockRes_.baseN) {
-            baseBlockRes_.baseN = std::max(GetBaseNAlignSize(), ops::FloorAlign(baseBlockRes_.baseN / NUM_HALF,
-                                                                                GetBaseNAlignSize()));
-        }
-    }
+
     uint64_t baseKDefaultSize = GetShapeWithDataType(BASIC_BLOCK_SIZE_128, inputParams_.aDtype);
 >>>>>>> 7e57572ac (Mix模板切换为TensorApi)
     baseBlockRes_.baseK = ops::CeilAlign(std::min(baseKDefaultSize, inputParams_.kSize), GetBaseKAlignSize());
