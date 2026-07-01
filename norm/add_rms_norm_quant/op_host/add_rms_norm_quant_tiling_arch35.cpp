@@ -738,21 +738,26 @@ void AddRmsNormQuantRegbaseTiling::SetTilingData()
     tilingData.set_mLastCore(tilingParams.mLastCore);
     tilingData.set_divMode(tilingParams.divMode ? 1 : 0);
     tilingData.set_hasResOut(tilingParams.hasResOut ? 1 : 0);
+    tilingData.set_hasBeta(tilingParams.hasBeta ? 1 : 0);
+    tilingData.set_hasScales2(tilingParams.hasScales2 ? 1 : 0);
+    tilingData.set_hasZeroPoints1(tilingParams.hasZeroPoints1 ? 1 : 0);
+    tilingData.set_hasZeroPoints2(tilingParams.hasZeroPoints2 ? 1 : 0);
 }
 
 void AddRmsNormQuantRegbaseTiling::PrintTilingData()
 {
-    OP_LOGI(
+    OP_LOGD(
         nodeName.c_str(),
         "TilingData numM: %lu, numN: %lu, baseM: %lu, baseN: %lu, "
         "baseNDtypeAlign: %lu, baseNReduceAlign: %lu, powerSplit: %lu, powerLoop: %lu, "
         "mPerCore: %lu, mLastCore: %lu, "
-        "epsilon: %f, avgFactor: %f, divMode: %u, hasResOut: %u.",
+        "epsilon: %f, avgFactor: %f, divMode: %u, hasResOut: %u, "
+        "hasBeta: %u, hasScales2: %u, hasZeroPoints1: %u, hasZeroPoints2: %u.",
         tilingData.get_numM(), tilingData.get_numN(), tilingData.get_baseM(), tilingData.get_baseN(),
         tilingData.get_baseNDtypeAlign(), tilingData.get_baseNReduceAlign(), tilingData.get_powerSplit(),
         tilingData.get_powerLoop(), tilingData.get_mPerCore(), tilingData.get_mLastCore(), tilingData.get_epsilon(),
-        tilingData.get_avgFactor(), tilingData.get_divMode(), tilingData.get_hasResOut());
-    OP_LOGI(nodeName.c_str(), "PrintTilingData: hasResOut=%u", tilingData.get_hasResOut());
+        tilingData.get_avgFactor(), tilingData.get_divMode(), tilingData.get_hasResOut(),
+        tilingData.get_hasBeta(), tilingData.get_hasScales2(), tilingData.get_hasZeroPoints1(), tilingData.get_hasZeroPoints2());
 }
 
 ge::graphStatus AddRmsNormQuantRegbaseTiling::DoLibApiTiling()

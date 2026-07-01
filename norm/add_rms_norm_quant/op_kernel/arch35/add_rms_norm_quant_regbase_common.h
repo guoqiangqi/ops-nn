@@ -16,6 +16,7 @@
 #define ADD_RMS_NORM_QUANT_REGBASE_COMMON_H_
 
 #include "kernel_operator.h"
+#include "kernel_tiling/kernel_tiling.h"
 #include "../../norm_common/reduce_common_regbase.h"
 #include "../../rms_norm/arch35/rms_norm_regbase_common.h"
 
@@ -75,7 +76,7 @@ constexpr AscendC::MicroAPI::CastTrait castTraitFp162Int8 = {
     AscendC::RoundMode::CAST_TRUNC,
 };
 
-template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS>
 __aicore__ inline void SetQuantGlobalBuffers(
     GlobalTensor<T_X>& x1Gm, GlobalTensor<T_X>& x2Gm, GlobalTensor<T_X>& gammaGm, GlobalTensor<T_X>& betaGm,
     GlobalTensor<T_SCALES>& scales1Gm, GlobalTensor<T_SCALES>& scales2Gm,
@@ -83,42 +84,36 @@ __aicore__ inline void SetQuantGlobalBuffers(
     GlobalTensor<T_Y>& y1Gm, GlobalTensor<T_Y>& y2Gm, GlobalTensor<T_X>& xGm, GlobalTensor<T_X>& resOutGm,
     GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2,
     GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
-    uint64_t blockIdx, uint64_t mPerCore, uint64_t mCore, uint64_t numN)
+    uint64_t blockIdx, uint64_t mPerCore, uint64_t mCore, uint64_t numN,
+    bool hasBeta, bool hasScales2, bool hasZeroPoints1, bool hasZeroPoints2, bool hasResOut)
 {
-    constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
-    constexpr bool HAS_RESOUT = ((TILING_KEY / 1000) == 2);
-    constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
-    constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
-    constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
-    constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
-
     uint64_t gmOffset = blockIdx * mPerCore * numN;
     uint64_t gmLen = mCore * numN;
     x1Gm.SetGlobalBuffer((__gm__ T_X*)x1 + gmOffset, gmLen);
     x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
     gammaGm.SetGlobalBuffer((__gm__ T_X*)gamma, numN);
-    if constexpr (HAS_BETA) {
+    if (hasBeta) {
         betaGm.SetGlobalBuffer((__gm__ T_X*)beta, numN);
     }
     scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
     y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
     y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
     xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
-    if constexpr (HAS_RESOUT) {
+    if (hasResOut) {
         resOutGm.SetGlobalBuffer((__gm__ T_X*)res_out + gmOffset, gmLen);
     }
-    if constexpr (HAS_SCALE2) {
+    if (hasScales2) {
         scales2Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN);
     }
-    if constexpr (HAS_ZEROPOINTS1) {
+    if (hasZeroPoints1) {
         zeroPoints1Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints1, numN);
     }
-    if constexpr (HAS_ZEROPOINTS2) {
+    if (hasZeroPoints2) {
         zeroPoints2Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints2, numN);
     }
 }
 
-template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY, bool ALLOC_XOUT_FP32 = true>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS>
 __aicore__ inline void InitQuantPipeBuffers(
     TPipe* pipe, TQue<QuePosition::VECIN, 1>& inQueueX1, TQue<QuePosition::VECIN, 1>& inQueueX2,
     TQue<QuePosition::VECOUT, 1>& outQueueX, TQue<QuePosition::VECIN, 1>& inQueueGamma,
@@ -128,43 +123,36 @@ __aicore__ inline void InitQuantPipeBuffers(
     TQue<QuePosition::VECOUT, 1>& outQueueY2, TQue<QuePosition::VECOUT, 1>& outQueueResOut,
     TBuf<TPosition::VECCALC>& rstdBuf, TBuf<TPosition::VECCALC>& xOutFp32Buf,
     TBuf<TPosition::VECCALC>& reduceBuf, uint64_t baseNReduceAlign, uint64_t baseNDtypeAlign,
-    uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign)
+    uint64_t baseNB8Align, uint64_t baseN, uint64_t reduceBufAlign,
+    bool hasBeta, bool hasScales2, bool hasZeroPoints1, bool hasZeroPoints2, bool hasResOut, bool hasY2, bool allocXOutFp32)
 {
-    constexpr bool HAS_BETA = (((TILING_KEY % 1000)/100) == 1);
-    constexpr bool HAS_RESOUT = ((TILING_KEY / 1000) == 2);
-    constexpr uint64_t INPUT_KEY = ((TILING_KEY % 100) / 10);
-    constexpr bool HAS_ZEROPOINTS1 = ((INPUT_KEY >> 2) % 2 == 1);
-    constexpr bool HAS_SCALE2 = ((INPUT_KEY >> 1) % 2 == 1);
-    constexpr bool HAS_ZEROPOINTS2 = (INPUT_KEY % 2 == 1);
-    constexpr bool HAS_Y2 = (HAS_SCALE2 || HAS_ZEROPOINTS2);
-
     uint64_t ubFactorQuant = CeilAlign(baseN, BLOCK_SIZE / sizeof(T_SCALES));
     uint64_t ubFactorRstd = B32_BLOCK_NUM;
     pipe->InitBuffer(inQueueX1, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(inQueueX2, 1, baseNReduceAlign * sizeof(T_X));
     pipe->InitBuffer(outQueueX, 1, baseNReduceAlign * sizeof(T_X));
-    if constexpr (ALLOC_XOUT_FP32) {
+    if (allocXOutFp32) {
         pipe->InitBuffer(xOutFp32Buf, baseNReduceAlign * sizeof(float));
     }
     pipe->InitBuffer(inQueueGamma, 1, baseNDtypeAlign * sizeof(T_X));
-    if constexpr (HAS_BETA) {
+    if (hasBeta) {
         pipe->InitBuffer(inQueueBeta, 1, baseNDtypeAlign * sizeof(T_X));
     }
     pipe->InitBuffer(inQueueScales1, 1, ubFactorQuant * sizeof(T_SCALES));
     pipe->InitBuffer(outQueueY1, 1, baseNB8Align * sizeof(T_Y));
-    if constexpr (HAS_SCALE2) {
+    if (hasScales2) {
         pipe->InitBuffer(inQueueScales2, 1, ubFactorQuant * sizeof(T_SCALES));
     }
-    if constexpr (HAS_ZEROPOINTS1) {
+    if (hasZeroPoints1) {
         pipe->InitBuffer(inQueueZeroPoints1, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
     }
-    if constexpr (HAS_ZEROPOINTS2) {
+    if (hasZeroPoints2) {
         pipe->InitBuffer(inQueueZeroPoints2, 1, ubFactorQuant * sizeof(T_ZEROPOINTS));
     }
-    if constexpr (HAS_Y2) {
+    if (hasY2) {
         pipe->InitBuffer(outQueueY2, 1, baseNB8Align * sizeof(T_Y));
     }
-    if constexpr (HAS_RESOUT) {
+    if (hasResOut) {
         pipe->InitBuffer(outQueueResOut, 1, baseNReduceAlign * sizeof(T_X));
     }
     pipe->InitBuffer(rstdBuf, ubFactorRstd * sizeof(float));
