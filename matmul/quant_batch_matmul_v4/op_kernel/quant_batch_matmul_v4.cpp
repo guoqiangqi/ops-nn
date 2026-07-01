@@ -18,10 +18,22 @@
 #include "kernel_operator_intf.h"
 #include "lib/matmul_intf.h"
 #include "quant_batch_matmul_v4_tiling_key.h"
-#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 220 || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003) || (defined(__CCE_AICORE__) && __CCE_AICORE__ == 200)
     #include "quant_batch_matmul_v4_msd.h"
-    #include "quant_batch_matmul_v4_perblock.h"
-    #include "quant_batch_matmul_v4_pergroup.h"
+    #if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+        /* 310P: only MSD V200 kernel, perblock/pergroup are A2/A3-only */
+        #include "quant_batch_matmul_v4_msd_v200.h"
+    #else
+        /* A2/A3: MSD + perblock + pergroup */
+        #include "quant_batch_matmul_v4_perblock.h"
+        #include "quant_batch_matmul_v4_pergroup.h"
+    #endif
+#endif
+
+#if defined(__CCE_AICORE__) && __CCE_AICORE__ == 200
+#define QBMMV4_MSD_CLASS QuantBatchMatmulV4MsdV200
+#else
+#define QBMMV4_MSD_CLASS QuantBatchMatmulV4Msd
 #endif
 
 #define QBMM_MSD_IMPL_CLASS(quantType, ...)                                                                                         \
@@ -36,7 +48,7 @@
             tPipe.Init();                                                                                                           \
         }                                                                                                                           \
         SyncAll<false>();                                                                                                           \
-        QuantBatchMatmulV4Msd<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                  \
+        QBMMV4_MSD_CLASS<AscendC::int4b_t, AscendC::int4b_t, float, DTYPE_Y, quantType, bTrans, weightNz> op;                       \
         op.Init(x1, x2, bias, x1_scale, x2_scale, y_scale, x1_offset, x2_offset, y_offset, y, userWS, &tilingDataIn, &tPipe);       \
         op.Process();                                                                                                               \
     } while(0)
@@ -60,7 +72,7 @@ __global__ __aicore__ void quant_batch_matmul_v4(GM_ADDR x1, GM_ADDR x2, GM_ADDR
     AscendC::TPipe tPipe;
     constexpr bool weightNz = (WEIGHTNZ == QUANT_BATCH_MATMUL_V4_IS_WEIGHT_NZ) ? true : false;
     constexpr bool bTrans = (TRANS == QUANT_BATCH_MATMUL_V4_B_TRANS || TRANS == QUANT_BATCH_MATMUL_V4_ALL_TRANS) ? true : false;
-#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003)
+#if (defined(__CCE_AICORE__) && __CCE_AICORE__ == 220) || (defined(__NPU_ARCH__) && __NPU_ARCH__ == 3003) || (defined(__CCE_AICORE__) && __CCE_AICORE__ == 200)
 #if (defined(ORIG_DTYPE_X1) && ORIG_DTYPE_X1 == DT_INT8) && (defined(ORIG_DTYPE_X2) && ORIG_DTYPE_X2 == DT_INT4)
 #if defined(FORMAT_X2) && FORMAT_X2 == FORMAT_ND
         if constexpr (

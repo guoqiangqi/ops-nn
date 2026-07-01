@@ -196,6 +196,9 @@ __aicore__ inline void QuantBatchMatmulV4MsdPre::VectorCompute() {
     WaitFlag<HardEvent::MTE3_V>(EVENT_ID1);
 }
 
+// QuantBatchMatmulV4Msd uses MatmulImpl + SetQuantVector + CrossCoreSetFlag<PIPE_FIX>,
+// which are A2/A3-only. On 310P (V200), use QuantBatchMatmulV4MsdV200 instead.
+#if !defined(__CCE_AICORE__) || __CCE_AICORE__ != 200
 template <typename xType, typename wType, typename scaleType, typename yType, QuantType quantType, bool bTrans = false, bool weightNz = false>
 class QuantBatchMatmulV4Msd
 {
@@ -536,4 +539,5 @@ __aicore__ inline void QuantBatchMatmulV4Msd<xType, wType, scaleType, yType, qua
     BroadCast<float, 2, 1>(buffer3_, scaleTmp, broadCastDst, broadCastSrc, buffer5_);
     x1ScaleInQueue_.FreeTensor(x1ScaleLocal);
 }
+#endif // !__CCE_AICORE__ == 200
 #endif
