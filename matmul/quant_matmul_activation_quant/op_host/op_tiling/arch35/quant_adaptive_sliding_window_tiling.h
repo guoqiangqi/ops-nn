@@ -49,8 +49,8 @@ struct AdaptiveSlidingWindow {
 class QuantAdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
 public:
     explicit QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context);
-    AdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
-    ~AdaptiveSlidingWindowTiling() override = default;
+    QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
+    ~QuantAdaptiveSlidingWindowTiling() override = default;
 
     // 1. Query platform information such as core count and memory sizes.
     ge::graphStatus GetPlatformInfo() override;
