@@ -69,7 +69,7 @@ __aicore__ inline void BatchMatMulIterBatchBroadcastKernel(
         static_cast<uint32_t>(tilingData.cBatchDim2),
         static_cast<uint32_t>(tilingData.cBatchDim3),
         static_cast<uint8_t>(tilingData.isHf32),
-        tilingData.l2CacheDisable};
+        static_cast<uint32_t>(tilingData.l2CacheDisable)};
 
     Params params = {
         {tilingData.matMulTilingData.tCubeTiling.M, tilingData.matMulTilingData.tCubeTiling.N,
