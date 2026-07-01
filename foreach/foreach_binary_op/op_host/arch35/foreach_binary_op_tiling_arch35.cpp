@@ -147,47 +147,9 @@ static ge::graphStatus FillTensorDataCount(gert::TilingContext* context,
     return ge::GRAPH_SUCCESS;
 }
 
-// Assigns the [start, end] tensor/offset range for each core and returns the real used core count.
-static int64_t AssignCoresToTensors(ForeachBinaryOpTilingDataHost* tilingData, uint64_t tensorNum,
-    int64_t totalElements, int64_t needCoreNum, int64_t perCoreElements)
-{
-    int64_t globalOffset = 0;
-    int64_t usedCoreNum = 0;
-    for (int64_t core = 0; core < needCoreNum; core++) {
-        int64_t coreStart = globalOffset;
-        // Aligning perCoreElements up may let the leading cores cover all elements; the remaining
-        // cores would be empty and leave their start/end lists uninitialized. Stop here and use the
-        // real core count so SetBlockDim never launches a core without an assigned range.
-        if (coreStart >= totalElements) {
-            break;
-        }
-        int64_t coreEnd = std::min(coreStart + perCoreElements, totalElements) - 1;
-
-        int64_t accumulated = 0;
-        for (int32_t t = 0; t < static_cast<int32_t>(tensorNum); t++) {
-            if (accumulated + tilingData->tensorDataCountList[t] > coreStart) {
-                tilingData->tensorStartList[core] = static_cast<uint16_t>(t);
-                tilingData->tensorStartOffsetList[core] = coreStart - accumulated;
-                break;
-            }
-            accumulated += tilingData->tensorDataCountList[t];
-        }
-
-        accumulated = 0;
-        for (int32_t t = 0; t < static_cast<int32_t>(tensorNum); t++) {
-            if (accumulated + tilingData->tensorDataCountList[t] > coreEnd) {
-                tilingData->tensorEndList[core] = static_cast<uint16_t>(t);
-                tilingData->tensorEndOffsetList[core] = coreEnd - accumulated;
-                break;
-            }
-            accumulated += tilingData->tensorDataCountList[t];
-        }
-
-        globalOffset = coreEnd + 1;
-        usedCoreNum = core + 1;
-    }
-    return usedCoreNum;
-}
+// AssignCoresToTensors is defined inline in foreach_binary_op_tiling_arch35.h so the op_host UT can
+// white-box the multi-tensor per-core assignment directly (the gert faker cannot build a multi-instance
+// dynamic-input tiling context together with CompileInfo/PlatformInfo).
 
 // Writes block dim / tiling key / local memory size and clears the workspace request.
 static ge::graphStatus FinalizeTiling(gert::TilingContext* context, int64_t needCoreNum,

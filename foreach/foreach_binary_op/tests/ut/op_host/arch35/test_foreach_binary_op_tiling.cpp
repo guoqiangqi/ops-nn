@@ -166,12 +166,38 @@ TEST_F(ForeachBinaryOpTilingArch35, all_op_dtype_combos)
     }
 }
 
-// ---- tensor_count boundary: many tensors in one list ----
-TEST_F(ForeachBinaryOpTilingArch35, multi_tensor_count)
+// ---- white-box: per-core assignment when a core spans many tensors ----
+// A foreach op is inherently multi-tensor, but the gert TilingContextFaker cannot build a tiling
+// context with dynamic-input instance count > 1 together with CompileInfo/PlatformInfo (both come back
+// null). So AssignCoresToTensors is exercised directly with real 16-tensor data, covering the
+// cross-tensor accumulation in both the start and end scan loops plus the trailing-empty-core break.
+TEST_F(ForeachBinaryOpTilingArch35, multi_tensor_assign_cores)
 {
-    std::vector<std::vector<int64_t>> shapes;
-    for (int i = 0; i < 16; ++i) shapes.push_back({64});   // 16 tensors x 64 = 1024 elements
-    RunTilingCase(2 /*mul*/, ge::DT_FLOAT, shapes, ge::GRAPH_SUCCESS, 2 * 4 + 1);
+    constexpr int32_t kTensors = 16;
+    constexpr int64_t kPerTensor = 64;
+    constexpr int64_t kTotal = kTensors * kPerTensor;   // 1024
+
+    ForeachBinaryOpTilingDataHost td{};
+    for (int32_t t = 0; t < kTensors; ++t) td.tensorDataCountList[t] = kPerTensor;
+
+    // 2 cores x 512 elements: each core spans 8 tensors and crosses tensor boundaries.
+    EXPECT_EQ(optiling::AssignCoresToTensors(&td, kTensors, kTotal, 2, 512), 2);
+    // core 0 -> elements [0, 511] -> tensors [0, 7]
+    EXPECT_EQ(td.tensorStartList[0], 0);
+    EXPECT_EQ(td.tensorStartOffsetList[0], 0);
+    EXPECT_EQ(td.tensorEndList[0], 7);
+    EXPECT_EQ(td.tensorEndOffsetList[0], 63);
+    // core 1 -> elements [512, 1023] -> tensors [8, 15]
+    EXPECT_EQ(td.tensorStartList[1], 8);
+    EXPECT_EQ(td.tensorStartOffsetList[1], 0);
+    EXPECT_EQ(td.tensorEndList[1], 15);
+    EXPECT_EQ(td.tensorEndOffsetList[1], 63);
+
+    // More cores than the data needs: the trailing cores start past the end and break out, so the
+    // returned used-core count is clamped to what actually holds elements.
+    ForeachBinaryOpTilingDataHost td2{};
+    for (int32_t t = 0; t < kTensors; ++t) td2.tensorDataCountList[t] = kPerTensor;
+    EXPECT_EQ(optiling::AssignCoresToTensors(&td2, kTensors, kTotal, 5, 512), 2);
 }
 
 // ---- empty input: total elements == 0 -> needCoreNum = 0, still SUCCESS ----
@@ -181,11 +207,14 @@ TEST_F(ForeachBinaryOpTilingArch35, empty_no_core_split)
     RunTilingCase(0 /*add*/, ge::DT_FLOAT, shapes, ge::GRAPH_SUCCESS, 0 * 4 + 1);
 }
 
-// ---- large, unaligned total count across multiple tensors, spans many cores ----
+// ---- large, unaligned count spanning many cores (per-core split + alignment) ----
+// One instance per dynamic input, per the repo-wide tiling-UT convention (the gert faker does not
+// support instance count > 1); the cross-tensor assignment is covered by multi_tensor_assign_cores
+// above and list traversal by the infershape UT. A single large tensor (150004, not a multiple of 32)
+// drives the full tiling func through the multi-core split and up-alignment path.
 TEST_F(ForeachBinaryOpTilingArch35, large_unaligned_count)
 {
-    // 100003 + 50001 = 150004 elements (not a multiple of 32), exercises per-core split + alignment.
-    std::vector<std::vector<int64_t>> shapes = {{100003}, {50001}};
+    std::vector<std::vector<int64_t>> shapes = {{150004}};
     RunTilingCase(1 /*sub*/, ge::DT_FLOAT16, shapes, ge::GRAPH_SUCCESS, 1 * 4 + 0);
 }
 
