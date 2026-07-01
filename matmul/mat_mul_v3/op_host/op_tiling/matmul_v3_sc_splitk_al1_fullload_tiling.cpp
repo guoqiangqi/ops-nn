@@ -218,6 +218,9 @@ bool SearchBestKbForStepN(uint64_t tryStepN, uint64_t singleCoreN, uint64_t base
     uint64_t bDtypeSize, bool isBTrans, uint64_t availL1Size, uint64_t biasL1Size, uint64_t stepM,
     uint64_t blockASize, uint64_t blockBSize, L1StepSelection &selection)
 {
+    if (baseK == 0 || stepM == 0 || blockASize == 0) {
+        return false;
+    }
     if (tryStepN * baseN > singleCoreN) {
         return false;
     }
@@ -237,7 +240,8 @@ bool SearchBestKbForStepN(uint64_t tryStepN, uint64_t singleCoreN, uint64_t base
         if (bL1Size + biasL1Size > availL1Size) {
             continue;
         }
-        uint64_t maxStepKa = std::min((availL1Size - bL1Size - biasL1Size) / (stepM * blockASize), kValue / baseK);
+        uint64_t aBlockUnit = stepM * blockASize;
+        uint64_t maxStepKa = std::min((availL1Size - bL1Size - biasL1Size) / aBlockUnit, kValue / baseK);
         if (maxStepKa < tryStepKb) {
             continue;
         }
