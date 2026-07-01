@@ -1,10 +1,10 @@
 # 实验性算子贡献实战指南
 
-本文档基于 MaskedScatter AscendC 算子的开发实践，总结在 ops-nn 的 `experimental/` 目录下集成自定义算子的完整流程。官方文档覆盖了标准算子开发流程，但 `experimental/` 目录下的 CMake 集成、op_api 接入以及框架的隐式约定缺乏系统性说明，本文档对此进行补充。
+本文档基于 MaskedScatter Ascend C 算子的开发实践，总结在 ops-nn 的 `experimental/` 目录下集成自定义算子的完整流程。官方文档覆盖了标准算子开发流程，但 `experimental/` 目录下的 CMake 集成、op_api 接入以及框架的隐式约定缺乏系统性说明，本文档对此进行补充。
 
 ## 背景
 
-`masked_scatter` 算子根据布尔掩码将更新值写入张量的指定位置，是 PyTorch 社区中的标准算子，但在 CANN 的 ops-nn 中尚未实现。按照社区流程，此类算子应放在 `experimental/` 目录下。
+`masked_scatter` 算子根据布尔掩码将更新值写入张量的指定位置，是 PyTorch 社区中的标准算子，但在 CANN 的 ops-nn 中尚无 Ascend C 实现源码。按照社区流程，此类算子应放在 `experimental/` 目录下。
 
 在开发过程中发现，`experimental/README.md` 内容较为简略，仅说明目录用途和基本编译命令，对 CMakeLists.txt 配置、op_api 层接入、编译参数等关键信息缺乏说明。本文档将开发过程中积累的经验整理为系统指南，帮助后续贡献者快速上手。
 
@@ -33,6 +33,8 @@ ops-nn 的 `build.sh --genop` 命令可以快速生成标准算子目录骨架�
 experimental/index/<算子名>/
 ├── CMakeLists.txt                   # 核心构建配置文件
 ├── README.md                        # 算子说明
+├── docs/                            # 接口说明文档
+│   └── aclnn<算子名>.md             # aclnn 接口说明文档
 ├── examples/                        # 调用示例
 │   └── test_aclnn_<算子名>.cpp
 ├── op_api/                          # 自定义 API 层（aclnn 接口）
@@ -44,9 +46,7 @@ experimental/index/<算子名>/
 │   ├── <算子名>_def.cpp             # 算子定义（信息库）
 │   ├── <算子名>_infershape.cpp      # 形状推导
 │   ├── <算子名>_tiling.cpp          # Tiling 切分逻辑
-│   └── ascend910b/                  # 平台相关配置
-│       ├── <算子名>_binary.json     # 二进制编译配置
-│       └── <算子名>_simplified_key.ini
+│   └── CMakeLists.txt               # Host 侧构建配置
 ├── op_kernel/                       # Device 侧 Kernel 代码
 │   ├── <算子名>.cpp                 # 核函数入口
 │   ├── <算子名>.h                   # Kernel 类实现
@@ -78,38 +78,23 @@ experimental 算子的正确做法是：
 
 ### CMakeLists.txt 模板
 
+算子根目录的 `CMakeLists.txt` 示例：
+
 ```cmake
 # 放在 experimental/index/<算子名>/CMakeLists.txt
 
-# 计算单元（设为空让框架自动检测）
-set(COMPUTE_UNIT "")
-
-# Tiling 目录（设为空表示 tiling 文件在 op_host 根目录）
-set(TILING_DIR "")
-
-# API 类型：aclnn 表示编译为独立的 .so 动态库
-# aclnn_exclude 表示编译为 OBJECT 库（当你手动编写了完整的 op_api 接口时使用）
-set(ACLNNTYPE aclnn)
-
-# 核心：在此注册所有源码文件
-add_modules_sources(DIR ${CMAKE_CURRENT_SOURCE_DIR}
-    # Kernel 源码
-    OP_KERNEL <算子名>.cpp
-    # Host 源码
-    OP_HOST <算子名>_def.cpp <算子名>_tiling.cpp <算子名>_infershape.cpp
-    # API 源码
-    OP_API aclnn_<算子名>.cpp <算子名>.cpp
-)
+add_modules_sources(HOSTNAME ${OPHOST_NAME} MODE PRIVATE DIR ${CMAKE_CURRENT_SOURCE_DIR} OPTYPE <算子名> ACLNNTYPE aclnn)
 ```
 
 ### 参数说明
 
-| 参数 | 含义 | 注意事项 |
-|------|------|----------|
-| `COMPUTE_UNIT` | 目标计算单元 | 设为 `""` 让框架自动检测。如果明确指定，如 `ascend910b`，可能导致跨平台编译问题 |
-| `TILING_DIR` | Tiling 文件搜索目录 | 设为 `""` 表示在 `op_host/` 根目录查找 `tiling_data.h` 和 `tiling_key.h`。如果 tiling 文件在子目录中（如 `op_host/ascend910b/`），需要指定相应路径 |
+| 参数 | 含义 | 说明 |
+|------|------|------|
+| `HOSTNAME` | Host 库名称 | 通常使用 `${OPHOST_NAME}`，由框架自动设置 |
+| `MODE` | 编译模式 | `PRIVATE` 表示私有依赖 |
+| `DIR` | 源码搜索根目录 | 设为 `${CMAKE_CURRENT_SOURCE_DIR}`，即算子根目录 |
+| `OPTYPE` | 算子类型名 | 与算子目录名一致 |
 | `ACLNNTYPE` | API 库类型 | `aclnn` = 独立动态库；`aclnn_exclude` = OBJECT 库（手动管理 op_api） |
-| `DIR` | 源码搜索根目录 | 通常设为 `${CMAKE_CURRENT_SOURCE_DIR}`，即算子根目录 |
 
 ### 注意事项
 
@@ -168,7 +153,7 @@ aclnnStatus aclnnMaskedScatter(
 
 ops-nn 提供了统一的 `build.sh` 脚本入口，推荐使用它来编译 experimental 算子，而不是手动调用 cmake。
 
-### 使用 build.sh 编译
+### 编译
 
 ```bash
 # 在项目根目录执行
@@ -183,19 +168,23 @@ bash build.sh --experimental --soc=ascend910b --ops=masked_scatter
 | 参数 | 说明 |
 |------|------|
 | `--experimental` | 启用 experimental 目录下算子的编译 |
-| `--soc=<型号>` | 指定目标芯片（如 `ascend910b`、`ascend950`） |
+| `--soc=<型号>` | 指定目标芯片（如 `ascend910b`、`ascend910_93`、`ascend950`） |
 | `--ops=<算子名>` | 只编译指定算子（不指定则编译全部） |
-| `--pkg` | 打包安装到自定义算子目录 |
+| `--pkg` | 编译并打包为自定义算子包 |
 | `--make_clean` | 编译前清理 build 目录 |
+| `-j<n>` | 指定编译线程数 |
 
-### 安装到自定义算子目录
+### 安装
 
 ```bash
-# 编译并打包安装
-bash build.sh --experimental --soc=ascend910b --ops=masked_scatter --pkg
+# 编译并打包为自定义算子包
+bash build.sh --pkg --experimental --soc=ascend910b --ops=masked_scatter
+
+# 安装自定义算子包
+./build_out/cann-ops-nn-custom_linux-<arch>.run
 ```
 
-`build.sh` 会自动处理 cmake 配置、编译和安装的完整流程，无需手动执行 `mkdir build && cmake ..`。
+`build.sh --pkg` 会自动处理 cmake 配置、编译和打包的完整流程。安装后自定义算子包默认位于 `${ASCEND_HOME_PATH}/opp/vendors` 目录下。
 
 ### 编译产物
 
@@ -214,7 +203,7 @@ bash build.sh --experimental --soc=ascend910b --ops=masked_scatter --pkg
 
 **错误2：`error: 'AscendC' is not a namespace-name`**
 
-原因：CANN 8.5 中 AscendC API 全部在 `AscendC` 命名空间下。在 Kernel 头文件中需要添加 `using namespace AscendC;`。
+原因：CANN 8.5 中 Ascend C API 全部在 `AscendC` 命名空间下。在 Kernel 头文件中需要添加 `using namespace AscendC;`。
 
 **错误3：CCE 编译器报 `--npu-soc` 参数无效**
 
@@ -235,7 +224,7 @@ git add .
 git commit -m "Add <算子名> to experimental/index directory
 
 - op_host: operator definition, infershape, tiling
-- op_kernel: AscendC kernel implementation
+- op_kernel: Ascend C kernel implementation
 - op_api: custom aclnn interface
 - examples: aclnn invocation example
 - tests: unit test placeholder"
@@ -260,21 +249,29 @@ git push origin experimental/<算子名>
 
 ### UT 测试
 
+通过 `build.sh` 脚本执行 UT 测试，无需手动编译：
+
 ```bash
-cd tests
-./test_op_host     # Host 侧 Tiling/Infershape 测试
-./test_op_kernel   # Kernel 正确性测试
-./test_op_api      # API 层端到端测试
+# 安装测试依赖
+pip3 install -r tests/requirements.txt
+
+# 编译并执行指定算子和对应功能的 UT 测试
+bash build.sh -u --ophost --ops=masked_scatter --experimental
+bash build.sh -u --opkernel --ops=masked_scatter --experimental
+bash build.sh -u --opapi --ops=masked_scatter --experimental
+
+# 也可只编译不执行
+# bash build.sh -u --noexec --ophost --ops=masked_scatter --experimental
 ```
+
+更多 UT 测试用法详见 [编译与本地验证文档](../../zh/install/compile.md#本地验证)。
 
 ### aclnn 调用测试
 
+通过 `build.sh --run_example` 编译并执行示例代码：
+
 ```bash
-cd examples
-g++ -std=c++17 -o test_example test_aclnn_<算子名>.cpp \
-    -L/path/to/ascend/custom-op/op_api/lib -l<算子名>_api \
-    -lacl -I/path/to/ascend/custom-op/op_api/include
-./test_example
+bash build.sh --run_example masked_scatter eager cust --experimental
 ```
 
 ### 测试用例设计要点
@@ -286,4 +283,4 @@ g++ -std=c++17 -o test_example test_aclnn_<算子名>.cpp \
 
 ---
 
-*关于 MaskedScatter 算子的完整实现，可参考 `experimental/index/masked_scatter/` 目录。该算子基于 CANN 8.5.0 开发，在 Ascend 910B 上验证通过。*
+*关于 MaskedScatter 算子的完整实现，可参考 `experimental/index/masked_scatter/` 目录。该算子基于 CANN 8.5.0 开发，在 Atlas A2 训练系列产品上验证通过。*

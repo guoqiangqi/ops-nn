@@ -41,7 +41,7 @@ experimental/
    在 GitCode 上 fork `cann/ops-nn`，克隆到本地，创建 `experimental/<分类>/<算子名>/` 目录。
 
 2. **编写算子代码**  
-   按照 ops-nn 框架要求，完成 op_host（算子定义/Tiling/形状推导）、op_kernel（AscendC 核函数）和 op_api（ACLNN 接口）三层实现。详细开发指南见 [实验性算子贡献实战指南](../docs/zh/develop/experimental_ops_guide.md)。
+   按照 ops-nn 框架要求，完成 op_host（算子定义/Tiling/形状推导）、op_kernel（Ascend C 核函数）和 op_api（ACLNN 接口）三层实现。详细开发指南见 [实验性算子贡献实战指南](../docs/zh/develop/experimental_ops_guide.md)。
 
 3. **配置 CMakeLists.txt**  
    核心规则：**`add_modules_sources` 必须放在算子根目录的 CMakeLists.txt 中，不能放在 `op_host/` 子目录下**。因为 ops-nn 框架的 `add_op_subdirectory` 函数会在 `op_host/CMakeLists.txt` 存在时跳过根目录的 CMake。完整配置模板和参数说明见 [实验性算子贡献实战指南](../docs/zh/develop/experimental_ops_guide.md)。
@@ -59,7 +59,9 @@ bash build.sh --experimental --soc=ascend910b --ops=<算子名>
 ## 环境要求
 
 - CANN 8.5.0+
-- Ascend 910B (ascend910b) / Ascend 950 (ascend950)
+- Atlas A2 训练系列产品 / Atlas A2 推理系列产品（ascend910b）
+- Atlas A3 训练系列产品 / Atlas A3 推理系列产品（ascend910_93）
+- Ascend 950PR / Ascend 950DT（ascend950）
 - CMake >= 3.16
 - C++17 编译器（g++ 9.0+ / clang 10.0+）
 
