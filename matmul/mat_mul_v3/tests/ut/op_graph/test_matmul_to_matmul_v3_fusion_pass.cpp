@@ -561,6 +561,16 @@ TEST_F(MatMulToMatmulV3FusionPassTest, matMulInt8CastFp16FusionSuccess)
     EXPECT_EQ(CountNodes(graphPtr, "MatMul"), 0);
     EXPECT_EQ(CountNodes(graphPtr, "MatMulV3"), 1);
     EXPECT_EQ(CountNodes(graphPtr, "Cast"), 1);
+
+    GNode castNode;
+    ASSERT_TRUE(FindFirstNodeByOpType(graphPtr, "Cast", castNode));
+    TensorDesc castInDesc;
+    ASSERT_EQ(castNode.GetInputDesc(0, castInDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(castInDesc.GetDataType(), DT_INT8);
+    TensorDesc castOutDesc;
+    ASSERT_EQ(castNode.GetOutputDesc(0, castOutDesc), GRAPH_SUCCESS);
+    EXPECT_EQ(castOutDesc.GetDataType(), DT_FLOAT16);
+
     CheckInputDtype(graphPtr, 0, DT_FLOAT16);
     CheckInputDtype(graphPtr, 1, DT_FLOAT16);
     CheckOutputDtype(graphPtr, DT_FLOAT16);
