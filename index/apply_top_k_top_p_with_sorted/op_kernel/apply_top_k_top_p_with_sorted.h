@@ -195,7 +195,6 @@ private:
     bool hadGreaterKFirstLoop = false;
     uint32_t scatterTensorNums_ = 1;
     BinaryRepeatParams repeatParams = {1, 0, 1, 8, 0, 8};
-    DataCopyExtParams scatterCopyParams{1, (uint32_t)(sizeof(outputT)), 0, 0, 0};
 };
 
 template <typename inputT, typename calT, typename outputT>
@@ -337,20 +336,15 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessSc
             if (scatterLengthCount == scatterLengthBlocks - 1) {
                 dataNums = resScatterLength;
             }
-            DataCopyPad(scatterSortedValueLocal, mGmSortedValue_[currentGmIdx],
-                {1, static_cast<uint32_t>(dataNums * sizeof(inputT)), 0, 0, 0},
-                {false, 0, 0, 0});
-            DataCopyPad(scatterSortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
-                {1, static_cast<uint32_t>(dataNums * sizeof(int32_t)), 0, 0, 0},
-                {false, 0, 0, 0});
+            DataCopy(scatterSortedValueLocal, mGmSortedValue_[currentGmIdx],
+                AscendC::AlignUp(dataNums, BLOCK_BYTES / sizeof(inputT)));
+            DataCopy(scatterSortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
+                AscendC::AlignUp(dataNums, DATA_PER_BLOCK_B32));
             MTE2ToSSync();
             for (int32_t loopProb = 0; loopProb < dataNums; loopProb++) {
                 scatterValueTensor.SetValue(0, scatterSortedValueLocal.GetValue(loopProb));
                 int32_t gmIndex = scatterSortedIndicesLocal.GetValue(loopProb);
-                SToMTE3Sync();
-                DataCopyPad(mGmOut_[currentBatchIdx + gmIndex], scatterValueTensor.template ReinterpretCast<outputT>(),
-                            {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
-                MTE3ToSSync();
+                mGmOut_.SetValue(currentBatchIdx + gmIndex, scatterValueTensor.template ReinterpretCast<outputT>().GetValue(0));
             }
             SToMTE2Sync();
         }
@@ -391,20 +385,15 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
         if (scatterLengthCount == scatterLengthBlocks - 1) {
             dataNums = resScatterLength;
         }
-        DataCopyPad(scatterSortedValueLocal, mGmSortedValue_[currentGmIdx],
-            {1, static_cast<uint32_t>(dataNums * sizeof(inputT)), 0, 0, 0},
-            {false, 0, 0, 0});
-        DataCopyPad(scatterSortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
-            {1, static_cast<uint32_t>(dataNums * sizeof(int32_t)), 0, 0, 0},
-            {false, 0, 0, 0});
+        DataCopy(scatterSortedValueLocal, mGmSortedValue_[currentGmIdx],
+            AscendC::AlignUp(dataNums, BLOCK_BYTES / sizeof(inputT)));
+        DataCopy(scatterSortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
+            AscendC::AlignUp(dataNums, DATA_PER_BLOCK_B32));
         MTE2ToSSync();
         for (int32_t loopProb = 0; loopProb < dataNums; loopProb++) {
             scatterValueTensor.SetValue(0, scatterSortedValueLocal.GetValue(loopProb));
             int32_t gmIndex = scatterSortedIndicesLocal.GetValue(loopProb);
-            SToMTE3Sync();
-            DataCopyPad(mGmOut_[currentBatchIdx + gmIndex], scatterValueTensor.template ReinterpretCast<outputT>(),
-                        {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
-            MTE3ToSSync();
+            mGmOut_.SetValue(currentBatchIdx + gmIndex, scatterValueTensor.template ReinterpretCast<outputT>().GetValue(0));
         }
     }
 }
@@ -412,27 +401,20 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitCopyIn(uint32_t loopBatch,
     int64_t currentGmIdx) {
-    scatterIdxTensor.SetValue(0, static_cast<int32_t>(vocabSize_));
-    SToMTE3Sync();
-    DataCopyPad(mGmCumsumGTIndex[batchOffset_+loopBatch], scatterIdxTensor, {1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0});
-    MTE3ToSSync();
-    DataCopyPad(mGmOut_[currentGmIdx], outTensor, {1, (uint32_t)(dataNumInit_ * sizeof(outputT)), 0, 0, 0});
-    DataCopyPad(sortedValueLocal[ubFactorElementAligned_], mGmSortedValue_[currentGmIdx],
-                {1, static_cast<uint32_t>(dataNumInit_ * sizeof(inputT)), 0, 0, 0},
-                {false, 0, 0, 0});
-    DataCopyPad(pLocal, mGmP_[batchOffset_ + loopBatch], {1, static_cast<uint32_t>(sizeof(inputT)), 0, 0, 0},
-                {false, 0, 0, 0});
+    mGmCumsumGTIndex.SetValue(batchOffset_ + loopBatch, static_cast<int32_t>(vocabSize_));
+    DataCopy(mGmOut_[currentGmIdx], outTensor, AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(outputT)));
+    DataCopy(sortedValueLocal[ubFactorElementAligned_], mGmSortedValue_[currentGmIdx],
+             AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(inputT)));
+    DataCopy(pLocal, mGmP_[batchOffset_ + loopBatch], BLOCK_BYTES / sizeof(inputT));
     if constexpr (!IsSameType<inputT, float>::value) {
         MTE2ToVSync();
         Cast(sortedValueLocalFp32[ubFactorElementAligned_], sortedValueLocal[ubFactorElementAligned_],
              RoundMode::CAST_NONE, dataNumInit_);
         Cast(tmpLocal, pLocal, RoundMode::CAST_NONE, DATA_PER_BLOCK_B32);
     }
-    DataCopyPad(sortedIndicesLocal[ubFactorElementAligned_], mGmSortedIndices_[currentGmIdx],
-                {1, static_cast<uint32_t>(dataNumInit_ * sizeof(int32_t)), 0, 0, 0},
-                {false, 0, 0, 0});
-    DataCopyPad(kLocal, mGmK_[batchOffset_ + loopBatch], {1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0},
-                {false, 0, 0, 0});
+    DataCopy(sortedIndicesLocal[ubFactorElementAligned_], mGmSortedIndices_[currentGmIdx],
+             AscendC::AlignUp(dataNumInit_, DATA_PER_BLOCK_B32));
+    DataCopy(kLocal, mGmK_[batchOffset_ + loopBatch], DATA_PER_BLOCK_B32);
 }
 
 template <typename inputT, typename calT, typename outputT>
@@ -482,7 +464,6 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProce
     uint8_t repeatTimes = (dataNumInit_ + DATA_PER_REPEAT_B32 - 1) / DATA_PER_REPEAT_B32;
     GetKthResult(loopBatch, ubFactorElementAligned_, repeatTimes);
     PipeBarrier<PIPE_V>();
-    DataCopyExtParams copyParams{1, (uint32_t)(ubFactorElementAligned_ * sizeof(outputT)), 0, 0, 0};
 
     ReduceSumWithAddsAndExpImpl(ubFactorElementAligned_, dataNumInit_);
     VToSSync();
@@ -492,14 +473,13 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProce
 
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKLtKMax(uint32_t loopBatch) {
-    DataCopyExtParams copyParams{1, (uint32_t)(ubFactorElementAligned_ * sizeof(outputT)), 0, 0, 0};
     for (int32_t loopInner = 0; loopInner < loopInner_; loopInner++) {
         int64_t currentGmIdxInner = baseGmIdx_ + loopInner * ubFactorElementAligned_;
         if (loopInner == loopInner_ - 1) {
-            DataCopyPad(mGmOut_[currentGmIdxInner], outTensor,
-                        {1, (uint32_t)(tailUbFactorElement_ * sizeof(outputT)), 0, 0, 0});
+            DataCopy(mGmOut_[currentGmIdxInner], outTensor,
+                     AscendC::AlignUp(tailUbFactorElement_, BLOCK_BYTES / sizeof(outputT)));
         } else {
-            DataCopyPad(mGmOut_[currentGmIdxInner], outTensor, copyParams);
+            DataCopy(mGmOut_[currentGmIdxInner], outTensor, ubFactorElementAligned_);
         }
     }
     Muls(softMaxRes, softMaxRes, reduceSumValueInvert, dataNumInit_);
@@ -507,13 +487,11 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
     const CumSumInfo cumSumInfo{1, dataNumInitAligned_};
     CumSum<float, CUMSUM_CONFIG>(cumSumRes, cumSumTmp, softMaxRes, sharedTmpBuffer, cumSumInfo);
     VToSSync();
+    MTE3ToSSync();
     int32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
-    SToMTE3Sync();
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-    PipeBarrier<PIPE_MTE3>();
-    DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex], scatterTensor.template ReinterpretCast<outputT>(), scatterCopyParams);
-    MTE3ToSSync();
+    mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     loopProb = loopProb - 1;
     for (; loopProb >= 0; loopProb--) {
         float cumsumData = cumSumRes.GetValue(loopProb);
@@ -522,16 +500,14 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
         }
         scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
         gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-        SToMTE3Sync();
-        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                    scatterTensor.template ReinterpretCast<outputT>(), scatterCopyParams);
-        MTE3ToSSync();
+        mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     }
 }
 
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCumtomImpl(uint32_t loopBatch,
     uint32_t loopProbNum, uint32_t offset) {
+    MTE3ToSSync();
     for (int32_t loopProb = 0; loopProb < static_cast<int32_t>(loopProbNum); loopProb++) {
         float cumsumDataTmp = cumSumRes.GetValue(loopProb);
         if (cumsumDataTmp <= pValue && !hadGreaterCumsumP) {
@@ -539,10 +515,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
         }
         scatterTensor.SetValue(0, sortedValueLocal[offset].GetValue(loopProb));
         int32_t gmIndex = sortedIndicesLocal[offset].GetValue(loopProb);
-        SToMTE3Sync();
-        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex], scatterTensor.template ReinterpretCast<outputT>(),
-                    {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
-        MTE3ToSSync();
+        mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     }
 }
 
@@ -557,10 +530,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::GetFirstK
             repeatTimes = ((tailUbFactorElement_) + DATA_PER_REPEAT_B32 - 1) / DATA_PER_REPEAT_B32;
             loopDataNum = tailUbFactorElement_;
         }
-        DataCopyPad(mGmOut_[currentGmIdx], outTensor, {1, (uint32_t)(loopDataNum * sizeof(outputT)), 0, 0, 0});
-        DataCopyPad(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
-                    {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0},
-                    {false, 0, 0, 0});
+        DataCopy(mGmOut_[currentGmIdx], outTensor, AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(outputT)));
+        DataCopy(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
+                 AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(inputT)));
         if constexpr (!IsSameType<inputT, float>::value) {
             MTE2ToVSync();
             Cast(sortedValueLocalFp32, sortedValueLocal, RoundMode::CAST_NONE, loopDataNum);
@@ -606,13 +578,11 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
     reduceSumValueInvert = 1 / reduceSumValue;
     float cumsumData = 0;
     ScatterFromFirstKLoop(loopBatch, firstKLoop, cumsumData);
+    MTE3ToSSync();
     uint32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-    SToMTE3Sync();
-    DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                scatterTensor.template ReinterpretCast<outputT>(), scatterCopyParams);
-    MTE3ToVSync();
+    mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     if (hadGreaterCumsumP){
         return;
     }
@@ -634,12 +604,10 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterFr
             loopDataNum = tailUbFactorElement_;
             cumsumInner = tailUbFactorElementAligned_;
         }
-        DataCopyPad(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
-                    {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0},
-                    {false, 0, 0, 0});
-        DataCopyPad(sortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
-                    {1, static_cast<uint32_t>(loopDataNum * sizeof(int32_t)), 0, 0, 0},
-                    {false, 0, 0, 0});
+        DataCopy(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
+                 AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(inputT)));
+        DataCopy(sortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
+                 AscendC::AlignUp(loopDataNum, DATA_PER_BLOCK_B32));
         if constexpr (!IsSameType<inputT, float>::value) {
             MTE2ToVSync();
             Cast(sortedValueLocalFp32, sortedValueLocal, RoundMode::CAST_NONE, loopDataNum);
@@ -672,10 +640,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterFr
 
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::SetCumsumGTIndex(uint32_t loopBatch, int32_t index){
-    scatterIdxTensor.SetValue(0, index);
-    SToMTE3Sync();
-    DataCopyPad(mGmCumsumGTIndex[batchOffset_ + loopBatch], scatterIdxTensor, {1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0});
-    MTE3ToSSync();
+    mGmCumsumGTIndex.SetValue(batchOffset_ + loopBatch, index);
 }
 
 template <typename inputT, typename calT, typename outputT>
@@ -726,13 +691,11 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessRe
     ScatterFromFirstKLoopTopK(loopBatch, firstKLoop);
     /* Perform scatter calculation on the maximum number of ubFactorElementAligned_,
        which does not overlap with the previous ones.*/
+    MTE3ToSSync();
     uint32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
-    SToMTE3Sync();
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-    DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                scatterTensor.template ReinterpretCast<outputT>(), scatterCopyParams);
-    MTE3ToSSync();
+    mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     if (hadGreaterK){
         return;
     }
@@ -750,13 +713,12 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::GetFirstK
             repeatTimes = ((tailUbFactorElement_) + DATA_PER_REPEAT_B32 - 1) / DATA_PER_REPEAT_B32;
             loopDataNum = tailUbFactorElement_;
         }
-        DataCopyPad(mGmOut_[currentGmIdx], outTensor, {1, (uint32_t)(loopDataNum * sizeof(outputT)), 0, 0, 0});
+        DataCopy(mGmOut_[currentGmIdx], outTensor, AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(outputT)));
         if (hadGreaterKFirstLoop){
             continue;
         }
-        DataCopyPad(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
-                    {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0},
-                    {false, 0, 0, 0});
+        DataCopy(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
+                 AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(inputT)));
         MTE2ToSSync();
         float rightVlaue = 0;
         // Make a judgment on the rightmost value of each loop to filter the data.
@@ -787,17 +749,15 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterFr
             loopDataNum = tailUbFactorElement_;
             cumsumInner = tailUbFactorElementAligned_;
         }
-        DataCopyPad(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
-                    {1, static_cast<uint32_t>(loopDataNum * sizeof(inputT)), 0, 0, 0},
-                    {false, 0, 0, 0});
+        DataCopy(sortedValueLocal.template ReinterpretCast<inputT>(), mGmSortedValue_[currentGmIdx],
+                 AscendC::AlignUp(loopDataNum, BLOCK_BYTES / sizeof(inputT)));
         if constexpr (!IsSameType<inputT, float>::value) {
             MTE2ToVSync();
             Cast(sortedValueLocalFp32, sortedValueLocal, RoundMode::CAST_NONE, loopDataNum);
             VToSSync();
         }
-        DataCopyPad(sortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
-                    {1, static_cast<uint32_t>(loopDataNum * sizeof(int32_t)), 0, 0, 0},
-                    {false, 0, 0, 0});
+        DataCopy(sortedIndicesLocal, mGmSortedIndices_[currentGmIdx],
+                 AscendC::AlignUp(loopDataNum, DATA_PER_BLOCK_B32));
         MTE2ToSSync();
 
         SetCumsumGTIndex(loopBatch, static_cast<int32_t>(loopInner * ubFactorElementAligned_ + loopDataNum));
@@ -810,6 +770,7 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterFr
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCumtomImplTopK(uint32_t loopBatch,
     uint32_t loopProbNum, uint32_t offset) {
+    MTE3ToSSync();
     // Reverse traversal, returning early to improve performance.
     for (int32_t loopProb = static_cast<int32_t>(loopProbNum) - 1; loopProb >= 0; loopProb--) {
         float curValue = calLocalFp32[offset].GetValue(loopProb);
@@ -818,34 +779,25 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ScatterCu
         }
         scatterTensor.SetValue(0, sortedValueLocal[offset].GetValue(loopProb));
         int32_t gmIndex = sortedIndicesLocal[offset].GetValue(loopProb);
-        SToMTE3Sync();
-        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex], scatterTensor.template ReinterpretCast<outputT>(),
-                    {1, (uint32_t)(1 * sizeof(outputT)), 0, 0, 0});
-        MTE3ToSSync();
+        mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     }
 }
 
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProcessTopK(uint32_t loopBatch) {
-    scatterIdxTensor.SetValue(0, static_cast<int32_t>(vocabSize_));
-    SToMTE3Sync();
-    DataCopyPad(mGmCumsumGTIndex[batchOffset_+loopBatch], scatterIdxTensor, {1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0});
-    MTE3ToSSync();
+    mGmCumsumGTIndex.SetValue(batchOffset_ + loopBatch, static_cast<int32_t>(vocabSize_));
     int64_t initGmIdx = baseGmIdx_ + vocabSize_ - dataNumInit_;
-    DataCopyPad(mGmOut_[initGmIdx], outTensor, {1, (uint32_t)(dataNumInit_ * sizeof(outputT)), 0, 0, 0});
-    DataCopyPad(sortedValueLocal[ubFactorElementAligned_], mGmSortedValue_[initGmIdx],
-                {1, static_cast<uint32_t>(dataNumInit_ * sizeof(inputT)), 0, 0, 0},
-                {false, 0, 0, 0});
+    DataCopy(mGmOut_[initGmIdx], outTensor, AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(outputT)));
+    DataCopy(sortedValueLocal[ubFactorElementAligned_], mGmSortedValue_[initGmIdx],
+             AscendC::AlignUp(dataNumInit_, BLOCK_BYTES / sizeof(inputT)));
     if constexpr (!IsSameType<inputT, float>::value) {
         MTE2ToVSync();
         Cast(sortedValueLocalFp32[ubFactorElementAligned_], sortedValueLocal[ubFactorElementAligned_],
              RoundMode::CAST_NONE, dataNumInit_);
     }
-    DataCopyPad(sortedIndicesLocal[ubFactorElementAligned_], mGmSortedIndices_[initGmIdx],
-                {1, static_cast<uint32_t>(dataNumInit_ * sizeof(int32_t)), 0, 0, 0},
-                {false, 0, 0, 0});
-    DataCopyPad(kLocal, mGmK_[batchOffset_ + loopBatch], {1, static_cast<uint32_t>(sizeof(int32_t)), 0, 0, 0},
-                {false, 0, 0, 0});
+    DataCopy(sortedIndicesLocal[ubFactorElementAligned_], mGmSortedIndices_[initGmIdx],
+             AscendC::AlignUp(dataNumInit_, DATA_PER_BLOCK_B32));
+    DataCopy(kLocal, mGmK_[batchOffset_ + loopBatch], DATA_PER_BLOCK_B32);
     MTE2ToSSync();
     int32_t kValue = mGmK_.GetValue(batchOffset_ + loopBatch);
     maxValue = -calLocalFp32[ubFactorElementAligned_].GetValue(dataNumInit_ - 1);
@@ -860,24 +812,22 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::InitProce
 
 template <typename inputT, typename calT, typename outputT>
 __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKLtKMaxTopK(uint32_t loopBatch) {
-    DataCopyExtParams copyParams{1, (uint32_t)(ubFactorElementAligned_ * sizeof(outputT)), 0, 0, 0};
     // Move out -infinity to fill GM
     for (int32_t loopInner = 0; loopInner < loopInner_; loopInner++) {
         int64_t currentGmIdxInner = baseGmIdx_ + loopInner * ubFactorElementAligned_;
         if (loopInner == loopInner_ - 1) {
-            DataCopyPad(mGmOut_[currentGmIdxInner], outTensor,
-                        {1, (uint32_t)(tailUbFactorElement_ * sizeof(outputT)), 0, 0, 0});
+            DataCopy(mGmOut_[currentGmIdxInner], outTensor,
+                     AscendC::AlignUp(tailUbFactorElement_, BLOCK_BYTES / sizeof(outputT)));
         } else {
-            DataCopyPad(mGmOut_[currentGmIdxInner], outTensor, copyParams);
+            DataCopy(mGmOut_[currentGmIdxInner], outTensor, ubFactorElementAligned_);
         }
     }
     // Scatter calculation
+    MTE3ToSSync();
     int32_t loopProb = dataNumInit_ - 1;
     scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
     int32_t gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-    SToMTE3Sync();
-    PipeBarrier<PIPE_MTE3>();
-    DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex], scatterTensor.template ReinterpretCast<outputT>(), scatterCopyParams);
+    mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     loopProb = loopProb - 1;
 
     for (; loopProb >= 0; loopProb--) {
@@ -885,12 +835,9 @@ __aicore__ inline void ApplyTopKTopPWithSorted<inputT, calT, outputT>::ProcessKL
         if (curValue < kthValue) {
             break;
         }
-        MTE3ToSSync();
         scatterTensor.SetValue(0, sortedValueLocal[ubFactorElementAligned_].GetValue(loopProb));
         gmIndex = sortedIndicesLocal[ubFactorElementAligned_].GetValue(loopProb);
-        SToMTE3Sync();
-        DataCopyPad(mGmOut_[baseGmIdx_ + gmIndex],
-                    scatterTensor.template ReinterpretCast<outputT>(), scatterCopyParams);
+        mGmOut_.SetValue(baseGmIdx_ + gmIndex, scatterTensor.template ReinterpretCast<outputT>().GetValue(0));
     }
 }
 
