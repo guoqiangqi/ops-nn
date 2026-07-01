@@ -316,7 +316,7 @@ ge::graphStatus SwigluGroupQuantHifp8Tiling::CalcCoreDistribution()
 {
     if (!isGroup_) {
         usedCoreNum_ = std::min(static_cast<int64_t>(coreNum_), totalTokens_);
-        if (usedCoreNum_ <= 0) {
+        if (usedCoreNum_ == 0) {
             return ge::GRAPH_FAILED;
         }
         tokensPerCore_ = totalTokens_ / usedCoreNum_;
