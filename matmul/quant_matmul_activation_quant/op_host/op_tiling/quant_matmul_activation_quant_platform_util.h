@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file platform_util.h
+ * \file quant_matmul_activation_quant_platform_util.h
  * \brief
  */
 #pragma once
@@ -24,7 +24,7 @@
 namespace optiling {
 const std::initializer_list<NpuArch> AdvancedArch = {NpuArch::DAV_3510, NpuArch::DAV_RESV};
 
-class PlatformUtil {
+class QuantMatmulActivationQuantPlatformUtil {
   public:
     static void ParseRuntimePlatformInfo(optiling::QuantBatchMatmulV3CompileInfo& compileInfo, const char *op_name, fe::PlatFormInfos &platform_info);
     static bool IsAdvancedArch(NpuArch arch);

@@ -64,7 +64,7 @@ enum class QMMKernelType : uint32_t {
     NO_VEC_EPILOGUE_CUSTOM_GMTOBL1_WITH_MMAPI = 8
 };
 
-class QuantBatchMatMulV3TilingUtil {
+class QuantMatmulActivationQuantTilingUtil {
 public:
     template <typename TilingData>
     static void SetCommonTilingData(const QuantBatchMatmulInfo& inputParams, TilingData& tilingData)

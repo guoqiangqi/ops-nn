@@ -48,7 +48,7 @@ bool CheckShapeWithChecker(
 }
 } // namespace
 
-void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
+void QuantMatmulActivationQuantTilingUtil::SetBasicTilingData(
     const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
     DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
@@ -60,7 +60,7 @@ void QuantBatchMatMulV3TilingUtil::SetBasicTilingData(
     tilingData.params.isDoubleScale = static_cast<uint32_t>(inputParams.isDoubleScale);
 }
 
-void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulInfo& inputParams,
+void QuantMatmulActivationQuantTilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulInfo& inputParams,
                                                         const BasicRunInfoTiling& basicTiling,
                                                         DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData)
 {
@@ -88,7 +88,7 @@ void QuantBatchMatMulV3TilingUtil::SetBasicLibApiTiling(const QuantBatchMatmulIn
     tilingData.matmulTiling.dbL0C = basicTiling.dbL0c;
 }
 
-bool QuantBatchMatMulV3TilingUtil::CheckDtype(
+bool QuantMatmulActivationQuantTilingUtil::CheckDtype(
     gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
     const QuantBatchMatmulV3CompileInfo& compileInfo)
 {
@@ -101,7 +101,7 @@ bool QuantBatchMatMulV3TilingUtil::CheckDtype(
     }
 }
 
-bool QuantBatchMatMulV3TilingUtil::CheckShape(
+bool QuantMatmulActivationQuantTilingUtil::CheckShape(
     gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
     const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
     const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
@@ -117,7 +117,7 @@ bool QuantBatchMatMulV3TilingUtil::CheckShape(
     }
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& inputParams)
+uint64_t QuantMatmulActivationQuantTilingUtil::GetBiasMode(const QuantBatchMatmulInfo& inputParams)
 {
     uint64_t biasMode = 0UL;
     if (!inputParams.hasBias) {
@@ -136,7 +136,7 @@ uint64_t QuantBatchMatMulV3TilingUtil::GetBiasMode(const QuantBatchMatmulInfo& i
     return biasMode;
 }
 
-uint64_t QuantBatchMatMulV3TilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
+uint64_t QuantMatmulActivationQuantTilingUtil::GetKernelType(const QuantBatchMatmulInfo& inputParams,
                                                     const BasicRunInfoTiling& basicTiling,  bool isBf16Mix,
                                                     bool isAFullLoad, bool isBFullLoad, bool isABFullLoad)
 {

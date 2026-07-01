@@ -21,7 +21,7 @@
 
 namespace optiling {
 
-void ResetAdaptiveSlidingWindowPlatformInfoCache();
+void ResetQuantAdaptiveSlidingWindowPlatformInfoCache();
 
 struct AdaptiveSlidingWindow {
     uint64_t baseM = 0;             // Base M block size for the main window.
@@ -46,7 +46,7 @@ struct AdaptiveSlidingWindow {
     bool useTailWinLogic = true;    // Whether tail-window specific logic is enabled.
 };
 
-class QuantAdaptiveSlidingWindowTiling : public QuantBatchMatmulV3TilingBase {
+class QuantAdaptiveSlidingWindowTiling : public QuantMatmulActivationQuantTilingBase {
 public:
     explicit QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context);
     QuantAdaptiveSlidingWindowTiling(gert::TilingContext* context, DequantBmm::QuantBatchMatmulV3TilingDataParams* out);
