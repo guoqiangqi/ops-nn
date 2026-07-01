@@ -28,7 +28,7 @@ set(CMAKE_MODULE_PATH
   ${CMAKE_MODULE_PATH}
 )
 
-include(../../cmake/third_party/nlohmann_json.cmake)
+include(../../cmake/third_party/nlohmann_json.cmake OPTIONAL)
 include(../../cmake/third_party/opbase.cmake)
 include(../../cmake/dependencies.cmake)
 include(../../cmake/torch_extension/python.cmake)
