@@ -54,8 +54,12 @@ TILING_DATA_FIELD_DEF(uint64_t, mPerCore);   // blockFactor 单核处理a的大�
 TILING_DATA_FIELD_DEF(uint64_t, mLastCore);  // blockTail 尾核处理a的大小
 TILING_DATA_FIELD_DEF(float, avgFactor);
 TILING_DATA_FIELD_DEF(float, epsilon);
-TILING_DATA_FIELD_DEF(uint32_t, divMode);   // add divMode
-TILING_DATA_FIELD_DEF(uint32_t, hasResOut); // V2: whether resOut is present
+TILING_DATA_FIELD_DEF(uint32_t, divMode);  //add divMode
+TILING_DATA_FIELD_DEF(uint32_t, hasResOut);  //V2: whether resOut is present
+TILING_DATA_FIELD_DEF(uint32_t, hasBeta);  //whether beta/bias is present
+TILING_DATA_FIELD_DEF(uint32_t, hasScales2);  //whether scales2 is present
+TILING_DATA_FIELD_DEF(uint32_t, hasZeroPoints1);  //whether zeroPoints1 is present
+TILING_DATA_FIELD_DEF(uint32_t, hasZeroPoints2);  //whether zeroPoints2 is present
 END_TILING_DATA_DEF;
 
 REGISTER_TILING_DATA_CLASS(AddRmsNormQuant, AddRMSNormQuantTilingData)

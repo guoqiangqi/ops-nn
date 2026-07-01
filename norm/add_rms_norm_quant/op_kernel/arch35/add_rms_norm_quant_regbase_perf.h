@@ -21,21 +21,15 @@
 
 namespace AddRmsNormQuant {
 
-template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, uint64_t TILING_KEY>
+template <typename T_X, typename T_Y, typename T_SCALES, typename T_ZEROPOINTS, typename TilingData>
 class KernelAddRmsNormQuantRegbasePerf {
-#define HAS_BETA (((TILING_KEY % 1000) / 100) == 1)
-#define HAS_RESOUT ((TILING_KEY / 1000) == 2)
-#define INPUT_KEY ((TILING_KEY % 100) / 10)
-#define HAS_ZEROPOINTS1 ((INPUT_KEY >> 2) % 2 == 1)
-#define HAS_SCALE2 ((INPUT_KEY >> 1) % 2 == 1)
-#define HAS_ZEROPOINTS2 (INPUT_KEY % 2 == 1)
-#define HAS_Y2 (HAS_SCALE2 || HAS_ZEROPOINTS2)
 public:
     __aicore__ inline KernelAddRmsNormQuantRegbasePerf(TPipe* pipe) { pipe_ = pipe; }
 
-    __aicore__ inline void Init(GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2,
-                                GM_ADDR zeroPoints1, GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2,
-                                GM_ADDR x, GM_ADDR res_out, const AddRmsNormQuantRegbaseTilingData* tilingData)
+    __aicore__ inline void Init(
+        GM_ADDR x1, GM_ADDR x2, GM_ADDR gamma, GM_ADDR scales1, GM_ADDR scales2, GM_ADDR zeroPoints1,
+        GM_ADDR zeroPoints2, GM_ADDR beta, GM_ADDR y1, GM_ADDR y2, GM_ADDR x, GM_ADDR res_out,
+        const TilingData* tilingData)
     {
         numM = tilingData->numM;
         numN = tilingData->numN;
@@ -48,6 +42,14 @@ public:
         epsilon = tilingData->epsilon;
         avgFactor = tilingData->avgFactor;
         divMode = tilingData->divMode != 0;
+
+        // Read optional input flags from tiling data
+        hasBeta_ = tilingData->hasBeta;
+        hasScales2_ = tilingData->hasScales2;
+        hasZeroPoints1_ = tilingData->hasZeroPoints1;
+        hasZeroPoints2_ = tilingData->hasZeroPoints2;
+        hasResOut_ = tilingData->hasResOut;
+        hasY2_ = hasScales2_ || hasZeroPoints2_;
 
         // dtype size
         xDtypeSize = blockSize / sizeof(T_X);
@@ -88,7 +90,7 @@ public:
         x2Gm.SetGlobalBuffer((__gm__ T_X*)x2 + gmOffset, gmLen);
         y1Gm.SetGlobalBuffer((__gm__ T_Y*)y1 + gmOffset, gmLen);
         xGm.SetGlobalBuffer((__gm__ T_X*)x + gmOffset, gmLen);
-        if constexpr (HAS_RESOUT) {
+        if (hasResOut_) {
             resOutGm.SetGlobalBuffer((__gm__ T_X*)res_out + gmOffset, gmLen);
         }
         // gamma + scales1
@@ -96,23 +98,23 @@ public:
         scales1Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales1, numN);
 
         int64_t preloadDataSize = xGammaAlign * sizeof(T_X) + scalesAlign * sizeof(T_SCALES);
-        if constexpr (HAS_SCALE2) {
+        if (hasScales2_) {
             scales2Gm.SetGlobalBuffer((__gm__ T_SCALES*)scales2, numN);
             preloadDataSize = preloadDataSize + scalesAlign * sizeof(T_SCALES);
         }
-        if constexpr (HAS_ZEROPOINTS1) {
+        if (hasZeroPoints1_) {
             zeroPoints1Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints1, numN);
             preloadDataSize = preloadDataSize + zeroPointsAlign * sizeof(T_ZEROPOINTS);
         }
-        if constexpr (HAS_ZEROPOINTS2) {
+        if (hasZeroPoints2_) {
             zeroPoints2Gm.SetGlobalBuffer((__gm__ T_ZEROPOINTS*)zeroPoints2, numN);
             preloadDataSize = preloadDataSize + zeroPointsAlign * sizeof(T_ZEROPOINTS);
         }
-        if constexpr (HAS_BETA) {
+        if (hasBeta_) {
             betaGm.SetGlobalBuffer((__gm__ T_X*)beta, numN);
             preloadDataSize = preloadDataSize + xGammaAlign * sizeof(T_X);
         }
-        if constexpr (HAS_Y2) {
+        if (hasY2_) {
             y2Gm.SetGlobalBuffer((__gm__ T_Y*)y2 + gmOffset, gmLen);
         }
 
@@ -122,13 +124,13 @@ public:
         pipe_->InitBuffer(inQueueOther, 1, preloadDataSize);
         int64_t yQueueSize = baseM * yAlign * sizeof(T_Y);
         pipe_->InitBuffer(outQueueY1, DOUBLE_BUFFER_NUM, yQueueSize);
-        if (HAS_Y2) {
+        if (hasY2_) {
             pipe_->InitBuffer(outQueueY2, DOUBLE_BUFFER_NUM, yQueueSize);
         }
         pipe_->InitBuffer(xOutTmpBuf, baseM * xGammaAlign * sizeof(float));
         int64_t XQueueSize = baseM * xGammaAlign * sizeof(T_X);
         pipe_->InitBuffer(outQueueX, DOUBLE_BUFFER_NUM, XQueueSize);
-        if constexpr (HAS_RESOUT) {
+        if (hasResOut_) {
             pipe_->InitBuffer(outQueueResOut, DOUBLE_BUFFER_NUM, XQueueSize);
         }
         pipe_->InitBuffer(rstdBuf, rstdAlign * sizeof(float));
@@ -177,13 +179,13 @@ public:
 
             LocalTensor<T_Y> y1Local = outQueueY1.AllocTensor<T_Y>();
             LocalTensor<T_Y> y2Local;
-            if constexpr (HAS_Y2) {
+            if (hasY2_) {
                 y2Local = outQueueY2.AllocTensor<T_Y>();
             }
 
             LocalTensor<T_X> resOutLocal;
             __local_mem__ T_X* resOutAddr = nullptr;
-            if constexpr (HAS_RESOUT) {
+            if (hasResOut_) {
                 resOutLocal = outQueueResOut.AllocTensor<T_X>();
                 resOutAddr = (__ubuf__ T_X*)resOutLocal.GetPhyAddr();
             }
@@ -195,15 +197,15 @@ public:
                            yAlign, resOutAddr);
             SetOverflowMode<T_Y>(oriOverflowMode);
 
-            if constexpr (HAS_RESOUT) {
+            if (hasResOut_) {
                 outQueueResOut.EnQue<T_X>(resOutLocal);
             }
             outQueueY1.EnQue<T_Y>(y1Local);
-            if constexpr (HAS_Y2) {
+            if (hasY2_) {
                 outQueueY2.EnQue<T_Y>(y2Local);
             }
             CopyOutY(gmOffset, realM);
-            if constexpr (HAS_RESOUT) {
+            if (hasResOut_) {
                 CopyOutResOut(gmOffset, realM);
             }
         }
@@ -256,28 +258,28 @@ private:
         copyInParamszeroPoints.srcStride = 0;
         copyInParamszeroPoints.dstStride = 0;
 
-        if constexpr (HAS_SCALE2) {
+        if (hasScales2_) {
             // LocalTensor<T_SCALES> scales2Local;
             scales2Local = otherLocal[localOffset].ReinterpretCast<T_SCALES>();
             localOffset = localOffset + scalesAlign * sizeof(T_SCALES);
             DataCopyPad(scales2Local, scales2Gm, copyInParamsScales, dataCopyPadExtParamsScales);
         }
 
-        if constexpr (HAS_ZEROPOINTS1) {
+        if (hasZeroPoints1_) {
             // LocalTensor<T_ZEROPOINTS> zeroPoints1Local;
             zeroPoints1Local = otherLocal[localOffset].ReinterpretCast<T_ZEROPOINTS>();
             localOffset = localOffset + zeroPointsAlign * sizeof(T_ZEROPOINTS);
             DataCopyPad(zeroPoints1Local, zeroPoints1Gm, copyInParamszeroPoints, dataCopyPadExtParamszeroPoints);
         }
 
-        if constexpr (HAS_ZEROPOINTS2) {
+        if (hasZeroPoints2_) {
             // LocalTensor<T_ZEROPOINTS> zeroPoints2Local;
             zeroPoints2Local = otherLocal[localOffset].ReinterpretCast<T_ZEROPOINTS>();
             localOffset = localOffset + zeroPointsAlign * sizeof(T_ZEROPOINTS);
             DataCopyPad(zeroPoints2Local, zeroPoints2Gm, copyInParamszeroPoints, dataCopyPadExtParamszeroPoints);
         }
 
-        if constexpr (HAS_BETA) {
+        if (hasBeta_) {
             // LocalTensor<T_X> betaLocal
             betaLocal = otherLocal[localOffset].ReinterpretCast<T_X>();
             localOffset = localOffset + xGammaAlign * sizeof(T_X);
@@ -381,7 +383,7 @@ private:
         };
         DataCopyPad(y1Gm[offset], y1Local, copyParams);
         outQueueY1.FreeTensor(y1Local);
-        if constexpr (HAS_Y2) {
+        if (hasY2_) {
             LocalTensor<T_Y> y2Local = outQueueY2.DeQue<T_Y>();
             DataCopyPad(y2Gm[offset], y2Local, copyParams);
             outQueueY2.FreeTensor(y2Local);
@@ -456,19 +458,19 @@ private:
         __local_mem__ T_Y* y1Addr = (__ubuf__ T_Y*)y1Local.GetPhyAddr();
         __local_mem__ T_Y* y2Addr;
 
-        if constexpr (HAS_SCALE2) {
+        if (hasScales2_) {
             scales2Addr = (__ubuf__ T_SCALES*)scales2Local.GetPhyAddr();
         }
-        if constexpr (HAS_ZEROPOINTS1) {
+        if (hasZeroPoints1_) {
             zeroPoints1Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints1Local.GetPhyAddr();
         }
-        if constexpr (HAS_ZEROPOINTS2) {
+        if (hasZeroPoints2_) {
             zeroPoints2Addr = (__ubuf__ T_ZEROPOINTS*)zeroPoints2Local.GetPhyAddr();
         }
-        if constexpr (HAS_BETA) {
+        if (hasBeta_) {
             betaAddr = (__ubuf__ T_X*)betaLocal.GetPhyAddr();
         }
-        if constexpr ((HAS_Y2)) {
+        if (hasY2_) {
             y2Addr = (__ubuf__ T_Y*)y2Local.GetPhyAddr();
         }
         // y = cast((x * rstd * gamma) */ scales + zeropints)
@@ -489,11 +491,10 @@ private:
                     Mul(mul1Reg, xReg, rstdReg, pregCurLoop);
                     LoadTensorForDtypeTIn(gammaAddr, gammaReg, pregCurLoop, j * vectorLenB32);
                     Mul(mul2Reg, gammaReg, mul1Reg, pregCurLoop);
-                    if constexpr (HAS_RESOUT) {
-                        StoreTensorForDtypeTOut<T_X>(resOutAddr, mul2Reg, pregCurLoop,
-                                                     (i * sregxGammaAlign + j * vectorLenB32));
+                    if (hasResOut_) {
+                        StoreTensorForDtypeTOut<T_X>(resOutAddr, mul2Reg, pregCurLoop, (i * sregxGammaAlign + j * vectorLenB32));
                     }
-                    if constexpr (HAS_BETA) {
+                    if (hasBeta_) {
                         LoadTensorForDtypeTIn(betaAddr, betaReg, pregCurLoop, j * vectorLenB32);
                         Add(mul2Reg, mul2Reg, betaReg, pregCurLoop);
                     }
@@ -504,15 +505,15 @@ private:
                         Mul(scales1ResultReg, mul2Reg, scales1Reg, pregCurLoop);
                     }
 
-                    if constexpr (HAS_ZEROPOINTS1) {
+                    if (hasZeroPoints1_) {
                         LoadTensorForDtypeTIn(zeroPoints1Addr, zeroPoints1Reg, pregCurLoop, j * vectorLenB32);
                         Add(scales1ResultReg, scales1ResultReg, zeroPoints1Reg, pregCurLoop);
                     }
 
                     StoreTensorForDtypeTOut(y1Addr, scales1ResultReg, pregCurLoop, (i * sregyAlign + j * vectorLenB32));
 
-                    if constexpr (HAS_Y2) {
-                        if constexpr (HAS_SCALE2) {
+                    if (hasY2_) {
+                        if (hasScales2_) {
                             LoadTensorForDtypeTIn(scales2Addr, scales2Reg, pregCurLoop, j * vectorLenB32);
                             if (divMode) {
                                 Div(scales2ResultReg, mul2Reg, scales2Reg, pregCurLoop);
@@ -522,7 +523,7 @@ private:
                         } else {
                             Muls(scales2ResultReg, mul2Reg, float(1.0), pregCurLoop);
                         }
-                        if constexpr (HAS_ZEROPOINTS2) {
+                        if (hasZeroPoints2_) {
                             LoadTensorForDtypeTIn(zeroPoints2Addr, zeroPoints2Reg, pregCurLoop, j * vectorLenB32);
                             Add(scales2ResultReg, scales2ResultReg, zeroPoints2Reg, pregCurLoop);
                         }
@@ -603,6 +604,14 @@ private:
     int64_t mLoops{0};
     int64_t mTail{0};
     int64_t oriOverflowMode{0};
+
+    // Optional input flags (read from tiling data at runtime)
+    bool hasBeta_{false};
+    bool hasScales2_{false};
+    bool hasZeroPoints1_{false};
+    bool hasZeroPoints2_{false};
+    bool hasResOut_{false};
+    bool hasY2_{false};
 
     // const value
     static constexpr int32_t NUM_ONE = 1;

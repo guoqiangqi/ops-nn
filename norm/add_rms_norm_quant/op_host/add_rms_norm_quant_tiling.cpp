@@ -314,81 +314,11 @@ ge::graphStatus TilingPrepare4AddRmsNormQuant(gert::TilingParseContext* context)
     return ge::GRAPH_SUCCESS;
 }
 
-inline ge::graphStatus GenSimplifiedKey4AddRmsNormQuant(gert::TilingContext* context, ge::char_t* simplifiedKey)
-{
-    OP_CHECK_IF(nullptr == context, OP_LOGE("AddRmsNormQuant", "Context is null"), return ge::GRAPH_FAILED);
-    OP_LOGW(context, "Enter AddRmsNormQuant genSimplifiedKey.");
-
-    OP_CHECK_IF(nullptr == simplifiedKey, OP_LOGE(context, "SimplifiedKey is null"), return ge::GRAPH_FAILED);
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X1_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(X2_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(GAMMA_INDEX));
-    OP_CHECK_NULL_WITH_CONTEXT(context, context->GetInputDesc(SCALES1_INDEX));
-
-    int32_t x1Dtype = static_cast<int32_t>(context->GetInputDesc(X1_INDEX)->GetDataType());
-    int32_t x2Dtype = static_cast<int32_t>(context->GetInputDesc(X2_INDEX)->GetDataType());
-    int32_t gammaDtype = static_cast<int32_t>(context->GetInputDesc(GAMMA_INDEX)->GetDataType());
-    int32_t scales1Dtype = static_cast<int32_t>(context->GetInputDesc(SCALES1_INDEX)->GetDataType());
-
-    int32_t scales2Dtype = -1;
-    int32_t zeroPoints1Dtype = -1;
-    int32_t zeroPoints2Dtype = -1;
-    int32_t betaDtype = -1;
-
-    int32_t y1Dtype = static_cast<int32_t>(context->GetOutputDesc(Y1_INDEX)->GetDataType());
-
-    OP_CHECK_IF(context->GetOptionalInputShape(SCALES2_INDEX) != nullptr,
-                OP_LOGW(context, "Optional input scale2 exist"),
-                scales2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(SCALES2_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputShape(ZERO_POINTS1_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input zeroPoints1 exist"),
-        zeroPoints1Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS1_INDEX)->GetDataType()));
-    OP_CHECK_IF(
-        context->GetOptionalInputShape(ZERO_POINTS2_INDEX) != nullptr,
-        OP_LOGW(context, "Optional input zeroPoints2 exist"),
-        zeroPoints2Dtype = static_cast<int32_t>(context->GetOptionalInputDesc(ZERO_POINTS2_INDEX)->GetDataType()));
-    OP_CHECK_IF(context->GetOptionalInputShape(BETA_INDEX) != nullptr, OP_LOGW(context, "Optional input beta exist"),
-                betaDtype = static_cast<int32_t>(context->GetOptionalInputDesc(BETA_INDEX)->GetDataType()));
-
-    std::string simpleKeyTemp = "";
-    strcat_s(simplifiedKey, DEST_MAX, "diy,");
-    simpleKeyTemp
-        .append(std::to_string(x1Dtype)) // x1
-        .append("/")
-        .append(std::to_string(x2Dtype)) // x2
-        .append("/")
-        .append(std::to_string(gammaDtype)) // gamma
-        .append("/")
-        .append(std::to_string(scales1Dtype)) // scales1
-        .append("/")
-        .append(std::to_string(scales2Dtype)) // scales2
-        .append("/")
-        .append(std::to_string(zeroPoints1Dtype)) // zeroPoints1
-        .append("/")
-        .append(std::to_string(zeroPoints2Dtype)) // zeroPoints2
-        .append("/")
-        .append(std::to_string(betaDtype)) // beta
-        .append("/")
-        .append(std::to_string(y1Dtype)) // y1Dtype
-        .append("/");
-    OP_LOGW(context, "SimpleKeyTemp: %s", simpleKeyTemp.c_str());
-    errno_t err = strcat_s(simplifiedKey, DEST_MAX, simpleKeyTemp.c_str());
-    OP_CHECK_IF((err != 0), OP_LOGE(context, "Error: strcat_s failed with error code %d.", err),
-                return ge::GRAPH_FAILED);
-    OP_CHECK_IF(strlen(simplifiedKey) > MAX_LEN_SIMPLIFIED_KEY,
-                OP_LOGE(context, "Len of simplifiedKey exceeds max length."), return ge::GRAPH_FAILED);
-    OP_LOGW(context, "Finish AddRmsNormQuant genSimplifiedKey.");
-    return ge::GRAPH_SUCCESS;
-}
-
 IMPL_OP_OPTILING(AddRmsNormQuant)
     .Tiling(Tiling4AddRmsNormQuant)
-    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant)
-    .GenSimplifiedKey(GenSimplifiedKey4AddRmsNormQuant);
+    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant);
 
 IMPL_OP_OPTILING(AddRmsNormQuantV2)
     .Tiling(Tiling4AddRmsNormQuantV2)
-    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant)
-    .GenSimplifiedKey(GenSimplifiedKey4AddRmsNormQuant);
+    .TilingParse<AddRmsNormQuantCompileInfo>(TilingPrepare4AddRmsNormQuant);
 } // namespace optiling
