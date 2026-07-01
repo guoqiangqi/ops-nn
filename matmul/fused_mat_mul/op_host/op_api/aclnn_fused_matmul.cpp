@@ -496,7 +496,6 @@ static const aclTensor* BuildFusedMatMulGraph(
         contiguousX3 = l0op::ReFormat(contiguousX3, op::Format::FORMAT_ND);
         CHECK_RET(contiguousX3 != nullptr, nullptr);
     }
-    // int64_t innerPrecise = GetInnerPrecise(x, x2, x3, fusedOpType, cubeMathType);
     const aclTensor* mmOut = nullptr;
     if (std::strcmp(fusedOpType, "16cast32") == 0) {
         mmOut = l0op::FusedMatMul16Cast32(

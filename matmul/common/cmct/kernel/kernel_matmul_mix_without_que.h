@@ -54,6 +54,8 @@ public:
     const static int16_t FLAG_ID_MAX = 16;
     const static int16_t COUNT_ID_MAX = 15;
     const static int16_t COUNT_FLAG = 3;
+    // blockShapeN 低4位（n%16）<= 此值时走 workspace 路径
+    static constexpr int64_t WORKSPACE_N_REM_THRESHOLD = 8;
     __aicore__ inline KernelMatmulMixWithoutQue()
     {}
     __aicore__ inline ~KernelMatmulMixWithoutQue()
@@ -136,7 +138,7 @@ public:
         // 其余情况维持原路径（落到 epilogue 的 UB cLocal）。
         if constexpr (useWorkspaceForC) {
             int64_t curN0 = Get<MNK_N0>(blockShape);
-            if (((curN0 & 0xF) > 0 && (curN0 & 0xF) <= 8)) {
+            if (((curN0 & 0xF) > 0 && (curN0 & 0xF) <= WORKSPACE_N_REM_THRESHOLD)) {
                 int64_t curM0 = Get<MNK_M0>(blockShape);
                 int64_t wsOffset = AscendC::GetBlockIdx() * workspaceSlotM * workspaceSlotN;
                 blockMmadOp.template operator()<AscendC::GlobalTensor<MmOutType>, BlockMmadBuilder::formatB>(

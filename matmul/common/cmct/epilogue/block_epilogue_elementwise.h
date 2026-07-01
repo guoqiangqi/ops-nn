@@ -62,6 +62,8 @@ public:
     using FusionOp = FusionOp_;
     static constexpr bool useWorkspaceForC =
         !AscendC::IsSameType<DataTypeIn, DataTypeOut>::value && FusionOp::kSupportsWorkspaceCopy;
+    // blockShapeN 低4位（n%16）<= 此值时走 workspace 路径
+    static constexpr int64_t WORKSPACE_N_REM_THRESHOLD = 8;
     static constexpr uint16_t ZERO_FLAG = 0;
     static constexpr int64_t l0M = GetIntegralConstant<MNK_M, L0TileShape_>();
     static constexpr int64_t l0N = GetIntegralConstant<MNK_N, L0TileShape_>();
@@ -186,8 +188,6 @@ public:
             int64_t offset = baseOffset + stageOffset / blockShapeNAlign * N;
             int64_t rowOffset = stageOffset / blockShapeNAlign;
             int64_t rowCount = stageSize / blockShapeNAlign;
-            
-            
             LoadCFromWorkspacePadded(wsBase + rowOffset * workspaceRowStride, rowCount, blockShapeN, workspaceRowStride);
             fusionOp_(cLocal_, cLocalTmp_, offset, blockShapeM, blockShapeN, N, stageSize);
             AscendC::LocalTensor<DataTypeOut> outputLocal =
@@ -301,7 +301,7 @@ public:
         int64_t blockShapeN = Get<1>(blockShape);
         int64_t N = Get<MNK_N>(problemShape_);
         if constexpr (useWorkspaceForC) {
-            if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) <= 8)) {
+            if (((blockShapeN & 0xF) > 0) && ((blockShapeN & 0xF) <= WORKSPACE_N_REM_THRESHOLD)) {
                 RunFromWorkspace(blockShape, blockShapeM, halfBlockShapeM, blockShapeN, dstOffset, N, flagId);
                 return;
             }
