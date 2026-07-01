@@ -110,7 +110,7 @@ public:
 
         this->AICore().AddConfig("ascend910b");
         this->AICore().AddConfig("ascend910_93");
-        // this->AICore().AddConfig("ascend950");
+        this->AICore().AddConfig("ascend950");
         OpAICoreConfig config_950;
         config_950.Input("x1")
             .ParamType(REQUIRED)
@@ -185,8 +185,8 @@ public:
         config_950.DynamicCompileStaticFlag(true)
             .DynamicRankSupportFlag(true)
             .DynamicShapeSupportFlag(true)
-            .ExtendCfgInfo("opFile.value", "add_layer_norm_quant_apt");
-        this->AICore().AddConfig("ascend950", config_950);
+            .ExtendCfgInfo("opFile.value", "add_layer_norm_quant");
+        // this->AICore().AddConfig("ascend950", config_950);
 
         OpAICoreConfig config_kirin = GetKirinCoreConfig();
         this->AICore().AddConfig("kirinx90", config_kirin);
