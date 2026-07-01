@@ -372,7 +372,7 @@ static inline bool CheckShape(const aclTensor* selfRef, const aclTensorList *ind
 static bool CheckBoolMaskShape(const aclTensor* selfRef, const aclTensorList* indices) {
   int64_t indicesSize = static_cast<int64_t>(indices->Size());
   if (indicesSize == 0) {
-    return true;
+      return true;
   }
   bool hasBoolMask = false;
   for (int64_t i = 0; i < indicesSize; i++) {
