@@ -40,8 +40,11 @@ constexpr uint32_t WS_SYS_SIZE = 0U;
 constexpr size_t WORKSPACE_NUM = 1;
 
 // chunkSize constants (derived from UB budget, 256B aligned)
-constexpr uint32_t CHUNK_SIZE_FP32 = 15360U;    // 16 * 15360 = 245760 B
-constexpr uint32_t CHUNK_SIZE_FP16_BF16 = 11008U; // 22 * 11008 = 242176 B
+// EnQue/DeQue 重构后 UB 布局：
+//   FP32: 3 VECIN + 3 VECOUT = 6 × chunkSize × 4B
+//   FP16: 3 VECIN(2B) + 3 VECOUT(2B) + 4 TBuf(4B) + 1 scratch(4B) = 6×2 + 5×4 = 32B/elem
+constexpr uint32_t CHUNK_SIZE_FP32 = 7680U;      // 6 * 7680 * 4 = 184320 B (< 192KB)
+constexpr uint32_t CHUNK_SIZE_FP16_BF16 = 5632U;  // (6*2 + 5*4) * 5632 = 180224 B (< 192KB)
 
 static const gert::Shape g_vec_1_shape = {1};
 

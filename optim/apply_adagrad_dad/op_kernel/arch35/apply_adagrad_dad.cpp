@@ -15,8 +15,11 @@
  * CACHE-SAFE 设计：标量值（lr, l1, l2, global_step）由 kernel 在运行时
  * 直接从 GM_ADDR 读取，不存入 TilingData，避免 tiling data 缓存问题。
  *
- * 使用 PipeBarrier<PIPE_ALL>() 保证 fp16/bf16 路径下 stageBuf 跨 Cast
- * 复用的正确性。
+ * 数据流采用 EnQue/DeQue 三级流水（对齐 apply_proximal_adagrad）：
+ *   CopyIn: AllocTensor + DataCopyPad + EnQue（存原始 dtype，无 Cast）
+ *   Compute: DeQue + Cast→独立TBuf + fp32计算 + Cast回 + EnQue
+ *   CopyOut: DeQue + DataCopyPad + FreeTensor
+ * 热循环内零 PipeBarrier，跨管道同步由 Queue 自动管理。
  */
 
 #include "kernel_operator.h"
@@ -65,21 +68,10 @@ public:
         if (loopCount_ <= 0) return;
         for (int64_t ci = 0; ci < loopCount_; ci++) {
             uint32_t currentChunk = static_cast<uint32_t>(
-                (ci == (loopCount_ - 1)) ? (blockLength_ - static_cast<int64_t>(chunkSize_) * ci) : chunkSize_);
-
-            LocalTensor<float> buf0 = que0_.template AllocTensor<float>();
-            LocalTensor<float> buf1 = que1_.template AllocTensor<float>();
-            LocalTensor<float> buf2 = que2_.template AllocTensor<float>();
-            LocalTensor<float> buf3 = que3_.template AllocTensor<float>();
-
-            CopyIn(ci, currentChunk, buf0, buf1, buf2);
-            Compute(currentChunk, buf0, buf1, buf2, buf3);
-            CopyOut(ci, currentChunk, buf0, buf1, buf2);
-
-            que0_.FreeTensor(buf0);
-            que1_.FreeTensor(buf1);
-            que2_.FreeTensor(buf2);
-            que3_.FreeTensor(buf3);
+                (ci == (loopCount_ - 1)) ? (blockLength_ - chunkSize_ * ci) : chunkSize_);
+            CopyIn(ci, currentChunk);
+            Compute(ci, currentChunk);
+            CopyOut(ci, currentChunk);
         }
     }
 
@@ -227,147 +219,197 @@ private:
 
     __aicore__ inline void InitUBBuffers()
     {
-        uint32_t ubSize = chunkSize_ * sizeof(float);
-        pipe_.InitBuffer(que0_, BUFFER_NUM, ubSize);
-        pipe_.InitBuffer(que1_, BUFFER_NUM, ubSize);
-        pipe_.InitBuffer(que2_, BUFFER_NUM, ubSize);
-        pipe_.InitBuffer(que3_, BUFFER_NUM, ubSize);
+        // 输入 Queue（VECIN，存原始 dtype T）
+        pipe_.InitBuffer(gAccInQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
+        pipe_.InitBuffer(ggAccInQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
+        pipe_.InitBuffer(gradInQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
+        // 输出 Queue（VECOUT，存原始 dtype T）
+        pipe_.InitBuffer(varOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
+        pipe_.InitBuffer(gAccOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
+        pipe_.InitBuffer(ggAccOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
+        // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标，替代 stageBuf 交替）
         if constexpr (!std::is_same_v<T, float>) {
-            pipe_.InitBuffer(queStage_, BUFFER_NUM, chunkSize_ * sizeof(T));
+            pipe_.InitBuffer(gAccF32Buf_, chunkSize_ * sizeof(float));
+            pipe_.InitBuffer(ggAccF32Buf_, chunkSize_ * sizeof(float));
+            pipe_.InitBuffer(gradF32Buf_, chunkSize_ * sizeof(float));
+            pipe_.InitBuffer(varOutF32Buf_, chunkSize_ * sizeof(float));
+            // 中间计算 scratch TBuf（替代 que3）
+            pipe_.InitBuffer(scratchBuf_, chunkSize_ * sizeof(float));
         }
     }
 
-    // === CopyIn: GM -> UB ===
-    __aicore__ inline void CopyIn(int64_t ci, uint32_t currentChunk,
-        LocalTensor<float>& buf0, LocalTensor<float>& buf1, LocalTensor<float>& buf2)
+    // === CopyIn: GM -> UB（统一 FP32/FP16，存原始 dtype T + EnQue，无 Cast）===
+    __aicore__ inline void CopyIn(int64_t ci, uint32_t currentChunk)
     {
-        if constexpr (std::is_same_v<T, float>) {
-            DataCopyExtParams cpIn;
-            cpIn.blockCount = 1;
-            cpIn.blockLen = currentChunk * sizeof(float);
-            cpIn.srcStride = 0;
-            cpIn.dstStride = 0;
-            DataCopyPad(buf0, gAccGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
-            DataCopyPad(buf1, ggAccGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
-            DataCopyPad(buf2, gradGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
-        } else {
-            DataCopyExtParams cpHalf;
-            cpHalf.blockCount = 1;
-            cpHalf.blockLen = currentChunk * sizeof(T);
-            cpHalf.srcStride = 0;
-            cpHalf.dstStride = 0;
-            LocalTensor<T> stageBuf = queStage_.template AllocTensor<T>();
-            // Load g_acc (fp16/bf16) -> cast to buf0 (fp32)
-            DataCopyPad(stageBuf, gAccGM_[ci * chunkSize_], cpHalf, {false, 0, 0, 0});
-            PipeBarrier<PIPE_ALL>();
-            Cast(buf0, stageBuf, RoundMode::CAST_NONE, currentChunk);
-            PipeBarrier<PIPE_ALL>();
-            // Load gg_acc (fp16/bf16) -> cast to buf1 (fp32)
-            DataCopyPad(stageBuf, ggAccGM_[ci * chunkSize_], cpHalf, {false, 0, 0, 0});
-            PipeBarrier<PIPE_ALL>();
-            Cast(buf1, stageBuf, RoundMode::CAST_NONE, currentChunk);
-            PipeBarrier<PIPE_ALL>();
-            // Load grad (fp16/bf16) -> cast to buf2 (fp32)
-            DataCopyPad(stageBuf, gradGM_[ci * chunkSize_], cpHalf, {false, 0, 0, 0});
-            PipeBarrier<PIPE_ALL>();
-            Cast(buf2, stageBuf, RoundMode::CAST_NONE, currentChunk);
-            queStage_.FreeTensor(stageBuf);
-        }
+        LocalTensor<T> gAccLocal = gAccInQue_.template AllocTensor<T>();
+        LocalTensor<T> ggAccLocal = ggAccInQue_.template AllocTensor<T>();
+        LocalTensor<T> gradLocal = gradInQue_.template AllocTensor<T>();
+
+        DataCopyExtParams cpIn;
+        cpIn.blockCount = 1;
+        cpIn.blockLen = currentChunk * sizeof(T);
+        cpIn.srcStride = 0;
+        cpIn.dstStride = 0;
+
+        DataCopyPad(gAccLocal, gAccGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
+        DataCopyPad(ggAccLocal, ggAccGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
+        DataCopyPad(gradLocal, gradGM_[ci * chunkSize_], cpIn, {false, 0, 0, 0});
+
+        gAccInQue_.EnQue(gAccLocal);
+        ggAccInQue_.EnQue(ggAccLocal);
+        gradInQue_.EnQue(gradLocal);
     }
 
-    // === Compute in fp32 ===
-    __aicore__ inline void Compute(uint32_t currentChunk,
-        LocalTensor<float>& buf0, LocalTensor<float>& buf1,
-        LocalTensor<float>& buf2, LocalTensor<float>& buf3)
+    // === Compute: DeQue + Cast + fp32计算 + Cast回 + EnQue ===
+    __aicore__ inline void Compute(int64_t ci, uint32_t currentChunk)
+    {
+        LocalTensor<T> gAccLocal = gAccInQue_.template DeQue<T>();
+        LocalTensor<T> ggAccLocal = ggAccInQue_.template DeQue<T>();
+        LocalTensor<T> gradLocal = gradInQue_.template DeQue<T>();
+
+        LocalTensor<T> varOutLocal = varOutQue_.template AllocTensor<T>();
+        LocalTensor<T> gAccOutLocal = gAccOutQue_.template AllocTensor<T>();
+        LocalTensor<T> ggAccOutLocal = ggAccOutQue_.template AllocTensor<T>();
+
+        if constexpr (std::is_same_v<T, float>) {
+            // FP32：直接计算（buf 即 FP32，原地复用）
+            // gAccOutLocal = gAcc + grad；ggAccOutLocal = ggAcc + grad²；varOutLocal = update
+            ComputeCore(currentChunk, gAccLocal, ggAccLocal, gradLocal,
+                        varOutLocal, gAccOutLocal, ggAccOutLocal);
+        } else {
+            // FP16/BF16：Cast→独立 TBuf→计算→Cast 回（对齐 apply_proximal_adagrad L614-636）
+            LocalTensor<float> gAccF32 = gAccF32Buf_.template Get<float>();
+            LocalTensor<float> ggAccF32 = ggAccF32Buf_.template Get<float>();
+            LocalTensor<float> gradF32 = gradF32Buf_.template Get<float>();
+
+            // 3 次 Cast 写 3 个独立 TBuf，零 barrier（V pipe 保序）
+            Cast(gAccF32, gAccLocal, RoundMode::CAST_NONE, currentChunk);
+            Cast(ggAccF32, ggAccLocal, RoundMode::CAST_NONE, currentChunk);
+            Cast(gradF32, gradLocal, RoundMode::CAST_NONE, currentChunk);
+
+            // FP32 计算（gAccF32/ggAccF32 原地复用为输出，对齐 apply_proximal_adagrad L624）
+            LocalTensor<float> varOutF32 = varOutF32Buf_.template Get<float>();
+            LocalTensor<float> scratch = scratchBuf_.template Get<float>();
+            ComputeCoreF16(currentChunk, gAccF32, ggAccF32, gradF32,
+                           varOutF32, gAccF32, ggAccF32, scratch);
+
+            // Cast 回原始 dtype（3 次 Cast 写 3 个不同输出 Queue tensor，零 barrier）
+            Cast(varOutLocal, varOutF32, RoundMode::CAST_ROUND, currentChunk);
+            Cast(gAccOutLocal, gAccF32, RoundMode::CAST_ROUND, currentChunk);
+            Cast(ggAccOutLocal, ggAccF32, RoundMode::CAST_ROUND, currentChunk);
+        }
+
+        // EnQue 输出
+        varOutQue_.template EnQue<T>(varOutLocal);
+        gAccOutQue_.template EnQue<T>(gAccOutLocal);
+        ggAccOutQue_.template EnQue<T>(ggAccOutLocal);
+
+        // FreeTensor 输入
+        gAccInQue_.FreeTensor(gAccLocal);
+        ggAccInQue_.FreeTensor(ggAccLocal);
+        gradInQue_.FreeTensor(gradLocal);
+    }
+
+    // === ComputeCore: 纯 FP32 计算（FP32 路径，零 barrier，V pipe 保序）===
+    __aicore__ inline void ComputeCore(uint32_t n,
+        LocalTensor<float>& gAcc, LocalTensor<float>& ggAcc, LocalTensor<float>& grad,
+        LocalTensor<float>& varOut, LocalTensor<float>& gAccOut, LocalTensor<float>& ggAccOut)
     {
         // Step 1: Gradient accumulation
-        Add(buf0, buf0, buf2, currentChunk);       // g_acc_out = g_acc + grad
-        Mul(buf3, buf2, buf2, currentChunk);       // grad_sq = grad * grad
-        Add(buf1, buf1, buf3, currentChunk);       // gg_acc_out = gg_acc + grad_sq
+        // gAccOut = gAcc + grad
+        Add(gAccOut, gAcc, grad, n);
+        // grad_sq = grad * grad（需要保留 grad 原值，用临时方式）
+        // 注意：FP32 路径 gAccOut 即 gAcc 原地（gAcc 不再需要），可直接复用
+        // 但 grad 在 Mul 后不再需要，可先算 grad_sq 到 varOut（临时），再加到 ggAcc
+        Mul(varOut, grad, grad, n);          // varOut(temp) = grad²
+        Add(ggAccOut, ggAcc, varOut, n);     // ggAccOut = ggAcc + grad²
 
         // Step 2+3: Sparsity truncation + parameter update
-        // NOTE (epsilon): No epsilon protection on the denominator.
-        // denom = l2*T*lr + sqrt(gg_acc_out). If l2=0 AND gg_acc_out=0, denom=0.
-        // This matches TensorFlow ApplyAdagradDA behavior (no epsilon).
-        // Relies on gg_acc initial value > 0 (default 0.1 in TF framework).
+        // denom = l2*T*lr + sqrt(gg_acc_out). No epsilon protection (matches TF).
+        Sqrt(varOut, ggAccOut, n);           // varOut(temp) = sqrt(gg_acc_out)
+        Adds(varOut, varOut, l2Tlr_, n);     // varOut(temp) = denom
+
         if (l1IsZero_) {
             // l1 == 0: tmp_val = g_acc_out
-            Muls(buf2, buf0, -lrVal_, currentChunk);
-            Sqrt(buf3, buf1, currentChunk);
-            Adds(buf3, buf3, l2Tlr_, currentChunk);
-            Div(buf2, buf2, buf3, currentChunk);
+            Muls(gAccOut, gAccOut, -lrVal_, n);  // gAccOut = -lr * g_acc_out
+            Div(varOut, gAccOut, varOut, n);      // varOut = -lr * g_acc_out / denom
         } else {
             // l1 > 0: Relu-based sign replacement
-            Adds(buf2, buf0, -l1T_, currentChunk);
-            Relu(buf2, buf2, currentChunk);
-            Muls(buf3, buf0, -1.0f, currentChunk);
-            Adds(buf3, buf3, -l1T_, currentChunk);
-            Relu(buf3, buf3, currentChunk);
-            Sub(buf2, buf2, buf3, currentChunk);
-            Sqrt(buf3, buf1, currentChunk);
-            Adds(buf3, buf3, l2Tlr_, currentChunk);
-            Muls(buf2, buf2, -lrVal_, currentChunk);
-            Div(buf2, buf2, buf3, currentChunk);
+            // tmp = sign(g_acc_out) * max(|g_acc_out| - l1*T, 0)
+            //     = max(g_acc_out - l1*T, 0) - max(-g_acc_out - l1*T, 0)
+            // 用 gAcc(temp) 和 ggAcc(temp) 不行（ggAcc 已是输出），需用 grad（已不需要）
+            Adds(grad, gAccOut, -l1T_, n);        // grad(temp) = g_acc_out - l1*T
+            Relu(grad, grad, n);                   // grad(temp) = relu(g_acc_out - l1*T)
+            Muls(ggAcc, gAccOut, -1.0f, n);       // ggAcc(temp) = -g_acc_out
+            Adds(ggAcc, ggAcc, -l1T_, n);          // ggAcc(temp) = -g_acc_out - l1*T
+            Relu(ggAcc, ggAcc, n);                 // ggAcc(temp) = relu(-g_acc_out - l1*T)
+            Sub(grad, grad, ggAcc, n);             // grad(temp) = tmp_val
+            Muls(grad, grad, -lrVal_, n);          // grad(temp) = -lr * tmp_val
+            Div(varOut, grad, varOut, n);          // varOut = -lr * tmp_val / denom
         }
     }
 
-    // === CopyOut: UB -> GM ===
-    __aicore__ inline void CopyOut(int64_t ci, uint32_t currentChunk,
-        LocalTensor<float>& buf0, LocalTensor<float>& buf1, LocalTensor<float>& buf2)
+    // === ComputeCoreF16: 纯 FP32 计算（FP16 路径，用独立 scratch 替代 grad 复用）===
+    __aicore__ inline void ComputeCoreF16(uint32_t n,
+        LocalTensor<float>& gAccF32, LocalTensor<float>& ggAccF32, LocalTensor<float>& gradF32,
+        LocalTensor<float>& varOutF32, LocalTensor<float>& gAccOutF32, LocalTensor<float>& ggAccOutF32,
+        LocalTensor<float>& scratch)
     {
-        if constexpr (std::is_same_v<T, float>) {
-            DataCopyExtParams cpOut;
-            cpOut.blockCount = 1;
-            cpOut.blockLen = currentChunk * sizeof(float);
-            cpOut.srcStride = 0;
-            cpOut.dstStride = 0;
-            DataCopyPad(varOutGM_[ci * chunkSize_], buf2, cpOut);
-            DataCopyPad(gAccOutGM_[ci * chunkSize_], buf0, cpOut);
-            DataCopyPad(ggAccOutGM_[ci * chunkSize_], buf1, cpOut);
-            // Dual-write to input addresses (in-place safety)
-            DataCopyPad(varInGM_[ci * chunkSize_], buf2, cpOut);
-            DataCopyPad(gAccInGM_[ci * chunkSize_], buf0, cpOut);
-            DataCopyPad(ggAccInGM_[ci * chunkSize_], buf1, cpOut);
-            // Ensure MTE3 (CopyOut) completes before FreeTensor reclaims UB
-            PipeBarrier<PIPE_ALL>();
+        // Step 1: Gradient accumulation
+        // gAccOutF32 = gAccF32 + gradF32（gAccF32 原地复用为输出）
+        Add(gAccOutF32, gAccF32, gradF32, n);
+        // scratch = grad²
+        Mul(scratch, gradF32, gradF32, n);
+        // ggAccOutF32 = ggAccF32 + grad²（ggAccF32 原地复用为输出）
+        Add(ggAccOutF32, ggAccF32, scratch, n);
+
+        // Step 2+3: Sparsity truncation + parameter update
+        Sqrt(varOutF32, ggAccOutF32, n);           // varOutF32(temp) = sqrt(gg_acc_out)
+        Adds(varOutF32, varOutF32, l2Tlr_, n);     // varOutF32(temp) = denom
+
+        if (l1IsZero_) {
+            // l1 == 0: tmp_val = g_acc_out
+            Muls(gAccOutF32, gAccOutF32, -lrVal_, n);
+            Div(varOutF32, gAccOutF32, varOutF32, n);
         } else {
-            CopyOutHalf(ci, currentChunk, buf0, buf1, buf2);
+            // l1 > 0: Relu-based sign replacement
+            // 用 scratch 和 gradF32 做临时（gradF32 在 Mul 后不再需要）
+            Adds(scratch, gAccOutF32, -l1T_, n);
+            Relu(scratch, scratch, n);
+            Muls(gradF32, gAccOutF32, -1.0f, n);
+            Adds(gradF32, gradF32, -l1T_, n);
+            Relu(gradF32, gradF32, n);
+            Sub(scratch, scratch, gradF32, n);
+            Muls(scratch, scratch, -lrVal_, n);
+            Div(varOutF32, scratch, varOutF32, n);
         }
     }
 
-    // fp16/bf16 CopyOut: Cast fp32 -> T, then DataCopyPad to GM (dual-write)
-    __aicore__ inline void CopyOutHalf(int64_t ci, uint32_t currentChunk,
-        LocalTensor<float>& buf0, LocalTensor<float>& buf1, LocalTensor<float>& buf2)
+    // === CopyOut: DeQue + DataCopyPad + FreeTensor（统一 FP32/FP16，无 Cast）===
+    __aicore__ inline void CopyOut(int64_t ci, uint32_t currentChunk)
     {
-        DataCopyExtParams cpHalf;
-        cpHalf.blockCount = 1;
-        cpHalf.blockLen = currentChunk * sizeof(T);
-        cpHalf.srcStride = 0;
-        cpHalf.dstStride = 0;
-        LocalTensor<T> stageBuf = queStage_.template AllocTensor<T>();
+        LocalTensor<T> varOutLocal = varOutQue_.template DeQue<T>();
+        LocalTensor<T> gAccOutLocal = gAccOutQue_.template DeQue<T>();
+        LocalTensor<T> ggAccOutLocal = ggAccOutQue_.template DeQue<T>();
 
-        // Cast g_acc_out (fp32) -> stageBuf (fp16/bf16) -> GM
-        Cast(stageBuf, buf0, RoundMode::CAST_ROUND, currentChunk);
-        PipeBarrier<PIPE_ALL>();
-        DataCopyPad(gAccOutGM_[ci * chunkSize_], stageBuf, cpHalf);
-        DataCopyPad(gAccInGM_[ci * chunkSize_], stageBuf, cpHalf);
-        PipeBarrier<PIPE_ALL>();
+        DataCopyExtParams cpOut;
+        cpOut.blockCount = 1;
+        cpOut.blockLen = currentChunk * sizeof(T);
+        cpOut.srcStride = 0;
+        cpOut.dstStride = 0;
 
-        // Cast gg_acc_out (fp32) -> stageBuf (fp16/bf16) -> GM
-        Cast(stageBuf, buf1, RoundMode::CAST_ROUND, currentChunk);
-        PipeBarrier<PIPE_ALL>();
-        DataCopyPad(ggAccOutGM_[ci * chunkSize_], stageBuf, cpHalf);
-        DataCopyPad(ggAccInGM_[ci * chunkSize_], stageBuf, cpHalf);
-        PipeBarrier<PIPE_ALL>();
+        // 写输出地址
+        DataCopyPad(varOutGM_[ci * chunkSize_], varOutLocal, cpOut);
+        DataCopyPad(gAccOutGM_[ci * chunkSize_], gAccOutLocal, cpOut);
+        DataCopyPad(ggAccOutGM_[ci * chunkSize_], ggAccOutLocal, cpOut);
+        // DUAL-WRITE: 写回输入地址（inplace 语义）
+        DataCopyPad(varInGM_[ci * chunkSize_], varOutLocal, cpOut);
+        DataCopyPad(gAccInGM_[ci * chunkSize_], gAccOutLocal, cpOut);
+        DataCopyPad(ggAccInGM_[ci * chunkSize_], ggAccOutLocal, cpOut);
 
-        // Cast var_out (fp32) -> stageBuf (fp16/bf16) -> GM
-        Cast(stageBuf, buf2, RoundMode::CAST_ROUND, currentChunk);
-        PipeBarrier<PIPE_ALL>();
-        DataCopyPad(varOutGM_[ci * chunkSize_], stageBuf, cpHalf);
-        DataCopyPad(varInGM_[ci * chunkSize_], stageBuf, cpHalf);
-        PipeBarrier<PIPE_ALL>();
-
-        queStage_.FreeTensor(stageBuf);
+        varOutQue_.FreeTensor(varOutLocal);
+        gAccOutQue_.FreeTensor(gAccOutLocal);
+        ggAccOutQue_.FreeTensor(ggAccOutLocal);
     }
 
 private:
@@ -395,9 +437,15 @@ private:
     // Scalar read queue
     TQue<QuePosition::VECIN, 1> queSc_;
 
-    // Main computation queues
-    TQue<QuePosition::VECIN, BUFFER_NUM> que0_, que1_, que2_, que3_;
-    TQue<QuePosition::VECIN, BUFFER_NUM> queStage_;
+    // 输入 Queue（VECIN，存原始 dtype T，EnQue/DeQue 自动 MTE2_V 同步）
+    TQue<QuePosition::VECIN, BUFFER_NUM> gAccInQue_, ggAccInQue_, gradInQue_;
+
+    // 输出 Queue（VECOUT，存原始 dtype T，EnQue/DeQue 自动 V_MTE3 同步）
+    TQue<QuePosition::VECOUT, BUFFER_NUM> varOutQue_, gAccOutQue_, ggAccOutQue_;
+
+    // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标，替代 stageBuf 交替，零 barrier）
+    TBuf<TPosition::VECCALC> gAccF32Buf_, ggAccF32Buf_, gradF32Buf_, varOutF32Buf_;
+    TBuf<TPosition::VECCALC> scratchBuf_;  // FP16 路径中间计算 scratch
 
     // Global tensors for read
     GlobalTensor<T> gAccGM_, ggAccGM_, gradGM_;
@@ -406,9 +454,6 @@ private:
     GlobalTensor<T> varOutGM_, gAccOutGM_, ggAccOutGM_;
 
     // DUAL-WRITE: 同时写回输入 GM_ADDR，保证 inplace 语义下输入地址被更新。
-    // 框架的 in-place aliasing 未必能将所有输出 GM_ADDR 映射到对应输入地址，
-    // 因此 kernel 显式双写。
-    // 安全性：CopyIn 后输入地址不再被读取（计算均在 UB buffer 进行），覆盖安全。
     GlobalTensor<T> varInGM_, gAccInGM_, ggAccInGM_;
 
     // GM_ADDR for scalar reads (cache-safe)
