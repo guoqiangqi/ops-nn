@@ -42,6 +42,8 @@ protected:
     uint64_t GetBatchCoreCnt() const override;
     uint64_t GetApiLevel(NpuArch npuArch) const override;
     const void* GetTilingData() const override;
+    uint64_t GetBaseMAlignSize() const;
+    uint64_t GetBaseNAlignSize() const;
     bool CalcBasicBlock() override;
     void AnalyseFullLoadInfo() override;
     void CalcTailRoundBasicBlockSplit() override;

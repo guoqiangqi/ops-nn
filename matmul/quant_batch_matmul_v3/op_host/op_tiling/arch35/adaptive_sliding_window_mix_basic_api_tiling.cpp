@@ -21,6 +21,7 @@
 #include "base_block_calculator.h"
 #include "l1_tiling_data_calculator.h"
 #include "quant_batch_matmul_v3_tiling_strategy.h"
+#include "util/math_util.h"
 
 namespace {
 constexpr uint32_t DB_SIZE = 2;
@@ -34,9 +35,16 @@ constexpr uint64_t MIXFP_DIVISOR_SIZE = 64UL;
 constexpr uint64_t CUBE_BLOCK = 16UL;
 constexpr uint64_t CUBE_REDUCE_BLOCK = 32UL;
 constexpr uint32_t NUM_HALF = 2;
+constexpr uint64_t L1_ALIGN_SIZE = 32UL;
 
 const std::vector<int32_t> supportedNpuArch = {static_cast<int32_t>(NpuArch::DAV_3510)};
 constexpr int32_t TILING_PRIORITY = optiling::strategy::MIX_BASIC_API_ASW;
+
+uint64_t GetShapeWithDataType(uint64_t size, ge::DataType dtype)
+{
+    uint64_t dtypeSize = static_cast<uint64_t>(ge::GetSizeByDataType(dtype));
+    return dtypeSize == 0UL ? 0UL : size / dtypeSize;
+}
 } // namespace
 
 namespace optiling {
@@ -121,6 +129,16 @@ const void* AdaptiveSlidingWindowMixBasicAPITiling::GetTilingData() const
                                         static_cast<const void*>(&tilingData_);
 }
 
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseMAlignSize() const
+{
+    return CUBE_BLOCK;
+}
+
+uint64_t AdaptiveSlidingWindowMixBasicAPITiling::GetBaseNAlignSize() const
+{
+    return inputParams_.transB ? CUBE_BLOCK : GetShapeWithDataType(L1_ALIGN_SIZE, inputParams_.bDtype);
+}
+
 bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
 {
     BaseBlockCalculator calculator(inputParams_, compileInfo_, GetBatchCoreCnt());
@@ -128,22 +146,23 @@ bool AdaptiveSlidingWindowMixBasicAPITiling::CalcBasicBlock()
         return false;
     }
     const BaseBlockRes& baseBlockRes = calculator.GetOutput();
-    if (inputParams_.batchC > 1UL) {
-        uint64_t mTail = inputParams_.mSize % baseBlockRes.baseM;
-        if (inputParams_.mSize > baseBlockRes.baseM && mTail > 0UL && mTail * NUM_HALF < baseBlockRes.baseM) {
-            baseBlockRes.baseM = ops::CeilAlign(
-                MathUtil::CeilDivision(inputParams_.mSize, ops::CeilDiv(inputParams_.mSize, baseBlockRes.baseM)),
-                GetBaseMAlignSize());
-        }
-        uint64_t nTail = inputParams_.nSize % baseBlockRes.baseN;
-        if (inputParams_.nSize > baseBlockRes.baseN && nTail > 0UL && nTail * NUM_HALF < baseBlockRes.baseN) {
-            baseBlockRes.baseN = std::max(GetBaseNAlignSize(), ops::FloorAlign(baseBlockRes.baseN / NUM_HALF,
-                                                                                GetBaseNAlignSize()));
-        }
-    }
+
     adaptiveWin_.baseM = baseBlockRes.baseM;
     adaptiveWin_.baseN = baseBlockRes.baseN;
     adaptiveWin_.baseK = baseBlockRes.baseK;
+    if (inputParams_.batchC > 1UL) {
+        uint64_t mTail = inputParams_.mSize % adaptiveWin_.baseM;
+        if (inputParams_.mSize > adaptiveWin_.baseM && mTail > 0UL && mTail * NUM_HALF < adaptiveWin_.baseM) {
+            adaptiveWin_.baseM = ops::CeilAlign(
+                ops::CeilDiv(inputParams_.mSize, ops::CeilDiv(inputParams_.mSize, adaptiveWin_.baseM)),
+                GetBaseMAlignSize());
+        }
+        uint64_t nTail = inputParams_.nSize % adaptiveWin_.baseN;
+        if (inputParams_.nSize > adaptiveWin_.baseN && nTail > 0UL && nTail * NUM_HALF < adaptiveWin_.baseN) {
+            adaptiveWin_.baseN = std::max(GetBaseNAlignSize(), ops::FloorAlign(adaptiveWin_.baseN / NUM_HALF,
+                                                                                GetBaseNAlignSize()));
+        }
+    }
     adaptiveWin_.useTailWinLogic = baseBlockRes.useTailWinLogic;
     return true;
 }
