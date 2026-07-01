@@ -96,7 +96,11 @@ static void GetInputsInfo(const std::vector<SubgraphInput>& subgraphInputs, std:
                           std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
 {
     for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
+        auto allInputs = subgraphInput.GetAllInputs();
+        if (allInputs.empty()) {
+            continue;
+        }
+        auto matchNode = allInputs.at(0);
         TensorDesc tensorDesc;
         matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
         inputShapes.emplace_back(tensorDesc.GetShape());
@@ -111,7 +115,11 @@ static Status InferShape(const std::unique_ptr<Graph>& replaceGraph, const std::
     OPS_LOG_D(PASS_NAME.c_str(), "Begin infershape for replacement.");
     std::vector<Shape> inputShapes;
     for (const auto& subgraphInput : subgraphInputs) {
-        auto matchNode = subgraphInput.GetAllInputs().at(0);
+        auto allInputs = subgraphInput.GetAllInputs();
+        if (allInputs.empty()) {
+            continue;
+        }
+        auto matchNode = allInputs.at(0);
         TensorDesc tensorDesc;
         matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
         inputShapes.emplace_back(tensorDesc.GetShape());
@@ -252,7 +260,7 @@ static bool IsTargetPlatform()
 static bool CheckQuantAttr(NodeIo& quantV2NodeIo)
 {
     // 5. Check AscendQuantV2 attributes
-    bool sqrtMode = true;
+    bool sqrtMode = false;
     if (quantV2NodeIo.node.GetAttr("sqrt_mode", sqrtMode) != GRAPH_SUCCESS) {
         OPS_LOG_D(PASS_NAME.c_str(), "Failed to get AscendQuantV2 sqrt_mode attribute.");
         return false;
@@ -283,7 +291,7 @@ static bool CheckQuantAttr(NodeIo& quantV2NodeIo)
     // 7. Check AscendQuantV2 input count
     auto quantV2InputSize = quantV2NodeIo.node.GetInputsSize();
     if (quantV2InputSize < QUANT_INPUT_COUNT_WITHOUT_OFFSET || quantV2InputSize > QUANT_INPUT_COUNT_WITH_OFFSET) {
-        OPS_LOG_D(PASS_NAME.c_str(), "AscendQuantV2 input size %d not in range [2, 3].", quantV2InputSize);
+        OPS_LOG_D(PASS_NAME.c_str(), "AscendQuantV2 input size %zu not in range [2, 3].", quantV2InputSize);
         return false;
     }
 
@@ -489,18 +497,17 @@ static std::vector<es::EsTensorHolder> CreateInputs(es::EsGraphBuilder& replaceG
     auto rScale = replaceGraphBuilder.CreateInput(QUS_PORT_QUANT_SCALES, "scale", inputDtypes[QUS_PORT_QUANT_SCALES],
                                                   inputFormats[QUS_PORT_QUANT_SCALES], scaleDims);
 
-    es::EsTensorHolder rOffset;
+    std::vector<es::EsTensorHolder> res = {rVar, rIndices, rX, rScale};
     if (hasOffset) {
         std::vector<int64_t> offsetDims;
         for (size_t i = 0; i < inputShapes[QUS_PORT_QUANT_ZERO_POINTS].GetDimNum(); i++) {
             offsetDims.push_back(inputShapes[QUS_PORT_QUANT_ZERO_POINTS].GetDim(i));
         }
-        rOffset = replaceGraphBuilder.CreateInput(QUS_PORT_QUANT_ZERO_POINTS, "offset",
-                                                  inputDtypes[QUS_PORT_QUANT_ZERO_POINTS],
-                                                  inputFormats[QUS_PORT_QUANT_ZERO_POINTS], offsetDims);
+        auto rOffset = replaceGraphBuilder.CreateInput(QUS_PORT_QUANT_ZERO_POINTS, "offset",
+                                                       inputDtypes[QUS_PORT_QUANT_ZERO_POINTS],
+                                                       inputFormats[QUS_PORT_QUANT_ZERO_POINTS], offsetDims);
+        res.push_back(rOffset);
     }
-
-    std::vector<es::EsTensorHolder> res = {rVar, rIndices, rX, rScale, rOffset};
     return res;
 }
 
@@ -547,10 +554,7 @@ std::unique_ptr<Graph> AscendQuantV2ScatterFusionPass::Replacement(const std::un
 
     // 6. Build replacement graph
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
-    auto replaceGraphPtr = replaceGraphBuilder.GetCGraphBuilder()->GetGraph();
-
     auto inputs = CreateInputs(replaceGraphBuilder, inputShapes, inputDtypes, inputFormats, hasOffset);
-
     auto quant_update_scatter = BuildQuantUpdateScatter(replaceGraphBuilder, inputs, hasOffset,
                                                         QuantUpdateScatterAttrs{reduce, axisAttrVal, roundModeForQUS});
     auto replaceGraph = replaceGraphBuilder.BuildAndReset({quant_update_scatter});
