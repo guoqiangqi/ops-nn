@@ -21,6 +21,8 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "kernel_operator_list_tensor_intf.h"
+#include "simt_api/math_functions.h"   // fmaf
+#include "simt_api/asc_bf16.h"         // bfloat16_t / ToBfloat16 相关
 #include "foreach_addcdiv_scalar_list_tiling_data.h"
 #include "foreach_addcdiv_scalar_list_tiling_key.h"
 
@@ -130,7 +132,7 @@ inline void OpForeachAddcdivScalarListBf16SimtKernel(
         float x2_val = static_cast<float>(x2_i_gm[index]);
         float x3_val = static_cast<float>(x3_i_gm[index]);
 
-        float result = x1_val + scalar_val * (x2_val / x3_val);
+        float result = fmaf(scalar_val, x2_val / x3_val, x1_val);
 
         y_i_gm[index] = AscendC::ToBfloat16(result);
     }
