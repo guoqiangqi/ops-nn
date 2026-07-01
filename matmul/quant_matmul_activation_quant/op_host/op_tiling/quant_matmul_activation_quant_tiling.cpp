@@ -67,7 +67,7 @@ static ge::graphStatus QuantMatmulActivationQuantTilingFunc(gert::TilingContext*
     }
 
     OP_LOGD("QuantMatmulActivationQuantTilingFunc", "Using the basic api tiling strategy.");
-    ResetQuantBatchMatmulV3InputParams();
+    ResetQuantMatmulActivationQuantInputParams();
     ResetQuantAdaptiveSlidingWindowPlatformInfoCache();
     return TilingRegistryArch::GetInstance().DoTilingImpl(
         context, ACTIVATION_QUANT_TILING_PRIORITIES, static_cast<int32_t>(compileInfoPtr->npuArch));

@@ -129,7 +129,7 @@ enum class BasicQuantMode : uint32_t {
     PERGROUP_MODE = 0x1U << 5,
 };
 
-void ResetQuantBatchMatmulV3InputParams();
+void ResetQuantMatmulActivationQuantInputParams();
 
 class QuantMatmulActivationQuantTilingBase : public Ops::NN::Optiling::TilingBaseClass {
 public:

@@ -129,7 +129,7 @@ QuantMatmulActivationQuantTilingBase::QuantMatmulActivationQuantTilingBase(gert:
 {
 }
 
-void ResetQuantBatchMatmulV3InputParams()
+void ResetQuantMatmulActivationQuantInputParams()
 {
     g_quantBatchMatmulInfoFactory.Get()->Reset();
 }
@@ -905,7 +905,7 @@ uint64_t QuantMatmulActivationQuantInfo::GetTotalMatmulApiMSize(uint64_t baseM) 
 
 uint64_t QuantMatmulActivationQuantInfo::GetTotalBaseMCnt(uint64_t baseM) const
 {
-    return ops::CeilDiv(GetTotalMatmulApiMSize(baseM), baseM); // m方向需要的轮数
+    return ops::CeilDiv(QuantMatmulActivationQuantInfo::GetTotalMatmulApiMSize(baseM), baseM); // m方向需要的轮数
 }
 
 void QuantMatmulActivationQuantInfo::Reset()
