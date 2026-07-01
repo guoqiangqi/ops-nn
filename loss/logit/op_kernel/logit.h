@@ -272,6 +272,7 @@ private:
 
     float eps = 0.0f;
     float hi = 0.0f;
+    float nanValue = sqrt(static_cast<float>(-1.0));
 };
 
 template <typename T>
@@ -343,7 +344,6 @@ __aicore__ inline void KernelLogit<T>::Compute(int32_t progress)
 
     AscendC::LocalTensor<T> xLocal = inQueueX.DeQue<T>();
     AscendC::LocalTensor<T> outLocal = outQueueY.AllocTensor<T>();
-    float nanValue = sqrt(static_cast<float>(-1.0));
     CastOne(progress);
     ComputeTwo(progress);
     CastThree(progress);
