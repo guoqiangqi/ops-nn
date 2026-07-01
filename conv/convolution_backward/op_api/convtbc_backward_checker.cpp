@@ -129,20 +129,16 @@ bool ConvTbcBackwardChecker::CheckTbcCubeMathType() {
   auto weightDtype = inputTensor_.weight->GetDataType();
   auto promoteType1 = op::PromoteType(gradOutputDtype, inputDtype);
   auto promoteTypeFinal = op::PromoteType(promoteType1, weightDtype);
-  return CheckCubeMathTypeConvBackwardCommon(promoteTypeFinal, params_.cubeMathType);
-}
-
-bool CheckCubeMathTypeConvBackwardCommon(const op::DataType cubeTensorDtype, int8_t cubeMathType) {
-    if (cubeMathType <= USE_HF32 && cubeMathType >= 0) {
-        return CheckCubeMathType(cubeTensorDtype, cubeMathType);
-    } else {
-        OP_LOGE(
-            ACLNN_ERR_PARAM_INVALID,
-            "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
-            "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32}, but got %d",
-            cubeMathType);
-        return false;
-    }
+  if (cubeMathType <= USE_HF32 && cubeMathType >= 0) {
+      return CheckCubeMathType(cubeTensorDtype, cubeMathType);
+  } else {
+      OP_LOGE(
+          ACLNN_ERR_PARAM_INVALID,
+          "The value of cubeMathType only support {0: KEEP_DTYPE, 1: "
+          "ALLOW_FP32_DOWN_PRECISION, 2: USE_FP16, 3: USE_HF32}, but got %d",
+          cubeMathType);
+      return false;
+  }
 }
 
 aclnnStatus ConvTbcBackwardChecker::CheckTbcParams() {
