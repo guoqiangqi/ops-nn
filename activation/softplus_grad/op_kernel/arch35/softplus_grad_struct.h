@@ -21,9 +21,6 @@
 
 namespace SoftplusGradOp {
 
-#define SOFTPLUS_GRAD_TPL_SCH_MODE_0 0
-#define SOFTPLUS_GRAD_TPL_SCH_MODE_1 1
-
 // 算子自定义的 tiling key 字段：schMode only
 // dtype 维度由 binary.json 驱动 DTYPE_GRADIENTS 编译选项（ascendc_impl_build.py 自动生成），
 // 无需在 TilingKey 中区分，编译系统会为 binary.json 中每个 dtype 变体生成独立 kernel 实例
