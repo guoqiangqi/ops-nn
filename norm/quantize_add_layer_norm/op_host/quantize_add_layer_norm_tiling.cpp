@@ -104,10 +104,24 @@ static ge::graphStatus Tiling4QuantizeAddLayerNorm(gert::TilingContext* context)
     auto dataType = context->GetInputDesc(0)->GetDataType();
     auto dataTypeSize = GetSizeByDataType(dataType);
     OP_LOGD("QuantizeAddLayerNorm", "dataTypeSize: %d", dataTypeSize);
-    int64_t qdtype = *context->GetAttrs()->GetInt(0);
-    int64_t axis = *context->GetAttrs()->GetInt(1);
-    float eps = *context->GetAttrs()->GetFloat(2);
-    bool enableAdditionalOutput = *context->GetAttrs()->GetBool(3);
+
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+    const int64_t* qdtypePtr = attrs->GetInt(0);
+    OP_CHECK_IF(nullptr == qdtypePtr, OP_LOGE(context, "Get required attr qdtypePtr failed. "), return ge::GRAPH_FAILED);
+    int64_t qdtype = *qdtypePtr;
+
+    const int64_t* axisPtr = attrs->GetInt(1);
+    OP_CHECK_IF(nullptr == axisPtr, OP_LOGE(context, "Get required attr axisPtr failed. "), return ge::GRAPH_FAILED);
+    int64_t axis = *axisPtr;
+
+    const float* epsPtr = attrs->GetFloat(2);
+    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return ge::GRAPH_FAILED);
+    float eps = *epsPtr;
+
+    const bool* enableAdditionalOutputPtr = attrs->GetBool(3);
+    OP_CHECK_IF(nullptr == enableAdditionalOutputPtr, OP_LOGE(context, "Get required attr enableAdditionalOutputPtr failed. "), return ge::GRAPH_FAILED);
+    bool enableAdditionalOutput = *enableAdditionalOutputPtr;
 
     OP_LOGD(
         "QuantizeAddLayerNorm", "eps: %f, x_out: %d, qdtype: %ld, axis: %ld", eps, enableAdditionalOutput, qdtype,

@@ -76,8 +76,17 @@ static inline void GetSocInfos(gert::TilingContext* context, uint64_t& ubSize, u
 static inline void GetAndSetAttrs(
     gert::TilingContext* context, DuaQuantizeAddLayerNormTilingData* tiling, uint64_t& tilingKey)
 {
-    float eps = *context->GetAttrs()->GetFloat(EPS_IDX);
-    int64_t axis = *context->GetAttrs()->GetInt(AXIS_IDX);
+    auto attrs = context->GetAttrs();
+    OP_CHECK_NULL_WITH_CONTEXT(context, attrs);
+
+    const float* epsPtr = attrs->GetFloat(EPS_IDX);
+    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return ge::GRAPH_FAILED);
+    float eps = *epsPtr;
+
+    const int64_t* axisPtr = attrs->GetInt(AXIS_IDX);
+    OP_CHECK_IF(nullptr == axisPtr, OP_LOGE(context, "Get required attr axisPtr failed. "), return ge::GRAPH_FAILED);
+    int64_t axis = *axisPtr;
+
     OP_LOGD("DuaQuantizeAddLayerNorm", "eps: %f, axis: %ld", eps, axis);
     tiling->set_eps(eps);
     if (axis == AXIS_VALUE_FOR_MUL_MODE) {
