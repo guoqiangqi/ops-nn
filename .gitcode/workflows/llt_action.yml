@@ -59,7 +59,7 @@ jobs:
                       ;;
                   opgraph)
                       bash build.sh -u --opgraph --cov --cann_3rd_lib_path=/home/jenkins/opensource -f "pr_filelist.txt" -j16     
-                      ret=200
+                      ret=$?
                       coverage_save="true"
                       ;;
                   opkernel)
