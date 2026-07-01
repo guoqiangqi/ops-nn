@@ -235,6 +235,10 @@ static inline const aclTensor* MulScalar(const aclScalar* alpha, const aclTensor
 {
     // 当alpha!=1 需要做一个乘法
     auto promoteType = PromoteType(alpha->GetDataType(), vecResult->GetDataType());
+    // 整型提升到int64，避免乘法溢出（与PyTorch整型提升行为一致）
+    if (IsIntegralType(promoteType, false) && promoteType != DataType::DT_INT64) {
+        promoteType = DataType::DT_INT64;
+    }
     auto alphaTensor = executor->ConvertToTensor(alpha, promoteType);
     CHECK_RET(alphaTensor != nullptr, nullptr);
     // 将输入vecResult的数据类型转换成隐式数据类型，根据具体算子语义按需调用
@@ -299,6 +303,10 @@ const aclTensor* GetMulResult(
 
     // 调用matmul之前需要对mat和vec做数据类型转换，以满足运算条件
     auto promoteType = PromoteType(matContiguous->GetDataType(), vecContiguous->GetDataType());
+    // 整型提升到int64，避免Mul和ReduceSum溢出（与PyTorch整型matmul提升行为一致）
+    if (IsIntegralType(promoteType, false) && promoteType != DataType::DT_INT64) {
+        promoteType = DataType::DT_INT64;
+    }
 
     // 将输入self的数据类型转换成隐式数据类型，根据具体算子语义按需调用
     auto matCasted = l0op::Cast(matContiguous, promoteType, executor);
