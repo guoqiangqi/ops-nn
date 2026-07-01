@@ -18,35 +18,35 @@ namespace domi {
 
 static Status ParseParamsBatchNorm(const Message* op_src, ge::Operator& op_dest)
 {
-  const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
-  if (node == nullptr) {
-    OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
-    return FAILED;
-  }
-
-  float epsilon = 0.00001;
-  for (const auto& attr : node->attribute()) {
-    if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
-      epsilon = attr.f();
-      break;
+    const ge::onnx::NodeProto* node = dynamic_cast<const ge::onnx::NodeProto*>(op_src);
+    if (node == nullptr) {
+        OP_LOGE(GetOpName(op_dest).c_str(), "Dynamic cast op_src to NodeProto failed.");
+        return FAILED;
     }
-  }
-  op_dest.SetAttr("epsilon", epsilon);
 
-  const std::string data_format = "NCHW";
-  op_dest.SetAttr("data_format", data_format);
-
-  int64_t training_mode = 0;
-  for (const auto& attr : node->attribute()) {
-    if (attr.name() == "training_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
-      training_mode = attr.i();
-      break;
+    float epsilon = 0.00001;
+    for (const auto& attr : node->attribute()) {
+        if (attr.name() == "epsilon" && attr.type() == ge::onnx::AttributeProto::FLOAT) {
+            epsilon = attr.f();
+            break;
+        }
     }
-  }
-  bool is_training = training_mode == 1;
-  op_dest.SetAttr("is_training", is_training);
-  op_dest.SetAttr("onnx", "onnx");
-  return SUCCESS;
+    op_dest.SetAttr("epsilon", epsilon);
+
+    const std::string data_format = "NCHW";
+    op_dest.SetAttr("data_format", data_format);
+
+    int64_t training_mode = 0;
+    for (const auto& attr : node->attribute()) {
+        if (attr.name() == "training_mode" && attr.type() == ge::onnx::AttributeProto::INT) {
+            training_mode = attr.i();
+            break;
+        }
+    }
+    bool is_training = training_mode == 1;
+    op_dest.SetAttr("is_training", is_training);
+    op_dest.SetAttr("onnx", "onnx");
+    return SUCCESS;
 }
 
 // register ReduceMean op info to GE
