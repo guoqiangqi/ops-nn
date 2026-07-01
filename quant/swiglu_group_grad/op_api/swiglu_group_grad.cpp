@@ -39,8 +39,6 @@ std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(
 
     // Determine whether weight is present
     bool isWeight = (weightOptional != nullptr);
-    bool isYOrigin = (yOriginOptional != nullptr);
-    bool isGroupIndex = (groupIndexOptional != nullptr);
 
     // Allocate gradWeightOutOptional when weight is present
     // When not present, allocate a dummy empty tensor (the kernel will ignore it)
@@ -62,10 +60,13 @@ std::array<aclTensor*, SWIGLU_GROUP_GRAD_OUT_NUM> SwigluGroupGrad(
     // The kernel uses tiling data flags (isWeight, hasClamp, isGroupIndex) to determine
     // which optional inputs are valid, and template parameters to compile-time prune unused paths.
     auto retAicore = ADD_TO_LAUNCHER_LIST_AICORE(
-        SwigluGroupGrad, OP_INPUT(grad_y, x, weight, y_origin, group_index), OP_OUTPUT(grad_x, grad_weight),
-        OP_ATTR(clamp_limit));
-    OP_CHECK_ADD_TO_LAUNCHER_LIST_AICORE(
-        retAicore != ACLNN_SUCCESS, return {nullptr, nullptr}, "SwigluGroupGrad ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        SwigluGroupGrad, OP_INPUT(gradY, x, weightOptional, yOriginOptional, groupIndexOptional), 
+        OP_OUTPUT(gradXOut, gradWeightOutOptional),
+        OP_ATTR(clampLimit));
+    if (retAicore != ACLNN_SUCCESS) {
+        OP_LOGE(ACLNN_ERR_INNER_STATIC_WORKSPACE_INVALID, "SwigluGroupGrad ADD_TO_LAUNCHER_LIST_AICORE failed.");
+        return {nullptr, nullptr};
+    }
 
     return {gradXOut, gradWeightOutOptional};
 }
