@@ -50,7 +50,7 @@ public:
             .DynamicShapeSupportFlag(true)
             .NeedCheckSupportFlag(false)
             .PrecisionReduceFlag(false)
-            .ExtendCfgInfo("opFile.value", "softshrink_grad_apt");
+            .ExtendCfgInfo("opFile.value", "softshrink_grad");
         this->AICore().AddConfig("ascend950", aiCoreConfig);
     }
 };

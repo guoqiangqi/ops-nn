@@ -16,7 +16,9 @@
 #include "kernel_operator.h"
 #include "kernel_tiling/kernel_tiling.h"
 #include "softshrink_grad_tiling_data.h"
+#ifndef __CCE_KT_TEST__
 #include "softshrink_grad_tiling_key.h"
+#endif
 
 namespace NsSoftShrinkGrad {
 
