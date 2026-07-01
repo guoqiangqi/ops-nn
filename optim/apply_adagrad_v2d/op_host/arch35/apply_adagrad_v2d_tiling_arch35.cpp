@@ -190,6 +190,36 @@ static void ComputeMultiCorePartition(int64_t dim0, ge::DataType dataType,
     tiling->ubTailOfTailBlock = ubTailOfTailBlock;
 }
 
+// Fill TilingData: memset + empty-tensor short-circuit + multi-core partition.
+static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t dim0,
+                                      ge::DataType dataType, bool updateSlots,
+                                      int64_t availableCoreNum, uint64_t ubSize)
+{
+    ApplyAdagradV2dTilingData* tiling = context->GetTilingData<ApplyAdagradV2dTilingData>();
+    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
+    OP_CHECK_IF(
+        memset_s(tiling, sizeof(ApplyAdagradV2dTilingData), 0, sizeof(ApplyAdagradV2dTilingData)) != EOK,
+        OP_LOGE(context, "set tiling data error"),
+        return ge::GRAPH_FAILED);
+
+    if (dim0 == 0) {
+        context->SetBlockDim(1);
+        tiling->dim0 = 0;
+        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType),
+                              static_cast<uint64_t>(updateSlots ? 1 : 0));
+        return ge::GRAPH_SUCCESS;
+    }
+
+    tiling->dim0 = dim0;
+    ComputeMultiCorePartition(dim0, dataType, availableCoreNum, ubSize, tiling);
+    context->SetBlockDim(static_cast<uint32_t>(tiling->blockNum));
+
+    uint32_t dTypeX = static_cast<uint32_t>(dataType);
+    uint64_t usVal = static_cast<uint64_t>(updateSlots ? 1 : 0);
+    ASCENDC_TPL_SEL_PARAM(context, dTypeX, usVal);
+    return ge::GRAPH_SUCCESS;
+}
+
 // Tiling 分发入口
 static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
 {
@@ -217,37 +247,8 @@ static ge::graphStatus ApplyAdagradV2dTilingFunc(gert::TilingContext* context)
         OP_LOGE(context, "GetWorkspaceSize error"),
         return ge::GRAPH_FAILED);
 
-    // 4. 设置 TilingData
-    ApplyAdagradV2dTilingData* tiling = context->GetTilingData<ApplyAdagradV2dTilingData>();
-    OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
-    OP_CHECK_IF(
-        memset_s(tiling, sizeof(ApplyAdagradV2dTilingData), 0, sizeof(ApplyAdagradV2dTilingData)) != EOK,
-        OP_LOGE(context, "set tiling data error"),
-        return ge::GRAPH_FAILED);
-
-    // 空 Tensor 短路
-    if (dim0 == 0) {
-        context->SetBlockDim(1);
-        tiling->dim0 = 0;
-        ASCENDC_TPL_SEL_PARAM(context, static_cast<uint32_t>(dataType),
-                              static_cast<uint64_t>(updateSlots ? 1 : 0));
-        return ge::GRAPH_SUCCESS;
-    }
-
-    // 5-7. 多核切分 + UB 切分计算（结果写入 TilingData）+ 填充 dim0
-    //      CACHE-SAFE: 只存 shape 字段，不存 lr/epsilon
-    tiling->dim0 = dim0;
-    ComputeMultiCorePartition(dim0, dataType, availableCoreNum, ubSize, tiling);
-
-    context->SetBlockDim(static_cast<uint32_t>(tiling->blockNum));
-
-    // 8. 设置 TilingKey（编码 dtype + updateSlots = 6 组合）
-    // lr/epsilon 为 Tensor 输入，无需 TilingKey 编码（CACHE-SAFE）
-    uint32_t dTypeX = static_cast<uint32_t>(dataType);
-    uint64_t usVal = static_cast<uint64_t>(updateSlots ? 1 : 0);
-    ASCENDC_TPL_SEL_PARAM(context, dTypeX, usVal);
-
-    return ge::GRAPH_SUCCESS;
+    // 4. 填充 TilingData + 多核切分
+    return FillTilingData(context, dim0, dataType, updateSlots, availableCoreNum, ubSize);
 }
 
 static ge::graphStatus TilingParseForApplyAdagradV2d([[maybe_unused]] gert::TilingParseContext* context)

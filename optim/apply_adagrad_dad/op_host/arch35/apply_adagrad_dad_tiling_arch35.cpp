@@ -99,27 +99,19 @@ static void ComputeTilingParams(int64_t totalElements, ge::DataType dataType,
     }
 }
 
-// Main tiling function
-static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
+// Get input shape, validate tensor/scalar shapes, and retrieve dtype.
+// Returns GRAPH_FAILED on validation error.
+static ge::graphStatus GetShapeAndValidate(gert::TilingContext* context,
+                                           int64_t* totalElements, ge::DataType* dataType)
 {
-    OP_LOGI(context->GetNodeName(), "Enter ApplyAdagradDADTilingFunc");
-    // 1. Get platform info
-    uint64_t ubSize;
-    int64_t coreNum;
-    OP_CHECK_IF(
-        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetPlatformInfo error"),
-        return ge::GRAPH_FAILED);
-
-    // 2. Get input shape info (var = input 0)
     auto varInput = context->GetInputShape(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varInput);
     auto varShape = EnsureNotScalar(varInput->GetStorageShape());
-    int64_t totalElements = varShape.GetShapeSize();
+    *totalElements = varShape.GetShapeSize();
 
     // 校验 tensor 输入与 var 同 shape (gAcc=1, ggAcc=2, grad=3)
     constexpr uint32_t TENSOR_INPUT_START = 1;
-    constexpr uint32_t TENSOR_INPUT_END = 4;   // exclusive: gAcc(1), ggAcc(2), grad(3)
+    constexpr uint32_t TENSOR_INPUT_END = 4;
     for (uint32_t i = TENSOR_INPUT_START; i < TENSOR_INPUT_END; i++) {
         auto tensorInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, tensorInput);
@@ -133,7 +125,7 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
 
     // 校验标量输入为 1-element (lr=4, l1=5, l2=6, global_step=7)
     constexpr uint32_t SCALAR_INPUT_START = 4;
-    constexpr uint32_t SCALAR_INPUT_END = 8;   // exclusive: lr(4), l1(5), l2(6), gs(7)
+    constexpr uint32_t SCALAR_INPUT_END = 8;
     for (uint32_t i = SCALAR_INPUT_START; i < SCALAR_INPUT_END; i++) {
         auto scalarInput = context->GetInputShape(i);
         OP_CHECK_NULL_WITH_CONTEXT(context, scalarInput);
@@ -145,31 +137,28 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
             return ge::GRAPH_FAILED);
     }
 
-    // Get dtype from var input
     auto varDesc = context->GetInputDesc(0);
     OP_CHECK_NULL_WITH_CONTEXT(context, varDesc);
-    ge::DataType dataType = varDesc->GetDataType();
+    *dataType = varDesc->GetDataType();
 
-    // Validate dtype
     const std::set<ge::DataType> supportedDtype = {ge::DT_FLOAT, ge::DT_FLOAT16, ge::DT_BF16};
-    OP_CHECK_IF(supportedDtype.count(dataType) == 0,
-                OP_LOGE(context, "ApplyAdagradDAD: unsupported dtype %d", static_cast<int>(dataType)),
+    OP_CHECK_IF(supportedDtype.count(*dataType) == 0,
+                OP_LOGE(context, "ApplyAdagradDAD: unsupported dtype %d", static_cast<int>(*dataType)),
                 return ge::GRAPH_FAILED);
 
-    // 3. Workspace
-    OP_CHECK_IF(
-        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
-        OP_LOGE(context, "GetWorkspaceSize error"),
-        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
 
-    // 4. Get tiling data pointer
+// Fill TilingData: memset + empty-tensor short-circuit + compute + fill.
+static ge::graphStatus FillTilingData(gert::TilingContext* context, int64_t totalElements,
+                                      ge::DataType dataType, int64_t coreNum)
+{
     ApplyAdagradDADTilingData* tiling = context->GetTilingData<ApplyAdagradDADTilingData>();
     OP_CHECK_NULL_WITH_CONTEXT(context, tiling);
     OP_CHECK_IF(
         memset_s(tiling, sizeof(ApplyAdagradDADTilingData), 0, sizeof(ApplyAdagradDADTilingData)) != EOK,
         OP_LOGE(context, "set tiling data error"), return ge::GRAPH_FAILED);
 
-    // 5. Empty tensor check
     if (totalElements == 0) {
         context->SetBlockDim(1);
         uint32_t dTypeVar = static_cast<uint32_t>(dataType);
@@ -177,28 +166,48 @@ static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
         return ge::GRAPH_SUCCESS;
     }
 
-    // 6. Get global_step dtype (for kernel to branch int32/int64)
     auto gsDesc = context->GetInputDesc(7);
     OP_CHECK_NULL_WITH_CONTEXT(context, gsDesc);
     ge::DataType gsDtype = gsDesc->GetDataType();
 
-    // 7-8. Compute chunkSize and multi-core partitioning
     uint32_t chunkSize;
     int64_t usedCoreNum;
     ComputeTilingParams(totalElements, dataType, coreNum, &chunkSize, &usedCoreNum);
 
-    // 9. Fill tiling data (CACHE-SAFE: only shape-related fields)
     tiling->totalElements = totalElements;
     tiling->chunkSize = chunkSize;
     tiling->globalStepDtype = (gsDtype == ge::DT_INT64) ? 1 : 0;
-
     context->SetBlockDim(usedCoreNum);
 
-    // 10. Set TilingKey (maps to template parameter D_T_VAR)
     uint32_t dTypeVar = static_cast<uint32_t>(dataType);
     ASCENDC_TPL_SEL_PARAM(context, dTypeVar);
-
     return ge::GRAPH_SUCCESS;
+}
+
+// Main tiling function
+static ge::graphStatus ApplyAdagradDADTilingFunc(gert::TilingContext* context)
+{
+    OP_LOGI(context->GetNodeName(), "Enter ApplyAdagradDADTilingFunc");
+    uint64_t ubSize;
+    int64_t coreNum;
+    OP_CHECK_IF(
+        GetPlatformInfo(context, &ubSize, &coreNum) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetPlatformInfo error"),
+        return ge::GRAPH_FAILED);
+
+    int64_t totalElements;
+    ge::DataType dataType;
+    OP_CHECK_IF(
+        GetShapeAndValidate(context, &totalElements, &dataType) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetShapeAndValidate error"),
+        return ge::GRAPH_FAILED);
+
+    OP_CHECK_IF(
+        GetWorkspaceSize(context) != ge::GRAPH_SUCCESS,
+        OP_LOGE(context, "GetWorkspaceSize error"),
+        return ge::GRAPH_FAILED);
+
+    return FillTilingData(context, totalElements, dataType, coreNum);
 }
 
 static ge::graphStatus TilingParseForApplyAdagradDAD([[maybe_unused]] gert::TilingParseContext* context)
