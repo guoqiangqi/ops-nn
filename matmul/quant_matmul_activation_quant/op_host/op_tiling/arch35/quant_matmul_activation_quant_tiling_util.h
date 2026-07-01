@@ -67,7 +67,7 @@ enum class QMMKernelType : uint32_t {
 class QuantMatmulActivationQuantTilingUtil {
 public:
     template <typename TilingData>
-    static void SetCommonTilingData(const QuantBatchMatmulInfo& inputParams, TilingData& tilingData)
+    static void SetCommonTilingData(const QuantMatmulActivationQuantInfo& inputParams, TilingData& tilingData)
     {
         tilingData.params.batchA = inputParams.batchA;
         tilingData.params.batchB = inputParams.batchB;
@@ -90,20 +90,20 @@ public:
         tilingData.params.groupSizeN = static_cast<uint32_t>(inputParams.groupSizeN);
         tilingData.params.groupSizeK = static_cast<uint32_t>(inputParams.groupSizeK);
     }
-    static void SetBasicTilingData(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    static void SetBasicTilingData(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                    DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
-    static void SetBasicLibApiTiling(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    static void SetBasicLibApiTiling(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                      DequantBmm::QuantBatchMatmulV3TilingDataParams& tilingData);
     static bool CheckDtype(
-        gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+        gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
         const QuantBatchMatmulV3CompileInfo& compileInfo);
     static bool CheckShape(
-        gert::TilingContext *context, const QuantBatchMatmulInfo& inputParams,
+        gert::TilingContext *context, const QuantMatmulActivationQuantInfo& inputParams,
         const QuantBatchMatmulV3CompileInfo& compileInfo, const std::vector<gert::Shape *>& mandatoryShape,
         const gert::StorageShape *biasShape, const gert::StorageShape *pertokenShape,
         const std::vector<int64_t>& dimValueOfMKN);
-    static uint64_t GetKernelType(const QuantBatchMatmulInfo& inputParams, const BasicRunInfoTiling& basicTiling,
+    static uint64_t GetKernelType(const QuantMatmulActivationQuantInfo& inputParams, const BasicRunInfoTiling& basicTiling,
                                   bool isBf16Mix, bool isAFullLoad, bool isBFullLoad, bool isABFullLoad);
-    static uint64_t GetBiasMode(const QuantBatchMatmulInfo& inputParams);
+    static uint64_t GetBiasMode(const QuantMatmulActivationQuantInfo& inputParams);
 };
 } // namespace optiling

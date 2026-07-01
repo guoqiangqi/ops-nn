@@ -26,9 +26,9 @@ public:
     QuantBatchMatmulInfoFactory() = default;
     ~QuantBatchMatmulInfoFactory() = default;
 
-    QuantBatchMatmulInfo* Get()
+    QuantMatmulActivationQuantInfo* Get()
     {
-        QuantBatchMatmulInfo *ptr = nullptr;
+        QuantMatmulActivationQuantInfo *ptr = nullptr;
         auto threadId = pthread_self();
         {
             std::shared_lock<std::shared_mutex> read_lock(mutex_);
@@ -49,7 +49,7 @@ public:
     }
 
 private:
-    std::map<pthread_t, QuantBatchMatmulInfo> inst_;
+    std::map<pthread_t, QuantMatmulActivationQuantInfo> inst_;
     std::shared_mutex mutex_;
 };
 
