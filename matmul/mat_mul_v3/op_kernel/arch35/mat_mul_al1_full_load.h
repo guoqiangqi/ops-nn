@@ -15,7 +15,7 @@
 #ifndef MAT_MUL_FULL_LOAD_TENSORAPI_H
 #define MAT_MUL_FULL_LOAD_TENSORAPI_H
 
-#include "blaze/gemm/kernel/kernel_matmul_AFullLoad.h"
+#include "blaze/gemm/kernel/kernel_matmul_al1_full_load.h"
 #include "blaze/gemm/block/block_mmad.h"
 #include "blaze/gemm/block/block_mmad_matmul_al1_full_load.h"
 #include "blaze/gemm/block/block_scheduler_matmul_basic.h"
