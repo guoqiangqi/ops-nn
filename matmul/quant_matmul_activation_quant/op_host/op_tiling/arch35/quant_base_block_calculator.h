@@ -34,12 +34,12 @@ enum class BaseBlockMode
     MMAD_S8S4
 };
 
-class BaseBlockCalculator {
+class QuantBaseBlockCalculator {
 public:
-    BaseBlockCalculator(
+    QuantBaseBlockCalculator(
         const QuantBatchMatmulInfo& inputParams, const QuantBatchMatmulV3CompileInfo& compileInfo,
         uint64_t batchCoreCnt = 1UL);
-    virtual ~BaseBlockCalculator() = default;
+    virtual ~QuantBaseBlockCalculator() = default;
 
     bool Compute(BaseBlockMode mode);
     const BaseBlockRes& GetOutput() const;
