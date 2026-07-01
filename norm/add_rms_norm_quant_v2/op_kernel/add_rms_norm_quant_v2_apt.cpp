@@ -39,39 +39,27 @@ extern "C" __global__ __aicore__ void add_rms_norm_quant_v2(
 {
     TPipe pipe;
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    // gen_placeholder: all optional input combinations share one binary per dtype.
-    // Tiling key: 1xxx=no resOut, 2xxx=with resOut. Last digit: 0=Normal, 1=SplitReduce, 2=Perf.
     GET_TILING_DATA_WITH_STRUCT(AddRmsNormQuantRegbaseTilingData, tilingDataIn, tiling);
     const AddRmsNormQuantRegbaseTilingData* __restrict tilingData = &tilingDataIn;
-    if (TILING_KEY_IS(1000) || TILING_KEY_IS(1010) || TILING_KEY_IS(1020) || TILING_KEY_IS(1030) ||
-        TILING_KEY_IS(1040) || TILING_KEY_IS(1050) || TILING_KEY_IS(1060) || TILING_KEY_IS(1070) ||
-        TILING_KEY_IS(1100) || TILING_KEY_IS(1110) || TILING_KEY_IS(1120) || TILING_KEY_IS(1130) ||
-        TILING_KEY_IS(1140) || TILING_KEY_IS(1150) || TILING_KEY_IS(1160) || TILING_KEY_IS(1170) ||
-        TILING_KEY_IS(2000) || TILING_KEY_IS(2010) || TILING_KEY_IS(2020) || TILING_KEY_IS(2030) ||
-        TILING_KEY_IS(2040) || TILING_KEY_IS(2050) || TILING_KEY_IS(2060) || TILING_KEY_IS(2070) ||
-        TILING_KEY_IS(2100) || TILING_KEY_IS(2110) || TILING_KEY_IS(2120) || TILING_KEY_IS(2130) ||
-        TILING_KEY_IS(2140) || TILING_KEY_IS(2150) || TILING_KEY_IS(2160) || TILING_KEY_IS(2170)) {
-        KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
-        INIT_AND_PROCESS_REGBASE;
-    } else if (TILING_KEY_IS(1001) || TILING_KEY_IS(1011) || TILING_KEY_IS(1021) || TILING_KEY_IS(1031) ||
-               TILING_KEY_IS(1041) || TILING_KEY_IS(1051) || TILING_KEY_IS(1061) || TILING_KEY_IS(1071) ||
-               TILING_KEY_IS(1101) || TILING_KEY_IS(1111) || TILING_KEY_IS(1121) || TILING_KEY_IS(1131) ||
-               TILING_KEY_IS(1141) || TILING_KEY_IS(1151) || TILING_KEY_IS(1161) || TILING_KEY_IS(1171) ||
-               TILING_KEY_IS(2001) || TILING_KEY_IS(2011) || TILING_KEY_IS(2021) || TILING_KEY_IS(2031) ||
-               TILING_KEY_IS(2041) || TILING_KEY_IS(2051) || TILING_KEY_IS(2061) || TILING_KEY_IS(2071) ||
-               TILING_KEY_IS(2101) || TILING_KEY_IS(2111) || TILING_KEY_IS(2121) || TILING_KEY_IS(2131) ||
-               TILING_KEY_IS(2141) || TILING_KEY_IS(2151) || TILING_KEY_IS(2161) || TILING_KEY_IS(2171)) {
-        KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
-        INIT_AND_PROCESS_REGBASE;
-    } else if (TILING_KEY_IS(1002) || TILING_KEY_IS(1012) || TILING_KEY_IS(1022) || TILING_KEY_IS(1032) ||
-               TILING_KEY_IS(1042) || TILING_KEY_IS(1052) || TILING_KEY_IS(1062) || TILING_KEY_IS(1072) ||
-               TILING_KEY_IS(1102) || TILING_KEY_IS(1112) || TILING_KEY_IS(1122) || TILING_KEY_IS(1132) ||
-               TILING_KEY_IS(1142) || TILING_KEY_IS(1152) || TILING_KEY_IS(1162) || TILING_KEY_IS(1172) ||
-               TILING_KEY_IS(2002) || TILING_KEY_IS(2012) || TILING_KEY_IS(2022) || TILING_KEY_IS(2032) ||
-               TILING_KEY_IS(2042) || TILING_KEY_IS(2052) || TILING_KEY_IS(2062) || TILING_KEY_IS(2072) ||
-               TILING_KEY_IS(2102) || TILING_KEY_IS(2112) || TILING_KEY_IS(2122) || TILING_KEY_IS(2132) ||
-               TILING_KEY_IS(2142) || TILING_KEY_IS(2152) || TILING_KEY_IS(2162) || TILING_KEY_IS(2172)) {
-        KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
-        INIT_AND_PROCESS_REGBASE;
+    // Tiling key: [thousands]=hasResOut(1/2), [hundreds]=hasBeta, [tens]=quant combo, [ones]=kernelType.
+    // kernelType: 0=Normal, 1=SplitReduce, 2=Perf. Use modulo to dispatch.
+    switch (TILING_KEY_VAR % 10) {
+        case 0: {
+            KernelAddRmsNormQuantRegbase<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
+            INIT_AND_PROCESS_REGBASE;
+            break;
+        }
+        case 1: {
+            KernelAddRmsNormQuantRegbaseSpiltReduce<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
+            INIT_AND_PROCESS_REGBASE;
+            break;
+        }
+        case 2: {
+            KernelAddRmsNormQuantRegbasePerf<DTYPE_X1, DTYPE_Y1, DTYPE_SCALES1, DTYPE_ZERO_POINTS1, AddRmsNormQuantRegbaseTilingData> op(&pipe);
+            INIT_AND_PROCESS_REGBASE;
+            break;
+        }
+        default:
+            break;
     }
 }
