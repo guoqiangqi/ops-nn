@@ -247,10 +247,8 @@ private:
             DataCopyPad(stageBuf, gradGM_[ci * chunkSize_], cpHalf, {false, 0, 0, 0});
             PipeBarrier<PIPE_ALL>();
             Cast(buf2, stageBuf, RoundMode::CAST_NONE, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             queStage_.FreeTensor(stageBuf);
         }
-        PipeBarrier<PIPE_ALL>();
     }
 
     // === Compute in fp32 ===
@@ -260,11 +258,8 @@ private:
     {
         // Step 1: Gradient accumulation
         Add(buf0, buf0, buf2, currentChunk);       // g_acc_out = g_acc + grad
-        PipeBarrier<PIPE_ALL>();
         Mul(buf3, buf2, buf2, currentChunk);       // grad_sq = grad * grad
-        PipeBarrier<PIPE_ALL>();
         Add(buf1, buf1, buf3, currentChunk);       // gg_acc_out = gg_acc + grad_sq
-        PipeBarrier<PIPE_ALL>();
 
         // Step 2+3: Sparsity truncation + parameter update
         // NOTE (epsilon): No epsilon protection on the denominator.
@@ -274,35 +269,22 @@ private:
         if (l1IsZero_) {
             // l1 == 0: tmp_val = g_acc_out
             Muls(buf2, buf0, -lrVal_, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Sqrt(buf3, buf1, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Adds(buf3, buf3, l2Tlr_, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Div(buf2, buf2, buf3, currentChunk);
         } else {
             // l1 > 0: Relu-based sign replacement
             Adds(buf2, buf0, -l1T_, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Relu(buf2, buf2, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Muls(buf3, buf0, -1.0f, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Adds(buf3, buf3, -l1T_, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Relu(buf3, buf3, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Sub(buf2, buf2, buf3, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Sqrt(buf3, buf1, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Adds(buf3, buf3, l2Tlr_, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Muls(buf2, buf2, -lrVal_, currentChunk);
-            PipeBarrier<PIPE_ALL>();
             Div(buf2, buf2, buf3, currentChunk);
         }
-        PipeBarrier<PIPE_ALL>();
     }
 
     // === CopyOut: UB -> GM ===
@@ -344,7 +326,6 @@ private:
         Cast(stageBuf, buf0, RoundMode::CAST_ROUND, currentChunk);
         PipeBarrier<PIPE_ALL>();
         DataCopyPad(gAccOutGM_[ci * chunkSize_], stageBuf, cpHalf);
-        PipeBarrier<PIPE_ALL>();
         DataCopyPad(gAccInGM_[ci * chunkSize_], stageBuf, cpHalf);
         PipeBarrier<PIPE_ALL>();
 
@@ -352,7 +333,6 @@ private:
         Cast(stageBuf, buf1, RoundMode::CAST_ROUND, currentChunk);
         PipeBarrier<PIPE_ALL>();
         DataCopyPad(ggAccOutGM_[ci * chunkSize_], stageBuf, cpHalf);
-        PipeBarrier<PIPE_ALL>();
         DataCopyPad(ggAccInGM_[ci * chunkSize_], stageBuf, cpHalf);
         PipeBarrier<PIPE_ALL>();
 
@@ -360,7 +340,6 @@ private:
         Cast(stageBuf, buf2, RoundMode::CAST_ROUND, currentChunk);
         PipeBarrier<PIPE_ALL>();
         DataCopyPad(varOutGM_[ci * chunkSize_], stageBuf, cpHalf);
-        PipeBarrier<PIPE_ALL>();
         DataCopyPad(varInGM_[ci * chunkSize_], stageBuf, cpHalf);
         PipeBarrier<PIPE_ALL>();
 
