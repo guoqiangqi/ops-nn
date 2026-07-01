@@ -15,11 +15,11 @@
  * CACHE-SAFE 设计：标量值（lr, l1, l2, global_step）由 kernel 在运行时
  * 直接从 GM_ADDR 读取，不存入 TilingData，避免 tiling data 缓存问题。
  *
- * 数据流采用 EnQue/DeQue 三级流水（对齐 apply_proximal_adagrad）：
+ * 数据流采用 EnQue/DeQue 三级流水：
  *   CopyIn: AllocTensor + DataCopyPad + EnQue（存原始 dtype，无 Cast）
  *   Compute: DeQue + Cast→独立TBuf + fp32计算 + Cast回 + EnQue
  *   CopyOut: DeQue + DataCopyPad + FreeTensor
- * 热循环内零 PipeBarrier，跨管道同步由 Queue 自动管理。
+ * 跨管道同步由 Queue 自动管理。
  */
 
 #include "kernel_operator.h"
@@ -227,7 +227,7 @@ private:
         pipe_.InitBuffer(varOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
         pipe_.InitBuffer(gAccOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
         pipe_.InitBuffer(ggAccOutQue_, BUFFER_NUM, chunkSize_ * sizeof(T));
-        // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标，替代 stageBuf 交替）
+        // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标）
         if constexpr (!std::is_same_v<T, float>) {
             pipe_.InitBuffer(gAccF32Buf_, chunkSize_ * sizeof(float));
             pipe_.InitBuffer(ggAccF32Buf_, chunkSize_ * sizeof(float));
@@ -277,23 +277,23 @@ private:
             ComputeCore(currentChunk, gAccLocal, ggAccLocal, gradLocal,
                         varOutLocal, gAccOutLocal, ggAccOutLocal);
         } else {
-            // FP16/BF16：Cast→独立 TBuf→计算→Cast 回（对齐 apply_proximal_adagrad L614-636）
+            // FP16/BF16：Cast→独立 TBuf→计算→Cast 回
             LocalTensor<float> gAccF32 = gAccF32Buf_.template Get<float>();
             LocalTensor<float> ggAccF32 = ggAccF32Buf_.template Get<float>();
             LocalTensor<float> gradF32 = gradF32Buf_.template Get<float>();
 
-            // 3 次 Cast 写 3 个独立 TBuf，零 barrier（V pipe 保序）
+            // 3 次 Cast 写 3 个独立 TBuf（V pipe 保序，无需同步）
             Cast(gAccF32, gAccLocal, RoundMode::CAST_NONE, currentChunk);
             Cast(ggAccF32, ggAccLocal, RoundMode::CAST_NONE, currentChunk);
             Cast(gradF32, gradLocal, RoundMode::CAST_NONE, currentChunk);
 
-            // FP32 计算（gAccF32/ggAccF32 原地复用为输出，对齐 apply_proximal_adagrad L624）
+            // FP32 计算（gAccF32/ggAccF32 原地复用为输出）
             LocalTensor<float> varOutF32 = varOutF32Buf_.template Get<float>();
             LocalTensor<float> scratch = scratchBuf_.template Get<float>();
             ComputeCoreF16(currentChunk, gAccF32, ggAccF32, gradF32,
                            varOutF32, gAccF32, ggAccF32, scratch);
 
-            // Cast 回原始 dtype（3 次 Cast 写 3 个不同输出 Queue tensor，零 barrier）
+            // Cast 回原始 dtype（3 次 Cast 写 3 个不同输出 Queue tensor）
             Cast(varOutLocal, varOutF32, RoundMode::CAST_ROUND, currentChunk);
             Cast(gAccOutLocal, gAccF32, RoundMode::CAST_ROUND, currentChunk);
             Cast(ggAccOutLocal, ggAccF32, RoundMode::CAST_ROUND, currentChunk);
@@ -310,7 +310,7 @@ private:
         gradInQue_.FreeTensor(gradLocal);
     }
 
-    // === ComputeCore: 纯 FP32 计算（FP32 路径，零 barrier，V pipe 保序）===
+    // === ComputeCore: 纯 FP32 计算（FP32 路径，V pipe 保序）===
     __aicore__ inline void ComputeCore(uint32_t n,
         LocalTensor<float>& gAcc, LocalTensor<float>& ggAcc, LocalTensor<float>& grad,
         LocalTensor<float>& varOut, LocalTensor<float>& gAccOut, LocalTensor<float>& ggAccOut)
@@ -443,7 +443,7 @@ private:
     // 输出 Queue（VECOUT，存原始 dtype T，EnQue/DeQue 自动 V_MTE3 同步）
     TQue<QuePosition::VECOUT, BUFFER_NUM> varOutQue_, gAccOutQue_, ggAccOutQue_;
 
-    // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标，替代 stageBuf 交替，零 barrier）
+    // FP16/BF16 路径：独立 FP32 TBuf（Cast 目标）
     TBuf<TPosition::VECCALC> gAccF32Buf_, ggAccF32Buf_, gradF32Buf_, varOutF32Buf_;
     TBuf<TPosition::VECCALC> scratchBuf_;  // FP16 路径中间计算 scratch
 

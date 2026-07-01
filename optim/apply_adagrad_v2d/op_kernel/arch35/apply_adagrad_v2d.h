@@ -14,7 +14,7 @@
  *
  * 对齐 CANNDEV ApplyAdagradV2：inplace 语义，1 输出（var）。
  * lr/epsilon 为标量 Tensor 输入，kernel 从 GM_ADDR
- * 运行时读取（DataCopyPad + GetValue），不存入 TilingData，避免缓存碰撞。
+ * 运行时读取（DataCopyPad + GetValue），不存入 TilingData。
  *
  * 模板参数：
  *   - T: 数据类型（float / half / bfloat16_t）
@@ -140,7 +140,7 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
 
     // === CACHE-SAFE: 从 GM_ADDR 读取 lr/epsilon 标量 ===
     // lr/epsilon 为标量 Tensor 输入（非属性），每次调用从 GM_ADDR 读取新值，
-    // 不受 TilingData 缓存碰撞影响。
+    // 不存入 TilingData。
     pipe.InitBuffer(queSc, 1, 64);
 
     DataCopyExtParams cpSc;
@@ -291,7 +291,7 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::ComputeFP32(int64
 
     AscendC::LocalTensor<T> outVarLocal = outVarQueue.template AllocTensor<T>();
 
-    // CACHE-SAFE: lr/epsilon 从 GM_ADDR 读取（不受 TilingData 缓存碰撞影响）
+    // CACHE-SAFE: lr/epsilon 从 GM_ADDR 读取（不存入 TilingData）
     // Step 1: workBuf = grad²
     AscendC::Mul(outVarLocal, gradLocal, gradLocal, tileSize);
 
