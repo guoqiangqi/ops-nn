@@ -109,7 +109,7 @@ static bool GetAndSetAttrs(gert::TilingContext* context, int64_t& qdtype, int64_
     axis = *axisPtr;
 
     const float* epsPtr = attrs->GetFloat(2);
-    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return gfalse);
+    OP_CHECK_IF(nullptr == epsPtr, OP_LOGE(context, "Get required attr epsPtr failed. "), return false);
     eps = *epsPtr;
 
     const bool* enableAdditionalOutputPtr = attrs->GetBool(3);
