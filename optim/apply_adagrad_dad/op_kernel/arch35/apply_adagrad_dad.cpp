@@ -116,13 +116,21 @@ private:
         l2GM.SetGlobalBuffer((__gm__ float*)l2Addr_, 1);
 
         DataCopyPad(scBuf, lrGM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(evtMte2S);
+        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
         lrVal_ = scBuf.GetValue(0);
+
         DataCopyPad(scBuf, l1GM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(evtMte2S);
+        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
         l1Val_ = scBuf.GetValue(0);
+
         DataCopyPad(scBuf, l2GM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(evtMte2S);
+        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
         l2Val_ = scBuf.GetValue(0);
         queSc_.FreeTensor(scBuf);
     }
@@ -142,21 +150,33 @@ private:
         l2GM.SetGlobalBuffer((__gm__ T*)l2Addr_, 1);
 
         DataCopyPad(scBufT, lrGM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        event_t evtMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(evtMte2V);
+        WaitFlag<HardEvent::MTE2_V>(evtMte2V);
         Cast(scBufF, scBufT, RoundMode::CAST_NONE, 1);
-        PipeBarrier<PIPE_ALL>();
+        event_t evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(evtVS);
+        WaitFlag<HardEvent::V_S>(evtVS);
         lrVal_ = scBufF.GetValue(0);
 
         DataCopyPad(scBufT, l1GM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        evtMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(evtMte2V);
+        WaitFlag<HardEvent::MTE2_V>(evtMte2V);
         Cast(scBufF, scBufT, RoundMode::CAST_NONE, 1);
-        PipeBarrier<PIPE_ALL>();
+        evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(evtVS);
+        WaitFlag<HardEvent::V_S>(evtVS);
         l1Val_ = scBufF.GetValue(0);
 
         DataCopyPad(scBufT, l2GM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        evtMte2V = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_V));
+        SetFlag<HardEvent::MTE2_V>(evtMte2V);
+        WaitFlag<HardEvent::MTE2_V>(evtMte2V);
         Cast(scBufF, scBufT, RoundMode::CAST_NONE, 1);
-        PipeBarrier<PIPE_ALL>();
+        evtVS = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::V_S));
+        SetFlag<HardEvent::V_S>(evtVS);
+        WaitFlag<HardEvent::V_S>(evtVS);
         l2Val_ = scBufF.GetValue(0);
 
         queSc_.FreeTensor(scBufT);
@@ -171,7 +191,9 @@ private:
             GlobalTensor<int32_t> gsGM;
             gsGM.SetGlobalBuffer((__gm__ int32_t*)globalStepAddr_, 1);
             DataCopyPad(scBufI, gsGM[0], cpSc, {false, 0, 0, 0});
-            PipeBarrier<PIPE_ALL>();
+            event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+            SetFlag<HardEvent::MTE2_S>(evtMte2S);
+            WaitFlag<HardEvent::MTE2_S>(evtMte2S);
             globalStepVal_ = static_cast<float>(scBufI.GetValue(0));
             queSc_.FreeTensor(scBufI);
         } else {
@@ -179,7 +201,9 @@ private:
             GlobalTensor<int64_t> gsGM;
             gsGM.SetGlobalBuffer((__gm__ int64_t*)globalStepAddr_, 1);
             DataCopyPad(scBufL, gsGM[0], cpSc, {false, 0, 0, 0});
-            PipeBarrier<PIPE_ALL>();
+            event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+            SetFlag<HardEvent::MTE2_S>(evtMte2S);
+            WaitFlag<HardEvent::MTE2_S>(evtMte2S);
             globalStepVal_ = static_cast<float>(scBufL.GetValue(0));
             queSc_.FreeTensor(scBufL);
         }

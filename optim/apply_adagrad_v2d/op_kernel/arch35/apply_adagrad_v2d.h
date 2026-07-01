@@ -155,7 +155,9 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
         GlobalTensor<float> lrGM;
         lrGM.SetGlobalBuffer((__gm__ float*)lr, 1);
         DataCopyPad(scBuf, lrGM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(evtMte2S);
+        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
         lr_ = scBuf.GetValue(0);
         queSc.FreeTensor(scBuf);
     }
@@ -166,7 +168,9 @@ __aicore__ inline void ApplyAdagradV2dKernel<T, UPDATE_SLOTS>::Init(
         GlobalTensor<float> epsGM;
         epsGM.SetGlobalBuffer((__gm__ float*)epsilon, 1);
         DataCopyPad(scBuf, epsGM[0], cpSc, {false, 0, 0, 0});
-        PipeBarrier<PIPE_ALL>();
+        event_t evtMte2S = static_cast<event_t>(GetTPipePtr()->FetchEventID(HardEvent::MTE2_S));
+        SetFlag<HardEvent::MTE2_S>(evtMte2S);
+        WaitFlag<HardEvent::MTE2_S>(evtMte2S);
         epsilon_ = scBuf.GetValue(0);
         queSc.FreeTensor(scBuf);
     }
