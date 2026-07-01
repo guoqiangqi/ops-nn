@@ -26,6 +26,9 @@ public:
     {
     }
     ~SwigluGroupQuantTiling() = default;
+
+    static ge::graphStatus GetPlatformInfoCommon(gert::TilingContext* context,
+                                                  uint64_t& coreNum, uint64_t& ubSize);
     
     ge::graphStatus GetPlatformInfo();
     ge::graphStatus DoOpTiling();

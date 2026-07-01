@@ -58,6 +58,8 @@ private:
     __aicore__ inline void FillYZero(int64_t tokenStart, int64_t tokenEnd);
     __aicore__ inline void CalcCoreGroupDistribution();
     __aicore__ inline void CalcMinLoadCoreIdx();
+    __aicore__ inline event_t AllocAndWaitVToMte3Event();
+    __aicore__ inline void ReleaseVToMte3Event(event_t event);
     __aicore__ inline static int64_t CeilDiv(int64_t x, int64_t y) { return y == 0 ? 0 : (x + y - 1) / y; }
 
     GlobalTensor<T> xGm_;
@@ -318,23 +320,17 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::FillYZero(int64_t tokenSt
     LocalTensor<hifloat8_t> zeroHif8LocalTensor =
         zeroFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<hifloat8_t>();
     Cast(zeroHif8LocalTensor, zeroFloatLocalTensor, RoundMode::CAST_ROUND, static_cast<uint32_t>(tileLength_));
-    event_t vToMte3 = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
-    SetFlag<HardEvent::V_MTE3>(vToMte3);
-    WaitFlag<HardEvent::V_MTE3>(vToMte3);
+    event_t vToMte3 = AllocAndWaitVToMte3Event();
 
     int64_t tokenIdx = tokenStart;
     while (tokenIdx < tokenEnd) {
         int64_t tileEnd = AscendC::Std::min(tokenIdx + tileTokens_, tokenEnd);
         int64_t copySize = (tileEnd - tokenIdx) * dimH_;
-        DataCopyParams outCopyParams;
-        outCopyParams.blockCount = 1;
-        outCopyParams.blockLen = static_cast<uint32_t>(copySize) * sizeof(hifloat8_t);
-        outCopyParams.srcStride = 0;
-        outCopyParams.dstStride = 0;
+        DataCopyParams outCopyParams(1, static_cast<uint32_t>(copySize) * sizeof(hifloat8_t), 0, 0);
         DataCopyPad(yGm_[tokenIdx * dimH_], zeroHif8LocalTensor, outCopyParams);
         tokenIdx = tileEnd;
     }
-    pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(vToMte3);
+    ReleaseVToMte3Event(vToMte3);
     xQueue_.FreeTensor<float>(zeroFloatLocalTensor);
 }
 
@@ -343,11 +339,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, 
 {
     LocalTensor<T> xTLocalTensor = xQueue_.AllocTensor<T>();
     int64_t copySize = curTileTokens * dimH_;
-    DataCopyParams copyParams;
-    copyParams.blockCount = static_cast<uint32_t>(curTileTokens);
-    copyParams.blockLen = static_cast<uint32_t>(dimH_) * sizeof(T);
-    copyParams.srcStride = static_cast<uint32_t>(dim2H_ - dimH_) * sizeof(T);
-    copyParams.dstStride = 0;
+    DataCopyParams copyParams(static_cast<uint32_t>(curTileTokens), static_cast<uint32_t>(dimH_) * sizeof(T),
+        static_cast<uint32_t>(dim2H_ - dimH_) * sizeof(T), 0);
     DataCopyPadParams padParams{false, 0, 0, 0};
     if constexpr (std::is_same_v<T, float>) {
         int64_t x0GmOffset = tokenIdx * dim2H_;
@@ -372,11 +365,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyIn(int64_t tokenIdx, 
 
     if (hasWeight_) {
         LocalTensor<float> weightLocalTensor = weightQueue_.AllocTensor<float>();
-        DataCopyParams copyParams;
-        copyParams.blockCount = 1;
-        copyParams.blockLen = static_cast<uint32_t>(curTileTokens) * sizeof(float);
-        copyParams.srcStride = 0;
-        copyParams.dstStride = 0;
+        DataCopyParams copyParams(1, static_cast<uint32_t>(curTileTokens) * sizeof(float), 0, 0);
         DataCopyPadParams padParams{false, 0, 0, 0};
         DataCopyPad(weightLocalTensor, weightGm_[tokenIdx], copyParams, padParams);
         weightQueue_.EnQue<float>(weightLocalTensor);
@@ -454,16 +443,10 @@ template <typename T>
 __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutCoreMax(LocalTensor<float>& reduceMaxLocalTensor,
     GlobalTensor<float> coreMaxGm)
 {
-    event_t vToMte3 = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
-    SetFlag<HardEvent::V_MTE3>(vToMte3);
-    WaitFlag<HardEvent::V_MTE3>(vToMte3);
-    DataCopyParams copyParams;
-    copyParams.blockCount = 1;
-    copyParams.blockLen = 1 * sizeof(float);
-    copyParams.srcStride = 0;
-    copyParams.dstStride = 0;
+    event_t vToMte3 = AllocAndWaitVToMte3Event();
+    DataCopyParams copyParams(1, sizeof(float), 0, 0);
     DataCopyPad(coreMaxGm, reduceMaxLocalTensor, copyParams);
-    pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(vToMte3);
+    ReleaseVToMte3Event(vToMte3);
 }
 
 template <typename T>
@@ -472,11 +455,7 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeGlobalMax()
     if (blockIdx_ == 0) {
         LocalTensor<float> reduceMaxLocalTensor = reduceMaxQueue_.AllocTensor<float>();
         LocalTensor<float> tmpLocalTensor = xQueue_.AllocTensor<float>();
-        DataCopyParams coreMaxCopyParams;
-        coreMaxCopyParams.blockCount = 1;
-        coreMaxCopyParams.blockLen = static_cast<uint32_t>(usedCoreNum_) * sizeof(float);
-        coreMaxCopyParams.srcStride = 0;
-        coreMaxCopyParams.dstStride = 0;
+        DataCopyParams coreMaxCopyParams(1, static_cast<uint32_t>(usedCoreNum_) * sizeof(float), 0, 0);
         DataCopyPadParams padParams{false, 0, 0, 0};
         DataCopyPad(reduceMaxLocalTensor, coreMaxGm_, coreMaxCopyParams, padParams);
         reduceMaxQueue_.EnQue<float>(reduceMaxLocalTensor);
@@ -484,16 +463,10 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ComputeGlobalMax()
         ReduceMax<float>(reduceMaxLocalTensor, reduceMaxLocalTensor, tmpLocalTensor, static_cast<uint32_t>(usedCoreNum_), false);
         PipeBarrier<PIPE_V>();
         Divs(reduceMaxLocalTensor, reduceMaxLocalTensor, dstTypeMax_, 1);
-        event_t vToMte3 = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
-        SetFlag<HardEvent::V_MTE3>(vToMte3);
-        WaitFlag<HardEvent::V_MTE3>(vToMte3);
-        DataCopyParams yScaleCopyOutParams;
-        yScaleCopyOutParams.blockCount = 1;
-        yScaleCopyOutParams.blockLen = 1 * sizeof(float);
-        yScaleCopyOutParams.srcStride = 0;
-        yScaleCopyOutParams.dstStride = 0;
+        event_t vToMte3 = AllocAndWaitVToMte3Event();
+        DataCopyParams yScaleCopyOutParams(1, sizeof(float), 0, 0);
         DataCopyPad(yScaleGm_, reduceMaxLocalTensor, yScaleCopyOutParams);
-        pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(vToMte3);
+        ReleaseVToMte3Event(vToMte3);
         reduceMaxQueue_.FreeTensor<float>(reduceMaxLocalTensor);
         xQueue_.FreeTensor<float>(tmpLocalTensor);
     }
@@ -510,17 +483,11 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::QuantizeOut(LocalTensor<f
     LocalTensor<hifloat8_t> x0TLocalTensor =
         xFloatLocalTensor[tileLength_ * TMP_BUFFER_INDEX].template ReinterpretCast<hifloat8_t>();
     Cast(x0TLocalTensor, x0FloatLocalTensor, RoundMode::CAST_ROUND, static_cast<uint32_t>(computeSize));
-    event_t vToMte3 = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
-    SetFlag<HardEvent::V_MTE3>(vToMte3);
-    WaitFlag<HardEvent::V_MTE3>(vToMte3);
+    event_t vToMte3 = AllocAndWaitVToMte3Event();
     int64_t gmOffset = tokenIdx * dimH_;
-    DataCopyParams outCopyParams;
-    outCopyParams.blockCount = 1;
-    outCopyParams.blockLen = static_cast<uint32_t>(computeSize) * sizeof(hifloat8_t);
-    outCopyParams.srcStride = 0;
-    outCopyParams.dstStride = 0;
+    DataCopyParams outCopyParams(1, static_cast<uint32_t>(computeSize) * sizeof(hifloat8_t), 0, 0);
     DataCopyPad(yGm_[gmOffset], x0TLocalTensor, outCopyParams);
-    pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(vToMte3);
+    ReleaseVToMte3Event(vToMte3);
 }
 
 template <typename T>
@@ -529,15 +496,8 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutOrigin(LocalTensor
 {
     int64_t gmOffset = tokenIdx * dimH_;
     int64_t copySize = curTileTokens * dimH_;
-    DataCopyParams outCopyParams;
-    outCopyParams.blockCount = 1;
-    outCopyParams.blockLen = static_cast<uint32_t>(copySize) * sizeof(T);
-    outCopyParams.srcStride = 0;
-    outCopyParams.dstStride = 0;
-
-    event_t vToMte3 = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
-    SetFlag<HardEvent::V_MTE3>(vToMte3);
-    WaitFlag<HardEvent::V_MTE3>(vToMte3);
+    DataCopyParams outCopyParams(1, static_cast<uint32_t>(copySize) * sizeof(T), 0, 0);
+    event_t vToMte3 = AllocAndWaitVToMte3Event();
 
     if constexpr (std::is_same_v<T, float>) {
         LocalTensor<float> x0FloatLocalTensor = xFloatLocalTensor;
@@ -551,7 +511,22 @@ __aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::CopyOutOrigin(LocalTensor
         WaitFlag<HardEvent::V_MTE3>(vToMte3);
         DataCopyPad(yOriginGm_[gmOffset], x0TLocalTensor, outCopyParams);
     }
-    pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(vToMte3);
+    ReleaseVToMte3Event(vToMte3);
+}
+
+template <typename T>
+__aicore__ inline event_t SwigluGroupQuantHifp8Kernel<T>::AllocAndWaitVToMte3Event()
+{
+    event_t event = static_cast<event_t>(pipe_->AllocEventID<HardEvent::V_MTE3>());
+    SetFlag<HardEvent::V_MTE3>(event);
+    WaitFlag<HardEvent::V_MTE3>(event);
+    return event;
+}
+
+template <typename T>
+__aicore__ inline void SwigluGroupQuantHifp8Kernel<T>::ReleaseVToMte3Event(event_t event)
+{
+    pipe_->ReleaseEventID<AscendC::HardEvent::V_MTE3>(event);
 }
 
 template <typename T>

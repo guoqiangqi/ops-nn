@@ -59,25 +59,7 @@ int64_t CeilDiv(int64_t x, int64_t y)
 
 ge::graphStatus SwigluGroupQuantHifp8Tiling::GetPlatformInfo()
 {
-    auto platformInfo = context_->GetPlatformInfo();
-    if (platformInfo == nullptr) {
-        auto compileInfoPtr = context_->GetCompileInfo<SwigluGroupQuantCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
-                    return ge::GRAPH_FAILED);
-        coreNum_ = compileInfoPtr->coreNum;
-        ubSize_ = compileInfoPtr->ubSize;
-    } else {
-        auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        coreNum_ = ascendcPlatform.GetCoreNumAiv();
-        uint64_t ubSizePlatForm;
-        ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-        ubSize_ = ubSizePlatForm;
-    }
-    OP_CHECK_IF((coreNum_ == 0 || ubSize_ == 0),
-        OP_LOGE(context_->GetNodeName(), "GetPlatformInfo failed, coreNum=%lu, ubSize=%lu.",
-                  coreNum_, ubSize_),
-        return ge::GRAPH_FAILED);
-    return ge::GRAPH_SUCCESS;
+    return SwigluGroupQuantTiling::GetPlatformInfoCommon(context_, coreNum_, ubSize_);
 }
 
 ge::graphStatus SwigluGroupQuantHifp8Tiling::CheckInputDtype()

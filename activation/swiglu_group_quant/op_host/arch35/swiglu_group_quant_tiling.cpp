@@ -84,21 +84,38 @@ int64_t ShapeElementNum(const gert::Shape& shape)
 }
 }
 
-ge::graphStatus SwigluGroupQuantTiling::GetPlatformInfo()
+ge::graphStatus SwigluGroupQuantTiling::GetPlatformInfoCommon(gert::TilingContext* context,
+                                                               uint64_t& coreNum, uint64_t& ubSize)
 {
-    auto platformInfo = context_->GetPlatformInfo();
+    auto platformInfo = context->GetPlatformInfo();
     if (platformInfo == nullptr) {
-        auto compileInfoPtr = context_->GetCompileInfo<SwigluGroupQuantCompileInfo>();
-        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context_->GetNodeName(), "compile info is null"),
+        auto compileInfoPtr = context->GetCompileInfo<SwigluGroupQuantCompileInfo>();
+        OP_CHECK_IF(compileInfoPtr == nullptr, OP_LOGE(context->GetNodeName(), "compile info is null"),
                     return ge::GRAPH_FAILED);
-        coreNum_ = compileInfoPtr->coreNum;
-        ubSize_ = compileInfoPtr->ubSize;
+        coreNum = compileInfoPtr->coreNum;
+        ubSize = compileInfoPtr->ubSize;
     } else {
         auto ascendcPlatform = platform_ascendc::PlatformAscendC(platformInfo);
-        coreNum_ = ascendcPlatform.GetCoreNumAiv();
+        coreNum = ascendcPlatform.GetCoreNumAiv();
         uint64_t ubSizePlatForm;
         ascendcPlatform.GetCoreMemSize(platform_ascendc::CoreMemType::UB, ubSizePlatForm);
-        ubSize_ = ubSizePlatForm;
+        ubSize = ubSizePlatForm;
+    }
+    OP_CHECK_IF((coreNum == 0 || ubSize == 0),
+        OP_LOGE(context->GetNodeName(), "GetPlatformInfo failed, coreNum=%lu, ubSize=%lu.",
+                  coreNum, ubSize),
+        return ge::GRAPH_FAILED);
+    return ge::GRAPH_SUCCESS;
+}
+
+ge::graphStatus SwigluGroupQuantTiling::GetPlatformInfo()
+{
+    auto ret = GetPlatformInfoCommon(context_, coreNum_, ubSize_);
+    if (ret != ge::GRAPH_SUCCESS) {
+        return ret;
+    }
+    if (context_->GetPlatformInfo() != nullptr) {
+        auto ascendcPlatform = platform_ascendc::PlatformAscendC(context_->GetPlatformInfo());
         socVersion_ = ascendcPlatform.GetSocVersion();
     }
     return ge::GRAPH_SUCCESS;
