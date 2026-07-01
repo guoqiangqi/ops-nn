@@ -19,6 +19,7 @@
 #include "platform/platform_info.h"
 #include "common/inc/error_util.h"
 #include "common/op_graph/fusion_pass/matmul_fusion_utils_pass.h"
+#include "ge/es_graph_builder.h"
 
 using namespace ge;
 using namespace ge::es;
@@ -49,7 +50,8 @@ bool IsBatchMatMulType(const GNode& node)
     return typeStr == kOpTypeBatchMatMul || typeStr == kOpTypeBatchMatMulV2;
 }
 
-void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<DataType>& inputDtypes)
+void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs, std::vector<Shape>& inputShapes,
+                   std::vector<DataType>& inputDtypes, std::vector<Format>& inputFormats)
 {
     for (const auto& subgraphInput : subgraphInputs) {
         const auto& allInputs = subgraphInput.GetAllInputs();
@@ -59,8 +61,27 @@ void GetInputsInfo(const std::vector<ge::fusion::SubgraphInput>& subgraphInputs,
         auto matchNode = allInputs[0];
         TensorDesc tensorDesc;
         matchNode.node.GetInputDesc(matchNode.index, tensorDesc);
+        inputShapes.emplace_back(tensorDesc.GetShape());
         inputDtypes.emplace_back(tensorDesc.GetDataType());
+        inputFormats.emplace_back(tensorDesc.GetFormat());
     }
+}
+
+es::EsTensorHolder CreateCastNode(const es::EsTensorHolder& input, const GNode& matchedNode, int64_t inputIdx,
+                                  DataType dstDtype)
+{
+    auto castOutput = es::Cast(input, dstDtype);
+    GNode castNode = *castOutput.GetProducer();
+    TensorDesc castInDesc;
+    matchedNode.GetInputDesc(inputIdx, castInDesc);
+    castNode.UpdateInputDesc(0, castInDesc);
+    TensorDesc castOutDesc;
+    castNode.GetOutputDesc(0, castOutDesc);
+    castOutDesc.SetShape(castInDesc.GetShape());
+    castOutDesc.SetOriginShape(castInDesc.GetShape());
+    castOutDesc.SetDataType(dstDtype);
+    castNode.UpdateOutputDesc(0, castOutDesc);
+    return castOutput;
 }
 
 PatternUniqPtr BuildMatMulLikePattern(const char* patternName, bool isMatMulV2, bool hasBias, bool hasOffsetW)
@@ -206,8 +227,10 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     std::vector<ge::fusion::SubgraphInput> subgraphInputs;
     matchResult->ToSubgraphBoundary()->GetAllInputs(subgraphInputs);
 
+    std::vector<Shape> inputShapes;
     std::vector<DataType> inputDtypes;
-    GetInputsInfo(subgraphInputs, inputDtypes);
+    std::vector<Format> inputFormats;
+    GetInputsInfo(subgraphInputs, inputShapes, inputDtypes, inputFormats);
 
     bool isBatch = IsBatchMatMulType(matchedNode);
     const char* transStrX1 = isBatch ? "adj_x1" : "transpose_x1";
@@ -231,6 +254,9 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
                       OPS_LOG_E(kPassName, "inputDtypes size[%zu] less than 2.", inputDtypes.size()), return nullptr);
     DataType x1Dtype = inputDtypes[0];
     DataType x2Dtype = inputDtypes[1];
+    TensorDesc matchedOutputDesc;
+    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, matchedOutputDesc) != GRAPH_SUCCESS,
+                      OPS_LOG_E(kPassName, "Get output tensor desc failed."), return nullptr);
 
     auto replaceGraphBuilder = es::EsGraphBuilder("replacement");
 
@@ -248,9 +274,13 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     es::EsTensorHolder rX1ForV3 = v3Input[kX1InputIdx];
     es::EsTensorHolder rX2ForV3 = v3Input[kX2InputIdx];
     if (x1Dtype == DT_INT8 && x2Dtype != DT_INT8) {
-        rX1ForV3 = es::Cast(v3Input[kX1InputIdx], static_cast<int64_t>(x2Dtype));
+        rX1ForV3 = CreateCastNode(v3Input[kX1InputIdx], matchedNode, kX1InputIdx, x2Dtype);
+        v3InputDesc[kX1InputIdx].SetDataType(x2Dtype);
+        matchedOutputDesc.SetDataType(x2Dtype);
     } else if (x1Dtype != DT_INT8 && x2Dtype == DT_INT8) {
-        rX2ForV3 = es::Cast(v3Input[kX2InputIdx], static_cast<int64_t>(x1Dtype));
+        rX2ForV3 = CreateCastNode(v3Input[kX2InputIdx], matchedNode, kX2InputIdx, x1Dtype);
+        v3InputDesc[kX2InputIdx].SetDataType(x1Dtype);
+        matchedOutputDesc.SetDataType(x1Dtype);
     }
 
     es::EsTensorHolder rY;
@@ -269,10 +299,7 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
         }
     }
 
-    TensorDesc outputDesc;
-    FUSION_PASS_CHECK(matchedNode.GetOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
-                      OPS_LOG_E(kPassName, "Get output tensor desc failed."), return nullptr);
-    FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, outputDesc) != GRAPH_SUCCESS,
+    FUSION_PASS_CHECK(v3Node.UpdateOutputDesc(0, matchedOutputDesc) != GRAPH_SUCCESS,
                       OPS_LOG_E(kPassName, "Update output tensor desc failed."), return nullptr);
 
     FUSION_PASS_CHECK(!CopyOtherAttrs(matchedNode, v3Node, kPassName), OPS_LOG_E(kPassName, "Copy other attrs failed."),
@@ -281,6 +308,7 @@ std::unique_ptr<Graph> MatMulToMatmulV3FusionPass::Replacement(const std::unique
     return replaceGraphBuilder.BuildAndReset({rY});
 }
 
-REG_FUSION_PASS(MatMulToMatmulV3FusionPass).Stage(CustomPassStage::kCompatibleInherited);
+REG_FUSION_PASS(MatMulToMatmulV3FusionPass)
+    .Stage(IsDav3510Platform(kPassName) ? CustomPassStage::kCompatibleInherited : CustomPassStage::kInvalid);
 
 } // namespace ops
